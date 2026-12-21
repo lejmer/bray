@@ -17,6 +17,7 @@ mod substitution;
 mod substitution_apply;
 mod traversal;
 mod ty;
+mod walk;
 mod witness;
 
 pub use application::{
@@ -57,6 +58,7 @@ pub use ty::{
     CallableParameterMode, CallableParameterName, CallablePosition, CallableTrust, CallableTypeData, SelfTypeContext,
     TypeData,
 };
+pub use walk::TypeWalk;
 pub use witness::{DependencyWitnessCarrier, DependencyWitnessSupport};
 
 pub use numeric::{NumericTruncation, integer_policy_representation};

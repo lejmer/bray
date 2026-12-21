@@ -1,11 +1,11 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use bray_binder::NameAccess;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticImplementationOverloadProblem, DiagnosticKind,
-    DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation,
-    DiagnosticRelatedLocationKind, DiagnosticType, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticImplementationOverloadProblem, DiagnosticKind, DiagnosticLabel,
+    DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
+    DiagnosticType,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -21,8 +21,9 @@ use super::family::{FamilyHeaderProblem, ImplementationFamilyKey, Implementation
 use super::participation::participant_source_anchor;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::compilation::diagnostics::{source_diagnostic, symbol_diagnostic_identity};
-use crate::compilation::limits::try_count_comparison;
-use crate::compilation::overlap::{HeaderOverlap, implementation_headers_overlap, implementation_subjects_overlap};
+use crate::compilation::overlap::{
+    HeaderOverlap, implementation_headers_overlap, implementation_subjects_overlap, subject_form,
+};
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 impl Compilation {
@@ -73,10 +74,6 @@ impl Compilation {
         let mut requires_family = Vec::new();
         let mut by_trait = BTreeMap::new();
 
-        let maximum_comparisons = self.semantic_pairwise_limit();
-
-        let mut comparisons = 0;
-
         for header in &headers {
             let application = values.trait_application_data(header.trait_application());
 
@@ -84,8 +81,30 @@ impl Compilation {
         }
 
         for trait_headers in by_trait.values() {
+            let forms = trait_headers
+                .iter()
+                .map(|header| subject_form(header, values))
+                .collect::<Vec<_>>();
+
+            let mut by_form = HashMap::new();
+
+            for (index, form) in forms.iter().enumerate() {
+                by_form.entry(*form).or_insert_with(Vec::new).push(index);
+            }
+
+            // Subjects of different forms never overlap. One that is a type parameter can have any form.
+            let of_form = |form: &Option<_>| by_form.get(form).map(Vec::as_slice).unwrap_or_default();
+
             for (index, left) in trait_headers.iter().enumerate() {
-                for right in &trait_headers[index + 1..] {
+                let mut candidates = match &forms[index] {
+                    None => (index + 1..trait_headers.len()).collect::<Vec<_>>(),
+                    form => [of_form(form), of_form(&None)].concat(),
+                };
+
+                candidates.retain(|candidate| *candidate > index);
+                candidates.sort_unstable();
+
+                for right in candidates.into_iter().map(|candidate| trait_headers[candidate]) {
                     cancellation.check()?;
 
                     let left_participant = participants.get(&left.implementation()).copied();
@@ -97,30 +116,6 @@ impl Compilation {
                         })
                     }) {
                         continue;
-                    }
-
-                    if !try_count_comparison(&mut comparisons, maximum_comparisons) {
-                        let attempted = comparisons.checked_add(1).ok_or_else(|| {
-                            crate::compilation::SemanticQueryFailure::contract(
-                                crate::compilation::SemanticQueryContext::Fact(
-                                    CompilationFactKey::ImplementationCoherence,
-                                ),
-                                crate::compilation::SemanticQueryViolation::CountOverflow {
-                                    data: crate::compilation::SemanticDataKind::ImplementationComparison,
-                                    value: comparisons,
-                                },
-                            )
-                        })?;
-
-                        diagnostics.add(coherence_limit_diagnostic(
-                            left_participant,
-                            right_participant,
-                            symbols,
-                            attempted,
-                            maximum_comparisons,
-                        ));
-
-                        return Ok(diagnostics);
                     }
 
                     let overlap = implementation_headers_overlap(left, right, values)
@@ -171,7 +166,7 @@ impl Compilation {
                         .map_err(FactQueryError::SemanticValueStore)?;
 
                     if self.overlap_holds([left, right], overlap, cancellation)? {
-                        requires_family.push((*left, *right));
+                        requires_family.push((*left, right));
                     }
                 }
             }
@@ -665,43 +660,13 @@ fn participant_diagnostic(
     ))
 }
 
-fn coherence_limit_diagnostic(
-    left: Option<&bray_symbols::ParticipatingImplementation>,
-    right: Option<&bray_symbols::ParticipatingImplementation>,
-    symbols: &bray_symbols::SymbolGraph,
-    actual: u64,
-    maximum: u64,
-) -> Diagnostic {
-    let kind = DiagnosticKind::CheckingImplementationCoherenceLimitExceeded;
-
-    let diagnostic = [left, right]
-        .into_iter()
-        .flatten()
-        .find_map(|participant| participant_source_anchor(participant, symbols))
-        .map_or_else(
-            || Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error),
-            |anchor| {
-                let span = SourceSpan::new(anchor.source_id(), anchor.range());
-
-                source_diagnostic(anchor, kind).with_label(DiagnosticLabel::primary(
-                    DiagnosticLabelKind::ImplementationCoherenceLimitExceeded,
-                    span,
-                ))
-            },
-        );
-
-    diagnostic
-        .with_arg(DiagnosticArg::actual_count(actual))
-        .with_arg(DiagnosticArg::maximum_count(maximum))
-}
-
 #[cfg(test)]
 mod tests {
     use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
 
+    use crate::Compilation;
     use crate::fact::CompilationFactKey;
-    use crate::test_support::{compilation, compilation_with_options, diagnostic_kinds};
-    use crate::{Compilation, CompilationOptions, SelectedTarget, SemanticAnalysisLimits, WorkerBudget};
+    use crate::test_support::{compilation, diagnostic_kinds};
 
     const OVERLOAD_SURFACE: &str = r#"
     module app;
@@ -828,28 +793,26 @@ mod tests {
     }
 
     #[test]
-    fn implementation_coherence_stops_at_the_comparison_limit() {
-        let source = format!("{OVERLOAD_SURFACE}{}", EXACT_DUPLICATE_IMPLEMENTATIONS);
+    fn overlaps_are_found_among_many_implementations_of_a_trait() {
+        let implementations = |last: &str| {
+            let types = (0..600)
+                .map(|index| {
+                    format!("struct Item{index} {{ value: i32; }}\nimpl Reader{index} = Item{index}(Marked) {{}}\n")
+                })
+                .collect::<String>();
 
-        let options = CompilationOptions::new(
-            WorkerBudget::serial(),
-            bray_symbols::ProductKind::Library,
-            SelectedTarget::baseline(),
-        )
-        .with_semantic_analysis_limits(SemanticAnalysisLimits::new(256, 0));
+            compilation(&format!("module app;\ntrait Marked {{}}\n{types}{last}"))
+        };
 
-        let compilation = compilation_with_options(&source, options);
+        let separate = implementations("");
 
-        let diagnostics = coherence_diagnostics(&compilation);
+        assert!(coherence_diagnostics(&separate).is_empty());
+
+        let repeated = implementations("impl Again = Item7(Marked) {}");
 
         assert_eq!(
-            diagnostic_kinds(diagnostics),
-            [DiagnosticKind::CheckingImplementationCoherenceLimitExceeded]
-        );
-
-        bray_testing::assert_goal_state_diagnostic_kind(
-            diagnostics,
-            DiagnosticKind::CheckingImplementationCoherenceLimitExceeded,
+            diagnostic_kinds(coherence_diagnostics(&repeated)),
+            [DiagnosticKind::CheckingOverlappingImplementation; 2]
         );
     }
 

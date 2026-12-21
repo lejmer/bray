@@ -130,9 +130,6 @@ pub trait CheckerRequestContext: Sync {
     /// Exact failure type owned by the coordinating query layer.
     type UpstreamError: Send;
 
-    /// Returns the configured maximum active semantic analysis depth.
-    fn maximum_recursion_depth(&self) -> usize;
-
     /// Runs `work` once for each index below `count`. The provider may run
     /// indices concurrently, so work that needs ordered results stores them by index.
     fn for_each_index(

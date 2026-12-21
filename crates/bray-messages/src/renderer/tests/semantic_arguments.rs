@@ -35,46 +35,34 @@ fn layout_overflow_identifies_the_source_type_and_target() {
 }
 
 #[test]
-fn recursive_cleanup_limit_identifies_the_callable_and_recovery() {
+fn endless_types_are_named_with_a_way_out() {
     let span = bray_source::SourceSpan::new(
         bray_source::SourceId::new(0),
         bray_source::TextRange::new(TextSize::new(4), TextSize::new(12)),
     );
 
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::CheckingCleanupRecursionLimitExceeded,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::declaration_name(crate::test_support::name("discard")))
-    .with_arg(DiagnosticArg::actual_count(257))
-    .with_arg(DiagnosticArg::maximum_count(256))
-    .with_primary_span(span)
-    .with_label(DiagnosticLabel::primary(
-        DiagnosticLabelKind::CleanupRecursionLimitExceeded,
-        span,
-    ))
-    .with_note(DiagnosticNote::new(DiagnosticNoteKind::SimplifyRecursiveCleanup));
+    let diagnostic = Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::CheckingEndlessType, SeverityKind::Error)
+        .with_arg(DiagnosticArg::actual_type(DiagnosticType::Unit))
+        .with_primary_span(span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::EndlessType, span))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::ContainSameOrSmallerTypes));
 
     let rendered = DiagnosticRenderer::new(DiagnosticLocale::English).render(&diagnostic);
 
     assert_eq!(
         rendered.message(),
-        "cleanup checking for 'discard' reached 257 nested cleanup steps, exceeding the limit of 256"
+        "the parts of unit never end, because they contain ever larger versions of the same type"
     );
 
     assert_eq!(rendered.primary_span(), diagnostic.primary_span());
 
-    assert_eq!(
-        rendered.labels()[0].message(),
-        "recursive cleanup exceeds the configured limit here"
-    );
+    assert_eq!(rendered.labels()[0].message(), "this code uses a value of the endless type");
 
     assert_eq!(rendered.notes()[0].rendered_kind(), RenderedDiagnosticNoteKind::Help);
 
     assert_eq!(
         rendered.notes()[0].message(),
-        "reduce recursive generic nesting in these types or calls"
+        "let the type contain itself only with the same or smaller type arguments"
     );
 }
 

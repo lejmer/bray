@@ -153,10 +153,8 @@ pub enum DiagnosticLabelKind {
     CompilerCapacityExceeded,
     /// A condition that depends on itself.
     RecursiveCondition,
-    /// The body whose predicates nest deeper than the recursion limit.
-    PredicateNestingLimitExceeded,
-    /// Recursive cleanup calls exceeded the configured analysis limit.
-    CleanupRecursionLimitExceeded,
+    /// Code that uses a value of a type whose parts never end.
+    EndlessType,
     /// Label for the source expression whose memory operation fails.
     MemoryOperationFailure,
     /// Label for the source part of a target-control call that breaks the operation's contract.
@@ -227,8 +225,6 @@ pub enum DiagnosticLabelKind {
     InvalidForeignBoundary,
     /// Label for an implementation that overlaps another implementation.
     OverlappingImplementation,
-    /// Label for the implementation at which coherence comparison reached its limit.
-    ImplementationCoherenceLimitExceeded,
     /// Label for an implementation that requires an overload family.
     UngroupedImplementationOverload,
     /// Label for an invalid overload arm or family membership.
@@ -324,8 +320,7 @@ impl DiagnosticLabelKind {
             Self::UnsupportedTargetRequirement => "unsupported_target_requirement",
             Self::CompilerCapacityExceeded => "compiler_capacity_exceeded",
             Self::RecursiveCondition => "recursive_condition",
-            Self::PredicateNestingLimitExceeded => "predicate_nesting_limit_exceeded",
-            Self::CleanupRecursionLimitExceeded => "cleanup_recursion_limit_exceeded",
+            Self::EndlessType => "endless_type",
             Self::MemoryOperationFailure => "memory_operation_failure",
             Self::TargetControlContractBreak => "target_control_contract_break",
             Self::UnestablishedCondition => "unestablished_condition",
@@ -361,7 +356,6 @@ impl DiagnosticLabelKind {
             Self::InvalidProductEntry => "invalid_product_entry",
             Self::InvalidForeignBoundary => "invalid_foreign_boundary",
             Self::OverlappingImplementation => "overlapping_implementation",
-            Self::ImplementationCoherenceLimitExceeded => "implementation_coherence_limit_exceeded",
             Self::UngroupedImplementationOverload => "ungrouped_implementation_overload",
             Self::InvalidOverload => "invalid_overload",
             Self::DuplicateOverloadArm => "duplicate_overload_arm",

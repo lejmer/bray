@@ -44,13 +44,13 @@ fn imported_growing_cleanup_shapes_report_the_analysis_limit() {
 
         bray_testing::assert_goal_state_diagnostic_kind(
             consumer.check_diagnostics(),
-            DiagnosticKind::CheckingCleanupRecursionLimitExceeded,
+            DiagnosticKind::CheckingEndlessType,
         );
     }
 }
 
 #[test]
-fn growing_raw_buffer_cleanup_shapes_report_the_analysis_limit() {
+fn growing_raw_buffer_cleanup_shapes_are_reported() {
     let source = r#"
         module app;
 
@@ -75,6 +75,6 @@ fn growing_raw_buffer_cleanup_shapes_report_the_analysis_limit() {
 
     bray_testing::assert_goal_state_diagnostic_kind(
         application.check_diagnostics(),
-        DiagnosticKind::CheckingCleanupRecursionLimitExceeded,
+        DiagnosticKind::CheckingEndlessType,
     );
 }

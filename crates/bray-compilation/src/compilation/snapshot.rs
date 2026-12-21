@@ -412,13 +412,13 @@ mod tests {
 
     use bray_runtime_interface::RuntimeAbiVersion;
     use bray_source::{SourceId, SourceIdentity, SourceInput, SourceVersion};
-    use bray_symbols::{NamedTypeSymbolId, ProductKind, SymbolOrigin, TypeData};
+    use bray_symbols::{ProductKind, TypeData};
     use bray_syntax::SyntaxText;
 
     use super::Compilation;
     use crate::request::{CompilationOptions, CompilationRequest};
     use crate::test_support::{package_identity, source_callable_body_key};
-    use crate::{SelectedTarget, SemanticAnalysisLimits, WorkerBudget};
+    use crate::{SelectedTarget, WorkerBudget};
 
     /// The source unit that edits replace, declaring one constant.
     const CHANGED_CONSTANT: &str = "module app.changed;\n\nconst value: i32 = 1;\n";
@@ -646,108 +646,6 @@ mod tests {
                 .semantic_value_store()
                 .unwrap_or_else(|error| panic!("updated semantic store must exist: {error:?}"))
                 .id()
-        );
-    }
-
-    #[test]
-    fn semantic_limit_fields_invalidate_only_their_dependent_results() {
-        let source_text = r#"
-            module app;
-
-            struct Value
-            {
-                value: i32;
-            }
-        "#;
-
-        let previous = compilation([source(10, 0, source_text)]);
-
-        let symbols = crate::test_support::symbol_graph(&previous);
-
-        let Some(structure) = symbols
-            .structures()
-            .iter()
-            .find(|symbol| symbol.origin() == SymbolOrigin::Source)
-        else {
-            panic!("test source must declare one structure");
-        };
-
-        let subject = NamedTypeSymbolId::from(structure.id());
-
-        let _ = previous.declared_type_representation(subject);
-
-        previous
-            .implementation_coherence_diagnostics(&previous.state.cancellation)
-            .unwrap_or_else(|error| panic!("coherence validation must complete: {error:?}"));
-
-        previous
-            .callable_overload_diagnostics(&previous.state.cancellation)
-            .unwrap_or_else(|error| panic!("overload validation must complete: {error:?}"));
-
-        let default_limits = SemanticAnalysisLimits::default();
-
-        let recursion_options = options(ProductKind::Library, SelectedTarget::baseline())
-            .with_semantic_analysis_limits(SemanticAnalysisLimits::new(32, default_limits.pairwise_comparisons()));
-
-        let recursion_updated = previous
-            .updated(request([source(10, 0, source_text)], recursion_options))
-            .unwrap_or_else(|error| panic!("updated compilation must load: {error:?}"));
-
-        assert!(
-            !previous
-                .state
-                .declared_type_representations
-                .shares_cell_with(&recursion_updated.state.declared_type_representations, &subject)
-        );
-
-        assert!(
-            previous
-                .state
-                .implementation_coherence
-                .shares_storage_with(&recursion_updated.state.implementation_coherence)
-        );
-
-        assert!(
-            previous
-                .state
-                .callable_overload_validation
-                .shares_storage_with(&recursion_updated.state.callable_overload_validation)
-        );
-
-        let comparison_options = options(ProductKind::Library, SelectedTarget::baseline())
-            .with_semantic_analysis_limits(SemanticAnalysisLimits::new(default_limits.recursion_depth(), 64));
-
-        let comparison_updated = previous
-            .updated(request([source(10, 0, source_text)], comparison_options))
-            .unwrap_or_else(|error| panic!("updated compilation must load: {error:?}"));
-
-        assert!(
-            previous
-                .state
-                .declared_type_representations
-                .shares_cell_with(&comparison_updated.state.declared_type_representations, &subject)
-        );
-
-        assert!(
-            !previous
-                .state
-                .implementation_coherence
-                .shares_storage_with(&comparison_updated.state.implementation_coherence)
-        );
-
-        assert!(
-            !previous
-                .state
-                .callable_overload_validation
-                .shares_storage_with(&comparison_updated.state.callable_overload_validation)
-        );
-
-        assert!(
-            previous.state.source_unit_syntax[0].shares_storage_with(&recursion_updated.state.source_unit_syntax[0])
-        );
-
-        assert!(
-            previous.state.source_unit_syntax[0].shares_storage_with(&comparison_updated.state.source_unit_syntax[0])
         );
     }
 

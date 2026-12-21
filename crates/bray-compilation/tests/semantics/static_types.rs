@@ -163,3 +163,43 @@ fn a_thread_local_static_holds_no_value_that_only_exists_on_the_main_thread() {
         DiagnosticKind::CheckingThreadLocalStaticMainThreadType,
     );
 }
+
+/// Whether a type counts doesn't depend on how many other types a value has as parts.
+#[test]
+fn a_thread_local_static_holds_no_main_thread_value_among_many_parts() {
+    let parts = (0..300)
+        .map(|index| format!("struct Part{index} {{ value: u32; }}\n"))
+        .collect::<String>();
+
+    let fields = (0..300)
+        .map(|index| format!("    part{index}: Part{index}?;\n"))
+        .collect::<String>();
+
+    let values = (0..300).map(|index| format!("part{index} = none, ")).collect::<String>();
+
+    let source = format!(
+        "struct Window\n    requires(main_thread_execution())\n{{\n    id: u32;\n}}\n{parts}struct Screen\n{{\n{fields}    \
+         window: Window?;\n}}\n@thread_local static Current: Screen = Screen {{ {values}window = none }};"
+    );
+
+    assert_eq!(
+        errors(&source),
+        [(
+            DiagnosticKind::CheckingThreadLocalStaticMainThreadType,
+            vec![DiagnosticNoteKind::KeepMainThreadStateOwned],
+        )]
+    );
+}
+
+#[test]
+fn a_static_holds_no_value_of_an_endless_type() {
+    let reported =
+        errors("struct Node<T> { next: (box Node<(T,)>)?; }\nstatic Root: Node<i32> = Node<i32> { next = none };");
+
+    assert!(
+        reported
+            .iter()
+            .any(|(kind, _)| *kind == DiagnosticKind::CheckingTypeConditionNotSatisfied),
+        "{reported:?}"
+    );
+}

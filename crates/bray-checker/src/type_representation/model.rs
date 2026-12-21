@@ -287,10 +287,7 @@ impl DeclaredTypeDefinition {
 /// Dependencies used while checking declared type representation contracts.
 pub trait TypeRepresentationContext: Sync {
     /// Exact failures owned by the coordinating query layer.
-    type UpstreamError;
-
-    /// Returns the maximum active recursion depth for this request.
-    fn maximum_recursion_depth(&self) -> usize;
+    type UpstreamError: Send;
 
     /// Returns the canonical semantic value store.
     fn semantic_values(&self) -> &SemanticValueStore;
@@ -337,6 +334,10 @@ pub trait TypeRepresentationContext: Sync {
         &self,
         role: RepresentationRole,
     ) -> CheckerQueryResult<RepresentationIntegerType, Self::UpstreamError>;
+
+    /// Runs `operation` on a new stack, for a chain of types that is too deep for the current one.
+    fn on_new_stack<T: Send>(&self, operation: impl FnOnce() -> T + Send)
+    -> CheckerQueryResult<T, Self::UpstreamError>;
 
     /// Returns the cancellation source for this request.
     fn cancellation(&self) -> &dyn Cancellation;

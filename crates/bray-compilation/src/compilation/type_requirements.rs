@@ -8,7 +8,9 @@ use bray_bound_tree::BoundUnitKey;
 use bray_checker::body::{TypeRequirement, TypeRequirements};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_symbols::{AnySymbolId, ConstantTermId, PredicateDomain, PredicateSemanticSummary, TypeData, TypeId};
+use bray_symbols::{
+    AnySymbolId, ConstantTermId, PredicateDomain, PredicateSemanticSummary, TypeData, TypeId, TypeWalk,
+};
 use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 use bray_target::TargetPropertyKind;
 
@@ -92,84 +94,62 @@ impl Compilation {
         types: &[TypeId],
         cancellation: &CancellationToken,
     ) -> Result<Vec<ConstantTermId>, FactQueryError> {
-        let mut visited = BTreeSet::new();
+        let values = self.semantic_value_store()?;
         let mut found = Vec::new();
 
-        for ty in types {
-            self.add_thread_conditions(*ty, &mut visited, &mut found, cancellation)?;
+        // The list can miss conditions of a type that contains ever larger versions of itself. A body then only knows
+        // less about its thread, and no static can have such a type, because it isn't disposable.
+        let mut walk = TypeWalk::new(values, types.iter().copied());
+
+        while let Some(ty) = walk.next_type() {
+            cancellation.check()?;
+
+            match values.type_data(ty) {
+                // Only what the type shows counts, so an open type or a trait view adds nothing.
+                TypeData::Error
+                | TypeData::ExactInteger { .. }
+                | TypeData::Callable(_)
+                | TypeData::TraitView(_)
+                | TypeData::Generator(_)
+                | TypeData::TypeParameter(_)
+                | TypeData::ContextualSelf(_)
+                | TypeData::TypeValuedMemberProjection { .. } => {}
+                TypeData::Tuple(elements) => walk.add_parts(elements.iter().copied()),
+                TypeData::Borrow { target: element, .. }
+                | TypeData::Array { element, .. }
+                | TypeData::FlexibleArray(element)
+                | TypeData::Slice(element)
+                | TypeData::Nullable(element)
+                | TypeData::OwnedIndirection { target: element, .. } => walk.add_parts([*element]),
+                TypeData::Named { definition, substitution } => {
+                    let declared = self.declared_type_requirements(definition.into_any(), cancellation)?;
+
+                    for requirement in declared.value() {
+                        if requirement.domain() != PredicateDomain::Execution {
+                            continue;
+                        }
+
+                        if let Some(condition) = requirement.condition() {
+                            let condition = values
+                                .substitute_constant_term(condition, *substitution)
+                                .map_err(FactQueryError::SemanticValueStore)?;
+
+                            if !found.contains(&condition) {
+                                found.push(condition);
+                            }
+                        }
+                    }
+
+                    if let Some((_, content)) = self.memory_field(*definition, *substitution)? {
+                        walk.add_parts([content]);
+                    } else if let Some(fields) = self.type_fields(*definition, *substitution, cancellation)? {
+                        walk.add_parts(fields.into_iter().map(|part| part.ty));
+                    }
+                }
+            }
         }
 
         Ok(found)
-    }
-
-    /// Adds the conditions about the thread that a type and the types of its parts require. Only what the type shows
-    /// counts, so an open type or a trait view adds nothing.
-    fn add_thread_conditions(
-        &self,
-        ty: TypeId,
-        visited: &mut BTreeSet<TypeId>,
-        found: &mut Vec<ConstantTermId>,
-        cancellation: &CancellationToken,
-    ) -> Result<(), FactQueryError> {
-        // A type whose parts grow with each level never repeats, so the depth is limited too.
-        if visited.len() >= self.semantic_recursion_limit() || !visited.insert(ty) {
-            return Ok(());
-        }
-
-        let values = self.semantic_value_store()?;
-
-        let parts = match values.type_data(ty) {
-            TypeData::Error
-            | TypeData::ExactInteger { .. }
-            | TypeData::Callable(_)
-            | TypeData::TraitView(_)
-            | TypeData::Generator(_)
-            | TypeData::TypeParameter(_)
-            | TypeData::ContextualSelf(_)
-            | TypeData::TypeValuedMemberProjection { .. } => Vec::new(),
-            TypeData::Tuple(elements) => elements.to_vec(),
-            TypeData::Borrow { target: element, .. }
-            | TypeData::Array { element, .. }
-            | TypeData::FlexibleArray(element)
-            | TypeData::Slice(element)
-            | TypeData::Nullable(element)
-            | TypeData::OwnedIndirection { target: element, .. } => vec![*element],
-            TypeData::Named { definition, substitution } => {
-                let declared = self.declared_type_requirements(definition.into_any(), cancellation)?;
-
-                for requirement in declared.value() {
-                    if requirement.domain() != PredicateDomain::Execution {
-                        continue;
-                    }
-
-                    if let Some(condition) = requirement.condition() {
-                        let condition = values
-                            .substitute_constant_term(condition, *substitution)
-                            .map_err(FactQueryError::SemanticValueStore)?;
-
-                        if !found.contains(&condition) {
-                            found.push(condition);
-                        }
-                    }
-                }
-
-                if let Some((_, content)) = self.memory_field(*definition, *substitution)? {
-                    vec![content]
-                } else {
-                    self.type_fields(*definition, *substitution, cancellation)?
-                        .unwrap_or_default()
-                        .into_iter()
-                        .map(|part| part.ty)
-                        .collect()
-                }
-            }
-        };
-
-        for part in parts {
-            self.add_thread_conditions(part, visited, found, cancellation)?;
-        }
-
-        Ok(())
     }
 
     fn find_type_requirements(

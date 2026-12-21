@@ -22,6 +22,9 @@ use super::representation::{
     named_representation_role, storage_shape, uninit_representation,
 };
 
+/// How many types that hold each other inline share one stack.
+const TYPES_PER_STACK: usize = 64;
+
 type RepresentationQueryResult<C, T> = CheckerQueryResult<T, <C as TypeRepresentationContext>::UpstreamError>;
 
 /// Derives one source-level named type representation contract.
@@ -49,7 +52,6 @@ where
     pub(super) diagnostics: DiagnosticBag,
     active: Vec<ActiveRepresentation>,
     completed: BTreeMap<NamedTypeSymbolId, DeclaredTypeRepresentation>,
-    recursion_limit_reported: bool,
 }
 
 impl<'context, C> RepresentationChecker<'context, C>
@@ -62,7 +64,6 @@ where
             diagnostics: DiagnosticBag::new(),
             active: Vec::new(),
             completed: BTreeMap::new(),
-            recursion_limit_reported: false,
         }
     }
 
@@ -113,38 +114,19 @@ where
 
         self.diagnostics.add_range(definition.diagnostics().iter().cloned());
 
-        let maximum_recursion_depth = self.context.maximum_recursion_depth();
-
-        if self.active.len() >= maximum_recursion_depth {
-            if !self.recursion_limit_reported {
-                self.add_limit_diagnostic(
-                    DiagnosticKind::CheckingTypeRepresentationRecursionLimitExceeded,
-                    definition.value().span(),
-                    self.active.len().saturating_add(1),
-                    maximum_recursion_depth,
-                );
-
-                self.recursion_limit_reported = true;
-            }
-
-            return Ok(CheckedRepresentation {
-                representation: DeclaredTypeRepresentation::new(subject).with_properties(
-                    DeclaredCopyContract::Absent,
-                    false,
-                    false,
-                    true,
-                ),
-                recursive_cycles: Vec::new(),
-            });
-        }
-
         self.active.push(ActiveRepresentation {
             subject,
             declaration: definition.value().span(),
             incoming_member,
         });
 
-        let result = self.check_definition(definition.value())?;
+        let result = if self.active.len().is_multiple_of(TYPES_PER_STACK) {
+            let context = self.context;
+
+            context.on_new_stack(|| self.check_definition(definition.value()))??
+        } else {
+            self.check_definition(definition.value())?
+        };
 
         self.active.pop();
 
@@ -660,21 +642,6 @@ where
         );
 
         Ok(())
-    }
-
-    fn add_limit_diagnostic(&mut self, kind: DiagnosticKind, span: SourceSpan, actual: usize, maximum: usize) {
-        let id = u32::try_from(self.diagnostics.len()).unwrap_or(u32::MAX);
-
-        self.diagnostics.add(
-            Diagnostic::new(DiagnosticId::new(id), kind, SeverityKind::Error)
-                .with_primary_span(span)
-                .with_label(DiagnosticLabel::primary(
-                    DiagnosticLabelKind::InvalidTypeRepresentationContract,
-                    span,
-                ))
-                .with_arg(DiagnosticArg::actual_count(u64::try_from(actual).unwrap_or(u64::MAX)))
-                .with_arg(DiagnosticArg::maximum_count(u64::try_from(maximum).unwrap_or(u64::MAX))),
-        );
     }
 
     fn add_invalid_stored_type_diagnostic(&mut self, span: SourceSpan, problem: DiagnosticStoredTypeProblem) {

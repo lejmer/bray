@@ -405,8 +405,8 @@ When the syntax grammar changes, update this fixture and the reference examples 
 
 | Grammar nonterminal             | Reference         | Example                                                                |
 |---------------------------------|-------------------|------------------------------------------------------------------------|
-| `callable-contract-declaration` | `declarations.md` | `public callable Mapper<T, U> = func(pos value: T) -> U;`              |
-| `callable-contract-modifiers`   | `declarations.md` | `public callable Mapper`                                               |
+| `callable-contract-declaration` | `declarations.md` | `callable Mapper<T, U> = func(pos value: T) -> U;`                     |
+| `callable-contract-modifiers`   | `declarations.md` | `internal callable OrderedPredicate<T>`                                |
 | `callable-contract-constraints` | `declarations.md` | `callable OrderedPredicate<T> with(T: Comparable<T>) = func(pos left:` |
 
 ## Type declarations

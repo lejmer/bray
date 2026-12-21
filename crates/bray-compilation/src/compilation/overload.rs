@@ -21,7 +21,6 @@ use super::Compilation;
 use super::binder::{CompilationBindingContext, binding_query_error};
 use super::diagnostics::symbol_diagnostic_identity;
 use super::foreign::diagnostic::template_diagnostic_type;
-use super::limits::try_count_comparison;
 use super::overlap::callable_selection_surfaces_overlap;
 use crate::compilation::{
     SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation, SemanticSymbolCategory,
@@ -73,10 +72,6 @@ impl Compilation {
         let mut diagnostics = DiagnosticBag::new();
         let mut memberships = BTreeMap::new();
         let mut reported_membership_conflicts = BTreeSet::new();
-
-        let maximum_comparisons = self.semantic_pairwise_limit();
-
-        let mut comparisons = 0;
 
         for family in symbols
             .callable_overloads()
@@ -197,26 +192,6 @@ impl Compilation {
 
                     if !right.may_be_satisfied {
                         continue;
-                    }
-
-                    if !try_count_comparison(&mut comparisons, maximum_comparisons) {
-                        let attempted = comparisons.checked_add(1).ok_or_else(|| {
-                            SemanticQueryFailure::contract(
-                                SemanticQueryContext::Fact(CompilationFactKey::CallableOverloadValidation),
-                                SemanticQueryViolation::CountOverflow {
-                                    data: SemanticDataKind::OverloadComparison,
-                                    value: comparisons,
-                                },
-                            )
-                        })?;
-
-                        diagnostics.add(
-                            source_diagnostic(left.anchor, DiagnosticKind::CheckingCallableOverloadLimitExceeded)
-                                .with_arg(DiagnosticArg::actual_count(attempted))
-                                .with_arg(DiagnosticArg::maximum_count(maximum_comparisons)),
-                        );
-
-                        return Ok(diagnostics);
                     }
 
                     if callable_selection_surfaces_overlap(
@@ -429,9 +404,7 @@ fn source_diagnostic(anchor: SyntaxAnchor, kind: DiagnosticKind) -> Diagnostic {
         DiagnosticKind::CheckingDuplicateCallableOverloadArm => DiagnosticLabelKind::DuplicateOverloadArm,
         DiagnosticKind::CheckingConflictingCallableOverloadFamily
         | DiagnosticKind::CheckingConflictingCallableOverloadSignature => DiagnosticLabelKind::ConflictingOverload,
-        DiagnosticKind::CheckingInvalidCallableOverloadArm | DiagnosticKind::CheckingCallableOverloadLimitExceeded => {
-            DiagnosticLabelKind::InvalidOverload
-        }
+        DiagnosticKind::CheckingInvalidCallableOverloadArm => DiagnosticLabelKind::InvalidOverload,
         _ => unreachable!("callable overload diagnostics must use an overload category"),
     };
 
@@ -477,10 +450,7 @@ fn problem_diagnostic(
 mod tests {
     use bray_diagnostics::{DiagnosticArgName, DiagnosticArgValue, DiagnosticCallableOverloadProblem, DiagnosticKind};
 
-    use crate::test_support::{
-        INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE, compilation, compilation_with_options, diagnostic_kinds,
-    };
-    use crate::{CompilationOptions, SelectedTarget, SemanticAnalysisLimits, WorkerBudget};
+    use crate::test_support::{INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE, compilation, diagnostic_kinds};
 
     #[test]
     fn callable_overload_families_accept_distinguishable_explicit_call_surfaces() {
@@ -647,32 +617,6 @@ overload choose =
         bray_testing::assert_goal_state_diagnostic_kind(
             compilation.semantic_diagnostics(),
             DiagnosticKind::CheckingDuplicateCallableOverloadArm,
-        );
-    }
-
-    #[test]
-    fn callable_overloads_stop_at_the_comparison_limit() {
-        let options = CompilationOptions::new(
-            WorkerBudget::serial(),
-            bray_symbols::ProductKind::Library,
-            SelectedTarget::baseline(),
-        )
-        .with_semantic_analysis_limits(SemanticAnalysisLimits::new(256, 0));
-
-        let compilation = compilation_with_options(INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE, options);
-
-        let diagnostics = compilation
-            .callable_overload_diagnostics(&compilation.state.cancellation)
-            .unwrap_or_else(|error| panic!("limited overload validation must finish: {error:?}"));
-
-        assert_eq!(
-            diagnostic_kinds(diagnostics),
-            [DiagnosticKind::CheckingCallableOverloadLimitExceeded]
-        );
-
-        bray_testing::assert_goal_state_diagnostic_kind(
-            diagnostics,
-            DiagnosticKind::CheckingCallableOverloadLimitExceeded,
         );
     }
 

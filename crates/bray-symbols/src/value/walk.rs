@@ -1,0 +1,180 @@
+//! Walks through the types of a value's parts, and finds types that contain ever larger versions of themselves.
+
+use std::collections::HashSet;
+
+use super::{GenericArgument, GenericSubstitutionId, SemanticReference, SemanticValueStore, TypeData, TypeId};
+use crate::NamedTypeSymbolId;
+
+/// How often a type may contain a larger version of itself before it counts as endless. A trait implementation can
+/// select the type of a part, so a type that grew a few times can still end.
+const ENDLESS_REPETITIONS: usize = 256;
+
+/// Visits a type and the types of its parts, each once and before the types of its own parts.
+///
+/// The caller says which parts a visited type has. The walk keeps its own list of what is left, so the call stack doesn't
+/// limit how deep types nest. A type can also contain a larger version of itself at every level, such as a struct
+/// `Node<T>` that owns a `Node<(T,)>`. The walk notices that and ends.
+pub struct TypeWalk<'values> {
+    values: &'values SemanticValueStore,
+    visited: HashSet<TypeId>,
+    steps: Vec<Step>,
+    pending: Vec<Step>,
+    endless: bool,
+}
+
+#[derive(Clone, Copy)]
+struct Step {
+    ty: TypeId,
+    /// The step whose type has this part.
+    parent: Option<usize>,
+    depth: usize,
+}
+
+impl<'values> TypeWalk<'values> {
+    /// Starts a walk that visits `types`.
+    pub fn new(values: &'values SemanticValueStore, types: impl IntoIterator<Item = TypeId>) -> Self {
+        let mut walk = Self {
+            values,
+            visited: HashSet::new(),
+            steps: Vec::new(),
+            pending: Vec::new(),
+            endless: false,
+        };
+
+        walk.add(types, None, 0);
+
+        walk
+    }
+
+    /// Returns the next type, or nothing when the walk visited all of them or found an endless one.
+    pub fn next_type(&mut self) -> Option<TypeId> {
+        while let Some(step) = self.pending.pop() {
+            if !self.visited.insert(step.ty) {
+                continue;
+            }
+
+            self.steps.push(step);
+
+            // An endless type passes this depth again and again, so checking every level finds nothing more.
+            if step.depth > 0 && step.depth.is_multiple_of(ENDLESS_REPETITIONS) && self.grows_endlessly() {
+                self.endless = true;
+
+                return None;
+            }
+
+            return Some(step.ty);
+        }
+
+        None
+    }
+
+    /// Adds the types of the parts of the type that the walk returned last.
+    pub fn add_parts(&mut self, parts: impl IntoIterator<Item = TypeId>) {
+        let parent = self
+            .steps
+            .len()
+            .checked_sub(1)
+            .expect("a walk returns a type before it has parts");
+
+        self.add(parts, Some(parent), self.steps[parent].depth + 1);
+    }
+
+    /// Whether the walk ended because a type contains ever larger versions of itself.
+    pub const fn is_endless(&self) -> bool {
+        self.endless
+    }
+
+    fn add(&mut self, types: impl IntoIterator<Item = TypeId>, parent: Option<usize>, depth: usize) {
+        let first = self.pending.len();
+
+        self.pending.extend(types.into_iter().map(|ty| Step { ty, parent, depth }));
+
+        // The walk takes the last one first.
+        self.pending[first..].reverse();
+    }
+
+    /// Whether the types around the current one keep growing.
+    fn grows_endlessly(&self) -> bool {
+        let mut named = std::iter::successors(self.steps.last(), |step| step.parent.map(|parent| &self.steps[parent]))
+            .filter_map(|step| self.named(step.ty));
+
+        let Some((definition, substitution)) = named.next() else {
+            return false;
+        };
+
+        named
+            .filter(|(earlier, _)| *earlier == definition)
+            .filter(|(_, earlier)| {
+                self.values.grows_from(*earlier, substitution)
+                    || self.values.differs_only_in_constants(*earlier, substitution)
+            })
+            .nth(ENDLESS_REPETITIONS - 1)
+            .is_some()
+    }
+
+    /// Returns the named type that a type is, or that it borrows.
+    fn named(&self, mut ty: TypeId) -> Option<(NamedTypeSymbolId, GenericSubstitutionId)> {
+        loop {
+            match self.values.type_data(ty) {
+                TypeData::Borrow { target, .. } => ty = *target,
+                TypeData::Named { definition, substitution } => return Some((*definition, *substitution)),
+                _ => return None,
+            }
+        }
+    }
+}
+
+impl SemanticValueStore {
+    /// Whether every generic argument of `later` contains the argument of `earlier` at its place, and one of them is
+    /// larger.
+    pub fn grows_from(&self, earlier: GenericSubstitutionId, later: GenericSubstitutionId) -> bool {
+        earlier != later
+            && self.arguments_match(earlier, later, |earlier, later| match (earlier, later) {
+                (GenericArgument::Type(earlier), GenericArgument::Type(later)) => self.contains_type(later, earlier),
+                (earlier, later) => earlier == later,
+            })
+    }
+
+    /// Whether two substitutions have the same types and differ in a constant.
+    pub fn differs_only_in_constants(&self, left: GenericSubstitutionId, right: GenericSubstitutionId) -> bool {
+        left != right
+            && self.arguments_match(left, right, |left, right| match (left, right) {
+                (GenericArgument::Constant(_), GenericArgument::Constant(_)) => true,
+                (left, right) => left == right,
+            })
+    }
+
+    fn arguments_match(
+        &self,
+        left: GenericSubstitutionId,
+        right: GenericSubstitutionId,
+        matches: impl Fn(GenericArgument, GenericArgument) -> bool,
+    ) -> bool {
+        let left = self.generic_substitution_data(left).bindings();
+        let right = self.generic_substitution_data(right).bindings();
+
+        left.len() == right.len()
+            && left
+                .iter()
+                .zip(right)
+                .all(|(left, right)| matches(left.argument(), right.argument()))
+    }
+
+    /// Whether `outer` is `inner` or is written with it.
+    fn contains_type(&self, outer: TypeId, inner: TypeId) -> bool {
+        let mut seen = HashSet::new();
+        let mut pending = vec![SemanticReference::Type(outer)];
+
+        while let Some(reference) = pending.pop() {
+            if reference == SemanticReference::Type(inner) {
+                return true;
+            }
+
+            if seen.insert(reference.clone()) {
+                self.written_references(reference, |part| pending.push(part));
+            }
+        }
+
+        false
+    }
+}

@@ -68,7 +68,7 @@
     {
       "name": "implementation-coherence",
       "production": [{ "path": "crates/bray-compilation/src/compilation/implementation/coherence.rs", "item": "Compilation::implementation_coherence_diagnostics" }],
-      "diagnostic_source_tests": ["implementation_coherence_stops_at_the_comparison_limit"],
+      "diagnostic_source_tests": ["exact_and_generic_implementation_overlap_is_reported_at_each_declaration"],
       "valid_source_tests": ["source_headers_retain_target_dependencies_for_applicability"],
       "boundary_tests": ["dependency_interfaces_do_not_contribute_or_get_demanded"],
       "published": [{ "path": "crates/bray-symbols/src/semantic/implementation/candidate.rs", "item": "ImplementationCoherenceEvidence" }]
@@ -313,9 +313,9 @@
     },
     {
       "name": "bounded-growth",
-      "production": [{ "path": "crates/bray-compilation/src/request.rs", "item": "SemanticAnalysisLimits" }],
+      "production": [{ "path": "crates/bray-symbols/src/value/walk.rs", "item": "TypeWalk" }],
       "tests": [
-        "representation_recursion_limit_recovers_with_a_structured_diagnostic",
+        "values_of_endless_types_are_reported",
         "growing_integer_operations_observe_the_exact_integer_resource_limit",
         "recursive_generic_cleanup_needs_no_analysis_limit"
       ]

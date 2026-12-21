@@ -1054,30 +1054,6 @@ const CHECKING_RECURSIVE_TYPE_REPRESENTATION: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" source locations"),
 ];
 
-const CHECKING_TYPE_REPRESENTATION_RECURSION_LIMIT_EXCEEDED: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("type representation analysis required "),
-    MessageTemplatePart::Arg(DiagnosticArgName::ActualCount),
-    MessageTemplatePart::Text(" nested declarations but the limit is "),
-    MessageTemplatePart::Arg(DiagnosticArgName::MaximumCount),
-];
-
-const CHECKING_PREDICATE_NESTING_LIMIT_EXCEEDED: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("predicate "),
-    MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
-    MessageTemplatePart::Text(" nests more than "),
-    MessageTemplatePart::Arg(DiagnosticArgName::MaximumCount),
-    MessageTemplatePart::Text(" levels of predicates"),
-];
-
-const CHECKING_CLEANUP_RECURSION_LIMIT_EXCEEDED: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("cleanup checking for "),
-    MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
-    MessageTemplatePart::Text(" reached "),
-    MessageTemplatePart::Arg(DiagnosticArgName::ActualCount),
-    MessageTemplatePart::Text(" nested cleanup steps, exceeding the limit of "),
-    MessageTemplatePart::Arg(DiagnosticArgName::MaximumCount),
-];
-
 const CHECKING_INVALID_LAYOUT_DIRECTIVE: &[MessageTemplatePart] =
     &[MessageTemplatePart::Arg(DiagnosticArgName::LayoutProblem)];
 
@@ -1202,20 +1178,6 @@ const CHECKING_CONFLICTING_CALLABLE_OVERLOAD_FAMILY: &[MessageTemplatePart] = &[
 const CHECKING_CONFLICTING_CALLABLE_OVERLOAD_SIGNATURE: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("callable overload signatures conflict: "),
     MessageTemplatePart::Arg(DiagnosticArgName::CallableOverloadProblem),
-];
-
-const CHECKING_IMPLEMENTATION_COHERENCE_LIMIT_EXCEEDED: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("implementation coherence comparison "),
-    MessageTemplatePart::Arg(DiagnosticArgName::ActualCount),
-    MessageTemplatePart::Text(" exceeds the configured limit of "),
-    MessageTemplatePart::Arg(DiagnosticArgName::MaximumCount),
-];
-
-const CHECKING_CALLABLE_OVERLOAD_LIMIT_EXCEEDED: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("callable overload comparison "),
-    MessageTemplatePart::Arg(DiagnosticArgName::ActualCount),
-    MessageTemplatePart::Text(" exceeds the configured limit of "),
-    MessageTemplatePart::Arg(DiagnosticArgName::MaximumCount),
 ];
 
 const CHECKING_MISSING_FOREIGN_CALLABLE_DIRECTIVE: &[MessageTemplatePart] = &[
@@ -2260,8 +2222,8 @@ const NOTE_CONSTANT_EVALUATION_MUST_FIT_LIMITS: &[MessageTemplatePart] = &[Messa
     "reduce the compile-time work or select larger constant-evaluation limits",
 )];
 
-const NOTE_SIMPLIFY_RECURSIVE_CLEANUP: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "reduce recursive generic nesting in these types or calls",
+const NOTE_CONTAIN_SAME_OR_SMALLER_TYPES: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "let the type contain itself only with the same or smaller type arguments",
 )];
 
 const NOTE_TYPE_LAYOUT_DIRECTIVE_FORMS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2420,7 +2382,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ConstantExpressionMustBeEvaluable
         | DiagnosticNoteKind::ConstantDefaultMustBeEvaluable
         | DiagnosticNoteKind::ConstantEvaluationMustFitLimits
-        | DiagnosticNoteKind::SimplifyRecursiveCleanup
+        | DiagnosticNoteKind::ContainSameOrSmallerTypes
         | DiagnosticNoteKind::TypeLayoutDirectiveForms
         | DiagnosticNoteKind::UnionTagDirectiveForms
         | DiagnosticNoteKind::CopyContractRequirements
@@ -2722,20 +2684,16 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingRecursiveTypeRepresentation => {
             MessageTemplate::new(CHECKING_RECURSIVE_TYPE_REPRESENTATION)
         }
-        DiagnosticKind::CheckingTypeRepresentationRecursionLimitExceeded => {
-            MessageTemplate::new(CHECKING_TYPE_REPRESENTATION_RECURSION_LIMIT_EXCEEDED)
-        }
         DiagnosticKind::CheckingRecursiveCondition => MessageTemplate::new(&[
             MessageTemplatePart::Text("a condition of "),
             MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
             MessageTemplatePart::Text(" depends on itself"),
         ]),
-        DiagnosticKind::CheckingPredicateNestingLimitExceeded => {
-            MessageTemplate::new(CHECKING_PREDICATE_NESTING_LIMIT_EXCEEDED)
-        }
-        DiagnosticKind::CheckingCleanupRecursionLimitExceeded => {
-            MessageTemplate::new(CHECKING_CLEANUP_RECURSION_LIMIT_EXCEEDED)
-        }
+        DiagnosticKind::CheckingEndlessType => MessageTemplate::new(&[
+            MessageTemplatePart::Text("the parts of "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+            MessageTemplatePart::Text(" never end, because they contain ever larger versions of the same type"),
+        ]),
         DiagnosticKind::CheckingInvalidLayoutDirective => MessageTemplate::new(CHECKING_INVALID_LAYOUT_DIRECTIVE),
         DiagnosticKind::CheckingInvalidCopyContract => MessageTemplate::new(CHECKING_INVALID_COPY_CONTRACT),
         DiagnosticKind::CheckingRepeatedArrayElementNotCopyable => MessageTemplate::new(&[
@@ -2795,12 +2753,6 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         }
         DiagnosticKind::CheckingConflictingCallableOverloadSignature => {
             MessageTemplate::new(CHECKING_CONFLICTING_CALLABLE_OVERLOAD_SIGNATURE)
-        }
-        DiagnosticKind::CheckingImplementationCoherenceLimitExceeded => {
-            MessageTemplate::new(CHECKING_IMPLEMENTATION_COHERENCE_LIMIT_EXCEEDED)
-        }
-        DiagnosticKind::CheckingCallableOverloadLimitExceeded => {
-            MessageTemplate::new(CHECKING_CALLABLE_OVERLOAD_LIMIT_EXCEEDED)
         }
         DiagnosticKind::CheckingMissingForeignCallableDirective => {
             MessageTemplate::new(CHECKING_MISSING_FOREIGN_CALLABLE_DIRECTIVE)
@@ -3317,7 +3269,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::ShareProductStatic
         | DiagnosticNoteKind::FixStaticSelfReferenceArguments
         | DiagnosticNoteKind::MeetStaticConstraints => static_note_template(kind),
-        DiagnosticNoteKind::SimplifyRecursiveCleanup => MessageTemplate::new(NOTE_SIMPLIFY_RECURSIVE_CLEANUP),
+        DiagnosticNoteKind::ContainSameOrSmallerTypes => MessageTemplate::new(NOTE_CONTAIN_SAME_OR_SMALLER_TYPES),
         DiagnosticNoteKind::TypeLayoutDirectiveForms => MessageTemplate::new(NOTE_TYPE_LAYOUT_DIRECTIVE_FORMS),
         DiagnosticNoteKind::UnionTagDirectiveForms => MessageTemplate::new(NOTE_UNION_TAG_DIRECTIVE_FORMS),
         DiagnosticNoteKind::PredicateControlFlowRequiresConstHelper => {

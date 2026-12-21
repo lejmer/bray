@@ -733,12 +733,8 @@ fn synchronous_cleanup_accepts_each_certified_constant_context() {
 
 #[test]
 fn recursive_generic_cleanup_needs_no_analysis_limit() {
-    for maximum in [
-        32,
-        bray_compilation::SemanticAnalysisLimits::default().recursion_depth(),
-    ] {
-        let application = crate::test_support::compilation_with_options(
-            r#"
+    let application = compilation(
+        r#"
         module app;
         struct Container<T, const N: usize> { value: T; destruct() {} }
         func sink<T, const N: usize>(pos value: T, pos stop: bool) with(disposable<T>()) {
@@ -748,15 +744,12 @@ fn recursive_generic_cleanup_needs_no_analysis_limit() {
         }
         func main() { sink<i32, 0>(1, true); }
     "#,
-            bray_compilation::CompilationOptions::default()
-                .with_semantic_analysis_limits(bray_compilation::SemanticAnalysisLimits::new(maximum, 100_000)),
-        );
+    );
 
-        // The body states what ends its value, so its cleanup is checked once, however deep the instances nest.
-        let diagnostics = application.check_diagnostics();
+    // The body states what ends its value, so its cleanup is checked once, however deep the instances nest.
+    let diagnostics = application.check_diagnostics();
 
-        assert!(diagnostics.is_empty(), "{maximum}: {diagnostics:?}");
-    }
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
 #[test]

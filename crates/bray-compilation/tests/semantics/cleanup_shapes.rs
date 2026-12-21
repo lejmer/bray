@@ -1,61 +1,80 @@
-use crate::test_support::{compilation, compilation_with_options};
-use bray_compilation::{CompilationOptions, SemanticAnalysisLimits};
-use bray_diagnostics::{DiagnosticArg, DiagnosticKind, DiagnosticLabelKind, DiagnosticNoteKind};
+use crate::test_support::compilation;
+use bray_diagnostics::{DiagnosticKind, DiagnosticLabelKind, DiagnosticNoteKind};
 
 #[test]
-fn growing_owned_cleanup_shapes_report_the_configured_limit() {
-    for maximum in [32, SemanticAnalysisLimits::default().recursion_depth()] {
-        for consume in ["", "discard<Node<i32>>(node);"] {
-            let application = compilation_with_options(
-                &format!(
-                    r#"
-                    module app;
+fn values_of_endless_types_are_reported() {
+    for consume in ["", "discard<Node<i32>>(node);"] {
+        let application = compilation(&format!(
+            r#"
+            module app;
 
-                    struct Node<T>
-                    {{
-                        next: (box Node<(T,)>)?;
-                    }}
+            struct Node<T>
+            {{
+                next: (box Node<(T,)>)?;
+            }}
 
-                    func discard<T>(pos value: T) with(disposable<T>()) {{}}
+            func discard<T>(pos value: T) with(disposable<T>()) {{}}
 
-                    func main()
-                    {{
-                        let node: Node<i32> =
-                        {{
-                            next = none
-                        }};
+            func main()
+            {{
+                let node: Node<i32> =
+                {{
+                    next = none
+                }};
 
-                        {consume}
-                    }}
-                    "#,
-                ),
-                CompilationOptions::default()
-                    .with_semantic_analysis_limits(SemanticAnalysisLimits::new(maximum, 100_000)),
-            );
+                {consume}
+            }}
+            "#,
+        ));
 
-            let diagnostics = application.check_diagnostics();
+        let diagnostics = application.check_diagnostics();
 
-            let limit = diagnostics
-                .iter()
-                .find(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingCleanupRecursionLimitExceeded)
-                .unwrap_or_else(|| panic!("growing cleanup must report its limit: {diagnostics:?}"));
+        let endless = diagnostics
+            .iter()
+            .find(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingEndlessType)
+            .unwrap_or_else(|| panic!("a value of an endless type must be reported: {diagnostics:?}"));
 
-            assert_eq!(
-                limit.args(),
-                [
-                    DiagnosticArg::declaration_name(bray_testing::diagnostic_name("main")),
-                    DiagnosticArg::actual_count(u64::try_from(maximum + 1).expect("test depth fits")),
-                    DiagnosticArg::maximum_count(u64::try_from(maximum).expect("test limit fits")),
-                ]
-            );
+        assert!(endless.primary_span().is_some());
 
-            assert!(limit.primary_span().is_some());
+        assert_eq!(endless.labels()[0].kind(), DiagnosticLabelKind::EndlessType);
 
-            assert_eq!(limit.labels()[0].kind(), DiagnosticLabelKind::CleanupRecursionLimitExceeded);
-
-            assert_eq!(limit.notes()[0].kind(), DiagnosticNoteKind::SimplifyRecursiveCleanup);
-        }
+        assert_eq!(endless.notes()[0].kind(), DiagnosticNoteKind::ContainSameOrSmallerTypes);
     }
+}
+
+/// A chain of types that all differ ends, however long it is, also when the same generic types hold its links.
+#[test]
+fn values_of_deeply_nested_types_have_no_depth_limit() {
+    const DEPTH: usize = 600;
+
+    let structs = (0..DEPTH)
+        .map(|level| format!("struct Level{level} {{ next: Link<Level{}>?; }}\n", level + 1))
+        .collect::<String>();
+
+    let application = compilation(&format!(
+        "module app;\nstruct Link<T> {{ target: box T; }}\n{structs}struct Level{DEPTH} {{ value: i32; }}\n\
+         func discard<T>(pos value: T) with(disposable<T>()) {{}}\n\
+         func main() {{ let first: Level0 = {{ next = none }}; discard<Level0>(first); }}"
+    ));
+
+    let diagnostics = application.check_diagnostics();
+
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+/// Every struct holds the next one inline, so its representation needs the representations of all later ones.
+#[test]
+fn inline_representations_have_no_depth_limit() {
+    const DEPTH: usize = 1_000;
+
+    let structs = (0..DEPTH)
+        .map(|level| format!("struct Level{level} {{ next: Level{}; }}\n", level + 1))
+        .collect::<String>();
+
+    let application = compilation(&format!("module app;\n{structs}struct Level{DEPTH} {{ value: i32; }}"));
+    let diagnostics = application.check_diagnostics();
+
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
 #[test]
@@ -82,7 +101,7 @@ fn growing_cleanup_shapes_follow_represented_owners() {
 
         bray_testing::assert_goal_state_diagnostic_kind(
             application.check_diagnostics(),
-            DiagnosticKind::CheckingCleanupRecursionLimitExceeded,
+            DiagnosticKind::CheckingEndlessType,
         );
     }
 }

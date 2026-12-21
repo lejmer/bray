@@ -54,6 +54,7 @@ pub(crate) use runtime_error::{
     CancellationStateKind, CapacityResource, FactRuntimeFailure, FactTaskPhase, LocalStateFailure, SchedulerCounter,
     SchedulerLocalOperation, SynchronizationComponent, TaskLocalOperation, TaskOperation,
 };
+pub(crate) use stack::continue_on_new_stack;
 pub(crate) use symbol::SymbolQueryCache;
 pub(crate) use task::FactTaskIdentity;
 pub(crate) use unit::{PublishedUnitResult, UnitQueryCache};

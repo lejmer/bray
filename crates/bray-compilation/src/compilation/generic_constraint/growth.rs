@@ -4,23 +4,21 @@
 //! `impl Wrap<T>(Show) with(Wrap<Wrap<T>>: Show)`, makes every step of the search ask a new question, so nothing
 //! repeats and the search never ends. A search stops where it needs an implementation for generic arguments that
 //! contain the arguments it already needs that implementation for. Arguments that only differ in constants contain
-//! nothing, so a search also stops where it needs the same implementation more often than the semantic recursion limit.
-
-use std::collections::HashSet;
+//! nothing, so a search also stops where it needs the same implementation many times without reaching a smaller type.
 
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind,
     SeverityKind,
 };
-use bray_symbols::{
-    GenericArgument, GenericSubstitutionId, ImplementationRequirementKey, ImplementationSymbolId, SemanticReference,
-    SemanticValueStore, TypeId,
-};
+use bray_symbols::{GenericSubstitutionId, ImplementationRequirementKey, ImplementationSymbolId};
 
 use super::super::Compilation;
 use crate::compilation::binder::binding_query_error;
 use crate::compilation::diagnostics::{labeled_source_diagnostic, symbol_diagnostic_identity};
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
+
+/// How often a search may need the same implementation without reaching a smaller type.
+const ENDLESS_REPETITIONS: usize = 256;
 
 impl Compilation {
     /// Whether the facts being evaluated already check the constraints of the implementation that `substitution`
@@ -42,7 +40,7 @@ impl Compilation {
     }
 
     /// Whether `substitution` grows from one of the `earlier` substitutions of the same implementation, or the search
-    /// already needs that implementation as often as the semantic recursion limit allows.
+    /// needs that implementation again and again without reaching a smaller type.
     pub(super) fn grows_from_any(
         &self,
         substitution: GenericSubstitutionId,
@@ -57,12 +55,16 @@ impl Compilation {
             .filter(|earlier| values.generic_substitution_data(*earlier).owner() == owner)
             .collect();
 
-        if same.is_empty() {
-            return Ok(false);
+        if same.iter().any(|earlier| values.grows_from(*earlier, substitution)) {
+            return Ok(true);
         }
 
-        Ok(same.len() >= self.semantic_recursion_limit()
-            || same.iter().any(|earlier| grows_from(values, *earlier, substitution)))
+        Ok(same.len() >= ENDLESS_REPETITIONS
+            && same
+                .iter()
+                .filter(|earlier| !values.grows_from(substitution, **earlier))
+                .count()
+                >= ENDLESS_REPETITIONS)
     }
 
     /// Reports that showing that `requirement` holds through `implementation` needs that implementation for ever larger
@@ -99,42 +101,4 @@ impl Compilation {
             .with_arg(DiagnosticArg::interface_symbol_identity(trait_definition))
             .with_note(DiagnosticNote::new(DiagnosticNoteKind::NeedTraitForSmallerTypes)))
     }
-}
-
-/// Whether every generic argument of `later` contains the argument of `earlier` at its place, and one of them is larger.
-fn grows_from(values: &SemanticValueStore, earlier: GenericSubstitutionId, later: GenericSubstitutionId) -> bool {
-    let earlier = values.generic_substitution_data(earlier).bindings();
-    let later = values.generic_substitution_data(later).bindings();
-
-    let pairs = || {
-        earlier
-            .iter()
-            .zip(later)
-            .map(|(earlier, later)| (earlier.argument(), later.argument()))
-    };
-
-    earlier.len() == later.len()
-        && pairs().any(|(earlier, later)| earlier != later)
-        && pairs().all(|(earlier, later)| match (earlier, later) {
-            (GenericArgument::Type(earlier), GenericArgument::Type(later)) => contains_type(values, later, earlier),
-            (earlier, later) => earlier == later,
-        })
-}
-
-/// Whether `outer` is `inner` or is written with it.
-fn contains_type(values: &SemanticValueStore, outer: TypeId, inner: TypeId) -> bool {
-    let mut seen = HashSet::new();
-    let mut pending = vec![SemanticReference::Type(outer)];
-
-    while let Some(reference) = pending.pop() {
-        if reference == SemanticReference::Type(inner) {
-            return true;
-        }
-
-        if seen.insert(reference.clone()) {
-            values.written_references(reference, |part| pending.push(part));
-        }
-    }
-
-    false
 }
