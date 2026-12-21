@@ -442,3 +442,51 @@ fn a_call_that_changes_a_field_leaves_the_rest_of_the_input_as_it_is() {
         ["high(pair.first.value)", "high(pair.second.value)"],
     );
 }
+
+#[test]
+fn a_call_that_changes_what_a_stored_borrow_reaches_keeps_the_borrow() {
+    assert_eq!(
+        unproven_calls(
+            &format!(
+                r#"{DECLARATIONS}
+                func one(pos value: i64) requires(value == 1) {{}}
+
+                func fill(pos link: &mut Link) writes(link.target.value) ensures(link.target.value == 1)
+                {{
+                    link.target.value = 1;
+                }}
+
+                func replace(pos link: &mut Link) ensures(link.target.value == 1) {{ link.target.value = 1; }}
+
+                func filled()
+                {{
+                    let mut cell: Cell = {{ value = 0 }};
+                    let mut other: Cell = {{ value = 0 }};
+
+                    {{
+                        let mut link: Link = {{ target = &mut cell }};
+                        fill(&mut link);
+                    }}
+
+                    one(cell.value);
+                    one(other.value);
+                }}
+
+                func replaced()
+                {{
+                    let mut cell: Cell = {{ value = 0 }};
+
+                    {{
+                        let mut link: Link = {{ target = &mut cell }};
+                        replace(&mut link);
+                    }}
+
+                    one(cell.value);
+                }}
+            "#
+            ),
+            &[]
+        ),
+        ["one(other.value)", "one(cell.value)"],
+    );
+}
