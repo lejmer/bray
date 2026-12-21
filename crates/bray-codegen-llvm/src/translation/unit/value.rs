@@ -40,7 +40,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 Ok(value)
             }
             MirOperand::Move(place) => {
-                let pointer = self.place(place)?;
+                let source = self.located_place(place)?;
 
                 if self
                     .type_mapping(place.ty())
@@ -51,7 +51,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     self.moved_reports.push(place.clone());
                 }
 
-                self.place_value(pointer, place.ty(), "move")
+                self.read_place(source, place.ty(), "move")
             }
             MirOperand::Constant { value, ty } => self.constant_as(*value, *ty),
             MirOperand::ConstantTerm { term, ty } => {
@@ -78,9 +78,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 
     pub(super) fn observed_place(&mut self, place: &MirPlace) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let pointer = self.place(place)?;
+        let source = self.located_place(place)?;
 
-        self.place_value(pointer, place.ty(), "load")
+        self.read_place(source, place.ty(), "load")
     }
 
     fn constant_as(
@@ -186,7 +186,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR value translation violated an established compiler contract");
         };
 
-        let tag = llvm(self.builder.build_load(tag_type, storage, "copy.union.tag"))?.into_int_value();
+        let (tag, _) = self.union_tag_place(storage, ty).expect("a tagged union stores its tag");
+
+        let tag = self.load(tag, tag_type.into(), "copy.union.tag")?.into_int_value();
 
         let done = self.types.context().append_basic_block(self.function, "copy.union.retained");
 
@@ -214,9 +216,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             self.builder.position_at_end(*block);
 
             for field in variant.fields() {
-                let field_pointer = self.representation_offset_pointer(storage, field.offset_bytes())?;
-
-                let field_value = self.place_value(field_pointer, field.ty(), "copy.union.field")?;
+                let field_place = self.field_place(storage, field)?;
+                let field_value = self.read_place(field_place, field.ty(), "copy.union.field")?;
 
                 self.retain_copied_value(field_value, field.ty())?;
             }
@@ -581,10 +582,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .type_mapping(ty)
             .expect("checked MIR value translation requires an established mapping or value");
 
-        let CodegenTypeKind::Union { tag, .. } = mapping.kind() else {
-            panic!("checked MIR value translation violated an established compiler contract");
-        };
-
         let variant = mapping
             .kind()
             .union_variant(variant)
@@ -595,17 +592,17 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         // Only the tag and active fields form the initialized union value. Clearing
         // inactive payload storage makes small variants pay for the largest variant.
-        self.store_union_tag(storage, *tag, variant.tag())?;
+        self.store_union_tag(storage, ty, variant.tag())?;
 
         for field in fields {
             let layout = variant
                 .payload_field(field.0)
                 .expect("checked MIR value translation requires an established mapping or value");
 
-            let destination = self.representation_offset_pointer(storage, layout.offset_bytes())?;
+            let destination = self.field_place(storage, layout)?;
             let value = self.constant(field.1)?;
 
-            self.store_value(destination, value, layout.ty())?;
+            self.write_place(destination, value, layout.ty())?;
         }
 
         self.place_value(storage, ty, "constant.union.value")

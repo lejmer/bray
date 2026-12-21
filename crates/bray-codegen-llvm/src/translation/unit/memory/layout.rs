@@ -197,12 +197,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         ordinal: usize,
         values: &[BasicValueEnum<'context>],
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let (tag, variant) = self
+        let variant = self
             .type_mapping(ty)
             .and_then(|mapping| match mapping.kind() {
-                CodegenTypeKind::Union { tag, variants } => {
-                    variants.get(ordinal).cloned().map(|variant| (*tag, variant))
-                }
+                CodegenTypeKind::Union { variants, .. } => variants.get(ordinal).cloned(),
                 _ => None,
             })
             .expect("checked MIR memory translation requires an established mapping or value");
@@ -216,12 +214,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         llvm(self.builder.build_store(storage, llvm_type.const_zero()))?;
 
-        self.store_union_tag(storage, tag, variant.tag())?;
+        self.store_union_tag(storage, ty, variant.tag())?;
 
         for (field, value) in variant.fields().iter().zip(values.iter().copied()) {
-            let destination = self.representation_offset_pointer(storage, field.offset_bytes())?;
+            let destination = self.field_place(storage, field)?;
 
-            self.store_value(destination, value, field.ty())?;
+            self.write_place(destination, value, field.ty())?;
         }
 
         self.place_value(storage, ty, "memory.union.value")

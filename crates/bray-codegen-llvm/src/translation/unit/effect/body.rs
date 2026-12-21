@@ -1,4 +1,5 @@
 use super::super::core::UnitTranslator;
+use super::super::packed::PlacePointer;
 use super::super::support::{extract_value, insert_value, int_value, llvm, nonzero_integer, pointer_value};
 use bray_codegen::{CodegenFailure, CodegenSymbolKey, CodegenTypeBehavior, CodegenTypeKind};
 use bray_ir::{MirAsyncOperation, MirHelperReference, MirOperation, MirOperationKind, MirPlace};
@@ -46,8 +47,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 None
             }
             MirOperationKind::Borrow { place, .. } => {
-                let pointer = self.place(place)?;
+                let PlacePointer { pointer, packed } = self.located_place(place)?;
                 let result = self.operation_result_type(operation);
+
+                if packed && let Some(result) = operation.result() {
+                    self.packed_addresses.insert(result);
+                }
 
                 let source = self
                     .type_mapping(place.ty())
@@ -148,7 +153,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     let pointer = pointer_value(operand)
                         .expect("checked MIR effect translation requires an established mapping or value");
 
-                    self.nullable_present_at(pointer, query.nullable_type())?
+                    self.nullable_present_at(PlacePointer::aligned(pointer), query.nullable_type())?
                 };
 
                 let result = match query.kind() {
@@ -254,15 +259,22 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return self.transfer_report(destination, value);
         }
 
+        if let bray_ir::MirOperand::Value(value) = value
+            && destination.projections().is_empty()
+            && self.packed_addresses.contains(value)
+        {
+            self.packed_pointers.insert(destination.storage());
+        }
+
         let ty = destination.ty();
-        let destination = self.place(destination)?;
+        let destination = self.located_place(destination)?;
         let value = self.operand(value)?;
 
         // Report transfer installs the native empty representation before a possibly
         // overlapping destination receives its already-evaluated value.
         self.clear_moved_reports()?;
 
-        self.store_value(destination, value, ty)
+        self.write_place(destination, value, ty)
     }
 
     /// Initializes a report place. A moved report slot is copied in memory and emptied.

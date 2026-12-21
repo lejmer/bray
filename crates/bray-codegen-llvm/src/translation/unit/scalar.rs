@@ -1,8 +1,9 @@
 use super::core::UnitTranslator;
+use super::packed::PlacePointer;
 use super::support::{float_predicate, int_value, integer_predicate, llvm, nonzero_integer, pointer_value};
 use bray_codegen::{CodegenFailure, CodegenTypeKind};
 use bray_ir::{MirBinaryOperator, MirOperand, MirUnaryOperator};
-use inkwell::values::{BasicValueEnum, IntValue, PointerValue};
+use inkwell::values::{BasicValueEnum, IntValue};
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
     pub(super) fn nullable_present(
@@ -31,7 +32,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
     pub(super) fn nullable_present_at(
         &mut self,
-        subject: PointerValue<'context>,
+        subject: PlacePointer<'context>,
         subject_type: bray_symbols::TypeId,
     ) -> Result<IntValue<'context>, CodegenFailure> {
         let mapping = self
@@ -40,10 +41,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         match mapping.kind() {
             CodegenTypeKind::Pointer { .. } => {
-                let value = llvm(
-                    self.builder
-                        .build_load(self.types.map(subject_type)?, subject, "nullable.state"),
-                )?;
+                let ty = self.types.map(subject_type)?;
+                let value = self.load(subject, ty, "nullable.state")?;
 
                 let pointer =
                     pointer_value(value).expect("checked MIR translation requires an established mapping or value");
@@ -57,16 +56,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 let state_pointer = llvm(self.builder.build_struct_gep(
                     self.types.map(subject_type)?,
-                    subject,
+                    subject.pointer,
                     self.aggregate_element(fields, 0)?,
                     "nullable.state.address",
                 ))?;
 
-                let state = llvm(self.builder.build_load(
-                    self.types.map(state.ty())?,
-                    state_pointer,
-                    "nullable.state",
-                ))?;
+                let ty = self.types.map(state.ty())?;
+                let state = self.load(subject.part(state_pointer), ty, "nullable.state")?;
 
                 let state = int_value(state).expect("checked MIR translation requires an established mapping or value");
 
