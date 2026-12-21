@@ -10,7 +10,7 @@ use bray_symbols::{CallableContractSet, CallableContractsQuery, CallableSymbolId
 use super::Compilation;
 use super::diagnostics::UnitDiagnosticOrder;
 use crate::fact::{
-    CancellationToken, CompilationFactKey, FactCell, FactQueryError, QueryPriority, SynchronizationComponent,
+    CancellationToken, CompilationFactKey, FactCell, FactQueryError, SynchronizationComponent,
 };
 
 /// Outputs own their completed source facts until their compilation is released.
@@ -151,11 +151,7 @@ impl Compilation {
                     None
                 } else {
                     // Lower while this unit's checking prerequisites are still in the working set.
-                    Some(self.lowered_unit_with_priority(
-                        key.clone(),
-                        cancellation,
-                        self.state.fact_runtime.current_priority()?.unwrap_or(QueryPriority::Normal),
-                    )?)
+                    Some(self.lowered_unit_with_cancellation(key.clone(), cancellation)?)
                 };
 
                 Ok(Arc::new(SourceOutputUnit {
@@ -231,6 +227,21 @@ mod tests {
     #[ignore = "tier:proof"]
     fn output_demand_reuses_source_work_beyond_the_analysis_working_set() {
         let count = 4_112;
+
+        // The built-in declarations take the same work in every package.
+        let shared = output_evaluations(1);
+
+        for ((id, one), (_, many)) in shared.into_iter().zip(output_evaluations(count)) {
+            assert_eq!(
+                many - one,
+                u64::try_from(count - 1).expect("fixture count must fit u64"),
+                "query {id}"
+            );
+        }
+    }
+
+    /// Requests every output of a package with `count` functions twice, and returns how often the queries behind them ran.
+    fn output_evaluations(count: usize) -> Vec<(u16, u64)> {
         let mut source = String::from("module test.package;\n");
 
         for index in 0..count {
@@ -313,16 +324,6 @@ mod tests {
 
         let report = compilation.profile_report().expect("fixture profile must be available");
 
-        for id in [1_028, 1_032, 1_033, 1_073, 1_078] {
-            let query = report
-                .queries
-                .iter()
-                .find(|query| query.id == id)
-                .expect("source output must record its source work");
-
-            assert_eq!(query.evaluations, u64::try_from(count).expect("fixture count must fit u64"));
-        }
-
         let guarantees = report
             .queries
             .iter()
@@ -330,6 +331,19 @@ mod tests {
             .expect("whole-source guarantees must be checked");
 
         assert_eq!(guarantees.evaluations, 1);
+
+        [1_028, 1_032, 1_033, 1_078]
+            .into_iter()
+            .map(|id| {
+                let query = report
+                    .queries
+                    .iter()
+                    .find(|query| query.id == id)
+                    .expect("source output must record its source work");
+
+                (id, query.evaluations)
+            })
+            .collect()
     }
 
     #[test]

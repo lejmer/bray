@@ -1273,7 +1273,7 @@ mod tests {
                 .lowered_unit_with_cancellation(key, &checked.state.cancellation)
                 .expect("fixture `lowered_unit_with_cancellation` call must succeed");
 
-            let diagnostics = lowered.result().diagnostics();
+            let diagnostics = lowered.diagnostics();
 
             assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
         }

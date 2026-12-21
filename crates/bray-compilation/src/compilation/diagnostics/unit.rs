@@ -136,7 +136,7 @@ impl Compilation {
             patterns.result().diagnostics().clone(),
             storage.result().diagnostics().clone(),
             memory.result().diagnostics().clone(),
-            lowered.result().diagnostics().clone(),
+            lowered.diagnostics().clone(),
             target_validity,
         ];
 
