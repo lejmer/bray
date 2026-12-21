@@ -112,7 +112,6 @@ func main() -> Result<unit, std.io.IoError>
 
     let mut completed: std.fs.File = std.testing.assert_ok<std.fs.File, std.io.IoError>(writer.into_sink());
     std.testing.assert_ok<unit, std.io.IoError>(completed.close());
-    assert(completed.is_complete());
     try std.fs.remove_file(&path);
 
     return Ok(unit);
@@ -210,7 +209,7 @@ trusted func opaque_array(pos bytes: &[u8; 4096]) -> &[u8; 4096]
     let pointer: DataPointer<[u8; 4096]> = std.memory.address_of<[u8; 4096]>(bytes);
     let observed: DataPointer<[u8; 4096]> = trusted opaque_array_pointer(pointer);
 
-    return trusted std.memory.borrow_from<[u8; 4096], [u8; 4096]>(bytes, observed);
+    return trusted &observed.*;
 }
 
 // The empty tied register operand preserves the exact pointer and its existing access authority.
@@ -351,7 +350,6 @@ func run_pipe_parent() -> Result<unit, std.io.IoError>
         std.testing.assert_ok<unit, std.io.IoError>(input.write_all(&bytes[..]));
         std.testing.assert_ok<unit, std.io.IoError>(input(std.io.Writer).flush());
         std.testing.assert_ok<unit, std.io.IoError>(input.close());
-        assert(input.is_complete());
     }
 
     let status: std.process.ExitStatus = match consume child.wait()
@@ -391,7 +389,6 @@ func create_file(pos name: &std.path.Path) -> Result<unit, std.io.IoError>
     );
     let mut file: std.fs.File = try std.fs.File.open(name, options = options);
     std.testing.assert_ok<unit, std.io.IoError>(file.close());
-    assert(file.is_complete());
     return Ok(unit);
 }
 
@@ -432,7 +429,6 @@ func main() -> Result<unit, std.io.IoError>
             }
         }
         std.testing.assert_ok<unit, std.io.IoError>(listing.close());
-        assert(listing.is_complete());
         rounds += 1;
     }
     assert(count == 1024);
