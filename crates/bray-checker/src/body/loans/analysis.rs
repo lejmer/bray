@@ -375,22 +375,16 @@ impl<'body> LoanAnalysis<'body> {
     /// Returns whether a default value of type `result` can borrow the storage of an argument that it looks at.
     ///
     /// An argument that is itself a borrow usually hands that borrow on. Only a borrow of the borrow would reach the
-    /// argument's storage. Any other argument can lend only the values that it holds as parts.
+    /// argument's storage. For a result that is a borrow, any other argument can lend only the values that it holds as
+    /// parts.
     fn default_may_borrow(&self, argument: &MirOperand, result: TypeId) -> bool {
-        let target = |ty| match self.loans.values.type_data(ty) {
-            TypeData::Borrow { target, .. } => Some(*target),
-            _ => None,
-        };
-
         let argument = self
             .unit
             .operand_type(argument)
             .expect("an argument of a call belongs to its body");
 
-        match (target(argument), target(result)) {
-            (Some(argument), Some(result)) => {
-                argument == result || target(argument).is_none() && (self.loans.rules.holds_part)(argument, result)
-            }
+        match self.loans.values.type_data(argument) {
+            TypeData::Borrow { target, .. } => (self.loans.rules.default_borrows)(*target, result),
             _ => true,
         }
     }

@@ -1,6 +1,7 @@
 //! What a body knows about the default values that it evaluates for omitted arguments and fields.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::hash_map::Entry;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
@@ -8,11 +9,12 @@ use bray_ir::{
     MirCall, MirCallTarget, MirDefaultOwner, MirOperand, MirOperationId, MirOperationKind, MirUnit, MirValueOrigin,
 };
 use bray_symbols::{
-    AnySymbolId, CallFacts, CallableConstness, CallableSymbolId, GenericSubstitutionId, TypeData, TypeId,
+    AnySymbolId, BorrowKind, CallFacts, CallableConstness, CallableSymbolId, GenericSubstitutionId, TypeData, TypeId,
 };
 
 use super::super::Compilation;
 use super::super::operation::{trait_declaration, view_member};
+use super::borrows::TypeContents;
 use crate::compilation::binder::binding_query_error;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -109,6 +111,55 @@ impl Compilation {
         }
 
         Ok(defaults)
+    }
+
+    /// Returns, for the type of each argument that a default value of a body looks at and the type of the default's
+    /// result, whether the result can borrow the argument's storage.
+    ///
+    /// An argument that is itself a borrow usually hands that borrow on, so only a result with a place for a borrow of the
+    /// borrow can. For a result that is a borrow, any other argument can lend only itself and the values it holds as parts.
+    pub(super) fn default_borrows(&self, mir: &MirUnit) -> Result<HashMap<(TypeId, TypeId), bool>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+
+        let target = |ty| match values.type_data(ty) {
+            TypeData::Borrow { target, .. } => Some(*target),
+            _ => None,
+        };
+
+        let mut borrows = HashMap::new();
+
+        for operation in mir.operations() {
+            let MirOperationKind::Call(call) = operation.kind() else {
+                continue;
+            };
+
+            if !matches!(call.target(), MirCallTarget::DefaultValue { .. } | MirCallTarget::Predicate(_)) {
+                continue;
+            }
+
+            let result = call.result().ty();
+
+            for argument in call.arguments() {
+                let Some(argument) = mir.operand_type(argument.value()).and_then(target) else {
+                    continue;
+                };
+
+                if let Entry::Vacant(entry) = borrows.entry((argument, result)) {
+                    entry.insert(match (target(argument), target(result)) {
+                        (Some(_), Some(result)) => argument == result,
+                        (None, Some(result)) => self.may_contain(argument, &mut TypeContents::part(result))?,
+                        // A part of a type that the body doesn't know can hide such a place.
+                        (Some(_), None) => {
+                            self.may_contain(result, &mut TypeContents::place(BorrowKind::Shared, argument))?
+                                || self.may_contain(result, &mut TypeContents::unknown_parts())?
+                        }
+                        (None, None) => true,
+                    });
+                }
+            }
+        }
+
+        Ok(borrows)
     }
 
     /// Whether a default value is another one, or its body leaves an argument to a default that leads to it. A default of

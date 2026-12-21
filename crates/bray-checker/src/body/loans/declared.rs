@@ -160,9 +160,8 @@ pub struct BorrowRules<'body> {
     pub default_changes_inputs: &'body dyn Fn(MirOperationId) -> bool,
     /// Whether the default value that an operation evaluates is `pure`.
     pub default_is_pure: &'body dyn Fn(MirOperationId) -> bool,
-    /// Whether a value of the first type can hold a value of the second type as a part, for an argument that a default
-    /// value borrows and the type that the default's result borrows.
-    pub holds_part: &'body dyn Fn(TypeId, TypeId) -> bool,
+    /// Whether a default value of the second type can borrow the storage of an argument of the first type.
+    pub default_borrows: &'body dyn Fn(TypeId, TypeId) -> bool,
     /// What the end of a value of a type may change. Calls that the body makes for the end don't count.
     pub end_changes: &'body dyn Fn(TypeId) -> EndChanges,
     /// Whether a borrow of a static can't leave the body that makes it, because the static has one instance for each

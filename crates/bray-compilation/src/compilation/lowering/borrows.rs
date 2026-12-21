@@ -1,4 +1,3 @@
-use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashMap};
 
 use bray_bound_tree::BoundUnitKey;
@@ -50,7 +49,7 @@ enum Content {
     /// A raw pointer, in the value or behind it. Other code can do anything with the memory that it leads to.
     RawPointer,
     /// A place for a borrow of this kind and target, in the value or behind a mutable borrow in it. A shared borrow is
-    /// also a place for a mutable one.
+    /// also a place for a mutable one, and a raw pointer to the target is one for both.
     Place {
         kind: BorrowKind,
         target: TypeId,
@@ -359,44 +358,6 @@ impl Compilation {
         Ok(false)
     }
 
-    /// Returns, for each argument that a default value of a body borrows and the type that the default's result borrows,
-    /// whether a value of the argument's type can hold a value of the result's type as a part.
-    pub(super) fn default_borrowed_parts(
-        &self,
-        mir: &MirUnit,
-    ) -> Result<HashMap<(TypeId, TypeId), bool>, FactQueryError> {
-        let values = self.semantic_value_store()?;
-
-        let target = |ty| match values.type_data(ty) {
-            TypeData::Borrow { target, .. } => Some(*target),
-            _ => None,
-        };
-
-        let mut parts = HashMap::new();
-
-        for operation in mir.operations() {
-            let MirOperationKind::Call(call) = operation.kind() else {
-                continue;
-            };
-
-            let (MirCallTarget::DefaultValue { .. }, Some(result)) = (call.target(), target(call.result().ty())) else {
-                continue;
-            };
-
-            for argument in call.arguments() {
-                let Some(whole) = mir.operand_type(argument.value()).and_then(target) else {
-                    continue;
-                };
-
-                if let Entry::Vacant(entry) = parts.entry((whole, result)) {
-                    entry.insert(self.may_contain(whole, &mut TypeContents::part(result))?);
-                }
-            }
-        }
-
-        Ok(parts)
-    }
-
     /// Returns whether a value of a type can contain a borrow or a raw pointer.
     pub(in crate::compilation) fn may_contain_borrow(&self, ty: TypeId) -> Result<bool, FactQueryError> {
         self.may_contain(ty, &mut TypeContents::borrows())
@@ -515,6 +476,14 @@ impl Compilation {
 
                 self.may_contain(content, targets)?
             }
+            // Nobody lends memory that a value owns, so a pointer to it addresses no lent borrow.
+            TypeData::Named { definition, substitution }
+                if matches!(known.content, Content::LentBorrow | Content::Place { .. })
+                    && let Some((MemoryField::OwnedPointer | MemoryField::SharedOwner, content)) =
+                        self.memory_field(*definition, *substitution)? =>
+            {
+                self.may_contain_within(content, visiting, known)?
+            }
             TypeData::Named { definition, substitution } => match available.type_representation(values, ty) {
                 Some(role @ RepresentationRole::RawPointer) if matches!(known.content, Content::Whole { .. }) => {
                     let target = available
@@ -525,12 +494,14 @@ impl Compilation {
                     available.type_representation(values, target) == Some(RepresentationRole::ScalarU8)
                         || self.may_contain_within(target, visiting, known)?
                 }
-                // A result's raw pointer can address what the call was lent. It is no place to store a lent borrow,
-                // because it isn't a borrow of the lent borrow's type.
-                Some(RepresentationRole::RawPointer) => matches!(
-                    known.content,
-                    Content::RawPointer | Content::UnknownPartOrPointer | Content::Borrow | Content::LentBorrow
-                ),
+                Some(role @ RepresentationRole::RawPointer) => match known.content {
+                    Content::RawPointer | Content::UnknownPartOrPointer | Content::Borrow | Content::LentBorrow => true,
+                    // The pointer can address what a borrow of its target type borrows.
+                    Content::Place { target, .. } => {
+                        available.unary_representation_argument(values, role, ty) == Some(target)
+                    }
+                    _ => false,
+                },
                 Some(RepresentationRole::FunctionPointer | RepresentationRole::DevicePointer) => {
                     matches!(known.content, Content::RawPointer | Content::UnknownPartOrPointer)
                 }

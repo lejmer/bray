@@ -443,7 +443,7 @@ pub(super) fn rules(carries_borrows: &dyn Fn(TypeId) -> bool) -> BorrowRules<'_>
         shared_changes: &|_| None,
         default_changes_inputs: &|_| true,
         default_is_pure: &|_| false,
-        holds_part: &|_, _| true,
+        default_borrows: &|_, _| true,
         end_changes: &|_| EndChanges::Anything,
         stays_on_thread: &|_| false,
         body: None,
