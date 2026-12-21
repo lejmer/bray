@@ -165,6 +165,16 @@ fn a_total_body_proves_its_integer_operations() {
         )]
     );
 
+    // No declaration in the source states what the operator requires, so the error can't quote it.
+    let quotes_requirement = unproven
+        .check_diagnostics()
+        .iter()
+        .flat_map(|diagnostic| diagnostic.labels())
+        .flat_map(|label| label.args())
+        .any(|argument| argument.name().as_str() == "contract_obligation");
+
+    assert!(!quotes_requirement);
+
     let proven = r#"
         module app;
 
