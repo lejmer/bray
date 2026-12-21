@@ -226,7 +226,8 @@ where
         );
     };
 
-    if !operation.matches_expression(source_expression) || !operation_is_valid(request, types, expression, &operation) {
+    if !operation.matches_expression(source_expression) || !operation_is_valid(request, types, expression, &operation)?
+    {
         return Ok(CandidateCheck::Incompatible(SelectionCandidateRejectionReason::ExpressionForm));
     }
 
@@ -269,7 +270,7 @@ fn operation_is_valid<C>(
     types: &CheckedExpressionTypes,
     expression: BoundExpressionId,
     operation: &SelectedOperation,
-) -> bool
+) -> crate::CheckerQueryResult<bool, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -286,7 +287,7 @@ where
             });
 
             if source_type.is_recovered() || conversion.source_type() != source_type.ty() {
-                return false;
+                return Ok(false);
             }
 
             validate_conversion(request, conversion)
@@ -296,9 +297,9 @@ where
                 panic!("operation_is_valid requires checked expression type or node, expression: {expression:?}")
             });
 
-            !subject.is_recovered() && witness.requirement().subject() == subject.ty()
+            Ok(!subject.is_recovered() && witness.requirement().subject() == subject.ty())
         }
-        _ => true,
+        _ => Ok(true),
     }
 }
 

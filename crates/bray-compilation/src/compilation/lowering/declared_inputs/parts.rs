@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
@@ -6,8 +5,9 @@ use bray_checker::body::{DeclaredInputs, InputPart, PlacedPart};
 use bray_ir::{
     MirFieldReference, MirOperationId, MirOperationKind, MirProjection, MirProjectionKind, MirStorageKind, MirUnit,
 };
-use bray_symbols::{AccessPathStep, CallableSymbolId, StructFieldTypeQuery, SymbolQueryRequest, TypeData, TypeId};
+use bray_symbols::{AccessPathStep, StructFieldTypeQuery, SymbolQueryRequest, TypeData, TypeId};
 
+use super::callable::{Callee, CalleeInputs};
 use super::stored::raw_pointer_target;
 use crate::compilation::Compilation;
 use crate::compilation::binder::binding_query_error;
@@ -25,8 +25,8 @@ impl Compilation {
         &self,
         mir: &MirUnit,
         own: Option<&DeclaredInputs>,
-        callee: &dyn Fn(&MirOperationKind) -> Option<CallableSymbolId>,
-        declared: &HashMap<CallableSymbolId, Arc<DeclaredInputs>>,
+        callee: &dyn Fn(&MirOperationKind) -> Option<Callee>,
+        declared: &CalleeInputs,
         cancellation: &CancellationToken,
     ) -> Result<BodyParts, FactQueryError> {
         let mut calls = Vec::new();

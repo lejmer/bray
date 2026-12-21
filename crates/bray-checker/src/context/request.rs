@@ -308,6 +308,9 @@ pub trait CheckerRequestContext: Sync {
         member: AnySymbolId,
     ) -> CheckerQueryResult<Arc<DiagnosticResult<bray_symbols::TypeExpressionTemplate>>, Self::UpstreamError>;
 
+    /// Returns whether a value of a type can contain a borrow or a raw pointer, so that it can depend on storage.
+    fn may_contain_borrow(&self, ty: TypeId) -> CheckerQueryResult<bool, Self::UpstreamError>;
+
     /// Returns compiler-known symbols available for the current target.
     fn available_compiler_known_symbols(&self) -> &AvailableCompilerKnownSymbols;
 

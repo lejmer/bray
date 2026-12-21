@@ -52,6 +52,7 @@ pub struct CallablePhaseBehavior<I: SemanticIds = SymbolIds> {
     #[semantic(set)]
     execution_requirements: Arc<[CallableExecutionRequirement<I>]>,
     dependency_contract: I::DependencyContract,
+    clauses: crate::AccessClauses<I>,
     may_unwind: bool,
 }
 
@@ -70,6 +71,7 @@ impl<I: SemanticIds> CallablePhaseBehavior<I> {
             trusted_capabilities: sorted_unique_shared_slice(trusted_capabilities),
             execution_requirements: sorted_unique_shared_slice(execution_requirements),
             dependency_contract,
+            clauses: crate::AccessClauses::default(),
             may_unwind: true,
         }
     }
@@ -162,6 +164,18 @@ impl<I: SemanticIds> CallablePhaseBehavior<I> {
         self.dependency_contract
     }
 
+    /// Attaches the clauses that say what this phase's result depends on and what it can change.
+    pub fn with_clauses(mut self, clauses: crate::AccessClauses<I>) -> Self {
+        self.clauses = clauses;
+
+        self
+    }
+
+    /// Returns the clauses that say what this phase's result depends on and what it can change.
+    pub const fn clauses(&self) -> &crate::AccessClauses<I> {
+        &self.clauses
+    }
+
     /// Attaches whether the declaration lets a panic or a cancellation leave this phase.
     pub const fn with_may_unwind(mut self, may_unwind: bool) -> Self {
         self.may_unwind = may_unwind;
@@ -243,6 +257,15 @@ impl<I: SemanticIds> CallablePhaseBehaviors<I> {
         let behavior = Arc::make_mut(body);
 
         behavior.trusted_capabilities = sorted_unique_shared_slice(capabilities);
+
+        self
+    }
+
+    /// Attaches the clauses that say what the body's result depends on and what the body can change.
+    pub fn with_clauses(mut self, clauses: crate::AccessClauses<I>) -> Self {
+        let body = self.deferred_execution.as_mut().unwrap_or(&mut self.invocation);
+
+        Arc::make_mut(body).clauses = clauses;
 
         self
     }

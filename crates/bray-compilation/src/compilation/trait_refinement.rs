@@ -312,16 +312,16 @@ impl Compilation {
         }
 
         // What an element or a result can borrow narrows from the trait member to the restated member.
-        if let Some(restated_borrows) = restated_signature.value().borrows() {
+        if let Some(restated_borrows) = restated_signature.value().clauses().borrows() {
             let covered = |declared: Option<&[bray_symbols::AccessPath]>| {
                 declared
-                    .or_else(|| member_signature.value().borrows())
+                    .or_else(|| member_signature.value().clauses().borrows())
                     .unwrap_or_default()
                     .iter()
                     .all(|path| restated_borrows.iter().any(|restated| restated.covers(path)))
             };
 
-            let mut promised = covered(declaration_signature.value().borrows());
+            let mut promised = covered(declaration_signature.value().clauses().borrows());
 
             for group in &holding {
                 if promised {

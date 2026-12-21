@@ -6,7 +6,7 @@ use bray_bound_tree::{
 };
 use bray_runtime_interface::{PanicAbiIdentity, RuntimeAbiVersion};
 use bray_symbols::{
-    AccessPath, AccessPathRoot, CallableContractClause, CallableContractSet, CallablePhaseBehavior,
+    AccessClauses, AccessPath, AccessPathRoot, CallableContractClause, CallableContractSet, CallablePhaseBehavior,
     CallablePhaseBehaviors, CallableSignatureTemplate, CheckedConstraint, DeclaredCopyContract, DeclaredStorageShape,
     DeclaredStructStorageMember, PredicateDefinitionState, PredicateSemanticSummary, PredicateSignatureTemplate,
     TargetPropertyDependency,
@@ -421,11 +421,14 @@ fn template_semantics(
                         [parameter.clone()],
                         InterfaceTypeId::new(0),
                     )
-                    .with_borrows(Some(Arc::from([AccessPath::new(
-                        AccessPathRoot::Parameter(SymbolOrdinal::new(0)),
+                    .with_clauses(AccessClauses::new(
+                        Some(Arc::from([AccessPath::new(
+                            AccessPathRoot::Parameter(SymbolOrdinal::new(0)),
+                            [],
+                        )])),
+                        Some(Arc::from([AccessPath::new(AccessPathRoot::External, [])])),
                         [],
-                    )])))
-                    .with_writes(Some(Arc::from([AccessPath::new(AccessPathRoot::External, [])])))
+                    ))
                     .with_body(true),
                 ),
                 InterfaceCallableSignature::new(

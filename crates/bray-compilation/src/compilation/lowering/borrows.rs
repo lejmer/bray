@@ -14,6 +14,7 @@ use bray_symbols::{
 use super::super::Compilation;
 use super::super::memory_fields::MemoryField;
 use super::super::substitution::open_named_type;
+use super::declared_inputs::raw_pointer_target;
 use super::elaboration::is_plain;
 use crate::compilation::overlap::type_parameter_may_be;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -284,6 +285,10 @@ impl Compilation {
                 self.may_contain(*target, &mut guarded)?;
                 self.may_contain(*target, &mut shared)?;
             }
+
+            if let Some(target) = raw_pointer_target(self, values, ty) {
+                self.may_contain(target, &mut any)?;
+            }
         }
 
         // The two differ only for values of a type that the body doesn't know.
@@ -327,10 +332,11 @@ impl Compilation {
             let (signature, contract) = self.signature_and_contract(callable, cancellation)?;
 
             // Only an entry that borrows keeps the borrow that the call is lent.
-            let keeps_lent = contract.value().borrows().is_some_and(|kept| {
+            let keeps_lent = contract.value().clauses().borrows().is_some_and(|kept| {
                 kept.iter().filter(|entry| entry.borrow().is_some()).any(|entry| {
                     signature
                         .value()
+                        .clauses()
                         .borrows()
                         .is_none_or(|borrows| borrows.iter().any(|own| entry.covers(own)))
                 })
@@ -389,6 +395,11 @@ impl Compilation {
         }
 
         Ok(parts)
+    }
+
+    /// Returns whether a value of a type can contain a borrow or a raw pointer.
+    pub(in crate::compilation) fn may_contain_borrow(&self, ty: TypeId) -> Result<bool, FactQueryError> {
+        self.may_contain(ty, &mut TypeContents::borrows())
     }
 
     /// Returns whether a value of a type can contain what `known` is about.
@@ -700,29 +711,33 @@ fn may_be_struct(values: &SemanticValueStore, ty: TypeId, whole: TypeId) -> bool
 
 /// Returns the calls of a body whose target has a declaration, with that declaration.
 pub(super) fn declared_calls(mir: &MirUnit) -> impl Iterator<Item = (&MirCall, CallableSymbolId)> {
-    mir.operations().iter().filter_map(|operation| match operation.kind() {
+    mir.operations().iter().filter_map(|operation| {
+        let call = called(operation.kind())?;
+
+        Some((call, declared_callee(call)?))
+    })
+}
+
+/// Returns the call that an operation makes, now or once the future that it creates runs.
+pub(super) fn called(operation: &MirOperationKind) -> Option<&MirCall> {
+    match operation {
         MirOperationKind::Call(call)
         | MirOperationKind::Async(MirAsyncOperation::CreateFrame {
             initializer: MirFrameInitializer::Callable(call),
             ..
-        }) => Some((call, declared_callee(call)?)),
+        }) => Some(call),
         _ => None,
-    })
+    }
 }
 
 /// Returns the declaration that an operation relies on, when it runs a callable that has one: a call, or an operation
 /// that replaces a call.
 pub(super) fn declared_operation(operation: &MirOperationKind) -> Option<CallableSymbolId> {
     match operation {
-        MirOperationKind::Call(call)
-        | MirOperationKind::Async(MirAsyncOperation::CreateFrame {
-            initializer: MirFrameInitializer::Callable(call),
-            ..
-        }) => declared_callee(call),
         MirOperationKind::Memory(memory) => memory
             .contract()
             .map(|contract| contract.callable().definition().callable_symbol()),
-        _ => None,
+        operation => declared_callee(called(operation)?),
     }
 }
 

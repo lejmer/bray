@@ -160,17 +160,33 @@ impl Compilation {
                 let mut actual = actual;
                 let expected_type = values.type_data(expected.ty());
 
-                let needs_execution_promises = match expected_type {
-                    bray_symbols::TypeData::Callable(callable) => callable.phase_behaviors().promises_execution(),
-                    _ => false,
+                let (needs_execution_promises, has_clauses) = match expected_type {
+                    bray_symbols::TypeData::Callable(callable) => {
+                        let phases = callable.phase_behaviors();
+
+                        (phases.promises_execution(), !phases.body().clauses().is_empty())
+                    }
+                    _ => (false, false),
                 };
+
+                if has_clauses {
+                    let declared = binding_context
+                        .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallableSignatureQuery>::new(
+                            instance.definition().callable_symbol(),
+                        ))
+                        .map_err(binding_query_error)?;
+
+                    actual = actual
+                        .with_clauses(values, declared.value().clauses())
+                        .map_err(FactQueryError::from)?;
+                }
 
                 if needs_execution_promises
                     && !bray_checker::callable_contract_conversion_is_valid(
-                        values,
+                        checker_context,
                         actual.callable_type(),
                         expected.ty(),
-                    )
+                    )?
                 {
                     let promises = self.callable_declared_execution_promises(
                         instance.definition().symbol(),
@@ -183,7 +199,11 @@ impl Compilation {
                         .map_err(FactQueryError::from)?;
                 }
 
-                if bray_checker::callable_contract_conversion_is_valid(values, actual.callable_type(), expected.ty()) {
+                if bray_checker::callable_contract_conversion_is_valid(
+                    checker_context,
+                    actual.callable_type(),
+                    expected.ty(),
+                )? {
                     entries.push(SemanticSelectionEntry::new(expression, selection));
                     continue;
                 }

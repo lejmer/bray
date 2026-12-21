@@ -1,8 +1,11 @@
 use bray_bound_tree::{ConversionTarget, SelectedConversion, SelectedOperation};
 use bray_compiler_known::{RepresentationRole, ScalarShape};
-use bray_symbols::{GenericArgument, TypeData, TypeId};
+use bray_symbols::{
+    AccessClauses, AccessPath, AccessPathRoot, CallableConstness, CallableTypeData, ExecutionProperty, GenericArgument,
+    SymbolOrdinal, TypeData, TypeId,
+};
 
-use crate::{CheckerRequestContext, CheckerUnitView};
+use crate::{CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
 pub(in crate::selection) fn implicit_input_conversion<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
@@ -30,7 +33,7 @@ pub fn built_in_conversion_plan<C>(
     request: CheckerUnitView<'_, C>,
     source: TypeId,
     target: TypeId,
-) -> Option<SelectedConversion>
+) -> CheckerQueryResult<Option<SelectedConversion>, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -42,40 +45,45 @@ pub fn built_in_conversion_plan_for_context<C>(
     request: &C,
     source: TypeId,
     target: TypeId,
-) -> Option<SelectedConversion>
+) -> CheckerQueryResult<Option<SelectedConversion>, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
 {
+    let selected = |kind| Ok(Some(SelectedConversion::new(source, target, kind)));
+
     if source == target {
-        return Some(SelectedConversion::new(source, target, ConversionTarget::Identity));
+        return selected(ConversionTarget::Identity);
     }
 
-    if callable_contract_conversion_is_valid(request.semantic_values(), source, target) {
-        return Some(SelectedConversion::new(source, target, ConversionTarget::CallableContract));
+    if callable_contract_conversion_is_valid(request, source, target)? {
+        return selected(ConversionTarget::CallableContract);
     }
 
     if scalar_conversion_is_valid(request, source, target) {
-        return Some(SelectedConversion::new(source, target, ConversionTarget::BuiltInScalar));
+        return selected(ConversionTarget::BuiltInScalar);
     }
 
-    let children = composite_conversion_children_for_context(request, source, target)?;
+    let Some(children) = composite_conversion_children_for_context(request, source, target) else {
+        return Ok(None);
+    };
 
     let mut plans = Vec::with_capacity(children.len());
 
     for (source, target) in children {
-        let plan = built_in_conversion_plan_for_context(request, source, target)?;
+        let Some(plan) = built_in_conversion_plan_for_context(request, source, target)? else {
+            return Ok(None);
+        };
 
         plans.push(plan);
     }
 
-    Some(SelectedConversion::new(
-        source,
-        target,
-        ConversionTarget::Composite(plans.into()),
-    ))
+    selected(ConversionTarget::Composite(plans.into()))
 }
 
-pub(super) fn validate_conversion<C>(request: CheckerUnitView<'_, C>, conversion: &SelectedConversion) -> bool
+pub(super) fn validate_conversion<C>(
+    request: CheckerUnitView<'_, C>,
+    conversion: &SelectedConversion,
+) -> CheckerQueryResult<bool, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -88,7 +96,7 @@ where
         let is_valid = match conversion.target() {
             ConversionTarget::Identity => source == target,
             ConversionTarget::CallableContract => {
-                callable_contract_conversion_is_valid(request.semantic_values(), source, target)
+                callable_contract_conversion_is_valid(request.context(), source, target)?
             }
             ConversionTarget::NullablePresent => {
                 let target = request.semantic_values().type_data(target);
@@ -115,29 +123,33 @@ where
         };
 
         if !is_valid {
-            return false;
+            return Ok(false);
         }
     }
 
-    true
+    Ok(true)
 }
 
 /// Checks whether a callable conversion preserves the signature and cannot invent a promise.
 /// The supplied callable's implementation must independently pass execution certification.
-pub fn callable_contract_conversion_is_valid(
-    values: &bray_symbols::SemanticValueStore,
+pub fn callable_contract_conversion_is_valid<C>(
+    request: &C,
     source: TypeId,
     target: TypeId,
-) -> bool {
+) -> CheckerQueryResult<bool, C::UpstreamError>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let values = request.semantic_values();
     let source = values.type_data(source);
 
     let target = values.type_data(target);
 
     let (TypeData::Callable(source), TypeData::Callable(target)) = (source, target) else {
-        return false;
+        return Ok(false);
     };
 
-    source.parameters().len() == target.parameters().len()
+    let has_same_shape = source.parameters().len() == target.parameters().len()
         // Owned binding mutation is local to each implementation. Borrow
         // authority remains part of the parameter type and must still match.
         && source
@@ -172,7 +184,88 @@ pub fn callable_contract_conversion_is_valid(
             ),
             (None, None) => true,
             _ => false,
+        };
+
+    Ok(has_same_shape && access_clauses_are_compatible(request, source, target)?)
+}
+
+/// Checks that what the source's result can depend on and what a call of it can change stay within the target's clauses.
+/// A target without a clause allows everything.
+fn access_clauses_are_compatible<C>(
+    request: &C,
+    source: &CallableTypeData,
+    target: &CallableTypeData,
+) -> CheckerQueryResult<bool, C::UpstreamError>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let source_clauses = source.phase_behaviors().body().clauses();
+    let target_clauses = target.phase_behaviors().body().clauses();
+
+    let within = |entries: &[AccessPath], limit: &[AccessPath]| {
+        entries.iter().all(|entry| limit.iter().any(|allowed| allowed.covers(entry)))
+    };
+
+    if let Some(limit) = target_clauses.borrows() {
+        let is_within = match source_clauses.borrows() {
+            Some(entries) => within(entries, limit),
+            None => !request.may_contain_borrow(source.result())? || within(&borrowing_inputs(request, source)?, limit),
+        };
+
+        if !is_within {
+            return Ok(false);
         }
+    }
+
+    if let Some(limit) = target_clauses.writes() {
+        let is_within = match source_clauses.writes() {
+            Some(entries) => within(entries, limit),
+            None if source.phase_behaviors().body().promises(ExecutionProperty::Pure) => true,
+            None => {
+                // A `const` callable changes only what its inputs reach.
+                let stays_inside = source.constness() == CallableConstness::Constant
+                    || limit.iter().any(|allowed| allowed.root() == AccessPathRoot::External);
+
+                stays_inside && within(&borrowing_inputs(request, source)?, limit)
+            }
+        };
+
+        if !is_within {
+            return Ok(false);
+        }
+    }
+
+    Ok(target_clauses
+        .isolated()
+        .iter()
+        .all(|isolation| source_clauses.isolated().contains(isolation)))
+}
+
+/// Returns an entry for each whole input of a callable type that can contain a borrow. A result can depend on no other
+/// input, and a call can change nothing through one.
+fn borrowing_inputs<C>(
+    request: &C,
+    callable: &CallableTypeData,
+) -> CheckerQueryResult<Vec<AccessPath>, C::UpstreamError>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let mut inputs = Vec::new();
+
+    for (parameter, position) in callable.parameters().iter().zip(0..) {
+        if !request.may_contain_borrow(parameter.ty())? {
+            continue;
+        }
+
+        let input = AccessPath::new(AccessPathRoot::Parameter(SymbolOrdinal::new(position)), []);
+
+        inputs.push(match request.semantic_values().type_data(parameter.ty()) {
+            TypeData::Borrow { kind, .. } => input.borrowed(*kind),
+            _ => input,
+        });
+    }
+
+    Ok(inputs)
 }
 
 fn phase_contract_is_compatible(
@@ -183,6 +276,7 @@ fn phase_contract_is_compatible(
 ) -> bool {
     // Implementation authority is non-transitive. Callable conversion compares caller
     // obligations and promises independently of the authority used inside either body.
+    // The clauses of the body phase are compared separately, because the source can narrow them.
     source
         .clone()
         .with_may_unwind(true)
@@ -190,6 +284,7 @@ fn phase_contract_is_compatible(
         .with_execution_promises([])
         .with_predicates([], [])
         .with_trusted_capabilities([])
+        .with_clauses(AccessClauses::default())
         == target
             .clone()
             .with_may_unwind(true)
@@ -197,6 +292,7 @@ fn phase_contract_is_compatible(
             .with_execution_promises([])
             .with_predicates([], [])
             .with_trusted_capabilities([])
+            .with_clauses(AccessClauses::default())
         && (target.may_unwind() || !source.may_unwind())
         && phase_guarantees_are_compatible(values, parameter_count, source, target)
 }
@@ -621,6 +717,6 @@ mod tests {
 
         let request = CheckerUnitView::new(unit, &entry, context);
 
-        validate_conversion(request, conversion)
+        validate_conversion(request, conversion).expect("the test context answers every query")
     }
 }

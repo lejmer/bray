@@ -3,3 +3,6 @@
 mod callable;
 mod parts;
 mod stored;
+
+pub(super) use callable::{Callee, called_value};
+pub(super) use stored::raw_pointer_target;

@@ -77,7 +77,7 @@ impl Compilation {
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<ConversionPlan>, FactQueryError> {
-        if let Some(conversion) = bray_checker::built_in_conversion_plan(request, source, target) {
+        if let Some(conversion) = bray_checker::built_in_conversion_plan(request, source, target)? {
             return Ok(Some(ConversionPlan::built_in(conversion)));
         }
 

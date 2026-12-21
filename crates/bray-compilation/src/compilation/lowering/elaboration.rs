@@ -31,6 +31,7 @@ use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 
 use super::super::Compilation;
 use super::clauses::OwnClauses;
+use super::declared_inputs::{Callee, called_value, raw_pointer_target};
 use super::ended::{EndedTypes, may_need_cleanup};
 use super::guarded::StaticGuardScope;
 use crate::compilation::checker::CompilationCheckerContext;
@@ -134,12 +135,21 @@ impl Compilation {
     ) -> Result<(MirUnit, T), FactQueryError> {
         let constants = self.semantic_value_store()?;
         let own = self.body_callable(key)?;
-        let callee = |operation: &MirOperationKind| StaticGuardScope::callee(guard, operation);
+
+        let called_values = self.called_values(&mir)?;
+
+        let callee = |operation: &MirOperationKind| {
+            StaticGuardScope::callee(guard, operation)
+                .map(Callee::Declared)
+                .or_else(|| called_value(&called_values, operation))
+        };
+
         let declared = self.declared_callees(&mir, own, &callee, cancellation)?;
 
         let own_inputs = match (own, guard) {
             (Some(own), Some(guard)) => Some(Arc::new(self.guarded_inputs(own, guard.group(), cancellation)?)),
-            (own, _) => own.map(|own| Arc::clone(&declared[&own])),
+            (Some(own), None) => Some(Arc::clone(&declared[&Callee::Declared(own)])),
+            (None, _) => self.lambda_inputs(key, cancellation)?.map(Arc::new),
         };
 
         let (call_parts, body_parts) =
@@ -153,9 +163,8 @@ impl Compilation {
 
         let types = self.body_borrow_types(&mir, part_types, key, cancellation)?;
         let kept = self.kept_fields(&mir, &types, cancellation)?;
-        let symbols = self.available_compiler_known_symbols();
 
-        let pointers = self.written_pointers(&mir, &declared)?;
+        let pointers = self.written_pointers(&mir, &callee, &declared)?;
 
         let defaults = self.default_values(&mir, key, cancellation)?;
         let parts = self.default_borrowed_parts(&mir)?;
@@ -171,7 +180,7 @@ impl Compilation {
             stores_named: &|ty| types.stored_named.known(ty),
             guards_borrows: &|ty| types.guarded.known(ty),
             changes_shared: &|ty| types.shared.known(ty),
-            is_raw_pointer: &|ty| symbols.type_representation(constants, ty) == Some(RepresentationRole::RawPointer),
+            raw_pointer_target: &|ty| raw_pointer_target(self, constants, ty),
             leads_to_pointers: &|ty| pointers.known(ty),
             declared: &|operation| callee(operation).map(|callee| Arc::clone(&declared[&callee])),
             kept_parts: &|whole, given| kept.kept(whole, given),

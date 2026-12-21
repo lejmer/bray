@@ -3,9 +3,8 @@ use std::sync::Arc;
 use bray_base::shared_slice;
 
 use crate::{
-    CallableConstness, CallableExecution, CallableParameterSymbolId, ReceiverParameterSymbolId, SemanticIds,
-    SemanticValue, SemanticValueStore, StructFieldSymbolId, SymbolIds, SymbolOrdinal, TypeData, TypeExpressionTemplate,
-    TypeId,
+    AccessClauses, CallableConstness, CallableExecution, CallableParameterSymbolId, ReceiverParameterSymbolId,
+    SemanticIds, SemanticValue, SemanticValueStore, SymbolIds, TypeData, TypeExpressionTemplate, TypeId,
 };
 
 /// The ownership and mutation authority carried by an implicit receiver.
@@ -132,123 +131,6 @@ pub struct CallableSignature {
     result: TypeId,
 }
 
-/// The storage that an entry of a `borrows(...)` or `writes(...)` clause starts from.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
-pub enum AccessPathRoot {
-    /// `self`.
-    #[semantic(tag = 1)]
-    Receiver,
-    /// The parameter at this position of the declaration.
-    #[semantic(tag = 2)]
-    Parameter(SymbolOrdinal),
-    /// `external`, the storage outside the program.
-    #[semantic(tag = 3)]
-    External,
-}
-
-/// A step of an access path in a `borrows(...)` or `writes(...)` entry, after its root.
-///
-/// A field step selects on the target of a borrow, as in an expression.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
-pub enum AccessPathStep<I: SemanticIds = SymbolIds> {
-    /// A field of a struct.
-    #[semantic(tag = 1)]
-    Field(I::Symbol<StructFieldSymbolId>),
-    /// An element of a tuple.
-    #[semantic(tag = 2)]
-    TupleElement(SymbolOrdinal),
-    /// `.*`, the target of a borrow, a box or a raw pointer.
-    #[semantic(tag = 3)]
-    Target,
-    /// `[i]`, one element of an array, a slice or a raw pointer. The step doesn't keep which one.
-    #[semantic(tag = 4)]
-    Element,
-    /// `[a..b]`, a range of elements of an array, a slice or a raw pointer. The step doesn't keep which one.
-    #[semantic(tag = 5)]
-    Range,
-}
-
-/// An entry of a `borrows(...)` or `writes(...)` clause: a root and the steps after it.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
-pub struct AccessPath<I: SemanticIds = SymbolIds> {
-    root: AccessPathRoot,
-    steps: Arc<[AccessPathStep<I>]>,
-    /// The kind of an entry of a `borrows(...)` clause written as a borrow of the path, such as `&item.name`.
-    borrow: Option<crate::BorrowKind>,
-}
-
-impl<I: SemanticIds> AccessPath<I> {
-    /// Creates a path from its root and the steps after it.
-    pub fn new(root: AccessPathRoot, steps: impl IntoIterator<Item = AccessPathStep<I>>) -> Self {
-        Self { root, steps: shared_slice(steps), borrow: None }
-    }
-
-    /// Returns the entry that borrows this path with a borrow of the given kind.
-    #[must_use]
-    pub fn borrowed(mut self, kind: crate::BorrowKind) -> Self {
-        self.borrow = Some(kind);
-
-        self
-    }
-
-    /// Returns the kind of the borrow that the entry writes, or none for an entry that names the value of the path.
-    pub const fn borrow(&self) -> Option<crate::BorrowKind> {
-        self.borrow
-    }
-
-    /// Returns the storage that the path starts from.
-    pub const fn root(&self) -> AccessPathRoot {
-        self.root
-    }
-
-    /// Returns the steps of the path after its root, in order.
-    pub fn steps(&self) -> &[AccessPathStep<I>] {
-        &self.steps
-    }
-
-    /// Whether what another entry names lies within what this one names. An element or a range covers every element or
-    /// range of the same storage, because the steps don't keep which one they select.
-    pub fn covers(&self, other: &Self) -> bool {
-        self.root == other.root && Self::covers_kind(self.borrow, other.borrow) && other.steps.starts_with(&self.steps)
-    }
-
-    /// Whether an entry of the kind `kind` covers one of the kind `other` within its path. A borrow covers the borrows
-    /// held in the storage that it reaches, and a mutable borrow covers a shared one. A value covers only values.
-    pub const fn covers_kind(kind: Option<crate::BorrowKind>, other: Option<crate::BorrowKind>) -> bool {
-        matches!(
-            (kind, other),
-            (Some(crate::BorrowKind::Mutable), _)
-                | (Some(crate::BorrowKind::Shared), None | Some(crate::BorrowKind::Shared))
-                | (None, None)
-        )
-    }
-}
-
-/// An `isolated(storage = ..., from = ...)` postcondition of a declaration. After a call, nothing that `from` reaches
-/// holds an indirection whose target lies in the storage that `storage` names.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
-pub struct Isolation<I: SemanticIds = SymbolIds> {
-    storage: AccessPath<I>,
-    from: AccessPath<I>,
-}
-
-impl<I: SemanticIds> Isolation<I> {
-    /// Creates the postcondition from the storage that nothing points into and the path that it is isolated from.
-    pub const fn new(storage: AccessPath<I>, from: AccessPath<I>) -> Self {
-        Self { storage, from }
-    }
-
-    /// Returns the storage that nothing points into.
-    pub const fn storage(&self) -> &AccessPath<I> {
-        &self.storage
-    }
-
-    /// Returns the path, or `external`, that the storage is isolated from.
-    pub const fn from(&self) -> &AccessPath<I> {
-        &self.from
-    }
-}
-
 /// The immutable declaration signature template of one callable symbol.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 #[semantic(family = Declaration)]
@@ -258,9 +140,7 @@ pub struct CallableSignatureTemplate<I: SemanticIds = SymbolIds> {
     receiver: Option<ReceiverParameterSignature<I>>,
     parameters: Arc<[I::Symbol<CallableParameterSymbolId>]>,
     result: I::DeclaredType,
-    borrows: Option<Arc<[AccessPath<I>]>>,
-    writes: Option<Arc<[AccessPath<I>]>>,
-    isolated: Arc<[Isolation<I>]>,
+    clauses: AccessClauses<I>,
     has_body: bool,
 }
 
@@ -301,9 +181,7 @@ impl<I: SemanticIds> CallableSignatureTemplate<I> {
             receiver,
             parameters: shared_slice(parameters),
             result,
-            borrows: None,
-            writes: None,
-            isolated: Arc::from([]),
+            clauses: AccessClauses::default(),
             has_body: false,
         }
     }
@@ -315,42 +193,19 @@ impl<I: SemanticIds> CallableSignatureTemplate<I> {
         self
     }
 
-    /// Returns a signature with the storage that its `borrows(...)` clause names, or none when it has no clause.
-    pub fn with_borrows(mut self, borrows: Option<Arc<[AccessPath<I>]>>) -> Self {
-        self.borrows = borrows;
+    /// Returns a signature with its unconditional `borrows(...)` and `writes(...)` clauses and `isolated(...)`
+    /// postconditions.
+    pub fn with_clauses(mut self, clauses: AccessClauses<I>) -> Self {
+        self.clauses = clauses;
 
         self
     }
 
-    /// Returns the storage that the `borrows(...)` clause names. Without a clause, the result type decides which borrows
-    /// a result can keep.
-    pub fn borrows(&self) -> Option<&[AccessPath<I>]> {
-        self.borrows.as_deref()
-    }
-
-    /// Returns a signature with the storage that its `writes(...)` clause names, or none when it has no clause.
-    pub fn with_writes(mut self, writes: Option<Arc<[AccessPath<I>]>>) -> Self {
-        self.writes = writes;
-
-        self
-    }
-
-    /// Returns the storage that the `writes(...)` clause names. Without a clause, a call can change anything, unless the
-    /// declaration is `const`.
-    pub fn writes(&self) -> Option<&[AccessPath<I>]> {
-        self.writes.as_deref()
-    }
-
-    /// Returns a signature with the `isolated(...)` postconditions of its unconditional `ensures(...)` clauses.
-    pub fn with_isolated(mut self, isolated: impl IntoIterator<Item = Isolation<I>>) -> Self {
-        self.isolated = shared_slice(isolated);
-
-        self
-    }
-
-    /// Returns the `isolated(...)` postconditions of the unconditional `ensures(...)` clauses.
-    pub fn isolated(&self) -> &[Isolation<I>] {
-        &self.isolated
+    /// Returns the unconditional `borrows(...)` and `writes(...)` clauses and `isolated(...)` postconditions. Without a
+    /// `borrows(...)` clause, the result type decides which borrows a result can keep. Without a `writes(...)` clause, a
+    /// call can change anything, unless the declaration is `const`.
+    pub const fn clauses(&self) -> &AccessClauses<I> {
+        &self.clauses
     }
 
     /// Returns the complete callable type template.
@@ -649,6 +504,23 @@ impl CallableSignature {
             .clone()
             .with_execution_properties(properties)
             .with_invocation_may_unwind(phases.invocation().may_unwind() || !total);
+
+        self.callable_type = values.intern_type(TypeData::Callable(callable.clone().with_phase_behaviors(phases)))?;
+
+        Ok(self)
+    }
+
+    /// Retains the access clauses of the declaration on an exposed callable value.
+    pub fn with_clauses(
+        mut self,
+        values: &SemanticValueStore,
+        clauses: &AccessClauses,
+    ) -> Result<Self, crate::SemanticValueStoreError> {
+        let TypeData::Callable(callable) = values.type_data(self.callable_type) else {
+            panic!("checked callable signature must retain its callable type");
+        };
+
+        let phases = callable.phase_behaviors().clone().with_clauses(clauses.clone());
 
         self.callable_type = values.intern_type(TypeData::Callable(callable.clone().with_phase_behaviors(phases)))?;
 

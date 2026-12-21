@@ -1,3 +1,4 @@
+mod access_path;
 mod completion;
 mod conformance;
 mod constant;
@@ -17,6 +18,7 @@ mod template;
 mod type_expression;
 mod type_surface;
 
+pub use access_path::{AccessClauses, AccessPath, AccessPathRoot, AccessPathStep, Isolation};
 pub use completion::{
     NeverCancelSymbolCompletion, SymbolCompletionEvaluator, SymbolCompletionLevel, SymbolCompletionPlan,
     SymbolCompletionPlanError, SymbolCompletionQuery, SymbolCompletionUnit, SymbolQueryKind,
@@ -85,8 +87,8 @@ pub use representation::{
     DeclaredTypeRepresentation, DeclaredUnionStorageMember, DeclaredUnionStorageVariant, DeclaredUnionTag,
 };
 pub use signature::{
-    AccessPath, AccessPathRoot, AccessPathStep, CallableInvocation, CallableParameterSignature, CallableSignature,
-    CallableSignatureTemplate, CallableSignatureTemplateError, Isolation, ReceiverMode, ReceiverParameterSignature,
+    CallableInvocation, CallableParameterSignature, CallableSignature, CallableSignatureTemplate,
+    CallableSignatureTemplateError, ReceiverMode, ReceiverParameterSignature,
 };
 pub use static_storage::{
     StaticInstanceKey, StaticInstanceTemplate, StaticInstanceTemplateId, StaticReferenceSelection,

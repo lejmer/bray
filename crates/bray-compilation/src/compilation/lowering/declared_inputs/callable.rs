@@ -3,22 +3,43 @@ use std::collections::hash_map::Entry;
 use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
+use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_checker::body::{DeclaredInputs, InputBorrows, InputPart, StoredBorrows, WriteSet};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticResult;
-use bray_ir::{MirOperationKind, MirUnit};
+use bray_ir::{MirCallTarget, MirOperand, MirOperationKind, MirUnit};
 use bray_symbols::{
-    AccessPath, AccessPathRoot, AccessPathStep, AnySymbolId, BorrowKind, CallableSignatureQuery,
-    CallableSignatureTemplate, CallableSymbolId, ReceiverMode, SymbolOrdinal, SymbolQueryRequest, TypeData,
+    AccessClauses, AccessPath, AccessPathRoot, AccessPathStep, AnySymbolId, BorrowKind, CallableSignatureQuery,
+    CallableSignatureTemplate, CallableSymbolId, ReceiverMode, SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
 };
 
-use super::super::borrows::{TypeContents, declared_calls, declared_operation};
+use super::super::borrows::{TypeContents, called, declared_operation};
 use crate::compilation::Compilation;
-use crate::compilation::binder::{binding_query_error, guarded_access_paths};
+use crate::compilation::binder::{ClauseInputs, binding_query_error, guarded_access_paths};
 use crate::compilation::implementation::fulfilled_callable;
 use crate::fact::{CancellationToken, FactQueryError};
 
 type DeclaredSignature = Arc<DiagnosticResult<CallableSignatureTemplate>>;
+
+/// What a call of a body relies on.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub(in crate::compilation::lowering) enum Callee {
+    /// A declaration.
+    Declared(CallableSymbolId),
+    /// The clauses in the type of a callable value.
+    Value(TypeId),
+}
+
+/// What the callables that a body calls say about the borrows they get.
+pub(in crate::compilation::lowering) type CalleeInputs = HashMap<Callee, Arc<DeclaredInputs>>;
+
+/// The parts of a declaration or a callable type that say what a call can keep and change.
+struct CallTerms<'terms> {
+    inputs: ClauseInputs,
+    /// The type of the result, or none when it has an invalid constant.
+    result: Option<TypeId>,
+    clauses: &'terms AccessClauses,
+}
 
 impl Compilation {
     /// Returns what the declaration of a body, and of each callable that it calls, says about the borrows it gets.
@@ -26,9 +47,9 @@ impl Compilation {
         &self,
         mir: &MirUnit,
         own: Option<CallableSymbolId>,
-        callee: &dyn Fn(&MirOperationKind) -> Option<CallableSymbolId>,
+        callee: &dyn Fn(&MirOperationKind) -> Option<Callee>,
         cancellation: &CancellationToken,
-    ) -> Result<HashMap<CallableSymbolId, Arc<DeclaredInputs>>, FactQueryError> {
+    ) -> Result<CalleeInputs, FactQueryError> {
         let mut places = TypeContents::places();
         let mut completions = TypeContents::completions();
         let mut declared = HashMap::new();
@@ -39,21 +60,94 @@ impl Compilation {
             .iter()
             .flat_map(|operation| {
                 [
-                    declared_operation(operation.kind()),
+                    declared_operation(operation.kind()).map(Callee::Declared),
                     callee(operation.kind()),
                 ]
             })
             .flatten();
 
-        for callable in own.into_iter().chain(callees) {
-            if let Entry::Vacant(entry) = declared.entry(callable) {
-                let borrows = self.callable_inputs(callable, None, &mut places, &mut completions, cancellation)?;
+        for callee in own.into_iter().map(Callee::Declared).chain(callees) {
+            if let Entry::Vacant(entry) = declared.entry(callee) {
+                let inputs = match callee {
+                    Callee::Declared(callable) => {
+                        self.callable_inputs(callable, None, &mut places, &mut completions, cancellation)?
+                    }
+                    Callee::Value(ty) => self.value_inputs(ty, cancellation)?,
+                };
 
-                entry.insert(Arc::new(borrows));
+                entry.insert(Arc::new(inputs));
             }
         }
 
         Ok(declared)
+    }
+
+    /// Returns the callable values that a body calls and whose types have clauses, with those types.
+    pub(in crate::compilation::lowering) fn called_values(
+        &self,
+        mir: &MirUnit,
+    ) -> Result<HashMap<MirOperand, TypeId>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let mut called_values = HashMap::new();
+
+        for operation in mir.operations() {
+            let Some(callee) = indirect_callee(operation.kind()) else {
+                continue;
+            };
+
+            let ty = mir.operand_type(callee).expect("a called value belongs to its body");
+
+            if let TypeData::Callable(callable) = values.type_data(ty)
+                && !callable.phase_behaviors().body().clauses().is_empty()
+            {
+                called_values.insert(callee.clone(), ty);
+            }
+        }
+
+        Ok(called_values)
+    }
+
+    /// Returns what the clauses of a body say about the borrows it gets, when it is the body of a lambda with clauses.
+    pub(in crate::compilation::lowering) fn lambda_inputs(
+        &self,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<DeclaredInputs>, FactQueryError> {
+        if key.kind() != BoundUnitKind::AnonymousCallable {
+            return Ok(None);
+        }
+
+        let ty = self.anonymous_callable_type(key, cancellation)?;
+
+        Ok(match self.semantic_value_store()?.type_data(ty) {
+            TypeData::Callable(callable) if !callable.phase_behaviors().body().clauses().is_empty() => {
+                Some(self.value_inputs(ty, cancellation)?)
+            }
+            _ => None,
+        })
+    }
+
+    /// Returns what the clauses in the type of a lambda or of a callable value say about the borrows that a call gets.
+    fn value_inputs(&self, ty: TypeId, cancellation: &CancellationToken) -> Result<DeclaredInputs, FactQueryError> {
+        let TypeData::Callable(callable) = self.semantic_value_store()?.type_data(ty) else {
+            panic!("a callable value has a callable type: {ty:?}");
+        };
+
+        let terms = CallTerms {
+            inputs: ClauseInputs::of_type(callable),
+            result: Some(callable.result()),
+            clauses: callable.phase_behaviors().body().clauses(),
+        };
+
+        // The declaration behind the value can know the types that type parameters stand for.
+        self.inputs_of_terms(
+            &terms,
+            &terms,
+            true,
+            &mut TypeContents::borrows(),
+            &mut TypeContents::completions(),
+            cancellation,
+        )
     }
 
     /// Returns what the declaration of a body says about the borrows it gets where the static guard of the `when(...)`
@@ -85,36 +179,70 @@ impl Compilation {
     ) -> Result<DeclaredInputs, FactQueryError> {
         let values = self.semantic_value_store()?;
 
-        let (mut signature, contract) = self.signature_and_contract(callable, cancellation)?;
+        let (signature, contract) = self.signature_and_contract(callable, cancellation)?;
 
         // The group's clauses limit what the declaration's clauses allow.
-        if let Some(group) = group {
-            let context = self.binding_context(cancellation)?;
+        let guarded = match group {
+            Some(group) => {
+                let context = self.binding_context(cancellation)?;
 
-            let (borrows, writes) = guarded_access_paths(&context, callable, group).map_err(binding_query_error)?;
+                let (borrows, writes) = guarded_access_paths(&context, callable, group).map_err(binding_query_error)?;
 
-            signature = Arc::new(DiagnosticResult::new(
-                signature.value().clone().with_borrows(borrows).with_writes(writes),
-                signature.diagnostics().clone(),
-            ));
-        }
+                let isolated = signature.value().clauses().isolated().iter().cloned();
+
+                Some(AccessClauses::new(borrows, writes, isolated))
+            }
+            None => None,
+        };
 
         // A type with an invalid constant is an error already, so nothing is ruled out here.
-        let (has_place, completes_later) = match self.resolve_declared_type(contract.value().result(), cancellation)? {
-            Some(result) => (self.may_contain(result, places)?, self.may_contain(result, completions)?),
+        let own = CallTerms {
+            inputs: ClauseInputs::of_signature(signature.value(), values),
+            result: self.resolve_declared_type(signature.value().result(), cancellation)?,
+            clauses: guarded.as_ref().unwrap_or(signature.value().clauses()),
+        };
+
+        let contract = CallTerms {
+            inputs: ClauseInputs::of_signature(contract.value(), values),
+            result: self.resolve_declared_type(contract.value().result(), cancellation)?,
+            clauses: contract.value().clauses(),
+        };
+
+        self.inputs_of_terms(&own, &contract, false, places, completions, cancellation)
+    }
+
+    /// Returns what a callable says about the borrows it gets, from its `own` terms and from those of the declaration
+    /// that its callers rely on. A callable value `is_opaque`, because the declaration behind it can know the types that
+    /// type parameters stand for.
+    fn inputs_of_terms(
+        &self,
+        own: &CallTerms<'_>,
+        contract: &CallTerms<'_>,
+        is_opaque: bool,
+        places: &mut TypeContents,
+        completions: &mut TypeContents,
+        cancellation: &CancellationToken,
+    ) -> Result<DeclaredInputs, FactQueryError> {
+        let values = self.semantic_value_store()?;
+
+        let (has_place, completes_later) = match contract.result {
+            Some(result) => (
+                self.may_contain(result, places)?,
+                self.may_contain(result, completions)? || is_opaque && !values.type_is_concrete(result),
+            ),
             None => (true, true),
         };
 
-        let kept_paths = named_paths(contract.value().borrows(), signature.value().borrows());
-        let written_paths = named_paths(contract.value().writes(), signature.value().writes());
+        let kept_paths = named_paths(contract.clauses.borrows(), own.clauses.borrows());
+        let written_paths = named_paths(contract.clauses.writes(), own.clauses.writes());
 
-        let named_by = if signature.value().borrows().is_some() {
-            signature.value()
+        let named_by = if own.clauses.borrows().is_some() {
+            &own.inputs
         } else {
-            contract.value()
+            &contract.inputs
         };
 
-        let first = u32::from(named_by.receiver().is_some());
+        let first = named_by.first_parameter();
 
         // With a clause, the result depends only on what its entries name. Every entry names what lies in an input, and
         // only an entry that borrows can keep the borrow that the call is lent. A borrow through a shared borrow stored in
@@ -126,7 +254,7 @@ impl Compilation {
                     .filter_map(|path| input_position(path.root(), first))
                     .collect::<Vec<_>>();
 
-                let behind_pointers = self.behind_pointers(named_by, &paths, first, cancellation)?;
+                let behind_pointers = self.behind_pointers(named_by, &paths, cancellation)?;
 
                 let borrows = paths.into_iter().filter(|path| path.borrow().is_some()).collect();
 
@@ -138,13 +266,13 @@ impl Compilation {
         };
 
         // A fulfillment keeps what the trait says, and its own types can only narrow it.
-        let own_has_place = match self.resolve_declared_type(signature.value().result(), cancellation)? {
+        let own_has_place = match own.result {
             Some(result) => self.may_contain(result, places)?,
             None => true,
         };
 
-        let mut keeps_stored = self.keeps_stored(contract.value(), has_place, cancellation)?;
-        let own_keeps_stored = self.keeps_stored(signature.value(), own_has_place, cancellation)?;
+        let mut keeps_stored = self.keeps_stored(&contract.inputs, has_place, cancellation)?;
+        let own_keeps_stored = self.keeps_stored(&own.inputs, own_has_place, cancellation)?;
 
         for (keeps, own) in keeps_stored.iter_mut().zip(own_keeps_stored) {
             *keeps &= own;
@@ -168,21 +296,20 @@ impl Compilation {
         // The clause of a fulfillment can only narrow what the trait says, also when the trait's result type says it.
         let kept = |root| match &kept_paths {
             Some(paths) => {
-                paths.iter().any(|path| path.root() == root) && (contract.value().borrows().is_some() || has_place)
+                paths.iter().any(|path| path.root() == root) && (contract.clauses.borrows().is_some() || has_place)
             }
             None => has_place,
         };
 
-        let receiver = signature.value().receiver().map(|receiver| match receiver.mode() {
+        let receiver = own.inputs.receiver().map(|receiver| match receiver.mode() {
             ReceiverMode::Shared => Some((AccessPathRoot::Receiver, BorrowKind::Shared)),
             ReceiverMode::Mutable => Some((AccessPathRoot::Receiver, BorrowKind::Mutable)),
             ReceiverMode::Consuming | ReceiverMode::ConsumingMutable => None,
         });
 
-        let parameters = signature
-            .value()
-            .parameter_type_templates(values)
-            .unwrap_or_else(|error| panic!("the signature of {callable:?} names its parameter types: {error:?}"))
+        let parameters = own
+            .inputs
+            .parameters()
             .iter()
             .zip(0..)
             .map(|(parameter, position)| {
@@ -200,7 +327,7 @@ impl Compilation {
         let writes = declared_writes(written_paths.as_deref(), first);
 
         // Callers rely on the declaration that the contract states, so its types say where a borrow can be stored.
-        let reach = self.input_reach(contract.value(), cancellation)?;
+        let reach = self.input_reach(&contract.inputs, cancellation)?;
         let mut inputs = Vec::with_capacity(reach.len());
         let mut parts = Vec::new();
 
@@ -215,7 +342,7 @@ impl Compilation {
 
             inputs.push(InputBorrows::Lent {
                 kept,
-                stored: self.stores_lent(&reach, position, writes.as_ref())?,
+                stored: self.stores_lent(&reach, position, writes.as_ref(), is_opaque)?,
             });
 
             let kept_entries = if kept {
@@ -271,14 +398,14 @@ impl Compilation {
             inputs: inputs.into(),
             stored,
             completes_later,
-            lists_borrows: contract.value().borrows().is_some() || signature.value().borrows().is_some(),
+            lists_borrows: contract.clauses.borrows().is_some() || own.clauses.borrows().is_some(),
             parts: parts.into(),
             writes,
             isolated: contract
-                .value()
+                .clauses
                 .isolated()
                 .iter()
-                .chain(signature.value().isolated())
+                .chain(own.clauses.isolated())
                 .filter_map(|isolation| {
                     let storage = input_position(isolation.storage().root(), first)?;
 
@@ -293,12 +420,12 @@ impl Compilation {
     /// second.
     pub(super) fn entries_of_inputs(
         &self,
-        declaration: &CallableSignatureTemplate,
+        declaration: &ClauseInputs,
         paths: Vec<AccessPath>,
         cancellation: &CancellationToken,
     ) -> Result<(Vec<AccessPath>, Vec<u32>), FactQueryError> {
         let reach = self.input_reach(declaration, cancellation)?;
-        let first = u32::from(declaration.receiver().is_some());
+        let first = declaration.first_parameter();
         let mut entries = Vec::with_capacity(paths.len());
         let mut names_stored = Vec::new();
 
@@ -332,7 +459,7 @@ impl Compilation {
         let (signature, contract) = self.signature_and_contract(callable, cancellation)?;
 
         let first = u32::from(signature.value().receiver().is_some());
-        let written_paths = named_paths(contract.value().writes(), signature.value().writes());
+        let written_paths = named_paths(contract.value().clauses().writes(), signature.value().clauses().writes());
 
         Ok(declared_writes(written_paths.as_deref(), first))
     }
@@ -341,12 +468,17 @@ impl Compilation {
     pub(in crate::compilation::lowering) fn written_pointers(
         &self,
         mir: &MirUnit,
-        declared: &HashMap<CallableSymbolId, Arc<DeclaredInputs>>,
+        callee: &dyn Fn(&MirOperationKind) -> Option<Callee>,
+        declared: &CalleeInputs,
     ) -> Result<TypeContents, FactQueryError> {
         let mut pointers = TypeContents::raw_pointers();
 
-        for (call, callable) in declared_calls(mir) {
-            if declared[&callable].writes.is_some() {
+        for operation in mir.operations() {
+            let (Some(callee), Some(call)) = (callee(operation.kind()), called(operation.kind())) else {
+                continue;
+            };
+
+            if declared[&callee].writes.is_some() {
                 for argument in call.arguments() {
                     let ty = mir.operand_type(argument.value()).expect("an argument belongs to its body");
 
@@ -381,6 +513,22 @@ impl Compilation {
         };
 
         Ok((signature(callable)?, signature(contract)?))
+    }
+}
+
+/// Returns the callee of an operation that calls one of the callable values whose types have clauses.
+pub(in crate::compilation::lowering) fn called_value(
+    called_values: &HashMap<MirOperand, TypeId>,
+    operation: &MirOperationKind,
+) -> Option<Callee> {
+    called_values.get(indirect_callee(operation)?).copied().map(Callee::Value)
+}
+
+/// Returns the callable value that an operation calls, when it calls one.
+fn indirect_callee(operation: &MirOperationKind) -> Option<&MirOperand> {
+    match called(operation)?.target() {
+        MirCallTarget::Indirect { callee, .. } => Some(callee),
+        _ => None,
     }
 }
 

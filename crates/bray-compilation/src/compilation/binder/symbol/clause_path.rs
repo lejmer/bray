@@ -1,10 +1,13 @@
-use bray_binder::{ClauseBound, ClausePath, ClauseStep, SymbolQueryProvider};
+use std::sync::Arc;
+
+use bray_binder::{AccessPathClauses, ClauseBound, ClausePath, ClauseStep, SymbolQueryProvider};
 use bray_compiler_known::RepresentationRole;
-use bray_diagnostics::Diagnostic;
+use bray_diagnostics::{Diagnostic, DiagnosticBag};
 use bray_symbols::{
-    AccessPath, AccessPathRoot, AccessPathStep, AnySymbolId, BorrowKind, CallableSignatureTemplate, GenericArgument,
-    GenericArgumentTemplate, GenericSubstitutionId, ImplementationSubjectQuery, MemberLookupResult, NamedTypeSymbolId,
-    ReceiverMode, SelfTypeContext, StructFieldTypeQuery, StructSymbolId, SymbolOrdinal, SymbolQueryRequest, TypeData,
+    AccessClauses, AccessPath, AccessPathRoot, AccessPathStep, AnySymbolId, BorrowKind, CallableSignatureTemplate,
+    CallableTypeData, GenericArgument, GenericArgumentTemplate, GenericSubstitutionId, ImplementationSubjectQuery,
+    Isolation, MemberLookupResult, NamedTypeSymbolId, ReceiverMode, ReceiverParameterSignature, SelfTypeContext,
+    SemanticValueStore, StructFieldTypeQuery, StructSymbolId, SymbolOrdinal, SymbolQueryRequest, TypeData,
     TypeExpressionTemplate,
 };
 
@@ -34,10 +37,101 @@ enum Shape {
 /// doesn't apply to the value before it.
 pub(super) fn resolve_clause_path(
     context: &CompilationBindingContext<'_>,
-    signature: &CallableSignatureTemplate,
+    inputs: &ClauseInputs,
     entry: &ClausePath,
 ) -> BindingQueryResult<Result<AccessPath, Diagnostic>> {
-    Ok(walk(context, signature, entry)?.map(|(path, _)| path))
+    Ok(walk(context, inputs, entry)?.map(|(path, _)| path))
+}
+
+/// The inputs that the entries of a callable's clauses can name.
+#[derive(Clone, Debug)]
+pub(in crate::compilation) struct ClauseInputs {
+    receiver: Option<ReceiverParameterSignature>,
+    parameters: Vec<TypeExpressionTemplate>,
+}
+
+impl ClauseInputs {
+    /// Returns the inputs of a declaration.
+    pub(in crate::compilation) fn of_signature(
+        signature: &CallableSignatureTemplate,
+        values: &SemanticValueStore,
+    ) -> Self {
+        Self {
+            receiver: signature.receiver(),
+            parameters: signature
+                .parameter_type_templates(values)
+                .unwrap_or_else(|error| panic!("a bound signature names its parameter types: {error:?}")),
+        }
+    }
+
+    /// Returns the inputs of a lambda or a callable type.
+    pub(in crate::compilation) fn of_type(callable: &CallableTypeData) -> Self {
+        Self {
+            receiver: None,
+            parameters: callable
+                .parameters()
+                .iter()
+                .map(|parameter| TypeExpressionTemplate::Resolved(parameter.ty()))
+                .collect(),
+        }
+    }
+
+    /// Returns the receiver, when there is one.
+    pub(in crate::compilation) const fn receiver(&self) -> Option<&ReceiverParameterSignature> {
+        self.receiver.as_ref()
+    }
+
+    /// Returns the types of the parameters, in order.
+    pub(in crate::compilation) fn parameters(&self) -> &[TypeExpressionTemplate] {
+        &self.parameters
+    }
+
+    /// Returns the position of the first parameter among the inputs, which a receiver comes before.
+    pub(in crate::compilation) fn first_parameter(&self) -> u32 {
+        u32::from(self.receiver.is_some())
+    }
+}
+
+/// Resolves the clauses of a declaration, a lambda or a callable type with the types of its inputs. Entries that don't
+/// name anything are reported and left out.
+pub(super) fn resolve_access_clauses(
+    context: &CompilationBindingContext<'_>,
+    inputs: &ClauseInputs,
+    clauses: &AccessPathClauses,
+    diagnostics: &mut DiagnosticBag,
+) -> BindingQueryResult<AccessClauses> {
+    let mut resolve = |entries: &Option<Arc<[ClausePath]>>| -> BindingQueryResult<_> {
+        let Some(entries) = entries else {
+            return Ok(None);
+        };
+
+        let mut resolved = Vec::with_capacity(entries.len());
+
+        for entry in entries.iter() {
+            match resolve_clause_path(context, inputs, entry)? {
+                Ok(path) => resolved.push(path),
+                Err(diagnostic) => diagnostics.add(diagnostic),
+            }
+        }
+
+        Ok(Some(resolved.into()))
+    };
+
+    let borrows = resolve(&clauses.borrows)?;
+    let writes = resolve(&clauses.writes)?;
+    let mut isolated = Vec::with_capacity(clauses.isolated.len());
+
+    for (storage, from) in clauses.isolated.iter() {
+        match (
+            resolve_clause_path(context, inputs, storage)?,
+            resolve_clause_path(context, inputs, from)?,
+        ) {
+            (Ok(storage), Ok(from)) => isolated.push(Isolation::new(storage, from)),
+            (storage, from) => diagnostics.add_range(storage.err().into_iter().chain(from.err())),
+        }
+    }
+
+    Ok(AccessClauses::new(borrows, writes, isolated))
 }
 
 /// The borrows on the way from the root of an entry to what it names.
@@ -64,13 +158,13 @@ impl Way {
 /// error.
 fn walk(
     context: &CompilationBindingContext<'_>,
-    signature: &CallableSignatureTemplate,
+    inputs: &ClauseInputs,
     entry: &ClausePath,
 ) -> BindingQueryResult<Result<(AccessPath, Option<TypeExpressionTemplate>), Diagnostic>> {
     let mut way = Way::default();
 
     let mut ty = match entry.root() {
-        AccessPathRoot::Receiver => signature.receiver().map(|receiver| {
+        AccessPathRoot::Receiver => inputs.receiver.as_ref().map(|receiver| {
             match receiver.mode() {
                 ReceiverMode::Shared => way.pass(BorrowKind::Shared),
                 ReceiverMode::Mutable => way.pass(BorrowKind::Mutable),
@@ -79,9 +173,8 @@ fn walk(
 
             TypeExpressionTemplate::Resolved(receiver.ty())
         }),
-        AccessPathRoot::Parameter(position) => signature
-            .parameter_type_templates(context.semantic_values)
-            .unwrap_or_else(|error| panic!("a bound signature names its parameter types: {error:?}"))
+        AccessPathRoot::Parameter(position) => inputs
+            .parameters
             .get(usize::try_from(position.raw()).expect("a position fits"))
             .cloned(),
         AccessPathRoot::External => None,
@@ -158,7 +251,7 @@ fn walk(
                 }
             },
             ClauseStep::Element(index) => {
-                if let Err(diagnostic) = check_bound(context, signature, Some(index))? {
+                if let Err(diagnostic) = check_bound(context, inputs, Some(index))? {
                     return Ok(Err(diagnostic));
                 }
 
@@ -169,7 +262,7 @@ fn walk(
             }
             ClauseStep::Range(start, end) => {
                 for bound in [start, end] {
-                    if let Err(diagnostic) = check_bound(context, signature, bound.as_ref())? {
+                    if let Err(diagnostic) = check_bound(context, inputs, bound.as_ref())? {
                         return Ok(Err(diagnostic));
                     }
                 }
@@ -206,14 +299,14 @@ fn walk(
 /// Checks that an index or a bound is an integer literal or a path to a `usize` value.
 fn check_bound(
     context: &CompilationBindingContext<'_>,
-    signature: &CallableSignatureTemplate,
+    inputs: &ClauseInputs,
     bound: Option<&ClauseBound>,
 ) -> BindingQueryResult<Result<(), Diagnostic>> {
     let Some(ClauseBound::Path(path)) = bound else {
         return Ok(Ok(()));
     };
 
-    Ok(match walk(context, signature, path)? {
+    Ok(match walk(context, inputs, path)? {
         Ok((_, Some(ty))) if matches!(shape(context, &ty)?, Shape::Index) => Ok(()),
         Ok(_) => Err(path.unsupported()),
         Err(diagnostic) => Err(diagnostic),

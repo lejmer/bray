@@ -1186,7 +1186,15 @@ mod tests {
                 .with_execution_promises([CallableExecutionPromise::new(
                     [predicate],
                     [bray_symbols::ExecutionProperty::Pure],
-                )]);
+                )])
+                .with_clauses(bray_symbols::AccessClauses::new(
+                    Some(std::sync::Arc::from([bray_symbols::AccessPath::new(
+                        bray_symbols::AccessPathRoot::Parameter(SymbolOrdinal::new(0)),
+                        [],
+                    )])),
+                    None,
+                    [],
+                ));
 
             *callable = callable.clone().with_phase_behaviors(phase_behaviors);
 
@@ -1229,6 +1237,17 @@ mod tests {
                 };
 
                 assert_eq!(callable.phase_behaviors().invocation().execution_promises().len(), 1);
+
+                assert_eq!(
+                    callable.phase_behaviors().body().clauses().borrows(),
+                    Some(
+                        [bray_symbols::AccessPath::new(
+                            bray_symbols::AccessPathRoot::Parameter(SymbolOrdinal::new(0)),
+                            [],
+                        )]
+                        .as_slice()
+                    )
+                );
             }
         }
     }

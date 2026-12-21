@@ -22,7 +22,7 @@ use bray_syntax::{
 use super::super::context::CompilationBindingContext;
 use super::binding::CompilationSymbolQueryEvaluator;
 use super::cache::CompilationSymbolSemantics;
-use super::clause_path::resolve_clause_path;
+use super::clause_path::{ClauseInputs, resolve_access_clauses, resolve_clause_path};
 use super::environment::type_binder;
 use super::surface::{declaration_callable_surface, declaration_child, declaration_syntax};
 use crate::compilation::binder::symbol_query_contract_binding_error as query_contract;
@@ -653,8 +653,10 @@ pub(in crate::compilation) fn guarded_access_paths(
     let signature = context.resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))?;
     let signature = signature.value();
 
-    let mut borrows = signature.borrows().map(Arc::from);
-    let mut writes = signature.writes().map(Arc::from);
+    let inputs = ClauseInputs::of_signature(signature, context.semantic_values);
+
+    let mut borrows = signature.clauses().borrows().map(Arc::from);
+    let mut writes = signature.clauses().writes().map(Arc::from);
 
     let narrow = |limit: &mut AccessLimit, entries: Option<Arc<[ClausePath]>>| -> BindingQueryResult<()> {
         let Some(entries) = entries else {
@@ -665,7 +667,7 @@ pub(in crate::compilation) fn guarded_access_paths(
 
         for entry in entries.iter() {
             // The base check reports an entry that names nothing.
-            if let Ok(path) = resolve_clause_path(context, signature, entry)? {
+            if let Ok(path) = resolve_clause_path(context, &inputs, entry)? {
                 resolved.push(path);
             }
         }
@@ -743,37 +745,8 @@ fn bind_callable_signature(
 
     diagnostics.add_range(clause_diagnostics);
 
-    let mut resolve = |entries: Option<Arc<[ClausePath]>>| -> BindingQueryResult<_> {
-        let Some(entries) = entries else {
-            return Ok(None);
-        };
-
-        let mut resolved = Vec::with_capacity(entries.len());
-
-        for entry in entries.iter() {
-            match resolve_clause_path(context, &signature, entry)? {
-                Ok(path) => resolved.push(path),
-                Err(diagnostic) => diagnostics.add(diagnostic),
-            }
-        }
-
-        Ok(Some(resolved.into()))
-    };
-
-    let borrows = resolve(access_paths.borrows)?;
-    let writes = resolve(access_paths.writes)?;
-
-    let mut isolated = Vec::with_capacity(access_paths.isolated.len());
-
-    for (storage, from) in access_paths.isolated.iter() {
-        match (
-            resolve_clause_path(context, &signature, storage)?,
-            resolve_clause_path(context, &signature, from)?,
-        ) {
-            (Ok(storage), Ok(from)) => isolated.push(bray_symbols::Isolation::new(storage, from)),
-            (storage, from) => diagnostics.add_range(storage.err().into_iter().chain(from.err())),
-        }
-    }
+    let inputs = ClauseInputs::of_signature(&signature, context.semantic_values);
+    let clauses = resolve_access_clauses(context, &inputs, &access_paths, &mut diagnostics)?;
 
     let invocation = if surface.has_body && !native_body {
         bray_symbols::CallableInvocation::Bray
@@ -785,9 +758,7 @@ fn bind_callable_signature(
         signature
             .with_body(surface.has_body)
             .with_invocation(invocation)
-            .with_borrows(borrows)
-            .with_writes(writes)
-            .with_isolated(isolated),
+            .with_clauses(clauses),
         diagnostics,
     ))
 }

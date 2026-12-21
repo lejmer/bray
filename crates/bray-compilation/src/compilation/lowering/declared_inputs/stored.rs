@@ -2,14 +2,14 @@ use bray_binder::SymbolQueryProvider;
 use bray_checker::body::WriteSet;
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
-    AccessPath, AccessPathStep, BorrowKind, CallableSignatureTemplate, GenericArgument, ReceiverMode,
-    SemanticValueStore, StructFieldTypeQuery, SymbolQueryRequest, TypeData, TypeId,
+    AccessPath, AccessPathStep, BorrowKind, GenericArgument, ReceiverMode, SemanticValueStore, StructFieldTypeQuery,
+    SymbolQueryRequest, TypeData, TypeId,
 };
 
 use super::super::borrows::TypeContents;
 use super::callable::input_position;
 use crate::compilation::Compilation;
-use crate::compilation::binder::binding_query_error;
+use crate::compilation::binder::{ClauseInputs, binding_query_error};
 use crate::compilation::foreign::compiler_known_representation;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -19,20 +19,16 @@ impl Compilation {
     /// on.
     pub(super) fn behind_pointers(
         &self,
-        declaration: &CallableSignatureTemplate,
+        declaration: &ClauseInputs,
         paths: &[AccessPath],
-        first: u32,
         cancellation: &CancellationToken,
     ) -> Result<Vec<u32>, FactQueryError> {
         let values = self.semantic_value_store()?;
 
-        let parameters = declaration
-            .parameter_type_templates(values)
-            .unwrap_or_else(|error| panic!("a signature names its parameter types: {error:?}"));
-
+        let first = declaration.first_parameter();
         let mut behind = Vec::new();
 
-        for (parameter, position) in parameters.iter().zip(first..) {
+        for (parameter, position) in declaration.parameters().iter().zip(first..) {
             let mut naming = paths
                 .iter()
                 .filter(|path| input_position(path.root(), first) == Some(position))
@@ -63,7 +59,7 @@ impl Compilation {
     /// a value.
     pub(super) fn keeps_stored(
         &self,
-        declaration: &CallableSignatureTemplate,
+        declaration: &ClauseInputs,
         has_place: bool,
         cancellation: &CancellationToken,
     ) -> Result<Vec<bool>, FactQueryError> {
@@ -149,13 +145,13 @@ impl Compilation {
     /// Returns what a callable can do with each of its inputs, in the order of the declaration.
     pub(super) fn input_reach(
         &self,
-        signature: &CallableSignatureTemplate,
+        inputs: &ClauseInputs,
         cancellation: &CancellationToken,
     ) -> Result<Vec<InputReach>, FactQueryError> {
         let values = self.semantic_value_store()?;
         let mut reach = Vec::new();
 
-        if let Some(receiver) = signature.receiver() {
+        if let Some(receiver) = inputs.receiver() {
             let ty = receiver.ty();
 
             reach.push(match (values.type_data(ty), receiver.mode()) {
@@ -183,11 +179,7 @@ impl Compilation {
             });
         }
 
-        let parameters = signature
-            .parameter_type_templates(values)
-            .unwrap_or_else(|error| panic!("a signature names its parameter types: {error:?}"));
-
-        for parameter in parameters.iter() {
+        for parameter in inputs.parameters() {
             reach.push(match self.resolve_declared_type(parameter, cancellation)? {
                 Some(ty) => InputReach {
                     lent: match values.type_data(ty) {
@@ -204,12 +196,14 @@ impl Compilation {
     }
 
     /// Whether a callable can store the borrow that it is lent at a position in what another input lets it change,
-    /// because the type there has a place for it.
+    /// because the type there has a place for it. What an opaque callable changes has such a place also in a type that
+    /// the caller doesn't know.
     pub(super) fn stores_lent(
         &self,
         reach: &[InputReach],
         position: u32,
         writes: Option<&WriteSet>,
+        is_opaque: bool,
     ) -> Result<bool, FactQueryError> {
         let Some((kind, target)) = reach[usize::try_from(position).expect("a position fits")].lent else {
             return Ok(false);
@@ -220,13 +214,22 @@ impl Compilation {
                 continue;
             }
 
+            let takes_unknown = match input.changes {
+                Changes::Whole(ty) | Changes::Behind(ty) => {
+                    is_opaque
+                        && !self.semantic_value_store()?.type_is_concrete(ty)
+                        && self.may_contain(ty, &mut TypeContents::stored_borrows())?
+                }
+                Changes::Nothing => false,
+            };
+
             let has_place = match input.changes {
                 Changes::Nothing => false,
                 Changes::Whole(ty) => self.may_contain(ty, &mut TypeContents::place(kind, target))?,
                 Changes::Behind(ty) => self.may_contain(ty, &mut TypeContents::changeable_place(kind, target))?,
             };
 
-            if has_place {
+            if takes_unknown || has_place {
                 return Ok(true);
             }
         }
@@ -255,7 +258,11 @@ pub(super) enum Changes {
 }
 
 /// Returns the type of the target of a raw pointer type, or nothing for any other type.
-pub(super) fn raw_pointer_target(compilation: &Compilation, values: &SemanticValueStore, ty: TypeId) -> Option<TypeId> {
+pub(in crate::compilation::lowering) fn raw_pointer_target(
+    compilation: &Compilation,
+    values: &SemanticValueStore,
+    ty: TypeId,
+) -> Option<TypeId> {
     let TypeData::Named { definition, substitution } = *values.type_data(ty) else {
         return None;
     };
