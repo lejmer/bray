@@ -2,17 +2,17 @@ use std::borrow::Cow;
 
 use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_ir::{
-    MirOperand, MirOperationId, MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirStorageId,
-    MirStorageKind, MirUnit, MirValueId,
+    MirOperand, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind,
+    MirStorageId, MirStorageKind, MirUnit, MirValueId,
 };
 use bray_symbols::{BorrowKind, SemanticValueStore, TypeData, TypeId};
-use hashbrown::HashMap;
+use hashbrown::{HashMap, HashSet};
 
 use super::super::dense::{DenseIndex, DenseSet};
 use super::super::facts::BodyFacts;
 use super::declared::{BorrowRules, InputBorrows, SharedChanges, StoredBorrows};
 use super::parts::{CallPart, Parts};
-use super::rows::Rows;
+use super::rows::{Rows, for_each_place};
 use super::state::{is_behind_reference, reference_depth};
 
 /// One loan of a body.
@@ -126,6 +126,8 @@ pub struct Loans<'body> {
     parts: Parts,
     /// What each input holds when the body starts, itself and inside.
     pub(super) inputs: Box<[(MirStorageId, LoanId, Option<LoanId>)]>,
+    /// The loans of the parts of owned inputs that have loans of their own, with their rows.
+    pub(super) separate: HashMap<MirStorageId, Box<[(usize, LoanId)]>>,
     borrowed: HashMap<MirStorageId, Box<[LoanId]>>,
     /// The storages and values that can hold borrows, and their parts.
     pub(super) rows: Rows,
@@ -318,6 +320,7 @@ impl<'body> Loans<'body> {
             created,
             parts,
             inputs: inputs.into_boxed_slice(),
+            separate: HashMap::new(),
             borrowed: borrowed
                 .into_iter()
                 .map(|(storage, loans)| (storage, loans.into_boxed_slice()))
@@ -469,6 +472,75 @@ impl<'body> Loans<'body> {
             .next()
             .is_some()
             .then(|| Self { leaves_out_pointers: true, ..self.clone() })
+    }
+
+    /// Returns these loans for an analysis in which each part of an owned input that the body names has a loan of its own
+    /// for the borrows that came in with it. That tells apart what two parts of one input lead to.
+    ///
+    /// An input that the body also uses as a whole keeps its one loan, because it can have parts that the body doesn't
+    /// name.
+    pub(in crate::body) fn with_separate_inputs(&self, facts: &BodyFacts) -> Self {
+        let mut used_whole = HashSet::new();
+
+        for_each_place(self.unit, |storage, projections, effect| {
+            let (storage, projections) = facts.move_paths().named(storage, projections);
+
+            if effect != MirPlaceEffect::End
+                && let Some(place) = self.rows.place(storage, &projections)
+                && !self.rows.parts(place.row).is_empty()
+            {
+                used_whole.insert(storage);
+            }
+        });
+
+        let mut loans = self.loans.to_vec();
+        let mut separate = HashMap::<_, Box<[(usize, LoanId)]>>::new();
+
+        for (storage, contents, _) in &self.inputs {
+            let whole = self.loan(*contents);
+
+            if !matches!(whole.origin(), LoanOrigin::Contents(_)) || used_whole.contains(storage) {
+                continue;
+            }
+
+            let row = self.rows.storage(*storage).expect("an input that brings borrows has a row");
+            let mut parts = Vec::new();
+
+            self.rows.add_smallest_parts(row, &mut Vec::new(), &mut parts);
+
+            let parts = parts
+                .into_iter()
+                .map(|(row, path, ty)| {
+                    loans.push(Loan {
+                        place: MirPlace::new(*storage, path, ty),
+                        ..whole.clone()
+                    });
+
+                    (row, LoanId::from_index(loans.len() - 1))
+                })
+                .collect();
+
+            separate.insert(*storage, parts);
+        }
+
+        let mut came_in = DenseSet::empty(loans.len());
+        let mut vouched = DenseSet::empty(loans.len());
+
+        self.came_in.iter().for_each(|loan| came_in.insert(loan));
+        self.vouched.iter().for_each(|loan| vouched.insert(loan));
+
+        separate
+            .values()
+            .flat_map(|parts| parts.iter())
+            .for_each(|(_, loan)| came_in.insert(*loan));
+
+        Self {
+            loans: loans.into_boxed_slice(),
+            came_in,
+            vouched,
+            separate,
+            ..self.clone()
+        }
     }
 
     /// Returns whether borrows of raw places leave out what their pointers depend on.

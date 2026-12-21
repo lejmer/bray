@@ -25,6 +25,7 @@ mod call_requirements;
 mod call_result_lowering;
 mod callable_value_clauses;
 mod callbacks;
+mod circular_borrows;
 mod cleanup;
 mod comparison;
 mod complex_literals;

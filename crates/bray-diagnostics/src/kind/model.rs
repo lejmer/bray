@@ -359,6 +359,7 @@ define_diagnostic_kinds! {
     /// A `borrows(...)` entry borrows an input that the call owns.
     CheckingBorrowsEntryOwnedInput,
     CheckingBrokenIsolation,
+    CheckingCircularBorrow,
     /// A standalone expression produces a value that is not explicitly discarded.
     CheckingIgnoredExpressionResult,
     /// A half-open range uses an element type outside the integer representations.
@@ -958,6 +959,7 @@ impl DiagnosticKind {
             Self::CheckingBorrowsEntryMutableThroughShared => 7174,
             Self::CheckingBorrowsEntryOwnedInput => 7175,
             Self::CheckingBrokenIsolation => 7176,
+            Self::CheckingCircularBorrow => 7179,
             Self::CheckingInapplicableMember => 7177,
             Self::CheckingIgnoredExpressionResult => 7131,
             Self::CheckingRangeElementTypeMustBeInteger => 7098,
@@ -1349,6 +1351,7 @@ impl DiagnosticKind {
             Self::CheckingBorrowsEntryMutableThroughShared => "checking_borrows_entry_mutable_through_shared",
             Self::CheckingBorrowsEntryOwnedInput => "checking_borrows_entry_owned_input",
             Self::CheckingBrokenIsolation => "checking_broken_isolation",
+            Self::CheckingCircularBorrow => "checking_circular_borrow",
             Self::CheckingIgnoredExpressionResult => "checking_ignored_expression_result",
             Self::CheckingRangeElementTypeMustBeInteger => "checking_range_element_type_must_be_integer",
             Self::CheckingNoCompatiblePropagationBoundary => CHECKING_PROPAGATION_BOUNDARY_KEY,

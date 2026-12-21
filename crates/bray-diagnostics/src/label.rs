@@ -263,6 +263,8 @@ pub enum DiagnosticLabelKind {
     EscapingStorageDependency,
     /// Label for a borrow that outlives the call that it was lent to.
     OutlivingLentBorrow,
+    /// Label for a borrow that is stored where it must not be.
+    StoredBorrow,
     /// Label for the dependency declaration that selected an external artifact.
     DependencySelection,
     /// Label for an await whose required semantic state is unavailable.
@@ -381,6 +383,7 @@ impl DiagnosticLabelKind {
             Self::InactiveUnionPayload => "inactive_union_payload",
             Self::EscapingStorageDependency => "escaping_storage_dependency",
             Self::OutlivingLentBorrow => "outliving_lent_borrow",
+            Self::StoredBorrow => "stored_borrow",
             Self::DependencySelection => "dependency_selection",
             Self::InvalidAsyncOperation => "invalid_async_operation",
             Self::InvalidTrustedCapabilityRequirement => "invalid_trusted_capability_requirement",

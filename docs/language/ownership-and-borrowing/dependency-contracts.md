@@ -258,6 +258,26 @@ func add(pos list: &mut std.collection.List<&Item>, pos item: &Item)
 
 After the call, `list` depends on `item`.
 
+A call can't store a borrow in storage that the same borrow reaches.
+
+```bray
+struct Node
+{
+    mut value: u32;
+    mut link: (&u32)?;
+}
+
+struct Holder
+{
+    node: &mut Node;
+}
+
+func tie(pos holder: Holder)
+{
+    holder.node.link = &holder.node.value; // invalid
+}
+```
+
 The declaration behind a callable value can know the type that a type parameter stands for. A call through a callable
 value can therefore store every borrow in its inputs in any part of its write set whose type can contain a borrow.
 

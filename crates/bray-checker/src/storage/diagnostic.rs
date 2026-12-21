@@ -129,6 +129,9 @@ pub fn escaping_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
                 DiagnosticKind::CheckingBrokenIsolation,
                 DiagnosticNoteKind::KeepIsolatedStorageUnreached,
             ),
+            (_, BorrowExit::Circle) => {
+                (DiagnosticKind::CheckingCircularBorrow, DiagnosticNoteKind::StoreBorrowElsewhere)
+            }
             (BorrowLimit::Storage, _) | (_, BorrowExit::Scope) => {
                 diagnostics.add(escaping_storage_dependency_diagnostic(id, source, storage));
 
@@ -144,14 +147,23 @@ pub fn escaping_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
             ),
         };
 
+        let (label, related) = match exit {
+            BorrowExit::Circle => (
+                DiagnosticLabelKind::StoredBorrow,
+                DiagnosticRelatedLocationKind::DependencyStorageOrigin,
+            ),
+            BorrowExit::Isolation => (DiagnosticLabelKind::StoredBorrow, DiagnosticRelatedLocationKind::LentInput),
+            _ => (
+                DiagnosticLabelKind::OutlivingLentBorrow,
+                DiagnosticRelatedLocationKind::LentInput,
+            ),
+        };
+
         diagnostics.add(
             Diagnostic::new(id, kind, SeverityKind::Error)
                 .with_primary_span(source)
-                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::OutlivingLentBorrow, source))
-                .with_related_location(DiagnosticRelatedLocation::new(
-                    DiagnosticRelatedLocationKind::LentInput,
-                    storage,
-                ))
+                .with_label(DiagnosticLabel::primary(label, source))
+                .with_related_location(DiagnosticRelatedLocation::new(related, storage))
                 .with_note(DiagnosticNote::new(note)),
         );
     }

@@ -1114,6 +1114,14 @@ impl DiagnosticKind {
                     DiagnosticNoteKind::KeepIsolatedStorageUnreached
                 ),
             ),
+            Self::CheckingCircularBorrow => Self::quality_source(
+                &[],
+                related_note_components!(
+                    &[],
+                    DiagnosticRelatedLocationKind::DependencyStorageOrigin,
+                    DiagnosticNoteKind::StoreBorrowElsewhere
+                ),
+            ),
             Self::CheckingStoredLentBorrow => Self::quality_source(
                 &[],
                 related_note_components!(
