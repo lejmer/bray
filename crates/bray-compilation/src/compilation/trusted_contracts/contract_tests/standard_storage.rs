@@ -394,7 +394,7 @@ fn production_unix_text_storage_establishes_its_buffer_bounds() {
     );
 
     for name in [
-        "fill_working_directory",
+        "read_working_directory",
         "working_directory_storage",
         "read_context_buffer",
         "read_descriptor_to_end",

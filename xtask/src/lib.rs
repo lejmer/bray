@@ -17,7 +17,7 @@ pub mod json;
 mod manifests;
 pub mod progress;
 mod pull_request;
-mod source_format;
+pub mod source_format;
 mod style;
 mod testing;
 pub mod validation_process;

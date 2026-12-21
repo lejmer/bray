@@ -1,10 +1,12 @@
 use std::process::ExitCode;
 
 use super::workspace::RustWorkspace;
-use super::{codegen, dependencies, emission, linker, lowering, memory, native_execution, parser, semantic};
+use super::{
+    codegen, dependencies, emission, linker, lowering, memory, native_execution, parser, semantic, target_parity,
+};
 use xtask::{command, workspace};
 
-const USAGE: &str = "usage: cargo xtask readiness [parser | semantic | diagnostics | dependencies | lowering | memory | codegen | emission | linker | native-execution]";
+const USAGE: &str = "usage: cargo xtask readiness [parser | semantic | diagnostics | dependencies | lowering | memory | codegen | emission | linker | target-parity | native-execution]";
 
 pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
     let audit = arguments.next();
@@ -56,7 +58,9 @@ fn run_audit(audit: Option<&str>, workspace: &RustWorkspace) -> Result<(), Strin
 
             audit_phase("Auditing emission readiness", || emission::audit(workspace))?;
 
-            audit_phase("Auditing linker readiness", || linker::audit(workspace))
+            audit_phase("Auditing linker readiness", || linker::audit(workspace))?;
+
+            audit_target_parity()
         }
         Some("parser") => audit_phase("Auditing parser readiness", || parser::audit(workspace)),
         Some("semantic") => audit_phase("Auditing semantic readiness", || semantic::audit_coverage(workspace)),
@@ -67,9 +71,16 @@ fn run_audit(audit: Option<&str>, workspace: &RustWorkspace) -> Result<(), Strin
         Some("codegen") => audit_phase("Auditing code generation readiness", || codegen::audit(workspace)),
         Some("emission") => audit_phase("Auditing emission readiness", || emission::audit(workspace)),
         Some("linker") => audit_phase("Auditing linker readiness", || linker::audit(workspace)),
+        Some("target-parity") => audit_target_parity(),
         Some("native-execution") => unreachable!("native execution does not load the Rust corpus"),
         Some(_) => Err(USAGE.to_owned()),
     }
+}
+
+fn audit_target_parity() -> Result<(), String> {
+    let root = workspace::root()?;
+
+    audit_phase("Auditing target parity", || target_parity::audit(&root))
 }
 
 fn audit_phase(label: &str, audit: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
