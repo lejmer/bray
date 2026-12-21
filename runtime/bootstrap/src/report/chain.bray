@@ -72,7 +72,12 @@ trusted internal func admit(pos count: usize) -> Owner
 
     let mut destination = bray.runtime.bootstrap.empty_records();
     let pointer = std.memory.address_of_mut<bray.runtime.bootstrap.ReportRecords>(&mut destination);
-    let (status, records) = trusted bray.runtime.bootstrap.admit_record_values(count, destination, pointer);
+
+    let (status, records) = trusted bray.runtime.bootstrap.admit_record_values(
+        count,
+        bray.runtime.bootstrap.empty_records(),
+        pointer
+    );
 
     trusted commit(&mut owner, status, records);
 

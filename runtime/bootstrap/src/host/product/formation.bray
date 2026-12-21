@@ -47,6 +47,7 @@ trusted internal func commit_formation_locked(
         )
     )
     ensures(trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition))
+    borrows()
     uses(intrinsic)
 {
     let host = trusted bray.runtime.bootstrap.host.host_value(lease, anchor);
@@ -105,6 +106,7 @@ trusted internal func form(pos key: usize) -> Observation
 
 trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedProvider?)) -> Observation
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
+    borrows()
     uses(raw_memory, unchecked_init, foreign_call, intrinsic)
 {
     let selected = trusted descriptor(key);

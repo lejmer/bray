@@ -15,6 +15,7 @@ trusted internal func withdraw_inactive_driver(pos owner: &Current) -> bray.runt
         trusted view_owned(owner = &owner.acquisition),
         result matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(owner = &result)
     )
+    borrows(owner.pointer.*)
     uses(intrinsic)
 {
     if trusted driver_start_status(owner) != 0

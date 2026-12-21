@@ -89,6 +89,7 @@ internal callable ExecutionFactory =
 
 trusted internal func execution_factory(pos descriptor: &Descriptor) -> ExecutionFactory?
     requires(trusted native_host())
+    borrows()
     uses(layout_reinterpret)
 {
     if std.memory.is_null<u8>(descriptor.execution.address)

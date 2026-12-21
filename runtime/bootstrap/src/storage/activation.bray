@@ -149,6 +149,7 @@ trusted internal func activate_value(
     pos lease: &Lease,
     pos descriptor: &Descriptor
 ) -> DataPointer<u8>
+    borrows()
     uses(intrinsic)
 {
     if !trusted matches_shape(pool, lease, descriptor)

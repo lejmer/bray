@@ -33,6 +33,7 @@ trusted internal func binding_value(pos pointer: DataPointer<ProviderBinding>) -
 
 trusted internal func dependency_value(pos binding: &ProviderBinding, pos index: usize) -> ProviderHandle
     requires(trusted native_host(), index < binding.dependency_count)
+    borrows()
     uses(raw_memory)
 {
     let address = trusted lambda(pos binding: &ProviderBinding, pos index: usize) -> DataPointer<ProviderHandle>
@@ -120,6 +121,7 @@ trusted internal func prepare_provider(pos key: usize, pos binding: &ProviderBin
         trusted bray.runtime.bootstrap.pool.protocol_access(),
         !core.memory.is_null<bray.runtime.bootstrap.provider.Callbacks>(binding.provider.callbacks.address)
     )
+    borrows(binding.provider)
     uses(foreign_call, raw_memory, unchecked_init)
 {
     let residency = match consume trusted bray.runtime.bootstrap.heap.try_buffer<Residency>(1)

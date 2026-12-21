@@ -78,6 +78,7 @@ trusted internal func take_retiring_binding(pos owner: &bray.runtime.bootstrap.h
         trusted bray.runtime.bootstrap.host.execution_owned(owner = owner),
         trusted owned_binding_option(owner = &result)
     )
+    borrows()
     uses(intrinsic)
 {
     let selected = trusted borrow_execution(owner);
@@ -96,7 +97,8 @@ trusted internal func take_retiring_binding(pos owner: &bray.runtime.bootstrap.h
     ) -> Binding?
         requires(trusted bray.runtime.bootstrap.host.execution_owned(owner = owner))
         ensures(trusted owned_binding_option(owner = &result))
-        uses(raw_memory, unchecked_init, intrinsic)
+        borrows(pointer.*)
+        uses(raw_memory, unchecked_init)
     {
         let permit = trusted lambda(
             pos owner: &bray.runtime.bootstrap.host.ExecutionOwner,

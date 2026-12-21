@@ -21,13 +21,14 @@ trusted internal func swap(pos entries: &mut std.memory.RawBuffer<Entry>, pos le
     }
 
     let rows = trusted std.memory.initialized_slice_mut<Entry>(entries);
-    let left_pointer = std.memory.address_of_mut<Entry>(&mut rows[left]);
-    let saved = trusted std.memory.read<Entry>(left_pointer);
-    let right_pointer = std.memory.address_of_mut<Entry>(&mut rows[right]);
-    let replacement = trusted std.memory.read<Entry>(right_pointer);
 
-    trusted std.memory.write<Entry>(left_pointer, replacement);
-    trusted std.memory.write<Entry>(right_pointer, saved);
+    // Each pointer borrows its entry only for the one access, so the two never overlap.
+    let saved = trusted std.memory.read<Entry>(std.memory.address_of_mut<Entry>(&mut rows[left]));
+
+    let replacement = trusted std.memory.read<Entry>(std.memory.address_of_mut<Entry>(&mut rows[right]));
+
+    trusted std.memory.write<Entry>(std.memory.address_of_mut<Entry>(&mut rows[left]), replacement);
+    trusted std.memory.write<Entry>(std.memory.address_of_mut<Entry>(&mut rows[right]), saved);
 }
 
 trusted internal func sift_up(pos entries: &mut std.memory.RawBuffer<Entry>, pos mut index: usize)

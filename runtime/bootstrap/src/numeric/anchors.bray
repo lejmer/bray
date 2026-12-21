@@ -681,6 +681,7 @@ trusted internal func arctangent_anchor(
     pos precision: usize,
     pos pi: &bray.runtime.bootstrap.numeric.number.Number
 ) -> bray.runtime.bootstrap.numeric.number.Number
+    borrows()
 {
     if index == 0
     {
@@ -700,6 +701,7 @@ trusted internal func logarithm_anchor(
     pos precision: usize,
     pos ln2: &bray.runtime.bootstrap.numeric.number.Number
 ) -> bray.runtime.bootstrap.numeric.number.Number
+    borrows()
 {
     if index == 16
     {

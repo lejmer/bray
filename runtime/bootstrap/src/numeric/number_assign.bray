@@ -7,6 +7,7 @@ using internal bray.runtime.bootstrap.numeric.integer;
 // Reuse initialized mantissa storage in iterative arithmetic. Common guarded
 // precisions need no owned temporary or cleanup transition for each series term.
 trusted internal func copy_from(pos value: &mut Number, pos source: &Number)
+    ensures(isolated(storage = source.*, from = value))
 {
     let words = trusted bray.runtime.bootstrap.numeric.integer.read_words(&source.mantissa);
 
@@ -63,6 +64,7 @@ trusted internal func store_rounded(
     pos negative: bool,
     pos precision: usize
 )
+    ensures(isolated(storage = words.*, from = value))
 {
     let bits: usize = bray.runtime.bootstrap.numeric.integer.words_bits(&words.*);
     let mut result_scale: i64 = scale;
@@ -125,6 +127,7 @@ trusted internal func store_rounded(
 }
 
 trusted internal func product_assign(pos value: &mut Number, pos factor: &Number, pos precision: usize)
+    ensures(isolated(storage = factor.*, from = value))
 {
     if value.kind != 0 || factor.kind != 0 || precision == 0 || precision > 960 ||
         bray.runtime.bootstrap.numeric.integer.word_count(&value.mantissa) > 16 ||
@@ -238,6 +241,7 @@ trusted internal func combine_assign(
     pos subtract: bool,
     pos precision: usize
 )
+    ensures(isolated(storage = right.*, from = value))
 {
     if value.kind != 0 || right.kind != 0 || precision == 0 || precision > 960 ||
         bray.runtime.bootstrap.numeric.integer.word_count(&value.mantissa) > 16 ||

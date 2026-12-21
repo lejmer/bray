@@ -479,6 +479,7 @@ trusted internal func construct_helper(
         trusted invoked(owner = &owner.acquisition.claim),
         trusted bray.runtime.bootstrap.activation.producer(token = &result)
     )
+    borrows()
     uses(intrinsic, layout_reinterpret, foreign_call)
 {
     let pointer = if quiescence
@@ -537,6 +538,7 @@ trusted internal func constructed_token(
 ) -> bray.runtime.bootstrap.activation.Inactive
     requires(trusted factory_returned(token = token, outcome = outcome))
     ensures(trusted bray.runtime.bootstrap.activation.producer(token = &result))
+    borrows(token.*)
     uses(raw_memory, intrinsic)
 {
     if trusted construction_status(token, outcome) != 0

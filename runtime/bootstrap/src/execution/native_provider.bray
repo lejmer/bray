@@ -225,6 +225,7 @@ trusted internal func take_native_provider(
         trusted bray.runtime.bootstrap.host.execution_owned(owner = owner),
         trusted native_provider_option_owned(owner = &result)
     )
+    borrows()
     uses(raw_memory, unchecked_init)
 {
     let selected = trusted borrow_execution(owner);

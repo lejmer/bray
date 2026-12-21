@@ -61,6 +61,7 @@ internal predicate owned_reference(owner: &Reference) = storage_owned(owner = &o
 trusted internal func read_disposing_reference(pos owner: &DataPointer<Reference>) -> Reference
     requires(trusted reference_slot(owner = owner), trusted reference_disposal(owner = owner))
     ensures(trusted retained(owner = &result), trusted owned_reference(owner = &result))
+    borrows(owner.*)
     uses(raw_memory)
 {
     let pointer = trusted std.memory.read<DataPointer<Reference>>(std.memory.address_of<DataPointer<Reference>>(owner));
@@ -169,10 +170,11 @@ trusted internal func take_retired_cell(
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
     )
     ensures(trusted retired_cell(owner = &result.1))
+    borrows(reference.pointer.address.*)
     uses(unchecked_init, intrinsic)
 {
     let mut access = trusted released_slot_access(&reference, lease);
-    let slot = trusted link_slot(&mut access);
+    let slot = trusted link_slot(lease, &mut access);
 
     if slot.control matches none || slot.registration matches ?_ || !slot.terminal_waiters.empty() ||
         !slot.retirement_waiters.empty()
@@ -250,13 +252,13 @@ trusted internal func released_slot_access(
         lease.active,
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
     )
-    ensures(trusted released(owner = reference), trusted link_access(owner = &result.acquisition))
+    ensures(trusted released(owner = reference), trusted link_access(owner = &result.acquisition, lease = lease))
     executes(pure, total)
+    borrows(reference.pointer.address)
 {
     return
     {
         acquisition = LinkAcquisition {},
-        lease = lease,
         pointer = reference.pointer.address
     };
 }
@@ -274,13 +276,14 @@ trusted internal func take_released(
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition),
         trusted retired_cell(owner = &result)
     )
+    borrows(reference.pointer.address.*)
     uses(intrinsic)
 {
     let (index, retired) = trusted take_retired_cell(reference, lease);
 
     {
         let mut anchor = trusted arena_anchor(&retired.arena, lease);
-        let entries = trusted arena_entries(&mut anchor);
+        let entries = trusted arena_entries(lease, &mut anchor);
 
         if index == 0 || index > entries.total || entries.active == 0
         {

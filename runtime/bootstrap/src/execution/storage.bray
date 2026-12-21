@@ -50,6 +50,7 @@ trusted internal func initialize_domain(
             trusted core.memory.valid_write<Domain>(pointer = result, count = 1),
             trusted core.memory.aligned_for<Domain>(pointer = result)
         )
+        borrows(allocation.pointer.address)
         uses(layout_reinterpret)
     {
         return trusted std.memory.reinterpret<Domain, u8>(allocation.pointer.address);
@@ -138,6 +139,7 @@ trusted internal func pin(
         trusted bray.runtime.bootstrap.execution.retained(owner = &result),
         trusted pinned(owner = &result)
     )
+    borrows(owner.pointer.address.*)
     writes(owner)
     uses(intrinsic)
 {

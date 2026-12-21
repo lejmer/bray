@@ -149,6 +149,7 @@ trusted internal func close_owner(pos selected: &Current, pos owner: Owner) -> R
         trusted retained(owner = &result),
         trusted pinned(owner = &result)
     )
+    borrows(owner.execution)
     uses(raw_memory, intrinsic)
 {
     let value = trusted domain(&owner.execution);
@@ -322,6 +323,7 @@ trusted internal func destroy_domain(pos owner: &Reference)
     {
         let take_storage = trusted lambda(pos owner: &Reference) -> Domain
             requires(trusted retained(owner = owner), trusted retiring(owner = owner))
+            borrows(owner.pointer.address.*)
             uses(raw_memory)
         {
             let permit = trusted lambda(pos owner: &Reference)

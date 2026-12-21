@@ -57,6 +57,7 @@ trusted internal func exponent(pos value: &Number) -> i64
 }
 
 trusted internal func duplicate(pos value: &Number) -> Number
+    borrows()
 {
     return
     {
@@ -68,6 +69,7 @@ trusted internal func duplicate(pos value: &Number) -> Number
 }
 
 trusted internal func negate(pos value: &Number) -> Number
+    borrows()
 {
     let mut result = trusted duplicate(value);
 
@@ -77,6 +79,7 @@ trusted internal func negate(pos value: &Number) -> Number
 }
 
 trusted internal func absolute(pos value: &Number) -> Number
+    borrows()
 {
     let mut result = trusted duplicate(value);
 
@@ -86,6 +89,7 @@ trusted internal func absolute(pos value: &Number) -> Number
 }
 
 trusted internal func scale_by(pos value: &Number, pos amount: i64) -> Number
+    borrows()
 {
     let mut result = trusted duplicate(value);
 
@@ -221,6 +225,7 @@ trusted internal func order(pos left: &Number, pos right: &Number) -> i64
 }
 
 trusted internal func product(pos left: &Number, pos right: &Number, pos precision: usize) -> Number
+    borrows()
 {
     let negative: bool = left.negative != right.negative;
 
@@ -253,6 +258,7 @@ trusted internal func product(pos left: &Number, pos right: &Number, pos precisi
 // Align far-separated rounded operands with a sticky low bit instead of
 // allocating storage proportional to their exponent gap.
 trusted internal func aligned(pos value: &Number, pos scale: i64) -> bray.runtime.bootstrap.numeric.integer.Natural
+    borrows()
 {
     if value.scale >= scale
     {
@@ -281,6 +287,7 @@ trusted internal func aligned(pos value: &Number, pos scale: i64) -> bray.runtim
 }
 
 trusted internal func sum(pos left: &Number, pos right: &Number, pos precision: usize) -> Number
+    borrows()
 {
     if left.kind == 2 || right.kind == 2 || left.kind == 1 && right.kind == 1 && left.negative != right.negative
     {
@@ -383,6 +390,7 @@ trusted internal func sum(pos left: &Number, pos right: &Number, pos precision: 
 }
 
 trusted internal func difference(pos left: &Number, pos right: &Number, pos precision: usize) -> Number
+    borrows()
 {
     let opposite = trusted negate(right);
 
@@ -392,6 +400,7 @@ trusted internal func difference(pos left: &Number, pos right: &Number, pos prec
 // Keep extra quotient bits and jam the exact remainder into the lowest bit.
 // Callers can round directly to IEEE, including at a subnormal midpoint.
 trusted internal func quotient(pos left: &Number, pos right: &Number, pos precision: usize) -> Number
+    borrows()
 {
     let negative: bool = left.negative != right.negative;
 
@@ -459,11 +468,13 @@ trusted internal func quotient(pos left: &Number, pos right: &Number, pos precis
 }
 
 trusted internal func divide(pos left: &Number, pos right: &Number, pos precision: usize) -> Number
+    borrows()
 {
     return trusted round(trusted quotient(left, right, precision), precision);
 }
 
 trusted internal func divide_small(pos value: &Number, pos divisor: u64, pos precision: usize) -> Number
+    borrows()
 {
     if value.kind != 0 || is_zero(value)
     {
@@ -504,6 +515,7 @@ trusted internal func divide_small(pos value: &Number, pos divisor: u64, pos pre
 }
 
 trusted internal func square_root(pos value: &Number, pos precision: usize) -> Number
+    borrows()
 {
     if is_zero(value)
     {

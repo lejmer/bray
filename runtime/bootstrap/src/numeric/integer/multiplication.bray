@@ -173,6 +173,7 @@ internal func multiply_words(
 }
 
 trusted internal func multiply_large(pos left: &Natural, pos right: &Natural) -> Natural
+    borrows()
 {
     let a = trusted read_words(left);
     let b = trusted read_words(right);

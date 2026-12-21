@@ -90,6 +90,7 @@ internal func divide_preinverted(pos high: u64, pos low: u64, pos divisor: u64, 
 }
 
 trusted internal func divide_small(pos value: &Natural, pos divisor: u64) -> (Natural, bool)
+    borrows()
 {
     assert(divisor != 0);
 
@@ -107,6 +108,7 @@ internal func divide_word_slice(
     pos divisor: u64,
     pos destination: &mut [u64]
 ) -> bool
+    ensures(isolated(storage = source.*, from = destination))
 {
     let shift: u64 = std.numeric.truncate_to<u64>(64 - significant_bits(divisor));
     let normalized: u64 = divisor << shift;
@@ -136,6 +138,7 @@ internal func divide_word_slice(
 }
 
 trusted internal func divide(pos numerator: &Natural, pos denominator: &Natural) -> (Natural, bool)
+    borrows()
 {
     let a_count: usize = word_count(numerator);
     let b_count: usize = word_count(denominator);

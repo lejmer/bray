@@ -27,6 +27,7 @@ trusted internal func retain_reference(pos owner: &Reference) -> Reference
         trusted retained(owner = &result),
         trusted owned_reference(owner = &result)
     )
+    borrows(owner.pointer.address.*)
     uses(intrinsic)
 {
     let value = trusted domain(owner);

@@ -105,6 +105,7 @@ trusted internal func replace_execution_owner(
 ) -> ExecutionOwner?
     requires(execution matches none || trusted execution_option_owned(owner = &execution))
     ensures(result matches none || trusted execution_option_owned(owner = &result))
+    borrows(attachment.execution, execution)
 {
     return std.memory.replace<(ExecutionOwner?)>(&mut attachment.execution, execution);
 }
@@ -115,6 +116,7 @@ trusted internal func take_attachment_execution(pos owner: &AttachmentExit) -> E
         trusted attachment_exit_selected(owner = owner),
         result matches none || trusted execution_option_owned(owner = &result)
     )
+    borrows()
     uses(intrinsic)
 {
     let lease = trusted host_access();
@@ -185,6 +187,7 @@ trusted internal func enter_attachment_execution(pos owner: &mut(ExecutionOwner?
     let take = trusted lambda(pos owner: &mut(ExecutionOwner?)) -> ExecutionOwner
         requires(owner matches ?_, trusted execution_option_owned(owner = &owner.*))
         ensures(owner matches none, trusted execution_owned(owner = &result))
+        borrows(owner.*)
         uses(intrinsic)
     {
         return match consume std.memory.take<ExecutionOwner>(owner)

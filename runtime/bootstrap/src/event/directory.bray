@@ -238,6 +238,7 @@ trusted internal func retain_entry(
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
     )
     ensures(trusted retained(owner = &result), trusted owned_reference(owner = &result))
+    borrows(entry.owner)
 {
     let borrow_entry = trusted lambda(
         pos entry: &DirectoryEntry,
@@ -250,6 +251,7 @@ trusted internal func retain_entry(
         )
         ensures(trusted retained(owner = result))
         executes(pure, total)
+        borrows(&entry.owner)
         uses(intrinsic)
     {
         return match entry.owner
@@ -367,7 +369,11 @@ trusted internal func reserve_directory(
     pos prepared: &mut(std.memory.RawBuffer<DirectoryEntry>?)
 ) -> Result<bool, usize>
     requires(trusted retained(owner = owner))
-    ensures(trusted retained(owner = owner))
+    ensures(
+        trusted retained(owner = owner),
+        isolated(storage = prepared.*, from = buffer),
+        isolated(storage = buffer.*, from = prepared),
+    )
 {
     return trusted bray.runtime.bootstrap.heap.reserve<DirectoryEntry>(buffer, prepared);
 }

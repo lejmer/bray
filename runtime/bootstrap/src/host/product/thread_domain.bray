@@ -78,7 +78,7 @@ trusted internal func domain_in_host(
     pos identity: u64,
     pos key: usize
 ) -> (&mut ThreadDomain)?
-    borrows(host.storage)
+    borrows(&mut host.storage)
 {
     if let ?storage = host.storage
     {
@@ -168,6 +168,7 @@ trusted internal func reserve_domain_locked(
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition),
     )
     ensures(trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition))
+    borrows()
     uses(raw_memory, unchecked_init, intrinsic)
 {
     let attached = trusted bray.runtime.bootstrap.host.current_attachment_locked(lease);

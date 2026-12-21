@@ -36,7 +36,7 @@ trusted internal func retire_execution(pos owner: &bray.runtime.bootstrap.execut
 
         let value = trusted bray.runtime.bootstrap.execution.domain(owner);
         let mut anchor = trusted arena_anchor(&value.arena, &lease);
-        let entries = trusted arena_entries(&mut anchor);
+        let entries = trusted arena_entries(&lease, &mut anchor);
 
         yield entries.total;
     };
@@ -102,7 +102,7 @@ trusted internal func detach_runtime_slot(
 
     let value = trusted bray.runtime.bootstrap.execution.domain(owner);
     let mut anchor = trusted arena_anchor(&value.arena, &lease);
-    let entries = trusted arena_entries(&mut anchor);
+    let entries = trusted arena_entries(&lease, &mut anchor);
     let slot = trusted slot_at(entries, index);
 
     if slot.runtime != (trusted bray.runtime.bootstrap.execution.domain(owner)).identity || slot.control matches none
@@ -122,6 +122,7 @@ trusted internal func detach_runtime_slot(
             trusted retained(owner = &result),
             trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
         )
+        borrows(slot.*)
     {
         return
         {
@@ -164,6 +165,7 @@ trusted internal func close_runtime_admission(
         trusted bray.runtime.bootstrap.execution.retained(owner = owner),
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
     )
+    borrows()
     uses(intrinsic)
 {
     let mut guard = trusted lock_cell(reference);

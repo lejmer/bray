@@ -81,6 +81,7 @@ trusted internal func event_anchor(pos owner: &Reference, pos lease: &bray.runti
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
     )
     executes(pure, total)
+    borrows(owner)
 {
     return
     {
@@ -102,6 +103,8 @@ trusted internal func event_state(
         trusted collection_owned(owner = &result.*),
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
     )
+    borrows(&anchor.owner.pointer.address.*)
+    writes()
     uses(raw_memory, unchecked_alias)
 {
     let borrow_owner = trusted lambda(pos anchor: &Anchor) -> &Reference
@@ -133,6 +136,50 @@ trusted internal func event_state(
     trusted permit(&anchor.*, pointer);
 
     return trusted &mut pointer.*;
+}
+
+// A copied link depends on nothing but what its slot holds, so the owner of `event` can move while the link is kept.
+trusted internal func event_tail(
+    pos lease: &bray.runtime.bootstrap.host.HostLease,
+    pos event: &Reference
+) -> bray.runtime.bootstrap.task.WaitLink
+    requires(
+        trusted retained(owner = event),
+        lease.active,
+        trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
+    )
+    ensures(trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition))
+    borrows(event.pointer.address.*)
+    writes()
+    uses(raw_memory, unchecked_alias)
+{
+    let value = trusted domain(event);
+
+    let resident = trusted lambda(
+        pos lease: &bray.runtime.bootstrap.host.HostLease,
+        pos pointer: DataPointer<State>
+    ) -> DataPointer<State>
+        requires(lease.active, trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition))
+        ensures(
+            trusted core.memory.valid_read<State>(pointer = result, count = 1),
+            trusted core.memory.initialized_as<State>(pointer = result),
+            trusted core.memory.aligned_for<State>(pointer = result),
+            trusted core.memory.shared_alias_valid<State>(pointer = result, count = 1),
+            trusted core.memory.epoch_current<State>(pointer = result, count = 1),
+            trusted core.memory.synchronized_access<State>(pointer = result, count = 1),
+            trusted core.memory.movement_stable<State>(pointer = result, count = 1),
+            trusted core.memory.finalization_pending<State>(pointer = result, count = 1)
+        )
+        executes(pure, total)
+        borrows(pointer)
+    {
+        return pointer;
+    };
+
+    let pointer = trusted resident(lease, std.memory.uninit_pointer<State>(&value.state));
+    let state = trusted &pointer.*;
+
+    return state.tail;
 }
 
 trusted internal func read_callback(pos pointer: DataPointer<Callback>) -> Callback
