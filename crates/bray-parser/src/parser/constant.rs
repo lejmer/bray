@@ -139,7 +139,7 @@ impl Parser {
     }
 
     fn at_constant_value_boundary(&mut self) -> bool {
-        self.at_any(&CONSTANT_VALUE_BOUNDARY_KINDS) || self.at_constant_following_item_start()
+        self.at_constant_declaration_end() && !self.starts_initializer_with_modifier()
     }
 
     fn at_constant_declaration_end(&mut self) -> bool {
