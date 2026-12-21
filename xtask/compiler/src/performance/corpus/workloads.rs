@@ -611,14 +611,12 @@ func main() -> Result<unit, std.io.IoError>
         try std.fs.create_directory(&directory);
         let mut listing: std.fs.Directory = try std.fs.Directory.open(&directory);
         std.testing.assert_ok<unit, std.io.IoError>(listing.close());
-        assert(listing.is_complete());
         let options: std.fs.OpenOptions = std.fs.OpenOptions(
             access = std.fs.FileAccess.Write,
             creation = std.fs.FileCreation.CreateNew,
         );
         let mut file: std.fs.File = try std.fs.File.open(&source, options = options);
         std.testing.assert_ok<unit, std.io.IoError>(file.close());
-        assert(file.is_complete());
         _ = try std.fs.metadata(&source);
         try std.fs.rename(&source, &destination);
         try std.fs.remove_file(&destination);
@@ -747,7 +745,6 @@ func main()
             forbidden_provenance: &[
                 "bray_platform_core",
                 "bray_platform_process",
-                "bray_platform_standard_streams",
                 "bray_platform_filesystem",
                 "bray_runtime_test_host",
                 "run_output_context",

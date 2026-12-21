@@ -24,7 +24,7 @@ module api;
 
 using internal details.Buffer;
 
-public struct Buffer
+struct Buffer
 {
     internal inner: details.Buffer;
 }

@@ -20,7 +20,7 @@ static STORED: Stored = Stored
     value = 42
 };
 
-public func answer() -> i32
+func answer() -> i32
 {
     return STORED.value;
 }

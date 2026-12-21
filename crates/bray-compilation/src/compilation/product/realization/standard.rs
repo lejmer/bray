@@ -211,7 +211,7 @@ mod tests {
 
     #[test]
     fn demanded_helpers_report_an_absent_standard_library_dependency() {
-        let compilation = crate::test_support::compilation("module app; public func value() -> u8 { return 1; }");
+        let compilation = crate::test_support::compilation("module app; func value() -> u8 { return 1; }");
 
         for helper in MirStandardLibraryHelper::ALL {
             assert!(matches!(
@@ -223,7 +223,7 @@ mod tests {
 
     #[test]
     fn standard_deallocation_totality_propagates_query_failures() {
-        let compilation = crate::test_support::compilation("module app; public func value() -> u8 { return 1; }");
+        let compilation = crate::test_support::compilation("module app; func value() -> u8 { return 1; }");
         let cancellation = CancellationToken::new();
 
         let binding_context = compilation
@@ -237,7 +237,7 @@ mod tests {
             Err(crate::fact::FactQueryError::Cancelled)
         );
 
-        let missing = crate::test_support::compilation("module app; public func value() -> u8 { return 1; }");
+        let missing = crate::test_support::compilation("module app; func value() -> u8 { return 1; }");
         let cancellation = CancellationToken::new();
 
         let binding_context = missing

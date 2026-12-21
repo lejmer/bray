@@ -2245,12 +2245,12 @@ fn closed_callable_requirements_share_one_helper_across_caller_contexts() {
         callable Required = func(pos value: bool)
             requires(assert(value));
 
-        public func first(pos operation: Required, pos value: bool)
+        func first(pos operation: Required, pos value: bool)
         {
             operation(value);
         }
 
-        public func second(pos operation: Required, pos value: bool)
+        func second(pos operation: Required, pos value: bool)
         {
             operation(value);
         }
@@ -2267,7 +2267,7 @@ fn closed_callable_requirements_share_one_helper_across_caller_contexts() {
             operation(value);
         }
 
-        public func generic_roots(pos operation: Required, pos value: bool)
+        func generic_roots(pos operation: Required, pos value: bool)
         {
             let marker: i32 = 0;
 
@@ -2284,17 +2284,17 @@ fn closed_callable_requirements_share_one_helper_across_caller_contexts() {
 
         using example.package.api;
 
-        public func first(pos operation: example.package.api.Required, pos value: bool)
+        func first(pos operation: example.package.api.Required, pos value: bool)
         {
             operation(value);
         }
 
-        public func second(pos operation: example.package.api.Required, pos value: bool)
+        func second(pos operation: example.package.api.Required, pos value: bool)
         {
             operation(value);
         }
 
-        public func generic_roots(pos operation: example.package.api.Required, pos value: bool)
+        func generic_roots(pos operation: example.package.api.Required, pos value: bool)
         {
             let marker: i32 = 0;
 
@@ -2417,11 +2417,11 @@ fn imported_types_keep_what_they_require_of_every_value() {
         r#"
         module api;
 
-        public struct Span
+        struct Span
             requires(self.start <= self.end)
         {
-            public mut start: u32;
-            public mut end: u32;
+            mut start: u32;
+            mut end: u32;
         }
     "#,
     );

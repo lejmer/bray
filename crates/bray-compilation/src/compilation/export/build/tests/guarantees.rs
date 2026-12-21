@@ -468,8 +468,8 @@ fn raw_slot_moves_preserve_only_live_disjoint_initialization() {
             r"
             trusted module api;
             using core.memory;
-            public struct Header {{ value: usize; }}
-            public trusted func read_both(pos primary: DataPointer<Header>, pos incident: DataPointer<Header>) -> usize
+            struct Header {{ value: usize; }}
+            trusted func read_both(pos primary: DataPointer<Header>, pos incident: DataPointer<Header>) -> usize
                 requires(
                     trusted core.memory.valid_read<Header>(pointer = primary, count = 1),
                     trusted core.memory.aligned_for<Header>(pointer = primary),
@@ -530,7 +530,7 @@ fn spare_capacity_proofs_keep_contract_only_scalar_input_types() {
     assert_execution_consumer_checks(
         r"
         module api;
-        public func accepted(pos initialized: usize, pos count: usize, pos capacity: usize) -> usize
+        func accepted(pos initialized: usize, pos count: usize, pos capacity: usize) -> usize
             requires(initialized <= capacity, count <= capacity - initialized)
             ensures(result <= capacity)
             executes(pure, total)
@@ -558,7 +558,7 @@ fn relational_slice_bounds_use_live_count_facts_in_source_and_imports() {
         let provider = compilation(&format!(
             r"
             module api;
-            public func first(pos mut values: &[u8], pos count: usize) -> u8
+            func first(pos mut values: &[u8], pos count: usize) -> u8
                 requires({requirement})
                 executes(pure, total)
             {{
@@ -623,7 +623,7 @@ fn integer_precondition_proofs_use_current_entry_values() {
                 ensures(result == selection.address)
                 executes(pure, total)
             {{ return selection.address; }}
-            public func narrow(pos value: usize) -> usize
+            func narrow(pos value: usize) -> usize
                 requires(value > 0)
                 ensures(result > 1)
                 executes(pure, total)
@@ -665,7 +665,7 @@ fn positive_scalar_and_field_bounds_survive_excluded_endpoints() {
                 ensures(result.address > 0)
                 executes(pure, total)
             {{ return {{ address = value }}; }}
-            public func narrow(pos value: usize) -> usize
+            func narrow(pos value: usize) -> usize
                 requires(value > 0)
                 ensures(result > 1)
                 executes(pure, total)
@@ -699,7 +699,7 @@ fn strong_compare_exchange_preserves_its_observed_value_relationship() {
             r"
             module api;
             using core.atomic;
-            public func select(pos binding: &core.atomic.Atomic<{scalar}>) -> {scalar}
+            func select(pos binding: &core.atomic.Atomic<{scalar}>) -> {scalar}
                 ensures(result > 0)
                 executes(total)
             {{
@@ -1628,19 +1628,19 @@ fn imported_trusted_contracts_preserve_requirements_and_live_witnesses() {
     let provider = compilation(
         r#"
         trusted module api;
-        public struct Owner { public mut epoch: u64; }
-        @copy public struct NegativeOwner { public epoch: u64; }
-        public trusted predicate dangerous(owner: &NegativeOwner);
-        public trusted func negative_owner() -> NegativeOwner
+        struct Owner { mut epoch: u64; }
+        @copy struct NegativeOwner { epoch: u64; }
+        trusted predicate dangerous(owner: &NegativeOwner);
+        trusted func negative_owner() -> NegativeOwner
             ensures(!trusted dangerous(&result)) { return { epoch = 1 }; }
-        public trusted predicate live(owner: &Owner);
-        public trusted func owner() -> Owner
+        trusted predicate live(owner: &Owner);
+        trusted func owner() -> Owner
             ensures(trusted live(&result)) { return { epoch = 1 }; }
-        public trusted func conditional_owner(pos ready: bool) -> Owner
+        trusted func conditional_owner(pos ready: bool) -> Owner
             when(ready) { ensures(trusted live(&result)) } { return { epoch = 1 }; }
-        public trusted func observe(pos value: &Owner)
+        trusted func observe(pos value: &Owner)
             requires(trusted live(value)) {}
-        public callable Observer = func(pos value: &Owner)
+        callable Observer = func(pos value: &Owner)
             requires(trusted live(value));
     "#,
     );
@@ -1713,24 +1713,24 @@ fn imported_mixed_predicate_conditions_preserve_trusted_occurrences() {
     let provider = compilation(
         r#"
         trusted module api;
-        public trusted predicate live(value: u64);
-        public trusted predicate ready(value: u64);
-        public trusted predicate live_bool(value: &bool);
-        public trusted predicate live_byte(value: &u8);
-        public func observe_array(pos value: &[u8; 1]) requires(trusted live_byte(&value[0])) {}
-        public func observe_component(pos value: &(bool, bool)) requires(trusted live_bool(&value.0)) {}
-        public func observe(pos value: u64, pos flag: bool)
+        trusted predicate live(value: u64);
+        trusted predicate ready(value: u64);
+        trusted predicate live_bool(value: &bool);
+        trusted predicate live_byte(value: &u8);
+        func observe_array(pos value: &[u8; 1]) requires(trusted live_byte(&value[0])) {}
+        func observe_component(pos value: &(bool, bool)) requires(trusted live_bool(&value.0)) {}
+        func observe(pos value: u64, pos flag: bool)
             requires((trusted live(value)) || flag) {}
-        public func observe_guarded(pos value: u64)
+        func observe_guarded(pos value: u64)
             requires(trusted ready(value) || trusted live(value)) {}
-        public trusted func make(pos value: u64) -> u64
+        trusted func make(pos value: u64) -> u64
             when(trusted ready(value)) { ensures(trusted live(result)) } { return value; }
-        public trusted predicate borrow_ready(value: &u8);
-        public trusted func make_borrowed(pos value: &u8) -> u64
+        trusted predicate borrow_ready(value: &u8);
+        trusted func make_borrowed(pos value: &u8) -> u64
             when(trusted borrow_ready(value)) { ensures(trusted live(result)) } { return 0; }
-        public trusted func make_borrowed_pure(pos value: &u8) -> u64 executes(pure, total)
+        trusted func make_borrowed_pure(pos value: &u8) -> u64 executes(pure, total)
             when(trusted borrow_ready(value)) { ensures(trusted live(result)) } { return 0; }
-        public func observe_live(pos value: u64) requires(trusted live(value)) {}
+        func observe_live(pos value: u64) requires(trusted live(value)) {}
     "#,
     );
 

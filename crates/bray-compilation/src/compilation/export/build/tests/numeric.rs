@@ -162,7 +162,7 @@ fn numeric_truncation_preserves_callable_value_and_predicate_contracts() {
             return selected(value);
         }
 
-        public func runtime_integer(pos value: u16) -> u8
+        func runtime_integer(pos value: u16) -> u8
         {
             let selected: IntegerNarrow = std.numeric.truncate_to<u8, u16>;
 
@@ -189,7 +189,7 @@ fn numeric_truncation_preserves_callable_value_and_predicate_contracts() {
         const VALUE: i8 = convert(-128.75);
         const CORRECT: bool = VALUE == std.numeric.I8_MIN && queried_convert(-128.75) == VALUE;
 
-        public func runtime(pos value: r64) -> i8
+        func runtime(pos value: r64) -> i8
             requires(value > -129.0 && value < 128.0)
         {
             let selected: Narrow = std.numeric.truncate_to<i8, r64>;
@@ -253,7 +253,7 @@ fn integer_truncation_has_no_runtime_requirement_helper_before_llvm() {
 
         using std.numeric;
 
-        public func narrow(pos value: u128) -> u8
+        func narrow(pos value: u128) -> u8
         {
             return std.numeric.truncate_to<u8>(value);
         }
@@ -311,24 +311,24 @@ fn numeric_truncation_composes_with_open_generic_contracts() {
             return selected(source);
         }
 
-        public func indirect_real(pos value: r64) -> i8
+        func indirect_real(pos value: r64) -> i8
             requires(value > -129.0 && value < 128.0)
         {
             return indirect<i8, r64>(value);
         }
 
-        public func checked_real(pos value: r64) -> i8
+        func checked_real(pos value: r64) -> i8
             requires(value > -129.0 && value < 128.0)
         {
             return checked_convert<i8, r64>(value);
         }
 
-        public func runtime_integer(pos value: u16) -> u8
+        func runtime_integer(pos value: u16) -> u8
         {
             return convert<u8, u16>(value);
         }
 
-        public func runtime_real(pos value: r64) -> i8
+        func runtime_real(pos value: r64) -> i8
             requires(value > -129.0 && value < 128.0)
         {
             return convert<i8, r64>(value);
@@ -476,7 +476,7 @@ fn numeric_truncation_query_values_keep_their_static_domains() {
 
             using std.numeric;
 
-            public func query(pos value: {source_type}) -> bool
+            func query(pos value: {source_type}) -> bool
             {{
                 let selected: const func(pos source: {source_type}) -> bool =
                     std.numeric.in_truncation_domain<i8, {source_type}>;
@@ -484,7 +484,7 @@ fn numeric_truncation_query_values_keep_their_static_domains() {
                 return selected(value);
             }}
 
-            public func supported() -> bool
+            func supported() -> bool
             {{
                 let selected: const func() -> bool = std.numeric.supports_truncation<i8, {source_type}>;
 
@@ -533,7 +533,7 @@ fn numeric_truncation_unsupported_support_queries_are_false_without_runtime_help
 
         const SUPPORTED: bool = std.numeric.supports_truncation<i8, bool>();
 
-        public func supported() -> bool
+        func supported() -> bool
         {
             return std.numeric.supports_truncation<i8, bool>();
         }
@@ -590,7 +590,7 @@ fn numeric_truncation_inherits_predicates_through_type_equalities() {
             }
         }
 
-        public func converted(pos input: u8) -> usize
+        func converted(pos input: u8) -> usize
         {
             let value: Holder<u8, u8> = { value = input };
             return value.convert();
@@ -624,7 +624,7 @@ fn integer_truncation_keeps_a_value_that_fits_the_target() {
 
         using std.numeric;
 
-        public func doubled(pos length: i32) -> u64
+        func doubled(pos length: i32) -> u64
             ensures(result <= 4294967294)
             executes(total)
         {
@@ -754,7 +754,7 @@ fn integer_policies_have_a_compiler_provided_body_for_each_integer_type() {
             operations.iter().map(move |(operation, nullable)| {
                 format!(
                     "
-            public func {operation}_{ty}(pos left: {ty}, pos right: {ty}) -> {ty}{nullable}
+            func {operation}_{ty}(pos left: {ty}, pos right: {ty}) -> {ty}{nullable}
             {{
                 return std.numeric.{operation}(left, right);
             }}
@@ -771,13 +771,13 @@ fn integer_policies_have_a_compiler_provided_body_for_each_integer_type() {
 
         using std.numeric;
 
-        public func either<T>(pos left: T, pos right: T) -> T?
+        func either<T>(pos left: T, pos right: T) -> T?
             with(std.numeric.integer<T>())
         {{
             return std.numeric.checked_add(left, right);
         }}
 
-        public func generic_caller(pos left: u16, pos right: u16) -> u16?
+        func generic_caller(pos left: u16, pos right: u16) -> u16?
         {{
             return either(left, right);
         }}
@@ -818,7 +818,7 @@ fn checked_integer_conversion_is_built_in() {
         .map(|(source, target)| {
             format!(
                 "
-            public func {source}_to_{target}(pos value: {source}) -> Result<{target}, ConversionError>
+            func {source}_to_{target}(pos value: {source}) -> Result<{target}, ConversionError>
             {{
                 return std.convert<{target}>(value);
             }}

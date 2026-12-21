@@ -25,7 +25,7 @@ const TARGET_FENCE_SOURCE: &str = r#"trusted module app;
 using core.target;
 
 @copy
-public union FenceChoice
+union FenceChoice
 {
     Acquire;
     Release;
@@ -33,7 +33,7 @@ public union FenceChoice
     SequentiallyConsistent;
 }
 
-public trusted func fence(order: FenceChoice) uses(intrinsic)
+trusted func fence(order: FenceChoice) uses(intrinsic)
 {
     match order
     {
@@ -83,7 +83,7 @@ const ATOMIC_LIBRARY_SOURCE: &str = r#"module app;
 
 using core.atomic;
 
-public func initialize<T>(pos value: T) -> core.atomic.Atomic<T>
+func initialize<T>(pos value: T) -> core.atomic.Atomic<T>
 {
     return core.atomic.initialize<T>(value);
 }
@@ -94,7 +94,7 @@ const ATOMIC_FENCE_SOURCE: &str = r#"module app;
 using core.atomic;
 
 @copy
-public union FenceOrder
+union FenceOrder
 {
     Acquire;
     Release;
@@ -102,7 +102,7 @@ public union FenceOrder
     SequentiallyConsistent;
 }
 
-public func fence(order: FenceOrder)
+func fence(order: FenceOrder)
 {
     match order
     {
@@ -118,7 +118,7 @@ const STRUCTURAL_ASSEMBLY_SOURCE: &str = r#"trusted module app;
 
 using core.target;
 
-public trusted func assemble(pos value: i32) -> i32
+trusted func assemble(pos value: i32) -> i32
     uses(device_memory, intrinsic, raw_memory, unchecked_alias, unchecked_init)
 {
     let outputs: (i32, i32) = core.target.assembly<
@@ -146,7 +146,7 @@ func generic_alternate<T>(pos value: T) -> never
     loop {}
 }
 
-public trusted func assemble_addresses(pos pointer: DataPointer<u8>)
+trusted func assemble_addresses(pos pointer: DataPointer<u8>)
     uses(device_memory, intrinsic, raw_memory, unchecked_alias, unchecked_init)
 {
     let ignored: (i32,) = core.target.assembly<
@@ -162,7 +162,7 @@ public trusted func assemble_addresses(pos pointer: DataPointer<u8>)
     );
 }
 
-public trusted func branch(pos value: i32) -> i32
+trusted func branch(pos value: i32) -> i32
     uses(device_memory, intrinsic, raw_memory, unchecked_alias, unchecked_init)
 {
     let output: (i32,) = core.target.branching_assembly<
@@ -187,7 +187,7 @@ const MEMORY_ASSEMBLY_SOURCE: &str = r#"trusted module memory_assembly;
 
 using core.target;
 
-public trusted func assemble_memory(pos pointer: DataPointer<u8>)
+trusted func assemble_memory(pos pointer: DataPointer<u8>)
     uses(device_memory, intrinsic, raw_memory, unchecked_alias, unchecked_init)
 {
     core.target.assembly<(DataPointer<u8>,), unit>(
@@ -210,7 +210,7 @@ func alternate() -> never
     loop {}
 }
 
-public trusted func branch_void(pos pointer: DataPointer<u8>)
+trusted func branch_void(pos pointer: DataPointer<u8>)
     uses(device_memory, intrinsic, raw_memory, unchecked_alias, unchecked_init)
 {
     core.target.branching_assembly<
@@ -233,7 +233,7 @@ const DIVERGING_ASSEMBLY_SOURCE: &str = r#"trusted module diverging_assembly;
 
 using core.target;
 
-public trusted func diverge() -> never
+trusted func diverge() -> never
     uses(device_memory, intrinsic, raw_memory, unchecked_alias, unchecked_init)
 {
     core.target.diverging_assembly<(i32,)>(

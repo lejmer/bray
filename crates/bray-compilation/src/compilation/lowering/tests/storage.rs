@@ -610,7 +610,7 @@ fn nested_generic_static_indexes_retain_both_selected_instances() {
     let compilation = compilation(concat!(
         "module app;\n",
         "internal static VALUES<const N: usize>: [usize; 2] = [N, N];\n",
-        "public func read() -> usize\n",
+        "func read() -> usize\n",
         "{\n",
         "    return VALUES<1>[VALUES<2>[0] - 2];\n",
         "}\n",

@@ -8,6 +8,7 @@ use bray_symbols::{
 use super::super::Compilation;
 use crate::compilation::binder::binding_query_error;
 use crate::compilation::checker::CompilationCheckerContext;
+use crate::compilation::trait_refinement::applied_refined_trait_application;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -25,16 +26,29 @@ impl Compilation {
             .resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(owner))
             .map_err(binding_query_error)?;
 
+        let mut asked = Vec::new();
+
+        for constraint in constraints.value().constraints() {
+            let CheckedConstraintKind::TraitSatisfaction { subject, application } = constraint.kind() else {
+                continue;
+            };
+
+            // Nothing implements a trait refinement. The declaration also has a constraint on the application that it
+            // refines, which asks for the implementation.
+            if applied_refined_trait_application(&binding_context, application)
+                .map_err(binding_query_error)?
+                .is_none()
+            {
+                asked.push((subject, application));
+            }
+        }
+
         let context = CompilationCheckerContext::new(binding_context);
         let mut requirements = Vec::new();
 
         // The constraint of a built-in implementation for tuples asks one requirement of each element.
         for substitution in self.element_substitutions(owner.symbol(), substitution)? {
-            for constraint in constraints.value().constraints() {
-                let CheckedConstraintKind::TraitSatisfaction { subject, application } = constraint.kind() else {
-                    continue;
-                };
-
+            for (subject, application) in asked.iter().copied() {
                 let subject = values
                     .substitute_type(subject, substitution)
                     .map_err(FactQueryError::SemanticValueStore)?;

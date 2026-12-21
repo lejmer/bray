@@ -2,6 +2,7 @@ use bray_bound_tree::BoundCallResult;
 use bray_diagnostics::DiagnosticKind;
 use bray_ir::{MirAggregateKind, MirOperationKind};
 use bray_symbols::TypeData;
+use bray_testing::assert_goal_state_diagnostic_kind;
 
 use crate::support::fixtures::source_errors;
 use crate::test_support::{
@@ -547,7 +548,7 @@ fn a_body_that_breaks_a_guarded_execution_promise_is_reported() {
 
 #[test]
 fn nothing_implements_a_trait_refinement() {
-    let errors = source_errors(&format!(
+    let source = format!(
         r#"{SHAPES}
         struct Circle
         {{
@@ -563,11 +564,16 @@ fn nothing_implements_a_trait_refinement() {
             }}
         }}
     "#
-    ));
+    );
 
     assert_eq!(
-        errors,
+        source_errors(&source),
         [(DiagnosticKind::CheckingRefinementImplemented, "PureShape".to_owned())]
+    );
+
+    assert_goal_state_diagnostic_kind(
+        compilation(&source).check_diagnostics(),
+        DiagnosticKind::CheckingRefinementImplemented,
     );
 }
 

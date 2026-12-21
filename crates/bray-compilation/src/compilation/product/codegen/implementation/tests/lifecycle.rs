@@ -843,7 +843,7 @@ module consumer;
 
 using example.dependency.app.root;
 
-public func forwarded()
+func forwarded()
 {
     example.dependency.app.root();
 }
@@ -868,7 +868,7 @@ fn admitted_synchronous_generic_cleanup_emits_native_units() {
             if stop { return; }
             recur<T, N + 0>(value, stop);
         }
-        public func root() {
+        func root() {
             discard<i32>(1);
             discard<Owner>(Owner {});
             forward<Owner, true>(Owner {});
@@ -1054,7 +1054,7 @@ fn selected_associated_runtime_default_emits_source_and_imported_native_units() 
             type Scalar = i32;
             func alias(value: i32 = demand<Scalar>()) {}
         }
-        public func root() {
+        func root() {
             let producer = Producer { marker = 0 };
             producer.outer();
             producer.alias();
@@ -1075,7 +1075,7 @@ fn selected_associated_runtime_default_emits_source_and_imported_native_units() 
             type Item = i32;
             func select(value: i32 = demand<Item>()) {}
         }
-        public func root() { let producer = Producer { marker = 0 }; producer.outer(); }
+        func root() { let producer = Producer { marker = 0 }; producer.outer(); }
     "#;
 
     for (source, executable_templates) in [(SOURCE, 8), (OVERRIDE, 8)] {

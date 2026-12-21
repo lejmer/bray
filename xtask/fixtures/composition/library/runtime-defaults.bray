@@ -1,38 +1,35 @@
 module api;
 
-public struct DefaultFlag
+struct DefaultFlag
 {
     mut value: bool;
 }
 
-public struct DefaultFlagHolder
+struct DefaultFlagHolder
 {
     flag: DefaultFlag;
 }
 
 @copy
-public struct DefaultFlagReference
+struct DefaultFlagReference
 {
     holder: &DefaultFlagHolder;
 }
 
 impl DefaultFlagReference
 {
-    public consume func selected(flag: &DefaultFlag = &self.holder.flag) -> &DefaultFlag
+    consume func selected(flag: &DefaultFlag = &self.holder.flag) -> &DefaultFlag
     {
         return flag;
     }
 }
 
-public func projected_default(
-    pos reference: DefaultFlagReference,
-    flag: &DefaultFlag = &reference.holder.flag,
-) -> &DefaultFlag
+func projected_default(pos reference: DefaultFlagReference, flag: &DefaultFlag = &reference.holder.flag) -> &DefaultFlag
 {
     return flag;
 }
 
-public func read_default_storage(
+func read_default_storage(
     pos first: DefaultFlag,
     borrowed: &DefaultFlag = &first,
     snapshot: bool = borrowed.value,
@@ -48,7 +45,7 @@ func set_default_flag(pos flag: &mut DefaultFlag) -> bool
     return true;
 }
 
-public func mutate_default_storage(
+func mutate_default_storage(
     pos mut first: DefaultFlag,
     borrowed: &mut DefaultFlag = &mut first,
     changed: bool = set_default_flag(borrowed),
@@ -57,22 +54,22 @@ public func mutate_default_storage(
     return first.value && changed;
 }
 
-public func forward_default<T>(pos value: &T, selected: &T = value) -> &T
+func forward_default<T>(pos value: &T, selected: &T = value) -> &T
 {
     return selected;
 }
 
-public func indexed_default(pos flags: &[DefaultFlag; 1], selected: &DefaultFlag = &flags[0]) -> &DefaultFlag
+func indexed_default(pos flags: &[DefaultFlag; 1], selected: &DefaultFlag = &flags[0]) -> &DefaultFlag
 {
     return selected;
 }
 
-public func sliced_default(pos flags: &[DefaultFlag; 1], selected: &[DefaultFlag] = &flags[..]) -> &[DefaultFlag]
+func sliced_default(pos flags: &[DefaultFlag; 1], selected: &[DefaultFlag] = &flags[..]) -> &[DefaultFlag]
 {
     return selected;
 }
 
-public struct IndexedFlags
+struct IndexedFlags
 {
     mut flag: DefaultFlag;
 }
@@ -107,7 +104,7 @@ impl IndexedFlags(SliceIndex<i32>)
     }
 }
 
-public func custom_indexed_default(
+func custom_indexed_default(
     pos flags: &IndexedFlags,
     pos selector: i32,
     selected: &DefaultFlag = &flags[selector]
@@ -116,7 +113,7 @@ public func custom_indexed_default(
     return selected;
 }
 
-public func custom_sliced_default(
+func custom_sliced_default(
     pos flags: &IndexedFlags,
     pos start: i32,
     selected: &DefaultFlag = &flags[start..]
@@ -125,7 +122,7 @@ public func custom_sliced_default(
     return selected;
 }
 
-public func custom_mutable_default(
+func custom_mutable_default(
     pos flags: &mut IndexedFlags,
     pos selector: i32,
     selected: &mut DefaultFlag = &mut flags[selector]
@@ -134,10 +131,7 @@ public func custom_mutable_default(
     return selected;
 }
 
-public func bounded_slice_default(
-    pos flags: &[DefaultFlag; 2],
-    selected: &[DefaultFlag] = &flags[1..2]
-) -> &[DefaultFlag]
+func bounded_slice_default(pos flags: &[DefaultFlag; 2], selected: &[DefaultFlag] = &flags[1..2]) -> &[DefaultFlag]
 {
     return selected;
 }

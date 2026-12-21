@@ -555,7 +555,7 @@ mod tests {
 
         let source = r#"
             module app;
-            public func exported() -> i32 {
+            func exported() -> i32 {
                 let first = lambda() -> i32 { return 1; };
                 let second = lambda(pos value: i32) -> i32 { return value; };
                 return second(first());

@@ -300,7 +300,7 @@ func answer_address() -> DataPointer<i32>
 {
     return core.memory.address_of<i32>(&ANSWER);
 }
-public func main() -> i32
+func main() -> i32
 {
     let first = core.memory.address_of<i32>(&ANSWER);
     let second = answer_address();
@@ -371,7 +371,7 @@ fn coff_static_host_code_keeps_any_repeated_copy() {
     let source = r#"module app;
 
 static ANSWER: i32 = 42;
-public func main() -> i32
+func main() -> i32
 {
     return ANSWER;
 }

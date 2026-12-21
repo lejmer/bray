@@ -641,7 +641,7 @@ mod tests {
                 return value;
             }
 
-            public func repeated(pos value: bool) -> bool
+            func repeated(pos value: bool) -> bool
             {
                 let first: bool = enabled(value);
                 let second: bool = enabled(value);
@@ -1082,14 +1082,14 @@ mod tests {
     fn source_and_imported_static_borrowed_adapters_inline_before_outcome_lowering() {
         let adapter = r#"
             module adapters;
-            public struct Sink { mut length: usize; }
-            public struct Failure { detail: string; }
+            struct Sink { mut length: usize; }
+            struct Failure { detail: string; }
             func checked_length(pos count: usize) -> usize { assert(count != 0); return count; }
             func checked_count<T>(pos count: usize) -> Result<usize, Failure> {
                 assert(count != 0);
                 return Ok(count);
             }
-            public trait Writer {
+            trait Writer {
                 mut func write(pos bytes: &[u8]) -> Result<usize, Failure>;
                 mut func complete(pos bytes: &[u8]) -> usize {
                     let length: usize = match consume checked_count<Self>(bytes.length()) {
@@ -1240,7 +1240,7 @@ mod tests {
             r#"
                 module templates;
 
-                public func identity(pos value: bool) -> bool
+                func identity(pos value: bool) -> bool
                 {
                     return value;
                 }
@@ -1321,7 +1321,7 @@ mod tests {
             r#"
                 module templates;
 
-                public func identity<T>(pos value: T) -> T
+                func identity<T>(pos value: T) -> T
                 {
                     let copy: T = value;
                     return copy;

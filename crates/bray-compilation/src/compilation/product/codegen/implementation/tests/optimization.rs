@@ -22,7 +22,7 @@ fn abnormal_bray_calls_leave_language_results_unobserved_and_native_results_defi
                 r"
                 module app;
                 {abi}
-                public func checked(pos allowed: bool) -> u32 {{
+                func checked(pos allowed: bool) -> u32 {{
                     assert(allowed);
                     return 17;
                 }}
@@ -36,14 +36,14 @@ fn abnormal_bray_calls_leave_language_results_unobserved_and_native_results_defi
                 r"
                 module app;
                 @layout(c)
-                public struct Block {{ a: u64; b: u64; c: u64; d: u64; }}
+                struct Block {{ a: u64; b: u64; c: u64; d: u64; }}
                 {abi}
                 func checked(pos allowed: bool) -> Block {{
                     assert(allowed);
                     return {{ a = 7, b = 7, c = 7, d = 7 }};
                 }}
                 {abi}
-                public func forward(pos allowed: bool) -> Block {{
+                func forward(pos allowed: bool) -> Block {{
                     return checked(allowed);
                 }}
                 "
@@ -85,7 +85,7 @@ fn full_optimization_outlines_panic_construction_from_successful_calls() {
     let ir = library_ir(
         r"
         module app;
-        public func checked(pos allowed: bool, pos value: u64) -> u64 {
+        func checked(pos allowed: bool, pos value: u64) -> u64 {
             assert(allowed);
             return value;
         }
@@ -134,13 +134,13 @@ fn verified_normal_calls_do_not_regain_backend_outcome_checks() {
                 r#"
                 module app;
                 func identity(pos value: u32) -> u32 {contract} {{ {possible_panic} return value; }}
-                public func apply(pos value: u32) -> u32 {{ return identity(value); }}
+                func apply(pos value: u32) -> u32 {{ return identity(value); }}
                 "#
             ),
             format!(
                 r#"
                 module app;
-                public func apply(
+                func apply(
                     pos operation: func(pos value: u32) -> u32 {contract},
                     pos value: u32,
                 ) -> u32 {{ return operation(value); }}
@@ -164,14 +164,14 @@ fn small_union_results_do_not_initialize_the_inactive_large_payload() {
     for source in [
         r"
             module app;
-            public func selected(pos value: u64) -> Result<[u8; 4096], u64> {
+            func selected(pos value: u64) -> Result<[u8; 4096], u64> {
                 return Error(value);
             }
         ",
         r"
             module app;
             const SMALL: Result<[u8; 4096], u64> = Error(17);
-            public func selected() -> Result<[u8; 4096], u64> {
+            func selected() -> Result<[u8; 4096], u64> {
                 return SMALL;
             }
         ",
@@ -189,7 +189,7 @@ fn small_union_results_do_not_initialize_the_inactive_large_payload() {
 fn local_union_payloads_scalarize_through_checked_physical_projections() {
     let source = r#"
         module app;
-        public func round_trip(pos choose: bool, pos value: u64) -> u64 {
+        func round_trip(pos choose: bool, pos value: u64) -> u64 {
             let result: Result<(u64, u64, u64, u64), u64> = if choose {
                 yield Ok((value, value, value, value));
             } else {
@@ -216,7 +216,7 @@ fn completed_empty_reports_do_not_copy_or_reset_the_incoming_context() {
     let ir = library_ir(
         r"
         module app;
-        public func repeat(pos operation: func() -> bool) {
+        func repeat(pos operation: func() -> bool) {
             while operation() {}
         }
         ",
@@ -247,7 +247,7 @@ fn empty_normal_reports_do_not_write_the_callers_outcome() {
             value: bool;
             destruct() executes(pure, total) {}
         }
-        public func apply(pos value: bool) {
+        func apply(pos value: bool) {
             let owner: Resource = { value = value };
         }
     "#;
@@ -287,12 +287,12 @@ fn inlined_normal_reports_transfer_directly_without_republishing_the_context() {
     let (backend, compilation) = codegen_compilation(source_request_with_runtime(
         &[r"
             module app;
-            public struct Cell { enabled: bool; }
+            struct Cell { enabled: bool; }
             func invoke(pos cell: &Cell, pos operation: func() -> u8) -> u8 {
                 if cell.enabled { return operation(); }
                 return 0;
             }
-            public func forward(pos cell: &Cell, pos operation: func() -> u8) -> u8 {
+            func forward(pos cell: &Cell, pos operation: func() -> u8) -> u8 {
                 return invoke(cell, operation);
             }
             "],
@@ -351,7 +351,7 @@ fn host_volatile_contracts_bind_memory_predicates_for_scalars_and_pointers() {
                 trusted module app;
                 using core.memory;
                 using core.target;
-                public trusted func transfer(
+                trusted func transfer(
                     pos source: DataPointer<{element}>,
                     pos destination: DataPointer<{element}>
                 ) -> {element}
@@ -387,7 +387,7 @@ fn pure_assembly_preserves_read_only_memory_inputs() {
             trusted module app;
             using core.memory;
             using core.target;
-            public trusted func observe(pos pointer: DataPointer<[u8; 16]>, pos length: usize) -> usize
+            trusted func observe(pos pointer: DataPointer<[u8; 16]>, pos length: usize) -> usize
                 requires(
                     trusted core.memory.valid_read<[u8; 16]>(pointer = pointer, count = 1),
                     trusted core.memory.aligned_for<[u8; 16]>(pointer = pointer),
@@ -477,12 +477,12 @@ fn large_repeated_bytes_use_one_bulk_initialization_before_optimization() {
                 return T(Capacity).VALUE;
             }}
 
-            public func capacity() -> usize
+            func capacity() -> usize
             {{
                 return runtime_capacity<Buffer<4096>>();
             }}
 
-            public func default_capacity() -> usize
+            func default_capacity() -> usize
             {{
                 return Buffer<4096>(Capacity).read();
             }}
@@ -513,17 +513,17 @@ fn large_repeated_bytes_use_one_bulk_initialization_before_optimization() {
 
             const PROJECTED: usize = projected<Subjects>();
 
-            public func deferred_capacity() -> usize
+            func deferred_capacity() -> usize
             {{
                 return PROJECTED;
             }}
 
-            public func alias_capacity() -> usize
+            func alias_capacity() -> usize
             {{
                 return Subjects.Target(Capacity).read();
             }}
 
-            public func repeated(pos value: {element}) -> [{element}; 4096]
+            func repeated(pos value: {element}) -> [{element}; 4096]
             {{
                 return [value; count<Buffer<4096>>()];
             }}
@@ -963,7 +963,7 @@ fn imported_generic_constant_prunes_its_transitive_native_dependency() {
             source: concat!(
                 "module templates;\n",
                 "func called() {}\n",
-                "public func gate<const enabled: bool>()\n",
+                "func gate<const enabled: bool>()\n",
                 "{\n",
                 "    if enabled\n",
                 "    {\n",
@@ -1013,7 +1013,7 @@ fn imported_numeric_generic_constant_prunes_only_its_false_branch() {
             source: concat!(
                 "module templates;\n",
                 "func called() {}\n",
-                "public func gate<const seed: i32>()\n",
+                "func gate<const seed: i32>()\n",
                 "{\n",
                 "    if seed * 7 != 42\n",
                 "    {\n",

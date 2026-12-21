@@ -276,7 +276,7 @@ fn imported_constant_tuple_projections_retain_checked_ordinals() {
     let provider = compilation(
         r#"
         module api;
-        public const func first(pos value: (bool, bool)) -> bool { return value.0; }
+        const func first(pos value: (bool, bool)) -> bool { return value.0; }
     "#,
     );
 
@@ -315,14 +315,14 @@ fn construction_inputs_preserve_nullable_constant_values_across_imports() {
     let provider = compilation(
         r#"
         module api;
-        public struct Holder { value: i32?; }
-        public union Choice { Some(value: i32?); None; }
+        struct Holder { value: i32?; }
+        union Choice { Some(value: i32?); None; }
 
-        public const func hold(pos value: i32) -> Holder { return { value = value }; }
-        public const func choose(pos value: i32) -> Choice { return Some(value = value); }
-        public const func optional(pos value: i32?) -> i32? { return value; }
+        const func hold(pos value: i32) -> Holder { return { value = value }; }
+        const func choose(pos value: i32) -> Choice { return Some(value = value); }
+        const func optional(pos value: i32?) -> i32? { return value; }
         const VALUE: Holder = { value = 17 };
-        public const func forwarded(pos value: i32) -> i32? { return optional(value); }
+        const func forwarded(pos value: i32) -> i32? { return optional(value); }
     "#,
     );
 

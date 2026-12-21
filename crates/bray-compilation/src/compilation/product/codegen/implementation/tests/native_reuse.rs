@@ -100,7 +100,7 @@ fn timed_callable_reuse_matches_ordinary_bindings_while_memory_observation_keeps
             true,
             false,
             GenericDependencyFixture {
-                source: "module templates; public func hot(pos value: i32) -> i32 { return value + 1; }",
+                source: "module templates; func hot(pos value: i32) -> i32 { return value + 1; }",
                 runtime_frames: &[],
                 executable_templates: 1,
                 platform_service: None,
@@ -445,9 +445,9 @@ fn native_companions_reject_conflicting_publications_and_semantic_interfaces() {
             source: r#"
                     module templates;
 
-                    public struct Extra {}
+                    struct Extra {}
 
-                    public func hot(pos value: i32) -> i32 {
+                    func hot(pos value: i32) -> i32 {
                         return value + 1;
                     }
                 "#,
@@ -621,7 +621,7 @@ fn reused_native_c_body_retains_its_distinct_callable_address() {
             source: r#"
                 module templates;
                 @abi(c)
-                public func hot(pos value: i32) -> i32 { return value + 1; }
+                func hot(pos value: i32) -> i32 { return value + 1; }
             "#,
             runtime_frames: &[],
             executable_templates: 1,
@@ -693,7 +693,7 @@ fn imported_async_companions_keep_the_selected_native_constructor_identity() {
             source: r#"
                 module templates;
 
-                public async func hot(pos value: i32) -> i32
+                async func hot(pos value: i32) -> i32
                 {
                     return value + 1;
                 }
