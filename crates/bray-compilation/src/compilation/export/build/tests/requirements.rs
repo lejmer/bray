@@ -2461,3 +2461,58 @@ fn imported_types_keep_what_they_require_of_every_value() {
 
     assert_eq!(unproven, [bray_diagnostics::DiagnosticKind::CheckingRequirementNotProven]);
 }
+
+#[test]
+fn imported_contracts_keep_the_elements_that_they_name() {
+    let provider = compilation(
+        r#"
+        module api;
+
+        func set(pos xs: &mut [u32], pos index: usize) requires(index < xs.length()) ensures(xs[index] > 0)
+        {
+            xs[index] = 1;
+        }
+
+        func need(pos xs: &[u32], pos index: usize) requires(index < xs.length(), xs[index] > 0) {}
+    "#,
+    );
+
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+
+    let source = r#"
+        module app;
+
+        using example.package.api;
+
+        func caller(pos xs: &mut [u32], pos index: usize, pos other: usize)
+            requires(index < xs.length(), other < xs.length())
+        {
+            example.package.api.set(xs, index);
+            example.package.api.need(&xs.*, index);
+            example.package.api.need(&xs.*, other);
+        }
+    "#;
+
+    let consumer = execution_consumer(&provider, source);
+
+    let errors = consumer
+        .check_diagnostics()
+        .iter()
+        .map(|diagnostic| {
+            let span = diagnostic.primary_span().expect("an error has a source");
+
+            (
+                diagnostic.kind(),
+                span.range().slice_str(source).expect("an error lies in the source"),
+            )
+        })
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        errors,
+        [(
+            bray_diagnostics::DiagnosticKind::CheckingRequirementNotProven,
+            "example.package.api.need(&xs.*, other)"
+        )]
+    );
+}

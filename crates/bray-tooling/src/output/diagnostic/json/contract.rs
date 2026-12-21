@@ -173,7 +173,7 @@ impl ConditionJson {
 pub(super) enum ProjectionJson {
     Field(String),
     TupleElement(u32),
-    ArrayElement(u32),
+    Element(Box<ConditionJson>),
     NullableValue,
 }
 
@@ -182,7 +182,7 @@ impl ProjectionJson {
         match value {
             Projection::Field(value) => Self::Field(value.as_str().to_owned()),
             Projection::TupleElement(value) => Self::TupleElement(*value),
-            Projection::ArrayElement(value) => Self::ArrayElement(*value),
+            Projection::Element(index) => Self::Element(ConditionJson::boxed(index)),
             Projection::NullableValue => Self::NullableValue,
         }
     }

@@ -297,8 +297,11 @@ pub(super) fn validate_projection(
         }
         crate::InterfaceConstantProjection::NullableValue
         | crate::InterfaceConstantProjection::TupleElement(_)
+        | crate::InterfaceConstantProjection::ArrayElement(_)
         | crate::InterfaceConstantProjection::ArrayElementOrdinal(_) => {}
-        _ => return Err(broken_rule(Rule::ProjectionKindUnsupported, None)),
+        crate::InterfaceConstantProjection::ArraySlice { .. } => {
+            return Err(broken_rule(Rule::ProjectionKindUnsupported, None));
+        }
     }
 
     Ok(())

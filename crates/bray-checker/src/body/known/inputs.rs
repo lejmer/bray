@@ -2,6 +2,7 @@ use bray_ir::{MirOperand, MirPlace, MirStorageKind, MirUnit};
 
 use crate::ExecutionCondition;
 use crate::body::obligations::BodyClauses;
+use crate::body::parts::with_elements;
 use crate::body::terms::{BodyTerms, TermsAt};
 
 /// An input of a body, as the clauses of its declaration speak of it.
@@ -52,6 +53,9 @@ impl BodyInput {
 
             if !changeable {
                 input.entry = input.start.clone();
+            } else if terms.borrows_slice(data.ty()) {
+                // Only the elements can differ. It stays the same slice, with the same length.
+                input.entry = with_elements(&input.start, input.entry.clone());
             }
         }
 

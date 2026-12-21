@@ -116,8 +116,8 @@ pub enum DiagnosticConditionProjection {
     Field(crate::DiagnosticName),
     /// A tuple field selected by ordinal.
     TupleElement(u32),
-    /// An array element selected by ordinal.
-    ArrayElement(u32),
+    /// The element of an array or a slice at an index.
+    Element(Box<DiagnosticCondition>),
     /// The present nullable payload.
     NullableValue,
 }

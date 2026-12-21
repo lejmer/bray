@@ -321,7 +321,8 @@ pub(crate) fn expression_place(
                     && matches!(
                         semantics.selections().expression(expression),
                         Some(SemanticSelection::Operation(SelectedOperation::Index {
-                            target: bray_bound_tree::IndexTarget::ArrayElement,
+                            target: bray_bound_tree::IndexTarget::ArrayElement
+                                | bray_bound_tree::IndexTarget::SliceElement,
                             ..
                         }))
                     ) =>

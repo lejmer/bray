@@ -89,7 +89,19 @@ pub(crate) fn format_condition(condition: &DiagnosticCondition) -> String {
             match projection {
                 DiagnosticConditionProjection::Field(field) => format!("{value}.{}", bounded_snippet(field.as_str())),
                 DiagnosticConditionProjection::TupleElement(index) => format!("{value}.{index}"),
-                DiagnosticConditionProjection::ArrayElement(index) => format!("{value}[{index}]"),
+                DiagnosticConditionProjection::Element(index) => {
+                    let text = format_condition(index);
+
+                    // The brackets already group an operation such as `(index + 1)`.
+                    let text = match index.as_ref() {
+                        DiagnosticCondition::Operation { operands, .. } if operands.len() == 2 => {
+                            &text[1..text.len() - 1]
+                        }
+                        _ => &text,
+                    };
+
+                    format!("{value}[{text}]")
+                }
                 DiagnosticConditionProjection::NullableValue => format!("present_value({value})"),
             }
         }
@@ -187,10 +199,10 @@ pub(super) fn format_proof_failure(cause: bray_diagnostics::DiagnosticExecutionP
 #[cfg(test)]
 mod tests {
     use super::format_condition;
-    use bray_diagnostics::{DiagnosticCondition, DiagnosticConditionProjection};
+    use bray_diagnostics::{DiagnosticCondition, DiagnosticConditionProjection, DiagnosticConstantOperation};
 
     #[test]
-    fn tuple_and_array_components_keep_their_source_access_forms() {
+    fn components_keep_their_source_access_forms() {
         let component = |projection| DiagnosticCondition::Projection {
             value: Box::new(DiagnosticCondition::Source(crate::test_support::snippet("packet"))),
             projection,
@@ -201,9 +213,24 @@ mod tests {
             "packet.0"
         );
 
+        let index = DiagnosticCondition::Source(crate::test_support::snippet("index"));
+
         assert_eq!(
-            format_condition(&component(DiagnosticConditionProjection::ArrayElement(0))),
-            "packet[0]"
+            format_condition(&component(DiagnosticConditionProjection::Element(Box::new(index.clone())))),
+            "packet[index]"
+        );
+
+        let next = DiagnosticCondition::Operation {
+            operation: DiagnosticConstantOperation::Add,
+            operands: vec![
+                index,
+                DiagnosticCondition::Literal(crate::test_support::snippet("1")),
+            ],
+        };
+
+        assert_eq!(
+            format_condition(&component(DiagnosticConditionProjection::Element(Box::new(next)))),
+            "packet[index + 1]"
         );
     }
 

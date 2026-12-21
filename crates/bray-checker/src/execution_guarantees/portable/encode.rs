@@ -2,8 +2,9 @@ use std::collections::HashMap;
 
 use bray_bound_tree::BoundReferenceTarget;
 use bray_symbols::{
-    ConstantBinaryOperation, ConstantProjection, ConstantTermData, ConstantTermId, ConstantUnaryOperation,
-    ConstantValueData, ConstantValueKind, SemanticValueStore, SemanticValueStoreError, SymbolOrdinal, TypeId,
+    ConstantBinaryOperation, ConstantProjection, ConstantProjectionKind, ConstantTermData, ConstantTermId,
+    ConstantUnaryOperation, ConstantValueData, ConstantValueKind, SemanticValueStore, SemanticValueStoreError,
+    SymbolOrdinal, TypeId,
 };
 
 use crate::constant::operator::{binary_term_operation, unary_term_operation};
@@ -403,9 +404,18 @@ impl<'a> ConditionEncoder<'a> {
                     .intern_constant_term(ConstantTermData::Projection(ConstantProjection::new(value, field)))
                     .map(Some);
             }
+            K::Element(sequence, index) => {
+                let (Some(sequence), Some(index)) = (self.encode(sequence)?, self.encode(index)?) else {
+                    return Ok(None);
+                };
+
+                ConstantTermData::Projection(ConstantProjection::new(
+                    sequence,
+                    ConstantProjectionKind::ArrayElement(index),
+                ))
+            }
             K::Unknown
             | K::ValueAlias(_, _)
-            | K::Element(_, _)
             | K::Updated { .. }
             | K::Offset(_, _)
             | K::Repeated(_)

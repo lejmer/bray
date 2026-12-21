@@ -5,7 +5,7 @@ use bray_ir::{
     MirBlockId, MirOperand, MirOperation, MirOperationId, MirPlace, MirPredicateReference, MirSuccessor, MirUnit,
     MirValueId, MirValueOrigin,
 };
-use bray_symbols::{SemanticValueStore, TypeId};
+use bray_symbols::{SemanticValueStore, TypeData, TypeId};
 
 use super::analysis::{PredicateCondition, TermAnalysis, TermState};
 use super::names::{BodyValueName, body_value, borrow_name, value_id};
@@ -166,6 +166,14 @@ impl<'body> BodyTerms<'body> {
     /// Whether a value of a type can contain a borrow that isn't a raw pointer.
     pub(in crate::body) fn carries_references(&self, ty: TypeId) -> bool {
         self.analysis.body.loans.carries_references(ty)
+    }
+
+    /// Whether a type borrows a slice.
+    pub(in crate::body) fn borrows_slice(&self, ty: TypeId) -> bool {
+        let constants = self.analysis.constants;
+
+        matches!(constants.type_data(ty), TypeData::Borrow { target, .. }
+            if matches!(constants.type_data(*target), TypeData::Slice(_)))
     }
 
     /// Returns the term of an operand before the effects of a location.

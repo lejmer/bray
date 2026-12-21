@@ -42,6 +42,7 @@ mod contextual_self;
 mod contract_assertions;
 mod contract_conditions;
 mod element_conditions;
+mod element_contracts;
 mod execution_promises;
 mod expression_typing;
 mod field_borrows;

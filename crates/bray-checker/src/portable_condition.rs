@@ -122,6 +122,10 @@ fn condition<C: CheckerRequestContext + ?Sized>(
             value: Box::new(condition(scope, value, budget)?),
             projection: projection_value(scope, *projection)?,
         },
+        crate::ExecutionConditionKind::Element(sequence, index) => Condition::Projection {
+            value: Box::new(condition(scope, sequence, budget)?),
+            projection: Projection::Element(Box::new(condition(scope, index, budget)?)),
+        },
         crate::ExecutionConditionKind::Variant(variant) => {
             Condition::Named(declaration_path(scope.context(), (*variant).into())?)
         }
@@ -139,7 +143,6 @@ fn condition<C: CheckerRequestContext + ?Sized>(
         },
         crate::ExecutionConditionKind::BodyValue(..)
         | crate::ExecutionConditionKind::BodyOwner(..)
-        | crate::ExecutionConditionKind::Element(..)
         | crate::ExecutionConditionKind::Updated { .. }
         | crate::ExecutionConditionKind::Offset(..)
         | crate::ExecutionConditionKind::Repeated(_)
@@ -260,7 +263,11 @@ fn projection_value<C: CheckerRequestContext + ?Sized>(
             ))
         }
         StorageProjection::TupleElement(index) => Projection::TupleElement(index.raw()),
-        StorageProjection::ElementFromStart(index) => Projection::ArrayElement(index.raw()),
+        StorageProjection::ElementFromStart(index) => Projection::Element(Box::new(Condition::Literal(
+            bray_diagnostics::DiagnosticSnippet::of(&crate::constant::ConstantSpelling(&ConstantValueKind::Integer(
+                bray_symbols::IntegerConstant::from_u64(index.raw().into()),
+            ))),
+        ))),
         StorageProjection::NullableValue => Projection::NullableValue,
         _ => unreachable!("a value's component has a name of its own: {value:?}"),
     })
