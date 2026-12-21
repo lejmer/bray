@@ -146,3 +146,38 @@ fn a_part_that_got_a_new_value_leaves_the_old_target_free() {
         }
     }
 }
+
+#[test]
+fn a_borrow_in_a_loop_conflicts_with_one_that_is_kept_from_an_earlier_turn() {
+    for (turn, is_valid) in [
+        ("kept = &mut item;", true),
+        ("change(kept); kept = &mut item;", true),
+        ("let next = &mut item; change(kept); kept = next;", false),
+        ("let next = &mut item; change_both(kept, next); kept = next;", false),
+    ] {
+        let application = compilation(&format!(
+            r#"{DECLARATIONS}
+            func change(pos item: &mut Item) {{ item.id = 1; }}
+            func change_both(pos left: &mut Item, pos right: &mut Item) {{ left.id = 1; right.id = 2; }}
+
+            func subject(flag: bool)
+            {{
+                let mut item: Item = {{ id = 1 }};
+                let mut other: Item = {{ id = 2 }};
+                let mut kept = &mut other;
+
+                while flag {{ {turn} }}
+
+                change(kept);
+            }}"#
+        ));
+
+        let diagnostics = application.check_diagnostics();
+
+        if is_valid {
+            assert!(!diagnostics.has_errors(), "{turn}: {diagnostics:#?}");
+        } else {
+            assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingConflictingBorrow);
+        }
+    }
+}

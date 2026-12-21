@@ -105,7 +105,7 @@ pub(super) fn loan_conflicts(
 fn suspects(unit: &MirUnit, facts: &BodyFacts, loans: &Loans<'_>, block: MirBlockId) -> Vec<Suspect> {
     let mut suspects = Vec::new();
 
-    let mut check = |location, point, created, storage, projections: &[MirProjection], effect| {
+    let mut check = |location, point, storage, projections: &[MirProjection], effect| {
         if effect == MirPlaceEffect::End {
             return;
         }
@@ -113,7 +113,7 @@ fn suspects(unit: &MirUnit, facts: &BodyFacts, loans: &Loans<'_>, block: MirBloc
         let (named, inside) = facts.move_paths().named(storage, projections);
 
         for loan in loans.borrowing(named) {
-            if Some(*loan) != created && forbids(loans.loan(*loan), &inside, effect) {
+            if forbids(loans.loan(*loan), &inside, effect) {
                 suspects.push(Suspect {
                     point,
                     loan: *loan,
@@ -138,18 +138,18 @@ fn suspects(unit: &MirUnit, facts: &BodyFacts, loans: &Loans<'_>, block: MirBloc
             .operation(*id)
             .unwrap_or_else(|| panic!("MIR block lists missing operation {id:?}"));
 
-        let created = operation.result().and_then(|result| loans.created_by(result));
+        let creates_loan = operation.result().is_some_and(|result| loans.created_by(result).is_some());
 
         operation.kind().for_each_place_effect(|storage, projections, effect| {
             // Lowering makes a pointer to a place with a borrow that creates no loan. The access itself goes through
             // the pointer.
-            if matches!(effect, MirPlaceEffect::Borrow(_)) && created.is_none() {
+            if matches!(effect, MirPlaceEffect::Borrow(_)) && !creates_loan {
                 return;
             }
 
             let point = Point::Before(index + usize::from(!reads(effect)));
 
-            check(BodyLocation::Operation(*id), point, created, storage, projections, effect);
+            check(BodyLocation::Operation(*id), point, storage, projections, effect);
         });
     }
 
@@ -157,7 +157,7 @@ fn suspects(unit: &MirUnit, facts: &BodyFacts, loans: &Loans<'_>, block: MirBloc
     let last = Point::Before(data.operations().len());
 
     data.terminator().kind().for_each_place_effect(|storage, projections, effect| {
-        check(location, last, None, storage, projections, effect);
+        check(location, last, storage, projections, effect);
     });
 
     for_each_indexed_successor(data.terminator().kind(), |index, successor| {
@@ -168,7 +168,7 @@ fn suspects(unit: &MirUnit, facts: &BodyFacts, loans: &Loans<'_>, block: MirBloc
                 Point::Edge(index)
             };
 
-            check(location, point, None, storage, projections, effect);
+            check(location, point, storage, projections, effect);
         });
     });
 
