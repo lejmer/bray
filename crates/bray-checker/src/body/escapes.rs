@@ -5,7 +5,7 @@ use bray_ir::{MirSourceAnchor, MirStorageKind, MirUnit};
 
 use super::accesses::{BodyOwnership, source};
 use super::completion::{Completion, completion_at};
-use super::dataflow::BodyLocation;
+use super::dataflow::{BodyLocation, solve_forward};
 use super::dense::DenseSet;
 use super::loans::{BodyLoans, LoanAnalysis, LoanId, LoanOrigin, Loans};
 
@@ -104,6 +104,8 @@ pub fn escaping_borrows(ownership: &BodyOwnership<'_>) -> Vec<EscapingBorrow> {
         });
     }
 
+    drop_vouched_results(ownership, &mut escaping);
+
     let stored = stored
         .iter()
         .filter(|loan| !loans.may_store_outside(*loan) && !conflicts.outliving.contains(loan))
@@ -134,6 +136,37 @@ pub fn escaping_borrows(ownership: &BodyOwnership<'_>) -> Vec<EscapingBorrow> {
     }
 
     found
+}
+
+/// Drops the borrows inside inputs that the result holds only because it holds a borrow of a raw place whose pointer came
+/// from such an input. The declaration of the body says what such a result depends on, and vouches that the target lives
+/// that long. The body's own storage never does, so a pointer into it still counts.
+fn drop_vouched_results(ownership: &BodyOwnership<'_>, escaping: &mut BTreeMap<(LoanId, BorrowExit), BodyLocation>) {
+    let BodyOwnership { unit, facts, loans, .. } = ownership;
+
+    let came_in = |loan| !matches!(loans.loans.loan(loan).origin(), LoanOrigin::Borrow(_));
+
+    if !escaping.keys().any(|&(loan, exit)| exit == BorrowExit::Result && came_in(loan)) {
+        return;
+    }
+
+    let Some(without_pointers) = loans.loans.without_raw_pointers() else {
+        return;
+    };
+
+    let analysis = LoanAnalysis::new(unit, facts, &without_pointers);
+    let held = solve_forward(unit, facts, &analysis);
+    let mut kept = DenseSet::empty(without_pointers.len());
+
+    for block in facts.order() {
+        held.replay(&analysis, unit, *block, |location, state| {
+            if let Some(Completion { result: Some(result) }) = completion_at(unit, location) {
+                kept.union_with(&analysis.operand(state, result));
+            }
+        });
+    }
+
+    escaping.retain(|&(loan, exit), _| exit != BorrowExit::Result || !came_in(loan) || kept.contains(loan));
 }
 
 /// Finds where each of these loans is first stored outside the body.
@@ -225,7 +258,7 @@ fn escaping_borrow(
         limit: match loan.origin() {
             LoanOrigin::Borrow(_) if declared => BorrowLimit::Declaration,
             LoanOrigin::Borrow(_) => BorrowLimit::Storage,
-            LoanOrigin::Lent(_) | LoanOrigin::Contents(_) => BorrowLimit::Declaration,
+            LoanOrigin::Lent(_) | LoanOrigin::Contents(_) | LoanOrigin::Pointer(_) => BorrowLimit::Declaration,
         },
         storage: definition.source_anchor(),
         input: match storage.kind() {

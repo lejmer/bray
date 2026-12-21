@@ -444,6 +444,18 @@ impl<'body> LoanAnalysis<'body> {
             CheckedMemoryOperationKind::BorrowFrom { .. } | CheckedMemoryOperationKind::BorrowRangeFrom { .. }
         ) {
             self.loans.anchor_to_parts(&mut given.result);
+
+            if self.loans.leaves_out_pointers() {
+                let [_, pointer, ..] = memory.operands() else {
+                    panic!("a borrow of a raw place has a root and a pointer: {memory:?}");
+                };
+
+                let mut reached = self.nothing();
+
+                self.add_operand(state, pointer, &mut reached);
+                given.result.intersect_with(&self.loans.vouched);
+                given.result_leads_to = reached.inside;
+            }
         }
 
         Held { own: given.result, inside: given.result_leads_to }
@@ -534,7 +546,7 @@ impl<'body> LoanAnalysis<'body> {
             given.arguments.union_with(&leads_to);
 
             let ty = self.unit.operand_type(operand).expect("an input of a call belongs to its body");
-            let stores_named = self.loans.rules.stores_named;
+            let BorrowRules { stores_named, leads_to_borrows, .. } = self.loans.rules;
 
             // A call stores what lies inside its inputs only in the storage that it can change. When the declaration
             // names parts of this input, those are all it can change.
@@ -548,7 +560,8 @@ impl<'body> LoanAnalysis<'body> {
                 own,
                 leads_to,
                 passed_on: stored.unwrap_or(passed_on),
-                is_changed: writes.is_none_or(|writes| writes.includes(position)),
+                // Code that gets `&mut [u64]` can only store numbers, whatever the value around them holds.
+                is_changed: leads_to_borrows(ty) && writes.is_none_or(|writes| writes.includes(position)),
                 stores_named: match written_parts {
                     Some(written) => written.iter().any(|part| stores_named(part.place.ty())),
                     None => stores_named(ty),

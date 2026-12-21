@@ -192,19 +192,34 @@ trusted internal func shared_pointer<T>(pos address: DataPointer<T>) -> core.mem
     };
 }
 
-// The caller vouches that the result owns the `T` at `address`, while other values can still reach it.
+// The caller vouches that the result owns the `T` at `address`, while other values can still reach it. Owning it keeps
+// the memory alive, so the result doesn't depend on whatever `address` came from.
 trusted internal func shared_owner<T>(pos address: DataPointer<T>) -> core.memory.SharedOwner<T>
     executes(pure, total)
+    borrows(address.*)
+    uses(raw_memory, unchecked_alias)
 {
     let owned = trusted lambda(pos pointer: DataPointer<T>) -> DataPointer<T>
-        ensures(trusted core.memory.shared_ownership<T>(pointer = result))
+        ensures(
+            trusted core.memory.shared_ownership<T>(pointer = result),
+            trusted core.memory.valid_read<T>(pointer = result, count = 1),
+            trusted core.memory.initialized_as<T>(pointer = result),
+            trusted core.memory.aligned_for<T>(pointer = result),
+            trusted core.memory.shared_alias_valid<T>(pointer = result, count = 1),
+            trusted core.memory.epoch_current<T>(pointer = result, count = 1),
+            trusted core.memory.synchronized_access<T>(pointer = result, count = 1),
+            trusted core.memory.movement_stable<T>(pointer = result, count = 1),
+            trusted core.memory.finalization_pending<T>(pointer = result, count = 1)
+        )
         executes(pure, total)
     {
         return pointer;
     };
 
+    let slot = trusted owned(address);
+
     return
     {
-        address = trusted owned(address)
+        address = address_of<T>(trusted &slot.*)
     };
 }

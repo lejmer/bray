@@ -243,7 +243,8 @@ impl Parts {
             return Some((part.kept, part.written));
         }
 
-        let (LoanOrigin::Lent(position) | LoanOrigin::Contents(position)) = origin else {
+        let (LoanOrigin::Lent(position) | LoanOrigin::Contents(position) | LoanOrigin::Pointer(position)) = origin
+        else {
             return None;
         };
 

@@ -143,8 +143,8 @@ pub struct BorrowRules<'body> {
     /// Whether code that gets only a shared borrow of a value of a type can change the value, because it has atomic or
     /// guarded storage, in it or behind a borrow in it.
     pub changes_shared: &'body dyn Fn(TypeId) -> bool,
-    /// Whether a type is a raw pointer.
-    pub is_raw_pointer: &'body dyn Fn(TypeId) -> bool,
+    /// The type of the target of a raw pointer type, or nothing for any other type.
+    pub raw_pointer_target: &'body dyn Fn(TypeId) -> Option<TypeId>,
     /// Whether a value of a type that a call with a declared write set gets leads to raw memory.
     pub leads_to_pointers: &'body dyn Fn(TypeId) -> bool,
     /// What the callable that an operation runs declares, for a call and for an operation that replaces one. Without a

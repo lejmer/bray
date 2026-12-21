@@ -272,6 +272,12 @@ impl LoanState {
             let place = loans.loan(loan).place();
             let around = self.storage(loans, place.storage());
 
+            if loans.leaves_out_pointer(loan) {
+                reached.union_with(&around.inside);
+
+                continue;
+            }
+
             // Behind a reference lies what the reference leads to, not the reference itself.
             if !loans.loan(loan).is_behind_reference() {
                 reached.union_with(&around.own);
