@@ -11,7 +11,7 @@ use bray_diagnostics::{
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, BorrowKind, CallableExecution, DeclaredStorageShape, ExecutionProperty, GenericConstraintTemplate,
+    AnySymbolId, BorrowKind, CallableExecution, ExecutionProperty, GenericConstraintTemplate,
     GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionId, GenericTypeConstraintsQuery,
     ImplementationSymbolId, NamedTypeSymbolId, SelfTypeContext, SymbolQueryRequest, TraitApplicationId,
     TypeAssociatedLifecycleSlot, TypeCondition, TypeData, TypeId, TypeWalk,
@@ -22,16 +22,8 @@ use super::binder::binding_query_error;
 use super::memory_fields::MemoryField;
 use super::stated_conditions::stated_conditions;
 use super::substitution::open_named_type;
+use super::type_parts::TypePart;
 use crate::fact::{CancellationToken, FactQueryError};
-
-/// One part of a value whose type condition decides the condition of the whole value.
-#[derive(Clone, Copy, Debug)]
-pub(in crate::compilation) struct ConditionPart {
-    /// The field that holds the part, when the part is a field.
-    pub(in crate::compilation) field: Option<AnySymbolId>,
-    /// The type of the part.
-    pub(in crate::compilation) ty: TypeId,
-}
 
 impl Compilation {
     /// Returns whether a type condition holds for a type, where `premises` are the conditions that the enclosing generic
@@ -172,7 +164,7 @@ impl Compilation {
             let checker = self.checker_context(cancellation)?;
 
             let diagnostic = match self.blocking_field(*condition, definition, &premises, cancellation)? {
-                Some(ConditionPart { field: Some(field), ty: part }) => {
+                Some(TypePart { field: Some(field), ty: part }) => {
                     let symbols = self.symbol_graph()?;
                     let name = symbols.member_name(field).expect("a field has a name");
 
@@ -271,7 +263,7 @@ impl Compilation {
         definition: NamedTypeSymbolId,
         premises: &[(TypeCondition, TypeId)],
         cancellation: &CancellationToken,
-    ) -> Result<Option<ConditionPart>, FactQueryError> {
+    ) -> Result<Option<TypePart>, FactQueryError> {
         let ty = open_named_type(&self.binding_context(cancellation)?, definition)?;
 
         let TypeData::Named { substitution, .. } = self.semantic_value_store()?.type_data(ty) else {
@@ -287,52 +279,6 @@ impl Compilation {
         }
 
         Ok(None)
-    }
-}
-
-impl Compilation {
-    /// Returns the fields of a struct or union with their types in this application, or nothing when the type doesn't
-    /// show its parts.
-    pub(in crate::compilation) fn type_fields(
-        &self,
-        definition: NamedTypeSymbolId,
-        substitution: GenericSubstitutionId,
-        cancellation: &CancellationToken,
-    ) -> Result<Option<Vec<ConditionPart>>, FactQueryError> {
-        let representation = self.declared_type_representation_with_cancellation(definition, cancellation)?;
-
-        let declared = representation.value();
-
-        // An invalid declaration was reported where it is written.
-        if declared.is_recovered() || declared.is_incomplete() {
-            return Ok(Some(Vec::new()));
-        }
-
-        if declared.opaque_size().is_some() {
-            return Ok(None);
-        }
-
-        let members: Vec<_> = match declared.storage() {
-            DeclaredStorageShape::Structure(members) => members
-                .iter()
-                .map(|member| (member.field().map(AnySymbolId::from), member.ty()))
-                .collect(),
-            DeclaredStorageShape::Union(variants) => variants
-                .iter()
-                .flat_map(|variant| variant.members().iter())
-                .map(|member| (member.field().map(AnySymbolId::from), member.ty()))
-                .collect(),
-        };
-
-        members
-            .into_iter()
-            .map(|(field, template)| {
-                let ty = self.resolve_codegen_type(template, substitution, cancellation)?;
-
-                Ok(ConditionPart { field, ty })
-            })
-            .collect::<Result<Vec<_>, _>>()
-            .map(Some)
     }
 }
 
@@ -581,29 +527,17 @@ impl<'compilation> ConditionSearch<'compilation> {
         let mut walk = TypeWalk::new(values, [ty]);
 
         while let Some(ty) = walk.next_type() {
-            match values.type_data(ty) {
+            if matches!(
+                values.type_data(ty),
                 TypeData::TraitView(_)
-                | TypeData::TypeParameter(_)
-                | TypeData::ContextualSelf(_)
-                | TypeData::TypeValuedMemberProjection { .. } => return Ok(true),
-                TypeData::Error | TypeData::ExactInteger { .. } | TypeData::Callable(_) | TypeData::Borrow { .. } => {}
-                TypeData::Tuple(elements) => walk.add_parts(elements.iter().copied()),
-                TypeData::Array { element, .. }
-                | TypeData::FlexibleArray(element)
-                | TypeData::Slice(element)
-                | TypeData::Nullable(element)
-                | TypeData::OwnedIndirection { target: element, .. }
-                | TypeData::Generator(element) => walk.add_parts([*element]),
-                TypeData::Named { definition, substitution } => {
-                    if let Some((_, content)) = self.compilation.memory_field(*definition, *substitution)? {
-                        walk.add_parts([content]);
-                    } else if let Some(fields) =
-                        self.compilation.type_fields(*definition, *substitution, self.cancellation)?
-                    {
-                        walk.add_parts(fields.into_iter().map(|part| part.ty));
-                    }
-                }
+                    | TypeData::TypeParameter(_)
+                    | TypeData::ContextualSelf(_)
+                    | TypeData::TypeValuedMemberProjection { .. }
+            ) {
+                return Ok(true);
             }
+
+            walk.add_parts(self.compilation.part_types(ty, self.cancellation)?);
         }
 
         Ok(walk.is_endless())

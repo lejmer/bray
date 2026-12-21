@@ -19,23 +19,15 @@ trusted internal predicate access(marker: &Marker);
 
 trusted internal predicate valid(marker: &Marker);
 
-// Each owner holds one count of the shared allocation.
+// Each owner holds one count of the shared allocation, which keeps the memory. Only the receiver owns the messages.
 trusted internal func from_core<T>(pos pointer: DataPointer<std.channel.ChannelCore<T>>) -> Owner<T>
     ensures(trusted std.channel.owner.live(&result.instance))
+    borrows(pointer.*)
 {
-    let counted = trusted lambda(pos pointer: DataPointer<std.channel.ChannelCore<T>>)
-        ensures(trusted core.memory.shared_ownership<std.channel.ChannelCore<T>>(pointer = pointer))
-        executes(pure, total) {};
-
-    counted(pointer);
-
     return
     {
         instance = std.channel.owner.Marker {},
-        core =
-        {
-            address = pointer
-        },
+        core = internal std.memory.counted_pointer<std.channel.ChannelCore<T>>(pointer),
     };
 }
 
@@ -43,7 +35,7 @@ struct Owner<T>
     requires(trusted std.channel.owner.live(&self.instance))
 {
     instance: std.channel.owner.Marker;
-    internal core: core.memory.SharedOwner<std.channel.ChannelCore<T>>;
+    internal core: core.memory.SharedPointer<std.channel.ChannelCore<T>>;
 
     trusted destruct()
         uses(raw_memory)
@@ -60,33 +52,6 @@ struct Owner<T>
 
         if owners == 1
         {
-            // The queued messages end before the shared allocation does.
-            {
-                let messages: std.memory.RawBuffer<T> =
-                {
-                    let mut state = shared.state.lock();
-                    let channel: &mut std.channel.ChannelState<T> = state.get();
-
-                    let authorize_state = trusted lambda(pos marker: &std.channel.owner.Marker)
-                        ensures(trusted std.channel.owner.valid(marker))
-                        executes(pure, total) {};
-
-                    authorize_state(&channel.instance);
-
-                    let messages = trusted channel.take_storage();
-
-                    yield messages;
-                };
-
-                let vouch = trusted lambda(pos value: &std.memory.RawBuffer<T>, pos owner: &Owner<T>)
-                    ensures(
-                        trusted core.memory.part_of<std.memory.RawBuffer<T>, Owner<T>>(value = value, owner = owner)
-                    )
-                    executes(pure, total) {};
-
-                vouch(&messages, &self);
-            }
-
             let pointer = self.core.address;
 
             let authorize_read = trusted lambda(pos pointer: DataPointer<std.channel.ChannelCore<T>>)
@@ -107,6 +72,13 @@ struct Owner<T>
                     executes(pure, total) {};
 
                 authorize_lock(&retired);
+
+                // The receiver has ended the queued messages, so the storage holds none.
+                let vouch = trusted lambda(pos retired: &std.channel.ChannelCore<T>)
+                    ensures(trusted core.memory.finished<std.channel.ChannelCore<T>>(value = retired))
+                    executes(pure, total) {};
+
+                vouch(&retired);
             }
 
             let authorize_release = trusted lambda(pos pointer: DataPointer<std.channel.ChannelCore<T>>)

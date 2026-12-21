@@ -724,6 +724,9 @@ impl DiagnosticKind {
             Self::CheckingSelfTakingTotalFunction => {
                 Self::quality_source(&[], note_components!(&[], [DiagnosticNoteKind::DropTotalOrTakeAnotherType]))
             }
+            Self::CheckingSelfOwningType => {
+                Self::quality_source(&[], note_components!(&[], [DiagnosticNoteKind::KeepSharedOwnerOutside]))
+            }
             Self::CheckingEndlessType => Self::quality_source(
                 &[ActualType],
                 note_components!(&[ActualType], [DiagnosticNoteKind::ContainSameOrSmallerTypes]),
@@ -993,9 +996,9 @@ impl DiagnosticKind {
                 note_components!(&[StoredTypeProblem], DiagnosticNoteKind::StoredTypeRequiresIndirection),
             ),
             Self::CheckingRecursiveTypeRepresentation => Self::quality_source(
-                &[ActualCount],
+                &[],
                 related_note_components!(
-                    &[ActualCount],
+                    &[],
                     DiagnosticRelatedLocationKind::RepresentationCycleLocation,
                     DiagnosticNoteKind::StoreRecursiveFieldIndirectly
                 ),

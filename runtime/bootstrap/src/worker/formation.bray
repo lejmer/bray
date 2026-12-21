@@ -370,7 +370,7 @@ trusted internal func prepare_worker(pos reference: &Reference) -> std.memory.Ra
                 pool =
                 {
                     marker = Marker {},
-                    pointer = std.memory.shared_owner<Domain>(reference.pointer.address)
+                    pointer = std.memory.counted_pointer<Domain>(reference.pointer.address)
                 },
                 handle = core.atomic.initialize<u64>(0),
                 identity = core.atomic.initialize<u64>(0),

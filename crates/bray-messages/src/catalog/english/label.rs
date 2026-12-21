@@ -287,6 +287,9 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::GrowingType => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this part contains a larger version of the type",
         )]),
+        DiagnosticLabelKind::SelfOwningType => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "a value could end up inside itself through this, and nothing would end it",
+        )]),
         DiagnosticLabelKind::SelfTakingTotalFunction => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this leads to a `total` function that takes the type itself",
         )]),

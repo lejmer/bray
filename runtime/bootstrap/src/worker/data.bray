@@ -16,7 +16,8 @@ internal struct Marker {}
 internal struct Reference
 {
     marker: Marker;
-    pointer: core.memory.SharedOwner<Domain>;
+    // The workers of the pool hold references too, so a reference keeps the memory without owning the pool.
+    pointer: core.memory.SharedPointer<Domain>;
 }
 
 internal callable Operation =

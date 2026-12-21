@@ -53,6 +53,7 @@ struct Sender<T>
             trusted std.channel.owner.live(&self.owner.instance),
             trusted std.channel.owner.sender(&self.owner.instance)
         )
+        borrows(self)
     {
         let authorize = trusted lambda(pos marker: &std.channel.owner.Marker)
             ensures(trusted std.channel.owner.access(marker))
@@ -275,6 +276,8 @@ struct Receiver<T>
     )
 {
     owner: std.channel.owner.Owner<T>;
+    // The queued messages belong to the receiver, so they can't contain it.
+    internal messages: core.memory.SharedOwner<ChannelCore<T>>;
 
     static const func result_marker(
         pos value: &Result<(Sender<T>, Receiver<T>), ChannelError>

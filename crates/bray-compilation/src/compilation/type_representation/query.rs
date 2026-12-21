@@ -531,7 +531,7 @@ impl CompilationTypeRepresentationContext<'_> {
 mod tests {
     use std::sync::Arc;
 
-    use bray_diagnostics::{DiagnosticArg, DiagnosticKind, DiagnosticRelatedLocationKind};
+    use bray_diagnostics::{DiagnosticKind, DiagnosticRelatedLocationKind};
     use bray_symbols::{DeclaredCopyContract, DeclaredLayoutMode, NamedTypeSymbolId, SymbolOrigin};
     use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -672,7 +672,6 @@ struct Buffer
             .find(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingRecursiveTypeRepresentation)
             .unwrap_or_else(|| panic!("recursive representation diagnostic must be present"));
 
-        assert_eq!(diagnostic.args(), &[DiagnosticArg::actual_count(2)]);
         assert_eq!(diagnostic.related_locations().len(), 1);
 
         assert_eq!(
@@ -707,7 +706,6 @@ struct Buffer
             panic!("mutual recursion must publish one canonical cycle: {cycles:?}");
         };
 
-        assert_eq!(cycle.args(), &[DiagnosticArg::actual_count(4)]);
         assert_eq!(cycle.related_locations().len(), 3);
 
         assert!(

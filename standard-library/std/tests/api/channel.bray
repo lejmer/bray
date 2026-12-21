@@ -420,3 +420,55 @@ async func discarded_unstarted_sends_retain_the_endpoint_owners()
         assert(false);
     }
 }
+
+static ENDED_REQUESTS: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
+
+internal struct Request
+{
+    id: u32;
+    // A request can hold a sender of the channel that carries it, because only the receiver owns the messages.
+    replies: std.channel.Sender<Request>;
+
+    destruct()
+    {
+        _ = core.atomic.fetch_add<u32, 3>(&ENDED_REQUESTS, self.id);
+    }
+}
+
+@test
+func a_message_can_hold_a_sender_of_its_own_channel()
+{
+    {
+        let (sender, receiver) = std.testing.assert_ok<
+            (std.channel.Sender<Request>, std.channel.Receiver<Request>),
+            std.channel.ChannelError
+        >(std.channel.bounded<Request>(capacity = 2));
+
+        let first: Request =
+        {
+            id = 1,
+            replies = trusted sender.duplicate()
+        };
+
+        let second: Request =
+        {
+            id = 10,
+            replies = trusted sender.duplicate()
+        };
+
+        std.testing.assert_ok<unit, std.channel.TrySendError<Request>>(trusted sender.try_send(first));
+
+        if let Received(request) = trusted receiver.try_receive()
+        {
+            assert(request.id == 1);
+            std.testing.assert_ok<unit, std.channel.TrySendError<Request>>(trusted request.replies.try_send(second));
+        }
+        else
+        {
+            assert(false);
+        }
+    }
+
+    // The receiver ends the request that is still waiting, although that request keeps the channel's storage alive.
+    assert(core.atomic.load<u32, 1>(&ENDED_REQUESTS) == 11);
+}

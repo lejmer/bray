@@ -16,7 +16,8 @@ internal struct ArenaMarker {}
 internal struct ArenaReference
 {
     marker: ArenaMarker;
-    pointer: core.memory.SharedOwner<Arena>;
+    // The slots of the arena hold references too, so a reference keeps the memory without owning the arena.
+    pointer: core.memory.SharedPointer<Arena>;
 }
 
 internal struct Arena
@@ -142,7 +143,7 @@ trusted internal func initialize_arena(pos allocation: std.memory.RawAllocation,
     return
     {
         marker = ArenaMarker {},
-        pointer = std.memory.shared_owner<Arena>(pointer)
+        pointer = std.memory.counted_pointer<Arena>(pointer)
     };
 }
 
@@ -198,7 +199,7 @@ trusted internal func retain_arena(pos owner: &ArenaReference) -> ArenaReference
             return
             {
                 marker = ArenaMarker {},
-                pointer = std.memory.shared_owner<Arena>(owner.pointer.address)
+                pointer = std.memory.counted_pointer<Arena>(owner.pointer.address)
             };
         }
 
