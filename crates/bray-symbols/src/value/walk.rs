@@ -2,7 +2,10 @@
 
 use std::collections::HashSet;
 
-use super::{GenericArgument, GenericSubstitutionId, SemanticReference, SemanticValueStore, TypeData, TypeId};
+use super::{
+    CallImplementation, ConstantTermData, GenericArgument, GenericSubstitutionId, SemanticReference, SemanticValue,
+    SemanticValueStore, TypeData, TypeId,
+};
 use crate::NamedTypeSymbolId;
 
 /// How often a type may contain a larger version of itself before it counts as endless. A trait implementation can
@@ -172,6 +175,46 @@ impl SemanticValueStore {
 
     /// Whether `outer` is `inner` or is written with it.
     fn contains_type(&self, outer: TypeId, inner: TypeId) -> bool {
+        self.reaches_type(outer, inner, |reference, report| self.written_references(reference, report))
+    }
+
+    /// Whether `outer` is `inner` or names it, also in the clauses of a callable type. A condition doesn't name the type of
+    /// a value that it speaks of, or of a value whose method it calls.
+    pub fn names_type(&self, outer: TypeId, inner: TypeId) -> bool {
+        self.reaches_type(outer, inner, |reference, report| {
+            let term = match reference {
+                SemanticReference::Type(ty) => return self.type_data(ty).references(report),
+                SemanticReference::ConstantTerm(term) => term,
+                _ => return self.written_references(reference, report),
+            };
+
+            match self.constant_term_data(term) {
+                ConstantTermData::Typed { term, .. } => report(SemanticReference::ConstantTerm(*term)),
+                ConstantTermData::Unnamed { .. } => {}
+                ConstantTermData::Call {
+                    callable,
+                    implementation: Some(CallImplementation::Required(requirement)),
+                    arguments,
+                    ..
+                } if requirement.subject() == inner => {
+                    report(SemanticReference::CallableInstance(*callable));
+                    report(SemanticReference::TraitApplication(requirement.trait_application()));
+
+                    for argument in arguments.iter() {
+                        report(SemanticReference::ConstantTerm(*argument));
+                    }
+                }
+                _ => self.written_references(reference, report),
+            }
+        })
+    }
+
+    fn reaches_type(
+        &self,
+        outer: TypeId,
+        inner: TypeId,
+        references: impl Fn(SemanticReference, &mut dyn FnMut(SemanticReference)),
+    ) -> bool {
         let mut seen = HashSet::new();
         let mut pending = vec![SemanticReference::Type(outer)];
 
@@ -181,7 +224,7 @@ impl SemanticValueStore {
             }
 
             if seen.insert(reference.clone()) {
-                self.written_references(reference, |part| pending.push(part));
+                references(reference, &mut |part| pending.push(part));
             }
         }
 
