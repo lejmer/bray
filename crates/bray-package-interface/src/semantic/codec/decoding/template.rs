@@ -64,6 +64,7 @@ mod tests {
         CheckedTemplateNodeId, CheckedTemplateOperation, CheckedTemplateShortCircuitKind, CheckedTemplateTemporary,
         CheckedTemplateTemporaryId,
     };
+    use bray_diagnostics::{DiagnosticInterfaceSemanticSubject as Subject, DiagnosticInterfaceTemplateRule as Rule};
     use bray_symbols::{
         CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId, ConstantSymbolId, ExternalSymbolKey,
         FunctionSymbolId, GenericConstParameterSymbolId, GenericTypeParameterSymbolId, InherentImplementationSymbolId,
@@ -71,9 +72,6 @@ mod tests {
         PredicateSignatureTemplate, PredicateSymbolId, SemanticValueStore, StructSymbolId, SymbolId, SymbolKind,
         SymbolOrdinal, SynthesizedSymbolRole,
     };
-    use bray_symbols::{DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot};
-
-    use bray_diagnostics::{DiagnosticInterfaceSemanticSubject as Subject, DiagnosticInterfaceTemplateRule as Rule};
 
     use super::super::decode_semantics;
     use super::super::test_support::{
@@ -86,8 +84,8 @@ mod tests {
         InterfaceCheckedTemplate, InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateInputKind,
         InterfaceCheckedTemplateNode, InterfaceCheckedTemplateOperation, InterfaceConstantTerm, InterfaceConstantValue,
         InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceDeclarationTemplate,
-        InterfaceDependencyContract, InterfacePredicateDefinition, InterfaceSectionTag, InterfaceSemantics,
-        InterfaceType, InterfaceTypeId, InterfaceValidationError, InterfaceValidationLimits,
+        InterfacePredicateDefinition, InterfaceSectionTag, InterfaceSemantics, InterfaceType, InterfaceTypeId,
+        InterfaceValidationError, InterfaceValidationLimits,
     };
 
     #[test]
@@ -382,10 +380,7 @@ mod tests {
     fn template_validation_rejects_forward_nodes() {
         let (surface, semantics) = template_fixture();
 
-        let behavior = InterfaceCheckedTemplateBehavior::new(
-            CheckedTemplateExecution::new([]),
-            crate::InterfaceDependencyContractId::new(0),
-        );
+        let behavior = InterfaceCheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), []);
 
         let invalid = InterfaceCheckedTemplate::from_checked_parts(
             first_template(&semantics).kind(),
@@ -935,10 +930,7 @@ mod tests {
                 InterfaceCheckedTemplateOperation::Input(CheckedTemplateInputId::new(0))
             };
 
-            let behavior = InterfaceCheckedTemplateBehavior::new(
-                CheckedTemplateExecution::new([]),
-                crate::InterfaceDependencyContractId::new(0),
-            );
+            let behavior = InterfaceCheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), []);
 
             InterfaceCheckedTemplate::from_checked_parts(
                 kind,
@@ -964,18 +956,7 @@ mod tests {
         declarations.sort();
 
         InterfaceSemantics::new()
-            .with_values(
-                [
-                    InterfaceDependencyContract::new([]),
-                    InterfaceDependencyContract::new([DependencyRequirement::direct(
-                        DependencySubject::new(DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)), []),
-                        DependencyRequirementKind::StorageAlive,
-                    )]),
-                ],
-                [InterfaceType::TypeParameter(generic_type.clone())],
-                [],
-                [],
-            )
+            .with_values([InterfaceType::TypeParameter(generic_type.clone())], [], [])
             .with_declarations(
                 [],
                 [],
@@ -1245,7 +1226,7 @@ mod tests {
                 surface,
                 SymbolKind::Function,
             ))]),
-            crate::InterfaceDependencyContractId::new(0),
+            [],
         );
 
         let template = InterfaceCheckedTemplate::from_checked_parts(
@@ -1295,7 +1276,6 @@ mod tests {
                 [],
             )
             .with_values(
-                [InterfaceDependencyContract::new([])],
                 types,
                 [InterfaceConstantValue::new(
                     InterfaceTypeId::new(0),

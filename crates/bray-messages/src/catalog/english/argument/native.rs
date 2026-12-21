@@ -1,5 +1,4 @@
 mod artifact;
-mod dependency;
 mod document;
 mod external;
 mod foreign_query;
@@ -14,7 +13,6 @@ pub(super) use artifact::{
     format_english_native_product_failure, format_english_runtime_artifact_problem, format_failure_detail,
     format_unit_failure,
 };
-pub(super) use dependency::format_english_dependency_subject;
 pub(crate) use document::format_english_document_parse_kind;
 pub(super) use external::{
     format_english_external_tool_exit, format_english_external_tool_failure, format_english_external_tool_operation,

@@ -2,7 +2,7 @@ mod application;
 mod common;
 mod constant;
 mod declaration;
-mod dependency;
+mod mapping;
 mod model;
 mod state;
 mod surface;

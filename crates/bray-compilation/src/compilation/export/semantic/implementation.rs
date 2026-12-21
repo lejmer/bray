@@ -155,15 +155,7 @@ pub(super) fn export_static_semantics(
     let inputs = generic_template_inputs(compilation, generic_parameters(binder, symbol)?)
         .map_err(super::super::fact_query_export_error)?;
 
-    let checked = export_checked_source_template(
-        compilation,
-        export,
-        key,
-        kind,
-        expression,
-        inputs,
-        template.value().dependency_contract(),
-    )?;
+    let checked = export_checked_source_template(compilation, export, key, kind, expression, inputs)?;
 
     push_declaration_template(export, symbol, bray_symbols::SymbolOrdinal::new(0), checked, semantics)
 }

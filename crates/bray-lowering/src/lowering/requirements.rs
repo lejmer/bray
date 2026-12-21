@@ -298,10 +298,7 @@ impl Lowerer<'_> {
 
         // A contract condition is total, so its helper neither panics nor cancels, and the call
         // needs no failure edge.
-        let total = CallablePhaseBehaviors::synchronous(
-            CallablePhaseBehavior::empty(self.input.semantic_values().empty_dependency_contract_template()?)
-                .with_may_unwind(false),
-        );
+        let total = CallablePhaseBehaviors::synchronous(CallablePhaseBehavior::empty().with_may_unwind(false));
 
         let predicate = MirCall::protocol(
             MirCallTarget::Predicate(reference.clone()),

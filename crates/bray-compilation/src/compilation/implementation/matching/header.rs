@@ -221,10 +221,6 @@ impl<'values> HeaderMatcher<'values> {
             return Ok(false);
         }
 
-        if !self.match_dependency_contracts(pattern.dependency_contracts(), actual.dependency_contracts())? {
-            return Ok(false);
-        }
-
         for (pattern, actual) in pattern.parameters().iter().zip(actual.parameters()) {
             if pattern.name() != actual.name()
                 || pattern.position() != actual.position()

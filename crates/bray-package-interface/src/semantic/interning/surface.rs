@@ -1,14 +1,13 @@
 use bray_symbols::{
-    CallableInstanceId, ConstantTermId, ConstantValueId, DependencyContractTemplateId, GenericSubstitutionId,
-    ImplementationCoherenceEvidence, ImplementationCoherenceEvidenceError, ImplementationCoherenceParticipant,
-    ImplementationInstanceId, ImplementationRequirementKey, ImplementationSubject, ImplementationSymbolId,
-    SemanticValue, SymbolIds, TraitApplicationId, TypeId,
+    CallableInstanceId, ConstantTermId, ConstantValueId, GenericSubstitutionId, ImplementationCoherenceEvidence,
+    ImplementationCoherenceEvidenceError, ImplementationCoherenceParticipant, ImplementationInstanceId,
+    ImplementationRequirementKey, ImplementationSubject, ImplementationSymbolId, SemanticValue, SymbolIds,
+    TraitApplicationId, TypeId,
 };
 
 use crate::{
-    InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId, InterfaceDependencyContractId,
-    InterfaceGenericSubstitutionId, InterfaceIds, InterfaceImplementationInstanceId, InterfaceSemantics,
-    InterfaceTraitApplicationId, InterfaceTypeId,
+    InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId, InterfaceGenericSubstitutionId,
+    InterfaceIds, InterfaceImplementationInstanceId, InterfaceSemantics, InterfaceTraitApplicationId, InterfaceTypeId,
 };
 
 use super::common::{finish_table, invalid_symbol, lookup, resolve_symbol, resolve_symbol_key};
@@ -54,7 +53,6 @@ impl InternState<'_> {
             types: finish_table(self.types)?,
             constant_values: finish_table(self.constant_values)?,
             constant_terms: finish_table(self.constant_terms)?,
-            dependency_contracts: finish_table(self.dependency_contracts)?,
             trait_applications: finish_table(self.trait_applications)?,
             substitutions: finish_table(self.substitutions)?,
             implementation_instances: finish_table(self.implementation_instances)?,
@@ -259,13 +257,6 @@ impl InternState<'_> {
 
     pub(super) fn constant_term_id(&self, id: InterfaceConstantTermId) -> Option<ConstantTermId> {
         lookup(&self.constant_terms, id.to_index())
-    }
-
-    pub(super) fn dependency_contract_id(
-        &self,
-        id: InterfaceDependencyContractId,
-    ) -> Option<DependencyContractTemplateId> {
-        lookup(&self.dependency_contracts, id.to_index())
     }
 
     pub(super) fn substitution_id(&self, id: InterfaceGenericSubstitutionId) -> Option<GenericSubstitutionId> {

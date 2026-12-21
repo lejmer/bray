@@ -32,8 +32,6 @@ pub enum SemanticValueKind {
     ImplementationInstance,
     /// Selected static references.
     StaticReference,
-    /// Portable dependency-contract templates.
-    DependencyContractTemplate,
 }
 
 /// One interned value.
@@ -142,6 +140,4 @@ define_semantic_value_ids! {
     ImplementationInstanceId => ImplementationInstance,
     /// Identifies one canonical selected static reference within a store.
     StaticReferenceId => StaticReference,
-    /// Identifies one canonical portable dependency-contract template within a store.
-    DependencyContractTemplateId => DependencyContractTemplate,
 }

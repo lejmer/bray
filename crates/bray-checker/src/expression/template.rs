@@ -4,7 +4,7 @@ use bray_bound_tree::{BoundCallResult, BoundCallableTarget, BoundResolvedCall};
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    CallableAbi, CallableConstness, CallableDependencyContracts, CallableInstanceData, CallableParameterData,
+    CallableAbi, CallableConstness, CallableExecution, CallableInstanceData, CallableParameterData,
     CallableParameterMode, CallablePosition, CallableSignature, CallableSignatureTemplate, CallableTrust,
     CallableTypeData, GenericArgument, GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData,
     GenericSubstitutionId, PredicateInstanceData, TypeData, TypeExpressionTemplate, TypeId,
@@ -104,10 +104,6 @@ where
 
     let result = crate::representation::representation_type(request, RepresentationRole::ScalarBool);
 
-    let dependencies = request
-        .semantic_values()
-        .empty_dependency_contract_template().unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in resolve_predicate_candidate_with_arguments: {error:?}"));
-
     let trust = if template.signature().is_trusted() {
         CallableTrust::Trusted
     } else {
@@ -120,7 +116,7 @@ where
         CallableConstness::Constant,
         trust,
         CallableAbi::Bray,
-        CallableDependencyContracts::synchronous(dependencies),
+        CallableExecution::Synchronous,
     );
 
     let callable_type = request

@@ -14,10 +14,9 @@ pub(in crate::compilation::export) fn export_checked_source_template(
     kind: CheckedTemplateKind,
     expression: SyntaxAnchor,
     inputs: Vec<SourceTemplateInput>,
-    dependency: bray_symbols::DependencyContractTemplateId,
 ) -> Result<InterfaceCheckedTemplate, PackageInterfaceExportError> {
     let template = compilation
-        .checked_source_template(key, kind, expression, inputs, dependency, &compilation.state.cancellation)
+        .checked_source_template(key, kind, expression, inputs, &compilation.state.cancellation)
         .map_err(super::fact_query_export_error)?;
 
     let Some(template) = template.value() else {

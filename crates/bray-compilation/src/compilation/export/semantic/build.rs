@@ -99,12 +99,7 @@ pub(in crate::compilation::export) fn build_semantics(
             export.callable_instances,
             export.implementation_instances,
         )
-        .with_values(
-            export.dependency_contracts,
-            export.types,
-            export.constant_values,
-            export.constant_terms,
-        )
+        .with_values(export.types, export.constant_values, export.constant_terms)
         .with_implementations(implementations, coherence)
         .with_target_dependencies(target_dependencies, [])
         .with_runtime_requirements(runtime_requirements);

@@ -99,10 +99,6 @@ fn inspect_contracts(
     contract::decode_contracts(section, context, decoded)?;
 
     Ok(vec![
-        record(
-            InterfaceInspectionRecordKind::DependencyContracts,
-            decoded.dependency_contracts.len(),
-        ),
         record(InterfaceInspectionRecordKind::Constraints, decoded.constraints.len()),
         record(
             InterfaceInspectionRecordKind::CallableContracts,

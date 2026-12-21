@@ -7,7 +7,7 @@ use bray_checker::{
 };
 use bray_diagnostics::DiagnosticBag;
 use bray_package_interface::{
-    InterfaceConstantTermId, InterfaceConstantValueId, InterfaceDependencyContractId, InterfaceGenericSubstitutionId,
+    InterfaceConstantTermId, InterfaceConstantValueId, InterfaceGenericSubstitutionId,
     InterfaceImplementationInstanceId, InterfaceSymbolReference, InterfaceTraitApplicationId, InterfaceTypeId,
 };
 use bray_symbols::{
@@ -63,13 +63,6 @@ impl bray_package_interface::ExecutableTemplateEncodeContext for ExecutableTempl
         id: ImplementationInstanceId,
     ) -> Result<InterfaceImplementationInstanceId, Self::Error> {
         self.semantic.implementation_instance_id(id)
-    }
-
-    fn dependency_contract_id(
-        &mut self,
-        id: bray_symbols::DependencyContractTemplateId,
-    ) -> Result<InterfaceDependencyContractId, Self::Error> {
-        self.semantic.dependency_contract_id(id)
     }
 
     fn symbol_reference(&mut self, id: AnySymbolId) -> Result<InterfaceSymbolReference, Self::Error> {

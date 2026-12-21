@@ -32,7 +32,6 @@ pub(super) fn decode_value<T: SemanticValue<Ids>>(
         reader,
         limits: context.limits(),
         context,
-        depth: 0,
         family: None,
     }
     .value()
@@ -50,7 +49,7 @@ pub(crate) fn decode_variant<T: SemanticValue<Ids>>(tag: u32) -> Option<T> {
 /// Returns the field that reports a failure inside a value of `family`.
 fn family_field(family: Option<SemanticFamily>, fallback: InterfaceValidationField) -> InterfaceValidationField {
     match family {
-        Some(SemanticFamily::Dependency) => InterfaceValidationField::Dependency,
+        Some(SemanticFamily::Behavior) => InterfaceValidationField::Dependency,
         Some(SemanticFamily::Constant) => InterfaceValidationField::Constant,
         Some(SemanticFamily::Declaration) => InterfaceValidationField::Declaration,
         Some(SemanticFamily::Type) => InterfaceValidationField::Type,
@@ -108,10 +107,6 @@ impl SemanticVisitor<Ids> for WireValueEncoder<'_> {
         self.word(id.raw())
     }
 
-    fn dependency_contract(&mut self, id: &crate::InterfaceDependencyContractId) -> Result<(), Self::Error> {
-        self.word(id.raw())
-    }
-
     fn callable_instance(&mut self, id: &InterfaceCallableInstanceId) -> Result<(), Infallible> {
         self.word(id.raw())
     }
@@ -140,13 +135,11 @@ impl SemanticVisitor<Ids> for WireValueEncoder<'_> {
     }
 }
 
-/// Reads semantic values within the artifact's count, allocation and nesting limits.
+/// Reads semantic values within the artifact's count and allocation limits.
 struct WireValueDecoder<'a, 'bytes> {
     reader: &'a mut WireReader<'bytes>,
     limits: InterfaceValidationLimits,
     context: &'a mut SemanticDecodeContext,
-    /// Nesting of recursive values, as validation counts it.
-    depth: u64,
     /// The family of the innermost value being read that names one.
     family: Option<SemanticFamily>,
 }
@@ -233,10 +226,6 @@ impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
         self.word().map(InterfaceTraitApplicationId::new)
     }
 
-    fn dependency_contract(&mut self) -> Result<crate::InterfaceDependencyContractId, InterfaceValidationError> {
-        self.word().map(crate::InterfaceDependencyContractId::new)
-    }
-
     fn callable_instance(&mut self) -> Result<InterfaceCallableInstanceId, InterfaceValidationError> {
         self.word().map(InterfaceCallableInstanceId::new)
     }
@@ -272,18 +261,13 @@ impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
     }
 
     fn value<T: SemanticValue<Ids>>(&mut self) -> Result<T, InterfaceValidationError> {
-        let (depth, family) = (self.depth, self.family);
-
-        if T::RECURSIVE {
-            self.limits.check(InterfaceLimit::SemanticTypeDepth, depth)?;
-            self.depth += 1;
-        }
+        let family = self.family;
 
         self.family = T::FAMILY.or(family);
 
         let value = T::decode(self);
 
-        (self.depth, self.family) = (depth, family);
+        self.family = family;
 
         value
     }
@@ -292,212 +276,19 @@ impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
 #[cfg(test)]
 mod tests {
     use bray_diagnostics::DiagnosticSemanticValueDefect as Defect;
-    use bray_symbols::{
-        BorrowKind, DependencyCallInput, DependencyCallOutput, DependencyGuard, DependencyProjection,
-        DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot, InterfaceSymbolId,
-        LifecycleObligationKind, StaticInstanceKey, StaticStorageDuration, SymbolOrdinal,
-    };
+    use bray_symbols::{BorrowKind, InterfaceSymbolId, StaticInstanceKey, StaticStorageDuration, SymbolOrdinal};
 
     use super::{decode_value, encode_value};
-    use crate::semantic::codec::common::{SemanticDecodeContext, map_wire_error};
+    use crate::semantic::codec::common::SemanticDecodeContext;
     use crate::wire::{WireEncoder, WireReader};
     use crate::{
         InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceGenericSubstitutionId, InterfaceIds,
-        InterfaceImplementationInstanceId, InterfaceLimit, InterfaceStaticReference, InterfaceSymbolReference,
+        InterfaceImplementationInstanceId, InterfaceStaticReference, InterfaceSymbolReference,
         InterfaceTraitApplicationId, InterfaceTypeId, InterfaceValidationError, InterfaceValidationLimits,
     };
 
-    type Requirement = DependencyRequirement<InterfaceIds>;
-
     fn symbol(raw: u32) -> InterfaceSymbolReference {
         InterfaceSymbolReference::Local(InterfaceSymbolId::new(raw))
-    }
-
-    fn subject(root: DependencySubjectRoot<InterfaceIds>) -> DependencySubject<InterfaceIds> {
-        DependencySubject::root(root)
-    }
-
-    /// One requirement of every kind, with every subject root and projection.
-    fn every_requirement() -> Vec<Requirement> {
-        let ty = InterfaceTypeId::new(1);
-        let application = InterfaceTraitApplicationId::new(2);
-        let substitution = InterfaceGenericSubstitutionId::new(3);
-
-        let target =
-            bray_target::TargetIdentity::try_new("x86_64-unknown-linux-gnu").expect("the fixture names a known target");
-
-        let static_reference = InterfaceStaticReference::closed(StaticInstanceKey::new(
-            symbol(4),
-            substitution,
-            [InterfaceImplementationInstanceId::new(5)],
-            target,
-        ));
-
-        let projected = DependencySubject::new(
-            DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)),
-            [
-                DependencyProjection::ProductField(symbol(6)),
-                DependencyProjection::TupleElement(SymbolOrdinal::new(1)),
-                DependencyProjection::Element(InterfaceConstantTermId::new(7)),
-                DependencyProjection::AnyElement,
-                DependencyProjection::AddressTarget,
-                DependencyProjection::NullableValue,
-                DependencyProjection::UnionPayloadField { variant: symbol(12), field: symbol(8) },
-                DependencyProjection::OwnedTarget,
-                DependencyProjection::UninitPayload,
-            ],
-        );
-
-        let roots = [
-            DependencySubjectRoot::Receiver,
-            DependencySubjectRoot::Result,
-            DependencySubjectRoot::EvaluationStorage,
-            DependencySubjectRoot::ScopedCapability(SymbolOrdinal::new(2)),
-            DependencySubjectRoot::ImplementationWitness(InterfaceImplementationInstanceId::new(9)),
-            DependencySubjectRoot::ImplementationRequirement((ty, application)),
-            DependencySubjectRoot::ProductStatic(symbol(10)),
-            DependencySubjectRoot::ExactThreadStatic(symbol(11)),
-            DependencySubjectRoot::StaticInstance(static_reference, StaticStorageDuration::ExactThread),
-        ];
-
-        let kinds = [
-            DependencyRequirementKind::ValueDependencies,
-            DependencyRequirementKind::StorageAlive,
-            DependencyRequirementKind::StorageInitialized,
-            DependencyRequirementKind::BorrowCapabilityActive(BorrowKind::Mutable),
-            DependencyRequirementKind::ExclusiveMutationAuthority,
-            DependencyRequirementKind::ScopedCapabilityLive,
-            DependencyRequirementKind::LifecycleObligation(LifecycleObligationKind::Joining),
-        ];
-
-        let direct = roots
-            .into_iter()
-            .zip(kinds.into_iter().cycle())
-            .map(|(root, kind)| Requirement::direct(subject(root), kind))
-            .collect::<Vec<_>>();
-
-        let variable = Requirement::variable(0, SymbolOrdinal::new(0));
-
-        let mut requirements = vec![
-            Requirement::SynchronousCleanup(ty),
-            Requirement::SynchronousInputCleanup { subject: projected.clone(), ty },
-            Requirement::FinalizerBodyCleanup(ty),
-            Requirement::cleanup_dependencies(ty, direct.iter().cloned()),
-            Requirement::DefaultCleanup {
-                provider: symbol(12),
-                substitution,
-                contextual_self: Some((symbol(13), ty)),
-            },
-            Requirement::fixed_point([[variable.clone()]], [variable]),
-            Requirement::guarded(DependencyGuard::NullablePresent(projected.clone()), direct.iter().cloned()),
-            Requirement::guarded(
-                DependencyGuard::ActiveUnionVariant { subject: projected, variant: symbol(14) },
-                [Requirement::SynchronousCleanup(ty)],
-            ),
-            Requirement::result_call(
-                InterfaceCallableInstanceId::new(15),
-                Some((ty, application)),
-                [DependencyCallInput::new(
-                    DependencySubjectRoot::Receiver,
-                    direct.iter().cloned(),
-                    [],
-                )],
-                DependencyCallOutput::AbnormalReport,
-            ),
-            Requirement::result_call(InterfaceCallableInstanceId::new(16), None, [], DependencyCallOutput::Value),
-        ];
-
-        requirements.extend(direct);
-
-        requirements
-    }
-
-    fn encode(requirements: &[Requirement]) -> WireEncoder {
-        let mut encoder = WireEncoder::new();
-
-        for requirement in requirements {
-            encode_value(&mut encoder, requirement);
-        }
-
-        encoder
-    }
-
-    fn decode(bytes: &[u8], limits: InterfaceValidationLimits) -> Result<Vec<Requirement>, InterfaceValidationError> {
-        let mut reader = WireReader::new(bytes);
-        let mut context = SemanticDecodeContext::new(limits);
-        let mut values = Vec::new();
-
-        while reader.remaining() > 0 {
-            values.push(decode_value(&mut reader, &mut context)?);
-        }
-
-        reader.finish().map_err(map_wire_error)?;
-
-        Ok(values)
-    }
-
-    #[test]
-    fn every_requirement_shape_round_trips_within_nesting_limits() {
-        let requirements = every_requirement();
-        let encoder = encode(&requirements);
-
-        assert_eq!(decode(encoder.bytes(), InterfaceValidationLimits::default()), Ok(requirements));
-
-        // Only nested requirements count toward the limit, as validation counts them.
-        assert!(
-            decode(
-                encoder.bytes(),
-                InterfaceValidationLimits::default().with_semantic_type_depth(1)
-            )
-            .is_ok()
-        );
-
-        assert!(matches!(
-            decode(
-                encoder.bytes(),
-                InterfaceValidationLimits::default().with_semantic_type_depth(0)
-            ),
-            Err(InterfaceValidationError::ResourceLimitExceeded { limit: InterfaceLimit::SemanticTypeDepth, .. })
-        ));
-    }
-
-    #[test]
-    fn requirement_nesting_decodes_up_to_the_validation_limit() {
-        let nested = |levels: u32| {
-            (0..levels).fold(Requirement::SynchronousCleanup(InterfaceTypeId::new(0)), |requirement, _| {
-                Requirement::guarded(
-                    DependencyGuard::NullablePresent(subject(DependencySubjectRoot::Receiver)),
-                    [requirement],
-                )
-            })
-        };
-
-        let limits = InterfaceValidationLimits::default().with_semantic_type_depth(200);
-
-        for (levels, accepted) in [(200, true), (201, false)] {
-            let encoder = encode(&[nested(levels)]);
-
-            assert_eq!(decode(encoder.bytes(), limits).is_ok(), accepted, "{levels} nested levels");
-        }
-    }
-
-    #[test]
-    fn unknown_requirement_variants_report_the_dependency_field() {
-        let encoder = encode(&[Requirement::SynchronousCleanup(InterfaceTypeId::new(0))]);
-
-        for tag in [0, 11] {
-            let mut bytes = encoder.bytes().to_vec();
-
-            bytes[..4].copy_from_slice(&u32::to_le_bytes(tag));
-
-            assert_eq!(
-                decode(&bytes, InterfaceValidationLimits::default()),
-                Err(crate::semantic::codec::invalid_discriminant(
-                    crate::InterfaceValidationField::Dependency,
-                    tag
-                )),
-            );
-        }
     }
 
     fn words<T: bray_symbols::SemanticValue<InterfaceIds>>(value: &T) -> Vec<u32> {
@@ -517,105 +308,11 @@ mod tests {
     /// Wire tags define the format, so each one is pinned here. Changing one needs a format revision.
     #[test]
     fn every_variant_keeps_its_wire_tag() {
-        let ty = InterfaceTypeId::new(1);
-        let receiver = subject(DependencySubjectRoot::Receiver);
-
         let tags = |values: Vec<Vec<u32>>| values.iter().map(|words| words[0]).collect::<Vec<_>>();
-
-        let roots = every_requirement()
-            .into_iter()
-            .filter_map(|requirement| match requirement {
-                Requirement::Direct { subject, .. } => Some(words(&subject.subject_root())),
-                _ => None,
-            })
-            .collect::<Vec<_>>();
-
-        assert_eq!(tags(roots), [1, 3, 4, 5, 6, 7, 8, 9, 10]);
-
-        assert_eq!(
-            words(&DependencySubjectRoot::<InterfaceIds>::Parameter(SymbolOrdinal::new(4))),
-            [2, 4]
-        );
-
-        let Requirement::SynchronousInputCleanup { subject: projected, .. } = &every_requirement()[1] else {
-            unreachable!("the fixture's second requirement is an input cleanup")
-        };
-
-        assert_eq!(
-            tags(projected.projections().iter().map(words).collect()),
-            [1, 2, 3, 4, 5, 6, 7, 8, 9]
-        );
-
-        assert_eq!(
-            tags(every_requirement().iter().take(10).map(words).collect()),
-            [1, 2, 3, 4, 5, 6, 9, 9, 10, 10]
-        );
-
-        assert_eq!(words(&Requirement::variable(1, SymbolOrdinal::new(2))), [7, 1, 2]);
-
-        assert_eq!(
-            words(&Requirement::direct(receiver.clone(), DependencyRequirementKind::StorageAlive))[0],
-            8
-        );
-
-        assert_eq!(
-            tags(
-                [
-                    DependencyRequirementKind::ValueDependencies,
-                    DependencyRequirementKind::StorageAlive,
-                    DependencyRequirementKind::StorageInitialized,
-                    DependencyRequirementKind::BorrowCapabilityActive(BorrowKind::Shared),
-                    DependencyRequirementKind::ExclusiveMutationAuthority,
-                    DependencyRequirementKind::ScopedCapabilityLive,
-                    DependencyRequirementKind::LifecycleObligation(LifecycleObligationKind::Destruction),
-                ]
-                .iter()
-                .map(words)
-                .collect()
-            ),
-            [1, 2, 3, 4, 5, 6, 7]
-        );
-
-        assert_eq!(words(&DependencyGuard::NullablePresent(receiver.clone()))[0], 1);
-
-        assert_eq!(
-            words(&DependencyGuard::ActiveUnionVariant { subject: receiver, variant: symbol(0) })[0],
-            2
-        );
-
-        assert_eq!(
-            tags(
-                [
-                    DependencyCallOutput::Value,
-                    DependencyCallOutput::CompletionReport,
-                    DependencyCallOutput::AbnormalReport,
-                    DependencyCallOutput::SynchronousCleanup,
-                ]
-                .iter()
-                .map(words)
-                .collect()
-            ),
-            [1, 2, 3, 4]
-        );
 
         assert_eq!(
             tags([BorrowKind::Shared, BorrowKind::Mutable].iter().map(words).collect()),
             [1, 2]
-        );
-
-        assert_eq!(
-            tags(
-                [
-                    LifecycleObligationKind::Destruction,
-                    LifecycleObligationKind::Finalization,
-                    LifecycleObligationKind::Cancellation,
-                    LifecycleObligationKind::Joining,
-                ]
-                .iter()
-                .map(words)
-                .collect()
-            ),
-            [1, 2, 3, 4]
         );
 
         assert_eq!(
@@ -630,8 +327,6 @@ mod tests {
             ),
             [1, 2]
         );
-
-        assert_eq!(words(&Requirement::SynchronousCleanup(ty)), [1, 1]);
     }
 
     fn decode_words<T: bray_symbols::SemanticValue<InterfaceIds>>(
@@ -1073,15 +768,13 @@ mod tests {
             PredicateSemanticSummary,
         };
 
-        let dependency = crate::InterfaceDependencyContractId::new(4);
-
         let clause = CallableContractClause::new(
             SymbolOrdinal::new(0),
             CallableContractClauseKind::Requires,
             PredicateSemanticSummary::new(),
         );
 
-        let contract = CallableContractSet::new([clause], CallablePhaseBehavior::empty(dependency), None);
+        let contract = CallableContractSet::new([clause], CallablePhaseBehavior::empty(), None);
         let valid = words(&contract);
 
         assert_eq!(decode_words(&valid), Ok(contract));
@@ -1107,249 +800,5 @@ mod tests {
                 ))
             );
         }
-    }
-
-    /// The contract outcome family's tags, pinned for the same reason.
-    #[test]
-    fn every_outcome_variant_keeps_its_wire_tag() {
-        use bray_symbols::{
-            CapturedValueOperation, CapturedValueTemplate, DependencyBorrowRelation, DependencyFailureKind,
-            DependencyMutationKind, DependencyOwnedResult, DependencyOwnedTransfer, DependencyReferenceKind,
-            DependencyReferenceProvenance,
-        };
-
-        type Template =
-            <CapturedValueTemplate as bray_symbols::SemanticValue<bray_symbols::SymbolIds>>::Mapped<InterfaceIds>;
-
-        type Effect = crate::InterfaceStorageEffect;
-        type Mutation = DependencyMutationKind<InterfaceTypeId>;
-        type Owned = DependencyOwnedResult<crate::InterfaceConstantProjection, InterfaceConstantTermId>;
-        type Constant = crate::InterfaceConstantProjection;
-
-        let ty = InterfaceTypeId::new(1);
-        let term = InterfaceConstantTermId::new(2);
-        let receiver = subject(DependencySubjectRoot::Receiver);
-        let field = DependencyProjection::NullableValue;
-
-        let tags = |values: Vec<Vec<u32>>| values.iter().map(|words| words[0]).collect::<Vec<_>>();
-
-        assert_eq!(
-            tags(
-                [
-                    CapturedValueOperation::Select(field.clone()),
-                    CapturedValueOperation::OwningStorage(field.clone()),
-                    CapturedValueOperation::Read,
-                    CapturedValueOperation::Reference,
-                    CapturedValueOperation::Owned,
-                    CapturedValueOperation::Scalar,
-                    CapturedValueOperation::Inline,
-                    CapturedValueOperation::Present,
-                    CapturedValueOperation::Add,
-                    CapturedValueOperation::Subtract,
-                    CapturedValueOperation::EmptyPrefix,
-                    CapturedValueOperation::Append,
-                    CapturedValueOperation::Last,
-                    CapturedValueOperation::Remainder,
-                ]
-                .iter()
-                .map(words)
-                .collect()
-            ),
-            (1..=14).collect::<Vec<_>>()
-        );
-
-        let static_reference = InterfaceStaticReference::closed(StaticInstanceKey::new(
-            symbol(4),
-            InterfaceGenericSubstitutionId::new(3),
-            [],
-            bray_target::TargetIdentity::try_new("x86_64-unknown-linux-gnu").expect("the fixture names a known target"),
-        ));
-
-        assert_eq!(
-            tags(
-                [
-                    Template::Input(term),
-                    Template::Data(term),
-                    Template::Static(static_reference),
-                    Template::Deferred { alternatives: [].into(), unknown: true },
-                    Template::Unknown,
-                    Template::Operation(CapturedValueOperation::Read, [Template::Unknown].into()),
-                    Template::Tagged(symbol(5), Template::Unknown.into()),
-                    Template::Aggregate { base: Template::Unknown.into(), fields: [].into() },
-                ]
-                .iter()
-                .map(words)
-                .collect()
-            ),
-            [1, 2, 3, 4, 5, 6, 7, 8]
-        );
-
-        assert_eq!(
-            tags(
-                [
-                    DependencyFailureKind::Panic,
-                    DependencyFailureKind::Cancellation
-                ]
-                .iter()
-                .map(words)
-                .collect()
-            ),
-            [1, 2]
-        );
-
-        assert_eq!(
-            tags(
-                [
-                    Mutation::Atomic,
-                    Mutation::Escape,
-                    Mutation::Write,
-                    Mutation::Replace(ty),
-                    Mutation::Clear,
-                    Mutation::Dispose(ty),
-                    Mutation::Cleanup(ty),
-                    Mutation::DisposeCaptured { ty, include_inline: false },
-                    Mutation::Consume,
-                    Mutation::Discharge(ty),
-                    Mutation::Retire,
-                ]
-                .iter()
-                .map(words)
-                .collect()
-            ),
-            (1..=11).collect::<Vec<_>>()
-        );
-
-        let direct = Effect::Direct {
-            addressed: true,
-            subject: receiver.clone(),
-            access_type: None,
-            kind: Mutation::Retire,
-        };
-
-        let invocation = bray_symbols::DependencyEffectInvocation {
-            callable: InterfaceCallableInstanceId::new(6),
-            requirement: (ty, InterfaceTraitApplicationId::new(7)),
-            inputs: [].into(),
-        };
-
-        assert_eq!(
-            tags(
-                [
-                    Effect::Invocation(invocation.into()),
-                    Effect::OrderedRetirement {
-                        retirement: direct.clone().into(),
-                        discharged: [].into()
-                    },
-                    Effect::Atomic,
-                    Effect::Ambient,
-                    Effect::Unknown,
-                    Effect::Escape,
-                    Effect::UnboundedMutation {
-                        kind: Mutation::Write,
-                        access_type: None,
-                        ambient: false
-                    },
-                    direct,
-                    Effect::Indirect {
-                        addressed: false,
-                        reference: receiver.clone(),
-                        reads: [].into(),
-                        projections: [].into(),
-                        access_type: None,
-                        kind: Mutation::Write,
-                    },
-                ]
-                .iter()
-                .map(words)
-                .collect()
-            ),
-            [1, 2, 3, 4, 5, 6, 7, 8, 9]
-        );
-
-        let transfer = Owned::Transfer(DependencyOwnedTransfer::new(term, []));
-
-        assert_eq!(
-            tags(
-                [
-                    transfer.clone(),
-                    Owned::All([].into()),
-                    Owned::Choice([].into()),
-                    Owned::case(term, transfer),
-                ]
-                .iter()
-                .map(words)
-                .collect()
-            ),
-            [1, 2, 3, 4]
-        );
-
-        assert_eq!(
-            tags(
-                [
-                    Constant::TupleElement(SymbolOrdinal::new(0)),
-                    Constant::ArrayElement(term),
-                    Constant::ArrayElementOrdinal(SymbolOrdinal::new(0)),
-                    Constant::ArraySlice { lower: None, upper: None },
-                    Constant::ProductField(symbol(8)),
-                    Constant::UnionPayloadField { variant: symbol(12), field: symbol(9) },
-                    Constant::NullableValue,
-                ]
-                .iter()
-                .map(words)
-                .collect()
-            ),
-            [1, 2, 3, 4, 5, 6, 7]
-        );
-
-        let kind = DependencyReferenceKind::Borrow;
-
-        assert_eq!(
-            tags(
-                [
-                    DependencyReferenceKind::Borrow,
-                    DependencyReferenceKind::Address
-                ]
-                .iter()
-                .map(words)
-                .collect()
-            ),
-            [1, 2]
-        );
-
-        assert_eq!(
-            tags(
-                [
-                    DependencyReferenceProvenance::Exact,
-                    DependencyReferenceProvenance::Alternatives,
-                    DependencyReferenceProvenance::InputRegions,
-                ]
-                .iter()
-                .map(words)
-                .collect()
-            ),
-            [1, 2, 3]
-        );
-
-        // The reference source leads each relation's encoding.
-        assert_eq!(
-            tags(
-                [
-                    DependencyBorrowRelation::new(Some(receiver.clone()), receiver.clone(), kind),
-                    DependencyBorrowRelation::new(None, receiver.clone(), kind),
-                    DependencyBorrowRelation::new_backing_region(receiver.clone(), kind),
-                    DependencyBorrowRelation::new_allocation(
-                        receiver.clone(),
-                        receiver.clone(),
-                        DependencyReferenceKind::Address
-                    ),
-                    DependencyBorrowRelation::new_empty(receiver.clone(), kind),
-                    DependencyBorrowRelation::new_no_payload(receiver, kind),
-                ]
-                .iter()
-                .map(words)
-                .collect()
-            ),
-            [1, 2, 3, 4, 5, 6]
-        );
     }
 }

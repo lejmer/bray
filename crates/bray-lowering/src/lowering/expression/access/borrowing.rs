@@ -62,8 +62,7 @@ impl Lowerer<'_> {
         current: MirBlockId,
         source: &MirSourceAnchor,
     ) -> Result<LoweredExpression, LoweringError> {
-        let bray_bound_tree::SelectedArgument::Explicit { expression, ordinal, conversion, reborrow, .. } = argument
-        else {
+        let bray_bound_tree::SelectedArgument::Explicit { expression, conversion, reborrow, .. } = argument else {
             panic!("explicit input lowering retains its selected source and conversion");
         };
 
@@ -76,11 +75,7 @@ impl Lowerer<'_> {
         // A predicate only observes its arguments, so it takes a borrow as it is.
         let reborrow = reborrow.filter(|_| selection.stages_inputs());
 
-        let ordinal = selection
-            .input_ordinal(bray_symbols::DependencySubjectRoot::Parameter(
-                bray_symbols::SymbolOrdinal::new(*ordinal),
-            ))
-            .expect("selected argument retains its receiver-first input ordinal");
+        let ordinal = selection.input_ordinal(bray_bound_tree::SelectedInput::Argument(argument));
 
         let input = bray_bound_tree::BoundExecutionSite::CallInput { expression: call, ordinal };
         let lowered = self.lower_call_argument(*expression, reborrow, current)?;

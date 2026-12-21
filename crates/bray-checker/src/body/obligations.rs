@@ -963,10 +963,8 @@ mod tests {
     fn contract(body: &Body, zero: &MirOperand) -> Arc<CallablePhaseBehaviors> {
         let [requires, ensures] = predicates(&body.values, zero);
 
-        let dependency = body.values.empty_dependency_contract_template().expect("test contract interns");
-
         Arc::new(CallablePhaseBehaviors::synchronous(
-            CallablePhaseBehavior::empty(dependency).with_predicates([requires], [ensures]),
+            CallablePhaseBehavior::empty().with_predicates([requires], [ensures]),
         ))
     }
 

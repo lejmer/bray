@@ -348,7 +348,7 @@ where
             callable.constness(),
             callable.trust(),
             callable.abi(),
-            phases.dependency_contracts(),
+            phases.execution(),
         )
         .with_variadic(callable.is_variadic())
         .with_phase_behaviors(phases);

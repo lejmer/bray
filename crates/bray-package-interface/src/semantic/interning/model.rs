@@ -4,10 +4,10 @@ use bray_base::NonEmptySharedStr;
 use bray_bound_tree::CheckedTemplate;
 use bray_compiler_known::CompilerKnownDeclarationKey;
 use bray_symbols::{
-    AnySymbolId, CallableInstanceId, CheckedConstraint, ConstantTermId, ConstantValueId, DependencyContractTemplateId,
-    GenericDeclarationTemplate, GenericOwnerId, GenericSubstitutionId, GenericSubstitutionShapeError,
-    ImplementationCoherenceEvidence, ImplementationInstanceId, ImplementationSubject, ImplementationSymbolId,
-    SemanticValueStore, SemanticValueStoreError, SymbolKeyData, TraitApplicationId, TypeId,
+    AnySymbolId, CallableInstanceId, CheckedConstraint, ConstantTermId, ConstantValueId, GenericDeclarationTemplate,
+    GenericOwnerId, GenericSubstitutionId, GenericSubstitutionShapeError, ImplementationCoherenceEvidence,
+    ImplementationInstanceId, ImplementationSubject, ImplementationSymbolId, SemanticValueStore,
+    SemanticValueStoreError, SymbolKeyData, TraitApplicationId, TypeId,
 };
 
 use crate::{InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSymbolReference};
@@ -58,7 +58,6 @@ pub struct ImportedSemantics {
     pub(super) types: Arc<[TypeId]>,
     pub(super) constant_values: Arc<[ConstantValueId]>,
     pub(super) constant_terms: Arc<[ConstantTermId]>,
-    pub(super) dependency_contracts: Arc<[DependencyContractTemplateId]>,
     pub(super) trait_applications: Arc<[TraitApplicationId]>,
     pub(super) substitutions: Arc<[GenericSubstitutionId]>,
     pub(super) implementation_instances: Arc<[ImplementationInstanceId]>,
@@ -525,11 +524,6 @@ impl ImportedSemantics {
     /// Returns canonical open constant terms in interface table order.
     pub fn constant_terms(&self) -> &[ConstantTermId] {
         &self.constant_terms
-    }
-
-    /// Returns canonical dependency contracts in interface table order.
-    pub fn dependency_contracts(&self) -> &[DependencyContractTemplateId] {
-        &self.dependency_contracts
     }
 
     /// Returns canonical trait applications in interface table order.

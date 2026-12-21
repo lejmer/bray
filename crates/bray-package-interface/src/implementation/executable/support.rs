@@ -108,11 +108,10 @@ pub(crate) enum TemplateTable {
     Substitution,
     TraitApplication,
     ImplementationInstance,
-    DependencyContract,
 }
 
 impl TemplateTable {
-    pub(crate) const COUNT: usize = 7;
+    pub(crate) const COUNT: usize = 6;
 
     const ALL: [Self; Self::COUNT] = [
         Self::Type,
@@ -121,7 +120,6 @@ impl TemplateTable {
         Self::Substitution,
         Self::TraitApplication,
         Self::ImplementationInstance,
-        Self::DependencyContract,
     ];
 
     pub(crate) const fn index(self) -> usize {
@@ -139,7 +137,6 @@ impl TemplateTable {
             Self::Substitution => Field::Substitution,
             Self::TraitApplication => Field::TraitApplication,
             Self::ImplementationInstance => Field::ImplementationInstance,
-            Self::DependencyContract => Field::DependencyContract,
         }
     }
 }
@@ -269,7 +266,7 @@ mod tests {
         let mut references = ExecutableTemplateReferences::default();
 
         references.tables[TemplateTable::Type.index()] = vec![0, 4, 9];
-        references.tables[TemplateTable::DependencyContract.index()] = vec![2];
+        references.tables[TemplateTable::ImplementationInstance.index()] = vec![2];
 
         let mut encoder = WireEncoder::new();
 

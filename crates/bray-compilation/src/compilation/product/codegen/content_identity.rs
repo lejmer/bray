@@ -6,12 +6,12 @@ use bray_bound_tree::BoundUnitKey;
 use bray_ir::{MirImportedExecutableKey, MirSourceAnchor, MirSourceOrigin, MirUnit, MirUnitKey, MirUnitKind};
 use bray_package_interface::{
     ExecutableTemplateEncodeContext, ExecutableTemplateEncodeError, InterfaceConstantTermId, InterfaceConstantValueId,
-    InterfaceDependencyContractId, InterfaceGenericSubstitutionId, InterfaceImplementationInstanceId,
-    InterfaceSymbolReference, InterfaceTraitApplicationId, InterfaceTypeId, encode_codegen_mir,
+    InterfaceGenericSubstitutionId, InterfaceImplementationInstanceId, InterfaceSymbolReference,
+    InterfaceTraitApplicationId, InterfaceTypeId, encode_codegen_mir,
 };
 use bray_symbols::{
-    AnySymbolId, ConstantTermId, ConstantValueId, DependencyContractTemplateId, GenericSubstitutionId,
-    ImplementationInstanceId, InterfaceSymbolId, SemanticValueStore, TraitApplicationId, TypeId,
+    AnySymbolId, ConstantTermId, ConstantValueId, GenericSubstitutionId, ImplementationInstanceId, InterfaceSymbolId,
+    SemanticValueStore, TraitApplicationId, TypeId,
 };
 
 use crate::compilation::Compilation;
@@ -255,15 +255,6 @@ impl ExecutableTemplateEncodeContext for MirContentContext<'_, '_> {
     ) -> Result<InterfaceImplementationInstanceId, Self::Error> {
         Ok(InterfaceImplementationInstanceId::new(
             self.intern_semantic(StructuralSemanticValue::Implementation(id))?,
-        ))
-    }
-
-    fn dependency_contract_id(
-        &mut self,
-        id: DependencyContractTemplateId,
-    ) -> Result<InterfaceDependencyContractId, Self::Error> {
-        Ok(InterfaceDependencyContractId::new(
-            self.intern_semantic(StructuralSemanticValue::DependencyContract(id))?,
         ))
     }
 

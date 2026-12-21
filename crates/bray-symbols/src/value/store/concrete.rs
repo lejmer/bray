@@ -1,8 +1,8 @@
 use std::collections::HashSet;
 
 use super::super::{
-    ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind, DependencyContractTemplateId,
-    GenericArgument, GenericSubstitutionId, SemanticValueStoreId, TraitApplicationId, TypeData, TypeId,
+    ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind, GenericArgument, GenericSubstitutionId,
+    SemanticValueStoreId, TraitApplicationId, TypeData, TypeId,
 };
 use super::table::SemanticTables;
 use crate::{SemanticReference, SemanticValue, SymbolIds};
@@ -107,7 +107,6 @@ fn is_concrete(tables: &SemanticTables, store: SemanticValueStoreId, root: Concr
                 }
             }
             ConcreteWork::TraitApplication(id) => references.add_all(tables.trait_applications.get(store, id)),
-            ConcreteWork::DependencyContract(id) => references.add_all(tables.dependency_contracts.get(store, id)),
         };
     }
 
@@ -144,7 +143,6 @@ enum ConcreteWork {
     Type(TypeId),
     Substitution(GenericSubstitutionId),
     TraitApplication(TraitApplicationId),
-    DependencyContract(DependencyContractTemplateId),
 }
 
 /// Where a constant term occurs.
@@ -176,7 +174,6 @@ impl References<'_> {
             SemanticReference::ConstantTerm(id) => ConcreteWork::Term(id, self.scope),
             SemanticReference::Substitution(id) => ConcreteWork::Substitution(id),
             SemanticReference::TraitApplication(id) => ConcreteWork::TraitApplication(id),
-            SemanticReference::DependencyContract(id) => ConcreteWork::DependencyContract(id),
             SemanticReference::CallableInstance(id) => {
                 ConcreteWork::Substitution(self.tables.callable_instances.get(self.store, id).substitution())
             }

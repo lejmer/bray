@@ -195,7 +195,7 @@ pub fn resolve_type_expression_template(
                     callable.constness(),
                     callable.trust(),
                     callable.abi(),
-                    callable.dependencies(),
+                    callable.execution(),
                 )
                 .with_variadic(callable.is_variadic())
                 // The instantiated callable owns the compiler-known template's phase snapshot.

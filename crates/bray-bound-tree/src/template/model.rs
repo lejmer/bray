@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use bray_base::{shared_slice, sorted_unique_shared_slice};
-use bray_symbols::{AnySymbolId, SemanticIds, SemanticValue, SymbolIds, SymbolKind, SymbolOrdinal};
+use bray_symbols::{AnySymbolId, SemanticIds, SemanticValue, StaticDependency, SymbolIds, SymbolKind, SymbolOrdinal};
 
 use super::{CheckedTemplateNodeId, CheckedTemplateOperation};
 
@@ -196,13 +196,20 @@ impl<I: SemanticIds> CheckedTemplateExecution<I> {
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub struct CheckedTemplateBehavior<I: SemanticIds = SymbolIds> {
     execution: CheckedTemplateExecution<I>,
-    dependency_contract: I::DependencyContract,
+    #[semantic(set)]
+    static_dependencies: Arc<[StaticDependency<I>]>,
 }
 
 impl<I: SemanticIds> CheckedTemplateBehavior<I> {
     /// Creates portable behavior.
-    pub const fn new(execution: CheckedTemplateExecution<I>, dependency_contract: I::DependencyContract) -> Self {
-        Self { execution, dependency_contract }
+    pub fn new(
+        execution: CheckedTemplateExecution<I>,
+        static_dependencies: impl IntoIterator<Item = StaticDependency<I>>,
+    ) -> Self {
+        Self {
+            execution,
+            static_dependencies: sorted_unique_shared_slice(static_dependencies),
+        }
     }
 
     /// Returns the complete checked execution behavior of this template.
@@ -215,9 +222,9 @@ impl<I: SemanticIds> CheckedTemplateBehavior<I> {
         self.execution.requirements()
     }
 
-    /// Returns the normalized portable dependency contract.
-    pub const fn dependency_contract(&self) -> I::DependencyContract {
-        self.dependency_contract
+    /// Returns the statics that evaluating the template can reach.
+    pub fn static_dependencies(&self) -> &[StaticDependency<I>] {
+        &self.static_dependencies
     }
 }
 
@@ -448,16 +455,16 @@ impl<I: SemanticIds> CheckedTemplate<I> {
 
 #[cfg(test)]
 mod tests {
-    use bray_symbols::{AnySymbolId, DependencyContractTemplateData, FunctionSymbolId, SemanticValueStore, SymbolId};
+    use bray_symbols::{AnySymbolId, FunctionSymbolId, StaticDependency, StaticSymbolId, SymbolId};
 
     use super::{CheckedTemplateBehavior, CheckedTemplateExecution, CheckedTemplateExecutionRequirement};
 
     #[test]
     fn behavior_sets_are_canonical_across_permutations_and_duplicates() {
-        let dependencies = dependencies();
-
         let [first, second] =
             [0, 1].map(|id| AnySymbolId::Function(FunctionSymbolId::from_symbol_id(SymbolId::new(id))));
+
+        let [third, fourth] = [2, 3].map(|id| StaticSymbolId::from_symbol_id(SymbolId::new(id)));
 
         let repeated: CheckedTemplateBehavior = CheckedTemplateBehavior::new(
             CheckedTemplateExecution::new([
@@ -465,7 +472,7 @@ mod tests {
                 CheckedTemplateExecutionRequirement::new(first),
                 CheckedTemplateExecutionRequirement::new(second),
             ]),
-            dependencies,
+            [third, fourth, third].map(StaticDependency::new),
         );
 
         let canonical: CheckedTemplateBehavior = CheckedTemplateBehavior::new(
@@ -473,23 +480,11 @@ mod tests {
                 CheckedTemplateExecutionRequirement::new(first),
                 CheckedTemplateExecutionRequirement::new(second),
             ]),
-            dependencies,
+            [fourth, third].map(StaticDependency::new),
         );
 
         assert_eq!(repeated, canonical);
         assert_eq!(repeated.execution_requirements().len(), 2);
-    }
-
-    fn dependencies() -> bray_symbols::DependencyContractTemplateId {
-        let Ok(store) = SemanticValueStore::try_new() else {
-            panic!("semantic value store identity must be available");
-        };
-
-        let Ok(dependencies) = store.intern_dependency_contract_template(DependencyContractTemplateData::new([]))
-        else {
-            panic!("empty dependency contract must be valid");
-        };
-
-        dependencies
+        assert_eq!(repeated.static_dependencies().len(), 2);
     }
 }

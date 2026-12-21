@@ -31,7 +31,7 @@ pub(super) fn operation_callable_type(
                 callable.constness(),
                 callable.trust(),
                 callable.abi(),
-                callable.dependencies(),
+                callable.execution(),
                 callable.phase_behaviors().clone(),
             )
         }
@@ -56,7 +56,7 @@ pub(super) fn operation_callable_type(
                 callable.constness(),
                 callable.trust(),
                 callable.abi(),
-                callable.dependency_contracts(),
+                callable.execution(),
                 callable.phase_behaviors().clone(),
             )
         }

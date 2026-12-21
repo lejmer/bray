@@ -278,12 +278,12 @@ mod tests {
         MemberTarget, SelectedArgument, SelectedCall, SelectedConversion,
     };
     use bray_symbols::{
-        CallableAbi, CallableConstness, CallableDefinitionId, CallableDependencyContracts, CallableInstanceData,
+        CallableAbi, CallableConstness, CallableDefinitionId, CallableExecution, CallableInstanceData,
         CallableParameterData, CallableParameterDefaultProviderSymbolId, CallableParameterMode, CallableParameterName,
         CallableParameterSignature, CallableParameterSymbolId, CallablePosition, CallableSignature, CallableTrust,
-        CallableTypeData, DependencyContractTemplateData, FunctionSymbolId, GenericArgument, GenericOwnerId,
-        GenericParameterSymbolId, GenericSubstitutionData, GenericTypeParameterSymbolId, ReceiverMode,
-        ReceiverParameterSignature, ReceiverParameterSymbolId, SymbolId, SymbolKind, TypeData, TypeId,
+        CallableTypeData, FunctionSymbolId, GenericArgument, GenericOwnerId, GenericParameterSymbolId,
+        GenericSubstitutionData, GenericTypeParameterSymbolId, ReceiverMode, ReceiverParameterSignature,
+        ReceiverParameterSymbolId, SymbolId, SymbolKind, TypeData, TypeId,
     };
 
     use crate::test_support::{
@@ -731,10 +731,6 @@ mod tests {
     }
 
     fn method_candidate(declaration: u32, value_type: TypeId) -> CallableCandidate {
-        let dependency = semantic_values()
-            .intern_dependency_contract_template(DependencyContractTemplateData::new([]))
-            .unwrap_or_else(|error| panic!("empty dependency contract must intern: {error:?}"));
-
         let callable_type = semantic_values()
             .intern_type(TypeData::Callable(CallableTypeData::new(
                 [],
@@ -742,7 +738,7 @@ mod tests {
                 CallableConstness::Runtime,
                 CallableTrust::Safe,
                 CallableAbi::Bray,
-                CallableDependencyContracts::synchronous(dependency),
+                CallableExecution::Synchronous,
             )))
             .unwrap_or_else(|error| panic!("method callable type must intern: {error:?}"));
 
@@ -801,19 +797,13 @@ mod tests {
             )]
         };
 
-        let dependency =
-            match semantic_values().intern_dependency_contract_template(DependencyContractTemplateData::new([])) {
-                Ok(dependency) => dependency,
-                Err(error) => panic!("empty dependency contract must be valid: {error:?}"),
-            };
-
         let callable_type = CallableTypeData::new(
             parameters,
             result_type,
             CallableConstness::Runtime,
             CallableTrust::Safe,
             CallableAbi::C,
-            CallableDependencyContracts::synchronous(dependency),
+            CallableExecution::Synchronous,
         );
 
         let callable_type = match semantic_values().intern_type(TypeData::Callable(callable_type)) {

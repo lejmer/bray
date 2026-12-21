@@ -452,7 +452,7 @@ mod tests {
     use bray_ir::{MirBinaryOperator, MirCallArgument, MirOperationKind, MirTerminatorKind, MirUnitKind};
     use bray_symbols::testing::available_compiler_known_symbols;
     use bray_symbols::{
-        CallableAbi, CallableConstness, CallableDefinitionId, CallableDependencyContracts, CallableInstanceData,
+        CallableAbi, CallableConstness, CallableDefinitionId, CallableExecution, CallableInstanceData,
         CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId, CallablePhaseBehaviors, CallableTrust,
         CallableTypeData, ConstantValueData, ConstantValueKind, FunctionSymbolId, GenericOwnerId,
         GenericSubstitutionData, IntegerConstant, SemanticValueStore, SymbolId, TypeData, TypeId,
@@ -913,10 +913,6 @@ mod tests {
             .intern_type(TypeData::tuple([]))
             .unwrap_or_else(|error| panic!("test unit type must intern: {error:?}"));
 
-        let dependency = values
-            .empty_dependency_contract_template()
-            .unwrap_or_else(|error| panic!("empty dependency template must exist: {error:?}"));
-
         let callable_type = values
             .intern_type(TypeData::Callable(CallableTypeData::new(
                 [],
@@ -924,7 +920,7 @@ mod tests {
                 CallableConstness::Runtime,
                 CallableTrust::Safe,
                 CallableAbi::Bray,
-                CallableDependencyContracts::synchronous(dependency),
+                CallableExecution::Synchronous,
             )))
             .unwrap_or_else(|error| panic!("test callable type must intern: {error:?}"));
 
@@ -1308,10 +1304,6 @@ mod tests {
 
         let types = uniform_expression_types(&unit, expressions.iter().copied(), result);
 
-        let dependency = values
-            .empty_dependency_contract_template()
-            .unwrap_or_else(|error| panic!("empty dependency template must exist: {error:?}"));
-
         let mut selected_arguments = arguments
             .iter()
             .copied()
@@ -1345,7 +1337,7 @@ mod tests {
             ty,
             bray_symbols::CallableConstness::Runtime,
             CallableAbi::C,
-            CallablePhaseBehaviors::empty(CallableDependencyContracts::synchronous(dependency)),
+            CallablePhaseBehaviors::empty(CallableExecution::Synchronous),
             None,
             selected_arguments,
             [],
@@ -1700,10 +1692,7 @@ mod tests {
             let expression = entry.expression();
 
             for input in entry.selection().inputs() {
-                let ordinal = entry
-                    .selection()
-                    .input_ordinal(input.root())
-                    .expect("fixture input has its ordinal");
+                let ordinal = entry.selection().input_ordinal(input);
 
                 let occurrence = bray_bound_tree::BoundExecutionSite::CallInput { expression, ordinal };
                 let ty = input.ty(values);

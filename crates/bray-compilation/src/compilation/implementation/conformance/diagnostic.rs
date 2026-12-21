@@ -275,7 +275,6 @@ const fn diagnostic_callable_behavior_component(
     match value {
         CallableBehaviorComponent::TrustedCapabilities => DiagnosticCallableBehaviorComponent::TrustedCapabilities,
         CallableBehaviorComponent::ExecutionRequirements => DiagnosticCallableBehaviorComponent::ExecutionRequirements,
-        CallableBehaviorComponent::Dependencies => DiagnosticCallableBehaviorComponent::Dependencies,
     }
 }
 

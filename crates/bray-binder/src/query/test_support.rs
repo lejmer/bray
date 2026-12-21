@@ -9,11 +9,10 @@ use bray_diagnostics::DiagnosticResult;
 use bray_parser::{SyntaxTreeResult, parse_source_unit};
 use bray_source::{SourceIdentity, SourceInput, SourceStore, SourceVersion};
 use bray_symbols::{
-    AnySymbolId, CallableAbi, CallableConstness, CallableDependencyContracts, CallableSignatureQuery,
-    CallableSignatureTemplate, CallableTrust, CallableTypeData, ConstantDeclaredTypeQuery, ConstantSymbolId,
-    DependencyContractTemplateData, ImportedSymbolSkeleton, ModuleSymbolId, NamedTypeSymbolId, PackageIdentity,
-    SemanticValueStore, SymbolGraph, SymbolQueryRequest, TypeAssociatedSurface, TypeData, TypeExpressionTemplate,
-    TypeId,
+    AnySymbolId, CallableAbi, CallableConstness, CallableExecution, CallableSignatureQuery, CallableSignatureTemplate,
+    CallableTrust, CallableTypeData, ConstantDeclaredTypeQuery, ConstantSymbolId, ImportedSymbolSkeleton,
+    ModuleSymbolId, NamedTypeSymbolId, PackageIdentity, SemanticValueStore, SymbolGraph, SymbolQueryRequest,
+    TypeAssociatedSurface, TypeData, TypeExpressionTemplate, TypeId,
 };
 use bray_syntax::SyntaxTree;
 use bray_target::TargetProfile;
@@ -254,19 +253,13 @@ impl TestFixture {
             declared_type,
         )));
 
-        let dependency =
-            match semantic_values.intern_dependency_contract_template(DependencyContractTemplateData::new([])) {
-                Ok(dependency) => dependency,
-                Err(error) => panic!("test dependency contract should intern: {error:?}"),
-            };
-
         let callable_type = CallableTypeData::new(
             [],
             declared_type,
             CallableConstness::Runtime,
             CallableTrust::Safe,
             CallableAbi::Bray,
-            CallableDependencyContracts::synchronous(dependency),
+            CallableExecution::Synchronous,
         );
 
         let callable_type = match semantic_values.intern_type(TypeData::Callable(callable_type)) {

@@ -1,13 +1,13 @@
 use std::{collections::BTreeSet, sync::Arc};
 
-use bray_base::shared_slice;
+use bray_base::{shared_slice, sorted_unique_shared_slice};
 use bray_declarations::SyntaxAnchor;
 
 use crate::{
-    AnySymbolId, BorrowKind, CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId,
-    DependencyContractTemplateId, ExternalSymbolKey, GenericParameterSymbolId, GenericSubstitutionId,
-    ImportedInterfaceId, ReceiverParameterSymbolId, StructFieldDefaultProviderSymbolId, StructFieldSymbolId, TypeId,
-    UnionPayloadDefaultProviderSymbolId, UnionPayloadFieldSymbolId,
+    AnySymbolId, BorrowKind, CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId, ExternalSymbolKey,
+    GenericParameterSymbolId, GenericSubstitutionId, ImportedInterfaceId, ReceiverParameterSymbolId, StaticSymbolId,
+    StructFieldDefaultProviderSymbolId, StructFieldSymbolId, TypeId, UnionPayloadDefaultProviderSymbolId,
+    UnionPayloadFieldSymbolId,
 };
 
 /// One explicit callable input available while evaluating a parameter default.
@@ -97,17 +97,23 @@ pub enum RuntimeDefaultOwnership {
     Borrowed(BorrowKind),
 }
 
-/// Ownership and dependencies of a runtime default.
+/// Ownership of a runtime default and the statics that it reaches.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct RuntimeDefaultBehavior {
     ownership: RuntimeDefaultOwnership,
-    dependency_contract: DependencyContractTemplateId,
+    static_dependencies: Arc<[StaticSymbolId]>,
 }
 
 impl RuntimeDefaultBehavior {
     /// Creates the complete checked behavior retained by a runtime-default provider.
-    pub fn new(ownership: RuntimeDefaultOwnership, dependency_contract: DependencyContractTemplateId) -> Self {
-        Self { ownership, dependency_contract }
+    pub fn new(
+        ownership: RuntimeDefaultOwnership,
+        static_dependencies: impl IntoIterator<Item = StaticSymbolId>,
+    ) -> Self {
+        Self {
+            ownership,
+            static_dependencies: sorted_unique_shared_slice(static_dependencies),
+        }
     }
 
     /// Returns the produced value's ownership and borrowing disposition.
@@ -115,9 +121,9 @@ impl RuntimeDefaultBehavior {
         self.ownership
     }
 
-    /// Returns evaluation requirements and `ValueDependencies` carried by the produced value.
-    pub const fn dependency_contract(&self) -> DependencyContractTemplateId {
-        self.dependency_contract
+    /// Returns the statics that evaluating the default can reach.
+    pub fn static_dependencies(&self) -> &[StaticSymbolId] {
+        &self.static_dependencies
     }
 }
 
@@ -339,9 +345,9 @@ fn all_distinct<T: Ord>(items: &[T]) -> bool {
 mod tests {
     use crate::{
         AnySymbolId, BorrowKind, CallableParameterDefaultProviderSymbolId, CallableParameterDefaultSurface,
-        CallableParameterDefaultValue, CallableParameterSymbolId, DependencyContractTemplateData, FunctionSymbolId,
-        ImportedInterfaceId, ReceiverParameterSymbolId, RuntimeDefaultBehavior, RuntimeDefaultGenericContext,
-        RuntimeDefaultOwnership, RuntimeDefaultProviderInput, RuntimeDefaultTemplateReference, SemanticValueStore,
+        CallableParameterDefaultValue, CallableParameterSymbolId, FunctionSymbolId, ImportedInterfaceId,
+        ReceiverParameterSymbolId, RuntimeDefaultBehavior, RuntimeDefaultGenericContext, RuntimeDefaultOwnership,
+        RuntimeDefaultProviderInput, RuntimeDefaultTemplateReference, SemanticValueStore,
         StructFieldDefaultProviderSymbolId, StructFieldDefaultValue, StructFieldSymbolId, SymbolId, TypeData,
         UnionPayloadDefaultProviderSymbolId, UnionPayloadDefaultValue, UnionPayloadFieldSymbolId,
     };
@@ -395,12 +401,7 @@ mod tests {
             panic!("error type must be valid");
         };
 
-        let Ok(dependencies) = store.intern_dependency_contract_template(DependencyContractTemplateData::new([]))
-        else {
-            panic!("empty dependency contract must be valid");
-        };
-
-        let behavior = RuntimeDefaultBehavior::new(RuntimeDefaultOwnership::Borrowed(BorrowKind::Shared), dependencies);
+        let behavior = RuntimeDefaultBehavior::new(RuntimeDefaultOwnership::Borrowed(BorrowKind::Shared), []);
 
         let owner = CallableParameterSymbolId::from_symbol_id(SymbolId::new(4));
         let earlier = CallableParameterSymbolId::from_symbol_id(SymbolId::new(3));
@@ -437,7 +438,6 @@ mod tests {
             RuntimeDefaultOwnership::Borrowed(BorrowKind::Shared)
         );
 
-        assert_eq!(surface.behavior().dependency_contract(), dependencies);
         assert_eq!(surface.template_reference(), &interface_template());
 
         let value = CallableParameterDefaultValue::Valid(surface);

@@ -1,13 +1,13 @@
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 use bray_bound_tree::StorageProjection;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_symbols::{DependencyProjection, TypeData, TypeId};
+use bray_symbols::{TypeData, TypeId};
 
-/// Resolves one checked value projection while preserving declaration diagnostics and substitution.
-pub(crate) fn projected_value_type<C: CheckerRequestContext + ?Sized>(
+/// Resolves a checked storage component using its established declaration and substitution.
+pub fn projected_storage_type<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     owner: TypeId,
-    projection: DependencyProjection,
+    projection: StorageProjection,
 ) -> Result<DiagnosticResult<Option<TypeId>>, CheckerQueryError<C::UpstreamError>> {
     let owner = request.semantic_values().unborrowed_type(owner);
 
@@ -15,49 +15,51 @@ pub(crate) fn projected_value_type<C: CheckerRequestContext + ?Sized>(
 
     let mut diagnostics = DiagnosticBag::new();
 
+    let slice_of = |element| {
+        request
+            .semantic_values()
+            .intern_type(TypeData::Slice(element))
+            .expect("an element type belongs to the same semantic store")
+    };
+
     let ty = match (data, projection) {
         (TypeData::Error, _) => Some(owner),
-        (_, DependencyProjection::UninitPayload) => {
+        (_, StorageProjection::UninitPayload) => {
             request.available_compiler_known_symbols().unary_representation_argument(
                 request.semantic_values(),
                 bray_compiler_known::RepresentationRole::Uninit,
                 owner,
             )
         }
-        (TypeData::OwnedIndirection { target, .. }, DependencyProjection::OwnedTarget) => Some(*target),
-        (TypeData::Named { definition, substitution }, DependencyProjection::OwnedTarget) => {
+        (TypeData::OwnedIndirection { target, .. }, StorageProjection::OwnedTarget) => Some(*target),
+        (TypeData::Named { definition, substitution }, StorageProjection::OwnedTarget) => {
             request
                 .context()
                 .raw_buffer_element(*definition, *substitution)?
-                .map(|element| {
-                    // This is the allocation's storage shape, not proof of an initialized slice.
-                    request
-                        .semantic_values()
-                        .intern_type(TypeData::Slice(element))
-                        .expect("recognized buffer element has a slice storage type")
-                })
+                // This is the allocation's storage shape, not proof of an initialized slice.
+                .map(slice_of)
         }
-        (TypeData::Generator(element), DependencyProjection::OwnedTarget) => Some(
-            request
-                .semantic_values()
-                .intern_type(TypeData::Slice(*element))
-                .expect("generator owns contiguous element storage"),
-        ),
-        (_, DependencyProjection::AddressTarget) => (crate::representation::reference_kind(request, owner)
-            == Some(bray_symbols::DependencyReferenceKind::Address))
-        .then(|| crate::representation::reference_target_type(request, owner))
-        .flatten(),
-        (TypeData::Nullable(target), DependencyProjection::NullableValue) => Some(*target),
+        (TypeData::Generator(element), StorageProjection::OwnedTarget) => Some(slice_of(*element)),
+        (_, StorageProjection::AddressTarget | StorageProjection::AddressElement(_)) => {
+            address_target_type(request, owner)
+        }
+        (_, StorageProjection::AddressRange { .. }) => address_target_type(request, owner).map(slice_of),
+        (_, StorageProjection::SliceRange { .. }) => sequence_element_type(request, owner).map(slice_of),
+        (TypeData::Nullable(target), StorageProjection::NullableValue) => Some(*target),
         (
             TypeData::Array { .. } | TypeData::Slice(_),
-            DependencyProjection::Element(_) | DependencyProjection::AnyElement,
+            StorageProjection::Element(_)
+            | StorageProjection::ElementFromInput(_)
+            | StorageProjection::AnyElement
+            | StorageProjection::ElementFromStart(_)
+            | StorageProjection::ElementFromEnd(_),
         ) => sequence_element_type(request, owner),
-        (TypeData::Tuple(elements), DependencyProjection::TupleElement(index)) => {
+        (TypeData::Tuple(elements), StorageProjection::TupleElement(index)) => {
             usize::try_from(index.raw()).ok().and_then(|index| elements.get(index)).copied()
         }
         (TypeData::Named { definition, substitution }, projection) => {
             let member = match (*definition, projection) {
-                (bray_symbols::NamedTypeSymbolId::Struct(structure), DependencyProjection::ProductField(field))
+                (bray_symbols::NamedTypeSymbolId::Struct(structure), StorageProjection::ProductField(field))
                     if request
                         .context()
                         .struct_field(field)?
@@ -67,7 +69,7 @@ pub(crate) fn projected_value_type<C: CheckerRequestContext + ?Sized>(
                 }
                 (
                     bray_symbols::NamedTypeSymbolId::Union(union),
-                    DependencyProjection::UnionPayloadField { variant, field },
+                    StorageProjection::ActiveUnionPayloadField { variant, field },
                 ) if request
                     .context()
                     .union_variant(variant)?
@@ -224,7 +226,7 @@ fn address_target_type<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     ty: TypeId,
 ) -> Option<TypeId> {
-    if crate::representation::reference_kind(request, ty) != Some(bray_symbols::DependencyReferenceKind::Address) {
+    if !crate::representation::is_raw_address(request, ty) {
         return None;
     }
 
@@ -263,54 +265,6 @@ pub(crate) fn constant_projection(projection: StorageProjection) -> Option<bray_
         StorageProjection::ElementFromStart(index) => ConstantProjectionKind::ArrayElementOrdinal(index),
         _ => return None,
     })
-}
-
-/// Resolves a checked storage component using its established declaration and substitution.
-pub fn projected_storage_type<C: CheckerRequestContext + ?Sized>(
-    request: CheckerUnitView<'_, C>,
-    owner: TypeId,
-    projection: StorageProjection,
-) -> Result<DiagnosticResult<Option<TypeId>>, CheckerQueryError<C::UpstreamError>> {
-    let projection = match projection {
-        StorageProjection::ProductField(field) => DependencyProjection::ProductField(field),
-        StorageProjection::TupleElement(index) => DependencyProjection::TupleElement(index),
-        StorageProjection::NullableValue => DependencyProjection::NullableValue,
-        StorageProjection::OwnedTarget => DependencyProjection::OwnedTarget,
-        StorageProjection::UninitPayload => DependencyProjection::UninitPayload,
-        StorageProjection::AddressTarget | StorageProjection::AddressElement(_) => DependencyProjection::AddressTarget,
-        StorageProjection::AddressRange { .. } => {
-            let element = projected_storage_type(request, owner, StorageProjection::AddressTarget)?;
-
-            return Ok(element.map(|element| {
-                element.map(|element| {
-                    request
-                        .semantic_values()
-                        .intern_type(TypeData::Slice(element))
-                        .expect("a raw element type belongs to the same semantic store")
-                })
-            }));
-        }
-        StorageProjection::ActiveUnionPayloadField { variant, field } => {
-            DependencyProjection::UnionPayloadField { variant, field }
-        }
-        StorageProjection::Element(_)
-        | StorageProjection::ElementFromInput(_)
-        | StorageProjection::AnyElement
-        | StorageProjection::ElementFromStart(_)
-        | StorageProjection::ElementFromEnd(_) => DependencyProjection::AnyElement,
-        StorageProjection::SliceRange { .. } => {
-            let slice = sequence_element_type(request, owner).map(|element| {
-                request
-                    .semantic_values()
-                    .intern_type(TypeData::Slice(element))
-                    .expect("checked sequence element belongs to the same semantic store")
-            });
-
-            return Ok(DiagnosticResult::new(slice, DiagnosticBag::new()));
-        }
-    };
-
-    projected_value_type(request, owner, projection)
 }
 
 fn sequence_element_type<C: CheckerRequestContext + ?Sized>(

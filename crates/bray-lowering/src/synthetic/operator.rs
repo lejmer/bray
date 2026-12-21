@@ -94,12 +94,7 @@ pub(super) fn lower(
 
     // A condition is total, so its call neither panics nor cancels.
     let total = Arc::new(CallablePhaseBehaviors::synchronous(
-        CallablePhaseBehavior::empty(
-            values
-                .empty_dependency_contract_template()
-                .map_err(SyntheticLoweringError::SemanticValue)?,
-        )
-        .with_may_unwind(false),
+        CallablePhaseBehavior::empty().with_may_unwind(false),
     ));
 
     let push = |builder: &mut MirUnitBuilder, block, operation, ty| {

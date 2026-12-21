@@ -827,12 +827,6 @@ mod tests {
         ) -> Result<crate::InterfaceImplementationInstanceId, ()> {
             Err(())
         }
-        fn dependency_contract_id(
-            &mut self,
-            _: bray_symbols::DependencyContractTemplateId,
-        ) -> Result<crate::InterfaceDependencyContractId, ()> {
-            Ok(crate::InterfaceDependencyContractId::new(0))
-        }
         fn nested_executable_id(
             &mut self,
             _: &bray_bound_tree::BoundUnitKey,
@@ -867,7 +861,7 @@ mod tests {
         decode: impl FnOnce(&mut super::Decoder<'_, '_, ProjectionSymbols>) -> Result<T, ExecutableTemplateDecodeError>,
     ) -> Result<T, ExecutableTemplateDecodeError> {
         let semantics = crate::InterfaceSemantics::new()
-            .with_values([crate::InterfaceDependencyContract::new([])], [], [], [])
+            .with_values([], [], [])
             .intern(values, symbols)
             .expect("fixture `intern` call must succeed");
 
@@ -898,11 +892,7 @@ mod tests {
 
         let values = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
 
-        let dependency = values
-            .empty_dependency_contract_template()
-            .expect("fixture contract must intern");
-
-        let behavior = CallablePhaseBehavior::empty(dependency)
+        let behavior = CallablePhaseBehavior::empty()
             .with_may_unwind(false)
             .with_execution_properties([ExecutionProperty::Total]);
 
@@ -1275,7 +1265,7 @@ mod tests {
             wire.write_u32(super::FORMAT_VERSION);
 
             // Each reference table is empty because the template is decoded without a selected graph.
-            for _ in 0..7 {
+            for _ in 0..crate::implementation::executable::support::TemplateTable::COUNT {
                 wire.write_u32(0);
             }
 
@@ -1400,7 +1390,7 @@ mod tests {
             );
 
             let semantics = crate::InterfaceSemantics::new()
-                .with_values([], [bray_symbols::TypeData::Error], [], [])
+                .with_values([bray_symbols::TypeData::Error], [], [])
                 .intern(&values, &symbols)
                 .expect("fixture semantics must intern");
 

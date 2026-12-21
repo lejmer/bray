@@ -79,7 +79,7 @@ identity.
 Concrete substitutions distinguish fully resolved inputs from open generic contexts. Persistent interfaces encode
 structural values and remap them into the consuming store.
 
-## Storage and semantic dependencies
+## Storage and borrows
 
 The representation follows the language's storage terminology. A binding symbol, a storage origin, an evaluated
 storage-access occurrence, and a borrow capability are separate identities.
@@ -88,15 +88,11 @@ An access retains its root and ordered typed projections. Dynamic selectors rema
 strings. Two evaluations of similar syntax can reach different storage, and distinct accesses can reach the same
 storage. Occurrence identity therefore does not replace overlap analysis.
 
-Borrow records preserve origin and derivation. Their activity at a program point belongs to flow analysis. Moving an
-owning value transfers its carried dependencies without creating a new identity for the allocation it owns.
+Borrow records preserve origin and derivation. Their activity at a program point belongs to the flow checker.
 
-Portable dependency templates use formal declaration subjects. Instantiated bound contracts refer to exact unit-local
-storage, accesses, capabilities, witnesses, and obligations. Guarded dependencies retain the condition under which they
-exist rather than becoming unconditional requirements.
-
-A semantic `DependencyContract` is distinct from a compiler `QueryDependency` or `FactDependency`. The former describes
-requirements on a program value or access. The latter controls evaluation and invalidation in the compiler.
+A declaration's behavior lists the statics that its body can reach, so product construction can order static
+initialization and cleanup without reading the body again. What a value may borrow follows from the declared types and
+the `borrows` and `writes` clauses. The [body check](checker.md#the-body-check) uses them.
 
 ## Local symbols and speculation
 

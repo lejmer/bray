@@ -4,15 +4,15 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticArrayGeneratorCardinalityProblem,
     DiagnosticArrayLength, DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm, DiagnosticBag,
     DiagnosticBindingFailure, DiagnosticCallableOverloadArm, DiagnosticCallableOverloadProblem,
-    DiagnosticCallbackStateProblem, DiagnosticConstructionInputRejection, DiagnosticDependencySubjectKind,
-    DiagnosticEmissionEvaluationFailure, DiagnosticEmissionFailure, DiagnosticFactRuntimeFailure,
-    DiagnosticFailureField, DiagnosticFailureValue, DiagnosticGenericParameterCategory, DiagnosticId,
-    DiagnosticInspectionFailure, DiagnosticInspectionFailureDetail, DiagnosticInspectionOutputFormat,
-    DiagnosticInterfaceDeclarationIdentity, DiagnosticInterfaceLimit, DiagnosticInterfaceSection,
-    DiagnosticInterfaceSymbolIdentity, DiagnosticInterfaceSymbolKind, DiagnosticInterfaceSynthesizedIdentity,
-    DiagnosticKind, DiagnosticLayoutOption, DiagnosticLayoutProblem, DiagnosticMemoryOperation, DiagnosticModuleTrust,
-    DiagnosticNameKind, DiagnosticNamedType, DiagnosticNativeProductFailureKind, DiagnosticNote, DiagnosticNoteKind,
-    DiagnosticOutputSink, DiagnosticPatternCoverage, DiagnosticPatternMissingCase, DiagnosticProductQueryFailure,
+    DiagnosticCallbackStateProblem, DiagnosticConstructionInputRejection, DiagnosticEmissionEvaluationFailure,
+    DiagnosticEmissionFailure, DiagnosticFactRuntimeFailure, DiagnosticFailureField, DiagnosticFailureValue,
+    DiagnosticGenericParameterCategory, DiagnosticId, DiagnosticInspectionFailure, DiagnosticInspectionFailureDetail,
+    DiagnosticInspectionOutputFormat, DiagnosticInterfaceDeclarationIdentity, DiagnosticInterfaceLimit,
+    DiagnosticInterfaceSection, DiagnosticInterfaceSymbolIdentity, DiagnosticInterfaceSymbolKind,
+    DiagnosticInterfaceSynthesizedIdentity, DiagnosticKind, DiagnosticLayoutOption, DiagnosticLayoutProblem,
+    DiagnosticMemoryOperation, DiagnosticModuleTrust, DiagnosticNameKind, DiagnosticNamedType,
+    DiagnosticNativeProductFailureKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticOutputSink,
+    DiagnosticPatternCoverage, DiagnosticPatternMissingCase, DiagnosticProductQueryFailure,
     DiagnosticProjectCommandFailure, DiagnosticProjectManifestField, DiagnosticPropagationProblem,
     DiagnosticRejectedSelectionCandidate, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
     DiagnosticRuntimeAbiVersion, DiagnosticRuntimeArtifactProblem, DiagnosticSelectionCandidate,
@@ -1037,9 +1037,6 @@ fn json_output_preserves_memory_operation_and_callback_causes() {
     .with_arg(DiagnosticArg::memory_operation(DiagnosticMemoryOperation::SizeDetermination))
     .with_arg(DiagnosticArg::native_product_failure_kind(
         DiagnosticNativeProductFailureKind::CodegenBackendNotSelected,
-    ))
-    .with_arg(DiagnosticArg::dependency_subject_kind(
-        DiagnosticDependencySubjectKind::SelectedImplementation,
     ));
 
     let callback = Diagnostic::new(
@@ -1062,7 +1059,6 @@ fn json_output_preserves_memory_operation_and_callback_causes() {
 
     let memory = &output["diagnostics"][0]["args"][1]["value"];
     let native_product = &output["diagnostics"][0]["args"][2]["value"];
-    let dependency = &output["diagnostics"][0]["args"][3]["value"];
     let callback = &output["diagnostics"][1]["args"][0]["value"];
 
     assert_eq!(memory["kind"], "memory_operation");
@@ -1073,8 +1069,6 @@ fn json_output_preserves_memory_operation_and_callback_causes() {
 
     assert_eq!(native_product["value"]["context"].as_array().map(Vec::len), Some(0));
 
-    assert_eq!(dependency["kind"], "dependency_subject_kind");
-    assert_eq!(dependency["value"], "selected_implementation");
     assert_eq!(callback["kind"], "callback_state_problem");
     assert_eq!(callback["value"]["reason"], "context_parameter_not_first");
     assert_eq!(callback["value"]["context"][0]["name"], "actual_ordinal");

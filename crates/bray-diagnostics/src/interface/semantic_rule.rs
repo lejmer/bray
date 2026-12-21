@@ -21,78 +21,12 @@ macro_rules! define_interface_rules {
 }
 
 define_interface_rules! {
-    /// Rule of package-interface dependency contracts and execution evidence that structural decoding cannot check.
+    /// Rule of package-interface callable instances and execution evidence that structural decoding cannot check.
     DiagnosticInterfaceSemanticRule {
-        /// A dependency contract that never completes normally captures values.
-        CapturedValuesWithoutNormalCompletion => "captured_values_without_normal_completion";
-        /// Captured value bindings are not in strictly increasing order of their destinations.
-        CapturedBindingOrder => "captured_binding_order";
-        /// Report payloads are not in strictly increasing order of their destinations.
-        ReportPayloadOrder => "report_payload_order";
-        /// A report payload writes to a destination outside the result.
-        ReportPayloadDestination => "report_payload_destination";
-        /// Failure outcome writes are not in strictly increasing order of their destinations.
-        FailureWriteOrder => "failure_write_order";
-        /// A failure outcome writes to a destination that is neither the receiver nor a parameter.
-        FailureWriteDestination => "failure_write_destination";
-        /// A deferred captured value has no alternatives and is not marked unknown.
-        DeferredValueWithoutAlternatives => "deferred_value_without_alternatives";
-        /// The owned inputs of a deferred alternative are not in strictly increasing order.
-        OwnedInputOrder => "owned_input_order";
-        /// An owned input of a deferred alternative names a capture past its captures.
-        OwnedInputOutOfRange => "owned_input_out_of_range";
-        /// A deferred call names a signature type that is not a callable type.
-        DeferredCallSignatureNotCallable => "deferred_call_signature_not_callable";
-        /// A deferred call captures a different number of values than its signature has parameters.
-        DeferredCallCaptureCount => "deferred_call_capture_count";
-        /// A captured operation has a different operand count than its operation requires.
-        CapturedOperationOperandCount => "captured_operation_operand_count";
-        /// A captured aggregate selects the same field more than once.
-        AggregateFieldDuplicate => "aggregate_field_duplicate";
-        /// A captured value projects through any element of an array.
-        CapturedProjectionAnyElement => "captured_projection_any_element";
-        /// A captured value projects through an address target.
-        CapturedProjectionAddressTarget => "captured_projection_address_target";
-        /// A witness carrier owner is not the receiver, a parameter, the result or a static instance.
-        CarrierOwnerRoot => "carrier_owner_root";
-        /// A witness carrier element projection is not a 32-bit integer constant.
-        CarrierElementOrdinal => "carrier_element_ordinal";
-        /// A witness support owner names a parameter past the callable inputs.
-        SupportOwnerParameterOutOfRange => "support_owner_parameter_out_of_range";
-        /// A captured binding writes to a parameter past the callable inputs.
-        BindingParameterOutOfRange => "binding_parameter_out_of_range";
-        /// A tagged captured value names a symbol that is not a union variant.
-        TaggedValueVariantKind => "tagged_value_variant_kind";
-        /// A static captured value names a declaration that is not a static.
-        StaticValueKind => "static_value_kind";
         /// A callable instance names a definition that is not callable.
         CallTargetNotCallable => "call_target_not_callable";
         /// A substitution belongs to another declaration than the definition it applies to.
         SubstitutionOwner => "substitution_owner";
-        /// A preserved transfer input names a callable argument past the inputs.
-        PreservationInputOutOfRange => "preservation_input_out_of_range";
-        /// A preserved transfer input is neither a callable argument nor a projection of one.
-        PreservationInputShape => "preservation_input_shape";
-        /// A preservation projects through a type parameter with no type bound to it.
-        PreservationTypeParameterUnbound => "preservation_type_parameter_unbound";
-        /// A preservation projects through the contextual self of an implementation that the interface does not declare.
-        PreservationSelfImplementationMissing => "preservation_self_implementation_missing";
-        /// A preservation selects a tuple element past the end of the tuple.
-        PreservationTupleElementOutOfRange => "preservation_tuple_element_out_of_range";
-        /// A preservation selects an array element past the array length.
-        PreservationArrayElementOutOfRange => "preservation_array_element_out_of_range";
-        /// A preservation projection does not apply to the type it projects from.
-        PreservationProjectionMismatch => "preservation_projection_mismatch";
-        /// A preservation projects into a named type without a type representation.
-        PreservationRepresentationMissing => "preservation_representation_missing";
-        /// A preservation selects a field that its type does not declare.
-        PreservationFieldMissing => "preservation_field_missing";
-        /// An array length parameter is bound to a type instead of a constant.
-        PreservationLengthArgumentKind => "preservation_length_argument_kind";
-        /// An array length does not fit an unsigned 64-bit integer.
-        PreservationLengthRange => "preservation_length_range";
-        /// An array length is a constant value that is not an integer.
-        PreservationLengthKind => "preservation_length_kind";
         /// A callable contract with execution semantics has no callable signature.
         ExecutionContractWithoutSignature => "execution_contract_without_signature";
         /// Execution domain ordinals are not consecutive from zero.
@@ -107,10 +41,6 @@ define_interface_rules! {
         PhasePromiseUndeclared => "phase_promise_undeclared";
         /// An execution property has no execution domain that requires only the preconditions.
         PropertyWithoutDomain => "property_without_domain";
-        /// A returned input names a callable argument past the inputs.
-        ReturnedInputOutOfRange => "returned_input_out_of_range";
-        /// A returned input is neither a callable argument nor a projection of one.
-        ReturnedInputShape => "returned_input_shape";
         /// An execution condition term names a parameter that is not a generic constant parameter.
         TermParameterKind => "term_parameter_kind";
         /// An execution condition term names a callable argument past the inputs.
@@ -135,34 +65,6 @@ define_interface_rules! {
         PromiseEntryWithoutCondition => "promise_entry_without_condition";
         /// An execution promise property has no execution domain with the same entry conditions.
         PromiseWithoutDomain => "promise_without_domain";
-        /// Following execution condition terms needs more steps than the fixed work limit.
-        ExecutionConditionWorkExceeded => "execution_condition_work_exceeded";
-        /// Two stored values share one destination.
-        StoredValueDestinationDuplicate => "stored_value_destination_duplicate";
-        /// A reference relation appears more than once.
-        ReferenceRelationDuplicate => "reference_relation_duplicate";
-        /// A stored value destination is rooted outside the receiver, a parameter, a static or the result.
-        StoredValueDestinationRoot => "stored_value_destination_root";
-        /// A stored value source is rooted outside the receiver, a parameter or a static.
-        StoredValueSourceRoot => "stored_value_source_root";
-        /// An owned transfer output selects array elements.
-        TransferOutputSelectsElement => "transfer_output_selects_element";
-        /// An owned transfer preservation mask selects array elements.
-        PreservationMaskSelectsElement => "preservation_mask_selects_element";
-        /// A synchronous cleanup requirement is not a cleanup requirement.
-        CleanupRequirementKind => "cleanup_requirement_kind";
-        /// A synchronous cleanup call among the cleanup requirements has inputs.
-        CleanupCallWithInputs => "cleanup_call_with_inputs";
-        /// An output requirement is a cleanup requirement.
-        CleanupRequirementOutsideCleanup => "cleanup_requirement_outside_cleanup";
-        /// An output requirement requests synchronous cleanup through a result call.
-        CleanupCallOutsideCleanup => "cleanup_call_outside_cleanup";
-        /// A dependency variable names no definition of an enclosing equation.
-        DependencyVariableUnbound => "dependency_variable_unbound";
-        /// Result call inputs are not in strictly increasing order of their roots.
-        ResultCallInputOrder => "result_call_input_order";
-        /// A result call input is rooted outside the receiver and the parameters.
-        ResultCallInputRoot => "result_call_input_root";
     }
 }
 
@@ -603,8 +505,6 @@ pub enum DiagnosticInterfaceSemanticSubject {
     Parameter(u32),
     /// Constant value, by table slot.
     ConstantValue(u32),
-    /// Captured value of a deferred alternative, by zero-based position.
-    Capture(u32),
     /// Inline assembly operand, by zero-based position.
     Operand(u32),
     /// Executable template value, by table slot.
@@ -622,7 +522,6 @@ impl DiagnosticInterfaceSemanticSubject {
             Self::Type(_) => "type",
             Self::Parameter(_) => "parameter",
             Self::ConstantValue(_) => "constant_value",
-            Self::Capture(_) => "capture",
             Self::Operand(_) => "operand",
             Self::Value(_) => "value",
             Self::Operation(_) => "operation",
@@ -637,7 +536,6 @@ impl DiagnosticInterfaceSemanticSubject {
             | Self::Type(slot)
             | Self::Parameter(slot)
             | Self::ConstantValue(slot)
-            | Self::Capture(slot)
             | Self::Operand(slot)
             | Self::Value(slot)
             | Self::Operation(slot) => slot,

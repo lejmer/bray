@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use bray_symbols::{BorrowKind, DependencyReferenceKind, StructFieldSymbolId, TypeId};
+use bray_symbols::{BorrowKind, StructFieldSymbolId, TypeId};
 
 use crate::StorageProjection;
 
@@ -134,19 +134,6 @@ impl StorageReferencePath {
     /// The checked reads and backing selections, in execution order.
     pub fn steps(&self) -> &[StorageReferenceStep] {
         &self.steps
-    }
-
-    /// Pointer reads with their operation ordinal, structural index and reached type.
-    pub fn reads(&self) -> impl DoubleEndedIterator<Item = (usize, usize, TypeId, DependencyReferenceKind)> + '_ {
-        self.steps.iter().enumerate().filter_map(|(step, operation)| match *operation {
-            StorageReferenceStep::ReadBorrow { index, target, .. } => {
-                Some((step, index, target, DependencyReferenceKind::Borrow))
-            }
-            StorageReferenceStep::ReadAddress { index, target } => {
-                Some((step, index, target, DependencyReferenceKind::Address))
-            }
-            StorageReferenceStep::Backing { .. } => None,
-        })
     }
 
     /// Binds selectors while keeping the prepared read positions, kinds and types.

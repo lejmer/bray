@@ -244,73 +244,13 @@ mod tests {
     use std::sync::Arc;
 
     use crate::{
-        AnySymbolId, CallableAbi, CallableConstness, CallableTrust, DependencyRequirementKind, FunctionSymbolId,
-        GenericConstParameterSymbolId, GenericOwnerId, GenericParameterSymbolId, GenericTypeParameterSymbolId,
-        SymbolId, SymbolOrdinal,
+        AnySymbolId, CallableAbi, CallableConstness, CallableTrust, FunctionSymbolId, GenericConstParameterSymbolId,
+        GenericOwnerId, GenericParameterSymbolId, GenericTypeParameterSymbolId, SymbolId,
     };
     use crate::{
-        CallableDependencyContracts, CallableTypeData, ConstantTermData, ConstantValueData, ConstantValueKind,
-        DependencyContractTemplateData, DependencyGuard, DependencyProjection, DependencyRequirement,
-        DependencySubject, DependencySubjectRoot, GenericArgument, GenericSubstitutionData, SemanticValueStore,
-        TypeData,
+        CallableExecution, CallableTypeData, ConstantTermData, ConstantValueData, ConstantValueKind, GenericArgument,
+        GenericSubstitutionData, SemanticValueStore, TypeData,
     };
-
-    #[test]
-    fn dependency_parameter_occurrences_include_types_nested_in_constants() {
-        let store = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
-
-        let ty_parameter = GenericTypeParameterSymbolId::from_symbol_id(SymbolId::new(2));
-        let unused = GenericTypeParameterSymbolId::from_symbol_id(SymbolId::new(3));
-        let count = GenericConstParameterSymbolId::from_symbol_id(SymbolId::new(4));
-
-        let owner = GenericOwnerId::try_new(AnySymbolId::from(FunctionSymbolId::from_symbol_id(SymbolId::new(1))))
-            .expect("fixture generic owner id must be valid");
-
-        let ty = store
-            .intern_type(TypeData::TypeParameter(ty_parameter))
-            .expect("fixture type must be interned");
-
-        let value = store
-            .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Error))
-            .expect("fixture constant value must be interned");
-
-        let value = store
-            .intern_constant_term(ConstantTermData::Value(value))
-            .expect("fixture constant term must be interned");
-
-        let count_term = store
-            .intern_constant_term(ConstantTermData::Parameter(count))
-            .expect("fixture constant term must be interned");
-
-        let template = store
-            .intern_dependency_contract_template(DependencyContractTemplateData::new([DependencyRequirement::guarded(
-                DependencyGuard::NullablePresent(DependencySubject::root(DependencySubjectRoot::Receiver)),
-                [DependencyRequirement::direct(
-                    DependencySubject::new(
-                        DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)),
-                        [
-                            DependencyProjection::Element(value),
-                            DependencyProjection::Element(count_term),
-                        ],
-                    ),
-                    DependencyRequirementKind::ValueDependencies,
-                )],
-            )]))
-            .expect("fixture dependency contract must be interned");
-
-        for (parameter, expected) in [
-            (GenericParameterSymbolId::Type(ty_parameter), true),
-            (GenericParameterSymbolId::Const(count), true),
-            (GenericParameterSymbolId::Type(unused), false),
-        ] {
-            assert_eq!(
-                store
-                    .dependency_contract_uses_parameter(template, owner, parameter)
-                    .expect("fixture `dependency_contract_uses_parameter` call must succeed"),
-                expected
-            );
-        }
-    }
 
     #[test]
     fn substitutions_apply_to_types_retained_by_constant_values() {
@@ -520,7 +460,7 @@ mod tests {
     }
 
     #[test]
-    fn substitutions_apply_constant_arguments_through_callable_dependency_contracts() {
+    fn substitutions_reach_the_conditions_of_both_callable_phases() {
         let store =
             SemanticValueStore::try_new().unwrap_or_else(|error| panic!("semantic store creation failed: {error:?}"));
 
@@ -535,79 +475,30 @@ mod tests {
             .intern_constant_term(ConstantTermData::Parameter(target_parameter))
             .unwrap_or_else(|error| panic!("target constant interning failed: {error:?}"));
 
-        let source_subject = DependencySubject::new(
-            DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)),
-            [DependencyProjection::Element(source_term)],
-        );
-
-        let target_subject = DependencySubject::new(
-            DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)),
-            [DependencyProjection::Element(target_term)],
-        );
-
-        let projected_reference = |index| {
-            crate::DependencyBorrowRelation::new(
-                Some(DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)))),
-                DependencySubject::root(DependencySubjectRoot::Result),
-                crate::DependencyReferenceKind::Borrow,
-            )
-            .with_target_projections([DependencyProjection::Element(index)])
-            .with_exactness(false)
-        };
-
-        let stored_value = |index| {
-            let source = DependencySubject::new(
-                DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)),
-                [DependencyProjection::Element(index)],
-            );
-
-            crate::DependencyStoredValue::new(
-                crate::DependencyStoredValuePath::new(
-                    DependencySubject::new(DependencySubjectRoot::Result, [DependencyProjection::Element(index)]),
-                    1,
-                ),
-                [
-                    crate::DependencyStoredValuePath::new(source.clone(), 0),
-                    crate::DependencyStoredValuePath::new(source, 1),
-                ],
-                true,
-            )
-        };
-
-        let invocation = store
-            .intern_dependency_contract_template(
-                DependencyContractTemplateData::new([DependencyRequirement::direct(
-                    source_subject.clone(),
-                    DependencyRequirementKind::StorageAlive,
-                )])
-                .with_captured_values([crate::CapturedValueOutcome::new(None, [])
-                    .with_storage([projected_reference(source_term)], [stored_value(source_term)])]),
-            )
-            .unwrap_or_else(|error| panic!("invocation contract interning failed: {error:?}"));
-
-        let deferred = store
-            .intern_dependency_contract_template(DependencyContractTemplateData::new([DependencyRequirement::guarded(
-                DependencyGuard::NullablePresent(source_subject),
-                [DependencyRequirement::direct(
-                    DependencySubject::root(DependencySubjectRoot::Result),
-                    DependencyRequirementKind::StorageInitialized,
-                )],
-            )]))
-            .unwrap_or_else(|error| panic!("deferred contract interning failed: {error:?}"));
+        let requirement =
+            |term| crate::PredicateSemanticSummary::new().with_condition(Some(term), crate::PredicateDomain::Value);
 
         let result = store
             .intern_type(TypeData::Error)
             .unwrap_or_else(|error| panic!("callable result interning failed: {error:?}"));
 
-        let subject = store
-            .intern_type(TypeData::Callable(CallableTypeData::new(
+        let phases = |term| {
+            let behaviors = crate::CallablePhaseBehaviors::empty(CallableExecution::Asynchronous)
+                .with_predicates([requirement(term)], []);
+
+            CallableTypeData::new(
                 [],
                 result,
                 CallableConstness::Runtime,
                 CallableTrust::Safe,
                 CallableAbi::Bray,
-                CallableDependencyContracts::asynchronous(invocation, deferred),
-            )))
+                CallableExecution::Asynchronous,
+            )
+            .with_phase_behaviors(behaviors)
+        };
+
+        let subject = store
+            .intern_type(TypeData::Callable(phases(source_term)))
             .unwrap_or_else(|error| panic!("callable type interning failed: {error:?}"));
 
         let function = AnySymbolId::from(FunctionSymbolId::from_symbol_id(SymbolId::new(1)));
@@ -632,38 +523,6 @@ mod tests {
 
         let substituted = store.type_data(substituted);
 
-        let TypeData::Callable(callable) = substituted else {
-            panic!("substituted type must remain callable");
-        };
-
-        let contracts = callable.dependency_contracts();
-        let invocation = store.dependency_contract_template_data(contracts.invocation());
-
-        let deferred = contracts
-            .deferred_execution()
-            .unwrap_or_else(|| panic!("substituted callable must remain asynchronous"));
-
-        let deferred = store.dependency_contract_template_data(deferred);
-
-        assert_eq!(
-            invocation,
-            &DependencyContractTemplateData::new([DependencyRequirement::direct(
-                target_subject.clone(),
-                DependencyRequirementKind::StorageAlive,
-            )])
-            .with_captured_values([crate::CapturedValueOutcome::new(None, [])
-                .with_storage([projected_reference(target_term)], [stored_value(target_term)])])
-        );
-
-        assert_eq!(
-            deferred,
-            &DependencyContractTemplateData::new([DependencyRequirement::guarded(
-                DependencyGuard::NullablePresent(target_subject),
-                [DependencyRequirement::direct(
-                    DependencySubject::root(DependencySubjectRoot::Result),
-                    DependencyRequirementKind::StorageInitialized,
-                )],
-            )])
-        );
+        assert_eq!(substituted, &TypeData::Callable(phases(target_term)));
     }
 }

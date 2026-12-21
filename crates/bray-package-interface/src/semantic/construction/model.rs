@@ -1,7 +1,7 @@
 use super::super::model::{
-    InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId, InterfaceDependencyContractId,
-    InterfaceGenericSubstitutionId, InterfaceImplementationInstanceId, InterfaceSemanticRecordKind, InterfaceSemantics,
-    InterfaceTraitApplicationId, InterfaceTypeId, RenumberIds,
+    InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId, InterfaceGenericSubstitutionId,
+    InterfaceImplementationInstanceId, InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceTraitApplicationId,
+    InterfaceTypeId, RenumberIds,
 };
 use super::super::validation::{InterfaceTypeGraphError, interface_type_graph_depth};
 use crate::InterfaceSymbolReference;
@@ -13,7 +13,6 @@ pub enum InterfaceSemanticTableKind {
     TraitApplication,
     CallableInstance,
     ImplementationInstance,
-    DependencyContract,
     Type,
     ConstantValue,
     ConstantTerm,
@@ -33,7 +32,6 @@ impl InterfaceSemanticTableKind {
             Self::TraitApplication => "trait_application",
             Self::CallableInstance => "callable_instance",
             Self::ImplementationInstance => "implementation_instance",
-            Self::DependencyContract => "dependency_contract",
             Self::Type => "type",
             Self::ConstantValue => "constant_value",
             Self::ConstantTerm => "constant_term",
@@ -75,7 +73,6 @@ pub struct InterfaceSemanticIdRemap {
     trait_applications: Box<[InterfaceTraitApplicationId]>,
     callable_instances: Box<[InterfaceCallableInstanceId]>,
     implementation_instances: Box<[InterfaceImplementationInstanceId]>,
-    dependency_contracts: Box<[InterfaceDependencyContractId]>,
     types: Box<[InterfaceTypeId]>,
     constant_values: Box<[InterfaceConstantValueId]>,
     constant_terms: Box<[InterfaceConstantTermId]>,
@@ -106,12 +103,10 @@ impl InterfaceSemanticIdRemap {
     /// Replaces value and dependency ID mappings in fragment table order.
     pub fn with_values(
         mut self,
-        dependency_contracts: impl IntoIterator<Item = InterfaceDependencyContractId>,
         types: impl IntoIterator<Item = InterfaceTypeId>,
         constant_values: impl IntoIterator<Item = InterfaceConstantValueId>,
         constant_terms: impl IntoIterator<Item = InterfaceConstantTermId>,
     ) -> Self {
-        self.dependency_contracts = dependency_contracts.into_iter().collect();
         self.types = types.into_iter().collect();
         self.constant_values = constant_values.into_iter().collect();
         self.constant_terms = constant_terms.into_iter().collect();
@@ -140,11 +135,6 @@ impl InterfaceSemanticIdRemap {
                 fragment.implementation_instances.len(),
                 self.implementation_instances.len(),
                 InterfaceSemanticTableKind::ImplementationInstance,
-            ),
-            (
-                fragment.dependency_contracts.len(),
-                self.dependency_contracts.len(),
-                InterfaceSemanticTableKind::DependencyContract,
             ),
             (fragment.types.len(), self.types.len(), InterfaceSemanticTableKind::Type),
             (
@@ -200,17 +190,6 @@ impl RenumberIds for InterfaceSemanticIdRemap {
         id: InterfaceTraitApplicationId,
     ) -> Result<InterfaceTraitApplicationId, InterfaceSemanticCommitError> {
         mapped(&self.trait_applications, id.raw(), InterfaceSemanticTableKind::TraitApplication)
-    }
-
-    fn dependency_contract_id(
-        &self,
-        id: InterfaceDependencyContractId,
-    ) -> Result<InterfaceDependencyContractId, InterfaceSemanticCommitError> {
-        mapped(
-            &self.dependency_contracts,
-            id.raw(),
-            InterfaceSemanticTableKind::DependencyContract,
-        )
     }
 
     fn type_id(&self, id: InterfaceTypeId) -> Result<InterfaceTypeId, InterfaceSemanticCommitError> {

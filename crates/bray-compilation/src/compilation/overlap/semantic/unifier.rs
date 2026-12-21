@@ -498,7 +498,6 @@ impl<'values> SemanticUnifier<'values> {
             || left.execution() != right.execution()
             || left.trust() != right.trust()
             || left.abi() != right.abi()
-            || left.dependency_contracts() != right.dependency_contracts()
             || left.is_variadic() != right.is_variadic()
             || left.parameters().len() != right.parameters().len()
         {

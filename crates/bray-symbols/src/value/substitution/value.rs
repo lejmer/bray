@@ -1,11 +1,7 @@
 use super::context::{Substitution, SubstitutionMap};
 use crate::{SemanticValue, SymbolIds};
 
-use crate::value::{
-    ConstantTermData, GenericArgument, GenericSubstitutionData, GenericSubstitutionId, SemanticValueStore,
-    SemanticValueStoreError, TypeData,
-};
-use crate::{GenericOwnerId, GenericParameterSymbolId};
+use crate::value::{GenericSubstitutionId, SemanticValueStore, SemanticValueStoreError};
 
 impl SemanticValueStore {
     /// Rewrites type identities throughout a constant term without evaluating it.
@@ -53,67 +49,6 @@ impl SemanticValueStore {
     ) -> Result<T::Mapped<SymbolIds>, SemanticValueStoreError> {
         value.map_ids(&mut SubstitutionMap::new(self, substitution))
     }
-
-    /// Applies one generic substitution throughout a dependency contract.
-    pub fn substitute_dependency_contract(
-        &self,
-        contract: crate::value::DependencyContractTemplateId,
-        substitution: GenericSubstitutionId,
-    ) -> Result<crate::value::DependencyContractTemplateId, SemanticValueStoreError> {
-        let substitution = self.generic_substitution_data(substitution);
-
-        self.substitute_dependency_contract_data(contract, &Substitution::Generic(substitution))
-    }
-
-    /// Replaces a declaration's `Self` throughout its returned-value and cleanup contract.
-    pub fn substitute_contextual_self_in_dependency_contract(
-        &self,
-        contract: crate::value::DependencyContractTemplateId,
-        context: crate::SelfTypeContext,
-        replacement: crate::TypeId,
-    ) -> Result<crate::value::DependencyContractTemplateId, SemanticValueStoreError> {
-        let contextual = self.intern_type(TypeData::ContextualSelf(context))?;
-        let types = std::collections::BTreeMap::from([(contextual, replacement)]);
-
-        self.substitute_dependency_contract_data(contract, &Substitution::Types(&types))
-    }
-
-    /// Reports whether a generic parameter occurs anywhere in a dependency contract.
-    pub fn dependency_contract_uses_parameter(
-        &self,
-        template: crate::value::DependencyContractTemplateId,
-        owner: GenericOwnerId,
-        parameter: GenericParameterSymbolId,
-    ) -> Result<bool, SemanticValueStoreError> {
-        // Substitution is structural and does not evaluate terms. Replacing one parameter with a
-        // closed value detects every occurrence using the same traversal as contract instantiation.
-        let replacement = match parameter {
-            GenericParameterSymbolId::Type(_) => GenericArgument::Type(self.intern_type(TypeData::tuple([]))?),
-            GenericParameterSymbolId::Const(_) => {
-                GenericArgument::Constant(self.intern_constant_term(ConstantTermData::tuple([]))?)
-            }
-        };
-
-        let substitution = GenericSubstitutionData::try_new(owner, [parameter], [replacement])
-            .expect("substitution preserves parameter kinds and arity");
-
-        let substitution = self.intern_generic_substitution(substitution)?;
-
-        Ok(self.substitute_dependency_contract(template, substitution)? != template)
-    }
-
-    pub(super) fn substitute_dependency_contract_data(
-        &self,
-        template: crate::value::DependencyContractTemplateId,
-        substitution: &Substitution<'_>,
-    ) -> Result<crate::value::DependencyContractTemplateId, SemanticValueStoreError> {
-        let template = self.dependency_contract_template_data(template);
-
-        // Substitution can make distinct destinations equal, so the outcomes merge them again.
-        let substituted = self.substitute_value_data(template, substitution)?.canonical();
-
-        self.intern_dependency_contract_template(substituted)
-    }
 }
 
 #[cfg(test)]
@@ -121,11 +56,10 @@ mod tests {
     use std::collections::BTreeMap;
 
     use crate::{
-        CallableDefinitionId, CallableInstanceData, CallablePhaseBehavior, CallablePhaseBehaviors, ConstantTermData,
-        DependencyContractTemplateData, DependencyRequirement, DependencyRequirementKind, DependencySubject,
-        DependencySubjectRoot, FunctionSymbolId, GenericArgument, GenericOwnerId, GenericParameterSymbolId,
-        GenericSubstitutionData, GenericTypeParameterSymbolId, PredicateDomain, PredicateSemanticSummary,
-        SemanticValueStore, SymbolId, SymbolOrdinal, TypeData,
+        CallableDefinitionId, CallableExecution, CallableInstanceData, CallablePhaseBehaviors, ConstantTermData,
+        FunctionSymbolId, GenericArgument, GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData,
+        GenericTypeParameterSymbolId, PredicateDomain, PredicateSemanticSummary, SemanticValueStore, SymbolId,
+        SymbolOrdinal, TypeData,
     };
 
     #[test]
@@ -178,13 +112,6 @@ mod tests {
                 .expect("fixture constant term must be interned")
         };
 
-        let dependency = store
-            .intern_dependency_contract_template(DependencyContractTemplateData::new([DependencyRequirement::direct(
-                DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(0))),
-                DependencyRequirementKind::StorageAlive,
-            )]))
-            .expect("fixture dependency contract must be interned");
-
         let replacements = BTreeMap::from([(source, target)]);
 
         for domain in [
@@ -212,11 +139,8 @@ mod tests {
                 different
             );
 
-            let phases = CallablePhaseBehaviors::asynchronous(
-                CallablePhaseBehavior::empty(dependency),
-                CallablePhaseBehavior::empty(dependency),
-            )
-            .with_predicates([original], [original]);
+            let phases =
+                CallablePhaseBehaviors::empty(CallableExecution::Asynchronous).with_predicates([original], [original]);
 
             let expected_phases = phases.clone().with_predicates([expected], [expected]);
 

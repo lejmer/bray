@@ -2,9 +2,8 @@ use std::sync::{Arc, OnceLock, RwLock};
 
 use super::super::{
     CallableInstanceData, CallableInstanceId, ConstantTermData, ConstantTermId, ConstantValueData, ConstantValueId,
-    DependencyContractTemplateData, DependencyContractTemplateId, GenericSubstitutionData, GenericSubstitutionId,
-    ImplementationInstanceData, ImplementationInstanceId, SemanticValueStoreError, SemanticValueStoreId,
-    TraitApplicationData, TraitApplicationId, TypeData, TypeId,
+    GenericSubstitutionData, GenericSubstitutionId, ImplementationInstanceData, ImplementationInstanceId,
+    SemanticValueStoreError, SemanticValueStoreId, TraitApplicationData, TraitApplicationId, TypeData, TypeId,
     id::{InternedValueId, SemanticValueId},
 };
 
@@ -175,7 +174,6 @@ pub(super) struct SemanticTables {
     pub(super) trait_applications: InternTable<TraitApplicationData, TraitApplicationId>,
     pub(super) callable_instances: InternTable<CallableInstanceData, CallableInstanceId>,
     pub(super) implementation_instances: InternTable<ImplementationInstanceData, ImplementationInstanceId>,
-    pub(super) dependency_contracts: InternTable<DependencyContractTemplateData, DependencyContractTemplateId>,
 }
 
 impl SemanticTables {
@@ -189,7 +187,6 @@ impl SemanticTables {
             trait_applications: InternTable::new(),
             callable_instances: InternTable::new(),
             implementation_instances: InternTable::new(),
-            dependency_contracts: InternTable::new(),
         }
     }
 
@@ -204,7 +201,6 @@ impl SemanticTables {
             trait_applications: self.trait_applications.fork(),
             callable_instances: self.callable_instances.fork(),
             implementation_instances: self.implementation_instances.fork(),
-            dependency_contracts: self.dependency_contracts.fork(),
         }
     }
 }

@@ -583,9 +583,7 @@ fn inputs<C: CheckerRequestContext + ?Sized>(
     let mut inputs = Vec::new();
 
     for input in selection.inputs() {
-        let Some(ordinal) = selection.input_ordinal(input.root()) else {
-            continue;
-        };
+        let ordinal = selection.input_ordinal(input);
 
         let declared = match input.reference() {
             Some(BoundReferenceTarget::Surface(AnySymbolId::ReceiverParameter(_))) => {

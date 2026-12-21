@@ -57,17 +57,12 @@ impl Compilation {
             |cancellation| {
                 if key.kind() == bray_bound_tree::BoundUnitKind::RuntimeDefault {
                     let inputs = self.default_template_inputs(&key, cancellation)?;
-                    let context = self.binding_context(cancellation)?;
-
-                    let body = self.body_behavior_with_cancellation(key.clone(), cancellation)?;
 
                     let template = self.checked_source_template(
                         key.clone(),
                         CheckedTemplateKind::RuntimeDefault,
                         key.source().syntax(),
                         inputs,
-                        crate::compilation::binder::default_dependency_contract(&context, body.result().value())
-                            .map_err(binding_query_error)?,
                         cancellation,
                     )?;
 
@@ -108,14 +103,8 @@ impl Compilation {
                     CheckedTemplateKind::ConstantCallableBody
                 };
 
-                let template = self.checked_source_template(
-                    key.clone(),
-                    kind,
-                    key.source().syntax(),
-                    inputs,
-                    self.semantic_value_store()?.empty_dependency_contract_template()?,
-                    cancellation,
-                )?;
+                let template =
+                    self.checked_source_template(key.clone(), kind, key.source().syntax(), inputs, cancellation)?;
 
                 Ok((template, Box::new([])))
             },

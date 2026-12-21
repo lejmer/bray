@@ -165,108 +165,9 @@ enum CodegenArgumentKind {
 mod tests {
     use super::structural_type_identity;
     use bray_symbols::{
-        CallableAbi, CallableConstness, CallableDependencyContracts, CallablePhaseBehaviors, CallableTrust,
-        CallableTypeData, ExecutionProperty, TypeData,
+        CallableAbi, CallableConstness, CallableExecution, CallablePhaseBehaviors, CallableTrust, CallableTypeData,
+        ExecutionProperty, TypeData,
     };
-
-    #[test]
-    fn owned_transfer_identities_preserve_mapping_independently_of_interning() {
-        use bray_symbols::{
-            ConstantProjectionKind, ConstantTermData, DependencyContractTemplateData, DependencyOwnedTransfer,
-            SemanticValueStore, SymbolOrdinal,
-        };
-
-        let compilation = crate::test_support::compilation("module app;");
-
-        let context = compilation
-            .binding_context(&compilation.state.cancellation)
-            .expect("fixture binding context");
-
-        let mut by_order = Vec::new();
-
-        for order in [[0, 1], [1, 0]] {
-            let values = SemanticValueStore::try_new().expect("fixture semantic store");
-
-            let inputs = order
-                .into_iter()
-                .map(|ordinal| {
-                    let term = values
-                        .intern_constant_term(ConstantTermData::CallableArgument(SymbolOrdinal::new(ordinal)))
-                        .expect("fixture input term");
-
-                    (ordinal, term)
-                })
-                .collect::<std::collections::BTreeMap<_, _>>();
-
-            let mut identities = Vec::new();
-
-            for (swapped, guard, layout) in [
-                (false, None, 0),
-                (true, None, 0),
-                (false, Some(0), 0),
-                (false, Some(1), 0),
-                (false, None, 1),
-                (false, None, 2),
-                (false, None, 3),
-                (false, None, 4),
-            ] {
-                let transfers = [0, 1].map(|ordinal| {
-                    DependencyOwnedTransfer::new(
-                        inputs[&ordinal],
-                        [ConstantProjectionKind::TupleElement(SymbolOrdinal::new(
-                            if swapped {
-                                1 - ordinal
-                            } else {
-                                ordinal
-                            },
-                        ))],
-                    )
-                    .with_condition(guard.map(|ordinal| inputs[&ordinal]))
-                });
-
-                let leaves = transfers.map(bray_symbols::DependencyOwnedResult::Transfer);
-                let all = bray_symbols::DependencyOwnedResult::all(leaves.clone());
-
-                let ownership = match layout {
-                    0 => all,
-                    1 => bray_symbols::DependencyOwnedResult::choice(leaves),
-                    2 => bray_symbols::DependencyOwnedResult::choice([
-                        all,
-                        bray_symbols::DependencyOwnedResult::default(),
-                    ]),
-                    3 | 4 => bray_symbols::DependencyOwnedResult::case(inputs[&(layout - 3)], all),
-                    _ => unreachable!("fixture ownership layout is exhaustive"),
-                };
-
-                let contract = values
-                    .intern_dependency_contract_template(
-                        DependencyContractTemplateData::new([])
-                            .with_possible_effects([])
-                            .with_captured_values([
-                                bray_symbols::CapturedValueOutcome::new(None, []).with_ownership(ownership)
-                            ]),
-                    )
-                    .expect("fixture ownership contract");
-
-                let mut encoder = super::StructuralValueEncoder {
-                    values: &values,
-                    binding_context: &context,
-                    digest: bray_base::StableDigestHasher::new(),
-                    allow_static_address: false,
-                };
-
-                encoder.dependency_contract(contract).expect("fixture ownership identity");
-
-                identities.push(encoder.digest.finalize());
-            }
-
-            assert_eq!(identities.iter().collect::<std::collections::BTreeSet<_>>().len(), 8);
-
-            by_order.push(identities);
-        }
-
-        assert_eq!(by_order[0], by_order[1]);
-    }
 
     #[test]
     fn callable_execution_properties_distinguish_specialization_identities() {
@@ -284,12 +185,6 @@ mod tests {
             .intern_type(TypeData::Tuple([].into()))
             .expect("fixture type must be interned");
 
-        let dependencies = CallableDependencyContracts::synchronous(
-            values
-                .empty_dependency_contract_template()
-                .expect("fixture `empty_dependency_contract_template` call must succeed"),
-        );
-
         let identities = [
             vec![],
             vec![ExecutionProperty::Pure],
@@ -297,7 +192,8 @@ mod tests {
         ]
         .into_iter()
         .map(|properties| {
-            let phases = CallablePhaseBehaviors::empty(dependencies).with_execution_properties(properties);
+            let phases =
+                CallablePhaseBehaviors::empty(CallableExecution::Synchronous).with_execution_properties(properties);
 
             let callable = CallableTypeData::new(
                 [],
@@ -305,7 +201,7 @@ mod tests {
                 CallableConstness::Runtime,
                 CallableTrust::Safe,
                 CallableAbi::Bray,
-                dependencies,
+                CallableExecution::Synchronous,
             )
             .with_phase_behaviors(phases);
 
@@ -321,56 +217,6 @@ mod tests {
         assert_eq!(identities.len(), 3);
     }
 
-    #[test]
-    fn reference_slot_shapes_distinguish_specialization_identities() {
-        let compilation = crate::test_support::compilation("module app;");
-        let values = compilation.semantic_value_store().expect("fixture semantic store");
-
-        let context = compilation
-            .binding_context(&compilation.state.cancellation)
-            .expect("fixture binding context");
-
-        let result = bray_symbols::DependencySubject::root(bray_symbols::DependencySubjectRoot::Result);
-        let kind = bray_symbols::DependencyReferenceKind::Address;
-
-        let relations = [
-            bray_symbols::DependencyBorrowRelation::new(None, result.clone(), kind),
-            bray_symbols::DependencyBorrowRelation::new_empty(result.clone(), kind),
-            bray_symbols::DependencyBorrowRelation::new_no_payload(result, kind),
-        ];
-
-        let identities = relations
-            .into_iter()
-            .map(|relation| {
-                let contract = values
-                    .intern_dependency_contract_template(
-                        bray_symbols::DependencyContractTemplateData::new([]).with_captured_values([
-                            bray_symbols::CapturedValueOutcome::new(None, [])
-                                .with_effects(bray_symbols::DependencyStorageEffect::opaque_call())
-                                .with_storage([relation], []),
-                        ]),
-                    )
-                    .expect("fixture dependency contract");
-
-                let mut encoder = super::StructuralValueEncoder {
-                    values,
-                    binding_context: &context,
-                    digest: bray_base::StableDigestHasher::new(),
-                    allow_static_address: false,
-                };
-
-                encoder.dependency_contract(contract).expect("fixture contract identity");
-
-                encoder.digest.finalize()
-            })
-            .collect::<std::collections::BTreeSet<_>>();
-
-        assert_eq!(
-            identities.len(),
-            3,
-            "independent addresses, null addresses and inactive slots have different contracts"
-        );
-    }
     #[test]
     fn guarded_callable_identities_are_independent_of_domain_and_store_order() {
         let mut by_store_order = Vec::new();
@@ -389,8 +235,6 @@ mod tests {
             let boolean = compilation
                 .target_property_type(bray_target::TargetPropertyKind::ScalarBool)
                 .expect("fixture boolean type");
-
-            let dependency = values.empty_dependency_contract_template().expect("fixture empty dependencies");
 
             let mut terms = std::collections::BTreeMap::new();
 
@@ -430,9 +274,8 @@ mod tests {
                     promises.reverse();
                 }
 
-                let dependencies = CallableDependencyContracts::synchronous(dependency);
-
-                let phases = CallablePhaseBehaviors::empty(dependencies).with_execution_promises(promises);
+                let phases =
+                    CallablePhaseBehaviors::empty(CallableExecution::Synchronous).with_execution_promises(promises);
 
                 let ty = values
                     .intern_type(TypeData::Callable(
@@ -442,7 +285,7 @@ mod tests {
                             CallableConstness::Runtime,
                             CallableTrust::Safe,
                             CallableAbi::Bray,
-                            dependencies,
+                            CallableExecution::Synchronous,
                         )
                         .with_phase_behaviors(phases),
                     ))
@@ -480,10 +323,6 @@ mod tests {
             let result = values
                 .intern_type(TypeData::Tuple([].into()))
                 .expect("fixture type must be interned");
-
-            let dependency = values
-                .empty_dependency_contract_template()
-                .expect("fixture `empty_dependency_contract_template` call must succeed");
 
             let mut conditions = Vec::new();
 
@@ -529,7 +368,7 @@ mod tests {
 
                     for guarantee in [false, true] {
                         for asynchronous in [false, true] {
-                            let phase = bray_symbols::CallablePhaseBehavior::empty(dependency).with_may_unwind(false);
+                            let phase = bray_symbols::CallablePhaseBehavior::empty().with_may_unwind(false);
 
                             let phases = if asynchronous {
                                 CallablePhaseBehaviors::asynchronous(phase.clone(), phase)
@@ -538,7 +377,7 @@ mod tests {
                             }
                             .with_predicates((!guarantee).then_some(predicate), guarantee.then_some(predicate));
 
-                            let dependencies = phases.dependency_contracts();
+                            let dependencies = phases.execution();
 
                             let callable = CallableTypeData::new(
                                 [],

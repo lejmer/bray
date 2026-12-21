@@ -965,10 +965,6 @@ mod tests {
     #[test]
     fn native_code_addresses_cannot_construct_async_factories() {
         with_request(|request| {
-            let dependency = crate::test_support::empty_callable_phase_behaviors()
-                .dependency_contracts()
-                .invocation();
-
             for abi in [
                 bray_symbols::CallableAbi::C,
                 bray_symbols::CallableAbi::System,
@@ -979,7 +975,7 @@ mod tests {
                     bray_symbols::CallableConstness::Runtime,
                     bray_symbols::CallableTrust::Safe,
                     abi,
-                    bray_symbols::CallableDependencyContracts::asynchronous(dependency, dependency),
+                    bray_symbols::CallableExecution::Asynchronous,
                 );
 
                 let ty = semantic_values()
@@ -1062,7 +1058,7 @@ mod tests {
                             bray_symbols::CallableConstness::Runtime,
                             bray_symbols::CallableTrust::Safe,
                             abi,
-                            phases.dependency_contracts(),
+                            phases.execution(),
                         )
                         .with_phase_behaviors(phases);
 

@@ -34,8 +34,6 @@ pub trait SemanticIds: 'static + Copy + Debug + Eq + Hash + Ord + Send + Sync {
     type Substitution: SemanticId + Copy;
     /// A trait and its generic arguments.
     type TraitApplication: SemanticId + Copy;
-    /// A dependency contract.
-    type DependencyContract: SemanticId + Copy;
     /// A callable declaration and its generic arguments.
     type CallableInstance: SemanticId + Copy;
     /// A selected implementation and its generic arguments.
@@ -74,7 +72,6 @@ impl SemanticIds for SymbolIds {
     type ConstantTerm = crate::ConstantTermId;
     type Substitution = crate::GenericSubstitutionId;
     type TraitApplication = crate::TraitApplicationId;
-    type DependencyContract = crate::DependencyContractTemplateId;
     type CallableInstance = crate::CallableInstanceId;
     type ImplementationInstance = crate::ImplementationInstanceId;
     type ImplementationRequirement = crate::ImplementationRequirementKey;
@@ -101,8 +98,8 @@ impl SemanticIds for SymbolIds {
 /// A group of semantic value types whose decoding failures report one field.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SemanticFamily {
-    /// Dependency requirements and the contract outcomes that refer to them.
-    Dependency,
+    /// What a callable needs and guarantees.
+    Behavior,
     /// Constant values, terms and projections, wherever they appear.
     Constant,
     /// What a predicate's declaration says about it.
@@ -121,9 +118,6 @@ pub enum SemanticFamily {
 /// encoding and every structural identity goes through this one traversal, so a new
 /// variant needs no hand-written arm in any of them.
 pub trait SemanticValue<I: SemanticIds>: Clone + Debug + Eq + Hash + Ord {
-    /// Whether the value nests values of its own type. A bounded decoder counts only
-    /// these levels toward its nesting limit, the same way validation counts them.
-    const RECURSIVE: bool = false;
     /// The family whose field reports a decoding failure inside this value. A value
     /// without one reports failures in the family of the value that contains it.
     const FAMILY: Option<SemanticFamily> = None;
@@ -161,8 +155,6 @@ pub trait IdMap<I: SemanticIds, J: SemanticIds> {
     fn substitution(&mut self, id: &I::Substitution) -> Result<J::Substitution, Self::Error>;
     /// Maps a trait application.
     fn trait_application(&mut self, id: &I::TraitApplication) -> Result<J::TraitApplication, Self::Error>;
-    /// Maps a dependency contract.
-    fn dependency_contract(&mut self, id: &I::DependencyContract) -> Result<J::DependencyContract, Self::Error>;
     /// Maps a callable instance.
     fn callable_instance(&mut self, id: &I::CallableInstance) -> Result<J::CallableInstance, Self::Error>;
     /// Maps an implementation instance.
@@ -239,8 +231,6 @@ pub trait SemanticVisitor<I: SemanticIds> {
     fn substitution(&mut self, id: &I::Substitution) -> Result<(), Self::Error>;
     /// Visits a trait application.
     fn trait_application(&mut self, id: &I::TraitApplication) -> Result<(), Self::Error>;
-    /// Visits a dependency contract.
-    fn dependency_contract(&mut self, id: &I::DependencyContract) -> Result<(), Self::Error>;
     /// Visits a callable instance.
     fn callable_instance(&mut self, id: &I::CallableInstance) -> Result<(), Self::Error>;
     /// Visits an implementation instance.
@@ -278,8 +268,6 @@ pub enum SemanticReference<I: SemanticIds = SymbolIds> {
     Substitution(I::Substitution),
     /// A trait and its generic arguments.
     TraitApplication(I::TraitApplication),
-    /// A dependency contract.
-    DependencyContract(I::DependencyContract),
     /// A callable declaration and its generic arguments.
     CallableInstance(I::CallableInstance),
     /// A selected implementation and its generic arguments.
@@ -336,12 +324,6 @@ impl<I: SemanticIds, F: FnMut(SemanticReference<I>)> SemanticVisitor<I> for Refe
 
     fn trait_application(&mut self, id: &I::TraitApplication) -> Result<(), Infallible> {
         (self.0)(SemanticReference::TraitApplication(*id));
-
-        Ok(())
-    }
-
-    fn dependency_contract(&mut self, id: &I::DependencyContract) -> Result<(), Infallible> {
-        (self.0)(SemanticReference::DependencyContract(*id));
 
         Ok(())
     }
@@ -409,8 +391,6 @@ pub trait SemanticDecoder<I: SemanticIds> {
     fn substitution(&mut self) -> Result<I::Substitution, Self::Error>;
     /// Reads a trait application.
     fn trait_application(&mut self) -> Result<I::TraitApplication, Self::Error>;
-    /// Reads a dependency contract.
-    fn dependency_contract(&mut self) -> Result<I::DependencyContract, Self::Error>;
     /// Reads a callable instance.
     fn callable_instance(&mut self) -> Result<I::CallableInstance, Self::Error>;
     /// Reads an implementation instance.
@@ -432,7 +412,7 @@ pub trait SemanticDecoder<I: SemanticIds> {
         self.sequence(|decoder| decoder.value()).map(sorted_unique_shared_slice)
     }
 
-    /// Reads one nested semantic value. A bounded decoder limits nesting here.
+    /// Reads one nested semantic value.
     fn value<T: SemanticValue<I>>(&mut self) -> Result<T, Self::Error> {
         T::decode(self)
     }

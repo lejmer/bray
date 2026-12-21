@@ -128,11 +128,7 @@ impl Lowerer<'_> {
         let default =
             MirCall::protocol(default_target, bray_bound_tree::BoundCallResult::Immediate(*ty), preceding, []);
 
-        let input = selection
-            .input_ordinal(bray_symbols::DependencySubjectRoot::Parameter(
-                bray_symbols::SymbolOrdinal::new(*ordinal),
-            ))
-            .expect("selected default has its input ordinal");
+        let input = selection.parameter_ordinal(*ordinal);
 
         let site = bray_bound_tree::BoundExecutionSite::CallInput { expression: id, ordinal: input };
 

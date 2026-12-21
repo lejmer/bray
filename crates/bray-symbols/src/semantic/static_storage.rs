@@ -4,8 +4,8 @@ use bray_base::{shared_slice, sorted_unique_shared_slice};
 use bray_target::TargetIdentity;
 
 use crate::{
-    DependencyContractTemplateId, GenericSubstitutionId, IdMap, ImplementationInstanceId, SemanticDecoder, SemanticIds,
-    SemanticValue, SemanticVisitor, StaticSymbolId, SymbolIds, TypeExpressionTemplate,
+    GenericSubstitutionId, IdMap, ImplementationInstanceId, SemanticDecoder, SemanticIds, SemanticValue,
+    SemanticVisitor, StaticSymbolId, SymbolIds, TypeExpressionTemplate,
 };
 
 /// The owner domain of one static declaration instance.
@@ -135,7 +135,7 @@ pub struct StaticInstanceTemplate {
     id: StaticInstanceTemplateId,
     duration: StaticStorageDuration,
     declared_type: TypeExpressionTemplate,
-    dependency_contract: DependencyContractTemplateId,
+    static_dependencies: Arc<[StaticSymbolId]>,
     lifecycle_dependencies: Arc<[StaticSymbolId]>,
 }
 
@@ -145,14 +145,14 @@ impl StaticInstanceTemplate {
         id: StaticInstanceTemplateId,
         duration: StaticStorageDuration,
         declared_type: TypeExpressionTemplate,
-        dependency_contract: DependencyContractTemplateId,
+        static_dependencies: impl IntoIterator<Item = StaticSymbolId>,
         lifecycle_dependencies: impl IntoIterator<Item = StaticSymbolId>,
     ) -> Self {
         Self {
             id,
             duration,
             declared_type,
-            dependency_contract,
+            static_dependencies: sorted_unique_shared_slice(static_dependencies),
             lifecycle_dependencies: sorted_unique_shared_slice(lifecycle_dependencies),
         }
     }
@@ -172,9 +172,9 @@ impl StaticInstanceTemplate {
         &self.declared_type
     }
 
-    /// Returns dependencies retained by the initialized value.
-    pub const fn dependency_contract(&self) -> DependencyContractTemplateId {
-        self.dependency_contract
+    /// Returns the statics that the initializer can reach.
+    pub fn static_dependencies(&self) -> &[StaticSymbolId] {
+        &self.static_dependencies
     }
 
     /// Returns static instances that must remain alive until this instance completes cleanup.

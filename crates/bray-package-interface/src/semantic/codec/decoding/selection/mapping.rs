@@ -3,9 +3,8 @@ use std::collections::BTreeMap;
 use super::model::{RecordSet, SelectedRecords};
 use crate::InterfaceValidationError;
 use crate::semantic::model::{
-    InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId, InterfaceDependencyContractId,
-    InterfaceGenericSubstitutionId, InterfaceImplementationInstanceId, InterfaceTraitApplicationId, InterfaceTypeId,
-    RenumberIds,
+    InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId, InterfaceGenericSubstitutionId,
+    InterfaceImplementationInstanceId, InterfaceTraitApplicationId, InterfaceTypeId, RenumberIds,
 };
 
 pub(super) struct RecordMaps {
@@ -16,7 +15,6 @@ pub(super) struct RecordMaps {
     types: BTreeMap<u32, u32>,
     constant_values: BTreeMap<u32, u32>,
     constant_terms: BTreeMap<u32, u32>,
-    dependency_contracts: BTreeMap<u32, u32>,
 }
 
 impl RecordMaps {
@@ -29,7 +27,6 @@ impl RecordMaps {
             types: record_map(&records.types),
             constant_values: record_map(&records.constant_values),
             constant_terms: record_map(&records.constant_terms),
-            dependency_contracts: record_map(&records.dependency_contracts),
         }
     }
 }
@@ -82,13 +79,6 @@ impl RenumberIds for RecordMaps {
     ) -> Result<InterfaceConstantTermId, InterfaceValidationError> {
         remap_id(&self.constant_terms, id.raw(), InterfaceConstantTermId::new)
     }
-
-    fn dependency_contract_id(
-        &self,
-        id: InterfaceDependencyContractId,
-    ) -> Result<InterfaceDependencyContractId, InterfaceValidationError> {
-        remap_id(&self.dependency_contracts, id.raw(), InterfaceDependencyContractId::new)
-    }
 }
 
 impl RecordMaps {
@@ -102,7 +92,6 @@ impl RecordMaps {
                 self.substitutions.clone(),
                 self.trait_applications.clone(),
                 self.implementation_instances.clone(),
-                self.dependency_contracts.clone(),
             ],
         }
     }

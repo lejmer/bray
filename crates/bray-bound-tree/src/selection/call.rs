@@ -282,37 +282,26 @@ impl SelectedCall {
         }
     }
 
-    /// Returns the receiver-first ordinal of a formal input.
-    pub fn input_ordinal(&self, root: bray_symbols::DependencySubjectRoot) -> Option<SymbolOrdinal> {
-        root.input_ordinal(self.receiver.is_some())
+    /// Returns the receiver-first ordinal of a declared parameter.
+    pub fn parameter_ordinal(&self, parameter: u32) -> SymbolOrdinal {
+        SymbolOrdinal::new(parameter + u32::from(self.receiver.is_some()))
     }
 
-    /// Returns the evaluated value supplying one formal input.
-    pub fn input_site(
-        &self,
-        expression: BoundExpressionId,
-        root: bray_symbols::DependencySubjectRoot,
-    ) -> Option<crate::BoundExecutionSite> {
+    /// Returns the evaluated value supplying one declared parameter.
+    pub fn parameter_site(&self, expression: BoundExpressionId, parameter: u32) -> Option<crate::BoundExecutionSite> {
         if self.stages_inputs() {
-            return self
-                .input_ordinal(root)
-                .map(|ordinal| crate::BoundExecutionSite::CallInput { expression, ordinal });
+            return Some(crate::BoundExecutionSite::CallInput {
+                expression,
+                ordinal: self.parameter_ordinal(parameter),
+            });
         }
 
-        match root {
-            bray_symbols::DependencySubjectRoot::Receiver => {
-                self.receiver.as_ref().map(|receiver| receiver.expression().into())
-            }
-            bray_symbols::DependencySubjectRoot::Parameter(ordinal) => {
-                self.arguments.iter().find_map(|argument| match argument {
-                    SelectedArgument::Explicit { expression, ordinal: actual, .. } if *actual == ordinal.raw() => {
-                        Some((*expression).into())
-                    }
-                    _ => None,
-                })
+        self.arguments.iter().find_map(|argument| match argument {
+            SelectedArgument::Explicit { expression, ordinal, .. } if *ordinal == parameter => {
+                Some((*expression).into())
             }
             _ => None,
-        }
+        })
     }
 
     /// Returns explicit arguments in source order followed by defaults in parameter order.

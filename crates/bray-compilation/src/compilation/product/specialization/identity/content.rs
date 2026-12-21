@@ -1,7 +1,7 @@
 use bray_base::StableDigestHasher;
 use bray_symbols::{
-    AnySymbolId, ConstantTermId, ConstantValueId, DependencyContractTemplateId, GenericSubstitutionId,
-    ImplementationInstanceId, SemanticValueStore, TraitApplicationId, TypeId,
+    AnySymbolId, ConstantTermId, ConstantValueId, GenericSubstitutionId, ImplementationInstanceId, SemanticValueStore,
+    TraitApplicationId, TypeId,
 };
 
 use super::encoding::StructuralValueEncoder;
@@ -17,7 +17,6 @@ pub(in crate::compilation::product) enum StructuralSemanticValue {
     Substitution(GenericSubstitutionId),
     TraitApplication(TraitApplicationId),
     Implementation(ImplementationInstanceId),
-    DependencyContract(DependencyContractTemplateId),
 }
 
 pub(in crate::compilation::product) fn structural_semantic_identity(
@@ -62,10 +61,6 @@ pub(in crate::compilation::product) fn structural_semantic_identity(
         StructuralSemanticValue::Implementation(id) => {
             encoder.tag(5);
             encoder.implementation_instance(id)?;
-        }
-        StructuralSemanticValue::DependencyContract(id) => {
-            encoder.tag(6);
-            encoder.dependency_contract(id)?;
         }
     }
 

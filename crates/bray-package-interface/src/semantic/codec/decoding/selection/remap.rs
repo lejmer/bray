@@ -25,7 +25,6 @@ pub(super) fn remap_selected_records(records: SelectedRecords) -> Result<Interfa
 
     let constant_values = renumber(records.constant_values, &maps)?;
     let constant_terms = renumber(records.constant_terms, &maps)?;
-    let dependency_contracts = renumber(records.dependency_contracts, &maps)?;
 
     let constraints = renumber(records.constraints, &maps)?;
     let callable_signatures = renumber(records.callable_signatures, &maps)?;
@@ -45,7 +44,7 @@ pub(super) fn remap_selected_records(records: SelectedRecords) -> Result<Interfa
     Ok(InterfaceSemantics::new()
         .with_templates(declaration_templates)
         .with_applications(substitutions, trait_applications, callable_instances, implementation_instances)
-        .with_values(dependency_contracts, types, constant_values, constant_terms)
+        .with_values(types, constant_values, constant_terms)
         .with_contracts(constraints, callable_contracts)
         .with_call_facts(call_facts)
         .with_type_requirements(type_requirements)

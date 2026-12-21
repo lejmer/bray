@@ -283,6 +283,5 @@ const fn format_english_callable_behavior_component(value: DiagnosticCallableBeh
     match value {
         DiagnosticCallableBehaviorComponent::TrustedCapabilities => "trusted capabilities",
         DiagnosticCallableBehaviorComponent::ExecutionRequirements => "execution requirements",
-        DiagnosticCallableBehaviorComponent::Dependencies => "dependencies",
     }
 }

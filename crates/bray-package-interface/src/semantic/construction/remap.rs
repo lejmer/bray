@@ -99,8 +99,7 @@ mod tests {
 
     use super::super::super::model::{
         InterfaceCallableContract, InterfaceConstantTerm, InterfaceConstantTermId, InterfaceDeclaredType,
-        InterfaceDependencyContract, InterfaceDependencyContractId, InterfaceSemanticRecordKind, InterfaceSemantics,
-        InterfaceSourceProvenance, InterfaceType, InterfaceTypeId,
+        InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSourceProvenance, InterfaceType, InterfaceTypeId,
     };
     use super::super::commit::commit_interface_semantic_fragments;
     use super::{InterfaceSemanticCommitError, InterfaceSemanticIdRemap, InterfaceSemanticTableKind};
@@ -113,17 +112,17 @@ mod tests {
 
     #[test]
     fn shared_fragment_types_receive_one_package_identity() {
-        let base = InterfaceSemantics::new().with_values([], [InterfaceType::Tuple(Arc::new([]))], [], []);
+        let base = InterfaceSemantics::new().with_values([InterfaceType::Tuple(Arc::new([]))], [], []);
 
         let fragments = [1, 2].map(|owner| {
             let fragment = InterfaceSemantics::new()
-                .with_values([], [InterfaceType::Tuple(Arc::new([]))], [], [])
+                .with_values([InterfaceType::Tuple(Arc::new([]))], [], [])
                 .with_declared_types([InterfaceDeclaredType::new(
                     InterfaceSymbolReference::Local(InterfaceSymbolId::new(owner)),
                     InterfaceTypeId::new(0),
                 )]);
 
-            let remap = InterfaceSemanticIdRemap::new().with_values([], [InterfaceTypeId::new(0)], [], []);
+            let remap = InterfaceSemanticIdRemap::new().with_values([InterfaceTypeId::new(0)], [], []);
 
             (fragment, remap)
         });
@@ -146,7 +145,6 @@ mod tests {
     fn renumbered_predicate_sets_follow_the_package_order() {
         let empty_tuple = InterfaceConstantTerm::Tuple(Arc::new([]));
         let empty_array = InterfaceConstantTerm::Array(Arc::new([]));
-        let dependency = InterfaceDependencyContractId::new(0);
 
         let predicates = [0, 1].map(|term| {
             PredicateSemanticSummary::new()
@@ -157,26 +155,20 @@ mod tests {
             CallableContractClause::new(SymbolOrdinal::new(ordinal), CallableContractClauseKind::Requires, *predicate)
         });
 
-        let base = InterfaceSemantics::new().with_values(
-            [InterfaceDependencyContract::new([])],
-            [],
-            [],
-            [empty_tuple.clone(), empty_array.clone()],
-        );
+        let base = InterfaceSemantics::new().with_values([], [], [empty_tuple.clone(), empty_array.clone()]);
 
         let fragment = InterfaceSemantics::new()
-            .with_values([InterfaceDependencyContract::new([])], [], [], [empty_array, empty_tuple])
+            .with_values([], [], [empty_array, empty_tuple])
             .with_contracts(
                 [],
                 [InterfaceCallableContract::new(
                     InterfaceSymbolReference::Local(InterfaceSymbolId::new(1)),
-                    CallableContractSet::new(clauses, CallablePhaseBehavior::empty(dependency), None),
+                    CallableContractSet::new(clauses, CallablePhaseBehavior::empty(), None),
                 )],
             );
 
         // The package lists the two terms in the opposite order.
         let remap = InterfaceSemanticIdRemap::new().with_values(
-            [dependency],
             [],
             [],
             [
@@ -200,7 +192,7 @@ mod tests {
 
     #[test]
     fn incomplete_fragment_reports_its_missing_table_reference() {
-        let fragment = InterfaceSemantics::new().with_values([], [InterfaceType::Tuple(Arc::new([]))], [], []);
+        let fragment = InterfaceSemantics::new().with_values([InterfaceType::Tuple(Arc::new([]))], [], []);
 
         let error = commit_interface_semantic_fragments(
             InterfaceSemantics::new(),
@@ -220,7 +212,6 @@ mod tests {
     #[test]
     fn conflicting_declaration_records_report_their_category() {
         let base = InterfaceSemantics::new().with_values(
-            [],
             [
                 InterfaceType::Tuple(Arc::new([])),
                 InterfaceType::Tuple(Arc::new([InterfaceTypeId::new(0)])),
@@ -233,13 +224,13 @@ mod tests {
 
         let fragments = [InterfaceTypeId::new(0), InterfaceTypeId::new(1)].map(|ty| {
             let fragment = InterfaceSemantics::new()
-                .with_values([], [InterfaceType::Tuple(Arc::new([]))], [], [])
+                .with_values([InterfaceType::Tuple(Arc::new([]))], [], [])
                 .with_declared_types([InterfaceDeclaredType::new(
                     owner.clone(),
                     InterfaceTypeId::new(0),
                 )]);
 
-            let remap = InterfaceSemanticIdRemap::new().with_values([], [ty], [], []);
+            let remap = InterfaceSemanticIdRemap::new().with_values([ty], [], []);
 
             (fragment, remap)
         });
@@ -258,14 +249,10 @@ mod tests {
 
     #[test]
     fn cyclic_fragment_types_report_their_table() {
-        let fragment = InterfaceSemantics::new().with_values(
-            [],
-            [InterfaceType::Tuple(Arc::new([InterfaceTypeId::new(0)]))],
-            [],
-            [],
-        );
+        let fragment =
+            InterfaceSemantics::new().with_values([InterfaceType::Tuple(Arc::new([InterfaceTypeId::new(0)]))], [], []);
 
-        let remap = InterfaceSemanticIdRemap::new().with_values([], [InterfaceTypeId::new(0)], [], []);
+        let remap = InterfaceSemanticIdRemap::new().with_values([InterfaceTypeId::new(0)], [], []);
 
         let error = commit_interface_semantic_fragments(InterfaceSemantics::new(), [(fragment, remap)])
             .expect_err("cyclic fragment type tables must be rejected");

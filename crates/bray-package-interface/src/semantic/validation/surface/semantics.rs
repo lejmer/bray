@@ -631,7 +631,7 @@ mod tests {
                     callables,
                     [],
                 )
-                .with_values([], types, [], terms);
+                .with_values(types, [], terms);
 
             let broken = match (wrong_kind, wrong_owner) {
                 (true, _) => Some(rule),

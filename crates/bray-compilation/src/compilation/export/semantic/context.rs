@@ -8,9 +8,9 @@ use bray_checker::resolve_type_expression_template;
 use bray_package_interface::{
     InterfaceCallableContract, InterfaceCallableInstance, InterfaceCallableInstanceId, InterfaceCheckedTemplate,
     InterfaceConstantTerm, InterfaceConstantTermId, InterfaceConstantValue, InterfaceConstantValueId,
-    InterfaceConstraint, InterfaceDependencyContract, InterfaceDependencyContractId, InterfaceGenericSubstitution,
-    InterfaceGenericSubstitutionId, InterfaceImplementationInstance, InterfaceImplementationInstanceId,
-    InterfaceTraitApplication, InterfaceTraitApplicationId, InterfaceType, InterfaceTypeId, PackageInterfaceSurface,
+    InterfaceConstraint, InterfaceGenericSubstitution, InterfaceGenericSubstitutionId, InterfaceImplementationInstance,
+    InterfaceImplementationInstanceId, InterfaceTraitApplication, InterfaceTraitApplicationId, InterfaceType,
+    InterfaceTypeId, PackageInterfaceSurface,
 };
 use bray_symbols::{
     AnySymbolId, CallableInstanceId, ConstantTermId, ConstantValueId, ExternalSymbolKey, GenericSubstitutionId,
@@ -60,8 +60,6 @@ pub(in crate::compilation::export) struct SemanticExporter<'a> {
     pub(super) trait_application_ids: BTreeMap<TraitApplicationId, InterfaceTraitApplicationId>,
     pub(super) callable_instance_ids: BTreeMap<CallableInstanceId, InterfaceCallableInstanceId>,
     pub(super) implementation_instance_ids: BTreeMap<ImplementationInstanceId, InterfaceImplementationInstanceId>,
-    pub(super) dependency_contract_ids:
-        BTreeMap<bray_symbols::DependencyContractTemplateId, InterfaceDependencyContractId>,
     pub(super) constant_term_ids: BTreeMap<ConstantTermId, InterfaceConstantTermId>,
     pub(super) constant_value_ids: BTreeMap<ConstantValueId, InterfaceConstantValueId>,
     pub(super) active_types: BTreeSet<TypeId>,
@@ -73,7 +71,6 @@ pub(in crate::compilation::export) struct SemanticExporter<'a> {
     pub(super) trait_applications: Vec<InterfaceTraitApplication>,
     pub(super) callable_instances: Vec<InterfaceCallableInstance>,
     pub(super) implementation_instances: Vec<InterfaceImplementationInstance>,
-    pub(super) dependency_contracts: Vec<InterfaceDependencyContract>,
     pub(super) constant_terms: Vec<InterfaceConstantTerm>,
     pub(super) constant_values: Vec<InterfaceConstantValue>,
 }
@@ -98,7 +95,6 @@ impl<'a> SemanticExporter<'a> {
             trait_application_ids: BTreeMap::new(),
             callable_instance_ids: BTreeMap::new(),
             implementation_instance_ids: BTreeMap::new(),
-            dependency_contract_ids: BTreeMap::new(),
             constant_term_ids: BTreeMap::new(),
             constant_value_ids: BTreeMap::new(),
             active_types: BTreeSet::new(),
@@ -110,7 +106,6 @@ impl<'a> SemanticExporter<'a> {
             trait_applications: Vec::new(),
             callable_instances: Vec::new(),
             implementation_instances: Vec::new(),
-            dependency_contracts: Vec::new(),
             constant_terms: Vec::new(),
             constant_values: Vec::new(),
         }
@@ -205,11 +200,6 @@ impl<'a> SemanticExporter<'a> {
         kind: CheckedTemplateKind,
         expression: CheckedConstantExpression,
     ) -> Result<InterfaceCheckedTemplate, PackageInterfaceExportError> {
-        let empty = self
-            .values
-            .empty_dependency_contract_template()
-            .unwrap_or_else(|error| panic!("constant templates need an empty dependency contract: {error:?}"));
-
         self.value(&CheckedTemplate::from_checked_parts(
             kind,
             [],
@@ -222,7 +212,7 @@ impl<'a> SemanticExporter<'a> {
             )],
             [],
             CheckedTemplateNodeId::new(0),
-            CheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), empty),
+            CheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), []),
         ))
     }
 

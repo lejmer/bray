@@ -141,8 +141,6 @@ pub enum InterfaceInspectionRecordKind {
     ConstantValues,
     /// Canonical constant terms.
     ConstantTerms,
-    /// Portable dependency contracts.
-    DependencyContracts,
     /// Generic constraints.
     Constraints,
     /// Callable contracts.
@@ -196,7 +194,6 @@ impl InterfaceInspectionRecordKind {
             Self::SemanticTypes => "semantic_types",
             Self::ConstantValues => "constant_values",
             Self::ConstantTerms => "constant_terms",
-            Self::DependencyContracts => "dependency_contracts",
             Self::Constraints => "constraints",
             Self::CallableContracts => "callable_contracts",
             Self::CallFacts => "call_facts",

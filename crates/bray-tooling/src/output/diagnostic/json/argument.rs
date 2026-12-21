@@ -102,7 +102,6 @@ pub(in crate::output::diagnostic::json) enum DiagnosticArgValueJson {
     LinkOptimizationReportProblem(&'static str),
     DocumentParseKind(&'static str),
     StandardLibraryManifestProblem(DiagnosticProblemJson),
-    DependencySubjectKind(&'static str),
     OutputSink(DiagnosticOutputSinkJson),
     Visibility(&'static str),
     ModuleTrust(&'static str),
@@ -257,7 +256,6 @@ impl DiagnosticArgValueJson {
             DiagnosticArgValue::StandardLibraryManifestProblem(problem) => {
                 Self::StandardLibraryManifestProblem(standard_library_manifest_problem_json(problem))
             }
-            DiagnosticArgValue::DependencySubjectKind(kind) => Self::DependencySubjectKind((*kind).as_str()),
             DiagnosticArgValue::OutputSink(sink) => Self::OutputSink(DiagnosticOutputSinkJson::from_sink(sink)),
             DiagnosticArgValue::Visibility(visibility) => Self::Visibility((*visibility).as_str()),
             DiagnosticArgValue::ModuleTrust(trust) => Self::ModuleTrust((*trust).as_str()),

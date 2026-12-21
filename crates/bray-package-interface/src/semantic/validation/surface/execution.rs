@@ -365,7 +365,7 @@ mod tests {
         }
 
         let root = InterfaceConstantTermId::new(8);
-        let accepted = InterfaceSemantics::new().with_values([], [], [], terms.clone());
+        let accepted = InterfaceSemantics::new().with_values([], [], terms.clone());
 
         assert_eq!(accepted.validate_execution_term(root, 1, false, bundle.surface()), Ok(()));
 
@@ -376,7 +376,7 @@ mod tests {
 
         terms[0] = InterfaceConstantTerm::NullablePresent(root);
 
-        let cyclic = InterfaceSemantics::new().with_values([], [], [], terms);
+        let cyclic = InterfaceSemantics::new().with_values([], [], terms);
 
         assert_eq!(
             cyclic.validate_execution_term(root, 1, false, bundle.surface()),

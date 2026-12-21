@@ -63,10 +63,6 @@ impl SemanticVisitor<SymbolIds> for Encoder<'_, '_> {
         Encoder::trait_application(self, *id)
     }
 
-    fn dependency_contract(&mut self, id: &bray_symbols::DependencyContractTemplateId) -> Result<(), Self::Error> {
-        Encoder::dependency_contract(self, *id)
-    }
-
     fn callable_instance(&mut self, id: &CallableInstanceId) -> Result<(), FactQueryError> {
         Encoder::callable_instance(self, *id)
     }

@@ -24,7 +24,7 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
         }
 
         for input in selection.inputs() {
-            let ordinal = selection.input_ordinal(input.root()).expect("selected input has its ordinal");
+            let ordinal = selection.input_ordinal(input);
 
             let invocation = BoundExecutionSite::CallInput { expression, ordinal };
 
