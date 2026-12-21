@@ -31,7 +31,7 @@ runs:
         save-if: ${{ github.ref == 'refs/heads/develop' }}
     - name: Restore the prepared LLVM toolchain
       id: llvm
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: target/toolchains/llvm/active
         # The toolchain tool uses only the digest and hex helpers from bray-base.
@@ -41,7 +41,7 @@ runs:
       run: cargo llvm fetch
     - name: Save the prepared LLVM toolchain
       if: ${{ steps.llvm.outputs.cache-hit != 'true' && github.ref == 'refs/heads/develop' }}
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: target/toolchains/llvm/active
         key: ${{ steps.llvm.outputs.cache-primary-key }}
@@ -49,10 +49,11 @@ runs:
     # discovering Visual Studio itself.
     - name: Enter the MSVC developer environment
       if: ${{ runner.os == 'Windows' }}
-      uses: ilammy/msvc-dev-cmd@v1
+      shell: pwsh
+      run: ${{ github.action_path }}/enter-msvc-environment.ps1
     - name: Install the prebuilt task runner, compiler tools and native bundles
       if: ${{ inputs.prebuilt == 'true' }}
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@v8
       with:
         name: native-host-${{ inputs.os }}
         path: target

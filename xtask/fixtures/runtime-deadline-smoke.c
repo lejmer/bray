@@ -1,11 +1,10 @@
 // Concatenated after event callback and native platform declarations.
-typedef struct { uintptr_t address; } DeadlineReference;
+typedef struct
+{
+    uintptr_t address;
+} DeadlineReference;
 
-extern uint32_t bray_runtime_deadline_creation(
-    const SchedulerReference*,
-    size_t,
-    DeadlineReference*
-);
+extern uint32_t bray_runtime_deadline_creation(const SchedulerReference*, size_t, DeadlineReference*);
 extern void bray_runtime_deadline_destruction(const DeadlineReference*);
 extern uint32_t bray_runtime_deadline_registration(
     const DeadlineReference*,
@@ -48,10 +47,7 @@ static uint32_t deadline_wake(uintptr_t context, uint32_t notify)
 
     ++value->wakes;
 
-    if (
-        value->target &&
-        bray_runtime_task_control_cancellation(value->target, 1) != 3
-    )
+    if (value->target && bray_runtime_task_control_cancellation(value->target, 1) != 3)
         abort();
 
     if (value->sequence)
@@ -85,11 +81,7 @@ static uint32_t register_deadline(
     uint64_t* identity
 )
 {
-    EventCallback callback =
-    {
-        (uintptr_t)context,
-        deadline_wake
-    };
+    EventCallback callback = {(uintptr_t)context, deadline_wake};
 
     return bray_runtime_deadline_registration(owner, deadline, scope, &callback, identity);
 }
@@ -117,10 +109,7 @@ static int check_deadline_runtime(void)
     uint64_t runtime = bray_runtime_task_control_creation(&arena);
     uint64_t handle = bray_runtime_task_control_admission(&arena);
 
-    if (
-        !runtime || !handle ||
-        bray_runtime_task_control_retention(&arena, handle, &target) != 0
-    )
+    if (!runtime || !handle || bray_runtime_task_control_retention(&arena, handle, &target) != 0)
         return 248;
 
     bray_runtime_task_control_arena_release(&arena);
@@ -139,22 +128,23 @@ static int check_deadline_runtime(void)
     if (bray_runtime_deadline_creation(&scheduler, SIZE_MAX, &deadlines) != 0)
         return 232;
 
-    DeadlineContext rejected = { .deadlines = &deadlines };
+    DeadlineContext rejected = {.deadlines = &deadlines};
     uint64_t untouched = 77;
     atomic_store(&reject_allocations, 1);
 
-    if (
-        register_deadline(&deadlines, 1, 0, &rejected, &untouched) != 1 ||
+    if (register_deadline(&deadlines, 1, 0, &rejected, &untouched) != 1 ||
         untouched != 77 ||
         rejected.wakes != 0 ||
         rejected.releases != 0 ||
-        bray_runtime_deadline_membership_count(&deadlines) != 0
-    )
+        bray_runtime_deadline_membership_count(&deadlines) != 0)
         return 233;
 
     atomic_store(&reject_allocations, 0);
 
-    enum { MEMBERS = 256 };
+    enum
+    {
+        MEMBERS = 256
+    };
     DeadlineContext contexts[MEMBERS] = {0};
     uint64_t identities[MEMBERS] = {0};
     contexts[MEMBERS - 1].target = &target;
@@ -168,15 +158,7 @@ static int check_deadline_runtime(void)
         contexts[index].deadlines = &deadlines;
         contexts[index].sequence = &sequence;
 
-        if (
-            register_deadline(
-                &deadlines,
-                MEMBERS - index,
-                9,
-                &contexts[index],
-                &identities[index]
-            ) != 0
-        )
+        if (register_deadline(&deadlines, MEMBERS - index, 9, &contexts[index], &identities[index]) != 0)
             return 234;
     }
 
@@ -184,12 +166,10 @@ static int check_deadline_runtime(void)
     size_t membership_bytes = atomic_load(&retained_bytes) - bytes_before;
     uint64_t next = 0;
 
-    if (
-        bray_runtime_deadline_next(&deadlines, &next) != 1 ||
+    if (bray_runtime_deadline_next(&deadlines, &next) != 1 ||
         next != 1 ||
         bray_runtime_deadline_membership_count(&deadlines) != MEMBERS ||
-        bray_runtime_deadline_dispatch(&deadlines, 0) != 0
-    )
+        bray_runtime_deadline_dispatch(&deadlines, 0) != 0)
         return 235;
 
     unsigned before = bray_allocation_probe_begin();
@@ -200,24 +180,20 @@ static int check_deadline_runtime(void)
 
     TaskSnapshot snapshot;
 
-    if (
-        status != 0 ||
+    if (status != 0 ||
         expiry_allocations != 0 ||
         sequence != MEMBERS ||
         bray_runtime_task_control_snapshot(&target, &snapshot) != 0 ||
         snapshot.phase != 0 ||
-        bray_runtime_task_control_cancellation(&target, 0) != 3
-    )
+        bray_runtime_task_control_cancellation(&target, 0) != 3)
         return 236;
 
     for (unsigned index = 0; index < MEMBERS; ++index)
     {
-        if (
-            contexts[index].wakes != 1 ||
+        if (contexts[index].wakes != 1 ||
             contexts[index].releases != 1 ||
             contexts[index].ordinal != MEMBERS - index ||
-            bray_runtime_deadline_withdrawal(&deadlines, identities[index]) != 0
-        )
+            bray_runtime_deadline_withdrawal(&deadlines, identities[index]) != 0)
             return 237;
     }
 
@@ -232,50 +208,39 @@ static int check_deadline_runtime(void)
         expiry_allocations
     );
 
-    DeadlineContext first =
-    {
-        .deadlines = &deadlines,
-        .sequence = &sequence,
-        .failure = 17
-    };
-    DeadlineContext second = { .deadlines = &deadlines, .sequence = &sequence };
+    DeadlineContext first = {.deadlines = &deadlines, .sequence = &sequence, .failure = 17};
+    DeadlineContext second = {.deadlines = &deadlines, .sequence = &sequence};
     uint64_t first_id, second_id;
     sequence = 0;
 
-    if (
-        register_deadline(&deadlines, 5, 7, &first, &first_id) != 0 ||
+    if (register_deadline(&deadlines, 5, 7, &first, &first_id) != 0 ||
         register_deadline(&deadlines, 5, 8, &second, &second_id) != 0 ||
         bray_runtime_deadline_dispatch(&deadlines, 5) != 17 ||
         first.ordinal != 1 ||
         second.ordinal != 2 ||
         first.releases != 1 ||
-        second.releases != 1
-    )
+        second.releases != 1)
         return 238;
 
-    first = (DeadlineContext){ .deadlines = &deadlines };
-    second = (DeadlineContext){ .deadlines = &deadlines };
+    first = (DeadlineContext){.deadlines = &deadlines};
+    second = (DeadlineContext){.deadlines = &deadlines};
 
-    if (
-        register_deadline(&deadlines, 5, 7, &first, &first_id) != 0 ||
+    if (register_deadline(&deadlines, 5, 7, &first, &first_id) != 0 ||
         register_deadline(&deadlines, 5, 8, &second, &second_id) != 0 ||
         bray_runtime_deadline_withdrawal(&deadlines, first_id) != 1 ||
-        bray_runtime_deadline_withdrawal(&deadlines, first_id) != 0
-    )
+        bray_runtime_deadline_withdrawal(&deadlines, first_id) != 0)
         return 239;
 
     bray_runtime_deadline_scope_withdrawal(&deadlines, 8);
 
-    if (
-        first.wakes != 0 ||
+    if (first.wakes != 0 ||
         second.wakes != 0 ||
         first.releases != 1 ||
         second.releases != 1 ||
-        bray_runtime_deadline_membership_count(&deadlines) != 0
-    )
+        bray_runtime_deadline_membership_count(&deadlines) != 0)
         return 240;
 
-    DeadlineContext committed = { .deadlines = &deadlines, .block = 1 };
+    DeadlineContext committed = {.deadlines = &deadlines, .block = 1};
     uint64_t committed_id;
 
     if (register_deadline(&deadlines, 0, 0, &committed, &committed_id) != 0)
@@ -304,22 +269,17 @@ static int check_deadline_runtime(void)
 
     bray_runtime_deadline_closure(&scheduler);
 
-    if (
-        bray_runtime_deadline_withdrawal(&deadlines, committed_id) != 0 ||
+    if (bray_runtime_deadline_withdrawal(&deadlines, committed_id) != 0 ||
         committed.releases != 0 ||
         register_deadline(&deadlines, 0, 0, &rejected, &untouched) != 4 ||
         untouched != 77 ||
-        rejected.releases != 0
-    )
+        rejected.releases != 0)
         return 242;
 
     atomic_store_explicit(&committed.proceed, 1, memory_order_release);
     join_event_signal(thread);
 
-    if (
-        committed.wakes != 1 ||
-        committed.releases != 1
-    )
+    if (committed.wakes != 1 || committed.releases != 1)
         return 243;
 
     bray_runtime_deadline_destruction(&deadlines);
@@ -332,29 +292,18 @@ static int check_deadline_runtime(void)
     if (bray_runtime_deadline_creation(&scheduler, 1, &deadlines) != 0)
         return 244;
 
-    first = (DeadlineContext)
-    {
-        .deadlines = &deadlines,
-        .scheduler = &scheduler,
-        .close = 1
-    };
-    second = (DeadlineContext){ .deadlines = &deadlines };
+    first = (DeadlineContext){.deadlines = &deadlines, .scheduler = &scheduler, .close = 1};
+    second = (DeadlineContext){.deadlines = &deadlines};
 
-    if (
-        register_deadline(&deadlines, 1, 0, &first, &first_id) != 0 ||
+    if (register_deadline(&deadlines, 1, 0, &first, &first_id) != 0 ||
         register_deadline(&deadlines, 2, 0, &second, &untouched) != 2 ||
         untouched != 77 ||
-        second.releases != 0
-    )
+        second.releases != 0)
         return 245;
 
     bray_runtime_deadline_closure(&scheduler);
 
-    if (
-        bray_runtime_deadline_dispatch(&deadlines, 1) != 0 ||
-        first.wakes != 1 ||
-        first.releases != 1
-    )
+    if (bray_runtime_deadline_dispatch(&deadlines, 1) != 0 || first.wakes != 1 || first.releases != 1)
         return 246;
 
     bray_runtime_deadline_destruction(&deadlines);
@@ -366,38 +315,29 @@ static int check_deadline_runtime(void)
     DeadlineReference unformed = {77};
     bray_runtime_deadline_closure(&scheduler);
 
-    if (
-        bray_runtime_deadline_creation(&scheduler, SIZE_MAX, &unformed) != 4 ||
-        unformed.address != 77
-    )
+    if (bray_runtime_deadline_creation(&scheduler, SIZE_MAX, &unformed) != 4 || unformed.address != 77)
         return 251;
 
     bray_runtime_scheduler_destruction(&scheduler);
 
-    if (
-        bray_runtime_scheduler_creation(1, 0, SIZE_MAX, &scheduler) != 0 ||
-        bray_runtime_deadline_creation(&scheduler, 1, &deadlines) != 0
-    )
+    if (bray_runtime_scheduler_creation(1, 0, SIZE_MAX, &scheduler) != 0 ||
+        bray_runtime_deadline_creation(&scheduler, 1, &deadlines) != 0)
         return 252;
 
     bray_runtime_scheduler_destruction(&scheduler);
-    DeadlineContext retained = { .deadlines = &deadlines };
+    DeadlineContext retained = {.deadlines = &deadlines};
     uint64_t retained_id = 0;
 
-    if (
-        register_deadline(&deadlines, 1, 0, &retained, &retained_id) != 0 ||
+    if (register_deadline(&deadlines, 1, 0, &retained, &retained_id) != 0 ||
         bray_runtime_deadline_dispatch(&deadlines, 1) != 0 ||
         retained.wakes != 1 ||
-        retained.releases != 1
-    )
+        retained.releases != 1)
         return 253;
 
     bray_runtime_deadline_destruction(&deadlines);
 
-    if (
-        bray_runtime_task_control_destruction(&target) != 0 ||
-        bray_runtime_task_control_reference_release(&target) != 0
-    )
+    if (bray_runtime_task_control_destruction(&target) != 0 ||
+        bray_runtime_task_control_reference_release(&target) != 0)
         return 249;
 
     return 0;

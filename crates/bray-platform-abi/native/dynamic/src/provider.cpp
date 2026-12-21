@@ -57,22 +57,22 @@ BrayPlatformStatus native_failure(DWORD code)
 {
     switch (code)
     {
-    case ERROR_ACCESS_DENIED:
-    case ERROR_PRIVILEGE_NOT_HELD:
-        return status(permission_denied, code);
-    case ERROR_FILE_NOT_FOUND:
-    case ERROR_MOD_NOT_FOUND:
-    case ERROR_PATH_NOT_FOUND:
-    case ERROR_PROC_NOT_FOUND:
-        return status(not_found, code);
-    case ERROR_INVALID_PARAMETER:
-        return status(invalid_input, code);
-    case ERROR_NOT_ENOUGH_MEMORY:
-    case ERROR_OUTOFMEMORY:
-    case ERROR_TOO_MANY_OPEN_FILES:
-        return status(exhausted, code);
-    default:
-        return status(other, code);
+        case ERROR_ACCESS_DENIED:
+        case ERROR_PRIVILEGE_NOT_HELD:
+            return status(permission_denied, code);
+        case ERROR_FILE_NOT_FOUND:
+        case ERROR_MOD_NOT_FOUND:
+        case ERROR_PATH_NOT_FOUND:
+        case ERROR_PROC_NOT_FOUND:
+            return status(not_found, code);
+        case ERROR_INVALID_PARAMETER:
+            return status(invalid_input, code);
+        case ERROR_NOT_ENOUGH_MEMORY:
+        case ERROR_OUTOFMEMORY:
+        case ERROR_TOO_MANY_OPEN_FILES:
+            return status(exhausted, code);
+        default:
+            return status(other, code);
     }
 }
 #else
@@ -80,22 +80,22 @@ BrayPlatformStatus native_failure(int code)
 {
     switch (code)
     {
-    case EACCES:
-    case EPERM:
-        return status(permission_denied, code);
-    case ENOENT:
-    case ENOTDIR:
-        return status(not_found, code);
-    case EINVAL:
-        return status(invalid_input, code);
-    case EINTR:
-        return status(interrupted, code);
-    case EMFILE:
-    case ENFILE:
-    case ENOMEM:
-        return status(exhausted, code);
-    default:
-        return status(other, code);
+        case EACCES:
+        case EPERM:
+            return status(permission_denied, code);
+        case ENOENT:
+        case ENOTDIR:
+            return status(not_found, code);
+        case EINVAL:
+            return status(invalid_input, code);
+        case EINTR:
+            return status(interrupted, code);
+        case EMFILE:
+        case ENFILE:
+        case ENOMEM:
+            return status(exhausted, code);
+        default:
+            return status(other, code);
     }
 }
 #endif
@@ -105,20 +105,13 @@ bool aligned(const void* pointer, std::size_t alignment)
     return reinterpret_cast<std::uintptr_t>(pointer) % alignment == 0;
 }
 
-bool ranges_overlap(
-    const void* left,
-    std::uint64_t left_length,
-    const void* right,
-    std::uint64_t right_length
-)
+bool ranges_overlap(const void* left, std::uint64_t left_length, const void* right, std::uint64_t right_length)
 {
     const auto left_start = reinterpret_cast<std::uintptr_t>(left);
     const auto right_start = reinterpret_cast<std::uintptr_t>(right);
 
-    if (
-        left_length > std::numeric_limits<std::uintptr_t>::max() - left_start ||
-        right_length > std::numeric_limits<std::uintptr_t>::max() - right_start
-    )
+    if (left_length > std::numeric_limits<std::uintptr_t>::max() - left_start ||
+        right_length > std::numeric_limits<std::uintptr_t>::max() - right_start)
         return true;
 
     const auto left_end = left_start + static_cast<std::uintptr_t>(left_length);
@@ -150,15 +143,10 @@ BrayPlatformStatus insert_library(NativeLibrary library, std::uint64_t* opened)
 #ifdef _WIN32
 bool absolute_path(const std::wstring& path)
 {
-    if (
-        path.size() >= 3 &&
-        (
-            (path[0] >= L'A' && path[0] <= L'Z') ||
-            (path[0] >= L'a' && path[0] <= L'z')
-        ) &&
+    if (path.size() >= 3 &&
+        ((path[0] >= L'A' && path[0] <= L'Z') || (path[0] >= L'a' && path[0] <= L'z')) &&
         path[1] == L':' &&
-        (path[2] == L'\\' || path[2] == L'/')
-    )
+        (path[2] == L'\\' || path[2] == L'/'))
         return true;
 
     return path.size() >= 2 && path[0] == L'\\' && path[1] == L'\\';
@@ -166,11 +154,7 @@ bool absolute_path(const std::wstring& path)
 
 BrayPlatformStatus load_path(BrayPlatformPath path, std::uint32_t policy, NativeLibrary* library)
 {
-    if (
-        path.address == nullptr ||
-        path.length == 0 ||
-        path.length % sizeof(wchar_t) != 0
-    )
+    if (path.address == nullptr || path.length == 0 || path.length % sizeof(wchar_t) != 0)
         return status(invalid_input);
 
     const auto length = path.length / sizeof(wchar_t);
@@ -182,21 +166,15 @@ BrayPlatformStatus load_path(BrayPlatformPath path, std::uint32_t policy, Native
     native_path.resize(static_cast<std::size_t>(length));
     std::memcpy(native_path.data(), path.address, static_cast<std::size_t>(path.length));
 
-    if (
-        native_path.find(L'\0') != std::wstring::npos ||
-        !absolute_path(native_path)
-    )
+    if (native_path.find(L'\0') != std::wstring::npos || !absolute_path(native_path))
         return status(invalid_input);
 
     if (policy != platform_default && policy != local_immediate)
         return policy <= global_lazy ? status(unsupported) : status(invalid_input);
 
     SetLastError(ERROR_SUCCESS);
-    *library = LoadLibraryExW(
-        native_path.c_str(),
-        nullptr,
-        LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32
-    );
+    *library =
+        LoadLibraryExW(native_path.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
 
     return *library == nullptr ? native_failure(GetLastError()) : status(success);
 }
@@ -241,29 +219,25 @@ BrayPlatformStatus loader_policy(std::uint32_t policy, int* flags)
 {
     switch (policy)
     {
-    case platform_default:
-    case local_immediate:
-        *flags = RTLD_LOCAL | RTLD_NOW;
-        return status(success);
-    case local_lazy:
-        *flags = RTLD_LOCAL | RTLD_LAZY;
-        return status(success);
-    case global_immediate:
-        *flags = RTLD_GLOBAL | RTLD_NOW;
-        return status(success);
-    case global_lazy:
-        *flags = RTLD_GLOBAL | RTLD_LAZY;
-        return status(success);
-    default:
-        return status(invalid_input);
+        case platform_default:
+        case local_immediate:
+            *flags = RTLD_LOCAL | RTLD_NOW;
+            return status(success);
+        case local_lazy:
+            *flags = RTLD_LOCAL | RTLD_LAZY;
+            return status(success);
+        case global_immediate:
+            *flags = RTLD_GLOBAL | RTLD_NOW;
+            return status(success);
+        case global_lazy:
+            *flags = RTLD_GLOBAL | RTLD_LAZY;
+            return status(success);
+        default:
+            return status(invalid_input);
     }
 }
 
-BrayPlatformStatus load_named(
-    const char* name,
-    std::uint32_t policy,
-    NativeLibrary* library
-)
+BrayPlatformStatus load_named(const char* name, std::uint32_t policy, NativeLibrary* library)
 {
     int flags = 0;
     const auto policy_status = loader_policy(policy, &flags);
@@ -284,22 +258,12 @@ BrayPlatformStatus load_named(
 
 BrayPlatformStatus load_path(BrayPlatformPath path, std::uint32_t policy, NativeLibrary* library)
 {
-    if (
-        path.address == nullptr ||
-        path.length == 0 ||
-        path.length > std::numeric_limits<std::size_t>::max()
-    )
+    if (path.address == nullptr || path.length == 0 || path.length > std::numeric_limits<std::size_t>::max())
         return status(invalid_input);
 
-    std::string native_path{
-        reinterpret_cast<const char*>(path.address),
-        static_cast<std::size_t>(path.length)
-    };
+    std::string native_path{reinterpret_cast<const char*>(path.address), static_cast<std::size_t>(path.length)};
 
-    if (
-        native_path.find('\0') != std::string::npos ||
-        !absolute_path(native_path)
-    )
+    if (native_path.find('\0') != std::string::npos || !absolute_path(native_path))
         return status(invalid_input);
 
     return load_named(native_path.c_str(), policy, library);
@@ -361,14 +325,9 @@ extern "C" BrayPlatformStatus bray_platform_dynamic_library_open_path(
     std::uint64_t* opened
 )
 {
-    if (
-        opened == nullptr ||
+    if (opened == nullptr ||
         !aligned(opened, alignof(std::uint64_t)) ||
-        (
-            path.address != nullptr &&
-            ranges_overlap(path.address, path.length, opened, sizeof(*opened))
-        )
-    )
+        (path.address != nullptr && ranges_overlap(path.address, path.length, opened, sizeof(*opened))))
         return status(invalid_input);
 
     *opened = 0;
@@ -444,14 +403,12 @@ extern "C" BrayPlatformStatus bray_platform_dynamic_library_symbol(
     std::uint8_t** address
 )
 {
-    if (
-        name == nullptr ||
+    if (name == nullptr ||
         length == 0 ||
         length > std::numeric_limits<std::size_t>::max() ||
         address == nullptr ||
         !aligned(address, alignof(void*)) ||
-        ranges_overlap(name, length, address, sizeof(*address))
-    )
+        ranges_overlap(name, length, address, sizeof(*address)))
         return status(invalid_input);
 
     *address = nullptr;

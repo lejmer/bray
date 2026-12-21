@@ -1,0 +1,28 @@
+BasedOnStyle: LLVM
+ColumnLimit: 120
+IndentWidth: 4
+IndentCaseLabels: true
+IndentExternBlock: NoIndent
+PointerAlignment: Left
+BreakBeforeBraces: Allman
+AllowShortFunctionsOnASingleLine: None
+SortIncludes: Never
+FixNamespaceComments: false
+BreakStringLiterals: false
+PenaltyReturnTypeOnItsOwnLine: 100000
+# A list that does not fit on one line has one item per line, and its delimiters stand on lines of their own.
+BinPackArguments: false
+BinPackParameters: OnePerLine
+AllowAllArgumentsOnNextLine: false
+AllowAllParametersOfDeclarationOnNextLine: false
+BreakAfterOpenBracketBracedList: true
+BreakBeforeCloseBracketBracedList: true
+BreakAfterOpenBracketFunction: true
+BreakBeforeCloseBracketFunction: true
+# A condition that does not fit on one line has one operand of `&&` or `||` per line.
+AlignOperands: DontAlign
+BreakBinaryOperations:
+  Default: Never
+  PerOperator:
+    - Operators: ['&&', '||']
+      Style: OnePerLine

@@ -6,10 +6,12 @@ namespace
 
 class DefinitionSizeStream final : public llvm::raw_ostream
 {
-public:
-    DefinitionSizeStream() : llvm::raw_ostream(true) {}
+  public:
+    DefinitionSizeStream() : llvm::raw_ostream(true)
+    {
+    }
 
-private:
+  private:
     void write_impl(const char*, std::size_t size) override
     {
         bytes += size;

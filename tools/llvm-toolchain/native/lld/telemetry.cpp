@@ -144,15 +144,10 @@ llvm::SmallVector<char, 64> encode_cache_state(const CachedState& state)
     return bytes;
 }
 
-std::optional<std::pair<llvm::StringRef, CachedState>> decode_cache_entry(
-    llvm::StringRef bytes
-)
+std::optional<std::pair<llvm::StringRef, CachedState>> decode_cache_entry(llvm::StringRef bytes)
 {
     constexpr std::size_t payload_size = sizeof(std::uint32_t) + 5 * sizeof(std::uint64_t);
-    constexpr std::size_t trailer_size =
-        payload_size +
-        toolchain_identity.size() +
-        cache_magic.size();
+    constexpr std::size_t trailer_size = payload_size + toolchain_identity.size() + cache_magic.size();
 
     if (bytes.size() < trailer_size)
         return std::nullopt;
@@ -174,14 +169,12 @@ std::optional<std::pair<llvm::StringRef, CachedState>> decode_cache_entry(
     const std::optional<std::uint64_t> eliminated_data = read_u64(trailer, offset);
     const std::optional<std::uint64_t> eliminated_bytes = read_u64(trailer, offset);
 
-    if (
-        found_format != format ||
+    if (found_format != format ||
         !imported_functions ||
         !imported_data ||
         !eliminated_functions ||
         !eliminated_data ||
-        !eliminated_bytes
-    )
+        !eliminated_bytes)
         return std::nullopt;
 
     return std::pair{
@@ -196,26 +189,20 @@ std::optional<std::pair<llvm::StringRef, CachedState>> decode_cache_entry(
     };
 }
 
-llvm::DenseMap<llvm::GlobalValue::GUID, DefinitionState> definitions(
-    const llvm::Module& module
-)
+llvm::DenseMap<llvm::GlobalValue::GUID, DefinitionState> definitions(const llvm::Module& module)
 {
     llvm::DenseMap<llvm::GlobalValue::GUID, DefinitionState> result;
 
-    bray::lld::definition_sizes(module, [&result](
-        const llvm::GlobalValue& value,
-        std::uint64_t bytes
-    ) {
-        const DefinitionKind kind =
-            value.getValueType()->isFunctionTy()
-            ? DefinitionKind::Function
-            : DefinitionKind::Data;
+    bray::lld::definition_sizes(
+        module,
+        [&result](const llvm::GlobalValue& value, std::uint64_t bytes)
+        {
+            const DefinitionKind kind =
+                value.getValueType()->isFunctionTy() ? DefinitionKind::Function : DefinitionKind::Data;
 
-        result.try_emplace(
-            value.getGUIDOrFallback(),
-            DefinitionState{kind, bytes}
-        );
-    });
+            result.try_emplace(value.getGUIDOrFallback(), DefinitionState{kind, bytes});
+        }
+    );
 
     return result;
 }
@@ -269,7 +256,7 @@ const char* driver_name()
 
 class Telemetry
 {
-public:
+  public:
     static Telemetry& get()
     {
         static Telemetry telemetry;
@@ -287,35 +274,26 @@ public:
         if (!active())
             return;
 
-        const llvm::lto::Config::ModuleHookFn prior_internalize =
-            std::move(config.PostInternalizeModuleHook);
-        const llvm::lto::Config::ModuleHookFn prior_import =
-            std::move(config.PostImportModuleHook);
-        const llvm::lto::Config::ModuleHookFn prior_opt =
-            std::move(config.PostOptModuleHook);
+        const llvm::lto::Config::ModuleHookFn prior_internalize = std::move(config.PostInternalizeModuleHook);
+        const llvm::lto::Config::ModuleHookFn prior_import = std::move(config.PostImportModuleHook);
+        const llvm::lto::Config::ModuleHookFn prior_opt = std::move(config.PostOptModuleHook);
 
-        config.PostInternalizeModuleHook = [this, prior_internalize](
-            unsigned task,
-            const llvm::Module& module
-        ) {
+        config.PostInternalizeModuleHook = [this, prior_internalize](unsigned task, const llvm::Module& module)
+        {
             record_internalized(task, module);
 
             return !prior_internalize || prior_internalize(task, module);
         };
 
-        config.PostImportModuleHook = [this, prior_import](
-            unsigned task,
-            const llvm::Module& module
-        ) {
+        config.PostImportModuleHook = [this, prior_import](unsigned task, const llvm::Module& module)
+        {
             record_imported(task, module);
 
             return !prior_import || prior_import(task, module);
         };
 
-        config.PostOptModuleHook = [this, prior_opt](
-            unsigned task,
-            const llvm::Module& module
-        ) {
+        config.PostOptModuleHook = [this, prior_opt](unsigned task, const llvm::Module& module)
+        {
             record_optimized(task, module);
 
             return !prior_opt || prior_opt(task, module);
@@ -422,10 +400,9 @@ public:
         const std::uint64_t active = active_workers.fetch_add(1) + 1;
         std::uint64_t observed = peak_workers.load();
 
-        while (
-            observed < active &&
-            !peak_workers.compare_exchange_weak(observed, active)
-        ) {}
+        while (observed < active && !peak_workers.compare_exchange_weak(observed, active))
+        {
+        }
     }
 
     void release_worker()
@@ -490,8 +467,10 @@ public:
         static_cast<void>(ignored);
     }
 
-private:
-    Telemetry() : report_path(llvm::sys::Process::GetEnv(report_environment)) {}
+  private:
+    Telemetry() : report_path(llvm::sys::Process::GetEnv(report_environment))
+    {
+    }
 
     void add_to_totals(const ModuleState& state)
     {
@@ -512,7 +491,7 @@ private:
 
 class CacheStream final : public llvm::CachedFileStream
 {
-public:
+  public:
     CacheStream(
         std::unique_ptr<llvm::raw_pwrite_stream> output,
         llvm::AddBufferFn add_buffer,
@@ -522,13 +501,10 @@ public:
         unsigned task,
         Telemetry& telemetry
     )
-        : llvm::CachedFileStream(std::move(output), std::move(entry_path)),
-          add_buffer(std::move(add_buffer)),
-          temporary(std::move(temporary)),
-          module_name(std::move(module_name)),
-          task(task),
-          telemetry(telemetry)
-    {}
+        : llvm::CachedFileStream(std::move(output), std::move(entry_path)), add_buffer(std::move(add_buffer)),
+          temporary(std::move(temporary)), module_name(std::move(module_name)), task(task), telemetry(telemetry)
+    {
+    }
 
     llvm::Error commit() override
     {
@@ -537,13 +513,12 @@ public:
 
         OS.reset();
 
-        llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>> object =
-            llvm::MemoryBuffer::getOpenFile(
-                llvm::sys::fs::convertFDToNativeFile(temporary.FD),
-                ObjectPathName,
-                -1,
-                false
-            );
+        llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>> object = llvm::MemoryBuffer::getOpenFile(
+            llvm::sys::fs::convertFDToNativeFile(temporary.FD),
+            ObjectPathName,
+            -1,
+            false
+        );
 
         if (!object)
             return llvm::createStringError(object.getError(), "cannot read ThinLTO cache entry");
@@ -552,12 +527,7 @@ public:
         const CachedState state = telemetry.cached_state(task);
         const llvm::SmallVector<char, 64> trailer = encode_cache_state(state);
 
-        llvm::raw_fd_ostream append(
-            temporary.FD,
-            false,
-            true,
-            llvm::raw_ostream::OStreamKind::OK_FDStream
-        );
+        llvm::raw_fd_ostream append(temporary.FD, false, true, llvm::raw_ostream::OStreamKind::OK_FDStream);
 
         append.write(trailer.data(), trailer.size());
         append.flush();
@@ -571,17 +541,12 @@ public:
         if (llvm::Error error = temporary.keep(ObjectPathName))
         {
             const std::error_code code = llvm::errorToErrorCode(std::move(error));
-            const bool concurrent_entry =
-                llvm::sys::fs::exists(ObjectPathName) && (
-                    code == std::errc::file_exists || code == std::errc::permission_denied
-                );
+            const bool concurrent_entry = llvm::sys::fs::exists(ObjectPathName) &&
+                (code == std::errc::file_exists || code == std::errc::permission_denied);
 
             if (!concurrent_entry)
             {
-                return llvm::createStringError(
-                    code,
-                    "cannot publish ThinLTO cache entry"
-                );
+                return llvm::createStringError(code, "cannot publish ThinLTO cache entry");
             }
         }
         else
@@ -594,7 +559,7 @@ public:
         return llvm::Error::success();
     }
 
-private:
+  private:
     llvm::AddBufferFn add_buffer;
     llvm::sys::fs::TempFile temporary;
     std::string module_name;
@@ -602,9 +567,7 @@ private:
     Telemetry& telemetry;
 };
 
-llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>> read_cache_entry(
-    llvm::StringRef path
-)
+llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>> read_cache_entry(llvm::StringRef path)
 {
     llvm::Expected<llvm::sys::fs::file_t> opened =
         llvm::sys::fs::openNativeFileForRead(path, llvm::sys::fs::OF_UpdateAtime);
@@ -613,12 +576,8 @@ llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>> read_cache_entry(
         return llvm::errorToErrorCode(opened.takeError());
 
     llvm::sys::fs::file_t descriptor = *opened;
-    llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>> buffer = llvm::MemoryBuffer::getOpenFile(
-        descriptor,
-        path,
-        -1,
-        false
-    );
+    llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>> buffer =
+        llvm::MemoryBuffer::getOpenFile(descriptor, path, -1, false);
 
     const std::error_code close_error = llvm::sys::fs::closeFile(descriptor);
 
@@ -641,10 +600,7 @@ void configure_telemetry(llvm::lto::Config& config)
     Telemetry::get().configure(config);
 }
 
-llvm::Expected<llvm::FileCache> telemetry_cache(
-    const llvm::Twine& directory_reference,
-    llvm::AddBufferFn add_buffer
-)
+llvm::Expected<llvm::FileCache> telemetry_cache(const llvm::Twine& directory_reference, llvm::AddBufferFn add_buffer)
 {
     Telemetry& telemetry = Telemetry::get();
 
@@ -655,15 +611,15 @@ llvm::Expected<llvm::FileCache> telemetry_cache(
     directory_reference.toVector(directory);
 
     auto cache = [directory, add_buffer = std::move(add_buffer), &telemetry](
-        unsigned task,
-        llvm::StringRef key,
-        const llvm::Twine& module_name
-    ) -> llvm::Expected<llvm::AddStreamFn> {
+                     unsigned task,
+                     llvm::StringRef key,
+                     const llvm::Twine& module_name
+                 ) -> llvm::Expected<llvm::AddStreamFn>
+    {
         llvm::SmallString<160> entry_path;
         llvm::sys::path::append(entry_path, directory, "llvmcache-" + key);
 
-        llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>> entry =
-            read_cache_entry(entry_path);
+        llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>> entry = read_cache_entry(entry_path);
 
         if (entry)
         {
@@ -671,11 +627,7 @@ llvm::Expected<llvm::FileCache> telemetry_cache(
 
             if (decoded)
             {
-                add_buffer(
-                    task,
-                    module_name,
-                    llvm::MemoryBuffer::getMemBufferCopy(decoded->first, entry_path)
-                );
+                add_buffer(task, module_name, llvm::MemoryBuffer::getMemBufferCopy(decoded->first, entry_path));
 
                 telemetry.record_cache_hit(decoded->second);
 
@@ -684,44 +636,33 @@ llvm::Expected<llvm::FileCache> telemetry_cache(
 
             const std::error_code removal = llvm::sys::fs::remove(entry_path);
 
-            if (
-                removal &&
-                removal != std::errc::no_such_file_or_directory &&
-                removal != std::errc::permission_denied)
+            if (removal && removal != std::errc::no_such_file_or_directory && removal != std::errc::permission_denied)
             {
-                return llvm::createStringError(
-                    removal,
-                    "cannot replace invalid ThinLTO cache entry"
-                );
+                return llvm::createStringError(removal, "cannot replace invalid ThinLTO cache entry");
             }
         }
-        else if (
-            entry.getError() != std::errc::no_such_file_or_directory &&
-            entry.getError() != std::errc::permission_denied
-        )
+        else if (entry.getError() != std::errc::no_such_file_or_directory &&
+                 entry.getError() != std::errc::permission_denied)
         {
             return llvm::createStringError(entry.getError(), "cannot read ThinLTO cache entry");
         }
 
         telemetry.record_cache_miss();
 
-        return [
-            directory,
-            entry_path = entry_path.str().str(),
-            add_buffer,
-            &telemetry
-        ](unsigned task, const llvm::Twine& module_name) -> llvm::Expected<std::unique_ptr<llvm::CachedFileStream>>
+        return [directory, entry_path = entry_path.str().str(), add_buffer, &telemetry](
+                   unsigned task,
+                   const llvm::Twine& module_name
+               ) -> llvm::Expected<std::unique_ptr<llvm::CachedFileStream>>
         {
             if (std::error_code error = llvm::sys::fs::create_directories(directory, true))
                 return llvm::createStringError(error, "cannot create ThinLTO cache directory");
 
             llvm::SmallString<160> temporary_model;
             llvm::sys::path::append(temporary_model, directory, "Thin-%%%%%%.tmp.o");
-            llvm::Expected<llvm::sys::fs::TempFile> temporary =
-                llvm::sys::fs::TempFile::create(
-                    temporary_model,
-                    llvm::sys::fs::owner_read | llvm::sys::fs::owner_write
-                );
+            llvm::Expected<llvm::sys::fs::TempFile> temporary = llvm::sys::fs::TempFile::create(
+                temporary_model,
+                llvm::sys::fs::owner_read | llvm::sys::fs::owner_write
+            );
 
             if (!temporary)
                 return temporary.takeError();

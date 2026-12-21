@@ -32,6 +32,7 @@ impl TestProgress {
         }
     }
 
+    #[expect(clippy::print_stderr, reason = "live results go to the terminal while the tests still run")]
     pub(super) fn finish_result(&mut self, result: &TestInvocationResult) {
         if self.live_results && self.reported.insert(result.identity().clone()) {
             let duration = result.duration().map(|duration| duration.duration());

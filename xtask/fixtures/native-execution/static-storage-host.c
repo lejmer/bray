@@ -48,11 +48,7 @@ static static_access find_thread_access(const product_host_descriptor* descripto
     return result;
 }
 
-static uintptr_t find_product_value_address(
-    const static_host_entry* entries,
-    size_t count,
-    int32_t expected
-)
+static uintptr_t find_product_value_address(const static_host_entry* entries, size_t count, int32_t expected)
 {
     uintptr_t result = 0;
 
@@ -114,11 +110,7 @@ static void* thread_entry(void* value)
 }
 #endif
 
-static int check_thread_static(
-    product_host_control control,
-    static_access access,
-    static_access cleanup_access
-)
+static int check_thread_static(product_host_control control, static_access access, static_access cleanup_access)
 {
     product_host_observation attached = control(PRODUCT_HOST_ATTACH_CURRENT_THREAD);
 
@@ -129,13 +121,7 @@ static int check_thread_static(
     uintptr_t second = access();
     uintptr_t cleanup = cleanup_access();
 
-    if (
-        first == 0 ||
-        first != second ||
-        *(int32_t*)first != 42 ||
-        cleanup == 0 ||
-        *(int32_t*)cleanup != 192837465
-    )
+    if (first == 0 || first != second || *(int32_t*)first != 42 || cleanup == 0 || *(int32_t*)cleanup != 192837465)
         return 21;
 
     *(int32_t*)first = 99;
@@ -193,10 +179,8 @@ static int check_product_scoped_thread_statics(
     if (first_access == NULL || second_access == NULL)
         return 34;
 
-    if (
-        !observation_is(first_control(PRODUCT_HOST_ATTACH_CURRENT_THREAD), 0, 1) ||
-        !observation_is(second_control(PRODUCT_HOST_ATTACH_CURRENT_THREAD), 0, 1)
-    )
+    if (!observation_is(first_control(PRODUCT_HOST_ATTACH_CURRENT_THREAD), 0, 1) ||
+        !observation_is(second_control(PRODUCT_HOST_ATTACH_CURRENT_THREAD), 0, 1))
         return 35;
 
     uintptr_t first = first_access();
@@ -231,10 +215,7 @@ static int exercise_host(
 {
     product_host_observation formed = control(PRODUCT_HOST_FORM);
 
-    if (
-        !observation_is(formed, 0, 1) ||
-        descriptor->abi_version != 1
-    )
+    if (!observation_is(formed, 0, 1) || descriptor->abi_version != 1)
         return 40;
 
     if (descriptor->static_count < 6 || descriptor->static_entry == NULL)
@@ -255,10 +236,7 @@ static int exercise_host(
         static_host_entry entry_value = descriptor->static_entry(index);
         const static_host_entry* entry = &entry_value;
 
-        if (
-            entry->abi_version != 1 ||
-            entry->order != index
-        )
+        if (entry->abi_version != 1 || entry->order != index)
             return 43;
 
         if (entry->duration == 0)
@@ -299,11 +277,9 @@ static int exercise_host(
 
         for (size_t target = 0; target < product_count; target += 1)
         {
-            if (
-                candidate != target &&
+            if (candidate != target &&
                 relocated == product_entries[target].storage &&
-                identity_is(dependency, product_entries[target].identity)
-            )
+                identity_is(dependency, product_entries[target].identity))
                 found_static_relocation = 1;
         }
     }
@@ -311,11 +287,7 @@ static int exercise_host(
     if (!found_static_relocation)
         return 49;
 
-    uintptr_t cleanup_probe = find_product_value_address(
-        product_entries,
-        product_count,
-        135791113
-    );
+    uintptr_t cleanup_probe = find_product_value_address(product_entries, product_count, 135791113);
 
     if (cleanup_probe == 0)
         return 69;
@@ -342,11 +314,7 @@ static int exercise_host(
 
     product_host_observation closed = control(PRODUCT_HOST_RELEASE_EXTERNAL);
 
-    if (
-        !observation_is(closed, 2, 3) ||
-        closed.cleaned_statics != product_count ||
-        closed.cleanup_incidents != 0
-    )
+    if (!observation_is(closed, 2, 3) || closed.cleaned_statics != product_count || closed.cleanup_incidents != 0)
         return 55;
 
     int32_t cleaned_probe = 0;
@@ -357,10 +325,7 @@ static int exercise_host(
 
     product_host_observation formed_again = control(PRODUCT_HOST_FORM);
 
-    if (
-        !observation_is(formed_again, 2, 3) ||
-        formed_again.cleaned_statics != product_count
-    )
+    if (!observation_is(formed_again, 2, 3) || formed_again.cleaned_statics != product_count)
         return 60;
 
     memcpy(&cleaned_probe, (void*)cleanup_probe, sizeof(cleaned_probe));
@@ -373,7 +338,6 @@ static int exercise_host(
 
     return 0;
 }
-
 
 static int hex_digit(char digit)
 {
@@ -426,28 +390,22 @@ int main(int argument_count, char** arguments)
     if (first_library == NULL || second_library == NULL || first_library == second_library)
         return 61;
 
-    product_host_control first_control =
-        (product_host_control)provider_host_symbol(first_library, arguments[3]);
-    product_host_control second_control =
-        (product_host_control)provider_host_symbol(second_library, arguments[3]);
+    product_host_control first_control = (product_host_control)provider_host_symbol(first_library, arguments[3]);
+    product_host_control second_control = (product_host_control)provider_host_symbol(second_library, arguments[3]);
     const product_host_descriptor* first_descriptor =
         (const product_host_descriptor*)provider_host_symbol(first_library, arguments[4]);
     const product_host_descriptor* second_descriptor =
         (const product_host_descriptor*)provider_host_symbol(second_library, arguments[4]);
 
-    if (
-        first_control == NULL ||
+    if (first_control == NULL ||
         second_control == NULL ||
         first_descriptor == NULL ||
         second_descriptor == NULL ||
-        first_descriptor == second_descriptor
-    )
+        first_descriptor == second_descriptor)
         return 62;
 
-    if (
-        provider_host_symbol(first_library, arguments[5]) != NULL ||
-        provider_host_symbol(second_library, arguments[5]) != NULL
-    )
+    if (provider_host_symbol(first_library, arguments[5]) != NULL ||
+        provider_host_symbol(second_library, arguments[5]) != NULL)
         return 68;
 
     provider_host_initialize();
@@ -455,23 +413,20 @@ int main(int argument_count, char** arguments)
     provider_host_owner first_owner = {first_library, ATOMIC_VAR_INIT(1), (uintptr_t)first_descriptor, 0};
     provider_host_owner second_owner = {second_library, ATOMIC_VAR_INIT(1), (uintptr_t)second_descriptor, 0};
     provider_binding first_binding =
-    {
-        1, 3, &provider_host_domain,
-        {(uintptr_t)&first_owner, &provider_host_callbacks}, NULL, 0
-    };
+        {1, 3, &provider_host_domain, {(uintptr_t)&first_owner, &provider_host_callbacks}, NULL, 0};
     provider_binding second_binding =
-    {
-        1, 3, &provider_host_domain,
-        {(uintptr_t)&second_owner, &provider_host_callbacks}, NULL, 0
-    };
+        {1, 3, &provider_host_domain, {(uintptr_t)&second_owner, &provider_host_callbacks}, NULL, 0};
     provider_observation first_formed = {0};
     provider_observation second_formed = {0};
 
-    if (first_descriptor->provider == NULL || second_descriptor->provider == NULL ||
+    if (first_descriptor->provider == NULL ||
+        second_descriptor->provider == NULL ||
         first_descriptor->provider->form((uintptr_t)first_descriptor, &first_binding, &first_formed) != 0 ||
         second_descriptor->provider->form((uintptr_t)second_descriptor, &second_binding, &second_formed) != 0 ||
-        !observation_is(first_formed.observation, 0, 1) || !observation_is(second_formed.observation, 0, 1) ||
-        first_formed.handle.epoch == second_formed.handle.epoch || first_formed.handle.epoch == 0)
+        !observation_is(first_formed.observation, 0, 1) ||
+        !observation_is(second_formed.observation, 0, 1) ||
+        first_formed.handle.epoch == second_formed.handle.epoch ||
+        first_formed.handle.epoch == 0)
     {
         return 104;
     }
@@ -518,10 +473,7 @@ int main(int argument_count, char** arguments)
 
     product_host_observation second_open = second_control(PRODUCT_HOST_OBSERVE);
 
-    if (
-        !observation_is(second_open, 0, 1) ||
-        second_open.initialized_statics != product_static_count
-    )
+    if (!observation_is(second_open, 0, 1) || second_open.initialized_statics != product_static_count)
         return 64;
 
     uintptr_t second_product_address = 0;
@@ -537,28 +489,24 @@ int main(int argument_count, char** arguments)
         }
     }
 
-    if (
-        first_product_address == 0 ||
-        second_product_address == 0 ||
-        first_product_address == second_product_address
-    )
+    if (first_product_address == 0 || second_product_address == 0 || first_product_address == second_product_address)
         return 65;
 
     product_host_observation second_closed = second_control(PRODUCT_HOST_CLOSE);
 
-    if (
-        !observation_is(second_closed, 2, 3) ||
+    if (!observation_is(second_closed, 2, 3) ||
         second_closed.cleaned_statics != product_static_count ||
-        second_closed.cleanup_incidents != 0
-    )
+        second_closed.cleanup_incidents != 0)
         return 66;
 
     provider_retirement first_retired = {0};
     provider_retirement second_retired = {0};
 
     if (provider_host_domain.retire(first_formed.handle.descriptor, first_formed.handle.epoch, &first_retired) != 0 ||
-        provider_host_domain.retire(second_formed.handle.descriptor, second_formed.handle.epoch, &second_retired) != 0 ||
-        first_retired.observation.status != 0 || second_retired.observation.status != 0)
+        provider_host_domain.retire(second_formed.handle.descriptor, second_formed.handle.epoch, &second_retired) !=
+            0 ||
+        first_retired.observation.status != 0 ||
+        second_retired.observation.status != 0)
     {
         return 105;
     }
@@ -568,7 +516,8 @@ int main(int argument_count, char** arguments)
 
     provider_observation stale = {0};
 
-    if (first_owner.closes != 1 || second_owner.closes != 1 ||
+    if (first_owner.closes != 1 ||
+        second_owner.closes != 1 ||
         provider_host_domain.control(first_formed.handle.descriptor, first_formed.handle.epoch, 6, &stale) != 0 ||
         stale.observation.status != 3)
     {

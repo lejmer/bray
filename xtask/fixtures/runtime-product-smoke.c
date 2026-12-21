@@ -58,8 +58,6 @@ typedef struct
     const void* provider;
 } HostDescriptor;
 
-
-
 static unsigned product_visits;
 static unsigned product_destroyed;
 static unsigned product_node;
@@ -82,7 +80,8 @@ static void product_prepare_second(void)
 }
 
 static void product_detach(void)
-{}
+{
+}
 
 static void product_admit(uint32_t operation, RunOutcome* outcome)
 {
@@ -146,10 +145,7 @@ static StaticEntry product_entry(size_t ordinal)
         1,
         product_access,
         ordinal == 0 ? product_prepare_first : product_prepare_second,
-        {
-            ordinal == 0 ? product_admit : product_admit_second,
-            product_finalize
-        },
+        {ordinal == 0 ? product_admit : product_admit_second, product_finalize},
         product_destroy,
         product_detach,
         product_dependency,
@@ -171,7 +167,7 @@ extern uint32_t bray_runtime_product_host_control(uintptr_t, uint32_t, HostObser
 
 static void check_shutdown_during_product_admission(void)
 {
-    static const HostDescriptor descriptor = { .abi_version = 1, .identity = {7} };
+    static const HostDescriptor descriptor = {.abi_version = 1, .identity = {7}};
     HostObservation result = {0};
 
     assert(bray_runtime_thread_attachment_enter() == 0);
@@ -193,9 +189,7 @@ static HostObservation product_control(unsigned selected, uint32_t operation)
 {
     HostObservation result;
 
-    assert(bray_runtime_product_host_control(
-        (uintptr_t)&teardown_products[selected], operation, &result
-    ) == 0);
+    assert(bray_runtime_product_host_control((uintptr_t)&teardown_products[selected], operation, &result) == 0);
 
     return result;
 }
@@ -229,10 +223,7 @@ static StaticEntry interrupted_entry(size_t ordinal)
         1,
         product_access,
         product_prepare_first,
-        {
-            interrupted_admission,
-            product_finalize
-        },
+        {interrupted_admission, product_finalize},
         product_destroy,
         product_detach,
         product_dependency,
@@ -245,13 +236,7 @@ static StaticEntry interrupted_entry(size_t ordinal)
     return entry;
 }
 
-static const HostDescriptor interrupted_product = {
-    1,
-    {4},
-    interrupted_entry,
-    4096,
-    NULL
-};
+static const HostDescriptor interrupted_product = {1, {4}, interrupted_entry, 4096, NULL};
 
 static void check_interrupted_formation(void)
 {
@@ -259,9 +244,7 @@ static void check_interrupted_formation(void)
     product_visits = product_destroyed = product_sequence = 0;
 
     HostObservation result = {0};
-    uint32_t native = bray_runtime_product_host_control(
-        (uintptr_t)&interrupted_product, 0, &result
-    );
+    uint32_t native = bray_runtime_product_host_control((uintptr_t)&interrupted_product, 0, &result);
 
     atomic_store(&reject_allocations, 0);
 
@@ -273,9 +256,7 @@ static void check_interrupted_formation(void)
     assert(interrupted_released == 0);
 
     unsigned visits = product_visits;
-    assert(bray_runtime_product_host_control(
-        (uintptr_t)&interrupted_product, 5, &result
-    ) == 0);
+    assert(bray_runtime_product_host_control((uintptr_t)&interrupted_product, 5, &result) == 0);
     assert(result.status == 5 && result.state == 4);
     assert(product_visits == visits && product_destroyed == interrupted_admitted);
 }
@@ -316,7 +297,11 @@ static void check_product_teardown(void)
     printf(
         "product_teardown formation_bytes=%zu formation_blocks=%u statics=2 "
         "descriptor_visits=%u destructions=%u post_admission_allocations=%u\n",
-        formation_bytes, formation_blocks, product_visits, product_destroyed, attempts
+        formation_bytes,
+        formation_blocks,
+        product_visits,
+        product_destroyed,
+        attempts
     );
 
     product_failure = 1;
@@ -375,13 +360,7 @@ static void reject_thread_backing(uint32_t operation, RunOutcome* outcome)
 
 static void check_thread_product_teardown(void)
 {
-    static const HostDescriptor descriptor = {
-        1,
-        {5},
-        thread_product_entry,
-        2,
-        NULL
-    };
+    static const HostDescriptor descriptor = {1, {5}, thread_product_entry, 2, NULL};
     HostObservation result;
 
     product_failure = 0;
@@ -405,10 +384,8 @@ static void check_thread_product_teardown(void)
     {
         StaticEntry entry = thread_product_entry(index - 1);
 
-        ThreadRegistration registration = {
-            (uintptr_t)&descriptor, entry.identity, entry.prepare,
-            entry.finalizer, entry.destroy, entry.detach
-        };
+        ThreadRegistration registration =
+            {(uintptr_t)&descriptor, entry.identity, entry.prepare, entry.finalizer, entry.destroy, entry.detach};
 
         if (index == 2)
         {
@@ -457,6 +434,9 @@ static void check_thread_product_teardown(void)
     printf(
         "tls_domain membership_bytes=%zu membership_blocks=%u statics=2 "
         "warm_accesses=256 warm_allocations=%u cleanup_allocations=%u\n",
-        membership_bytes, membership_blocks, warm_allocations, cleanup_allocations
+        membership_bytes,
+        membership_blocks,
+        warm_allocations,
+        cleanup_allocations
     );
 }

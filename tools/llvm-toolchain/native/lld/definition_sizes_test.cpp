@@ -55,13 +55,14 @@ define ptr @resolver() {
     llvm::DenseMap<llvm::GlobalValue::GUID, std::uint64_t> actual;
     bool repeated_definition = false;
 
-    bray::lld::definition_sizes(*module, [&actual, &repeated_definition](
-        const llvm::GlobalValue& value,
-        std::uint64_t bytes
-    ) {
-        if (!actual.try_emplace(value.getGUIDOrFallback(), bytes).second)
-            repeated_definition = true;
-    });
+    bray::lld::definition_sizes(
+        *module,
+        [&actual, &repeated_definition](const llvm::GlobalValue& value, std::uint64_t bytes)
+        {
+            if (!actual.try_emplace(value.getGUIDOrFallback(), bytes).second)
+                repeated_definition = true;
+        }
+    );
 
     if (repeated_definition)
     {

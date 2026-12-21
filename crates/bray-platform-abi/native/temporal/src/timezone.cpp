@@ -47,9 +47,8 @@ std::filesystem::path create_database_directory()
 
     for (std::uint64_t attempt = 0; attempt != 64; ++attempt)
     {
-        const auto name = std::string{"bray-tzdata-2026c-"} +
-            std::to_string(process_identity()) + "-" + std::to_string(seed) + "-" +
-            std::to_string(attempt);
+        const auto name = std::string{"bray-tzdata-2026c-"} + std::to_string(process_identity()) + "-" +
+            std::to_string(seed) + "-" + std::to_string(attempt);
         const auto path = root / name;
 
         if (std::filesystem::create_directory(path))
@@ -61,39 +60,39 @@ std::filesystem::path create_database_directory()
 
 void initialize_database()
 {
-    std::call_once(database_once, []
-    {
-        const auto directory = create_database_directory();
-
-        try
+    std::call_once(
+        database_once,
+        []
         {
-            for (const auto& file : BRAY_TZDATA_FILES)
+            const auto directory = create_database_directory();
+
+            try
             {
-                const auto path = directory / file.name;
-                std::ofstream output{path, std::ios::binary | std::ios::trunc};
+                for (const auto& file : BRAY_TZDATA_FILES)
+                {
+                    const auto path = directory / file.name;
+                    std::ofstream output{path, std::ios::binary | std::ios::trunc};
 
-                output.write(
-                    reinterpret_cast<const char*>(file.bytes),
-                    static_cast<std::streamsize>(file.length)
-                );
+                    output.write(reinterpret_cast<const char*>(file.bytes), static_cast<std::streamsize>(file.length));
 
-                if (!output)
-                    throw std::runtime_error("could not materialize embedded timezone data");
+                    if (!output)
+                        throw std::runtime_error("could not materialize embedded timezone data");
+                }
+
+                date::set_install(directory.string());
+                static_cast<void>(date::get_tzdb());
+            }
+            catch (...)
+            {
+                std::error_code ignored;
+                std::filesystem::remove_all(directory, ignored);
+                throw;
             }
 
-            date::set_install(directory.string());
-            static_cast<void>(date::get_tzdb());
-        }
-        catch (...)
-        {
             std::error_code ignored;
             std::filesystem::remove_all(directory, ignored);
-            throw;
         }
-
-        std::error_code ignored;
-        std::filesystem::remove_all(directory, ignored);
-    });
+    );
 }
 
 const date::time_zone* zone(std::uint64_t handle)
@@ -135,17 +134,9 @@ std::uint32_t publish_zone(const date::time_zone* value, std::uint64_t* handle)
 
 }
 
-extern "C" std::uint32_t bray_temporal_zone_load(
-    const std::uint8_t* name,
-    std::uint64_t length,
-    std::uint64_t* handle
-)
+extern "C" std::uint32_t bray_temporal_zone_load(const std::uint8_t* name, std::uint64_t length, std::uint64_t* handle)
 {
-    if (
-        handle == nullptr ||
-        (length != 0 && name == nullptr) ||
-        length > std::numeric_limits<std::size_t>::max()
-    )
+    if (handle == nullptr || (length != 0 && name == nullptr) || length > std::numeric_limits<std::size_t>::max())
         return invalid_value;
 
     try
@@ -175,26 +166,26 @@ extern "C" std::uint32_t bray_temporal_zone_load(
 
 namespace
 {
-    // Returns the TZ override, or an empty name when TZ is unset. The Windows C runtime deprecates
-    // getenv in favor of _dupenv_s, which other C libraries lack.
-    std::string zone_override()
-    {
+// Returns the TZ override, or an empty name when TZ is unset. The Windows C runtime deprecates
+// getenv in favor of _dupenv_s, which other C libraries lack.
+std::string zone_override()
+{
 #ifdef _WIN32
-        char* value = nullptr;
-        std::size_t length = 0;
+    char* value = nullptr;
+    std::size_t length = 0;
 
-        if (_dupenv_s(&value, &length, "TZ") != 0 || value == nullptr)
-            return {};
+    if (_dupenv_s(&value, &length, "TZ") != 0 || value == nullptr)
+        return {};
 
-        const std::unique_ptr<char, decltype(&std::free)> owned(value, &std::free);
+    const std::unique_ptr<char, decltype(&std::free)> owned(value, &std::free);
 
-        return std::string(owned.get());
+    return std::string(owned.get());
 #else
-        const char* value = std::getenv("TZ");
+    const char* value = std::getenv("TZ");
 
-        return value == nullptr ? std::string() : std::string(value);
+    return value == nullptr ? std::string() : std::string(value);
 #endif
-    }
+}
 }
 
 extern "C" std::uint32_t bray_temporal_zone_local(std::uint64_t* handle)
@@ -224,10 +215,7 @@ extern "C" std::uint32_t bray_temporal_zone_retain(std::uint64_t handle)
         std::lock_guard lock{zones_mutex};
         const auto found = zone_references.find(handle);
 
-        if (
-            found == zone_references.end() ||
-            found->second == std::numeric_limits<std::uint64_t>::max()
-        )
+        if (found == zone_references.end() || found->second == std::numeric_limits<std::uint64_t>::max())
             return invalid_value;
 
         ++found->second;
@@ -278,8 +266,7 @@ extern "C" std::uint32_t bray_temporal_zone_name(
     {
         const auto* value = zone(handle);
 
-        return value == nullptr ? invalid_value :
-            copy_text(value->name(), destination, capacity, written_or_required);
+        return value == nullptr ? invalid_value : copy_text(value->name(), destination, capacity, written_or_required);
     }
     catch (...)
     {
@@ -322,9 +309,7 @@ extern "C" std::uint32_t bray_temporal_observe(
             name = info.abbrev;
         }
 
-        const auto local = date::local_time<std::chrono::nanoseconds>{
-            instant.time_since_epoch() + offset
-        };
+        const auto local = date::local_time<std::chrono::nanoseconds>{instant.time_since_epoch() + offset};
         const auto copied = copy_text(name, abbreviation, capacity, written_or_required);
 
         if (copied != success)
@@ -395,12 +380,9 @@ extern "C" std::uint32_t bray_temporal_resolve(
             else
             {
                 kind = 2;
-                first = date::sys_time<std::chrono::nanoseconds>{
-                    info.first.end.time_since_epoch()
-                } - std::chrono::nanoseconds{1};
-                second = date::sys_time<std::chrono::nanoseconds>{
-                    info.second.begin.time_since_epoch()
-                };
+                first = date::sys_time<std::chrono::nanoseconds>{info.first.end.time_since_epoch()} -
+                    std::chrono::nanoseconds{1};
+                second = date::sys_time<std::chrono::nanoseconds>{info.second.begin.time_since_epoch()};
             }
         }
 

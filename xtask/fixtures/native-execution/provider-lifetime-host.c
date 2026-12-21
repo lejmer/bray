@@ -81,11 +81,7 @@ typedef struct
 
 extern uint32_t bray_runtime_scheduler_creation(uint32_t, uint64_t, size_t, worker_reference*);
 extern void bray_runtime_scheduler_destruction(const worker_reference*);
-extern uint32_t bray_runtime_worker_creation(
-    const worker_reference*,
-    const worker_callback*,
-    worker_reference*
-);
+extern uint32_t bray_runtime_worker_creation(const worker_reference*, const worker_callback*, worker_reference*);
 extern uint32_t bray_runtime_worker_demand(const worker_reference*, uint32_t, worker_failure*);
 extern void bray_runtime_worker_stop(const worker_reference*);
 extern void bray_runtime_worker_destruction(const worker_reference*);
@@ -292,8 +288,7 @@ static int check_report(
 
     const product_host_descriptor* descriptor =
         (const product_host_descriptor*)provider_host_symbol(library, "bray_linked_product_host");
-    produce_report produce = (produce_report)provider_host_symbol(library,
-        abnormal ? failing : normal);
+    produce_report produce = (produce_report)provider_host_symbol(library, abnormal ? failing : normal);
     state_address state = (state_address)provider_host_symbol(library, state_symbol);
 
     assert(descriptor != NULL && produce != NULL && state != NULL);
@@ -301,10 +296,7 @@ static int check_report(
     assert(descriptor->provider != NULL && descriptor->activation != NULL);
 
     provider_host_owner owner = {library, ATOMIC_VAR_INIT(1), (uintptr_t)descriptor, 0};
-    provider_binding binding =
-    {
-        1, 1, &provider_host_domain, {(uintptr_t)&owner, &provider_host_callbacks}, NULL, 0
-    };
+    provider_binding binding = {1, 1, &provider_host_domain, {(uintptr_t)&owner, &provider_host_callbacks}, NULL, 0};
     provider_observation formed = {0};
     unsigned allocations_before, live_before;
     size_t bytes_before, retained_before;
@@ -321,9 +313,13 @@ static int check_report(
     size_t bytes_after, retained_after;
 
     bray_allocation_probe_snapshot(&allocations_after, &live_after, &bytes_after, &retained_after);
-    printf("formation epoch=%llu allocations=%u bytes=%zu retained=%u\n",
-        (unsigned long long)formed.handle.epoch, allocations_after - allocations_before,
-        bytes_after - bytes_before, live_after - live_before);
+    printf(
+        "formation epoch=%llu allocations=%u bytes=%zu retained=%u\n",
+        (unsigned long long)formed.handle.epoch,
+        allocations_after - allocations_before,
+        bytes_after - bytes_before,
+        live_after - live_before
+    );
 
     *previous_epoch = formed.handle.epoch;
 
@@ -399,7 +395,7 @@ static int check_report(
         bray_runtime_panic_report_suppression(&report, &empty);
         uint32_t consumed = report.consume(&report, 0);
 
-            assert(consumed == 0);
+        assert(consumed == 0);
     }
 
     uint32_t attempts = bray_allocation_probe_end(before);
@@ -448,10 +444,7 @@ static void check_mixed_reports(const char* first, const char* second)
         atomic_init(&owners[index].references, 1);
 
         provider_binding binding =
-        {
-            1, 1, &provider_host_domain,
-            {(uintptr_t)&owners[index], &provider_host_callbacks}, NULL, 0
-        };
+            {1, 1, &provider_host_domain, {(uintptr_t)&owners[index], &provider_host_callbacks}, NULL, 0};
 
         assert(descriptor->provider->form((uintptr_t)descriptor, &binding, &formed[index]) == 0);
         assert(formed[index].observation.status == 0);
@@ -513,15 +506,17 @@ int main(int count, char** arguments)
 
     for (unsigned cycle = 0; cycle < 8; cycle += 1)
     {
-        assert(check_report(
-            arguments[1],
-            &epoch,
-            cycle % 2,
-            count == 5 ? arguments[2] : "bray_provider_report",
-            count == 5 ? arguments[3] : "bray_provider_abnormal_report",
-            count == 5 ? arguments[4] : "bray_provider_state",
-            0
-        ) == 0);
+        assert(
+            check_report(
+                arguments[1],
+                &epoch,
+                cycle % 2,
+                count == 5 ? arguments[2] : "bray_provider_report",
+                count == 5 ? arguments[3] : "bray_provider_abnormal_report",
+                count == 5 ? arguments[4] : "bray_provider_state",
+                0
+            ) == 0
+        );
 
         unsigned attempts, live;
         size_t bytes, live_bytes;
@@ -539,21 +534,29 @@ int main(int count, char** arguments)
             assert(live_bytes == retained_bytes);
         }
 
-        printf("retired cycle=%u live=%u retained_bytes=%zu cumulative_allocations=%u bytes=%zu\n",
-            cycle, live, live_bytes, attempts, bytes);
+        printf(
+            "retired cycle=%u live=%u retained_bytes=%zu cumulative_allocations=%u bytes=%zu\n",
+            cycle,
+            live,
+            live_bytes,
+            attempts,
+            bytes
+        );
     }
 
     puts("provider lifetime cycles: 8; scheduler bindings: 0");
 
-    assert(check_report(
-        arguments[1],
-        &epoch,
-        0,
-        count == 5 ? arguments[2] : "bray_provider_report",
-        count == 5 ? arguments[3] : "bray_provider_abnormal_report",
-        count == 5 ? arguments[4] : "bray_provider_state",
-        1
-    ) == 0);
+    assert(
+        check_report(
+            arguments[1],
+            &epoch,
+            0,
+            count == 5 ? arguments[2] : "bray_provider_report",
+            count == 5 ? arguments[3] : "bray_provider_abnormal_report",
+            count == 5 ? arguments[4] : "bray_provider_state",
+            1
+        ) == 0
+    );
 
     puts("worker provider lifetime: cleanup before unload; worker stop allocates nothing");
 

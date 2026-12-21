@@ -75,7 +75,7 @@ workflow:
 |--------------------------|---------------------------------------------------------------------------------------------|
 | `build`                  | Builds `xtask-compiler`, `brayc` and `bray`, then the host standard library and runtime bundles and the Rust host bootstrap |
 | `compilation-tests`      | Builds and runs the [compiler tests](#compiler-test-tiers) of `bray-compilation`            |
-| `compiler-crate-tests`   | Builds and runs the compiler tests of every other compiler package, then runs clippy over the workspace except the runtime crates |
+| `compiler-crate-tests`   | Builds and runs the compiler tests of every other compiler package, runs the examples in documentation comments, then runs clippy over the workspace except the runtime crates |
 | `runtime-tests`          | Builds and runs the `bray-runtime` and `bray-runtime-adapter` tests against the bootstrap from `build`, and runs clippy over both crates |
 | `runtime-artifact-smoke` | Runs the readiness audits and the runtime artifact smoke test                               |
 | `standard-library-api`   | Runs the standard library API and outcome tests                                             |
@@ -84,7 +84,8 @@ workflow:
 
 The `Compiler tests` workflow also runs two jobs of its own on each image. `style` runs the [style
 check](coding-conventions.md). `tool-tests` runs the tests of `xtask`, including the [documentation
-tests](#documentation-tests), and of the packages under `tools/`. Neither needs LLVM or the compiler build.
+tests](#documentation-tests), and of the packages under `tools/`. Neither needs LLVM or the compiler build. `style` installs
+only the clang-format release of the pinned LLVM version.
 
 `compilation-tests` and `compiler-crate-tests` compile what they need themselves and start at once. Every other job
 starts when `build` on the same image finishes, and they run in parallel.
@@ -104,8 +105,10 @@ are linted there for the same reason. Linting `bray-runtime-adapter` with `test-
 Clippy runs with `-D warnings`, so any clippy finding or compiler warning fails the job. Lint levels come from the
 workspace `[workspace.lints]` table, and lint configuration from `clippy.toml`. A plain workspace run unifies the
 features of every other package, so it lints all of their code. On each image it lints the code for that host, so
-`cfg(windows)` code is linted on `windows-2025` and `cfg(unix)` code on `ubuntu-24.04`. The `bundled-bootstrap` build
-script of `bray-runtime` is not linted in CI, because linting it builds the compiler and the bootstrap.
+`cfg(windows)` code is linted on `windows-2025` and `cfg(unix)` code on `ubuntu-24.04`.
+
+A plain `cargo test --workspace` builds `bray-runtime` with its default `bundled-bootstrap` feature, whose build script
+builds the compiler and the bootstrap again. Only nightly and manual runs test and lint the runtime that way.
 
 The input identities also cover the system C and C++ tools of the runner image. While GitHub rolls out a new image
 version, `build` and a later job can run on different versions. That job then rebuilds the bundles it needs. The

@@ -72,14 +72,12 @@ For crate layout, crate ownership, and workspace structure, see the crate respon
 ## General code quality
 
 - Use unsafe code only where Rust calls native code, exports a native symbol or reads memory that native code lends.
-  Give each use a narrow `#[expect(unsafe_code, reason = "...")]` that says why the boundary needs it, check everything
-  the unsafe code relies on before it runs, and offer a safe interface to the rest of the crate.
+  Check everything the unsafe code relies on before it runs, and offer a safe interface to the rest of the crate.
 - Keep invariants represented in types where practical.
 - Prefer impossible states being unrepresentable over comments explaining possible invalid states.
 - Avoid hidden behavior, hidden dependencies, and hidden policy decisions.
 - Keep core logic operating on validated, well-typed structures.
 - Validate external inputs at boundaries.
-- `fetch_update` will be deprecated from Rust 1.99.0: use `try_update` instead.
 
 ## Modules and files
 
@@ -160,8 +158,8 @@ See [Compiler diagnostics](diagnostics.md) for the structured producer, renderin
   explicitly, using typed errors and structured diagnostics where appropriate.
 - Treat impossible internal states and violated compiler phase contracts as compiler bugs. Use `assert!`, `assert_eq!`,
   contextual `expect()`, or `panic!` to expose them. These are appropriate in production compiler paths.
-- Prefer an explanatory assertion or `expect()` message over a bare `unwrap()`. Include the violated contract and useful
-  identities or values. These messages are developer debugging context and do not require `bray-messages`.
+- Include the violated contract and useful identities or values in the message of an assertion or `expect()`. These
+  messages are developer debugging context and do not require `bray-messages`.
 - Once a phase establishes a contract, downstream phases should rely on it. Do not repeatedly validate unchanged
   internal facts or transport impossible-state failures through recoverable error enums and user diagnostics.
 - Represent invariants by construction or existing types where practical. Do not introduce speculative wrappers or
@@ -199,14 +197,12 @@ See [Compiler diagnostics](diagnostics.md) for the structured producer, renderin
 - Prefer message passing, immutable sharing, or ownership transfer.
 - If sharing is required, use synchronization deliberately.
 - Minimize lock scope.
-- Do not hold locks across await points.
 - Pass state to the code that needs it. If a global is truly needed, prefer immutable data or one-time initialization.
 - Keep concurrent compiler work deterministic unless nondeterminism is explicitly part of the contract.
 
 ## Logging and telemetry
 
 - Use structured logging where possible.
-- Do not use `println!` in production paths.
 - Log at boundaries and high-level operations.
 - Avoid noisy per-element logs in hot loops.
 - If hot-loop detail is useful, guard it behind a verbosity setting that defaults to off.
@@ -240,12 +236,10 @@ See [Compiler diagnostics](diagnostics.md) for the structured producer, renderin
 - Update contract tests when intentional language behavior changes.
 - Do not add regression tests for intentional feature changes as if the old behavior were still the contract.
 - Keep fixtures small and focused.
-- Keep every file a test writes inside the repository. Create test directories with
-  `bray_testing::temporary_directory()`, which places them under `target/test-tmp`. Crates that cannot depend on
-  `bray-testing` create them in the same directory with `tempfile::tempdir_in`. Never write test files, fixtures, or
-  built executables to the system temporary directory, such as through `std::env::temp_dir()` or
-  `tempfile::tempdir()`. Antivirus heuristics flag executables there, and output under `target` shares one
-  build-folder exclusion.
+- Create test directories with `bray_testing::temporary_directory()`, which places them under `target/test-tmp`. Crates
+  that cannot depend on `bray-testing` create them in the same directory with `tempfile::tempdir_in`. Antivirus
+  heuristics flag executables in the system temporary directory, and output under `target` shares one build-folder
+  exclusion.
 - Format inline source fixtures as readable source code. Use multiline raw strings with normal indentation and
   statement layout for complete declarations or programs. Keep compact single-line strings only for short fragments
   or tests whose subject is the exact source spelling or layout.
@@ -286,29 +280,6 @@ compiled fixture language in the style check when introducing it.
   properties, analyses, records, contracts, or plans. Lazy evaluation alone does not make a value a fact.
 - Do not replace an imprecise `fact` name with another vague suffix such as `data` or `info`.
 
-## C source formatting
-
-- Wrap long conditions with one condition per line.
-- Wrap long argument and parameter lists with one item per line.
-- Start wrapped conditions and lists after the opening delimiter, leaving its line free of items.
-- Put the closing delimiter of a wrapped construct on its own line. Apply the same layout to multiline initializers.
-
-```c
-if (
-    first_condition ||
-    second_condition
-)
-    return status;
-
-register_callback(
-    target,
-    &(Callback) {
-        context,
-        wake
-    }
-);
-```
-
 ## Comments and structure
 
 - Comments should explain intent, structure, non-obvious constraints, invariants, or what the code does not clearly
@@ -330,103 +301,45 @@ register_callback(
 - Do not add blank lines between near-identical statements that form one conceptual group.
 - Do not compress unrelated statements together just to minimize vertical space.
 
-`cargo xtask style` formats Rust source with rustfmt, applies the blank-line fixes below and then runs every structural
-check. Use `cargo xtask style check` to run the same checks without changing files. Warnings fail neither command. CI
-adds `--deny-warnings` to the check so that warnings fail it too. Rustfmt follows the checked-in `rustfmt.toml` and
-covers the root and `fuzz` workspaces. It reaches only files that a crate target declares through `mod`, so standalone
-fixtures, sources loaded with `include!` or `include_str!`, and generated files marked `#[rustfmt::skip]` keep their own
-layout. Do not run `cargo fmt` by hand.
-
-### Mechanically enforced blank-line rules
-
-- Add a blank line between a group of single-line `let` statements and adjacent non-`let` statements.
-  Keep any blank lines already between single-line `let` statements.
-- Isolate `let ... else` guard clauses from both the setup before them and the work after them, even when the guard
-  directly validates the preceding value.
-- Do not add blank lines inside argument lists, parameter lists, struct literals, enum variants, or match cases.
-- Use one blank line as a separator. Do not add multiple consecutive blank lines for decoration.
-- Separate each multiline statement or expression from adjacent statements with blank lines.
-  This includes multiline `let` statements and assertions.
-- In blocks, always put a blank line above any comment unless the comment is the absolute first thing in that block.
-- Tuple and bracket destructuring `let` expressions (`let (a, b) = ...` and `let [a, b] = ...`) should be separated with
-  blank lines.
-- Separate every returned expression from preceding statements or expressions in the same block. This applies both to
-  explicit `return value;` expressions and to implicit tail expressions. When a comment documents the returned
-  expression, place the boundary above the comment so the comment stays attached to the expression.
-
 ### Automated structural checks
 
-A check-only rule runs in both modes, but the command reports the problem instead of trying to rewrite the source. Error
-diagnostics fail the command, while warning diagnostics do not.
+`cargo xtask style` formats Rust, C, C++ and Bray sources, fixes blank lines in Rust source and then runs every other
+check. Use `cargo xtask style check` to run the same checks without changing files. Each message says what is wrong and
+how to fix it. Warnings fail neither command. CI adds `--deny-warnings` to the check so that warnings fail it too.
 
-A `Cargo.toml` must explain features in a comment directly above them: the features that it enables on a dependency from
-outside the repository, and the features that a crate of the repository declares. Enabling a feature of a repository
-crate needs no comment, because that crate explains it.
+Rustfmt follows the checked-in `rustfmt.toml` and covers the root and `fuzz` workspaces. It reaches only files that a
+crate target declares through `mod`, so standalone fixtures, sources loaded with `include!` or `include_str!`, and
+generated files marked `#[rustfmt::skip]` keep their own layout. Do not run `cargo fmt` by hand.
 
-The following structural rules apply to Rust source:
+C and C++ sources follow `.clang-format`. `.clang-format-ignore` lists the vendored and generated sources that keep
+their own layout. The command uses the clang-format of the [LLVM toolchain](llvm.md), or the one on `PATH` if it has
+the same version.
 
-- A production module over 800 physical source lines produces a warning at its 801st production line. Test-only items
-  and dedicated test sources do not count.
-- A production function over 250 physical source lines produces an error. Tests, dedicated test sources, and helpers
-  inside test-only modules do not count.
-- `lib.rs` and a module file paired with a same-named directory must be thin roots. They may contain documentation and
-  attributes, external module declarations, and visible reexports, but no implementation, declarations, private imports,
-  or inline modules.
-- The legacy `mod.rs` layout is an error.
-- A submodule filename that repeats its parent module name, such as `foo/foo_parser.rs`, produces a warning. Name it
-  `foo/parser.rs`. The directory already supplies the parent context.
-- A module file named after its sibling, such as `foo_bar.rs` beside `foo.rs` or `foo/`, produces a warning. Move it to
-  `foo/bar.rs`. Files that Cargo compiles on their own, such as integration tests, are not modules.
-- A `#[cfg(test)]` module in its own file is an error unless it has more than 1,000 lines, counting its submodules.
-  Modules without tests, such as shared test helpers, do not count.
-- A production `static` whose value can change after it is initialized is an error. That includes `static mut`, statics
-  inside `thread_local!`, and every type that contains a lock, a cell, an atomic value or a value with lazy
-  initialization. The rule reads the type as it is written, so it does not see through a type alias or a struct of ours.
-- An item, field, variant or parameter that other modules can use must not contain the abbreviations `diag`, `idx`,
-  `src` or `sym` as a word of its name.
-- The word `fact` in the name of an item, field or variant is an error outside the crates that prove facts or run the
-  query system.
-- Unsafe code, including unsafe attributes, is an error outside the crates that border native code: `bray-codegen-llvm`,
-  `bray-platform-abi`, `bray-platform-abi-support`, `bray-platform-abi-temporal`, `bray-runtime` and
-  `bray-runtime-adapter`. The native test programs under `xtask/fixtures` can also contain it. This rule has no
-  exemptions.
-- Wildcard imports and reexports are errors regardless of visibility.
-- Comment prose must not use a semicolon, an em dash, an emoji or another symbol that a keyboard does not type.
-  Mathematical operators and arrows, such as `×`, `≤` and `→`, are allowed. Code in backticks, including fenced
-  examples, is not prose. The [documentation tests](testing.md#documentation-tests) apply the same rules to Markdown.
-- A production conversion into a configured broad failure must retain the bound leaf cause and known context in a typed
-  payload. A broad failure without a payload is reported wherever it is constructed. One with a payload is reported
-  when it replaces a failure at a place that the `discarded-failure-cause` rule finds, such as a `map_err` closure, an
-  `Err` arm, a let-else, or a `From` implementation, and does not use the bound error. Configure a broad category by
-  placing `// rust-style: broad-failure` immediately before its enum variant. The marker follows the failure type, so
-  the check does not rely on a fixed crate, type, or variant name.
-- Production code must not discard a failure whose cause it could keep. The `discarded-failure-cause` rule finds the
-  places where a result's failure is dropped: a `map_err`, `unwrap_or_else`, or `map_or_else` closure that ignores its
-  error parameter, an `Err(_)` arm or a wildcard arm that stands for `Err`, `.ok()`, `let Ok(..) = .. else`,
-  `if let Ok(..) = ..` with or without `else`, `if let Err(_) = ..`, `while let Ok(..) = ..`, `.is_err()` and
-  `.is_ok()`, value fallbacks such as `unwrap_or`, `.flatten()` and `.filter_map(Result::ok)` over results, and a
-  `From` implementation that ignores its argument. The handler passes when it uses the bound error, when its pattern
-  names the case it handles, such as `Err(TryLockError::WouldBlock)` or `|Cancelled|`, when one of its top-level
-  statements is `panic!`, `unreachable!`, `assert!`, `todo!`, `unimplemented!`, `resume_unwind`, or `abort`, or when an
-  arm guard limits it to a thread that unwinds. A lock, condition-variable, or join failure may also map to a declared
-  poisoning contract, recognized by a name that contains `poison`. Carry the cause in the produced failure, or panic
-  with context when the failure means a compiler bug.
-- The rule reports every result by default. It leaves alone a result whose failure carries nothing beyond the fact that
-  it failed: integer conversions such as `u32::try_from` and `try_into`, `checked_*` arithmetic, `binary_search`,
-  atomic `compare_exchange` and `fetch_update`, `strip_prefix`, `try_reserve`, `try_borrow`, `Arc::try_unwrap`,
-  `Layout` construction, `available_parallelism`, and channel `send` and `recv`. A closure that names such a failure
-  type, as in `|_: TryFromIntError|` or `|_: ()|`, also passes. Use that form when a generic conversion hides the
-  source. An adapter such as `.ok()`, `.is_ok()`, `.is_err()`, a value fallback, `if let Ok` without `else`,
-  `while let Ok`, `.flatten()`, or `.filter_map(Result::ok)` over a result that the rule cannot classify is reported
-  only when its replacement reports a failure with `Err`. Converting to `Option` or `bool` for a caller that only asks
-  whether the operation succeeded keeps the result's meaning.
-- The `discarded-failure-cause` rule does not check sources under a `fixtures/` directory. Fixtures are inputs to tests
-  and benchmarks, and their failures never reach a user.
-- The `discarded-failure-cause` rule decides from syntax alone, so it has gaps. It classifies a result by the name of
-  the call that produced it, so a result held in a variable or returned by an unfamiliar method counts as
-  unclassified. It does not see a helper function that ignores its argument, or a bound error that is used only to be
-  dropped. It also leaves `let _ = fallible();` alone, because that form is mostly best-effort cleanup such as removing a
-  temporary file.
+Lints that clippy or the Rust compiler can check are in the `[workspace.lints]` table of `Cargo.toml` and in
+`clippy.toml`. Where code needs an exception, put `#[expect(<lint>, reason = "...")]` on the smallest item that needs
+it.
+
+#### Failures that lose their cause
+
+The `discarded-failure-cause` rule finds places that drop the failure of a result. A handler passes in these cases:
+
+- It uses the bound error.
+- Its pattern names the case that it handles, such as `Err(TryLockError::WouldBlock)` or `|Cancelled|`. Use the form
+  `|_: TryFromIntError|` when a generic conversion hides the source.
+- One of its top-level statements is `panic!`, `unreachable!`, `assert!`, `todo!`, `unimplemented!`, `resume_unwind` or
+  `abort`, or an arm guard limits it to a thread that unwinds.
+- A lock, condition-variable or join failure maps to a poisoning contract, recognized by a name that contains `poison`.
+
+Carry the cause in the produced failure, or panic with context when the failure means a compiler bug.
+
+The rule decides from syntax alone, so review these cases by hand. It does not see a helper function that ignores its
+argument, or a bound error that is used only to be dropped. It leaves `let _ = fallible();` alone, because that form is
+mostly best-effort cleanup such as removing a temporary file.
+
+A conversion into a broad failure must keep the leaf cause and the known context in a typed payload. Mark a broad
+category by placing `// rust-style: broad-failure` immediately before its enum variant.
+
+#### Exemptions
 
 Where a rule is genuinely unreasonable for a specific source location, use a narrow source exemption with a nonempty
 reason:
@@ -496,11 +409,9 @@ Before finishing a change:
 - Verify clones are necessary and documented when required by policy.
 - Verify conversions and casts are validated and justified.
 - Verify concurrency code does not introduce accidental shared mutable state or hold locks too long.
-- Verify logging does not use `println!` in production paths.
 - Verify serialization uses structured contracts rather than ad hoc parsing.
 - Verify docs and inline comments were updated where behavior changed.
 - Verify tests were added or updated for behavior changes.
 - Run formatting, compile, and test commands.
 - Verify code compiles.
 - Verify tests succeed.
-- Do a final formatting pass to catch issues such as missing blank lines.

@@ -28,11 +28,7 @@ constexpr std::uint32_t nanoseconds_per_second = 1000000000;
 constexpr std::int32_t minimum_year = -32767;
 constexpr std::int32_t maximum_year = 32767;
 
-inline date::year_month_day checked_date(
-    std::int32_t year,
-    std::uint32_t month,
-    std::uint32_t day
-)
+inline date::year_month_day checked_date(std::int32_t year, std::uint32_t month, std::uint32_t day)
 {
     if (year < minimum_year || year > maximum_year)
         throw std::out_of_range("civil year is outside the provider range");
@@ -49,12 +45,7 @@ inline date::local_time<std::chrono::nanoseconds> local_time(BrayTemporalDateTim
 {
     const auto day = date::local_days{checked_date(value.year, value.month, value.day)};
 
-    if (
-        value.hour >= 24 ||
-        value.minute >= 60 ||
-        value.second >= 60 ||
-        value.nanosecond >= nanoseconds_per_second
-    )
+    if (value.hour >= 24 || value.minute >= 60 || value.second >= 60 || value.nanosecond >= nanoseconds_per_second)
         throw std::invalid_argument("invalid civil time");
 
     return day + std::chrono::hours{value.hour} + std::chrono::minutes{value.minute} +
@@ -78,17 +69,12 @@ inline BrayTemporalDateTime civil_fields(date::local_time<std::chrono::nanosecon
     };
 }
 
-inline date::sys_time<std::chrono::nanoseconds> timestamp(
-    std::int64_t seconds,
-    std::uint32_t nanoseconds
-)
+inline date::sys_time<std::chrono::nanoseconds> timestamp(std::int64_t seconds, std::uint32_t nanoseconds)
 {
     if (nanoseconds >= nanoseconds_per_second)
         throw std::invalid_argument("invalid timestamp nanoseconds");
 
-    constexpr auto maximum = static_cast<std::uint64_t>(
-        std::numeric_limits<std::int64_t>::max()
-    );
+    constexpr auto maximum = static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max());
 
     std::int64_t count = 0;
 
@@ -96,13 +82,8 @@ inline date::sys_time<std::chrono::nanoseconds> timestamp(
     {
         const auto whole = static_cast<std::uint64_t>(seconds);
 
-        if (
-            whole > maximum / nanoseconds_per_second ||
-            (
-                whole == maximum / nanoseconds_per_second &&
-                nanoseconds > maximum % nanoseconds_per_second
-            )
-        )
+        if (whole > maximum / nanoseconds_per_second ||
+            (whole == maximum / nanoseconds_per_second && nanoseconds > maximum % nanoseconds_per_second))
             throw std::out_of_range("timestamp exceeds the nanosecond clock range");
 
         count = static_cast<std::int64_t>(whole * nanoseconds_per_second + nanoseconds);
@@ -117,8 +98,8 @@ inline date::sys_time<std::chrono::nanoseconds> timestamp(
             throw std::out_of_range("timestamp precedes the nanosecond clock range");
 
         const auto magnitude = whole * nanoseconds_per_second + remainder;
-        count = magnitude == minimum_magnitude ? std::numeric_limits<std::int64_t>::min() :
-            -static_cast<std::int64_t>(magnitude);
+        count = magnitude == minimum_magnitude ? std::numeric_limits<std::int64_t>::min()
+                                               : -static_cast<std::int64_t>(magnitude);
     }
 
     return date::sys_time<std::chrono::nanoseconds>{std::chrono::nanoseconds{count}};
@@ -155,10 +136,7 @@ inline std::uint32_t copy_text(
     std::uint64_t* written_or_required
 )
 {
-    if (
-        written_or_required == nullptr ||
-        value.size() > std::numeric_limits<std::uint64_t>::max()
-    )
+    if (written_or_required == nullptr || value.size() > std::numeric_limits<std::uint64_t>::max())
         return invalid_value;
 
     const auto required = static_cast<std::uint64_t>(value.size());

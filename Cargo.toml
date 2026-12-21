@@ -76,6 +76,12 @@ unsafe_code = "deny"
 
 [workspace.lints.clippy]
 unwrap_used = "deny"
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+await_holding_lock = "deny"
+disallowed_methods = "deny"
+print_stderr = "deny"
+print_stdout = "deny"
 
 # Keep compiler development archives within COFF's 32-bit member offsets.
 [profile.dev.package.bray-compilation]

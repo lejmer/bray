@@ -29,7 +29,7 @@ jobs:
     runs-on: ${{ inputs.os }}
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/prepare-native-host
         with:
           os: ${{ inputs.os }}
@@ -42,7 +42,7 @@ jobs:
       - name: Build the standard library and runtime bundles
         run: ./target/ci/xtask-compiler runtime-artifact build --output target/release/lib/bray/runtime --rust-host target/runtime-rust-host
       - name: Share the task runner, compiler tools and native bundles
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: native-host-${{ inputs.os }}
           path: |
@@ -67,7 +67,7 @@ jobs:
     runs-on: ${{ inputs.os }}
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/prepare-native-host
         with:
           os: ${{ inputs.os }}
@@ -93,7 +93,7 @@ jobs:
           exit "$status"
       - name: Retain selection, timing, phase, and failure reports
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: compilation-test-reports-${{ inputs.os }}
           path: target/compiler-tests/
@@ -103,7 +103,7 @@ jobs:
     runs-on: ${{ inputs.os }}
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/prepare-native-host
         with:
           os: ${{ inputs.os }}
@@ -129,11 +129,15 @@ jobs:
           exit "$status"
       - name: Retain selection, timing, phase, and failure reports
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: compiler-crate-test-reports-${{ inputs.os }}
           path: target/compiler-tests/
           if-no-files-found: error
+      # The runner selects test executables, so it never runs the examples in documentation comments.
+      - name: Run documentation examples
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: cargo test --profile ci --doc --workspace --exclude bray-runtime --exclude bray-runtime-adapter
       # Reuses the build scripts and procedural macros of the test builds. `runtime-tests` lints the
       # runtime crates, whose build script needs the bootstrap from `build`.
       - name: Lint the workspace
@@ -146,9 +150,9 @@ jobs:
   runtime-tests:
     needs: build
     runs-on: ${{ inputs.os }}
-    timeout-minutes: 45
+    timeout-minutes: ${{ inputs.full && 90 || 45 }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/prepare-native-host
         with:
           os: ${{ inputs.os }}
@@ -176,6 +180,14 @@ jobs:
         env:
           BRAY_RUNTIME_BOOTSTRAP: ${{ github.workspace }}/target/runtime-rust-host
         run: cargo clippy --profile ci -p bray-runtime-adapter --all-targets --features test-host,bray-runtime/prebuilt-bootstrap -- -D warnings
+      # A plain `cargo test --workspace` compiles the bootstrap in the build script of the runtime. That builds the
+      # compiler again, so pull requests leave it out.
+      - name: Test and lint the runtime with the bootstrap that its build script compiles
+        if: ${{ !cancelled() && inputs.full }}
+        shell: bash
+        run: |
+          cargo test --profile ci -p bray-runtime --lib
+          PATH="$PWD/target/toolchains/llvm/active/bin:$PATH" cargo clippy --profile ci -p bray-runtime --all-targets -- -D warnings
 
   runtime-artifact-smoke:
     needs: build
@@ -184,7 +196,7 @@ jobs:
     env:
       BRAY_PREBUILT_COMPILER_TOOLS: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/prepare-native-host
         with:
           os: ${{ inputs.os }}
@@ -207,7 +219,7 @@ jobs:
     env:
       BRAY_PREBUILT_COMPILER_TOOLS: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/prepare-native-host
         with:
           os: ${{ inputs.os }}
@@ -222,7 +234,7 @@ jobs:
     env:
       BRAY_PREBUILT_COMPILER_TOOLS: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/prepare-native-host
         with:
           os: ${{ inputs.os }}
@@ -244,7 +256,7 @@ jobs:
     env:
       BRAY_PREBUILT_COMPILER_TOOLS: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/prepare-native-host
         with:
           os: ${{ inputs.os }}
@@ -253,7 +265,7 @@ jobs:
         run: ./target/ci/xtask-compiler performance --warmup 1 --samples 1 --output build/performance
       - name: Retain the performance report
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: performance-report-${{ inputs.os }}
           path: |

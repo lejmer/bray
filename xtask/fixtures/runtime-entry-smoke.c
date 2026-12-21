@@ -72,9 +72,7 @@ static StaticEntry no_statics(size_t ordinal)
 
 /* The Bray archive contributes code. This C final-image host owns its descriptor.
    There are no static contributions. The ABI still requires a non-null lookup. */
-const HostDescriptor bray_linked_product_host = {
-    1, {0x42, 0x52, 0x41, 0x35, 0x35, 0x34}, no_statics, 0, NULL
-};
+const HostDescriptor bray_linked_product_host = {1, {0x42, 0x52, 0x41, 0x35, 0x35, 0x34}, no_statics, 0, NULL};
 extern uint32_t bray_runtime_product_host_control(uintptr_t, uint32_t, HostObservation*);
 extern uint64_t bray_runtime_current_native_thread_identity(void);
 extern uint64_t bray_entry_value(uint64_t);
@@ -159,8 +157,7 @@ static void measure_entry(void)
 
     assert(end != (clock_t)-1 && end >= begin);
 
-    printf("foreign_entry iterations=100000 clock_seconds=%.9f\n",
-           (double)(end - begin) / CLOCKS_PER_SEC);
+    printf("foreign_entry iterations=100000 clock_seconds=%.9f\n", (double)(end - begin) / CLOCKS_PER_SEC);
 }
 
 int main(void)

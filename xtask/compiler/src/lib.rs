@@ -1,4 +1,9 @@
 #![forbid(unsafe_code)]
+#![expect(
+    clippy::print_stderr,
+    clippy::print_stdout,
+    reason = "repository tasks report to the terminal of the contributor"
+)]
 
 //! Repository tasks that link the Bray compiler. `cargo xtask` runs them through this package's executable.
 

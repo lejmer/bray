@@ -125,8 +125,8 @@ DWORD WINAPI FlsAlloc(PFLS_CALLBACK_FUNCTION callback)
     if (atomic_exchange(&reenter_key_creation, 0))
         atomic_store(&recursive_key_status, bray_runtime_thread_attachment_enter());
 
-    DWORD (WINAPI *allocate)(PFLS_CALLBACK_FUNCTION) =
-        (DWORD (WINAPI *)(PFLS_CALLBACK_FUNCTION))GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "FlsAlloc");
+    DWORD(WINAPI * allocate)(PFLS_CALLBACK_FUNCTION) =
+        (DWORD(WINAPI*)(PFLS_CALLBACK_FUNCTION))GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "FlsAlloc");
 
     DWORD key = allocate(callback);
 
@@ -146,8 +146,7 @@ BOOL WINAPI FlsFree(DWORD key)
         return FALSE;
     }
 
-    BOOL (WINAPI *release)(DWORD) =
-        (BOOL (WINAPI *)(DWORD))GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "FlsFree");
+    BOOL(WINAPI * release)(DWORD) = (BOOL(WINAPI*)(DWORD))GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "FlsFree");
 
     BOOL released = release(key);
 
@@ -157,8 +156,8 @@ BOOL WINAPI FlsFree(DWORD key)
     return released;
 }
 
-DWORD (WINAPI *__imp_FlsAlloc)(PFLS_CALLBACK_FUNCTION) = FlsAlloc;
-BOOL (WINAPI *__imp_FlsFree)(DWORD) = FlsFree;
+DWORD(WINAPI* __imp_FlsAlloc)(PFLS_CALLBACK_FUNCTION) = FlsAlloc;
+BOOL(WINAPI* __imp_FlsFree)(DWORD) = FlsFree;
 
 PVOID WINAPI FlsGetValue(DWORD key)
 {
@@ -168,13 +167,13 @@ PVOID WINAPI FlsGetValue(DWORD key)
         return NULL;
     }
 
-    PVOID (WINAPI *load)(DWORD) =
-        (PVOID (WINAPI *)(DWORD))GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "FlsGetValue");
+    PVOID(WINAPI * load)(DWORD) =
+        (PVOID(WINAPI*)(DWORD))GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "FlsGetValue");
 
     return load(key);
 }
 
-PVOID (WINAPI *__imp_FlsGetValue)(DWORD) = FlsGetValue;
+PVOID(WINAPI* __imp_FlsGetValue)(DWORD) = FlsGetValue;
 #else
 void* pthread_getspecific(pthread_key_t key)
 {
@@ -277,8 +276,6 @@ static void before_release(void)
         reenter_pool_on_release();
 }
 
-
-
 typedef struct SourceAnchor
 {
     uint32_t present;
@@ -294,12 +291,7 @@ typedef struct
     uintptr_t address;
 } SchedulerReference;
 
-extern uint32_t bray_runtime_scheduler_creation(
-    uint32_t,
-    uint64_t,
-    size_t,
-    SchedulerReference*
-);
+extern uint32_t bray_runtime_scheduler_creation(uint32_t, uint64_t, size_t, SchedulerReference*);
 extern void bray_runtime_scheduler_destruction(const SchedulerReference*);
 
 typedef struct PanicReport PanicReport;
@@ -417,8 +409,8 @@ extern void bray_runtime_outgoing_discharge(const CleanupBundle* bundle);
 
 static void reenter_pool_on_release(void)
 {
-    CleanupBundle empty = { 0 };
-    RunOutcome outcome = { 0 };
+    CleanupBundle empty = {0};
+    RunOutcome outcome = {0};
 
     bray_runtime_outgoing_admission(&empty, &outcome);
 
@@ -452,7 +444,7 @@ static void reentrant_release(uintptr_t message, uintptr_t length, RunOutcome* o
 
     RunOutcome admitted = {0};
 
-    bray_runtime_outgoing_admission(&(CleanupBundle){ 1, NULL, 0 }, &admitted);
+    bray_runtime_outgoing_admission(&(CleanupBundle){1, NULL, 0}, &admitted);
 
     if (admitted.state != 0)
         abort();
@@ -460,28 +452,14 @@ static void reentrant_release(uintptr_t message, uintptr_t length, RunOutcome* o
     uintptr_t record = bray_runtime_outgoing_activation(NULL, NULL);
 
     bray_runtime_outgoing_retirement(record, NULL, &admitted);
-    bray_runtime_outgoing_discharge(&(CleanupBundle){ 1, NULL, 0 });
+    bray_runtime_outgoing_discharge(&(CleanupBundle){1, NULL, 0});
 }
 
 static PanicReport panic_report(void)
 {
     static const uint8_t message[] = "bootstrap panic";
 
-    return bray_runtime_panic_report_construction(
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        message,
-        sizeof(message) - 1,
-        0
-    );
+    return bray_runtime_panic_report_construction(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, message, sizeof(message) - 1, 0);
 }
 
 static unsigned streamed_releases;
@@ -538,13 +516,11 @@ static int stream_without_allocation(void)
 
     atomic_store(&reject_allocations, 0);
 
-    if (
-        status != 0 ||
+    if (status != 0 ||
         entry != 0 ||
         streamed_releases != 1 ||
         streamed_chunks != 33 ||
-        atomic_load(&allocation_attempts) != before
-    )
+        atomic_load(&allocation_attempts) != before)
         return 100;
 
     return 0;
@@ -554,7 +530,7 @@ static int consume_after_allocator_failure(void)
 {
     RunOutcome admission = {0};
 
-    bray_runtime_outgoing_admission(&(CleanupBundle){ 2, NULL, 0 }, &admission);
+    bray_runtime_outgoing_admission(&(CleanupBundle){2, NULL, 0}, &admission);
 
     if (admission.state != 0)
         return 10;
@@ -571,29 +547,25 @@ static int consume_after_allocator_failure(void)
         // Earlier attachment cases can leave reusable report capacity. Force
         // growth and prove that this case actually exercises allocator refusal.
         unsigned attempts = atomic_load(&allocation_attempts);
-        bray_runtime_outgoing_admission(&(CleanupBundle){ 1024 * 1024, NULL, 0 }, &rejected);
+        bray_runtime_outgoing_admission(&(CleanupBundle){1024 * 1024, NULL, 0}, &rejected);
 
-        if (
-            rejected.state != 2 || rejected.report.cause != 4 ||
-            atomic_load(&allocation_attempts) == attempts
-        )
+        if (rejected.state != 2 || rejected.report.cause != 4 || atomic_load(&allocation_attempts) == attempts)
         {
-            fprintf(stderr, "allocator failure admission: state=%u cause=%u attempts=%u\n",
-                rejected.state, rejected.report.cause, atomic_load(&allocation_attempts) - attempts);
+            fprintf(
+                stderr,
+                "allocator failure admission: state=%u cause=%u attempts=%u\n",
+                rejected.state,
+                rejected.report.cause,
+                atomic_load(&allocation_attempts) - attempts
+            );
             return 11;
         }
 
         bray_runtime_panic_report_destruction(&rejected.report);
     }
 
-    RunOutcome primary = {
-        .state = 2,
-        .report = panic_report()
-    };
-    RunOutcome incident = {
-        .state = 2,
-        .report = panic_report()
-    };
+    RunOutcome primary = {.state = 2, .report = panic_report()};
+    RunOutcome incident = {.state = 2, .report = panic_report()};
 
     if (primary.report.cause != 4 || incident.report.cause != 4)
         return 12;
@@ -602,17 +574,15 @@ static int consume_after_allocator_failure(void)
 
     bray_runtime_outgoing_retirement(first, NULL, &primary);
     bray_runtime_outgoing_retirement(second, NULL, &incident);
-    bray_runtime_outgoing_discharge(&(CleanupBundle){ 2, NULL, 0 });
+    bray_runtime_outgoing_discharge(&(CleanupBundle){2, NULL, 0});
 
     bray_runtime_panic_report_suppression(&primary.report, &incident.report);
 
     PanicReport report = primary.report;
 
-    if (
-        bray_runtime_panic_reporting(&report) != 0 ||
+    if (bray_runtime_panic_reporting(&report) != 0 ||
         bray_runtime_panic_report_destruction(&report) != 0 ||
-        before != atomic_load(&allocation_attempts)
-    )
+        before != atomic_load(&allocation_attempts))
         return 13;
 
     PanicReport reentrant = {
@@ -623,11 +593,9 @@ static int consume_after_allocator_failure(void)
 
     reentrant_report = &reentrant;
 
-    if (
-        bray_runtime_panic_report_destruction(&reentrant) != 0 ||
+    if (bray_runtime_panic_report_destruction(&reentrant) != 0 ||
         reentrant_releases != 1 ||
-        before != atomic_load(&allocation_attempts)
-    )
+        before != atomic_load(&allocation_attempts))
         return 14;
 
     reentrant_report = NULL;
@@ -657,13 +625,11 @@ static uint32_t attachment_cleanup(uint64_t identity)
     same_thread = pthread_equal(attachment_native_thread, pthread_self());
 #endif
 
-    if (
-        !same_thread ||
+    if (!same_thread ||
         identity == 0 ||
         identity != cleanup_attachment ||
         bray_runtime_current_native_thread_identity() != 0 ||
-        bray_runtime_thread_attachment_enter() != 4
-    )
+        bray_runtime_thread_attachment_enter() != 4)
         atomic_fetch_add(&attachment_cleanup_failures, 1);
 
     atomic_fetch_add(&attachment_cleanup_calls, 1);
@@ -712,12 +678,10 @@ static int attach_with_cleanup(void)
     attachment_native_thread = pthread_self();
 #endif
 
-    if (
-        bray_runtime_thread_attachment_enter() != 0 ||
+    if (bray_runtime_thread_attachment_enter() != 0 ||
         bray_runtime_current_native_thread_identity() != identity ||
         bray_runtime_thread_attachment_cleanup(attachment_cleanup) != 0 ||
-        bray_runtime_thread_attachment_cleanup(attachment_cleanup) != 4
-    )
+        bray_runtime_thread_attachment_cleanup(attachment_cleanup) != 4)
         return 22;
 
     return 0;
@@ -744,24 +708,20 @@ static int check_partial_host_formation(unsigned failure_ordinal)
     atomic_store(&reject_key_creation_at, creation_before + failure_ordinal);
     atomic_store(&reject_key_destruction, 1);
 
-    if (
-        bray_runtime_thread_attachment_enter() != 4 ||
+    if (bray_runtime_thread_attachment_enter() != 4 ||
         bray_runtime_current_native_thread_identity() != 0 ||
         atomic_load(&live_keys) != failure_ordinal - 1 ||
-        atomic_load(&key_creation_attempts) != creation_before + failure_ordinal
-    )
+        atomic_load(&key_creation_attempts) != creation_before + failure_ordinal)
     {
         return 33;
     }
 
     // A partial host retains every accepted key and rejects new attachment admission.
-    if (
-        bray_runtime_thread_attachment_enter() != 4 ||
+    if (bray_runtime_thread_attachment_enter() != 4 ||
         atomic_load(&key_creation_attempts) != creation_before + failure_ordinal ||
         shutdown_product() != 4 ||
         atomic_load(&key_destruction_attempts) != destruction_before + failure_ordinal - 1 ||
-        atomic_load(&live_keys) != failure_ordinal - 1
-    )
+        atomic_load(&live_keys) != failure_ordinal - 1)
     {
         return 33;
     }
@@ -769,11 +729,9 @@ static int check_partial_host_formation(unsigned failure_ordinal)
     atomic_store(&reject_key_destruction, 0);
     atomic_store(&reject_key_creation_at, 0);
 
-    if (
-        shutdown_product() != 1 ||
+    if (shutdown_product() != 1 ||
         atomic_load(&key_destruction_attempts) != destruction_before + 2 * (failure_ordinal - 1) ||
-        atomic_load(&live_keys) != 0
-    )
+        atomic_load(&live_keys) != 0)
     {
         return 33;
     }
@@ -784,7 +742,7 @@ static int check_partial_host_formation(unsigned failure_ordinal)
 
 static int check_execution_control_bridge(void)
 {
-    EntryCallbacks selected = { .control = execution_control };
+    EntryCallbacks selected = {.control = execution_control};
     EntryCallbacks previous = {0};
     EntryCallbacks replaced = {0};
 
@@ -795,19 +753,16 @@ static int check_execution_control_bridge(void)
     bray_runtime_cleanup_shield_enter();
     bray_runtime_cleanup_shield_leave();
 
-    if (
-        bray_runtime_current_run_cancellation_observation() != 0 ||
-        atomic_load(&key_load_attempts) != loads
-    )
+    if (bray_runtime_current_run_cancellation_observation() != 0 || atomic_load(&key_load_attempts) != loads)
         return 78;
 #endif
 
-    if (
-        bray_runtime_thread_attachment_enter() != 0 ||
+    if (bray_runtime_thread_attachment_enter() != 0 ||
         bray_runtime_entry_context_registration(&selected, &previous) != 0 ||
-        previous.context != NULL || previous.report != NULL || previous.control != NULL ||
-        bray_runtime_current_run_cancellation_observation() != 1
-    )
+        previous.context != NULL ||
+        previous.report != NULL ||
+        previous.control != NULL ||
+        bray_runtime_current_run_cancellation_observation() != 1)
         return 78;
 
     bray_runtime_cleanup_shield_enter();
@@ -819,13 +774,11 @@ static int check_execution_control_bridge(void)
     bray_runtime_cleanup_shield_leave();
     bray_runtime_cleanup_shield_leave();
 
-    if (
-        bray_runtime_current_run_cancellation_observation() != 1 ||
+    if (bray_runtime_current_run_cancellation_observation() != 1 ||
         bray_runtime_entry_context_registration(&previous, &replaced) != 0 ||
         replaced.control != execution_control ||
         bray_runtime_current_run_cancellation_observation() != 0 ||
-        bray_runtime_thread_attachment_leave() != 0
-    )
+        bray_runtime_thread_attachment_leave() != 0)
         return 78;
 
     return 0;
@@ -842,11 +795,10 @@ static int check_control_storage_retirement(void)
     atomic_store(&retire_control_on_load, 1);
     bray_runtime_cleanup_shield_enter();
 
-    if (
-        control_retirement_status != 4 || control_retirement_keys != 3 ||
+    if (control_retirement_status != 4 ||
+        control_retirement_keys != 3 ||
         atomic_load(&live_keys) != 3 ||
-        atomic_load(&key_destruction_attempts) != destructions
-    )
+        atomic_load(&key_destruction_attempts) != destructions)
         return 79;
 #endif
 
@@ -859,12 +811,10 @@ static int check_primitive_attachment(void)
     unsigned initial_live_allocations = atomic_load(&live_allocations);
     atomic_store(&reject_key_creation, 1);
 
-    if (
-        bray_runtime_thread_attachment_enter() != 4 ||
+    if (bray_runtime_thread_attachment_enter() != 4 ||
         bray_runtime_current_native_thread_identity() != 0 ||
         atomic_load(&key_creation_attempts) != 1 ||
-        atomic_load(&live_keys) != 0
-    )
+        atomic_load(&live_keys) != 0)
         return 33;
 
     // Failed acquisition returns every reservation. Free pool capacity remains
@@ -873,12 +823,11 @@ static int check_primitive_attachment(void)
     atomic_store(&reject_allocations, 1);
     atomic_store(&reenter_deallocation, 1);
 
-    if (
-        shutdown_product() != 1 ||
+    if (shutdown_product() != 1 ||
         atomic_load(&allocation_attempts) != rollback_allocations ||
         atomic_load(&live_allocations) != initial_live_allocations ||
-        deallocation_reentries != 1 || deallocation_reentry_status != 0
-    )
+        deallocation_reentries != 1 ||
+        deallocation_reentry_status != 0)
         return 33;
 
     atomic_store(&reject_allocations, 0);
@@ -931,11 +880,9 @@ static int check_primitive_attachment(void)
     unsigned empty_exit_allocations = atomic_load(&allocation_attempts);
     atomic_store(&reject_allocations, 1);
 
-    if (
-        bray_runtime_thread_attachment_leave() != 0 ||
+    if (bray_runtime_thread_attachment_leave() != 0 ||
         bray_runtime_current_native_thread_identity() != 0 ||
-        atomic_load(&allocation_attempts) != empty_exit_allocations
-    )
+        atomic_load(&allocation_attempts) != empty_exit_allocations)
         return 30;
 
     atomic_store(&reject_allocations, 0);
@@ -951,15 +898,13 @@ static int check_primitive_attachment(void)
     atomic_store(&reject_allocations, 1);
     uint32_t registration = bray_runtime_thread_attachment_cleanup(registered_cleanup);
 
-    if (
-        registration != 0 ||
+    if (registration != 0 ||
         atomic_load(&allocation_attempts) != registration_allocations ||
         bray_runtime_current_native_thread_identity() != registered_owner_identity ||
         bray_runtime_thread_attachment_leave() != 0 ||
         bray_runtime_current_native_thread_identity() != 0 ||
         atomic_load(&registered_cleanup_calls) != 1 ||
-        atomic_load(&attachment_cleanup_calls) != 0
-    )
+        atomic_load(&attachment_cleanup_calls) != 0)
     {
         fprintf(stderr, "cleanup registration changed allocation or attachment state: status=%u\n", registration);
         return 32;
@@ -972,14 +917,12 @@ static int check_primitive_attachment(void)
     if (status != 0)
         return status;
 
-    if (
-        atomic_load(&recursive_attachment_status) != 0 ||
+    if (atomic_load(&recursive_attachment_status) != 0 ||
         atomic_load(&recursive_attachment_leave_status) != 0 ||
         bray_runtime_thread_attachment_mark_main() != 0 ||
         bray_runtime_main_native_thread_identity() != previous_attachment ||
         bray_runtime_thread_attachment_leave() != 0 ||
-        bray_runtime_current_native_thread_identity() != previous_attachment
-    )
+        bray_runtime_current_native_thread_identity() != previous_attachment)
         return 24;
 
     unsigned before = atomic_load(&allocation_attempts);
@@ -991,13 +934,11 @@ static int check_primitive_attachment(void)
             return 25;
     }
 
-    if (
-        before != atomic_load(&allocation_attempts) ||
+    if (before != atomic_load(&allocation_attempts) ||
         bray_runtime_thread_attachment_leave() != 1 ||
         bray_runtime_current_native_thread_identity() != 0 ||
         bray_runtime_main_native_thread_identity() != 0 ||
-        atomic_load(&attachment_cleanup_calls) != 1
-    )
+        atomic_load(&attachment_cleanup_calls) != 1)
         return 26;
 
     atomic_store(&reject_allocations, 0);
@@ -1018,17 +959,17 @@ static int check_primitive_attachment(void)
         return 27;
 #endif
 
-    if (
-        status != 0 || atomic_load(&attachment_cleanup_calls) != 2 ||
+    if (status != 0 ||
+        atomic_load(&attachment_cleanup_calls) != 2 ||
         atomic_load(&attachment_cleanup_failures) != 0 ||
-        before != atomic_load(&allocation_attempts)
-    )
+        before != atomic_load(&allocation_attempts))
     {
         fprintf(
             stderr,
             "native attachment exit failed: status=%d cleanups=%u failures=%u allocations=%u->%u\n",
             status,
-            atomic_load(&attachment_cleanup_calls), atomic_load(&attachment_cleanup_failures),
+            atomic_load(&attachment_cleanup_calls),
+            atomic_load(&attachment_cleanup_failures),
             before,
             atomic_load(&allocation_attempts)
         );
@@ -1039,10 +980,16 @@ static int check_primitive_attachment(void)
     return 0;
 }
 
-enum { concurrent_threads = 8 };
+enum
+{
+    concurrent_threads = 8
+};
 
 // Mirrors bray.runtime.bootstrap.activation.callback.EXIT_COUNT.
-enum { activation_exit_count = 8 };
+enum
+{
+    activation_exit_count = 8
+};
 
 static atomic_uint concurrent_ready;
 static atomic_bool concurrent_release;
@@ -1156,10 +1103,8 @@ static int check_concurrent_attachments(void)
             status = 38;
     }
 
-    if (
-        atomic_load(&attachment_cleanup_calls) != before + concurrent_threads ||
-        atomic_load(&attachment_cleanup_failures) != 0
-    )
+    if (atomic_load(&attachment_cleanup_calls) != before + concurrent_threads ||
+        atomic_load(&attachment_cleanup_failures) != 0)
         status = 41;
 
     return status;
@@ -1172,7 +1117,7 @@ static int check_pool_retirement(void)
 
     RunOutcome outcome = {0};
 
-    bray_runtime_outgoing_admission(&(CleanupBundle){ 1, NULL, 0 }, &outcome);
+    bray_runtime_outgoing_admission(&(CleanupBundle){1, NULL, 0}, &outcome);
 
     if (outcome.state != 0)
         return 43;
@@ -1186,7 +1131,7 @@ static int check_pool_retirement(void)
         return 44;
 
     bray_runtime_outgoing_retirement(record, NULL, &outcome);
-    bray_runtime_outgoing_discharge(&(CleanupBundle){ 1, NULL, 0 });
+    bray_runtime_outgoing_discharge(&(CleanupBundle){1, NULL, 0});
 
     uint32_t shutdown_status = shutdown_product();
     unsigned after = atomic_load(&allocation_attempts);
@@ -1194,8 +1139,14 @@ static int check_pool_retirement(void)
 
     if (shutdown_status != 1 || after != before || live != 0)
     {
-        fprintf(stderr, "pool shutdown: status=%u allocation_attempts=%u expected_attempts=%u live=%u\n",
-            shutdown_status, after, before, live);
+        fprintf(
+            stderr,
+            "pool shutdown: status=%u allocation_attempts=%u expected_attempts=%u live=%u\n",
+            shutdown_status,
+            after,
+            before,
+            live
+        );
         return 45;
     }
 
@@ -1205,14 +1156,14 @@ static int check_pool_retirement(void)
     if (bray_runtime_initialization() != 0)
         return 46;
 
-    bray_runtime_outgoing_admission(&(CleanupBundle){ 1, NULL, 0 }, &outcome);
+    bray_runtime_outgoing_admission(&(CleanupBundle){1, NULL, 0}, &outcome);
 
     if (outcome.state != 0)
         return 47;
 
     record = bray_runtime_outgoing_activation(NULL, NULL);
     bray_runtime_outgoing_retirement(record, NULL, &outcome);
-    bray_runtime_outgoing_discharge(&(CleanupBundle){ 1, NULL, 0 });
+    bray_runtime_outgoing_discharge(&(CleanupBundle){1, NULL, 0});
 
     if (shutdown_product() != 0 || atomic_load(&live_allocations) != 0)
         return 48;
@@ -1242,19 +1193,16 @@ extern uint32_t bray_runtime_cleanup_storage_release(CleanupLease*);
 
 static int check_cleanup_backing(void)
 {
-    CleanupShape shape = { { 1 }, 65537, 4096 };
-    CleanupShape wrong = { { 2 }, 65537, 4096 };
-    CleanupLease lease = { 0 };
+    CleanupShape shape = {{1}, 65537, 4096};
+    CleanupShape wrong = {{2}, 65537, 4096};
+    CleanupLease lease = {0};
 
     if (bray_runtime_cleanup_storage_admission(&shape, &lease) != 0)
         return 60;
 
     CleanupLease occupied = lease;
 
-    if (
-        bray_runtime_cleanup_storage_admission(&shape, &lease) != 3 ||
-        memcmp(&occupied, &lease, sizeof(lease)) != 0
-    )
+    if (bray_runtime_cleanup_storage_admission(&shape, &lease) != 3 || memcmp(&occupied, &lease, sizeof(lease)) != 0)
         return 67;
 
     atomic_store(&reject_allocations, 1);
@@ -1265,46 +1213,36 @@ static int check_cleanup_backing(void)
 
     unsigned char* backing = bray_runtime_cleanup_storage_activation(&lease, &shape);
 
-    if (
-        backing == NULL || (uintptr_t)backing % 4096 != 0 ||
-        bray_runtime_cleanup_storage_activation(&lease, &shape) != NULL
-    )
+    if (backing == NULL ||
+        (uintptr_t)backing % 4096 != 0 ||
+        bray_runtime_cleanup_storage_activation(&lease, &shape) != NULL)
         return 62;
 
     backing[0] = 7;
     backing[65536] = 9;
     CleanupLease stale = lease;
 
-    if (
-        bray_runtime_cleanup_storage_release(&lease) != 0 ||
+    if (bray_runtime_cleanup_storage_release(&lease) != 0 ||
         bray_runtime_cleanup_storage_release(&lease) != 3 ||
-        bray_runtime_cleanup_storage_admission(&shape, &lease) != 0
-    )
+        bray_runtime_cleanup_storage_admission(&shape, &lease) != 0)
         return 63;
 
-    if (
-        bray_runtime_cleanup_storage_activation(&stale, &shape) != NULL ||
-        bray_runtime_cleanup_storage_release(&stale) != 3
-    )
+    if (bray_runtime_cleanup_storage_activation(&stale, &shape) != NULL ||
+        bray_runtime_cleanup_storage_release(&stale) != 3)
         return 64;
 
     backing = bray_runtime_cleanup_storage_activation(&lease, &shape);
 
-    if (
-        backing == NULL ||
+    if (backing == NULL ||
         backing[0] != 7 ||
         backing[65536] != 9 ||
         bray_runtime_cleanup_storage_release(&lease) != 0 ||
-        atomic_load(&allocation_attempts) != attempts
-    )
+        atomic_load(&allocation_attempts) != attempts)
         return 65;
 
     CleanupLease preserved = lease;
 
-    if (
-        bray_runtime_cleanup_storage_admission(&wrong, &lease) == 0 ||
-        memcmp(&preserved, &lease, sizeof(lease)) != 0
-    )
+    if (bray_runtime_cleanup_storage_admission(&wrong, &lease) == 0 || memcmp(&preserved, &lease, sizeof(lease)) != 0)
         return 66;
 
     atomic_store(&reject_allocations, 0);
@@ -1405,11 +1343,30 @@ typedef struct ActivationInvocation
 
 typedef void (*ActivationCallback)(ActivationInvocation*);
 
-
-extern uint32_t bray_runtime_activation_snapshot(const ActivationHeader*, uint32_t, uint32_t, uintptr_t, ActivationExecution*);
-extern uint32_t bray_runtime_activation_inspection(const InactiveActivation*, uint32_t, uint32_t, uintptr_t, ActivationExecution*);
+extern uint32_t bray_runtime_activation_snapshot(
+    const ActivationHeader*,
+    uint32_t,
+    uint32_t,
+    uintptr_t,
+    ActivationExecution*
+);
+extern uint32_t bray_runtime_activation_inspection(
+    const InactiveActivation*,
+    uint32_t,
+    uint32_t,
+    uintptr_t,
+    ActivationExecution*
+);
 extern uintptr_t bray_runtime_activation_entry(const InactiveActivation*, uint64_t);
-extern uintptr_t bray_runtime_activation_composition(ActivationHeader*, const InactiveActivation*, uint32_t, uint64_t, uintptr_t, uint8_t, ActivationReady);
+extern uintptr_t bray_runtime_activation_composition(
+    ActivationHeader*,
+    const InactiveActivation*,
+    uint32_t,
+    uint64_t,
+    uintptr_t,
+    uint8_t,
+    ActivationReady
+);
 extern uint32_t bray_runtime_activation_dispatch(
     ActivationHeader*,
     ActivationCallback,
@@ -1453,12 +1410,7 @@ static const struct
     void (*retain)(uintptr_t);
     void (*release)(uintptr_t);
     size_t (*references)(uintptr_t);
-} activation_report_callbacks =
-{
-    activation_report_retain,
-    activation_report_release,
-    activation_report_references
-};
+} activation_report_callbacks = {activation_report_retain, activation_report_release, activation_report_references};
 
 // This fixture's attached cooperative lane admits no blocking/compute or main
 // work. Origin-affine callbacks must use this exact native thread attachment.
@@ -1467,9 +1419,11 @@ static void activation_ready(ActivationInvocation* invocation)
     const ActivationExecution* execution = invocation->execution;
 
     invocation->admission = execution->address != 0 &&
-        execution->requirements.lanes == 0 &&
-        execution->requirements.affinity <= 1 &&
-        execution->origin == bray_runtime_current_native_thread_identity() ? 0 : 6;
+            execution->requirements.lanes == 0 &&
+            execution->requirements.affinity <= 1 &&
+            execution->origin == bray_runtime_current_native_thread_identity()
+        ? 0
+        : 6;
 
     return;
 }
@@ -1494,21 +1448,19 @@ static void activation_callback(ActivationInvocation* invocation)
     if (operation != 4)
         ++activation_calls;
 
-    if (
-        execution->address != (uintptr_t)header ||
+    if (execution->address != (uintptr_t)header ||
         memcmp(execution->identity, descriptor->storage.identity, 32) != 0 ||
         execution->state != header->state ||
         execution->origin != header->origin ||
         (operation != 5 && header->descriptor != descriptor) ||
         header->outgoing.count != 0 ||
-        records->count != 0
-    )
+        records->count != 0)
         abort();
 
     if (operation == 4)
     {
         descriptor->move_completion(context, argument);
-        *progress = (ActivationProgress){ .kind = 1 };
+        *progress = (ActivationProgress){.kind = 1};
 
         return;
     }
@@ -1516,7 +1468,7 @@ static void activation_callback(ActivationInvocation* invocation)
     if (operation == 5)
     {
         uintptr_t bytes = descriptor->storage.bytes;
-        *progress = (ActivationProgress){ .kind = 1 };
+        *progress = (ActivationProgress){.kind = 1};
 
         descriptor->destroy(context);
 
@@ -1528,7 +1480,7 @@ static void activation_callback(ActivationInvocation* invocation)
 
     header->broadcasted = 1;
 
-    *progress = (ActivationProgress){ .kind = operation == 3 ? 0 : 1, .state = 7 };
+    *progress = (ActivationProgress){.kind = operation == 3 ? 0 : 1, .state = 7};
     return;
 }
 
@@ -1546,7 +1498,7 @@ static void activation_move_failure(ActivationInvocation* invocation)
     // A failed mover has not consumed or written either side of the transfer.
     *progress = (ActivationProgress){
         .kind = 3,
-        .report = { .cause = 1, .primary_present = 1, .consume = bray_runtime_report_consumer },
+        .report = {.cause = 1, .primary_present = 1, .consume = bray_runtime_report_consumer},
     };
     return;
 }
@@ -1565,13 +1517,12 @@ static int check_activation_deferral(ActivationHeader* header, ActivationCallbac
         header->phase = operation == 5 ? 4 : operation == 4 ? 3 : 1;
         header->progress.kind = 1;
         ActivationHeader before = *header;
-        ActivationProgress progress = { .kind = 13 };
-        ActivationRecords remaining = { .count = 17 };
+        ActivationProgress progress = {.kind = 13};
+        ActivationRecords remaining = {.count = 17};
         unsigned queries = activation_queries;
         uintptr_t argument = operation == 4 ? (uintptr_t)&destination : 3;
 
-        if (
-            bray_runtime_activation_dispatch(
+        if (bray_runtime_activation_dispatch(
                 header,
                 callback,
                 activation_ready,
@@ -1586,8 +1537,7 @@ static int check_activation_deferral(ActivationHeader* header, ActivationCallbac
             destination != 0 ||
             activation_queries != queries + 1 ||
             activation_calls != calls ||
-            atomic_load(&allocation_attempts) != attempts
-        )
+            atomic_load(&allocation_attempts) != attempts)
             return 131;
     }
 
@@ -1608,41 +1558,24 @@ static int check_activation_dispatch(ActivationHeader* header, ActivationCallbac
 
     for (uint32_t operation = 0; operation != 4; ++operation)
     {
-        ActivationProgress progress = { 0 };
-        ActivationRecords remaining = { 0 };
+        ActivationProgress progress = {0};
+        ActivationRecords remaining = {0};
 
-        if (
-            bray_runtime_activation_dispatch(
-                header,
-                callback,
-                activation_ready,
-                operation,
-                3,
-                &progress,
-                &remaining
-            ) != 0 ||
+        if (bray_runtime_activation_dispatch(header, callback, activation_ready, operation, 3, &progress, &remaining) !=
+                0 ||
             remaining.count != 0 ||
             header->broadcasted != 1 ||
             header->outgoing.count != 0 ||
             progress.kind != (operation == 3 ? 0 : 1) ||
-            progress.state != 7
-        )
+            progress.state != 7)
             return 85;
     }
 
-    ActivationProgress untouched = { .kind = 13 };
-    ActivationRecords untouched_records = { .count = 17 };
+    ActivationProgress untouched = {.kind = 13};
+    ActivationRecords untouched_records = {.count = 17};
 
-    if (
-        bray_runtime_activation_dispatch(
-            header,
-            callback,
-            activation_ready,
-            6,
-            0,
-            &untouched,
-            &untouched_records
-        ) != 3 ||
+    if (bray_runtime_activation_dispatch(header, callback, activation_ready, 6, 0, &untouched, &untouched_records) !=
+            3 ||
         bray_runtime_activation_dispatch(
             header,
             callback,
@@ -1655,8 +1588,7 @@ static int check_activation_dispatch(ActivationHeader* header, ActivationCallbac
         untouched_records.count != 17 ||
         untouched.kind != 13 ||
         activation_calls != 4 ||
-        atomic_load(&allocation_attempts) != attempts
-    )
+        atomic_load(&allocation_attempts) != attempts)
         return 86;
 
     // The result remains resident until an exact, separately owned destination
@@ -1664,37 +1596,35 @@ static int check_activation_dispatch(ActivationHeader* header, ActivationCallbac
     uintptr_t* source = (uintptr_t*)(header->lease.address + header->descriptor->completion);
     uintptr_t destination = 0;
 
-    ActivationProgress moved = { 0 };
-    ActivationRecords remaining = { 0 };
+    ActivationProgress moved = {0};
+    ActivationRecords remaining = {0};
 
     *source = 7919;
 
     header->phase = 3;
     header->progress.kind = 1;
 
-    if (
-        bray_runtime_activation_dispatch(
+    if (bray_runtime_activation_dispatch(
             header,
             activation_move_failure,
             activation_ready,
             4,
             (uintptr_t)&destination,
-            &moved, &remaining
+            &moved,
+            &remaining
         ) != 0 ||
         moved.kind != 3 ||
         header->phase != 3 ||
         header->progress.kind != 1 ||
         *source != 7919 ||
         destination != 0 ||
-        remaining.count != 0
-    )
+        remaining.count != 0)
         return 118;
 
     if (bray_runtime_report_consumer(&moved.report, 0) != 0)
         return 119;
 
-    if (
-        bray_runtime_activation_dispatch(
+    if (bray_runtime_activation_dispatch(
             header,
             callback,
             activation_ready,
@@ -1709,12 +1639,11 @@ static int check_activation_dispatch(ActivationHeader* header, ActivationCallbac
         header->phase != 4 ||
         remaining.count != 0 ||
         activation_calls != 5 ||
-        atomic_load(&allocation_attempts) != attempts
-    )
+        atomic_load(&allocation_attempts) != attempts)
         return 117;
 
     header->phase = 1;
-    header->progress = (ActivationProgress){ 0 };
+    header->progress = (ActivationProgress){0};
     return 0;
 }
 
@@ -1734,21 +1663,21 @@ static ActivationState activation_state(uintptr_t context, uint32_t state, uint3
     ++activation_queries;
 
     if (state == 1)
-        return (ActivationState){ .affinity = 1, .lanes = 1 };
+        return (ActivationState){.affinity = 1, .lanes = 1};
 
     if (state == 2)
-        return (ActivationState){ .affinity = 2 };
+        return (ActivationState){.affinity = 2};
 
     if (state == 3)
-        return (ActivationState){ .lanes = operation == 3 && argument == 3 ? 1 : 0 };
+        return (ActivationState){.lanes = operation == 3 && argument == 3 ? 1 : 0};
 
     if (state == 5)
-        return (ActivationState){ .affinity = 3 };
+        return (ActivationState){.affinity = 3};
 
     if (state == 6)
-        return (ActivationState){ .lanes = 8 };
+        return (ActivationState){.lanes = 8};
 
-    return (ActivationState){ 0 };
+    return (ActivationState){0};
 }
 
 static ActivationState activation_restricted_state(
@@ -1775,7 +1704,7 @@ static void activation_complete(ActivationProgress* result, uintptr_t context)
 
     header->broadcasted = 1;
 
-    *result = (ActivationProgress){ .kind = 1, .state = 7 };
+    *result = (ActivationProgress){.kind = 1, .state = 7};
 }
 
 static void activation_resolve(ActivationProgress* result, uintptr_t context, uint32_t exit)
@@ -1816,13 +1745,11 @@ static uintptr_t activate_fixture(InactiveActivation* token, uint64_t origin)
     if (token->descriptor == NULL || origin == 0 || origin != bray_runtime_current_native_thread_identity())
         return 0;
 
-    ActivationExecution state = { 0 };
+    ActivationExecution state = {0};
 
-    if (
-        bray_runtime_activation_inspection(token, 0, 0, 0, &state) != 0 ||
+    if (bray_runtime_activation_inspection(token, 0, 0, 0, &state) != 0 ||
         state.requirements.affinity != 0 ||
-        state.requirements.lanes != 0
-    )
+        state.requirements.lanes != 0)
         return 0;
 
     InactiveActivation original = *token;
@@ -1832,42 +1759,35 @@ static uintptr_t activate_fixture(InactiveActivation* token, uint64_t origin)
         abort();
 
     if (active != 0)
-        *token = (InactiveActivation){ 0 };
+        *token = (InactiveActivation){0};
 
     return active;
 }
 
 static int check_activation_snapshot(ActivationHeader* header)
 {
-    ActivationExecution execution = { 0 };
+    ActivationExecution execution = {0};
     uint64_t origin = header->origin;
 
-    if (
-        bray_runtime_activation_snapshot(header, header->state, 0, 0, &execution) != 0 ||
+    if (bray_runtime_activation_snapshot(header, header->state, 0, 0, &execution) != 0 ||
         memcmp(execution.identity, header->descriptor->storage.identity, 32) != 0 ||
         execution.address != (uintptr_t)header ||
         execution.state != 0 ||
         execution.requirements.affinity != 0 ||
         execution.requirements.lanes != 0 ||
-        execution.origin != origin
-    )
+        execution.origin != origin)
         return 103;
 
     ActivationExecution unmodified = execution;
     size_t queries = activation_queries;
 
-    if (
-        bray_runtime_activation_snapshot(header, 0, 6, 0, &execution) != 3 ||
+    if (bray_runtime_activation_snapshot(header, 0, 6, 0, &execution) != 3 ||
         bray_runtime_activation_snapshot(header, 0, 3, activation_exit_count, &execution) != 3 ||
         memcmp(&unmodified, &execution, sizeof(execution)) != 0 ||
-        activation_queries != queries
-    )
+        activation_queries != queries)
         return 131;
 
-    if (
-        bray_runtime_activation_snapshot(header, 0, 3, 6, &execution) != 0 ||
-        activation_queries != queries + 1
-    )
+    if (bray_runtime_activation_snapshot(header, 0, 3, 6, &execution) != 0 || activation_queries != queries + 1)
         return 131;
 
     header->state = 1;
@@ -1876,36 +1796,30 @@ static int check_activation_snapshot(ActivationHeader* header)
     header->retained_origin = origin;
 
     // Main affinity on either side adds the main-lane bit.
-    if (
-        bray_runtime_activation_snapshot(header, header->state, 0, 0, &execution) != 0 ||
+    if (bray_runtime_activation_snapshot(header, header->state, 0, 0, &execution) != 0 ||
         execution.state != 1 ||
         execution.requirements.affinity != 1 ||
         execution.requirements.lanes != 1 ||
-        execution.origin != origin
-    )
+        execution.origin != origin)
         return 104;
 
     header->state = 2;
     header->retained_affinity = 1;
     header->retained_lanes = 1;
 
-    if (
-        bray_runtime_activation_snapshot(header, header->state, 0, 0, &execution) != 0 ||
+    if (bray_runtime_activation_snapshot(header, header->state, 0, 0, &execution) != 0 ||
         execution.state != 2 ||
         execution.requirements.affinity != 1 ||
         execution.requirements.lanes != 1 ||
-        execution.origin != origin
-    )
+        execution.origin != origin)
         return 105;
 
     header->state = 1;
     header->retained_origin = origin == 1 ? 2 : 1;
     ActivationExecution before = execution;
 
-    if (
-        bray_runtime_activation_snapshot(header, header->state, 0, 0, &execution) != 3 ||
-        memcmp(&before, &execution, sizeof(before)) != 0
-    )
+    if (bray_runtime_activation_snapshot(header, header->state, 0, 0, &execution) != 3 ||
+        memcmp(&before, &execution, sizeof(before)) != 0)
         return 106;
 
     header->retained_affinity = 0;
@@ -1919,21 +1833,17 @@ static int check_activation_snapshot(ActivationHeader* header)
 
         header->state = state;
 
-        if (
-            bray_runtime_activation_snapshot(header, header->state, 0, 0, &execution) != 3 ||
-            memcmp(&before, &execution, sizeof(before)) != 0
-        )
+        if (bray_runtime_activation_snapshot(header, header->state, 0, 0, &execution) != 3 ||
+            memcmp(&before, &execution, sizeof(before)) != 0)
             return 107;
     }
 
     header->state = 0;
 
-    if (
-        bray_runtime_activation_snapshot(header, 3, 3, 0, &execution) != 0 ||
+    if (bray_runtime_activation_snapshot(header, 3, 3, 0, &execution) != 0 ||
         execution.requirements.lanes != 0 ||
         bray_runtime_activation_snapshot(header, 3, 3, 3, &execution) != 0 ||
-        execution.requirements.lanes != 1
-    )
+        execution.requirements.lanes != 1)
         return 130;
 
     return 0;
@@ -1944,31 +1854,31 @@ static void composition_ready(ActivationInvocation* invocation)
     const ActivationExecution* execution = invocation->execution;
 
     invocation->admission = execution->address != 0 &&
-        execution->requirements.affinity == 1 &&
-        execution->requirements.lanes == 1 &&
-        execution->origin == bray_runtime_current_native_thread_identity() ? 0 : 6;
+            execution->requirements.affinity == 1 &&
+            execution->requirements.lanes == 1 &&
+            execution->origin == bray_runtime_current_native_thread_identity()
+        ? 0
+        : 6;
 
     return;
 }
 
 static int check_activation_composition(ActivationHeader* parent, InactiveActivation* token)
 {
-    ActivationExecution continuation = { 0 };
-    ActivationExecution child = { 0 };
+    ActivationExecution continuation = {0};
+    ActivationExecution child = {0};
 
     uint64_t origin = bray_runtime_current_native_thread_identity();
 
     // This native fixture retains both slots. Only the requested continuation
     // requires the main lane.
-    if (
-        bray_runtime_activation_snapshot(parent, 1, 0, 0, &continuation) != 0 ||
+    if (bray_runtime_activation_snapshot(parent, 1, 0, 0, &continuation) != 0 ||
         bray_runtime_activation_inspection(token, 0, 0, 0, &child) != 0 ||
         continuation.requirements.affinity != 1 ||
         continuation.requirements.lanes != 1 ||
         continuation.origin != origin ||
         child.requirements.affinity != 0 ||
-        child.requirements.lanes != 0
-    )
+        child.requirements.lanes != 0)
         return 108;
 
     unsigned attempts = atomic_load(&allocation_attempts);
@@ -1985,25 +1895,21 @@ static int check_activation_composition(ActivationHeader* parent, InactiveActiva
         composition_ready
     );
 
-    if (
-        address == 0 ||
+    if (address == 0 ||
         memcmp(token, &original, sizeof(original)) != 0 ||
-        atomic_load(&allocation_attempts) != attempts
-    )
+        atomic_load(&allocation_attempts) != attempts)
         return 109;
 
     ActivationHeader* attached = (ActivationHeader*)address;
-    *token = (InactiveActivation){ 0 };
+    *token = (InactiveActivation){0};
 
-    if (
-        parent->child != address ||
+    if (parent->child != address ||
         parent->state != 0 ||
         attached->parent != (uintptr_t)parent ||
         attached->phase != 1 ||
         attached->retained_affinity != 1 ||
         attached->retained_lanes != 1 ||
-        attached->retained_origin != origin
-    )
+        attached->retained_origin != origin)
         return 110;
 
     // No source callback has entered this fixture child. End the fixture-owned
@@ -2014,23 +1920,14 @@ static int check_activation_composition(ActivationHeader* parent, InactiveActiva
     attached->retained_lanes = 0;
     attached->retained_origin = 0;
     attached->phase = 4;
-    ActivationProgress retired = { 0 };
-    ActivationRecords remaining = { 0 };
+    ActivationProgress retired = {0};
+    ActivationRecords remaining = {0};
 
-    if (
-        bray_runtime_activation_dispatch(
-            attached,
-            activation_callback,
-            activation_ready,
-            5,
-            0,
-            &retired,
-            &remaining
-        ) != 0 ||
+    if (bray_runtime_activation_dispatch(attached, activation_callback, activation_ready, 5, 0, &retired, &remaining) !=
+            0 ||
         retired.kind != 1 ||
         remaining.count != 0 ||
-        atomic_load(&allocation_attempts) != attempts
-    )
+        atomic_load(&allocation_attempts) != attempts)
         return 111;
 
     return 0;
@@ -2042,7 +1939,8 @@ extern uint32_t bray_runtime_activation_step(
     ActivationHeader*,
     ActivationCallback,
     ActivationReady,
-    uint8_t, uint8_t,
+    uint8_t,
+    uint8_t,
     ActivationProgress*,
     ActivationRecords*
 );
@@ -2091,7 +1989,7 @@ static ActivationState chain_state(uintptr_t context, uint32_t state, uint32_t o
     if (state >= 3 || (chain_abandoning != 0 && state == 0 && operation == 0))
         abort();
 
-    return (ActivationState){ 0 };
+    return (ActivationState){0};
 }
 
 static void chain_resolve(ActivationProgress*, uintptr_t, uint32_t);
@@ -2110,8 +2008,7 @@ static void chain_resume(ActivationProgress* progress, uintptr_t context)
 
     if (frame->header.state == 0 && frame->next.descriptor != NULL)
     {
-        if (
-            bray_runtime_activation_composition(
+        if (bray_runtime_activation_composition(
                 &frame->header,
                 &frame->next,
                 1,
@@ -2119,19 +2016,18 @@ static void chain_resume(ActivationProgress* progress, uintptr_t context)
                 (uintptr_t)&frame->value,
                 0,
                 activation_ready
-            ) == 0
-        )
+            ) == 0)
             abort();
 
-        frame->next = (InactiveActivation){ 0 };
-        *progress = (ActivationProgress){ .state = 1 };
+        frame->next = (InactiveActivation){0};
+        *progress = (ActivationProgress){.state = 1};
 
         return;
     }
 
     if (frame->header.incoming.kind != 0)
     {
-        RunOutcome incoming = { 0 };
+        RunOutcome incoming = {0};
         bray_runtime_frame_completion_move(&frame->header, &incoming);
 
         if (incoming.state != 0 || incoming.payload != (uintptr_t)&frame->value)
@@ -2141,11 +2037,11 @@ static void chain_resume(ActivationProgress* progress, uintptr_t context)
     }
     else if (chain_yield != 0 && frame->header.state == 0)
     {
-        *progress = (ActivationProgress){ .kind = 5, .state = 1 };
+        *progress = (ActivationProgress){.kind = 5, .state = 1};
         return;
     }
 
-    *progress = (ActivationProgress){ .kind = 1, .state = 1 };
+    *progress = (ActivationProgress){.kind = 1, .state = 1};
 }
 
 static void chain_cancel(ActivationProgress* progress, uintptr_t context)
@@ -2155,7 +2051,7 @@ static void chain_cancel(ActivationProgress* progress, uintptr_t context)
 
     if (frame->header.incoming.kind != 0)
     {
-        RunOutcome incoming = { 0 };
+        RunOutcome incoming = {0};
         bray_runtime_frame_completion_move(&frame->header, &incoming);
 
         if (incoming.state != 1)
@@ -2172,7 +2068,7 @@ static void chain_broadcast(ActivationProgress* progress, uintptr_t context)
 {
     (void)context;
     ++chain_broadcasts;
-    *progress = (ActivationProgress){ .kind = 1 };
+    *progress = (ActivationProgress){.kind = 1};
 }
 
 static void chain_resolve(ActivationProgress* progress, uintptr_t context, uint32_t exit)
@@ -2181,8 +2077,7 @@ static void chain_resolve(ActivationProgress* progress, uintptr_t context, uint3
 
     if (frame->next.descriptor != NULL)
     {
-        if (
-            exit != 3 ||
+        if (exit != 3 ||
             bray_runtime_activation_composition(
                 &frame->header,
                 &frame->next,
@@ -2191,19 +2086,18 @@ static void chain_resolve(ActivationProgress* progress, uintptr_t context, uint3
                 (uintptr_t)&frame->value,
                 1,
                 activation_ready
-            ) == 0
-        )
+            ) == 0)
             abort();
 
-        frame->next = (InactiveActivation){ 0 };
-        *progress = (ActivationProgress){ .state = 2 };
+        frame->next = (InactiveActivation){0};
+        *progress = (ActivationProgress){.state = 2};
 
         return;
     }
 
     if (frame->header.incoming.kind != 0)
     {
-        RunOutcome incoming = { 0 };
+        RunOutcome incoming = {0};
         bray_runtime_frame_completion_move(&frame->header, &incoming);
 
         if (exit != 3 || incoming.state != 1)
@@ -2219,7 +2113,7 @@ static void chain_resolve(ActivationProgress* progress, uintptr_t context, uint3
         ++chain_disposals;
     }
 
-    *progress = (ActivationProgress){ .kind = 1 };
+    *progress = (ActivationProgress){.kind = 1};
 }
 
 static void chain_move(uintptr_t context, uintptr_t destination)
@@ -2269,22 +2163,16 @@ static void chain_callback(ActivationInvocation* invocation)
     if (stack > chain_stack_high)
         chain_stack_high = stack;
 
-    *progress = (ActivationProgress){ .kind = 1 };
+    *progress = (ActivationProgress){.kind = 1};
 
-    if (
-        (
-            operation == 3 && argument == 0 &&
-            (
-                chain_mode == CHAIN_RESOLVER_FAILURE ||
-                chain_mode == CHAIN_COMPLETE_AFTER_BROADCAST
-            )
-        ) ||
-        (operation == 4 && chain_mode == CHAIN_MOVER_FAILURE)
-    )
+    if ((operation == 3 &&
+         argument == 0 &&
+         (chain_mode == CHAIN_RESOLVER_FAILURE || chain_mode == CHAIN_COMPLETE_AFTER_BROADCAST)) ||
+        (operation == 4 && chain_mode == CHAIN_MOVER_FAILURE))
     {
         *progress = (ActivationProgress){
             .kind = 3,
-            .report = { .cause = 1, .primary_present = 1, .consume = bray_runtime_report_consumer },
+            .report = {.cause = 1, .primary_present = 1, .consume = bray_runtime_report_consumer},
         };
 
         return;
@@ -2292,22 +2180,31 @@ static void chain_callback(ActivationInvocation* invocation)
 
     switch (operation)
     {
-        case 0: descriptor->resume(progress, context); break;
-        case 1: descriptor->cancel(progress, context); break;
-        case 2: descriptor->broadcast(progress, context); break;
-        case 3: descriptor->resolve(progress, context, (uint32_t)argument); break;
-        case 4: descriptor->move_completion(context, argument); break;
-        case 5: descriptor->destroy(context); break;
-        default: abort();
+        case 0:
+            descriptor->resume(progress, context);
+            break;
+        case 1:
+            descriptor->cancel(progress, context);
+            break;
+        case 2:
+            descriptor->broadcast(progress, context);
+            break;
+        case 3:
+            descriptor->resolve(progress, context, (uint32_t)argument);
+            break;
+        case 4:
+            descriptor->move_completion(context, argument);
+            break;
+        case 5:
+            descriptor->destroy(context);
+            break;
+        default:
+            abort();
     }
 
-    if (
-        chain_mode == CHAIN_CANCEL &&
-        (
-            (chain_reports_emitted == 0 && progress->kind == 5) ||
-            (chain_reports_emitted == 1 && operation == 3 && progress->kind == 1)
-        )
-    )
+    if (chain_mode == CHAIN_CANCEL &&
+        ((chain_reports_emitted == 0 && progress->kind == 5) ||
+         (chain_reports_emitted == 1 && operation == 3 && progress->kind == 1)))
     {
         RunOutcome incident = {
             .state = 2,
@@ -2336,28 +2233,34 @@ static void chain_callback(ActivationInvocation* invocation)
 static int check_activation_chain(unsigned depth, enum ChainMode mode)
 {
     const ActivationDescriptor descriptor = {
-        .storage = { { 12 }, sizeof(ChainFrame), 4096 },
-        .completion = offsetof(ChainFrame, value), .completion_bytes = sizeof(uintptr_t),
-        .completion_align = _Alignof(uintptr_t), .states = 3,
-        .state = chain_state, .resume = chain_resume, .cancel = chain_cancel,
-        .broadcast = chain_broadcast, .resolve = chain_resolve,
-        .move_completion = chain_move, .destroy = chain_destroy,
+        .storage = {{12}, sizeof(ChainFrame), 4096},
+        .completion = offsetof(ChainFrame, value),
+        .completion_bytes = sizeof(uintptr_t),
+        .completion_align = _Alignof(uintptr_t),
+        .states = 3,
+        .state = chain_state,
+        .resume = chain_resume,
+        .cancel = chain_cancel,
+        .broadcast = chain_broadcast,
+        .resolve = chain_resolve,
+        .move_completion = chain_move,
+        .destroy = chain_destroy,
     };
-    InactiveActivation next = { 0 };
+    InactiveActivation next = {0};
 
     if (bray_runtime_thread_attachment_enter() != 0)
         return 132;
 
     for (unsigned i = 0; i < depth; ++i)
     {
-        CleanupLease lease = { 0 };
+        CleanupLease lease = {0};
 
         if (bray_runtime_cleanup_storage_admission(&descriptor.storage, &lease) != 0)
             return 133;
 
         ChainFrame* frame = (ChainFrame*)bray_runtime_cleanup_storage_activation(&lease, &descriptor.storage);
-        InactiveActivation token = { lease, &descriptor };
-        ActivationRecords records = { 0 };
+        InactiveActivation token = {lease, &descriptor};
+        ActivationRecords records = {0};
 
         bray_runtime_activation_initialization(&token, (uintptr_t)frame, &records);
 
@@ -2382,8 +2285,8 @@ static int check_activation_chain(unsigned depth, enum ChainMode mode)
 
     if (mode == CHAIN_CANCEL)
     {
-        RunOutcome admission = { 0 };
-        bray_runtime_outgoing_admission(&(CleanupBundle){ 2, NULL, 0 }, &admission);
+        RunOutcome admission = {0};
+        bray_runtime_outgoing_admission(&(CleanupBundle){2, NULL, 0}, &admission);
 
         if (admission.state != 0)
             return 189;
@@ -2406,8 +2309,8 @@ static int check_activation_chain(unsigned depth, enum ChainMode mode)
     int suspended = 0;
     unsigned status = 0;
 
-    ActivationProgress progress = { 0 };
-    ActivationRecords remaining = { 0 };
+    ActivationProgress progress = {0};
+    ActivationRecords remaining = {0};
 
     for (unsigned steps = 0; steps < depth * 16 + 16; ++steps)
     {
@@ -2415,11 +2318,8 @@ static int check_activation_chain(unsigned depth, enum ChainMode mode)
             root,
             chain_callback,
             activation_ready,
-            suspended != 0 ||
-            mode == CHAIN_COMPLETE_AFTER_BROADCAST ||
-            (mode == CHAIN_LATE_CANCEL && root->phase != 1),
-            mode == CHAIN_ABANDON ||
-            (mode == CHAIN_ABANDON_RESULT && root->phase == 2),
+            suspended != 0 || mode == CHAIN_COMPLETE_AFTER_BROADCAST || (mode == CHAIN_LATE_CANCEL && root->phase != 1),
+            mode == CHAIN_ABANDON || (mode == CHAIN_ABANDON_RESULT && root->phase == 2),
             &progress,
             &remaining
         );
@@ -2438,28 +2338,18 @@ static int check_activation_chain(unsigned depth, enum ChainMode mode)
 
     uintptr_t step_stack_bytes = chain_stack_high - chain_stack_low;
 
-    unsigned expected_kind = mode >= CHAIN_RESOLVER_FAILURE ?
-        3U :
-        (
-            mode == CHAIN_CANCEL || mode == CHAIN_ABANDON ?
-            2U :
-            1U
-        );
+    unsigned expected_kind =
+        mode >= CHAIN_RESOLVER_FAILURE ? 3U : (mode == CHAIN_CANCEL || mode == CHAIN_ABANDON ? 2U : 1U);
 
     unsigned moved = mode == CHAIN_COMPLETE || mode == CHAIN_LATE_CANCEL;
 
     unsigned broadcasts = moved ? 0U : mode == CHAIN_COMPLETE_AFTER_BROADCAST ? 2U : depth;
 
-    unsigned resumes = mode == CHAIN_ABANDON || mode == CHAIN_COMPLETE_AFTER_BROADCAST ?
-        0U :
-        (
-            mode == CHAIN_CANCEL ?
-            depth :
-            depth * 2 - 1
-        );
+    unsigned resumes = mode == CHAIN_ABANDON || mode == CHAIN_COMPLETE_AFTER_BROADCAST
+        ? 0U
+        : (mode == CHAIN_CANCEL ? depth : depth * 2 - 1);
 
-    if (
-        status != 2 ||
+    if (status != 2 ||
         chain_releases != depth - 1 ||
         progress.kind != expected_kind ||
         chain_moves != (moved ? depth : 0U) ||
@@ -2468,35 +2358,21 @@ static int check_activation_chain(unsigned depth, enum ChainMode mode)
         chain_cancellations != (mode == CHAIN_CANCEL || mode == CHAIN_COMPLETE_AFTER_BROADCAST ? depth : 0U) ||
         chain_disposals != (mode >= CHAIN_ABANDON_RESULT ? 1U : 0U) ||
         step_stack_bytes > 16384 ||
-        atomic_load(&allocation_attempts) != attempts
-    )
+        atomic_load(&allocation_attempts) != attempts)
         return 138;
 
-    if (
-        moved && (progress.payload != (uintptr_t)&((ChainFrame*)root)->value ||
-        *(uintptr_t*)progress.payload != depth)
-    )
+    if (moved && (progress.payload != (uintptr_t)&((ChainFrame*)root)->value || *(uintptr_t*)progress.payload != depth))
         return 139;
 
     if (progress.kind == 3 && bray_runtime_report_consumer(&progress.report, 0) != 0)
         return 142;
 
     // The scalar payload is consumed before the observed root is retired.
-    progress = (ActivationProgress){ 0 };
+    progress = (ActivationProgress){0};
 
-    if (
-        bray_runtime_activation_dispatch(
-            root,
-            chain_callback,
-            activation_ready,
-            5,
-            0,
-            &progress,
-            &remaining
-        ) != 0 ||
+    if (bray_runtime_activation_dispatch(root, chain_callback, activation_ready, 5, 0, &progress, &remaining) != 0 ||
         chain_releases != depth ||
-        atomic_load(&allocation_attempts) != attempts
-    )
+        atomic_load(&allocation_attempts) != attempts)
         return 140;
 
     if (mode == CHAIN_CANCEL)
@@ -2504,7 +2380,7 @@ static int check_activation_chain(unsigned depth, enum ChainMode mode)
         if (chain_reports_emitted != 2 || chain_reports_released != 2)
             return 191;
 
-        bray_runtime_outgoing_discharge(&(CleanupBundle){ 2, NULL, 0 });
+        bray_runtime_outgoing_discharge(&(CleanupBundle){2, NULL, 0});
     }
 
     atomic_store(&reject_allocations, 0);
@@ -2514,7 +2390,10 @@ static int check_activation_chain(unsigned depth, enum ChainMode mode)
 
     printf(
         "activation chain: depth=%u mode=%d resumes=%u step_stack_bytes=%zu\n",
-        depth, mode, chain_resumes, (size_t)step_stack_bytes
+        depth,
+        mode,
+        chain_resumes,
+        (size_t)step_stack_bytes
     );
 
     return 0;
@@ -2524,18 +2403,23 @@ static int check_activation_publication(int embedded_descriptor, int restricted)
 {
 
     const ActivationDescriptor descriptor = {
-        .storage = { { 11 }, 1024, 4096 },
-        .completion = sizeof(ActivationHeader), .completion_bytes = sizeof(uintptr_t),
-        .completion_align = _Alignof(uintptr_t), .states = 8,
+        .storage = {{11}, 1024, 4096},
+        .completion = sizeof(ActivationHeader),
+        .completion_bytes = sizeof(uintptr_t),
+        .completion_align = _Alignof(uintptr_t),
+        .states = 8,
         .state = restricted ? activation_restricted_state : activation_state,
-        .resume = activation_complete, .cancel = activation_complete,
-        .broadcast = activation_complete, .resolve = activation_resolve,
-        .move_completion = activation_move, .destroy = activation_destroy,
+        .resume = activation_complete,
+        .cancel = activation_complete,
+        .broadcast = activation_complete,
+        .resolve = activation_resolve,
+        .move_completion = activation_move,
+        .destroy = activation_destroy,
     };
 
-    CleanupLease lease = { 0 };
-    CleanupLease child_lease = { 0 };
-    InactiveActivation child = { 0 };
+    CleanupLease lease = {0};
+    CleanupLease child_lease = {0};
+    InactiveActivation child = {0};
     int status = 0;
 
     if (bray_runtime_thread_attachment_enter() != 0)
@@ -2547,7 +2431,7 @@ static int check_activation_publication(int embedded_descriptor, int restricted)
         goto cleanup;
     }
 
-    InactiveActivation token = { lease, &descriptor };
+    InactiveActivation token = {lease, &descriptor};
 
     if (bray_runtime_activation_publication(&token) != 3)
     {
@@ -2572,7 +2456,7 @@ static int check_activation_publication(int embedded_descriptor, int restricted)
         token.descriptor = embedded;
     }
 
-    ActivationHeaderPrefix header = { lease, token.descriptor, lease.address };
+    ActivationHeaderPrefix header = {lease, token.descriptor, lease.address};
     memcpy(bytes, &header, sizeof(header));
 
     if (!restricted)
@@ -2583,10 +2467,8 @@ static int check_activation_publication(int embedded_descriptor, int restricted)
             goto cleanup;
         }
 
-        ActivationHeader* child_header = (ActivationHeader*)bray_runtime_cleanup_storage_activation(
-            &child_lease,
-            &descriptor.storage
-        );
+        ActivationHeader* child_header =
+            (ActivationHeader*)bray_runtime_cleanup_storage_activation(&child_lease, &descriptor.storage);
 
         if (child_header == NULL)
         {
@@ -2595,7 +2477,7 @@ static int check_activation_publication(int embedded_descriptor, int restricted)
         }
 
         memset(child_header, 0, descriptor.storage.bytes);
-        child = (InactiveActivation){ child_lease, &descriptor };
+        child = (InactiveActivation){child_lease, &descriptor};
         child_header->lease = child_lease;
         child_header->descriptor = &descriptor;
         child_header->context = child_lease.address;
@@ -2610,10 +2492,7 @@ static int check_activation_publication(int embedded_descriptor, int restricted)
     atomic_store(&reject_allocations, 1);
     unsigned attempts = atomic_load(&allocation_attempts);
 
-    if (
-        bray_runtime_activation_publication(&token) != 0 ||
-        bray_runtime_activation_publication(&token) != 3
-    )
+    if (bray_runtime_activation_publication(&token) != 0 || bray_runtime_activation_publication(&token) != 3)
     {
         status = 83;
         goto cleanup;
@@ -2625,34 +2504,30 @@ static int check_activation_publication(int embedded_descriptor, int restricted)
     if (restricted)
     {
         InactiveActivation rejected = token;
-        ActivationExecution requirements = { 0 };
+        ActivationExecution requirements = {0};
 
-        if (
-            activate_fixture(&rejected, origin) != 0 ||
+        if (activate_fixture(&rejected, origin) != 0 ||
             memcmp(&rejected, &token, sizeof(token)) != 0 ||
             bray_runtime_activation_inspection(&token, 0, 0, 0, &requirements) != 0 ||
             requirements.requirements.lanes != 1 ||
             activation_queries != 2 ||
             ((ActivationHeader*)bytes)->phase != 0 ||
-            atomic_load(&allocation_attempts) != attempts
-        )
+            atomic_load(&allocation_attempts) != attempts)
             status = 101;
 
         goto cleanup;
     }
 
-    ActivationExecution inspected = { .requirements = { .affinity = 17, .lanes = 19 } };
+    ActivationExecution inspected = {.requirements = {.affinity = 17, .lanes = 19}};
 
-    if (
-        bray_runtime_activation_inspection(&token, 8, 0, 0, &inspected) != 3 ||
+    if (bray_runtime_activation_inspection(&token, 8, 0, 0, &inspected) != 3 ||
         inspected.requirements.affinity != 17 ||
         inspected.requirements.lanes != 19 ||
         activation_queries != 0 ||
         bray_runtime_activation_inspection(&token, 7, 0, 0, &inspected) != 0 ||
         inspected.requirements.affinity != 0 ||
         inspected.requirements.lanes != 0 ||
-        activation_queries != 1
-    )
+        activation_queries != 1)
     {
         status = 99;
         goto cleanup;
@@ -2660,13 +2535,11 @@ static int check_activation_publication(int embedded_descriptor, int restricted)
 
     for (uint32_t state = 5; state <= 6; ++state)
     {
-        ActivationExecution invalid = { .requirements = { .affinity = 17, .lanes = 19 } };
+        ActivationExecution invalid = {.requirements = {.affinity = 17, .lanes = 19}};
 
-        if (
-            bray_runtime_activation_inspection(&token, state, 0, 0, &invalid) != 3 ||
+        if (bray_runtime_activation_inspection(&token, state, 0, 0, &invalid) != 3 ||
             invalid.requirements.affinity != 17 ||
-            invalid.requirements.lanes != 19
-        )
+            invalid.requirements.lanes != 19)
         {
             status = 102;
             goto cleanup;
@@ -2680,9 +2553,12 @@ static int check_activation_publication(int embedded_descriptor, int restricted)
     overlapping_descriptor.completion_bytes = 1;
 
     InactiveActivation rejected[] = {
-        token, token, token,
-        { lease, &other_descriptor }, { lease, &overlapping_descriptor },
-        { lease, &restricted_descriptor },
+        token,
+        token,
+        token,
+        {lease, &other_descriptor},
+        {lease, &overlapping_descriptor},
+        {lease, &restricted_descriptor},
     };
 
     rejected[0].lease.epoch += 1;
@@ -2693,10 +2569,7 @@ static int check_activation_publication(int embedded_descriptor, int restricted)
     {
         InactiveActivation before = rejected[i];
 
-        if (
-            activate_fixture(&rejected[i], origin) != 0 ||
-            memcmp(&before, &rejected[i], sizeof(before)) != 0
-        )
+        if (activate_fixture(&rejected[i], origin) != 0 || memcmp(&before, &rejected[i], sizeof(before)) != 0)
         {
             status = 90;
             goto cleanup;
@@ -2713,7 +2586,8 @@ static int check_activation_publication(int embedded_descriptor, int restricted)
 
     uint64_t wrong_origin = origin == 1 ? 2 : 1;
 
-    if (activate_fixture(&entering, 0) != 0 || activate_fixture(&entering, wrong_origin) != 0 ||
+    if (activate_fixture(&entering, 0) != 0 ||
+        activate_fixture(&entering, wrong_origin) != 0 ||
         memcmp(&entering, &token, sizeof(token)) != 0)
     {
         status = 89;
@@ -2755,7 +2629,7 @@ static int check_activation_publication(int embedded_descriptor, int restricted)
     if (status != 0)
         goto cleanup;
 
-    child_lease = (CleanupLease){ 0 };
+    child_lease = (CleanupLease){0};
 
     int dispatch_status = check_activation_dispatch((ActivationHeader*)active, activation_callback);
 
@@ -2767,11 +2641,10 @@ static int check_activation_publication(int embedded_descriptor, int restricted)
 
     ((ActivationHeader*)active)->phase = 4;
 
-    ActivationProgress retired = { 0 };
-    ActivationRecords remaining = { 0 };
+    ActivationProgress retired = {0};
+    ActivationRecords remaining = {0};
 
-    if (
-        bray_runtime_activation_dispatch(
+    if (bray_runtime_activation_dispatch(
             (ActivationHeader*)active,
             activation_callback,
             activation_ready,
@@ -2781,22 +2654,19 @@ static int check_activation_publication(int embedded_descriptor, int restricted)
             &remaining
         ) != 0 ||
         retired.kind != 1 ||
-        remaining.count != 0
-    )
+        remaining.count != 0)
     {
         status = 96;
         goto cleanup;
     }
 
-    lease = (CleanupLease){ 0 };
+    lease = (CleanupLease){0};
 
     // The old lease remains invalid with a live descriptor supplied for inspection.
     token.descriptor = &descriptor;
 
-    if (
-        bray_runtime_activation_publication(&token) != 3 ||
-        bray_runtime_cleanup_storage_admission(&descriptor.storage, &lease) != 0
-    )
+    if (bray_runtime_activation_publication(&token) != 3 ||
+        bray_runtime_cleanup_storage_admission(&descriptor.storage, &lease) != 0)
     {
         status = 83;
         goto cleanup;
@@ -2819,10 +2689,7 @@ static int check_activation_publication(int embedded_descriptor, int restricted)
         }
     }
 
-    if (
-        bray_runtime_cleanup_storage_release(&lease) != 0 ||
-        atomic_load(&allocation_attempts) != attempts
-    )
+    if (bray_runtime_cleanup_storage_release(&lease) != 0 || atomic_load(&allocation_attempts) != attempts)
     {
         status = 84;
         goto cleanup;
@@ -2847,9 +2714,9 @@ static int check_cleanup_bundle(void)
     unsigned admission_attempts = atomic_load(&allocation_attempts);
     size_t admission_bytes = atomic_load(&allocated_bytes);
 
-    CleanupShape shapes[2] = { { { 3 }, 65537, 4096 }, { { 3 }, 65537, 4096 } };
-    CleanupBundle bundle = { 2, shapes, 2 };
-    RunOutcome outcome = { 0 };
+    CleanupShape shapes[2] = {{{3}, 65537, 4096}, {{3}, 65537, 4096}};
+    CleanupBundle bundle = {2, shapes, 2};
+    RunOutcome outcome = {0};
 
     bray_runtime_outgoing_admission(&bundle, &outcome);
 
@@ -2867,7 +2734,7 @@ static int check_cleanup_bundle(void)
     atomic_store(&reject_allocations, 1);
     unsigned attempts = atomic_load(&allocation_attempts);
 
-    CleanupLease first = { 0 };
+    CleanupLease first = {0};
 
     uintptr_t record = bray_runtime_outgoing_activation(&shapes[0], &first);
     unsigned char* bytes = (unsigned char*)first.address;
@@ -2877,7 +2744,7 @@ static int check_cleanup_bundle(void)
 
     bray_runtime_outgoing_discharge(&bundle);
 
-    CleanupLease other = { 0 };
+    CleanupLease other = {0};
 
     if (bray_runtime_cleanup_storage_admission(&shapes[0], &other) != 0 || other.address == first.address)
         return 69;
@@ -2900,15 +2767,15 @@ static int check_cleanup_bundle(void)
     if (bray_runtime_cleanup_storage_release(&first) != 3 || atomic_load(&allocation_attempts) != attempts)
         return 74;
 
-    CleanupShape invalid[2] = { shapes[0], { { 4 }, 64, 3 } };
-    CleanupBundle rejected = { 2, invalid, 2 };
+    CleanupShape invalid[2] = {shapes[0], {{4}, 64, 3}};
+    CleanupBundle rejected = {2, invalid, 2};
 
     bray_runtime_outgoing_admission(&rejected, &outcome);
 
     if (outcome.state != 2 || outcome.report.cause != 4)
         return 72;
 
-    outcome = (RunOutcome){ 0 };
+    outcome = (RunOutcome){0};
     bray_runtime_outgoing_admission(&bundle, &outcome);
 
     if (outcome.state != 0)
@@ -2939,7 +2806,10 @@ typedef struct
 _Static_assert(sizeof(TaskReference) == 24, "native task reference layout");
 _Static_assert(sizeof(TaskSnapshot) == 88, "native task snapshot layout");
 
-typedef struct { uintptr_t address; } TaskArenaReference;
+typedef struct
+{
+    uintptr_t address;
+} TaskArenaReference;
 
 extern uint64_t bray_runtime_task_control_creation(TaskArenaReference*);
 extern void bray_runtime_task_control_arena_release(const TaskArenaReference*);
@@ -2995,7 +2865,10 @@ static int check_task_cancellation(void)
 
     printf(
         "task_control admitted=%u cell_stride_bytes=%zu pool_requested_bytes=%zu pool_bytes_per_cell=%.1f setup_allocations=%u\n",
-        TASKS, (size_t)cell_stride, pooled_bytes, (double)pooled_bytes / TASKS,
+        TASKS,
+        (size_t)cell_stride,
+        pooled_bytes,
+        (double)pooled_bytes / TASKS,
         atomic_load(&allocation_attempts) - setup_attempts
     );
 
@@ -3012,15 +2885,13 @@ static int check_task_cancellation(void)
     if (observed != 0 || bray_runtime_task_control_wait(&cells[0], &cells[0], 0) != 3)
         return 195;
 
-    if (
-        bray_runtime_task_control_cancellation(&cells[0], 2) != 0 ||
+    if (bray_runtime_task_control_cancellation(&cells[0], 2) != 0 ||
         bray_runtime_task_control_cancellation(&cells[0], 2) != 0 ||
         bray_runtime_task_control_cancellation(&cells[0], 1) != 1 ||
         bray_runtime_task_control_cancellation(&cells[0], 0) != 1 ||
         bray_runtime_task_control_cancellation(&cells[0], 3) != 0 ||
         bray_runtime_task_control_cancellation(&cells[0], 3) != 1 ||
-        bray_runtime_task_control_cancellation(&cells[0], 0) != 3
-    )
+        bray_runtime_task_control_cancellation(&cells[0], 0) != 3)
         return 196;
 
     begin = clock();
@@ -3029,11 +2900,10 @@ static int check_task_cancellation(void)
     {
         TaskSnapshot snapshot;
 
-        if (
-            bray_runtime_task_control_cancellation(&cells[index], 1) != 3 ||
+        if (bray_runtime_task_control_cancellation(&cells[index], 1) != 3 ||
             bray_runtime_task_control_cancellation(&cells[index], 1) != 0 ||
-            bray_runtime_task_control_snapshot(&cells[index], &snapshot) != 0 || snapshot.phase != 0
-        )
+            bray_runtime_task_control_snapshot(&cells[index], &snapshot) != 0 ||
+            snapshot.phase != 0)
             return 197;
     }
 
@@ -3041,11 +2911,9 @@ static int check_task_cancellation(void)
 
     for (unsigned index = 0; index < TASKS; ++index)
     {
-        if (
-            bray_runtime_task_control_destruction(&cells[index]) != 0 ||
+        if (bray_runtime_task_control_destruction(&cells[index]) != 0 ||
             bray_runtime_task_control_cancellation(&cells[index], 1) != 0 ||
-            bray_runtime_task_control_reference_release(&cells[index]) != 0
-        )
+            bray_runtime_task_control_reference_release(&cells[index]) != 0)
             return 198;
     }
 
@@ -3054,8 +2922,12 @@ static int check_task_cancellation(void)
     if (atomic_load(&allocation_attempts) != attempts || bray_runtime_thread_attachment_leave() != 0)
         return 199;
 
-    printf("cancellation read_cpu_ns=%.1f request_pair_and_snapshot_cpu_ns=%.1f fanout=%u allocations=0\n",
-        read_seconds * 1e9 / READS, request_seconds * 1e9 / (TASKS - 1), TASKS);
+    printf(
+        "cancellation read_cpu_ns=%.1f request_pair_and_snapshot_cpu_ns=%.1f fanout=%u allocations=0\n",
+        read_seconds * 1e9 / READS,
+        request_seconds * 1e9 / (TASKS - 1),
+        TASKS
+    );
     return 0;
 }
 
@@ -3079,10 +2951,7 @@ int main(void)
         if (status != 0)
             return status;
 
-        if (
-            shutdown_product() != 0 ||
-            atomic_load(&live_allocations) != 0
-        )
+        if (shutdown_product() != 0 || atomic_load(&live_allocations) != 0)
             return 247;
 
         return 0;
@@ -3113,14 +2982,12 @@ int main(void)
 
     atomic_store(&reject_key_destruction, 1);
 
-    if (
-        shutdown_product() != 4 ||
+    if (shutdown_product() != 4 ||
         atomic_load(&key_destruction_attempts) != destruction_before + 3 ||
         atomic_load(&live_keys) != 3 ||
         bray_runtime_thread_attachment_enter() != 0 ||
         bray_runtime_current_native_thread_identity() == 0 ||
-        bray_runtime_thread_attachment_leave() != 0
-    )
+        bray_runtime_thread_attachment_leave() != 0)
         return 34;
 
     atomic_store(&reject_key_destruction, 0);
@@ -3128,11 +2995,9 @@ int main(void)
     // The failed attempt restored the formed product, so a complete retry succeeds.
     uint32_t retried_shutdown = shutdown_product();
 
-    if (
-        retried_shutdown != 0 ||
+    if (retried_shutdown != 0 ||
         atomic_load(&key_destruction_attempts) != destruction_before + 6 ||
-        atomic_load(&live_keys) != 0
-    )
+        atomic_load(&live_keys) != 0)
     {
         fprintf(
             stderr,
@@ -3246,7 +3111,8 @@ int main(void)
 
     if (publication_status == 0)
         publication_status = check_activation_publication(1, 1);
-    if (publication_status != 0) return publication_status;
+    if (publication_status != 0)
+        return publication_status;
 
     for (enum ChainMode mode = CHAIN_LATE_CANCEL; mode <= CHAIN_COMPLETE_AFTER_BROADCAST; ++mode)
     {
@@ -3256,7 +3122,7 @@ int main(void)
             return status;
     }
 
-    const unsigned depths[] = { 32, 2048 };
+    const unsigned depths[] = {32, 2048};
 
     for (size_t i = 0; i < sizeof(depths) / sizeof(depths[0]); ++i)
     {

@@ -21,12 +21,10 @@ bool workload()
 #elif BRAY_WORKLOAD == 22
         const double value = 0.1;
         const int precision = index % 2 == 0 ? 40 : 80;
-        const auto result = std::to_chars(bytes, bytes + sizeof(bytes), value,
-            std::chars_format::fixed, precision);
+        const auto result = std::to_chars(bytes, bytes + sizeof(bytes), value, std::chars_format::fixed, precision);
 #else
         const double value = 1.5;
-        const auto result = std::to_chars(bytes, bytes + sizeof(bytes), value,
-            std::chars_format::fixed, 3);
+        const auto result = std::to_chars(bytes, bytes + sizeof(bytes), value, std::chars_format::fixed, 3);
 #endif
         if (result.ec != std::errc())
             return false;
@@ -101,8 +99,7 @@ bool workload()
     for (std::uint32_t index = 0; index < 1024; ++index)
     {
         char bytes[32];
-        const auto real = std::to_chars(bytes, bytes + sizeof(bytes), 1.25,
-            std::chars_format::fixed, 2);
+        const auto real = std::to_chars(bytes, bytes + sizeof(bytes), 1.25, std::chars_format::fixed, 2);
 
         if (real.ec != std::errc())
             return false;
@@ -110,8 +107,7 @@ bool workload()
         sink.write(bytes, real.ptr);
         sink.put('-');
 
-        const auto imaginary = std::to_chars(bytes, bytes + sizeof(bytes), 2.5,
-            std::chars_format::fixed, 2);
+        const auto imaginary = std::to_chars(bytes, bytes + sizeof(bytes), 2.5, std::chars_format::fixed, 2);
 
         if (imaginary.ec != std::errc())
             return false;

@@ -19,14 +19,32 @@ typedef CONDITION_VARIABLE Gate;
 
 static SRWLOCK turn_lock = SRWLOCK_INIT;
 
-static void lock_turn(void) { AcquireSRWLockExclusive(&turn_lock); }
-static void unlock_turn(void) { ReleaseSRWLockExclusive(&turn_lock); }
-static void create_gate(Gate* gate) { InitializeConditionVariable(gate); }
-static void open_gate(Gate* gate) { WakeConditionVariable(gate); }
-static void wait_at_gate(Gate* gate) { SleepConditionVariableSRW(gate, &turn_lock, INFINITE, 0); }
-static void join_native(NativeThread thread) { WaitForSingleObject(thread, INFINITE); }
+static void lock_turn(void)
+{
+    AcquireSRWLockExclusive(&turn_lock);
+}
+static void unlock_turn(void)
+{
+    ReleaseSRWLockExclusive(&turn_lock);
+}
+static void create_gate(Gate* gate)
+{
+    InitializeConditionVariable(gate);
+}
+static void open_gate(Gate* gate)
+{
+    WakeConditionVariable(gate);
+}
+static void wait_at_gate(Gate* gate)
+{
+    SleepConditionVariableSRW(gate, &turn_lock, INFINITE, 0);
+}
+static void join_native(NativeThread thread)
+{
+    WaitForSingleObject(thread, INFINITE);
+}
 
-static NativeThread create_native(DWORD (WINAPI *entry)(void*), void* context)
+static NativeThread create_native(DWORD(WINAPI* entry)(void*), void* context)
 {
     return CreateThread(NULL, 0, entry, context, 0, NULL);
 }
@@ -40,12 +58,30 @@ typedef pthread_cond_t Gate;
 
 static pthread_mutex_t turn_lock = PTHREAD_MUTEX_INITIALIZER;
 
-static void lock_turn(void) { pthread_mutex_lock(&turn_lock); }
-static void unlock_turn(void) { pthread_mutex_unlock(&turn_lock); }
-static void create_gate(Gate* gate) { pthread_cond_init(gate, NULL); }
-static void open_gate(Gate* gate) { pthread_cond_signal(gate); }
-static void wait_at_gate(Gate* gate) { pthread_cond_wait(gate, &turn_lock); }
-static void join_native(NativeThread thread) { pthread_join(thread, NULL); }
+static void lock_turn(void)
+{
+    pthread_mutex_lock(&turn_lock);
+}
+static void unlock_turn(void)
+{
+    pthread_mutex_unlock(&turn_lock);
+}
+static void create_gate(Gate* gate)
+{
+    pthread_cond_init(gate, NULL);
+}
+static void open_gate(Gate* gate)
+{
+    pthread_cond_signal(gate);
+}
+static void wait_at_gate(Gate* gate)
+{
+    pthread_cond_wait(gate, &turn_lock);
+}
+static void join_native(NativeThread thread)
+{
+    pthread_join(thread, NULL);
+}
 
 static NativeThread create_native(void* (*entry)(void*), void* context)
 {
@@ -60,7 +96,11 @@ static NativeThread create_native(void* (*entry)(void*), void* context)
 }
 #endif
 
-enum { MAXIMUM_THREADS = 64, MAXIMUM_STEPS = 2000000 };
+enum
+{
+    MAXIMUM_THREADS = 64,
+    MAXIMUM_STEPS = 2000000
+};
 
 typedef struct
 {
@@ -71,7 +111,7 @@ typedef struct
     int pauses_at_spin;
     int finished;
 #if defined(_WIN32)
-    unsigned (__stdcall *entry)(void*);
+    unsigned(__stdcall* entry)(void*);
 #else
     void* (*entry)(void*);
 #endif
@@ -346,14 +386,25 @@ BOOL WINAPI bray_thread_WaitOnAddress(void* address, void* expected, SIZE_T size
     return TRUE;
 }
 
-void WINAPI bray_thread_WakeByAddressAll(void* address) { notify(address, 1); }
-void WINAPI bray_thread_WakeByAddressSingle(void* address) { notify(address, 0); }
+void WINAPI bray_thread_WakeByAddressAll(void* address)
+{
+    notify(address, 1);
+}
+void WINAPI bray_thread_WakeByAddressSingle(void* address)
+{
+    notify(address, 0);
+}
 
 // The program receives its own handle for a thread, so that it can close it at any time.
 static HANDLE handles[MAXIMUM_THREADS];
 
 uintptr_t bray_thread__beginthreadex(
-    void* security, unsigned stack, unsigned (__stdcall *entry)(void*), void* context, unsigned flags, unsigned* id
+    void* security,
+    unsigned stack,
+    unsigned(__stdcall* entry)(void*),
+    void* context,
+    unsigned flags,
+    unsigned* id
 )
 {
     Thread* thread = create_thread(context);
@@ -400,7 +451,10 @@ int bray_thread_pthread_join(pthread_t identity, void** result)
     return 0;
 }
 
-int bray_thread_pthread_detach(pthread_t identity) { return 0; }
+int bray_thread_pthread_detach(pthread_t identity)
+{
+    return 0;
+}
 #endif
 
 #if defined(__linux__)
@@ -423,9 +477,7 @@ long bray_thread_syscall(long number, ...)
 
     if (number != SYS_futex)
     {
-        return syscall(
-            number, arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5]
-        );
+        return syscall(number, arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5]);
     }
 
     if ((int)arguments[1] == FUTEX_WAIT_PRIVATE)
@@ -450,7 +502,12 @@ int bray_thread_os_sync_wait_on_address(void* address, uint64_t expected, size_t
 }
 
 int bray_thread_os_sync_wait_on_address_with_timeout(
-    void* address, uint64_t expected, size_t size, uint32_t flags, uint32_t clock, uint64_t timeout
+    void* address,
+    uint64_t expected,
+    size_t size,
+    uint32_t flags,
+    uint32_t clock,
+    uint64_t timeout
 )
 {
     wait_for_value(address, &expected, size, 1);

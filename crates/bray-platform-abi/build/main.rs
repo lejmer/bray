@@ -1,3 +1,5 @@
+#![expect(clippy::print_stdout, reason = "Cargo reads the instructions of a build script from its standard output")]
+
 mod dynamic;
 
 use std::borrow::Cow;

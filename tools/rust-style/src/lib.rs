@@ -1,6 +1,7 @@
 //! Reusable structural, whitespace and comment prose conventions for Rust source trees.
 
 #![forbid(unsafe_code)]
+#![expect(clippy::print_stderr, reason = "the style command reports to the terminal of the contributor")]
 
 mod blank_line;
 mod comment;

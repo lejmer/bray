@@ -24,9 +24,7 @@ int main(int argc, char** argv)
     const llvm::ArrayRef<const char*> arguments(argv, argv + argc);
     const llvm::ArrayRef drivers(&driver, 1);
 
-    const lld::Result result = lld::lldMain(
-        arguments, llvm::outs(), llvm::errs(), drivers
-    );
+    const lld::Result result = lld::lldMain(arguments, llvm::outs(), llvm::errs(), drivers);
 
     if (result.retCode != 0)
     {

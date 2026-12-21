@@ -21,8 +21,12 @@
 #include <fstream>
 #endif
 
-#if BRAY_WORKLOAD == 2 || BRAY_WORKLOAD == 3 || BRAY_WORKLOAD == 7 || BRAY_WORKLOAD == 8 \
-    || BRAY_WORKLOAD == 12 || BRAY_WORKLOAD == 15
+#if BRAY_WORKLOAD == 2 ||                                                                                              \
+    BRAY_WORKLOAD == 3 ||                                                                                              \
+    BRAY_WORKLOAD == 7 ||                                                                                              \
+    BRAY_WORKLOAD == 8 ||                                                                                              \
+    BRAY_WORKLOAD == 12 ||                                                                                             \
+    BRAY_WORKLOAD == 15
 #include <vector>
 #endif
 
@@ -103,10 +107,12 @@ namespace
 constexpr char observation_header[] = "BRAYPO01";
 constexpr std::uint8_t controlled_duration_record = 3;
 
-#if defined(BRAY_PEER_TIMING) || (BRAY_WORKLOAD >= 2 && BRAY_WORKLOAD <= 8) \
-    || BRAY_WORKLOAD == 12 || BRAY_WORKLOAD == 15 || (BRAY_WORKLOAD >= 17 && BRAY_WORKLOAD <= 25)
-template <typename Value>
-void retain_work(Value const& value)
+#if defined(BRAY_PEER_TIMING) ||                                                                                       \
+    (BRAY_WORKLOAD >= 2 && BRAY_WORKLOAD <= 8) ||                                                                      \
+    BRAY_WORKLOAD == 12 ||                                                                                             \
+    BRAY_WORKLOAD == 15 ||                                                                                             \
+    (BRAY_WORKLOAD >= 17 && BRAY_WORKLOAD <= 25)
+template <typename Value> void retain_work(Value const& value)
 {
     __asm__ volatile("" : : "g"(&value) : "memory");
 }
@@ -298,12 +304,18 @@ char escape_code(unsigned char value)
 {
     switch (value)
     {
-    case '"': return '"';
-    case '\\': return '\\';
-    case '\n': return 'n';
-    case '\r': return 'r';
-    case '\t': return 't';
-    default: return 0;
+        case '"':
+            return '"';
+        case '\\':
+            return '\\';
+        case '\n':
+            return 'n';
+        case '\r':
+            return 'r';
+        case '\t':
+            return 't';
+        default:
+            return 0;
     }
 }
 
@@ -357,15 +369,15 @@ bool workload()
     sink.push_back('"');
     retain_work(sink);
 
-    return middle.size() == long_text.size() - 2
-        && literal == duplicate
-        && owned == "owned text"
-        && equal(stable_hash(literal), stable_hash(duplicate))
-        && !equal(stable_hash(literal), stable_hash(long_text))
-        && parse.ec == std::errc{}
-        && parse.ptr == number + 2
-        && parsed == 42
-        && sink.size() == literal.size() * 256 + quoted_length;
+    return middle.size() == long_text.size() - 2 &&
+        literal == duplicate &&
+        owned == "owned text" &&
+        equal(stable_hash(literal), stable_hash(duplicate)) &&
+        !equal(stable_hash(literal), stable_hash(long_text)) &&
+        parse.ec == std::errc{} &&
+        parse.ptr == number + 2 &&
+        parsed == 42 &&
+        sink.size() == literal.size() * 256 + quoted_length;
 }
 #elif BRAY_WORKLOAD == 8
 bool workload()
@@ -377,8 +389,7 @@ bool workload()
 
     for (std::uint32_t value = 0; value < 1024; ++value)
     {
-        const auto result =
-            std::to_chars(formatted, formatted + sizeof(formatted), opaque_integer(value));
+        const auto result = std::to_chars(formatted, formatted + sizeof(formatted), opaque_integer(value));
 
         if (result.ec != std::errc{})
             return false;
@@ -399,8 +410,7 @@ bool workload()
 
     for (std::size_t index = 0; index < 1024; ++index)
     {
-        const auto result =
-            std::to_chars(formatted, formatted + sizeof(formatted), opaque_integer(42));
+        const auto result = std::to_chars(formatted, formatted + sizeof(formatted), opaque_integer(42));
 
         if (result.ec != std::errc{})
             return false;
@@ -428,7 +438,7 @@ bool workload()
 #elif BRAY_WORKLOAD == 13
 class ValidatingWriter
 {
-public:
+  public:
     bool write(char const* bytes, std::size_t count)
     {
         for (std::size_t index = 0; index < count; ++index)
@@ -449,19 +459,17 @@ public:
         return valid_ && length_ == 2048;
     }
 
-private:
+  private:
     std::size_t length_ = 0;
     bool valid_ = true;
 };
 
-template <typename Writer>
-bool write_value(Writer& writer, std::uint32_t value)
+template <typename Writer> bool write_value(Writer& writer, std::uint32_t value)
 {
     char formatted[10];
     const auto result = std::to_chars(formatted, formatted + sizeof(formatted), value);
 
-    return result.ec == std::errc{}
-        && writer.write(formatted, static_cast<std::size_t>(result.ptr - formatted));
+    return result.ec == std::errc{} && writer.write(formatted, static_cast<std::size_t>(result.ptr - formatted));
 }
 
 bool workload()
@@ -500,7 +508,7 @@ bool workload()
 #elif BRAY_WORKLOAD == 10
 class OutputTask
 {
-public:
+  public:
     struct promise_type
     {
         bool result = false;
@@ -531,8 +539,7 @@ public:
         }
     };
 
-    explicit OutputTask(std::coroutine_handle<promise_type> handle)
-        : handle_(handle)
+    explicit OutputTask(std::coroutine_handle<promise_type> handle) : handle_(handle)
     {
     }
 
@@ -550,7 +557,7 @@ public:
         return handle_.done() && handle_.promise().result;
     }
 
-private:
+  private:
     std::coroutine_handle<promise_type> handle_;
 };
 
@@ -604,14 +611,8 @@ bool workload()
 {
     bool first_result = false;
     bool second_result = false;
-    std::thread first{[&first_result]()
-    {
-        first_result = write_standard_output_repeatedly();
-    }};
-    std::thread second{[&second_result]()
-    {
-        second_result = write_standard_output_repeatedly();
-    }};
+    std::thread first{[&first_result]() { first_result = write_standard_output_repeatedly(); }};
+    std::thread second{[&second_result]() { second_result = write_standard_output_repeatedly(); }};
 
     first.join();
     second.join();
@@ -691,10 +692,11 @@ bool workload()
 
         std::filesystem::rename(source, destination, error);
 
-        if (
-            error || !std::filesystem::remove(destination, error) || error ||
-            !std::filesystem::remove(directory, error) || error
-        )
+        if (error ||
+            !std::filesystem::remove(destination, error) ||
+            error ||
+            !std::filesystem::remove(directory, error) ||
+            error)
             return false;
     }
 
@@ -704,8 +706,7 @@ bool workload()
 bool workload()
 {
     const std::filesystem::path directory = "bray-performance-listing";
-    const std::filesystem::path files[] =
-    {
+    const std::filesystem::path files[] = {
         "bray-performance-listing/a",
         "bray-performance-listing/b",
         "bray-performance-listing/c",
@@ -771,14 +772,7 @@ bool workload()
 #if defined(_WIN32)
     DeleteFileA(path);
 
-    const HANDLE file = CreateFileA(
-        path,
-        GENERIC_WRITE,
-        0,
-        nullptr,
-        CREATE_NEW,
-        FILE_ATTRIBUTE_NORMAL,
-        nullptr);
+    const HANDLE file = CreateFileA(path, GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
 
     if (file == INVALID_HANDLE_VALUE)
         return false;
@@ -1040,8 +1034,7 @@ int main(int argc, char** argv)
 #endif
 
 #if defined(BRAY_PEER_TIMING)
-    write_duration(std::chrono::duration_cast<std::chrono::nanoseconds>(
-        std::chrono::steady_clock::now() - started));
+    write_duration(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - started));
 #endif
 
     return valid ? 0 : 1;

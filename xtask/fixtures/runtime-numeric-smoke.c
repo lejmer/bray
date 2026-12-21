@@ -17,14 +17,30 @@ _Static_assert(sizeof(NumericComplexBits) == 32, "complex record size");
 _Static_assert(_Alignof(NumericComplexBits) == 8, "complex record alignment");
 _Static_assert(offsetof(NumericComplexBits, imaginary) == 16, "imaginary component offset");
 
-extern void bray_runtime_real_power(uint32_t width, const NumericRealBits* left,
-    const NumericRealBits* right, NumericRealBits* result);
-extern void bray_runtime_complex_multiply(uint32_t width, const NumericComplexBits* left,
-    const NumericComplexBits* right, NumericComplexBits* result);
-extern void bray_runtime_complex_divide(uint32_t width, const NumericComplexBits* left,
-    const NumericComplexBits* right, NumericComplexBits* result);
-extern void bray_runtime_complex_power(uint32_t width, const NumericComplexBits* left,
-    const NumericComplexBits* right, NumericComplexBits* result);
+extern void bray_runtime_real_power(
+    uint32_t width,
+    const NumericRealBits* left,
+    const NumericRealBits* right,
+    NumericRealBits* result
+);
+extern void bray_runtime_complex_multiply(
+    uint32_t width,
+    const NumericComplexBits* left,
+    const NumericComplexBits* right,
+    NumericComplexBits* result
+);
+extern void bray_runtime_complex_divide(
+    uint32_t width,
+    const NumericComplexBits* left,
+    const NumericComplexBits* right,
+    NumericComplexBits* result
+);
+extern void bray_runtime_complex_power(
+    uint32_t width,
+    const NumericComplexBits* left,
+    const NumericComplexBits* right,
+    NumericComplexBits* result
+);
 
 static int check_numeric_runtime(void)
 {
@@ -70,12 +86,22 @@ static int check_numeric_runtime(void)
                 return 82;
         }
 
-        if (result.real.words[0] != row[10] || result.real.words[1] != row[11] ||
-            result.imaginary.words[0] != row[12] || result.imaginary.words[1] != row[13])
+        if (result.real.words[0] != row[10] ||
+            result.real.words[1] != row[11] ||
+            result.imaginary.words[0] != row[12] ||
+            result.imaginary.words[1] != row[13])
         {
-            fprintf(stderr, "numeric case %zu operation %u width %u: %016" PRIx64 "%016" PRIx64
-                " %016" PRIx64 "%016" PRIx64 "\n", ordinal, (unsigned)row[0], width,
-                result.real.words[1], result.real.words[0], result.imaginary.words[1], result.imaginary.words[0]);
+            fprintf(
+                stderr,
+                "numeric case %zu operation %u width %u: %016" PRIx64 "%016" PRIx64 " %016" PRIx64 "%016" PRIx64 "\n",
+                ordinal,
+                (unsigned)row[0],
+                width,
+                result.real.words[1],
+                result.real.words[0],
+                result.imaginary.words[1],
+                result.imaginary.words[0]
+            );
             fclose(input);
             return 83;
         }

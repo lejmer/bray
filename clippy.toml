@@ -1,3 +1,12 @@
 # `ExecutionCondition` caches two memos behind `OnceLock`. Its `Hash`, `Eq` and `Ord` read only the fields fixed at
 # construction, and both caches are memos of those fields, so a condition stays a stable map and set key.
 ignore-interior-mutability = ["bray_checker::execution_guarantees::condition::model::ExecutionCondition"]
+
+allow-print-in-tests = true
+
+disallowed-methods = [
+    { path = "std::env::temp_dir", reason = "tests and tools write only inside the repository", replacement = "bray_testing::temporary_directory" },
+    { path = "tempfile::tempdir", reason = "it creates the directory outside the repository", replacement = "tempfile::tempdir_in" },
+    { path = "tempfile::tempfile", reason = "it creates the file outside the repository", replacement = "tempfile::tempfile_in" },
+    { path = "tempfile::NamedTempFile::new", reason = "it creates the file outside the repository", replacement = "tempfile::NamedTempFile::new_in" },
+]
