@@ -5,9 +5,9 @@ use std::sync::Arc;
 
 use bray_bound_tree::BoundReferenceTarget;
 use bray_symbols::{
-    ConstantBinaryOperation, ConstantTermData, ConstantTermId, ConstantUnaryOperation, ConstantValueData,
-    ConstantValueKind, PredicateInstanceData, SemanticValueStore, SemanticValueStoreError, SymbolOrdinal,
-    TargetSizedIntegerType, TypeData,
+    ConstantBinaryOperation, ConstantProjectionKind, ConstantTermData, ConstantTermId, ConstantUnaryOperation,
+    ConstantValueData, ConstantValueKind, PredicateInstanceData, SemanticValueStore, SemanticValueStoreError,
+    SymbolOrdinal, TargetSizedIntegerType, TypeData,
 };
 
 use crate::constant::operator::{binary_operator, unary_operator};
@@ -128,6 +128,9 @@ struct Inputs<'a> {
     has_references: bool,
     /// Whose values the inputs are, where trusted conditions say that.
     owners: Option<OwnerInputs<'a>>,
+    /// What the inputs contain, where `current` says whose values they are. An index says which element it is by what it
+    /// contains.
+    contents: Option<&'a Inputs<'a>>,
 }
 
 /// The inputs of a condition as values with one owner, where the condition speaks of owners.
@@ -162,6 +165,7 @@ impl OwnerInputs<'_> {
             current: self.current,
             entry: self.entry,
             owners: None,
+            contents: Some(&inputs),
             ..inputs
         };
 
@@ -239,6 +243,7 @@ impl<'a> Inputs<'a> {
             call: None,
             has_references: false,
             owners: None,
+            contents: None,
         }
     }
 }
@@ -379,7 +384,19 @@ fn decode_term(
                 ..owners
             });
 
-            let inputs = Inputs { current: entry, owners, ..inputs };
+            let contents = inputs.contents.map(|contents| Inputs {
+                current: contents
+                    .entry
+                    .expect("the contents of the inputs are known wherever their owners are"),
+                ..*contents
+            });
+
+            let inputs = Inputs {
+                current: entry,
+                owners,
+                contents: contents.as_ref(),
+                ..inputs
+            };
 
             decode_part(values, *operand, inputs, &mut HashMap::new())?
         }
@@ -440,6 +457,15 @@ fn decode_term(
         ),
         ConstantTermData::Projection(projection) => {
             let subject = decode_part(values, projection.subject(), inputs, parts)?;
+
+            if let ConstantProjectionKind::ArrayElement(index) = projection.kind() {
+                let index = match inputs.contents {
+                    Some(contents) => decode_part(values, index, *contents, &mut HashMap::new())?,
+                    None => decode_part(values, index, inputs, parts)?,
+                };
+
+                return Ok(subject.element(index));
+            }
 
             crate::storage::constant_storage_projection(projection.kind())
                 .map_or_else(ExecutionCondition::unknown, |projection| subject.project(projection))

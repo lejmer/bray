@@ -97,6 +97,7 @@ impl ExecutionCondition {
                 crate::ExecutionConditionKind::Projection(_, parent) => {
                     value = value.nullable_payload_snapshot().unwrap_or(parent);
                 }
+                crate::ExecutionConditionKind::Element(sequence, _) => value = sequence,
                 // A constant has no storage. Each variable that starts as the constant is its own owner.
                 crate::ExecutionConditionKind::Input(name) if name.is_constant() => return None,
                 crate::ExecutionConditionKind::Input(_)

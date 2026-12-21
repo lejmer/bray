@@ -459,6 +459,7 @@ where
                 .find(|plan| matches!(plan.purpose(), bray_bound_tree::StorageAccessPurpose::Borrow(_)))?;
 
             storage_borrow_identity(values, known, storage, current, storage.logical_path(plan.access())?)
+                .filter(|identity| !identity.contains_unknown())
         })
         .or_else(|| {
             super::expression::expression_place(unit, semantics, values, operand).map(|place| {
@@ -479,6 +480,8 @@ where
                 }
             })
         })
+        // No place names an element at an index that isn't a constant, but its value says which element it is.
+        .or_else(|| value.ownership_identity().map(|(_, identity)| identity.clone()))
         .unwrap_or_else(|| ExecutionCondition::new(crate::ExecutionConditionKind::Expression(operand)));
 
     if !scalar {
@@ -536,7 +539,7 @@ where
                 && matches!(
                     semantics.selections().expression(expression),
                     Some(SemanticSelection::Operation(SelectedOperation::Index {
-                        target: bray_bound_tree::IndexTarget::ArrayElement,
+                        target: bray_bound_tree::IndexTarget::ArrayElement | bray_bound_tree::IndexTarget::SliceElement,
                         ..
                     }))
                 ) =>
@@ -547,21 +550,7 @@ where
 
             let index = evaluate(*index);
 
-            let crate::ExecutionConditionKind::Literal(index) = index.kind() else {
-                return ExecutionCondition::unknown();
-            };
-
-            let ConstantValueKind::Integer(index) = index.kind() else {
-                return ExecutionCondition::unknown();
-            };
-
-            let Some(index) = index.to_u64().and_then(|index| u32::try_from(index).ok()) else {
-                return ExecutionCondition::unknown();
-            };
-
-            evaluate(*receiver).project(bray_bound_tree::StorageProjection::ElementFromStart(
-                bray_symbols::SymbolOrdinal::new(index),
-            ))
+            evaluate(*receiver).element(index)
         }
         operation if operation.kind() == bray_bound_tree::BoundStructuredExpressionKind::Conditional => {
             if operation.blocks().len() != operation.operands().len() + 1 {
