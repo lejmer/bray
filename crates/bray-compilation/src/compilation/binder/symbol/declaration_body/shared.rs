@@ -72,12 +72,12 @@ pub(super) fn checked_bound_contract(
 
             return Ok(bray_diagnostics::DiagnosticResult::new(
                 (semantics, patterns),
-                DiagnosticBag::merged_all([
+                crate::compilation::unit::without_follow_on_type_errors(DiagnosticBag::merged_all([
                     &diagnostics,
                     &pattern_diagnostics,
                     candidates.diagnostics(),
                     &operation_diagnostics,
-                ]),
+                ])),
             ));
         }
 

@@ -69,7 +69,11 @@ pub(super) fn map_arguments(
         let conversion =
             super::super::operation::implicit_input_conversion(request, argument.expression(), actual.ty(), expected);
 
-        if !actual.is_recovered() && conversion.is_none() {
+        // A literal without a type of its own already rules out the arms whose parameter can't hold it.
+        let rejects_literal = mode == CallableSelectionMode::Overload
+            && crate::type_check::numeric_literal_rejects_type(request, argument.expression(), expected);
+
+        if conversion.is_none() && (!actual.is_recovered() || rejects_literal) {
             let ordinal = super::super::capacity::selection_ordinal_u64(source_ordinal);
 
             return ArgumentMapping::Rejected(SelectionCallableArgumentRejection::Type {

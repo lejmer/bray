@@ -1,11 +1,14 @@
 use std::collections::BTreeMap;
 
-use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundLiteralKind, BoundStructuredExpressionKind};
+use bray_bound_tree::{
+    BoundExpression, BoundExpressionId, BoundLiteralKind, BoundOperator, BoundStructuredExpressionKind,
+};
 use bray_compiler_known::{NumericRepresentationKind, RepresentationRole};
 use bray_symbols::{NamedTypeSymbolId, TypeData, TypeId};
 
 use crate::{CheckerRequestContext, CheckerUnitView};
 
+use crate::expression::is_boolean_result_operator;
 use crate::representation::{representation_type, type_representation};
 
 use super::dependencies::{ExpressionTypeDependencies, numeric_kind};
@@ -36,19 +39,75 @@ where
         _ => return false,
     };
 
-    let kind = match literal.kind() {
-        BoundLiteralKind::Integer => NumericRepresentationKind::Integer,
-        BoundLiteralKind::Real => NumericRepresentationKind::Real,
-        BoundLiteralKind::Imaginary => NumericRepresentationKind::Complex,
+    literal_numeric_kind(literal.kind()).is_some_and(|kind| numeric_kind(request, ty) == Some(kind))
+}
+
+/// Returns the kind of number that an expression of numeric literals forms, which its context gives a type.
+pub(super) fn contextual_numeric_kind<C>(
+    request: CheckerUnitView<'_, C>,
+    expression: BoundExpressionId,
+) -> Option<NumericRepresentationKind>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    match request.view().expression(expression)? {
+        BoundExpression::Literal(literal) => literal_numeric_kind(literal.kind()),
+        BoundExpression::Unary(unary)
+            if matches!(
+                unary.operator(),
+                BoundOperator::Add | BoundOperator::Subtract | BoundOperator::BitwiseNot
+            ) =>
+        {
+            contextual_numeric_kind(request, *unary.operands().first()?)
+        }
+        BoundExpression::Binary(binary) if !is_boolean_result_operator(binary.operator()) => {
+            let mut kinds = binary
+                .operands()
+                .iter()
+                .map(|operand| contextual_numeric_kind(request, *operand));
+
+            let first = kinds.next()??;
+
+            // A real and an imaginary part form a complex number.
+            kinds.try_fold(first, |kind, other| {
+                Some(if other? == kind {
+                    kind
+                } else {
+                    NumericRepresentationKind::Complex
+                })
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Whether an argument is made of numeric literals that can't get the type of the parameter.
+pub(crate) fn numeric_literal_rejects_type<C>(
+    request: CheckerUnitView<'_, C>,
+    expression: BoundExpressionId,
+    ty: TypeId,
+) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let ty = match request.semantic_values().type_data(ty) {
+        TypeData::Nullable(contained) => *contained,
+        _ => ty,
+    };
+
+    contextual_numeric_kind(request, expression).is_some_and(|kind| numeric_kind(request, ty) != Some(kind))
+}
+
+const fn literal_numeric_kind(literal: BoundLiteralKind) -> Option<NumericRepresentationKind> {
+    match literal {
+        BoundLiteralKind::Integer => Some(NumericRepresentationKind::Integer),
+        BoundLiteralKind::Real => Some(NumericRepresentationKind::Real),
+        BoundLiteralKind::Imaginary => Some(NumericRepresentationKind::Complex),
         BoundLiteralKind::Boolean
         | BoundLiteralKind::Character
         | BoundLiteralKind::String
-        | BoundLiteralKind::ByteString => {
-            return false;
-        }
-    };
-
-    numeric_kind(request, ty) == Some(kind)
+        | BoundLiteralKind::ByteString => None,
+    }
 }
 
 /// Whether `{}` constructs a value of a type.
@@ -281,19 +340,11 @@ where
         return None;
     };
 
-    let family = match literal.kind() {
-        BoundLiteralKind::Integer => NumericRepresentationKind::Integer,
-        BoundLiteralKind::Real => NumericRepresentationKind::Real,
-        BoundLiteralKind::Imaginary => NumericRepresentationKind::Complex,
-        BoundLiteralKind::Boolean
-        | BoundLiteralKind::Character
-        | BoundLiteralKind::String
-        | BoundLiteralKind::ByteString => {
-            return None;
-        }
-    };
-
-    Some((literal.kind(), family, *variables.get(&expression)?))
+    Some((
+        literal.kind(),
+        literal_numeric_kind(literal.kind())?,
+        *variables.get(&expression)?,
+    ))
 }
 
 #[cfg(test)]

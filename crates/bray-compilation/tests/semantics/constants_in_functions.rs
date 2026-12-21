@@ -215,7 +215,6 @@ fn an_array_length_needs_a_constant_value_wherever_it_is_written() {
             (DiagnosticKind::CheckingConstantDivisionByZero, "1 / ZERO"),
             (DiagnosticKind::CheckingConstantCallRequirementNotProven, "large(4)"),
             (DiagnosticKind::CheckingConstantDivisionByZero, "2 / ZERO"),
-            (DiagnosticKind::CheckingInvalidConstantExpression, "[0; 1]"),
             (DiagnosticKind::CheckingConstantDivisionByZero, "3 / ZERO"),
             (DiagnosticKind::CheckingConstantDivisionByZero, "4 / ZERO"),
             (DiagnosticKind::CheckingConstantCallRequirementNotProven, "large(5)"),

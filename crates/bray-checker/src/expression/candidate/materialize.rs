@@ -56,13 +56,20 @@ pub(super) fn dependency_progress<T, Upstream>(
     }
 }
 
-fn member_candidate_template(member: &bray_bound_tree::MemberTarget) -> Option<CallableCandidateTemplate> {
-    member.callable_template().cloned().map(|template| {
-        CallableCandidateTemplate::Declaration(bray_bound_tree::CallableDeclarationCandidateTemplate::from_declaration(
-            template,
-            bray_bound_tree::CallableCandidateTemplateState::Visible,
-        ))
-    })
+fn member_candidate_templates(member: &bray_bound_tree::MemberTarget) -> Vec<CallableCandidateTemplate> {
+    member
+        .callable_templates()
+        .iter()
+        .cloned()
+        .map(|template| {
+            CallableCandidateTemplate::Declaration(
+                bray_bound_tree::CallableDeclarationCandidateTemplate::from_declaration(
+                    template,
+                    bray_bound_tree::CallableCandidateTemplateState::Visible,
+                ),
+            )
+        })
+        .collect()
 }
 
 pub(super) fn materialize_call_candidates<'prepared, C>(
@@ -85,11 +92,12 @@ where
 
     let member = member_targets.get(&call.callee());
 
-    let member_template = member.and_then(member_candidate_template);
+    let member_templates = member.map(member_candidate_templates).unwrap_or_default();
+    let from_member = member.is_some_and(bray_bound_tree::MemberTarget::is_overload) || !member_templates.is_empty();
 
     let mut rejection_hint = prepared.rejection_hint;
 
-    if prepared.generic_candidates.is_empty() && prepared.values.is_empty() && member_template.is_none() {
+    if prepared.generic_candidates.is_empty() && prepared.values.is_empty() && !from_member {
         return Ok(Some(MaterializedCallCandidates::new(
             request,
             prepared.expression,
@@ -99,7 +107,7 @@ where
         )));
     }
 
-    let mut candidates = if member_template.is_some() {
+    let mut candidates = if from_member {
         Vec::new()
     } else {
         prepared.candidates.clone()
@@ -110,8 +118,8 @@ where
     for template in prepared
         .generic_candidates
         .iter()
-        .filter(|_| member_template.is_none())
-        .chain(member_template.iter())
+        .filter(|_| !from_member)
+        .chain(&member_templates)
     {
         let arguments = match template {
             CallableCandidateTemplate::Declaration(template) => template.generic_arguments(),
@@ -193,7 +201,7 @@ where
         admit_candidate(request, candidate, &mut candidates, &mut rejection_hint, &mut diagnostics)?;
     }
 
-    if prepared.values.is_empty() || member_template.is_some() {
+    if prepared.values.is_empty() || from_member {
         return Ok(Some(MaterializedCallCandidates::new(
             request,
             prepared.expression,

@@ -79,7 +79,7 @@ impl Compilation {
         Ok(Some(callable))
     }
 
-    fn bind_callable_member_template(
+    pub(super) fn bind_callable_member_template(
         &self,
         site: &OperationSite<'_, '_>,
         member: AnySymbolId,

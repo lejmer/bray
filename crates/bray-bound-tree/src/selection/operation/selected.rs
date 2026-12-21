@@ -186,7 +186,7 @@ impl SelectedOperation {
     /// Returns the selected operation's result type when it produces a value.
     pub const fn result_type(&self) -> Option<TypeId> {
         match self {
-            Self::Member(target) => Some(target.result_type()),
+            Self::Member(target) => target.result_type(),
             Self::Operator { result_type, .. }
             | Self::Index { result_type, .. }
             | Self::TraitView { result_type, .. } => Some(*result_type),

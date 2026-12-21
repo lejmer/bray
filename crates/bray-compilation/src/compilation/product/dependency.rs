@@ -261,7 +261,10 @@ fn push_member_dependencies(
 ) -> Result<Option<AnySymbolId>, FactQueryError> {
     dependencies.push(target.member());
 
-    let mut internal = resolved_type_internal_dependency(target.result_type(), semantic_values, symbols, declarations)?;
+    let mut internal = match target.result_type() {
+        Some(ty) => resolved_type_internal_dependency(ty, semantic_values, symbols, declarations)?,
+        None => None,
+    };
 
     for witness in target.witnesses() {
         internal = internal.or(push_witness_dependencies(

@@ -325,11 +325,7 @@ fn constraints_compare_the_results_of_calls() {
             func fails() { called<8>(); }
             func typed<I>(pos source: I) with(I: Iterable, I(Iterable).Element == &u32, disposable<I>()) {}
         "#,
-        &[
-            (DiagnosticKind::CheckingCannotInferExpressionType, "called"),
-            (DiagnosticKind::CheckingCannotInferExpressionType, "called<8>()"),
-            (DiagnosticKind::CheckingNoApplicableCandidate, "called<8>()"),
-        ],
+        &[(DiagnosticKind::CheckingNoApplicableCandidate, "called<8>()")],
     );
 }
 

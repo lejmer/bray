@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use bray_base::sorted_unique_shared_slice;
 use bray_symbols::{
-    AnySymbolId, CallableInstanceData, CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId,
-    CallableSignature, ReceiverParameterSignature, TypeId, UnionVariantSymbolId,
+    AnySymbolId, CallableInstanceData, CallableOverloadSymbolId, CallableParameterDefaultProviderSymbolId,
+    CallableParameterSymbolId, CallableSignature, ReceiverParameterSignature, TypeId, UnionVariantSymbolId,
 };
 
 use crate::{CallableDeclarationTemplate, SelectedImplementationWitness};
@@ -12,12 +12,12 @@ use crate::{CallableDeclarationTemplate, SelectedImplementationWitness};
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct MemberTarget {
     member: AnySymbolId,
-    result_type: TypeId,
+    result_type: Option<TypeId>,
     payload_variant: Option<UnionVariantSymbolId>,
     callable_instance: Option<CallableInstanceData>,
     constant_reference: Option<bray_symbols::ConstantTermId>,
     callable_signature: Option<CallableSignature>,
-    callable_template: Option<CallableDeclarationTemplate>,
+    callable_templates: Arc<[CallableDeclarationTemplate]>,
     callable_defaults: Arc<[(CallableParameterSymbolId, CallableParameterDefaultProviderSymbolId)]>,
     trait_dispatch: Option<bray_symbols::ImplementationRequirementKey>,
     trait_view_dispatch: Option<(bray_symbols::SymbolOrdinal, bray_symbols::SymbolOrdinal)>,
@@ -33,16 +33,36 @@ impl MemberTarget {
     ) -> Self {
         Self {
             member,
-            result_type,
+            result_type: Some(result_type),
             payload_variant: None,
             callable_instance: None,
             constant_reference: None,
             callable_signature: None,
-            callable_template: None,
+            callable_templates: Arc::new([]),
             callable_defaults: Arc::new([]),
             trait_dispatch: None,
             trait_view_dispatch: None,
             witnesses: sorted_unique_shared_slice(witnesses),
+        }
+    }
+
+    /// Creates a target for an overload, whose type is known once a call selects one of its arms.
+    pub fn overload(
+        member: CallableOverloadSymbolId,
+        arms: impl IntoIterator<Item = CallableDeclarationTemplate>,
+    ) -> Self {
+        Self {
+            member: member.into(),
+            result_type: None,
+            payload_variant: None,
+            callable_instance: None,
+            constant_reference: None,
+            callable_signature: None,
+            callable_templates: arms.into_iter().collect(),
+            callable_defaults: Arc::new([]),
+            trait_dispatch: None,
+            trait_view_dispatch: None,
+            witnesses: Arc::new([]),
         }
     }
 
@@ -101,7 +121,7 @@ impl MemberTarget {
 
     /// Returns a member target with its unresolved generic callable declaration.
     pub fn with_callable_template(mut self, template: CallableDeclarationTemplate) -> Self {
-        self.callable_template = Some(template);
+        self.callable_templates = Arc::new([template]);
 
         self
     }
@@ -134,15 +154,19 @@ impl MemberTarget {
         self.member
     }
 
-    /// Returns the member access result type.
-    pub const fn result_type(&self) -> TypeId {
+    /// Returns the member access result type, unless the member is an overload.
+    pub const fn result_type(&self) -> Option<TypeId> {
         self.result_type
     }
 
     /// Whether the member names a callable declaration, rather than a stored callable value.
     pub fn is_callable_declaration(&self) -> bool {
-        bray_symbols::CallableDefinitionId::try_new(self.member).is_some()
-            || self.member.kind() == bray_symbols::SymbolKind::CallableOverload
+        bray_symbols::CallableDefinitionId::try_new(self.member).is_some() || self.is_overload()
+    }
+
+    /// Whether the member is an overload, so a call selects one of its arms.
+    pub fn is_overload(&self) -> bool {
+        self.member.kind() == bray_symbols::SymbolKind::CallableOverload
     }
 
     /// Returns the exact substituted callable when this member can be invoked.
@@ -155,9 +179,9 @@ impl MemberTarget {
         self.callable_signature.as_ref()
     }
 
-    /// Returns the generic callable declaration selected for this member access.
-    pub const fn callable_template(&self) -> Option<&CallableDeclarationTemplate> {
-        self.callable_template.as_ref()
+    /// Returns the generic callable declarations that a call through this member can select.
+    pub fn callable_templates(&self) -> &[CallableDeclarationTemplate] {
+        &self.callable_templates
     }
 
     /// Returns the declaration defaults available when this member is invoked directly.

@@ -63,7 +63,7 @@ impl Compilation {
 
             let ty = values
                 .substitute_contextual_self(
-                    target.result_type(),
+                    target.result_type().expect("a selected constant has a type"),
                     bray_symbols::SelfTypeContext::Trait(application_data.definition()),
                     subject,
                 )
@@ -120,7 +120,7 @@ impl Compilation {
         // A default of the trait can still name its `Self`.
         let ty = values
             .substitute_contextual_self(
-                target.result_type(),
+                target.result_type().expect("a selected constant has a type"),
                 bray_symbols::SelfTypeContext::Trait(application_data.definition()),
                 subject,
             )

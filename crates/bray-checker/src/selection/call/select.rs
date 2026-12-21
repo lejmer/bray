@@ -266,7 +266,7 @@ fn member_selection_is_overload(
         );
     }
 
-    member.member().kind() == bray_symbols::SymbolKind::CallableOverload
+    member.is_overload()
 }
 
 #[cfg(test)]
