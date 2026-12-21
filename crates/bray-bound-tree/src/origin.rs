@@ -26,16 +26,10 @@ impl BoundNodeOrdinal {
 pub enum BoundSynthesisRole {
     /// A semantic conversion inserted by checking.
     Conversion,
-    /// A default argument or initializer selected at a use site.
-    DefaultValue,
     /// A temporary required to preserve evaluation or ownership semantics.
     Temporary,
     /// An implicit ownership operation such as a move, copy, borrow, or drop.
     OwnershipOperation,
-    /// A control-flow operation required by source-shaped semantics.
-    ControlFlow,
-    /// A recovery node required after invalid source.
-    Recovery,
 }
 
 impl BoundSynthesisRole {
@@ -43,11 +37,8 @@ impl BoundSynthesisRole {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Conversion => "conversion",
-            Self::DefaultValue => "default_value",
             Self::Temporary => "temporary",
             Self::OwnershipOperation => "ownership_operation",
-            Self::ControlFlow => "control_flow",
-            Self::Recovery => "recovery",
         }
     }
 }

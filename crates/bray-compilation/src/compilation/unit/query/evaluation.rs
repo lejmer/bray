@@ -389,9 +389,7 @@ impl Compilation {
             panic!("compute_expression_semantics must satisfy its checked construction contract: {error:?}")
         });
 
-        let value = CheckedExpressionSemantics::try_new(types, selections, literals).unwrap_or_else(|error| {
-            panic!("compute_expression_semantics must satisfy its checked construction contract: {error:?}")
-        });
+        let value = CheckedExpressionSemantics::new(types, selections, literals);
 
         let written = self.written_body_type_diagnostics(
             bound.result().value(),

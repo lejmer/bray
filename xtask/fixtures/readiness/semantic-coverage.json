@@ -144,7 +144,7 @@
       "diagnostic_source_tests": ["storage_plans_retain_recovery_without_panicking"],
       "valid_source_tests": ["loops_and_merges_keep_what_every_way_establishes"],
       "boundary_tests": ["malformed_calls_and_conversions_preserve_category_specific_recovery"],
-      "published": [{ "path": "crates/bray-bound-tree/src/refinement.rs", "item": "CheckedRefinements" }]
+      "published": [{ "path": "crates/bray-checker/src/body/obligations.rs", "item": "Obligations" }]
     },
     {
       "name": "storage-planning",
@@ -164,7 +164,7 @@
       ],
       "valid_source_tests": ["storage_flow_accepts_mutation_through_mutable_borrow_parameter"],
       "boundary_tests": ["a_mutable_borrow_behind_a_reference_is_never_in_use_twice"],
-      "published": [{ "path": "crates/bray-bound-tree/src/storage/flow/model.rs", "item": "StorageFlow" }]
+      "published": [{ "path": "crates/bray-checker/src/body/accesses.rs", "item": "RejectedAccess" }]
     },
     {
       "name": "liveness-and-lifecycle",
@@ -172,7 +172,7 @@
       "diagnostic_source_tests": ["storage_plans_retain_recovery_without_panicking"],
       "valid_source_tests": ["every_way_out_of_a_loop_ends_the_storage_of_its_body"],
       "boundary_tests": ["source_surfaces_retain_members_lifecycle_conflicts_and_implementation_metadata"],
-      "published": [{ "path": "crates/bray-bound-tree/src/storage/liveness.rs", "item": "Liveness" }]
+      "published": [{ "path": "crates/bray-checker/src/body/liveness.rs", "item": "LivenessState" }]
     },
     {
       "name": "asynchronous-semantics",
@@ -180,7 +180,7 @@
       "diagnostic_source_tests": ["synchronous_callables_reject_operations_that_suspend"],
       "valid_source_tests": ["async_analysis_respects_anonymous_callable_execution_modes"],
       "boundary_tests": ["async_body_behavior_is_deferred_until_direct_await"],
-      "published": [{ "path": "crates/bray-bound-tree/src/asynchronous.rs", "item": "CheckedAsync" }]
+      "published": [{ "path": "crates/bray-checker/src/body/suspension.rs", "item": "KeptValue" }]
     },
     {
       "name": "dependencies-effects-and-trust",
@@ -188,7 +188,7 @@
       "diagnostic_source_tests": ["an_unused_capability_points_at_its_declaration"],
       "valid_source_tests": ["a_result_keeps_the_borrows_that_lie_inside_its_inputs", "returned_values_preserve_caller_storage_and_owned_results"],
       "boundary_tests": ["a_mutable_element_ends_when_its_cursor_is_used_again", "returned_values_preserve_default_wrapper_dependencies_in_interfaces"],
-      "published": [{ "path": "crates/bray-bound-tree/src/dependency/table.rs", "item": "CheckedDependencyContracts" }]
+      "published": [{ "path": "crates/bray-checker/src/body/escapes.rs", "item": "EscapingBorrow" }]
     },
     {
       "name": "callable-contracts",

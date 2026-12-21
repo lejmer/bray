@@ -855,7 +855,7 @@ mod tests {
     #[test]
     fn storage_relationships_distinguish_disjoint_and_overlapping_substorage() {
         let unit = BoundUnitId::new(4);
-        let root = StorageIdentityId::from_slot(unit, 0);
+        let root = StorageIdentityId::from_storage_slot(unit, 0);
         let source = crate::test_support::source_anchor();
         let ty = crate::test_support::error_type();
 
@@ -892,7 +892,7 @@ mod tests {
             .push_identity(StorageIdentity::Temporary(BoundExpressionId::from_slot(unit, 1)))
             .unwrap_or_else(|error| panic!("test storage identity must build: {error:?}"));
 
-        assert_eq!(root, StorageIdentityId::from_slot(unit, 0));
+        assert_eq!(root, StorageIdentityId::from_storage_slot(unit, 0));
 
         for access in [first, second, nested] {
             builder
@@ -902,9 +902,9 @@ mod tests {
 
         let plan = builder.finish();
 
-        let first = StorageAccessId::from_slot(unit, 0);
-        let second = StorageAccessId::from_slot(unit, 1);
-        let nested = StorageAccessId::from_slot(unit, 2);
+        let first = StorageAccessId::from_storage_slot(unit, 0);
+        let second = StorageAccessId::from_storage_slot(unit, 1);
+        let nested = StorageAccessId::from_storage_slot(unit, 2);
 
         assert_eq!(plan.relationship(first, second), StorageRelationship::Disjoint);
 
@@ -926,7 +926,7 @@ mod tests {
         );
 
         assert_eq!(
-            plan.relationship(first, StorageAccessId::from_slot(BoundUnitId::new(9), 0)),
+            plan.relationship(first, StorageAccessId::from_storage_slot(BoundUnitId::new(9), 0)),
             StorageRelationship::Error
         );
     }
@@ -1042,7 +1042,7 @@ mod tests {
         let ty = crate::test_support::error_type();
 
         let parameter = StorageAccess::new(
-            StorageAccessRoot::Storage(StorageIdentityId::from_slot(unit, 0)),
+            StorageAccessRoot::Storage(StorageIdentityId::from_storage_slot(unit, 0)),
             [],
             ty,
             source,
@@ -1050,7 +1050,7 @@ mod tests {
         );
 
         let result = StorageAccess::new(
-            StorageAccessRoot::Storage(StorageIdentityId::from_slot(unit, 1)),
+            StorageAccessRoot::Storage(StorageIdentityId::from_storage_slot(unit, 1)),
             [],
             ty,
             source,
@@ -1079,7 +1079,10 @@ mod tests {
         let plan = builder.finish();
 
         assert_eq!(
-            plan.relationship(StorageAccessId::from_slot(unit, 0), StorageAccessId::from_slot(unit, 1)),
+            plan.relationship(
+                StorageAccessId::from_storage_slot(unit, 0),
+                StorageAccessId::from_storage_slot(unit, 1)
+            ),
             StorageRelationship::Disjoint
         );
     }

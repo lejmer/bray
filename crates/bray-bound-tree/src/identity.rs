@@ -17,13 +17,6 @@ macro_rules! define_unit_scoped_id {
             pub const fn ordinal(self) -> u32 {
                 self.slot
             }
-
-            /// Identifies the unit-local slot.
-            #[cfg(test)]
-            #[allow(dead_code, reason = "not every identity has tests that name a slot")]
-            pub(crate) const fn from_slot(unit: crate::BoundUnitId, slot: u32) -> Self {
-                Self { unit, slot }
-            }
         }
     };
 }

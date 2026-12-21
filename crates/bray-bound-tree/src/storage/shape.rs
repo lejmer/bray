@@ -197,7 +197,7 @@ mod tests {
 
         let requirements = [1, 2].map(|slot| {
             AsyncStorageRequirement::new(
-                StorageIdentityId::from_slot(unit, slot),
+                StorageIdentityId::from_storage_slot(unit, slot),
                 None,
                 false,
                 AsyncStorageCleanupRequirement::None,
@@ -215,12 +215,17 @@ mod tests {
         );
 
         assert_eq!(
-            cleanup.requirement(StorageIdentityId::from_slot(unit, 2)),
+            cleanup.requirement(StorageIdentityId::from_storage_slot(unit, 2)),
             Some(&requirements[1])
         );
 
-        assert_eq!(cleanup.requirement(StorageIdentityId::from_slot(unit, 3)), None);
-        assert_eq!(cleanup.requirement(StorageIdentityId::from_slot(BoundUnitId::new(8), 1)), None);
+        assert_eq!(cleanup.requirement(StorageIdentityId::from_storage_slot(unit, 3)), None);
+
+        assert_eq!(
+            cleanup.requirement(StorageIdentityId::from_storage_slot(BoundUnitId::new(8), 1)),
+            None
+        );
+
         assert_eq!(cleanup.cleanup_type(ty).map(StorageCleanupType::ty), Some(ty));
     }
 
