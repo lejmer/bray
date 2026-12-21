@@ -124,7 +124,7 @@ pub(super) fn test_only_ranges(file: &ast::SourceFile, source: &str) -> Vec<Text
         .syntax()
         .descendants()
         .filter_map(ast::Item::cast)
-        .filter(|item| has_test_only_attribute(item, source))
+        .filter(|item| is_test_only(item, source))
         .map(|item| item.syntax().text_range())
         .collect::<Vec<_>>();
 
@@ -132,7 +132,7 @@ pub(super) fn test_only_ranges(file: &ast::SourceFile, source: &str) -> Vec<Text
         file.syntax()
             .descendants()
             .filter_map(ast::Fn::cast)
-            .filter(|function| has_test_only_attribute(function, source))
+            .filter(|function| is_test_only(function, source))
             .map(|function| function.syntax().text_range()),
     );
 
@@ -142,14 +142,14 @@ pub(super) fn test_only_ranges(file: &ast::SourceFile, source: &str) -> Vec<Text
     ranges
 }
 
-fn has_test_only_attribute(owner: &impl HasAttrs, source: &str) -> bool {
+pub(super) fn is_test_only(owner: &impl HasAttrs, source: &str) -> bool {
     owner.attrs().any(|attribute| {
         let normalized = source_text(source, attribute.syntax().text_range())
             .chars()
             .filter(|character| !character.is_whitespace())
             .collect::<String>();
 
-        normalized == "#[test]" || normalized == "#[cfg(test)]"
+        normalized == "#[test]" || normalized == "#[cfg(test)]" || normalized.starts_with("#[cfg(all(test,")
     })
 }
 

@@ -2,6 +2,7 @@ mod configuration;
 mod contract;
 mod wire;
 
+// rust-style: allow(separate-test-module, reason = "the tests round-trip identities through the configuration, contract and wire codecs together")
 #[cfg(test)]
 mod tests;
 

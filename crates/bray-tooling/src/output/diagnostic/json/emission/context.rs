@@ -97,10 +97,10 @@ pub(super) fn package_interface_failure_context(
     use bray_diagnostics::DiagnosticPackageInterfaceFailure as Failure;
 
     match failure {
-        Failure::InvalidCompilationCause { context, facts, .. } => {
+        Failure::InvalidCompilationCause { context, presented_values, .. } => {
             let mut fields = diagnostic_failure_context(context);
 
-            fields.extend(diagnostic_failure_facts(facts));
+            fields.extend(diagnostic_presented_values(presented_values));
 
             fields
         }
@@ -149,7 +149,7 @@ pub(super) fn evaluation_failure_context(
             let mut context = vec![text_field("category", failure.reason().category())];
 
             context.extend(diagnostic_failure_context(failure.context()));
-            context.extend(diagnostic_failure_facts(failure.facts()));
+            context.extend(diagnostic_presented_values(failure.presented_values()));
 
             context
         }
@@ -166,6 +166,7 @@ pub(super) fn evaluation_failure_context(
     }
 }
 
+// rust-style: allow(reserved-word, reason = "a failure of the query system itself")
 pub(in crate::output::diagnostic::json) fn fact_runtime_failure_context(
     failure: &bray_diagnostics::DiagnosticFactRuntimeFailure,
 ) -> Vec<DiagnosticEmissionFieldJson> {
@@ -258,49 +259,49 @@ pub(in crate::output::diagnostic::json) fn diagnostic_failure_context(
 }
 
 /// Serializes the values that a failure message presents, under their stable names.
-pub(in crate::output::diagnostic::json) fn diagnostic_failure_facts(
-    facts: &[bray_diagnostics::DiagnosticFailureFact],
+pub(in crate::output::diagnostic::json) fn diagnostic_presented_values(
+    presented_values: &[bray_diagnostics::DiagnosticPresentedValue],
 ) -> Vec<DiagnosticEmissionFieldJson> {
-    use bray_diagnostics::DiagnosticFailureFact as Fact;
+    use bray_diagnostics::DiagnosticPresentedValue as Value;
 
-    facts
+    presented_values
         .iter()
-        .flat_map(|fact| {
-            let value = match fact {
-                Fact::HostReport(report) | Fact::BackendReport(report) => {
+        .flat_map(|presented| {
+            let value = match presented {
+                Value::HostReport(report) | Value::BackendReport(report) => {
                     DiagnosticEmissionFieldValueJson::Foreign(report.into())
                 }
-                Fact::ActualValue(value) | Fact::SupportedLimit(value) | Fact::SourceBytes(value) => {
+                Value::ActualValue(value) | Value::SupportedLimit(value) | Value::SourceBytes(value) => {
                     DiagnosticEmissionFieldValueJson::Natural(value.to_string())
                 }
-                Fact::RequestedProduct(name) | Fact::LoadedPackage(name) => {
+                Value::RequestedProduct(name) | Value::LoadedPackage(name) => {
                     DiagnosticEmissionFieldValueJson::Text(name.into())
                 }
-                Fact::LoadedProductKind(kind) => DiagnosticEmissionFieldValueJson::Text(kind.as_str().to_owned()),
-                Fact::ExpectedVariadic(value)
-                | Fact::ActualVariadic(value)
-                | Fact::ExpectedPanicReportContext(value)
-                | Fact::ActualPanicReportContext(value) => DiagnosticEmissionFieldValueJson::Boolean(*value),
-                Fact::ExpectedParameters(values) | Fact::ActualParameters(values) => {
+                Value::LoadedProductKind(kind) => DiagnosticEmissionFieldValueJson::Text(kind.as_str().to_owned()),
+                Value::ExpectedVariadic(value)
+                | Value::ActualVariadic(value)
+                | Value::ExpectedPanicReportContext(value)
+                | Value::ActualPanicReportContext(value) => DiagnosticEmissionFieldValueJson::Boolean(*value),
+                Value::ExpectedParameters(values) | Value::ActualParameters(values) => {
                     DiagnosticEmissionFieldValueJson::IdentityList(
                         values.iter().map(|value| bray_base::lowercase_hex(value)).collect(),
                     )
                 }
-                Fact::CodegenLimit(limit) => return codegen_limit_fields(*limit),
-                Fact::InterfaceValidation(failure) => DiagnosticEmissionFieldValueJson::InterfaceValidationFailure(
+                Value::CodegenLimit(limit) => return codegen_limit_fields(*limit),
+                Value::InterfaceValidation(failure) => DiagnosticEmissionFieldValueJson::InterfaceValidationFailure(
                     super::super::interface_validation_failure_json(failure),
                 ),
-                Fact::RuntimeRole(role) => DiagnosticEmissionFieldValueJson::Text(role.as_str().to_owned()),
-                Fact::FrameOperation(operation) => {
+                Value::RuntimeRole(role) => DiagnosticEmissionFieldValueJson::Text(role.as_str().to_owned()),
+                Value::FrameOperation(operation) => {
                     DiagnosticEmissionFieldValueJson::Text(operation.as_str().to_owned())
                 }
-                Fact::RuntimeCapability(capability) => {
+                Value::RuntimeCapability(capability) => {
                     DiagnosticEmissionFieldValueJson::Text(capability.as_str().to_owned())
                 }
-                Fact::PlatformRole(role) => {
+                Value::PlatformRole(role) => {
                     DiagnosticEmissionFieldValueJson::Text(role.structured_output_source().to_owned())
                 }
-                Fact::FirstRole(role) | Fact::DuplicateRole(role) => {
+                Value::FirstRole(role) | Value::DuplicateRole(role) => {
                     DiagnosticEmissionFieldValueJson::Text(match role {
                         bray_diagnostics::DiagnosticSourceRole::Runtime(role) => role.as_str().to_owned(),
                         bray_diagnostics::DiagnosticSourceRole::Platform(role) => {
@@ -310,7 +311,7 @@ pub(in crate::output::diagnostic::json) fn diagnostic_failure_facts(
                 }
             };
 
-            vec![field(fact.key(), value)]
+            vec![field(presented.key(), value)]
         })
         .collect()
 }
@@ -502,48 +503,48 @@ mod tests {
     }
 
     #[test]
-    fn every_failure_fact_serializes_under_its_stable_key() {
+    fn every_presented_value_serializes_under_its_stable_key() {
         use bray_diagnostics::{
             DiagnosticArtifactContentProblem, DiagnosticArtifactKind, DiagnosticCodegenLimit,
-            DiagnosticCodegenResource, DiagnosticFailureFact as Fact, DiagnosticForeignText, DiagnosticProductKind,
+            DiagnosticCodegenResource, DiagnosticForeignText, DiagnosticPresentedValue as Value, DiagnosticProductKind,
             DiagnosticRuntimeRole, DiagnosticSourceRole, DiagnosticTargetConstraint,
         };
 
         let role = DiagnosticRuntimeRole::AtomicWordWait;
 
-        let facts = super::diagnostic_failure_facts(&[
-            Fact::HostReport(DiagnosticForeignText::of(&std::io::Error::other("disk full"))),
-            Fact::ActualValue(70_000),
-            Fact::SupportedLimit(65_535),
-            Fact::SourceBytes(12),
-            Fact::RequestedProduct(bray_testing::diagnostic_name("example.app")),
-            Fact::LoadedPackage(bray_testing::diagnostic_name("example")),
-            Fact::LoadedProductKind(DiagnosticProductKind::Library),
-            Fact::ExpectedVariadic(false),
-            Fact::ActualVariadic(true),
-            Fact::ExpectedPanicReportContext(true),
-            Fact::ActualPanicReportContext(false),
-            Fact::ExpectedParameters(Box::new([[1; 32]])),
-            Fact::ActualParameters(Box::new([])),
-            Fact::CodegenLimit(DiagnosticCodegenLimit::TargetValue {
+        let presented_values = super::diagnostic_presented_values(&[
+            Value::HostReport(DiagnosticForeignText::of(&std::io::Error::other("disk full"))),
+            Value::ActualValue(70_000),
+            Value::SupportedLimit(65_535),
+            Value::SourceBytes(12),
+            Value::RequestedProduct(bray_testing::diagnostic_name("example.app")),
+            Value::LoadedPackage(bray_testing::diagnostic_name("example")),
+            Value::LoadedProductKind(DiagnosticProductKind::Library),
+            Value::ExpectedVariadic(false),
+            Value::ActualVariadic(true),
+            Value::ExpectedPanicReportContext(true),
+            Value::ActualPanicReportContext(false),
+            Value::ExpectedParameters(Box::new([[1; 32]])),
+            Value::ActualParameters(Box::new([])),
+            Value::CodegenLimit(DiagnosticCodegenLimit::TargetValue {
                 constraint: DiagnosticTargetConstraint::AllocationAlignment,
                 actual: 1 << 40,
             }),
-            Fact::CodegenLimit(DiagnosticCodegenLimit::Resource {
+            Value::CodegenLimit(DiagnosticCodegenLimit::Resource {
                 resource: DiagnosticCodegenResource::StaticArrayLength,
                 actual: 5_000_000_000,
             }),
-            Fact::CodegenLimit(DiagnosticCodegenLimit::ArtifactContent {
+            Value::CodegenLimit(DiagnosticCodegenLimit::ArtifactContent {
                 artifact: DiagnosticArtifactKind::RelocatableObject,
                 problem: DiagnosticArtifactContentProblem::LengthExceeded,
             }),
-            Fact::RuntimeRole(role),
-            Fact::PlatformRole(bray_testing::diagnostic_snippet("bray.thread.spawn")),
-            Fact::FirstRole(DiagnosticSourceRole::Runtime(role)),
-            Fact::DuplicateRole(DiagnosticSourceRole::Platform(bray_testing::diagnostic_snippet(
+            Value::RuntimeRole(role),
+            Value::PlatformRole(bray_testing::diagnostic_snippet("bray.thread.spawn")),
+            Value::FirstRole(DiagnosticSourceRole::Runtime(role)),
+            Value::DuplicateRole(DiagnosticSourceRole::Platform(bray_testing::diagnostic_snippet(
                 "bray.thread.spawn",
             ))),
-            Fact::InterfaceValidation(Box::new(
+            Value::InterfaceValidation(Box::new(
                 bray_diagnostics::DiagnosticInterfaceValidationFailure::UnsupportedFormatRevision {
                     expected: 3,
                     actual: 2,
@@ -551,10 +552,10 @@ mod tests {
             )),
         ]);
 
-        let facts = serde_json::to_value(facts).expect("fixture JSON must serialize");
+        let presented_values = serde_json::to_value(presented_values).expect("fixture JSON must serialize");
 
         assert_eq!(
-            facts,
+            presented_values,
             serde_json::json!([
             {"name": "report", "value": {"kind": "foreign", "value": "disk full"}},
             {"name": "actual", "value": {"kind": "natural", "value": "70000"}},

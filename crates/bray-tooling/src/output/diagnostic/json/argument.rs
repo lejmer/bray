@@ -5,7 +5,7 @@ use bray_diagnostics::{
 use serde::Serialize;
 
 use super::emission::{
-    DiagnosticEmissionFieldJson, codegen_limit_fields, diagnostic_failure_context, diagnostic_failure_facts,
+    DiagnosticEmissionFieldJson, codegen_limit_fields, diagnostic_failure_context, diagnostic_presented_values,
     fact_runtime_failure_context, foreign_query_failure_context, native_link_input_failure_context,
     product_query_failure_context, semantic_value_failure_context, text_field,
 };
@@ -55,7 +55,7 @@ pub(in crate::output::diagnostic::json) enum DiagnosticArgValueJson {
     ProductIdentity(String),
     TargetTriple(String),
     TargetIdentity(String),
-    TargetFact(DiagnosticTargetFactJson),
+    TargetDependency(DiagnosticTargetDependencyJson),
     TargetValue(DiagnosticTargetValueJson),
     NativeProductFailureKind(DiagnosticNativeProductFailureJson),
     EmissionFailure(DiagnosticEmissionFailureJson),
@@ -188,7 +188,7 @@ impl DiagnosticArgValueJson {
             DiagnosticArgValue::ProductIdentity(identity) => Self::ProductIdentity(identity.as_str().to_owned()),
             DiagnosticArgValue::TargetTriple(target) => Self::TargetTriple(target.as_str().to_owned()),
             DiagnosticArgValue::TargetIdentity(target) => Self::TargetIdentity(target.as_str().to_owned()),
-            DiagnosticArgValue::TargetFact(fact) => Self::TargetFact(fact.into()),
+            DiagnosticArgValue::TargetDependency(dependency) => Self::TargetDependency(dependency.into()),
             DiagnosticArgValue::TargetValue(value) => Self::TargetValue(value.into()),
             DiagnosticArgValue::NativeProductFailureKind(kind) => {
                 Self::NativeProductFailureKind(DiagnosticNativeProductFailureJson::from_kind(kind))
@@ -344,7 +344,7 @@ fn native_product_detail_context<Reason: Copy>(
 ) -> Vec<super::emission::DiagnosticEmissionFieldJson> {
     let mut context = diagnostic_failure_context(detail.context());
 
-    context.extend(diagnostic_failure_facts(detail.facts()));
+    context.extend(diagnostic_presented_values(detail.presented_values()));
 
     context
 }
@@ -388,7 +388,7 @@ impl DiagnosticNativeProductFailureJson {
                 let mut context = vec![text_field("category", failure.reason().category())];
 
                 context.extend(diagnostic_failure_context(failure.context()));
-                context.extend(diagnostic_failure_facts(failure.facts()));
+                context.extend(diagnostic_presented_values(failure.presented_values()));
 
                 context
             }
@@ -449,7 +449,7 @@ impl DiagnosticNativeProductFailureJson {
 
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub(in crate::output::diagnostic::json) enum DiagnosticTargetFactJson {
+pub(in crate::output::diagnostic::json) enum DiagnosticTargetDependencyJson {
     Property {
         path: String,
     },
@@ -467,11 +467,13 @@ pub(in crate::output::diagnostic::json) enum DiagnosticTargetValueJson {
     Boolean(bool),
 }
 
-impl From<&bray_diagnostics::DiagnosticTargetFact> for DiagnosticTargetFactJson {
-    fn from(fact: &bray_diagnostics::DiagnosticTargetFact) -> Self {
-        match fact {
-            bray_diagnostics::DiagnosticTargetFact::Property(path) => Self::Property { path: path.as_str().to_owned() },
-            bray_diagnostics::DiagnosticTargetFact::Layout { ty, measure } => Self::Layout {
+impl From<&bray_diagnostics::DiagnosticTargetDependency> for DiagnosticTargetDependencyJson {
+    fn from(dependency: &bray_diagnostics::DiagnosticTargetDependency) -> Self {
+        match dependency {
+            bray_diagnostics::DiagnosticTargetDependency::Property(path) => {
+                Self::Property { path: path.as_str().to_owned() }
+            }
+            bray_diagnostics::DiagnosticTargetDependency::Layout { ty, measure } => Self::Layout {
                 r#type: DiagnosticTypeJson::from_type(ty),
                 measure: measure.as_str(),
             },

@@ -49,7 +49,7 @@ impl DiagnosticInspectionFailureReason {
 pub struct DiagnosticInspectionFailureDetail {
     reason: DiagnosticInspectionFailureReason,
     context: Box<[crate::DiagnosticFailureField]>,
-    facts: Box<[crate::DiagnosticFailureFact]>,
+    presented_values: Box<[crate::DiagnosticPresentedValue]>,
 }
 
 impl DiagnosticInspectionFailureDetail {
@@ -61,7 +61,7 @@ impl DiagnosticInspectionFailureDetail {
         Self {
             reason,
             context: context.into(),
-            facts: Box::new([]),
+            presented_values: Box::new([]),
         }
     }
 
@@ -77,15 +77,18 @@ impl DiagnosticInspectionFailureDetail {
 
     /// Adds the values that the failure message presents.
     #[must_use]
-    pub fn with_facts(mut self, facts: impl Into<Box<[crate::DiagnosticFailureFact]>>) -> Self {
-        self.facts = facts.into();
+    pub fn with_presented_values(
+        mut self,
+        presented_values: impl Into<Box<[crate::DiagnosticPresentedValue]>>,
+    ) -> Self {
+        self.presented_values = presented_values.into();
 
         self
     }
 
     /// Returns the values that the failure message presents.
-    pub const fn facts(&self) -> &[crate::DiagnosticFailureFact] {
-        &self.facts
+    pub const fn presented_values(&self) -> &[crate::DiagnosticPresentedValue] {
+        &self.presented_values
     }
 }
 

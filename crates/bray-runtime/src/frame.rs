@@ -175,6 +175,7 @@ struct RustPanicBackings {
 }
 
 // Reports cross native threads, so their Rust payload provider must outlive every producer.
+// rust-style: allow(global-mutable-state, reason = "a panic report can be released on another thread after the runtime that made it has ended")
 static RUST_PANIC_BACKINGS: Mutex<RustPanicBackings> =
     Mutex::new(RustPanicBackings { slots: Vec::new(), free: Vec::new() });
 

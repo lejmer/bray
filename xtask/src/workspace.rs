@@ -91,6 +91,25 @@ pub fn io_error(action: &str, path: &Path, error: std::io::Error) -> String {
     format!("failed to {action} {}: {error}", path.display())
 }
 
+/// Returns the manifest of the workspace at `root`, the manifests of its members, and the separate `fuzz` manifest.
+pub fn cargo_manifests(root: &Path) -> Result<Vec<PathBuf>, String> {
+    let workspace = root.join("Cargo.toml");
+
+    let source = std::fs::read_to_string(&workspace).map_err(|error| io_error("read", &workspace, error))?;
+
+    let members = source
+        .split_once("members = [")
+        .and_then(|(_, rest)| rest.split_once(']'))
+        .map(|(members, _)| members)
+        .ok_or_else(|| format!("{} lists no workspace members", workspace.display()))?;
+
+    let members = members.split('"').skip(1).step_by(2).chain(["fuzz"]);
+
+    Ok(std::iter::once(workspace.clone())
+        .chain(members.map(|member| root.join(member).join("Cargo.toml")))
+        .collect())
+}
+
 /// Appends every Rust source file beneath `directory` to `files`.
 pub fn collect_rust_files(directory: &Path, files: &mut Vec<PathBuf>) -> Result<(), String> {
     let entries =

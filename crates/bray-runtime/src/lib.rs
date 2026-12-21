@@ -2,15 +2,20 @@
 
 #![deny(unsafe_code)]
 
+// rust-style: allow(separate-test-module, reason = "the file is test only support code that has its own tests, and it isn't a module of tests")
 #[cfg(test)]
 mod backing;
 mod bootstrap;
 mod cancellation;
+
+// rust-style: allow(separate-test-module, reason = "the conformance suite runs the scheduler, lanes and tasks of the runtime through one shared contract")
 #[cfg(test)]
 mod conformance;
 mod context;
 mod event;
 mod frame;
+
+// rust-style: allow(separate-test-module, reason = "the file is test only support code that has its own tests, and it isn't a module of tests")
 #[cfg(test)]
 mod incident;
 mod lane;

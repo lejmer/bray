@@ -41,7 +41,7 @@ pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
         Some("os-bindings") => crate::standard_library::os_bindings::run(arguments)
             .map(|()| PathBuf::new())
             .map_err(BuildError::OsBindings),
-        Some("unicode") => crate::standard_library::unicode_data::run(arguments)
+        Some("unicode") => crate::standard_library::unicode::data::run(arguments)
             .map(|()| PathBuf::new())
             .map_err(BuildError::UnicodeData),
         Some("test") => native_test(arguments).map(|()| PathBuf::new()),
@@ -199,7 +199,7 @@ pub(super) fn build_selected_targets(
     target: Option<NativeTarget>,
     profile: Option<&BuildProfileOptions>,
 ) -> Result<PathBuf, BuildError> {
-    crate::standard_library::unicode_data::verify_source(source).map_err(BuildError::UnicodeData)?;
+    crate::standard_library::unicode::data::verify_source(source).map_err(BuildError::UnicodeData)?;
 
     let graph =
         load_standard_library_project_graph(source).map_err(|error| BuildError::Project(format!("{error:?}")))?;

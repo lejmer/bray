@@ -25,6 +25,7 @@ use super::validation::{
     validate_value,
 };
 
+// rust-style: allow(global-mutable-state, reason = "values name the store that owns them, so stores need unique numbers")
 static NEXT_STORE_ID: AtomicU32 = AtomicU32::new(1);
 
 /// A thread-safe canonical store for immutable semantic values.

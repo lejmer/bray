@@ -13,7 +13,6 @@ mod semantics;
 mod source;
 mod syntax;
 mod target;
-mod target_control;
 mod test_protocol;
 mod value;
 
@@ -26,5 +25,6 @@ pub(crate) use source::{format_english_artifact_kind, format_source_location, fo
 pub(crate) use test_protocol::{format_english_test_protocol_limit, format_english_test_protocol_malformed};
 pub(crate) use value::format_value;
 
+// rust-style: allow(separate-test-module, reason = "the tests format values that come from many argument modules together")
 #[cfg(test)]
 mod tests;

@@ -25,7 +25,9 @@ use super::host::{HOST_POLL_INTERVAL, command_cancellation_result, run_host};
 use crate::tack::error::operation_diagnostics;
 use crate::tack::model::TackTestOptions;
 
+// rust-style: allow(global-mutable-state, reason = "the interrupt handler of the process can reach only global state")
 pub(super) static COMMAND_CANCELLED: AtomicBool = AtomicBool::new(false);
+// rust-style: allow(global-mutable-state, reason = "a process installs its interrupt handler once")
 static CANCELLATION_HANDLER: OnceLock<Result<(), ctrlc::Error>> = OnceLock::new();
 
 fn test_execution_plan_problem(error: TestExecutionPlanBuildError) -> DiagnosticTestExecutionPlanProblem {

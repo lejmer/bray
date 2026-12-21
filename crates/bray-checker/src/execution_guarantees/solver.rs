@@ -7,6 +7,7 @@ mod order;
 mod range;
 mod types;
 
+// rust-style: allow(separate-test-module, reason = "the tests cover the solver, its graph and its facts together")
 #[cfg(test)]
 mod tests;
 

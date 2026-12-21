@@ -15,7 +15,7 @@ use crate::compilation::product::realization::{
     codegen_instance_contextual_self, substitute_callable_instance, substitute_contextual_self,
     substitute_contextual_self_in_application, substitute_contextual_self_in_substitution,
 };
-use crate::compilation::product::specialization_identity::encoding::structural_type_identity;
+use crate::compilation::product::specialization::identity::encoding::structural_type_identity;
 use crate::compilation::product::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
 use crate::fact::{CancellationToken, FactQueryError};
 

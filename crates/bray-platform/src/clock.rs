@@ -1,6 +1,7 @@
 use std::sync::OnceLock;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+// rust-style: allow(global-mutable-state, reason = "all instants of a process count from one origin")
 static PROCESS_CLOCK_ORIGIN: OnceLock<Instant> = OnceLock::new();
 
 /// Monotonic process-local instant.

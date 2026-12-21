@@ -25,6 +25,7 @@ pub(super) enum Rule {
     DestructuringLetSeparation,
     DiscardedFailureCause,
     FunctionTooLarge,
+    GlobalMutableState,
     InvalidExemption,
     InvalidFailureCategory,
     LegacyModRs,
@@ -38,8 +39,13 @@ pub(super) enum Rule {
     ProseEmDash,
     ProseSemicolon,
     ProseSymbol,
+    PublicAbbreviation,
     RepeatedModulePrefix,
+    ReservedWord,
     ReturnedExpressionSeparation,
+    SeparateTestModule,
+    SiblingModulePrefix,
+    UnsafeOutsideNativeCrate,
     UnusedExemption,
     WildcardImport,
 }
@@ -50,11 +56,16 @@ impl Rule {
             "context-erasing-failure-conversion" => Some(Self::ContextErasingFailureConversion),
             "discarded-failure-cause" => Some(Self::DiscardedFailureCause),
             "function-too-large" => Some(Self::FunctionTooLarge),
+            "global-mutable-state" => Some(Self::GlobalMutableState),
             "legacy-mod-rs" => Some(Self::LegacyModRs),
             "module-too-large" => Some(Self::ModuleTooLarge),
             "non-thin-lib-root" => Some(Self::NonThinLibRoot),
             "non-thin-module-root" => Some(Self::NonThinModuleRoot),
+            "public-abbreviation" => Some(Self::PublicAbbreviation),
             "repeated-module-prefix" => Some(Self::RepeatedModulePrefix),
+            "reserved-word" => Some(Self::ReservedWord),
+            "separate-test-module" => Some(Self::SeparateTestModule),
+            "sibling-module-prefix" => Some(Self::SiblingModulePrefix),
             "wildcard-import" => Some(Self::WildcardImport),
             _ => None,
         }
@@ -68,6 +79,7 @@ impl Rule {
             Self::DestructuringLetSeparation => "destructuring-let-separation",
             Self::DiscardedFailureCause => "discarded-failure-cause",
             Self::FunctionTooLarge => "function-too-large",
+            Self::GlobalMutableState => "global-mutable-state",
             Self::InvalidExemption => "invalid-exemption",
             Self::InvalidFailureCategory => "invalid-failure-category",
             Self::LegacyModRs => "legacy-mod-rs",
@@ -81,8 +93,13 @@ impl Rule {
             Self::ProseEmDash => "prose-em-dash",
             Self::ProseSemicolon => "prose-semicolon",
             Self::ProseSymbol => "prose-symbol",
+            Self::PublicAbbreviation => "public-abbreviation",
             Self::RepeatedModulePrefix => "repeated-module-prefix",
+            Self::ReservedWord => "reserved-word",
             Self::ReturnedExpressionSeparation => "returned-expression-separation",
+            Self::SeparateTestModule => "separate-test-module",
+            Self::SiblingModulePrefix => "sibling-module-prefix",
+            Self::UnsafeOutsideNativeCrate => "unsafe-outside-native-crate",
             Self::UnusedExemption => "unused-exemption",
             Self::WildcardImport => "wildcard-import",
         }
@@ -90,7 +107,9 @@ impl Rule {
 
     pub(super) fn severity(self) -> Severity {
         match self {
-            Self::ModuleTooLarge | Self::RepeatedModulePrefix | Self::UnusedExemption => Severity::Warning,
+            Self::ModuleTooLarge | Self::RepeatedModulePrefix | Self::SiblingModulePrefix | Self::UnusedExemption => {
+                Severity::Warning
+            }
             _ => Severity::Error,
         }
     }
@@ -107,6 +126,7 @@ impl Rule {
             }
             Self::DiscardedFailureCause => "a failure is discarded together with its cause",
             Self::FunctionTooLarge => "function exceeds the production source-line limit",
+            Self::GlobalMutableState => "a static holds state that can change",
             Self::InvalidExemption => "style exemption is invalid",
             Self::InvalidFailureCategory => "broad failure category marker is invalid",
             Self::LegacyModRs => "legacy mod.rs module layout is not allowed",
@@ -120,8 +140,13 @@ impl Rule {
             Self::ProseEmDash => "comment prose uses an em dash",
             Self::ProseSemicolon => "comment prose uses a semicolon",
             Self::ProseSymbol => "comment prose uses a symbol that a keyboard does not type",
+            Self::PublicAbbreviation => "a name that other modules use contains an abbreviation",
             Self::RepeatedModulePrefix => "submodule filename repeats its parent module name",
+            Self::ReservedWord => "a name uses a word that has another meaning",
             Self::ReturnedExpressionSeparation => "a returned expression must be separated from preceding statements",
+            Self::SeparateTestModule => "a short test module must be inline",
+            Self::SiblingModulePrefix => "module file is named after a sibling module",
+            Self::UnsafeOutsideNativeCrate => "only crates that border native code can contain unsafe code",
             Self::UnusedExemption => "style exemption does not suppress a diagnostic",
             Self::WildcardImport => "wildcard imports and re-exports are not allowed",
         }
@@ -130,10 +155,17 @@ impl Rule {
     pub(super) fn exemption_scope(self) -> Option<ExemptionScope> {
         match self {
             Self::ContextErasingFailureConversion | Self::DiscardedFailureCause => Some(ExemptionScope::Expression),
-            Self::FunctionTooLarge | Self::NonThinLibRoot | Self::NonThinModuleRoot | Self::WildcardImport => {
-                Some(ExemptionScope::Item)
+            Self::FunctionTooLarge
+            | Self::GlobalMutableState
+            | Self::NonThinLibRoot
+            | Self::NonThinModuleRoot
+            | Self::PublicAbbreviation
+            | Self::ReservedWord
+            | Self::SeparateTestModule
+            | Self::WildcardImport => Some(ExemptionScope::Item),
+            Self::LegacyModRs | Self::ModuleTooLarge | Self::RepeatedModulePrefix | Self::SiblingModulePrefix => {
+                Some(ExemptionScope::File)
             }
-            Self::LegacyModRs | Self::ModuleTooLarge | Self::RepeatedModulePrefix => Some(ExemptionScope::File),
             _ => None,
         }
     }

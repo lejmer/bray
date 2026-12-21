@@ -14,6 +14,8 @@ mod suggestion;
 mod test_report;
 
 pub(crate) use storage_report::message as storage_report_message;
+
+// rust-style: allow(separate-test-module, reason = "the tests check the whole English catalog, not one message module")
 #[cfg(test)]
 mod tests;
 

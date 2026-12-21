@@ -21,6 +21,7 @@ use bray_runtime::native::implementation::{NativeCleanupFailure, NativeHostCallb
 
 const RESULT_PATH_VARIABLE: &str = "BRAY_TEST_RESULT_PATH";
 
+// rust-style: allow(global-mutable-state, reason = "the entries of the native test host share only their thread")
 thread_local! {
     static TEST_SESSION: RefCell<Option<NativeTestSession>> = const { RefCell::new(None) };
 }

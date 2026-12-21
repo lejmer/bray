@@ -5,7 +5,7 @@ mod native_link;
 mod product_query;
 
 pub(super) use context::{
-    codegen_limit_fields, diagnostic_failure_context, diagnostic_failure_facts, fact_runtime_failure_context,
+    codegen_limit_fields, diagnostic_failure_context, diagnostic_presented_values, fact_runtime_failure_context,
     semantic_value_failure_context,
 };
 #[cfg(feature = "analysis")]

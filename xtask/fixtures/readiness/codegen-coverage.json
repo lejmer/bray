@@ -735,7 +735,7 @@
       "name": "MirCallArgument",
       "variants": ["Receiver", "Explicit"],
       "production": {
-        "path": "crates/bray-codegen-llvm/src/translation/unit/call_arguments.rs",
+        "path": "crates/bray-codegen-llvm/src/translation/unit/call/arguments.rs",
         "item": "UnitTranslator::evaluate_call_arguments"
       }
     },

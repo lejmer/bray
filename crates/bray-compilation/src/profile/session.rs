@@ -576,6 +576,7 @@ impl ProfileSession {
     /// Returns the shard of the current thread. Each thread keeps one shard, so its spans stay
     /// together.
     fn worker_index(&self) -> usize {
+        // rust-style: allow(global-mutable-state, reason = "threads choose their shard before they know a session")
         static NEXT_THREAD: AtomicUsize = AtomicUsize::new(0);
 
         thread_local! {

@@ -1,3 +1,4 @@
+// rust-style: allow(sibling-module-prefix, reason = "type expressions name types in every position, while type holds only the struct and union declarations")
 use bray_syntax::{PathSyntax, SyntaxKind, SyntaxToken, TypeExpressionSyntax};
 
 use super::callable::CALLABLE_FORM_START_KINDS;

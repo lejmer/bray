@@ -47,9 +47,9 @@ use super::source::{
 };
 use super::syntax::format_english_syntax_kind;
 use super::target::{
-    format_english_target_fact, format_english_target_predicate_value_kind, format_english_target_value,
+    format_english_target_control_problem, format_english_target_control_requirement, format_english_target_dependency,
+    format_english_target_predicate_value_kind, format_english_target_value,
 };
-use super::target_control::{format_english_target_control_problem, format_english_target_control_requirement};
 use bray_diagnostics::DiagnosticArgValue;
 
 pub(crate) fn format_value(value: &DiagnosticArgValue) -> String {
@@ -74,7 +74,7 @@ pub(crate) fn format_value(value: &DiagnosticArgValue) -> String {
         DiagnosticArgValue::ProductIdentity(identity) => format_english_quoted_text(identity.as_str()),
         DiagnosticArgValue::TargetTriple(target) => format_english_quoted_text(target.as_str()),
         DiagnosticArgValue::TargetIdentity(target) => format_english_quoted_text(target.as_str()),
-        DiagnosticArgValue::TargetFact(fact) => format_english_target_fact(fact),
+        DiagnosticArgValue::TargetDependency(dependency) => format_english_target_dependency(dependency),
         DiagnosticArgValue::TargetValue(value) => format_english_target_value(value),
         DiagnosticArgValue::NativeProductFailureKind(kind) => format_english_native_product_failure(kind),
         DiagnosticArgValue::EmissionFailure(failure) => format_english_emission_failure(failure),

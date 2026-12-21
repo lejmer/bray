@@ -1,9 +1,9 @@
 use bray_compilation::Compilation;
 use bray_diagnostics::{
-    DiagnosticBoundInspectionFailure, DiagnosticFailureFact, DiagnosticForeignText, DiagnosticInspectionFailure,
+    DiagnosticBoundInspectionFailure, DiagnosticForeignText, DiagnosticInspectionFailure,
     DiagnosticInspectionFailureDetail, DiagnosticInspectionFailureReason as Reason, DiagnosticInspectionOutputFormat,
     DiagnosticInspectionResource, DiagnosticInspectionTarget, DiagnosticLoweredInspectionFailure,
-    DiagnosticSymbolInspectionFailure,
+    DiagnosticPresentedValue, DiagnosticSymbolInspectionFailure,
 };
 
 use crate::{InspectionTarget, OutputFormat};
@@ -230,7 +230,7 @@ fn lowered_inspection_failure(error: LoweredInspectionRenderError) -> Diagnostic
 }
 
 fn report_detail(reason: Reason, report: &serde_json::Error) -> DiagnosticInspectionFailureDetail {
-    DiagnosticInspectionFailureDetail::new(reason, []).with_facts([DiagnosticFailureFact::HostReport(
+    DiagnosticInspectionFailureDetail::new(reason, []).with_presented_values([DiagnosticPresentedValue::HostReport(
         DiagnosticForeignText::of(report),
     )])
 }
@@ -243,7 +243,7 @@ fn type_error_detail(error: super::types::TypeInspectionError) -> DiagnosticInsp
     match error {
         super::types::TypeInspectionError::Depth => {
             DiagnosticInspectionFailureDetail::new(Reason::ResourceLimit(DiagnosticInspectionResource::TypeDepth), [])
-                .with_facts([DiagnosticFailureFact::SupportedLimit(natural(
+                .with_presented_values([DiagnosticPresentedValue::SupportedLimit(natural(
                     super::types::MAXIMUM_TYPE_DEPTH,
                 ))])
         }
@@ -252,7 +252,7 @@ fn type_error_detail(error: super::types::TypeInspectionError) -> DiagnosticInsp
 
 fn capacity_detail(resource: DiagnosticInspectionResource, actual: usize) -> DiagnosticInspectionFailureDetail {
     DiagnosticInspectionFailureDetail::new(Reason::ResourceLimit(resource), [])
-        .with_facts([DiagnosticFailureFact::ActualValue(natural(actual))])
+        .with_presented_values([DiagnosticPresentedValue::ActualValue(natural(actual))])
 }
 
 fn natural(value: usize) -> u128 {

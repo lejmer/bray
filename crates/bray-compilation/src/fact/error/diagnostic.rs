@@ -3,6 +3,7 @@ mod cycle;
 mod semantic_value;
 mod symbol_graph;
 
+// rust-style: allow(separate-test-module, reason = "the tests cover the binding and symbol graph diagnostics together")
 #[cfg(test)]
 mod tests;
 

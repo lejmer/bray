@@ -2,6 +2,8 @@
 
 mod decode;
 mod encode;
+
+// rust-style: allow(separate-test-module, reason = "the tests round-trip conditions through both encode and decode")
 #[cfg(test)]
 mod tests;
 

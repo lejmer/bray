@@ -74,13 +74,13 @@ where
         };
 
         if !resolution.is_available() {
-            let Some(operation) = crate::memory_diagnostics::diagnostic_memory_operation(resolution.hook()) else {
+            let Some(operation) = crate::memory::diagnostics::diagnostic_memory_operation(resolution.hook()) else {
                 continue;
             };
 
             let span = expression_span(request, entry.expression());
 
-            crate::memory_diagnostics::add_target_memory_operation_unavailable(
+            crate::memory::diagnostics::add_target_memory_operation_unavailable(
                 span,
                 request.selected_target().identity(),
                 operation,
@@ -102,7 +102,7 @@ where
 
         let arguments = selected_arguments(call.arguments());
 
-        let target_control = match crate::target_control::check_contract(
+        let target_control = match crate::target::control::check_contract(
             request,
             resolution.hook(),
             entry.expression(),
@@ -120,8 +120,8 @@ where
         };
 
         let kind = match target_control {
-            crate::target_control::TargetControlCheck::Valid(kind) => kind,
-            crate::target_control::TargetControlCheck::NotApplicable => {
+            crate::target::control::TargetControlCheck::Valid(kind) => kind,
+            crate::target::control::TargetControlCheck::NotApplicable => {
                 match classify_operation(
                     request,
                     resolution.hook(),
@@ -135,8 +135,8 @@ where
                     Err(outcome) => return outcome,
                 }
             }
-            crate::target_control::TargetControlCheck::Invalid => continue,
-            crate::target_control::TargetControlCheck::Recovered => {
+            crate::target::control::TargetControlCheck::Invalid => continue,
+            crate::target::control::TargetControlCheck::Recovered => {
                 recovered = true;
 
                 continue;

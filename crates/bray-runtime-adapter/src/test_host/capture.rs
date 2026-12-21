@@ -158,10 +158,14 @@ impl StandardStreamOperation {
     }
 }
 
+// rust-style: allow(global-mutable-state, reason = "the host replaces the standard streams of the process and keeps the original ones here")
 static INHERITED_STANDARD_OUTPUT: OnceLock<io::Stdout> = OnceLock::new();
+// rust-style: allow(global-mutable-state, reason = "the host replaces the standard streams of the process and keeps the original ones here")
 static INHERITED_STANDARD_ERROR: OnceLock<io::Stderr> = OnceLock::new();
+// rust-style: allow(global-mutable-state, reason = "the host replaces the standard streams of the process and keeps the original ones here")
 static INHERITED_STANDARD_INPUT: OnceLock<io::Stdin> = OnceLock::new();
 
+// rust-style: allow(global-mutable-state, reason = "a stream operation starts and ends in separate native calls that share only their thread")
 thread_local! {
     static STANDARD_INPUT_OPERATION: RefCell<Option<io::StdinLock<'static>>> =
         const { RefCell::new(None) };

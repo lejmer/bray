@@ -190,8 +190,8 @@ fn codegen_limit_failures_name_the_exceeded_quantity_and_value() {
 #[test]
 fn runtime_roles_render_as_catalog_phrases_and_platform_roles_as_spellings() {
     use bray_diagnostics::{
-        DiagnosticFailureFact, DiagnosticForeignQueryFailure, DiagnosticForeignQueryReason,
-        DiagnosticNativeProductFailureKind, DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose,
+        DiagnosticForeignQueryFailure, DiagnosticForeignQueryReason, DiagnosticNativeProductFailureKind,
+        DiagnosticPresentedValue, DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose,
         DiagnosticRuntimeRole,
     };
 
@@ -215,9 +215,9 @@ fn runtime_roles_render_as_catalog_phrases_and_platform_roles_as_spellings() {
     );
 
     let conflict = DiagnosticForeignQueryFailure::new(DiagnosticForeignQueryReason::ConflictingSourceRoles, [])
-        .with_facts([
-            DiagnosticFailureFact::RuntimeRole(DiagnosticRuntimeRole::RootCancellationRequest),
-            DiagnosticFailureFact::PlatformRole(crate::test_support::snippet("platform.context.identity")),
+        .with_presented_values([
+            DiagnosticPresentedValue::RuntimeRole(DiagnosticRuntimeRole::RootCancellationRequest),
+            DiagnosticPresentedValue::PlatformRole(crate::test_support::snippet("platform.context.identity")),
         ]);
 
     let diagnostic = Diagnostic::new(
@@ -244,8 +244,8 @@ fn runtime_roles_render_as_catalog_phrases_and_platform_roles_as_spellings() {
 #[test]
 fn generator_reports_render_quoted_in_terminal_and_native_product_text() {
     use bray_diagnostics::{
-        DiagnosticArtifactKind, DiagnosticFailureFact, DiagnosticForeignText, DiagnosticNativeProductFailureDetail,
-        DiagnosticNativeProductFailureKind,
+        DiagnosticArtifactKind, DiagnosticForeignText, DiagnosticNativeProductFailureDetail,
+        DiagnosticNativeProductFailureKind, DiagnosticPresentedValue,
     };
 
     let report = DiagnosticForeignText::of(&std::io::Error::other("bitcode writer failed"));
@@ -268,8 +268,8 @@ fn generator_reports_render_quoted_in_terminal_and_native_product_text() {
          'x86_64-unknown-linux-gnu' and reported \"bitcode writer failed\""
     );
 
-    let detail =
-        DiagnosticNativeProductFailureDetail::new((), []).with_facts([DiagnosticFailureFact::BackendReport(report)]);
+    let detail = DiagnosticNativeProductFailureDetail::new((), [])
+        .with_presented_values([DiagnosticPresentedValue::BackendReport(report)]);
 
     let native = Diagnostic::new(
         DiagnosticId::new(0),
@@ -294,8 +294,8 @@ fn generator_reports_render_quoted_in_terminal_and_native_product_text() {
 #[test]
 fn target_causes_render_what_happened_in_terminal_and_native_product_text() {
     use bray_diagnostics::{
-        DiagnosticCodegenLimit, DiagnosticFailureFact, DiagnosticNativeProductFailureDetail,
-        DiagnosticNativeProductFailureKind, DiagnosticTargetConstraint,
+        DiagnosticCodegenLimit, DiagnosticNativeProductFailureDetail, DiagnosticNativeProductFailureKind,
+        DiagnosticPresentedValue, DiagnosticTargetConstraint,
     };
 
     for (kind, expected) in [
@@ -334,15 +334,15 @@ fn target_causes_render_what_happened_in_terminal_and_native_product_text() {
          reported \"No available targets are compatible with triple\""
     );
 
-    let unbuilt =
-        DiagnosticNativeProductFailureDetail::new((), []).with_facts([DiagnosticFailureFact::BackendReport(report)]);
+    let unbuilt = DiagnosticNativeProductFailureDetail::new((), [])
+        .with_presented_values([DiagnosticPresentedValue::BackendReport(report)]);
 
-    let limit = DiagnosticNativeProductFailureDetail::new((), []).with_facts([DiagnosticFailureFact::CodegenLimit(
-        DiagnosticCodegenLimit::TargetValue {
+    let limit = DiagnosticNativeProductFailureDetail::new((), []).with_presented_values([
+        DiagnosticPresentedValue::CodegenLimit(DiagnosticCodegenLimit::TargetValue {
             constraint: DiagnosticTargetConstraint::AllocationAlignment,
             actual: 1 << 40,
-        },
-    )]);
+        }),
+    ]);
 
     for (kind, expected) in [
         (
@@ -387,14 +387,14 @@ fn target_causes_render_what_happened_in_terminal_and_native_product_text() {
 #[test]
 fn invalid_library_interfaces_name_the_exact_cause() {
     use bray_diagnostics::{
-        DiagnosticFailureFact, DiagnosticInterfaceCapacity, DiagnosticInterfaceSemanticTable,
-        DiagnosticInvalidCompilationReason as Reason, DiagnosticPackageInterfaceFailure,
+        DiagnosticInterfaceCapacity, DiagnosticInterfaceSemanticTable, DiagnosticInvalidCompilationReason as Reason,
+        DiagnosticPackageInterfaceFailure, DiagnosticPresentedValue,
     };
 
-    for (reason, facts, expected) in [
+    for (reason, presented_values, expected) in [
         (
             Reason::Capacity(DiagnosticInterfaceCapacity::Declarations),
-            vec![DiagnosticFailureFact::ActualValue(4_294_967_296)],
+            vec![DiagnosticPresentedValue::ActualValue(4_294_967_296)],
             "the library interface exceeds the supported number of exported declarations. actual value: 4294967296",
         ),
         (
@@ -431,7 +431,7 @@ fn invalid_library_interfaces_name_the_exact_cause() {
                 DiagnosticPackageInterfaceFailure::InvalidCompilationCause {
                     reason,
                     context: Box::new([]),
-                    facts: facts.into_boxed_slice(),
+                    presented_values: presented_values.into_boxed_slice(),
                 },
             )));
 
@@ -445,7 +445,7 @@ fn invalid_library_interfaces_name_the_exact_cause() {
 #[test]
 fn runtime_capabilities_and_selection_causes_render_as_phrases() {
     use bray_diagnostics::{
-        DiagnosticFailureFact, DiagnosticNativeProductFailureDetail, DiagnosticNativeProductFailureKind as Kind,
+        DiagnosticNativeProductFailureDetail, DiagnosticNativeProductFailureKind as Kind, DiagnosticPresentedValue,
         DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose, DiagnosticRuntimeCapability,
         DiagnosticRuntimeRole, DiagnosticRuntimeSelectionReason as Reason,
     };
@@ -472,8 +472,8 @@ fn runtime_capabilities_and_selection_causes_render_as_phrases() {
     for (kind, expected) in [
         (
             Kind::RuntimeSelectionIncompatible(
-                DiagnosticNativeProductFailureDetail::new(Reason::MissingCapability, []).with_facts([
-                    DiagnosticFailureFact::RuntimeCapability(DiagnosticRuntimeCapability::LocalLanes),
+                DiagnosticNativeProductFailureDetail::new(Reason::MissingCapability, []).with_presented_values([
+                    DiagnosticPresentedValue::RuntimeCapability(DiagnosticRuntimeCapability::LocalLanes),
                 ]),
             ),
             "the selected runtime lacks a required capability. runtime capability: thread-local task lanes",
@@ -484,27 +484,31 @@ fn runtime_capabilities_and_selection_causes_render_as_phrases() {
         ),
         (
             Kind::RuntimeSelectionIncompatible(
-                DiagnosticNativeProductFailureDetail::new(Reason::FrameAbiMismatch, []).with_facts([
-                    DiagnosticFailureFact::FrameOperation(bray_diagnostics::DiagnosticFrameOperation::Resume),
+                DiagnosticNativeProductFailureDetail::new(Reason::FrameAbiMismatch, []).with_presented_values([
+                    DiagnosticPresentedValue::FrameOperation(bray_diagnostics::DiagnosticFrameOperation::Resume),
                 ]),
             ),
             "the selected runtime uses a different task execution interface. task execution operation: task \
              resumption",
         ),
         (
-            Kind::CodegenBackendArtifactContentLimit(DiagnosticNativeProductFailureDetail::new((), []).with_facts([
-                DiagnosticFailureFact::CodegenLimit(bray_diagnostics::DiagnosticCodegenLimit::ArtifactContent {
-                    artifact: bray_diagnostics::DiagnosticArtifactKind::RelocatableObject,
-                    problem: bray_diagnostics::DiagnosticArtifactContentProblem::LengthExceeded,
-                }),
-            ])),
+            Kind::CodegenBackendArtifactContentLimit(
+                DiagnosticNativeProductFailureDetail::new((), []).with_presented_values([
+                    DiagnosticPresentedValue::CodegenLimit(bray_diagnostics::DiagnosticCodegenLimit::ArtifactContent {
+                        artifact: bray_diagnostics::DiagnosticArtifactKind::RelocatableObject,
+                        problem: bray_diagnostics::DiagnosticArtifactContentProblem::LengthExceeded,
+                    }),
+                ]),
+            ),
             "native code generation cannot produce a requested artifact. relocatable object content exceeds the \
              supported artifact length",
         ),
         (
-            Kind::RuntimeSelectionMissingRoleOwner(DiagnosticNativeProductFailureDetail::new((), []).with_facts([
-                DiagnosticFailureFact::RuntimeRole(DiagnosticRuntimeRole::SchedulerAdmission),
-            ])),
+            Kind::RuntimeSelectionMissingRoleOwner(
+                DiagnosticNativeProductFailureDetail::new((), []).with_presented_values([
+                    DiagnosticPresentedValue::RuntimeRole(DiagnosticRuntimeRole::SchedulerAdmission),
+                ]),
+            ),
             "the selected runtime has no owner for a required role. runtime role: scheduler admission",
         ),
     ] {
@@ -747,7 +751,7 @@ fn compiler_capacity_labels_identify_the_affected_source_construct() {
 #[test]
 fn runtime_role_abi_failure_preserves_the_rejected_entry_and_signature_context() {
     use bray_diagnostics::{
-        DiagnosticFailureFact, DiagnosticNativeProductFailureDetail, DiagnosticNativeProductFailureKind,
+        DiagnosticNativeProductFailureDetail, DiagnosticNativeProductFailureKind, DiagnosticPresentedValue,
         DiagnosticRuntimeRoleSourceReason,
     };
 
@@ -761,10 +765,10 @@ fn runtime_role_abi_failure_preserves_the_rejected_entry_and_signature_context()
             "a runtime role source function does not satisfy its entry contract",
         ),
     ] {
-        let detail = DiagnosticNativeProductFailureDetail::new(reason, []).with_facts([
-            DiagnosticFailureFact::RuntimeRole(bray_diagnostics::DiagnosticRuntimeRole::SchedulerAdmission),
-            DiagnosticFailureFact::ExpectedPanicReportContext(false),
-            DiagnosticFailureFact::ActualPanicReportContext(true),
+        let detail = DiagnosticNativeProductFailureDetail::new(reason, []).with_presented_values([
+            DiagnosticPresentedValue::RuntimeRole(bray_diagnostics::DiagnosticRuntimeRole::SchedulerAdmission),
+            DiagnosticPresentedValue::ExpectedPanicReportContext(false),
+            DiagnosticPresentedValue::ActualPanicReportContext(true),
         ]);
 
         let diagnostic = Diagnostic::new(

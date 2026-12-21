@@ -117,7 +117,7 @@ impl DiagnosticKind {
             ProjectSelectionProblem, PropagationProblem, ReferencedName, RequiredAlignment, RuntimeArtifactProblem,
             SelectionCandidates, SelectionKind, SelectionRejections, SourceCount, SourceInput,
             StandardLibraryManifestProblem, StorageAccess, StoredTypeProblem, TargetControlProblem,
-            TargetControlRequirement, TargetFact, TargetRepresentation, TargetTriple, TextOffset, TokenText,
+            TargetControlRequirement, TargetDependency, TargetRepresentation, TargetTriple, TextOffset, TokenText,
             TraitFulfillmentMismatch, TraitMemberName, UnionTagProblem, UnsupportedEmissionReason, WorkerCount,
         };
 
@@ -618,13 +618,13 @@ impl DiagnosticKind {
             Self::BindingInterfaceTargetMismatch => Self::quality_artifact(
                 &[
                     DeclarationName,
-                    TargetFact,
+                    TargetDependency,
                     ExpectedTargetValue,
                     ActualTargetValue,
                 ],
                 primary_components!(&[
                     DeclarationName,
-                    TargetFact,
+                    TargetDependency,
                     ExpectedTargetValue,
                     ActualTargetValue
                 ]),

@@ -7,7 +7,6 @@ mod behavior;
 mod bound_unit;
 mod declared_type;
 mod dependency;
-mod dependency_table;
 mod identity;
 mod lifecycle;
 mod literal;
@@ -42,14 +41,12 @@ pub use declared_type::{
     DeclaredValueTypeTemplates, DeclaredValueTypeTerm,
 };
 pub use dependency::{
-    BoundDependencyContract, BoundDependencyContractId, BoundDependencyGuard, BoundDependencyRequirement,
-    BoundDependencyRequirementKind, BoundDependencySubject, DependencyContractInstantiationContext,
-    DependencyContractInstantiationError, GuardedBoundDependencyRequirement, LifecycleObligationId, ScopedCapabilityId,
-};
-pub use dependency_table::{
     BoundCallDependencyContracts, BoundCallFailure, BoundCallReference, BoundCallReport, BoundCallReports,
-    BoundCallStorage, BoundReturnedValue, CallReportOutput, CheckedDependencyContracts, ConditionCallReferences,
-    DependencyContractsBuildError,
+    BoundCallStorage, BoundDependencyContract, BoundDependencyContractId, BoundDependencyGuard,
+    BoundDependencyRequirement, BoundDependencyRequirementKind, BoundDependencySubject, BoundReturnedValue,
+    CallReportOutput, CheckedDependencyContracts, ConditionCallReferences, DependencyContractInstantiationContext,
+    DependencyContractInstantiationError, DependencyContractsBuildError, GuardedBoundDependencyRequirement,
+    LifecycleObligationId, ScopedCapabilityId,
 };
 pub use lifecycle::{LifecycleAction, LifecycleCallable, LifecyclePhase};
 pub use literal::{CheckedLiteralValueEntry, CheckedLiteralValueTableBuildError, CheckedLiteralValues};

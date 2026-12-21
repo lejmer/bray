@@ -1,3 +1,4 @@
+// rust-style: allow(sibling-module-prefix, reason = "the build script includes this file by path as a crate root module, beside catalog_revision, so it can't live in the catalog module")
 use crate::catalog_revision::CatalogGrammarRevision;
 
 pub(crate) fn source_digest<T: AsRef<[u8]>, E>(

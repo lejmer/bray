@@ -15,6 +15,7 @@ use super::execution::{ExecutionLease, ExecutionSlot, ExecutionSlots};
 #[cfg(test)]
 use super::execution::{SlotState, grant_slot, register_waiter, unregister_waiter};
 
+// rust-style: allow(global-mutable-state, reason = "a nested query finds the scheduler that runs the current thread")
 thread_local! {
     static ACTIVE_SCHEDULERS: RefCell<Vec<ActiveScheduler>> = const { RefCell::new(Vec::new()) };
 }

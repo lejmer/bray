@@ -11,5 +11,5 @@ pub(super) fn format_english_foreign_query_failure(
         Reason::DuplicateSourceRole => "the same declaration cannot supply more than one configured native role",
     };
 
-    super::artifact::format_failure_detail(message, failure.facts())
+    super::artifact::format_failure_detail(message, failure.presented_values())
 }

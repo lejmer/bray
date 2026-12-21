@@ -127,6 +127,7 @@ fn imported_lookup_fixture_from_paths(
 
 /// Returns a process-wide compiler-known symbol view with every target role available.
 pub fn available_compiler_known_symbols() -> &'static AvailableCompilerKnownSymbols {
+    // rust-style: allow(global-mutable-state, reason = "the symbols never change, so all tests share one set")
     static SYMBOLS: OnceLock<AvailableCompilerKnownSymbols> = OnceLock::new();
 
     SYMBOLS.get_or_init(|| {

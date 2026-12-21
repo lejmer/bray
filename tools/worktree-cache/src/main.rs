@@ -21,13 +21,18 @@ const PORTS: u16 = 8_000;
 fn main() -> ExitCode {
     let arguments = env::args_os().skip(1).collect::<Vec<_>>();
     let crate_types = crate_types(&arguments);
-    let mut command = Command::new("sccache");
 
-    if cfg!(windows) && builds_only_archives(&crate_types) {
-        command.args(with_verbatim_out_dir(&arguments));
-    } else {
-        command.args(&arguments);
-    }
+    let mut command = direct_command(&arguments).unwrap_or_else(|| {
+        let mut command = Command::new("sccache");
+
+        if cfg!(windows) && builds_only_archives(&crate_types) {
+            command.args(with_verbatim_out_dir(&arguments));
+        } else {
+            command.args(&arguments);
+        }
+
+        command
+    });
 
     // sccache cannot cache proc-macros, and their dependents hash the linked library. The MSVC
     // linker otherwise writes a timestamp and the absolute PDB path into it, so each checkout
@@ -62,11 +67,32 @@ fn main() -> ExitCode {
             .and_then(|code| u8::try_from(code).ok())
             .map_or(ExitCode::FAILURE, ExitCode::from),
         Err(error) => {
-            eprintln!("bray-worktree-cache: could not run sccache: {error}");
+            eprintln!(
+                "bray-worktree-cache: could not run {}: {error}",
+                command.get_program().display()
+            );
 
             ExitCode::FAILURE
         }
     }
+}
+
+/// Returns the compiler command that runs without `sccache` when Cargo passes the arguments in a response file.
+///
+/// Cargo does that when the command line is longer than the system allows. `sccache` expands the file and starts
+/// `rustc` with the complete command line, so the build would fail.
+fn direct_command(arguments: &[OsString]) -> Option<Command> {
+    let (compiler, arguments) = arguments.split_first()?;
+
+    let has_response_file = arguments.iter().any(|argument| argument.as_encoded_bytes().starts_with(b"@"));
+
+    has_response_file.then(|| {
+        let mut command = Command::new(compiler);
+
+        command.args(arguments);
+
+        command
+    })
 }
 
 /// Returns the crate types that the wrapped `rustc` invocation builds.
@@ -165,7 +191,20 @@ mod tests {
     use std::ffi::OsString;
     use std::path::Path;
 
-    use super::{builds_only_archives, crate_types, port};
+    use super::{builds_only_archives, crate_types, direct_command, port};
+
+    #[test]
+    fn response_files_go_straight_to_the_compiler() {
+        let program = |arguments: &[&str]| {
+            let arguments = arguments.iter().map(OsString::from).collect::<Vec<_>>();
+
+            direct_command(&arguments).map(|command| command.get_program().to_owned())
+        };
+
+        assert_eq!(program(&["rustc", "@arguments.txt"]), Some(OsString::from("rustc")));
+        assert_eq!(program(&["rustc", "--crate-name", "probe"]), None);
+        assert_eq!(program(&[]), None);
+    }
 
     #[test]
     fn only_archive_builds_qualify_in_both_argument_forms() {

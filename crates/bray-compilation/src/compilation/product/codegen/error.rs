@@ -8,6 +8,7 @@ mod query;
 mod runtime_selection;
 mod synthetic;
 
+// rust-style: allow(separate-test-module, reason = "the tests cover the link input, presentation, query and preparation conversions together")
 #[cfg(test)]
 mod tests;
 

@@ -1,6 +1,7 @@
 use std::num::NonZeroU64;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+// rust-style: allow(global-mutable-state, reason = "task numbers are unique in the process, because tasks of different runtimes can meet")
 static NEXT_TASK_ID: AtomicU64 = AtomicU64::new(1);
 const BRAY_TASK_ID_TAG: u64 = 1 << 63;
 

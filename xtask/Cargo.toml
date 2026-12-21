@@ -18,9 +18,10 @@ bray-source = { path = "../crates/bray-source" }
 bray-target = { path = "../crates/bray-target" }
 prose-style = { path = "../tools/prose-style" }
 rust-style = { path = "../tools/rust-style" }
-serde = { version = "1", features = ["derive"] }
+serde = { workspace = true }
 serde_json = "1"
 spec-grammar = { path = "../tools/spec-grammar" }
+# `full` parses whole Rust files, and `visit` walks them.
 syn = { version = "2", features = ["full", "visit"] }
 subprocess = "1.2.1"
 tempfile = "3"

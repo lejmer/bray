@@ -71,15 +71,11 @@ For crate layout, crate ownership, and workspace structure, see the crate respon
 
 ## General code quality
 
-- Never use unsafe operations, blocks, functions, traits, or implementations.
-- An unsafe attribute is allowed only in a dedicated native ABI boundary when Rust requires it to publish a stable
-  symbol. Keep the item body safe and add a narrow `#[expect(unsafe_code, reason = "...")]` explaining the boundary
-  requirement.
-- Do not use wildcard imports such as `::*`.
-- Always import items explicitly.
+- Use unsafe code only where Rust calls native code, exports a native symbol or reads memory that native code lends.
+  Give each use a narrow `#[expect(unsafe_code, reason = "...")]` that says why the boundary needs it, check everything
+  the unsafe code relies on before it runs, and offer a safe interface to the rest of the crate.
 - Keep invariants represented in types where practical.
 - Prefer impossible states being unrepresentable over comments explaining possible invalid states.
-- Avoid global mutable state.
 - Avoid hidden behavior, hidden dependencies, and hidden policy decisions.
 - Keep core logic operating on validated, well-typed structures.
 - Validate external inputs at boundaries.
@@ -87,34 +83,22 @@ For crate layout, crate ownership, and workspace structure, see the crate respon
 
 ## Modules and files
 
-- `lib.rs` files must be thin crate roots and must not contain implementation code.
 - Keep modules focused.
-- Prefer adding a focused module over growing an already large module.
-- Target production modules under 500 lines of code.
-- If a file exceeds roughly 800 lines, add new functionality in a new module unless there is a strong reason not to.
-- Do not create a single-function module just to meet these size targets. Put the function in an existing owning module,
+- Prefer adding a focused module over growing an already large module. The [style
+  command](#automated-structural-checks) limits the size of modules and functions.
+- Do not create a single-function module just to stay below the limit. Put the function in an existing owning module,
   or split around a cohesive responsibility that will remain meaningful as the code evolves. A larger cohesive module
   is preferable to a set of one-function files.
 - A module that holds one function and the private helpers that only it uses is still a single-function module. When a
-  module grows past these size targets, split it into submodules along its own responsibilities, rather than moving
+  module grows past the limit, split it into submodules along its own responsibilities, rather than moving
   one function out of it.
 - Prefer adding helpers over growing large functions.
-- Target functions under 100 lines of code.
-- If a function exceeds roughly 200 lines, add new behavior in a new helper or function unless there is a strong reason
-  not to.
-- Do not use the legacy `mod.rs` module layout.
 - When a module is split into child namespaces, keep the parent module as a thin module root containing only
   submodule declarations, reexports, crate-local wiring, and minimal documentation.
 - A directory that only groups source files within the same logical namespace does not require an empty root file.
   Bray split contributions keep their explicit module declarations in each implementation file.
 - Store split implementation in aptly named files under a same-named subdirectory, using the modern layout: `foo.rs`
   plus `foo/bar.rs`, `foo/baz.rs`, etc., not `foo/mod.rs`.
-- When introducing child namespaces, move implementation out of the old module file. The old file should become
-  the thin module root, not remain a mixed root-and-implementation file.
-- Avoid repeating the parent module name as a filename prefix.
-- If a module grows large enough that related code would require prefixed sibling files, split the module using the
-  modern layout instead.
-- Prefer `foo.rs` plus `foo/bar.rs` over `foo.rs` plus `foo_bar.rs`.
 - Files inside a module subdirectory should be named for the local concept they contain, not for the full module path.
   The directory already provides the parent context.
 
@@ -216,8 +200,7 @@ See [Compiler diagnostics](diagnostics.md) for the structured producer, renderin
 - If sharing is required, use synchronization deliberately.
 - Minimize lock scope.
 - Do not hold locks across await points.
-- Do not introduce global mutable state.
-- If a global is truly needed, use immutable data or one-time initialization and document why.
+- Pass state to the code that needs it. If a global is truly needed, prefer immutable data or one-time initialization.
 - Keep concurrent compiler work deterministic unless nondeterminism is explicitly part of the contract.
 
 ## Logging and telemetry
@@ -236,7 +219,6 @@ See [Compiler diagnostics](diagnostics.md) for the structured producer, renderin
 - Avoid just-in-case crates.
 - Prefer widely used crates with good maintenance signals.
 - Keep feature flags minimal.
-- Document why each non-default feature is enabled.
 - Do not add dependencies for trivial helpers.
 - Avoid dependencies that force broad transitive feature sets unless the tradeoff is justified.
 - Keep compiler crates dependency-light where possible, especially foundational crates.
@@ -244,8 +226,7 @@ See [Compiler diagnostics](diagnostics.md) for the structured producer, renderin
 ## Tests
 
 - Prefer fast unit tests near the code they validate.
-- Keep unit tests in inline `#[cfg(test)]` modules alongside the implementation. Separate test files are reserved for
-  integration tests or test modules with thousands of lines.
+- Keep unit tests in inline `#[cfg(test)]` modules alongside the implementation.
 - Use integration tests for cross-crate compiler behavior.
 - Put `bray-compilation` scenarios that use only its public API in its integration test targets, and keep tests that
   need private compiler hooks in its unit tests. See [Compiler test targets](testing.md#compiler-test-targets).
@@ -294,15 +275,15 @@ compiled fixture language in the style check when introducing it.
 - Use clear, descriptive names.
 - Avoid cryptic abbreviations and shorthands outside genuinely local or mathematical contexts.
 - Use names such as `index`, `symbol`, `source`, `span`, `node`, `place`, and `diagnostic`.
-- Avoid abbreviations such as `idx`, `sym`, `src`, and `diag` in public or broadly used APIs.
 - Short names are acceptable in tight local scopes when the meaning is obvious.
 - Short math-oriented names are acceptable when expressing a mathematical formula directly.
 - Name types after the concept they represent, not after the implementation detail that currently stores them.
 - Name modules for the local concept they contain. Do not repeat the full parent path in the filename.
-- Use `fact` only for generic demand-driven query machinery whose contract is independent of a particular compiler
-  domain.
-- Name domain modules, types, methods, variables, tests, and documentation after their semantic meaning, such as
-  properties, analyses, records, contracts, or plans. Lazy evaluation alone does not make a domain value a fact.
+- Use `fact` for two things only: a result of the demand-driven query system, and something that is provable at a point
+  of a program, as the [language specification](../language/conventions.md#validity-execution-and-implementation) defines
+  it.
+- Name other modules, types, methods, variables, tests, and documentation after their semantic meaning, such as
+  properties, analyses, records, contracts, or plans. Lazy evaluation alone does not make a value a fact.
 - Do not replace an imprecise `fact` name with another vague suffix such as `data` or `info`.
 
 ## C source formatting
@@ -378,19 +359,37 @@ layout. Do not run `cargo fmt` by hand.
 A check-only rule runs in both modes, but the command reports the problem instead of trying to rewrite the source. Error
 diagnostics fail the command, while warning diagnostics do not.
 
+A `Cargo.toml` must explain features in a comment directly above them: the features that it enables on a dependency from
+outside the repository, and the features that a crate of the repository declares. Enabling a feature of a repository
+crate needs no comment, because that crate explains it.
+
 The following structural rules apply to Rust source:
 
 - A production module over 800 physical source lines produces a warning at its 801st production line. Test-only items
   and dedicated test sources do not count.
-- A production function over 250 physical source lines produces an error. Keep the design target at roughly 200 lines so
-  functions do not routinely approach the enforced limit. Tests, dedicated test sources, and helpers inside test-only
-  modules do not count.
+- A production function over 250 physical source lines produces an error. Tests, dedicated test sources, and helpers
+  inside test-only modules do not count.
 - `lib.rs` and a module file paired with a same-named directory must be thin roots. They may contain documentation and
   attributes, external module declarations, and visible reexports, but no implementation, declarations, private imports,
   or inline modules.
 - The legacy `mod.rs` layout is an error.
 - A submodule filename that repeats its parent module name, such as `foo/foo_parser.rs`, produces a warning. Name it
   `foo/parser.rs`. The directory already supplies the parent context.
+- A module file named after its sibling, such as `foo_bar.rs` beside `foo.rs` or `foo/`, produces a warning. Move it to
+  `foo/bar.rs`. Files that Cargo compiles on their own, such as integration tests, are not modules.
+- A `#[cfg(test)]` module in its own file is an error unless it has more than 1,000 lines, counting its submodules.
+  Modules without tests, such as shared test helpers, do not count.
+- A production `static` whose value can change after it is initialized is an error. That includes `static mut`, statics
+  inside `thread_local!`, and every type that contains a lock, a cell, an atomic value or a value with lazy
+  initialization. The rule reads the type as it is written, so it does not see through a type alias or a struct of ours.
+- An item, field, variant or parameter that other modules can use must not contain the abbreviations `diag`, `idx`,
+  `src` or `sym` as a word of its name.
+- The word `fact` in the name of an item, field or variant is an error outside the crates that prove facts or run the
+  query system.
+- Unsafe code, including unsafe attributes, is an error outside the crates that border native code: `bray-codegen-llvm`,
+  `bray-platform-abi`, `bray-platform-abi-support`, `bray-platform-abi-temporal`, `bray-runtime` and
+  `bray-runtime-adapter`. The native test programs under `xtask/fixtures` can also contain it. This rule has no
+  exemptions.
 - Wildcard imports and reexports are errors regardless of visibility.
 - Comment prose must not use a semicolon, an em dash, an emoji or another symbol that a keyboard does not type.
   Mathematical operators and arrows, such as `×`, `≤` and `→`, are allowed. Code in backticks, including fenced
@@ -436,14 +435,16 @@ reason:
 // rust-style: allow(module-too-large, reason = "locale argument catalog is intentionally a flat list")
 ```
 
-File-level exemptions must appear before the first item and apply only to `module-too-large`, `legacy-mod-rs`, or
-`repeated-module-prefix`. Item-level exemptions must appear immediately before the affected item and apply only to
-`function-too-large`, `non-thin-lib-root`, `non-thin-module-root`, or `wildcard-import`. Unknown rules, malformed
-directives, empty reasons, and invalid placement are errors. A `context-erasing-failure-conversion` exemption must
-appear immediately before the affected expression and may be used only when no exact leaf cause or context can be
-represented. A `discarded-failure-cause` exemption appears immediately before the affected expression, `let` statement, or match
-arm and needs a reason specific to that site. Broad-failure markers with extra syntax or invalid placement are errors. An exemption
-that does not suppress a diagnostic produces a warning.
+File-level exemptions must appear before the first item and apply only to `module-too-large`, `legacy-mod-rs`,
+`repeated-module-prefix`, or `sibling-module-prefix`. Item-level exemptions must appear immediately before the affected
+item and apply only to `function-too-large`, `global-mutable-state`, `non-thin-lib-root`, `non-thin-module-root`,
+`public-abbreviation`, `reserved-word`, `separate-test-module`, or `wildcard-import`. An exemption before
+`thread_local!` covers all of its statics. Unknown rules, malformed directives, empty reasons, and invalid placement are
+errors. A `context-erasing-failure-conversion` exemption must appear immediately before the affected expression and may
+be used only when no exact leaf cause or context can be represented. A `discarded-failure-cause` exemption appears
+immediately before the affected expression, `let` statement, or match arm and needs a reason specific to that site.
+Broad-failure markers with extra syntax or invalid placement are errors. An exemption that does not suppress a
+diagnostic produces a warning.
 
 Do not use an exemption merely to avoid a reasonable cleanup. A wildcard exemption is appropriate only when naming the
 symbols explicitly is unreasonable to maintain, such as a machine-generated file or an API whose names are defined by
@@ -486,9 +487,7 @@ Before finishing a change:
 - Verify public APIs were not changed unintentionally.
 - Verify public APIs have appropriate `///` docs.
 - Verify visibility is no broader than needed.
-- Verify imports are explicit and no wildcard imports were added.
-- Verify `lib.rs` files remain thin.
-- Verify no unsafe operation was introduced and every unsafe attribute follows the native ABI exception.
+- Verify new unsafe code belongs to a native boundary and checks what it relies on.
 - Verify equivalent behavior was not duplicated.
 - Verify hardcoded user-facing English text was not introduced.
 - Verify diagnostics use structured message IDs and typed arguments.

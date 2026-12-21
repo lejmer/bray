@@ -31,7 +31,7 @@ impl SemanticValueStore {
         let contextual = self.intern_type(TypeData::ContextualSelf(context))?;
         let types = std::collections::BTreeMap::from([(contextual, replacement)]);
 
-        self.substitute_type_data(ty, &super::substitution_apply::Substitution::Types(&types))
+        self.substitute_type_data(ty, &super::substitution::Substitution::Types(&types))
     }
 
     /// Replaces one declaration context's `Self` throughout a constant term and its types.
@@ -44,7 +44,7 @@ impl SemanticValueStore {
         let contextual = self.intern_type(TypeData::ContextualSelf(context))?;
         let types = std::collections::BTreeMap::from([(contextual, replacement)]);
 
-        self.substitute_constant_term_data(term, &super::substitution_apply::Substitution::Types(&types))
+        self.substitute_constant_term_data(term, &super::substitution::Substitution::Types(&types))
     }
 
     /// Replaces one declaration context's `Self` throughout every type of a semantic value.
@@ -57,7 +57,7 @@ impl SemanticValueStore {
         let contextual = self.intern_type(TypeData::ContextualSelf(context))?;
         let types = std::collections::BTreeMap::from([(contextual, replacement)]);
 
-        self.substitute_value_data(value, &super::substitution_apply::Substitution::Types(&types))
+        self.substitute_value_data(value, &super::substitution::Substitution::Types(&types))
     }
 
     /// Replaces one declaration context's `Self` throughout a trait application.
@@ -85,7 +85,7 @@ impl SemanticValueStore {
         let contextual = self.intern_type(TypeData::ContextualSelf(context))?;
         let types = std::collections::BTreeMap::from([(contextual, replacement)]);
 
-        self.substitute_generic_substitution_data(substitution, &super::substitution_apply::Substitution::Types(&types))
+        self.substitute_generic_substitution_data(substitution, &super::substitution::Substitution::Types(&types))
     }
 }
 

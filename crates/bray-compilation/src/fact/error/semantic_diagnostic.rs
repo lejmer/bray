@@ -1,5 +1,5 @@
 use bray_diagnostics::{
-    DiagnosticFailureFact, DiagnosticFailureField, DiagnosticSemanticQueryFailure, DiagnosticSemanticQueryReason,
+    DiagnosticFailureField, DiagnosticPresentedValue, DiagnosticSemanticQueryFailure, DiagnosticSemanticQueryReason,
 };
 
 use super::diagnostic_context::{identity_field, key_field};
@@ -16,7 +16,7 @@ pub(crate) fn diagnostic_semantic_query_failure(error: &SemanticQueryError) -> D
             context.push(key_field("data", data.as_str()));
 
             DiagnosticSemanticQueryFailure::new(DiagnosticSemanticQueryReason::CapacityExceeded(data), context)
-                .with_facts([DiagnosticFailureFact::ActualValue(failure.value())])
+                .with_presented_values([DiagnosticPresentedValue::ActualValue(failure.value())])
         }
         SemanticQueryFailure::GenericSubstitution { owner, .. } => DiagnosticSemanticQueryFailure::new(
             DiagnosticSemanticQueryReason::GenericSubstitutionOrdinalOverflow,

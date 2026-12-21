@@ -10,11 +10,14 @@ use super::{CancellationStateKind, CapacityResource, FactQueryError, FactRuntime
 /// Advances whenever a request is cancelled or a shared interest ends. Only
 /// those events can cancel a shared evaluation, so a shared evaluation found
 /// live at one epoch stays live until the epoch advances.
+// rust-style: allow(global-mutable-state, reason = "evaluations are shared between requests, so a cancellation in one request must reach waits of the others")
 static CANCELLATION_EPOCH: AtomicU64 = AtomicU64::new(0);
 
 /// Blocked fact waits, woken whenever a request is cancelled so that no wait polls.
+// rust-style: allow(global-mutable-state, reason = "a cancellation must wake blocked waits of every request")
 static CANCELLATION_WAKERS: Mutex<BTreeMap<u64, Arc<dyn Fn() + Send + Sync>>> = Mutex::new(BTreeMap::new());
 
+// rust-style: allow(global-mutable-state, reason = "the shared list of wakers needs unique keys")
 static NEXT_CANCELLATION_WAKER: AtomicU64 = AtomicU64::new(0);
 
 /// A shareable cancellation signal for one compiler request.

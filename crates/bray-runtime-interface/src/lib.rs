@@ -10,7 +10,6 @@ mod contract;
 mod family;
 mod platform;
 mod role;
-mod role_artifact;
 mod runtime;
 mod signature;
 
@@ -36,12 +35,10 @@ pub use contract::{
 pub use family::PlatformServiceFamily;
 pub use platform::{PlatformAbiType, PlatformServiceBinding, PlatformServiceRole, PlatformServiceSignature};
 pub use role::{
-    RuntimeAbiRole, RuntimeRoleBinding, RuntimeRoleContract, RuntimeRoleContractEffect, RuntimeRoleImplementation,
-    RuntimeRoleSourceBinding, RuntimeServiceClass,
+    RuntimeAbiRole, RuntimeRoleArtifact, RuntimeRoleBinding, RuntimeRoleContract, RuntimeRoleContractEffect,
+    RuntimeRoleImplementation, RuntimeRoleSourceBinding, RuntimeServiceClass,
 };
 pub use runtime::{RuntimeCompatibilityError, RuntimeContract, RuntimeContractBuildError, lane_capability};
-
-pub use role_artifact::RuntimeRoleArtifact;
 
 pub use signature::{
     EXECUTION_ABI_VERSION, NATIVE_PANIC_REPORT_CAUSE, NATIVE_PANIC_REPORT_CONSUME, NATIVE_PANIC_REPORT_FIELDS,

@@ -17,7 +17,7 @@ pub(super) fn verify(mut arguments: impl Iterator<Item = String>) -> Result<(), 
     .map_err(BuildError::OsBindings)?;
 
     xtask::progress::run("Checking standard library Unicode data", || {
-        crate::standard_library::unicode_data::verify()
+        crate::standard_library::unicode::data::verify()
     })
     .map_err(BuildError::UnicodeData)?;
 

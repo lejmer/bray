@@ -1,6 +1,8 @@
 mod behavior;
 mod binder;
 mod boundary;
+
+// rust-style: allow(separate-test-module, reason = "the tests compile whole programs to check callable results, so they cover the checker, lowering and cleanup together")
 #[cfg(test)]
 mod callable_results;
 mod callable_signature;
@@ -33,7 +35,6 @@ mod overlap;
 mod overload;
 mod pattern;
 mod product;
-mod product_emission;
 mod representation;
 mod semantic_error;
 mod snapshot;
@@ -68,13 +69,13 @@ pub(crate) use foreign::{
 };
 pub use linking::LinkedProductEmissionError;
 pub use load::CompilationLoadError;
+pub(crate) use product::emission::diagnostics::diagnostic_evaluation_failure;
+pub use product::emission::{ProductEmissionError, ProductEmissionErrorKind, ProductEmissionInputs};
 pub(crate) use product::{
     NativeDemand, NativeDemandReason, ProductDataKind, ProductQueryContext, ProductQueryFailure,
     ProductTestCatalogFailureKind, ProductValueKind,
 };
 pub use product::{NativeProductPlan, NativeProductPlanningError, ProductQueryError};
-pub(crate) use product_emission::diagnostics::diagnostic_evaluation_failure;
-pub use product_emission::{ProductEmissionError, ProductEmissionErrorKind, ProductEmissionInputs};
 pub use semantic_error::SemanticQueryError;
 pub use source_graph::ProductSourceGraph;
 pub use state::Compilation;

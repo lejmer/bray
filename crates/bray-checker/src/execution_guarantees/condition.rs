@@ -13,6 +13,7 @@ mod tags;
 mod traversal;
 mod values;
 
+// rust-style: allow(separate-test-module, reason = "the tests cover the condition model, its observations and its storage projections together")
 #[cfg(test)]
 mod tests;
 

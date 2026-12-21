@@ -1,8 +1,8 @@
 use serde::Serialize;
 
 use super::super::emission::{
-    DiagnosticEmissionFailureJson, DiagnosticEmissionFieldJson, diagnostic_failure_context, diagnostic_failure_facts,
-    text_field,
+    DiagnosticEmissionFailureJson, DiagnosticEmissionFieldJson, diagnostic_failure_context,
+    diagnostic_presented_values, text_field,
 };
 
 #[derive(Serialize)]
@@ -247,7 +247,7 @@ fn inspection_failure_fields(
     };
 
     fields.extend(diagnostic_failure_context(detail.context()));
-    fields.extend(diagnostic_failure_facts(detail.facts()));
+    fields.extend(diagnostic_presented_values(detail.presented_values()));
 
     fields
 }

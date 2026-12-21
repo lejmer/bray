@@ -6,6 +6,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [features]
+# Lets the tests of other crates build identities and trees by hand.
 test-support = []
 
 [dependencies]

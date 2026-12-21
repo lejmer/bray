@@ -36,20 +36,24 @@ bray-syntax = { path = "../../crates/bray-syntax" }
 bray-target = { path = "../../crates/bray-target" }
 bray-test-protocol = { path = "../../crates/bray-test-protocol", features = ["serialization"] }
 bray-tooling = { path = "../../crates/bray-tooling" }
+# `read` parses object files, and `std` lets its errors convert to standard errors.
 object = { version = "=0.39.1", default-features = false, features = ["read", "std"] }
 quote = "1"
-serde = { version = "1", features = ["derive"] }
+serde = { workspace = true }
 serde_json = "1"
 sha2 = "0.10"
+# `full` parses whole Rust files, and `visit` walks them.
 syn = { version = "2", features = ["full", "visit"] }
 subprocess = "1.2.1"
 tempfile = "3"
 xtask = { path = ".." }
 
 [target.'cfg(not(windows))'.dependencies]
+# Selects the pinned LLVM version and links its static libraries where they exist.
 inkwell = { version = "=0.11.0", default-features = false, features = ["llvm23-1-prefer-static"] }
 
 [target.'cfg(windows)'.dependencies]
+# Selects the pinned LLVM version. The build script links the LLVM library itself on Windows.
 inkwell = { version = "=0.11.0", default-features = false, features = ["llvm23-1-no-llvm-linking"] }
 
 [[bin]]

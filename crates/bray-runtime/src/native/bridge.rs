@@ -85,6 +85,7 @@ struct Provider {
     scopes: usize,
 }
 
+// rust-style: allow(global-mutable-state, reason = "native callbacks reach the current thread through this slot and take no other argument")
 thread_local! {
     static PROVIDER: ManuallyDrop<RefCell<Option<Provider>>> = const { ManuallyDrop::new(RefCell::new(None)) };
 }

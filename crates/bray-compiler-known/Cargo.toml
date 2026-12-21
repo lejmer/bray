@@ -6,6 +6,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [features]
+# Reads the catalog source, which only the task that generates the catalog does.
 generation = ["dep:blake3", "dep:bray-parser"]
 
 [dependencies]

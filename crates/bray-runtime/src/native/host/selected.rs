@@ -11,6 +11,7 @@ use crate::context::{TaskOutput, with_task_output};
 
 // Context contents belong to explicit scopes and runtime retirement. The slot itself
 // remains available to native TLS callbacks regardless of Rust destructor order.
+// rust-style: allow(global-mutable-state, reason = "native callbacks reach the current thread through this slot and take no other argument")
 thread_local! {
     static CALLBACKS: ManuallyDrop<RefCell<Option<Selection>>> = const { ManuallyDrop::new(RefCell::new(None)) };
 }

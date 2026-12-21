@@ -37,6 +37,7 @@ pub(crate) fn register_thread_cleanup(callback: extern "C" fn(u64) -> u32) -> bo
     bray_runtime_thread_attachment_cleanup(callback) == 0
 }
 
+// rust-style: allow(global-mutable-state, reason = "native callbacks reach the current thread through this slot and take no other argument")
 thread_local! {
     static CLEANUP_THREAD: Cell<Option<RuntimeThreadId>> = const { Cell::new(None) };
 }

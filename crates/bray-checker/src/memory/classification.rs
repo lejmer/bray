@@ -33,7 +33,7 @@ where
 
     let types = memory_type_arguments(generic_arguments)?;
 
-    if let Some(kind) = crate::target_control::classify_operation(request, hook, &types, read_kinds, diagnostics)? {
+    if let Some(kind) = crate::target::control::classify_operation(request, hook, &types, read_kinds, diagnostics)? {
         return Ok(Some(kind));
     }
 
@@ -380,7 +380,7 @@ where
     }
 
     let operation =
-        crate::memory_diagnostics::diagnostic_memory_operation(hook).unwrap_or_else(|| panic!("validate_memory_pointee_type requires memory operation diagnostic classification, expression: {expression:?}, hook: {hook:?}"));
+        crate::memory::diagnostics::diagnostic_memory_operation(hook).unwrap_or_else(|| panic!("validate_memory_pointee_type requires memory operation diagnostic classification, expression: {expression:?}, hook: {hook:?}"));
 
     let span = crate::diagnostic::expression_span(request, expression);
 
@@ -468,7 +468,7 @@ pub(crate) fn layout_query_type_diagnostic(
 
     if kind != MemoryLayoutQueryKind::Trailing {
         diagnostic = diagnostic.with_arg(DiagnosticArg::memory_operation(
-            crate::memory_diagnostics::diagnostic_memory_operation(hook)
+            crate::memory::diagnostics::diagnostic_memory_operation(hook)
                 .expect("layout hook has a diagnostic operation"),
         ));
     }
@@ -561,10 +561,10 @@ where
 
     let span = crate::diagnostic::expression_span(request, expression);
 
-    let operation = crate::memory_diagnostics::diagnostic_memory_operation(hook)
+    let operation = crate::memory::diagnostics::diagnostic_memory_operation(hook)
         .expect("function-pointer operations retain their diagnostic classification");
 
-    crate::memory_diagnostics::add_target_memory_operation_unavailable(
+    crate::memory::diagnostics::add_target_memory_operation_unavailable(
         span,
         request.selected_target().identity(),
         operation,

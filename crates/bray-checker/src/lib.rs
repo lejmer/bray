@@ -14,7 +14,6 @@ mod expression;
 mod generator;
 mod lifecycle;
 mod memory;
-mod memory_diagnostics;
 mod numeric;
 mod outcome;
 pub use numeric::{normalize_numeric_phase_requirements, normalize_numeric_requirements};
@@ -36,7 +35,6 @@ pub use storage::{
     terminal_breach_diagnostics, unfinished_end_diagnostics,
 };
 mod target;
-mod target_control;
 mod trusted_contracts;
 mod type_check;
 mod type_normalization;

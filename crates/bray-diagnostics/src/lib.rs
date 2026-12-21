@@ -47,7 +47,7 @@ pub use argument::{
     DiagnosticRuntimeArtifactPurpose, DiagnosticRuntimeCapability, DiagnosticRuntimeRole,
     DiagnosticRuntimeRoleSourceReason, DiagnosticRuntimeSelectionReason, DiagnosticSelectionKind, DiagnosticSnippet,
     DiagnosticSnippetSource, DiagnosticStandardLibraryManifestProblem, DiagnosticTargetConstraint,
-    DiagnosticTargetFact, DiagnosticTargetRepresentation, DiagnosticTargetValue, DiagnosticType,
+    DiagnosticTargetDependency, DiagnosticTargetRepresentation, DiagnosticTargetValue, DiagnosticType,
     DiagnosticTypeArgument, DiagnosticVisibility, bounded_snippet,
 };
 pub use bag::DiagnosticBag;
@@ -81,10 +81,10 @@ pub use emission::{
     DiagnosticBindingFailure, DiagnosticEmissionArtifact, DiagnosticEmissionCodegenFailure,
     DiagnosticEmissionEvaluationFailure, DiagnosticEmissionFailure, DiagnosticEmissionLinkPlanFailure,
     DiagnosticEmissionPlanningFailure, DiagnosticEmissionStagingFailure, DiagnosticEvaluationFailureDetail,
-    DiagnosticFactRuntimeFailure, DiagnosticFailureFact, DiagnosticFailureField, DiagnosticFailureValue,
-    DiagnosticForeignQueryFailure, DiagnosticForeignQueryReason, DiagnosticHostEnvironmentVariable,
-    DiagnosticInterfaceCapacity, DiagnosticInterfaceSemanticTable, DiagnosticInvalidCompilationReason,
-    DiagnosticLlvmToolRole, DiagnosticPackageInterfaceFailure, DiagnosticProductQueryFailure,
+    DiagnosticFactRuntimeFailure, DiagnosticFailureField, DiagnosticFailureValue, DiagnosticForeignQueryFailure,
+    DiagnosticForeignQueryReason, DiagnosticHostEnvironmentVariable, DiagnosticInterfaceCapacity,
+    DiagnosticInterfaceSemanticTable, DiagnosticInvalidCompilationReason, DiagnosticLlvmToolRole,
+    DiagnosticPackageInterfaceFailure, DiagnosticPresentedValue, DiagnosticProductQueryFailure,
     DiagnosticProductQueryReason, DiagnosticSemanticData, DiagnosticSemanticQueryFailure,
     DiagnosticSemanticQueryReason, DiagnosticSemanticValueFailure, DiagnosticSourceRole,
     DiagnosticUnsupportedEmissionReason,
