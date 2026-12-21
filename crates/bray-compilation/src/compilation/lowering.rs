@@ -21,6 +21,7 @@ mod recursion;
 mod reports;
 mod requirements;
 mod terminal;
+mod trait_requirements;
 mod trusted_types;
 mod visible;
 

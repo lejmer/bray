@@ -1,7 +1,7 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{
     BoundExpressionId, BoundMemberSelector, BoundStructuredExpression, BoundUnit, CheckedExpressionTypes, MemberTarget,
-    SelectedOperation,
+    SelectedOperation, TraitViewDispatch,
 };
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
@@ -271,7 +271,11 @@ impl Compilation {
 
             let target = MemberTarget::new(member.into(), result_type, [])
                 .with_callable(instance, signature, defaults)
-                .with_trait_view_dispatch(slot, default_base);
+                .with_trait_view_dispatch(TraitViewDispatch {
+                    requirement: ImplementationRequirementKey::new(view, application_id),
+                    method: slot,
+                    defaults: default_base,
+                });
 
             Ok(Some(SemanticResolution::new(
                 expression,

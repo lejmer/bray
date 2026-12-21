@@ -8,6 +8,17 @@ use bray_symbols::{
 
 use crate::{CallableDeclarationTemplate, SelectedImplementationWitness};
 
+/// How a call through a trait view finds a member of the trait.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct TraitViewDispatch {
+    /// The view as the subject that implements its trait.
+    pub requirement: bray_symbols::ImplementationRequirementKey,
+    /// The slot of the method in the table of the view.
+    pub method: bray_symbols::SymbolOrdinal,
+    /// The slot of the default value of its first parameter.
+    pub defaults: bray_symbols::SymbolOrdinal,
+}
+
 /// The exact semantic target of a member selection.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct MemberTarget {
@@ -20,7 +31,7 @@ pub struct MemberTarget {
     callable_templates: Arc<[CallableDeclarationTemplate]>,
     callable_defaults: Arc<[(CallableParameterSymbolId, CallableParameterDefaultProviderSymbolId)]>,
     trait_dispatch: Option<bray_symbols::ImplementationRequirementKey>,
-    trait_view_dispatch: Option<(bray_symbols::SymbolOrdinal, bray_symbols::SymbolOrdinal)>,
+    trait_view_dispatch: Option<TraitViewDispatch>,
     witnesses: Arc<[SelectedImplementationWitness]>,
 }
 
@@ -133,19 +144,15 @@ impl MemberTarget {
         self
     }
 
-    /// Retains the method slot and first parameter-default slot in the view table.
-    pub const fn with_trait_view_dispatch(
-        mut self,
-        method: bray_symbols::SymbolOrdinal,
-        defaults: bray_symbols::SymbolOrdinal,
-    ) -> Self {
-        self.trait_view_dispatch = Some((method, defaults));
+    /// Retains how a call through a trait view finds the member.
+    pub const fn with_trait_view_dispatch(mut self, dispatch: TraitViewDispatch) -> Self {
+        self.trait_view_dispatch = Some(dispatch);
 
         self
     }
 
-    /// Returns the method slot and first parameter-default slot for runtime dispatch.
-    pub const fn trait_view_dispatch(&self) -> Option<(bray_symbols::SymbolOrdinal, bray_symbols::SymbolOrdinal)> {
+    /// Returns how a call through a trait view finds the member.
+    pub const fn trait_view_dispatch(&self) -> Option<TraitViewDispatch> {
         self.trait_view_dispatch
     }
 

@@ -1,4 +1,4 @@
-use bray_symbols::{PredicateDomain, SemanticValueStoreError};
+use bray_symbols::SemanticValueStoreError;
 
 use super::collect::conjuncts;
 use super::completions::Completions;
@@ -28,7 +28,7 @@ impl BodyPremises<'_> {
             .filter(|(_, promise)| promise.trusted)
             .collect::<Vec<_>>();
 
-        let promised_values = !self.clauses.vouched.is_empty() && self.requires_of_values(PredicateDomain::Trusted);
+        let promised_values = !self.clauses.vouched.is_empty() && self.clauses.require_trusted_of_values();
 
         if !promises.is_empty() || promised_values {
             let completions = Completions::of(self, &owners);

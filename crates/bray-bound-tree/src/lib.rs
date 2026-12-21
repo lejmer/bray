@@ -79,7 +79,7 @@ pub use selection::{
     SelectedConstruction, SelectedConstructionInput, SelectedConversion, SelectedImplementationWitness, SelectedInput,
     SelectedIterationProtocolOperation, SelectedIterationSource, SelectedIterationTypes, SelectedOperation,
     SelectedPredicateApplication, SelectedPropagation, SelectedPropagationBoundary, SelectedReceiver,
-    SelectedScopedUse, SelectionKind, SemanticSelection, SemanticSelectionEntry,
+    SelectedScopedUse, SelectionKind, SemanticSelection, SemanticSelectionEntry, TraitViewDispatch,
 };
 pub use semantic::CheckedExpressionSemantics;
 pub use storage::{

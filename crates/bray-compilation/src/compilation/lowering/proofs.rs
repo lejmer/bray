@@ -127,6 +127,7 @@ impl Compilation {
     ) -> Result<(BodyTypes, KnownCallees), FactQueryError> {
         let BodyAnalysis { mir, loans, predicates, .. } = *analysis;
         let constants = self.semantic_value_store()?;
+        let traits = self.requiring_traits(analysis.context, cancellation)?;
 
         // What a type requires can speak of values of other types, which require something too.
         let (types, callees) = loop {
@@ -143,7 +144,10 @@ impl Compilation {
                 loans.shared_change_parts(),
             )?;
 
-            let required = self.type_requirements(types.described().iter().copied(), cancellation)?;
+            let described = types.described().iter().copied();
+            let mut required = self.type_requirements(described.clone(), cancellation)?;
+
+            self.add_trait_requirements(&mut required, described, &traits, analysis.context.key(), cancellation)?;
 
             if required == own_clauses.types {
                 break (types, callees);

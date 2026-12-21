@@ -334,6 +334,14 @@ impl SelectedCall {
         self.dispatch_implementation
             .map(bray_symbols::CallImplementation::Selected)
             .or_else(|| self.resolution.trait_dispatch().map(bray_symbols::CallImplementation::Required))
+            .or(match self.target() {
+                BoundCallableTarget::TraitView { requirement, .. }
+                    if self.resolution.declaration_source().is_none() =>
+                {
+                    Some(bray_symbols::CallImplementation::Required(requirement))
+                }
+                _ => None,
+            })
     }
 
     /// Returns exact implementation requirements and witnesses in canonical order.

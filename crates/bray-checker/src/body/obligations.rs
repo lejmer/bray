@@ -84,7 +84,9 @@ impl BodyClauses<'_> {
 
     /// Whether a type of the body's values requires something of them that only trusted evidence can prove.
     pub fn require_trusted_of_values(&self) -> bool {
-        self.types.values().any(|requirement| !requirement.trusted.is_empty())
+        self.types
+            .values()
+            .any(|requirement| requirement.known_trusted().next().is_some())
     }
 
     /// Whether the clauses name any condition, so the inputs matter.
@@ -388,7 +390,7 @@ impl<'body> Obligations<'body> {
 
         if calls_with_trusted_requirements(unit)
             || clauses.promise_trusted_conditions()
-            || self.premises.requires_of_values(PredicateDomain::Trusted)
+            || clauses.require_trusted_of_values()
             || transfers_witnesses
         {
             let trusted = self.premises.unproven_trusted_clauses(self.known()?)?;

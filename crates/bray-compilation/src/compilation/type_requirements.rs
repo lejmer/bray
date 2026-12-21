@@ -42,7 +42,8 @@ impl Compilation {
     }
 
     /// Returns what the proofs of a body have to know about types: what each of them requires of its values, where it
-    /// requires something. A reference to a value counts as the value.
+    /// requires something. A reference to a value counts as the value. This leaves out what a type is known to satisfy
+    /// because it implements a trait.
     pub(in crate::compilation) fn type_requirements(
         &self,
         types: impl IntoIterator<Item = TypeId>,
@@ -79,7 +80,16 @@ impl Compilation {
             let (conditions, trusted) = (conditions?, trusted?);
 
             if !conditions.is_empty() || !trusted.is_empty() {
-                requirements.insert(ty, TypeRequirement { declaration, conditions, trusted });
+                requirements.insert(
+                    ty,
+                    TypeRequirement {
+                        declaration,
+                        conditions,
+                        trusted,
+                        implied: Vec::new(),
+                        implied_trusted: Vec::new(),
+                    },
+                );
             }
         }
 

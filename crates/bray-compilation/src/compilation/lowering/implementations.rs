@@ -115,6 +115,7 @@ impl Compilation {
         };
 
         let (types, callees) = self.proof_types(&analysis, &mut own_clauses, false, cancellation)?;
+
         let clauses = own_clauses.as_body_clauses(false);
 
         let unproven = Obligations::new(&mir, &facts, &terms, values, clauses, types, &callees)

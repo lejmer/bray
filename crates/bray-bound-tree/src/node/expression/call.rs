@@ -74,6 +74,8 @@ pub enum BoundCallableTarget {
     TraitView {
         /// Exact trait declaration and applied trait arguments.
         member: CallableInstanceData,
+        /// The view as the subject that implements its trait.
+        requirement: bray_symbols::ImplementationRequirementKey,
         /// Declaration-order table slot selected before lowering.
         slot: bray_symbols::SymbolOrdinal,
         /// First parameter-default slot for this method.
@@ -262,6 +264,15 @@ impl BoundResolvedCall {
                 _ => None,
             },
         }
+    }
+
+    /// Returns the declaration that the call is known to run: the exact named implementation, or the trait's function for
+    /// a call through a trait view whose implementation isn't known.
+    pub fn known_declaration(&self) -> Option<CallableInstanceData> {
+        self.declaration_source().or(match self.target {
+            BoundCallableTarget::TraitView { member, .. } => Some(member),
+            _ => None,
+        })
     }
 
     /// Returns this call with dispatch supplied by one surrounding generic constraint.

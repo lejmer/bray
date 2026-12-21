@@ -120,7 +120,7 @@ pub(crate) fn selected_call_condition(
         Some(Hook::SequenceLength | Hook::SequenceIsEmpty | Hook::RawPointerIsNull)
     );
 
-    if let Some(callable) = call.resolution().declaration_source()
+    if let Some(callable) = call.resolution().known_declaration()
         && (observed_intrinsic || call.constness() == bray_symbols::CallableConstness::Constant)
     {
         // Predicate terms and runtime observations use the same selected borrow

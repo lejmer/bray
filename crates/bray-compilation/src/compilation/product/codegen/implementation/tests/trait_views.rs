@@ -67,11 +67,14 @@ fn borrowed_trait_view_dispatches_distinct_implementations_natively() {
 
             func read(pos fallback: i32 = self.seed(), adjusted: i32 = fallback) -> i32
                 executes(pure, total);
+
+            mut func reset()
+                executes(pure, total);
         }
 
         struct First
         {
-            marker: i32;
+            mut marker: i32;
         }
 
         struct Second
@@ -91,6 +94,12 @@ fn borrowed_trait_view_dispatches_distinct_implementations_natively() {
                 executes(pure, total)
             {
                 return adjusted;
+            }
+
+            mut func reset()
+                executes(pure, total)
+            {
+                self.marker = 5;
             }
         }
 
@@ -112,6 +121,11 @@ fn borrowed_trait_view_dispatches_distinct_implementations_natively() {
 
                 return adjusted;
             }
+
+            mut func reset()
+                executes(pure, total)
+            {
+            }
         }
 
         func read(pos value: &view Value) -> i32
@@ -126,10 +140,16 @@ fn borrowed_trait_view_dispatches_distinct_implementations_natively() {
             return value.read(44);
         }
 
+        func reset(pos value: &mut view Value)
+            executes(pure)
+        {
+            value.reset();
+        }
+
         func exercise() -> i32
             executes(pure)
         {
-            let first = First
+            let mut first = First
             {
                 marker = 11,
             };
@@ -139,15 +159,24 @@ fn borrowed_trait_view_dispatches_distinct_implementations_natively() {
                 marker = 7,
             };
 
-            let left: &view Value = &first;
-            let right: &view Value = &second;
-
-            if read(left) == 11 && read(right) == 31 && read_explicit(left) == 44 && read_explicit(right) == 45
             {
-                return 0;
+                let left: &view Value = &first;
+                let right: &view Value = &second;
+
+                if read(left) != 11 || read(right) != 31 || read_explicit(left) != 44 || read_explicit(right) != 45
+                {
+                    return 1;
+                }
             }
 
-            return 1;
+            reset(&mut first);
+
+            if read(&first) != 5 || read(&second) != 31
+            {
+                return 2;
+            }
+
+            return 0;
         }
         "#],
         CompilationOptions::new(

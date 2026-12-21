@@ -182,6 +182,14 @@ impl TermAnalysis<'_> {
         Some(self.with_parts(state, self.opaque_value(result), parts.zip(aggregate.operands())))
     }
 
+    /// Returns the term of a method of a trait view, which comes with the address of the viewed value. That address stands
+    /// for the view, so the receiver of the call does too.
+    pub(super) fn view_method(&self, state: &TermState, view: &MirOperand, result: MirValueId) -> ExecutionCondition {
+        let receiver = StorageProjection::TupleElement(SymbolOrdinal::new(1));
+
+        self.with_parts(state, self.opaque_value(result), [(receiver, view)])
+    }
+
     /// Returns the term of a new repeated array, whose elements are all what its one operand holds.
     fn repeated(&self, state: &TermState, aggregate: &MirAggregate, result: MirValueId) -> Option<ExecutionCondition> {
         let [element] = aggregate.operands() else {

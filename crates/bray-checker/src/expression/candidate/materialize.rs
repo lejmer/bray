@@ -317,7 +317,13 @@ fn member_call_target(
     ty: TypeId,
 ) -> BoundCallableTarget {
     match member.and_then(bray_bound_tree::MemberTarget::trait_view_dispatch) {
-        Some((slot, defaults)) => BoundCallableTarget::TraitView { member: instance, slot, defaults, ty },
+        Some(dispatch) => BoundCallableTarget::TraitView {
+            member: instance,
+            requirement: dispatch.requirement,
+            slot: dispatch.method,
+            defaults: dispatch.defaults,
+            ty,
+        },
         None => BoundCallableTarget::Declaration(instance),
     }
 }
