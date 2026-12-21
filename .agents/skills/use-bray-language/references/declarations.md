@@ -96,7 +96,7 @@ trusted predicate valid_address<T>(pointer: DataPointer<T>);
 
 callable Mapper<T, U> = func(pos value: T) -> U;
 
-callable OrderedPredicate<T>
+internal callable OrderedPredicate<T>
     with(T: Comparable<T>) = func(pos left: &T, pos right: &T) -> bool;
 
 func identity<T>(pos value: T) -> T
