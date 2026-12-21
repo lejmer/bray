@@ -6,7 +6,7 @@ use bray_ir::MirBlockId;
 use super::analysis::TermState;
 use super::borrowing::leads_to_borrow;
 use super::names::BodyValueName;
-use super::solved::BodyTerms;
+use super::solved::{BodyTerms, TermsAt};
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
@@ -97,27 +97,53 @@ impl BodyTerms<'_> {
     pub(in crate::body) fn named_values(&self, point: NamePoint) -> Vec<NamedValue> {
         let mut found = Vec::new();
 
-        let mut collect = |state: &TermState| {
-            for term in state.storages.iter().chain(&state.values).flatten() {
+        self.visit_point(point, |terms| {
+            for term in terms.state.storages.iter().chain(&terms.state.values).flatten() {
                 point.collect(term, &mut found);
             }
+        });
+
+        found
+    }
+
+    /// Returns what a value contains that has its name only among the terms that tell owners apart, or `None` when the
+    /// paths from the point where it gets the name differ in that.
+    ///
+    /// Those terms name a value again where other code may have changed it through a shared borrow. No condition can read
+    /// what such code changes, so for the other terms the value stays the same.
+    pub(in crate::body) fn contents_of(&self, owned: BodyValueName) -> Option<ExecutionCondition> {
+        let (BodyValueName::Written(_, path) | BodyValueName::Joined(_, path)) = owned else {
+            return None;
         };
+
+        let mut contents = Vec::new();
+
+        self.visit_point(NamePoint::of(owned)?, |terms| {
+            let held = terms.analysis.read(terms.state, path);
+
+            if !contents.contains(&held) {
+                contents.push(held);
+            }
+        });
+
+        contents.pop().filter(|_| contents.is_empty())
+    }
+
+    /// Visits the terms at a point where values get a new name. A terminator has them on each edge out of its block.
+    fn visit_point(&self, point: NamePoint, mut visit: impl FnMut(&TermsAt<'_>)) {
+        let analysis = &self.analysis;
 
         match point {
             NamePoint::After(location @ BodyLocation::Operation(id)) => {
                 let mut state = self.state_at(location, TermState::clone);
-                let operation = self.analysis.unit.operation(id).expect("a location lies in its body");
+                let operation = analysis.unit.operation(id).expect("a location lies in its body");
 
-                self.analysis.apply_operation(&mut state, id, operation);
+                analysis.apply_operation(&mut state, id, operation);
 
-                collect(&state);
+                visit(&TermsAt { analysis, state: &state });
             }
-            NamePoint::After(BodyLocation::Terminator(block)) => {
-                self.visit_edges(block, |_, terms| collect(terms.state));
-            }
-            NamePoint::Meeting(block) => collect(self.results().entry(block)),
+            NamePoint::After(BodyLocation::Terminator(block)) => self.visit_edges(block, |_, terms| visit(terms)),
+            NamePoint::Meeting(block) => visit(&TermsAt { analysis, state: self.results().entry(block) }),
         }
-
-        found
     }
 }

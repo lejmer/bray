@@ -2,7 +2,7 @@ use bray_bound_tree::StorageProjection;
 use bray_ir::{MirProjection, MirProjectionKind, MirStorageId};
 use bray_symbols::TypeData;
 
-use super::analysis::{TermAnalysis, TermState};
+use super::analysis::{Reading, TermAnalysis, TermState};
 use super::borrowing::leads_to_borrow;
 use super::names::{BodyValueName, borrow_name};
 use super::written::WrittenLoan;
@@ -136,10 +136,17 @@ impl TermAnalysis<'_> {
         is_named
     }
 
-    /// Renames each place that the loans written through at a location borrow.
+    /// Renames each place that the loans written through at a location borrow. A condition can call only `const` functions,
+    /// and those can't read atomic or guarded storage, so a write through a shared borrow changes no contents that terms
+    /// name. It can still end what a trusted requirement says about their owner.
     pub(super) fn rename_borrowed(&self, state: &mut TermState, location: BodyLocation) {
         for written in self.reach().written(location) {
-            let WrittenLoan { kept, is_settled, changed, .. } = written;
+            let WrittenLoan { kept, is_settled, is_shared, changed, .. } = written;
+
+            if *is_shared && self.reading == Reading::Contents {
+                continue;
+            }
+
             let place = written.place(&self.body.loans);
 
             self.rename_place(

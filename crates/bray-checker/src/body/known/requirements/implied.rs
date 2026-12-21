@@ -14,7 +14,7 @@ use crate::body::dataflow::{BackwardResults, ForwardResults};
 use crate::body::dense::DenseIndex;
 use crate::body::initialization::{InitializationState, starts_initialized};
 use crate::body::liveness::LivenessState;
-use crate::body::parts::{ElementChoice, TermStep};
+use crate::body::parts::{ElementChoice, TermStep, part_of};
 use crate::body::terms::{BodyValueName, NamePoint, NamedValue, indices_by_location, value_name};
 use crate::execution_guarantees::decode_condition;
 use crate::{ExecutionCondition, ExecutionConditionKind};
@@ -25,6 +25,10 @@ pub(in crate::body) struct ImpliedFacts {
     /// What holds because each condition names values and calls.
     conditions: RefCell<HashMap<ExecutionCondition, Rc<[Fact]>>>,
     named: RefCell<HashMap<NamePoint, Rc<[NamedValue]>>>,
+    /// The same for the terms that tell owners apart.
+    owned: RefCell<HashMap<NamePoint, Rc<[NamedValue]>>>,
+    /// Whether a value that only the terms of owners name satisfies what its type requires.
+    kept: RefCell<HashMap<BodyValueName, bool>>,
     /// Whether the body names an element of a sequence by an index that isn't a constant.
     has_indices: OnceCell<bool>,
     /// Where the references in the body's storage may still be used.
@@ -201,15 +205,78 @@ impl BodyPremises<'_> {
                 (!is_new).then(Vec::new)
             }
             BodyValueName::Written(..) | BodyValueName::Joined(..) => {
-                let named = self.named_at(NamePoint::of(name)?);
+                let point = NamePoint::of(name)?;
+                let named = self.named_at(point);
 
-                named
-                    .iter()
-                    .find(|named| leads_to(&named.term, value))
-                    .map(|named| named.known_parts().collect())
+                let named = named.iter().find(|named| leads_to(&named.term, value));
+
+                if let Some(named) = named {
+                    return Some(named.known_parts().collect());
+                }
+
+                let owned = self.owned_at(point);
+                let is_owned = owned.iter().any(|named| leads_to(&named.term, value));
+
+                if !is_owned || !self.is_kept_by_owners(name) {
+                    return None;
+                }
+
+                let contents = self.terms.contents_of(name).map(|contents| with_name(value, &contents));
+
+                Some(
+                    contents
+                        .filter(|contents| contents != value)
+                        .map(|contents| ExecutionCondition::value_alias(value.clone(), contents))
+                        .into_iter()
+                        .collect(),
+                )
             }
             _ => None,
         }
+    }
+
+    /// Whether a value satisfies what its type requires, when only the terms that tell owners apart give it this name.
+    ///
+    /// They name a value again after other code got it by shared borrow. The body proved the requirements for that code,
+    /// which can't break them. Where paths meet, each of them has to bring a value that satisfies its requirements.
+    fn is_kept_by_owners(&self, name: BodyValueName) -> bool {
+        if let Some(found) = self.implied.kept.borrow().get(&name) {
+            return *found;
+        }
+
+        let owners = self.terms.of_owners();
+        let mut seen = HashSet::from([name]);
+        let mut pending = vec![name];
+        let mut is_kept = true;
+
+        while let Some(name) = pending.pop().filter(|_| is_kept) {
+            let BodyValueName::Joined(block, _) = name else {
+                continue;
+            };
+
+            for (from, met) in owners.met_values(block) {
+                let Some((term, held)) = met.into_iter().find(|(term, _)| value_name(term) == Some(name)) else {
+                    continue;
+                };
+
+                let contents = self.terms.entered(from, block, std::slice::from_ref(&term));
+
+                if held.is_unknown() || contents.iter().any(|(_, contents)| self.relies_on(contents)) {
+                    continue;
+                }
+
+                match value_name(&held) {
+                    Some(next @ (BodyValueName::Written(..) | BodyValueName::Joined(..))) => {
+                        pending.extend(seen.insert(next).then_some(next));
+                    }
+                    _ => is_kept = false,
+                }
+            }
+        }
+
+        self.implied.kept.borrow_mut().insert(name, is_kept);
+
+        is_kept
     }
 
     /// Whether a term is the value that the body itself is a requirement on. The body can't rely on what it states.
@@ -223,15 +290,12 @@ impl BodyPremises<'_> {
 
     /// Returns the values that places hold at a point and that get their name there.
     pub(super) fn named_at(&self, point: NamePoint) -> Rc<[NamedValue]> {
-        if let Some(found) = self.implied.named.borrow().get(&point) {
-            return Rc::clone(found);
-        }
+        named_values(&self.implied.named, point, || self.terms.named_values(point))
+    }
 
-        let found = Rc::<[NamedValue]>::from(self.terms.named_values(point));
-
-        self.implied.named.borrow_mut().insert(point, Rc::clone(&found));
-
-        found
+    /// Returns the values that places hold at a point and that the terms of owners give their name there.
+    fn owned_at(&self, point: NamePoint) -> Rc<[NamedValue]> {
+        named_values(&self.implied.owned, point, || self.terms.of_owners().named_values(point))
     }
 
     /// Returns what a type with requirements requires of a value.
@@ -311,6 +375,32 @@ fn leads_to(value: &ExecutionCondition, term: &ExecutionCondition) -> bool {
             ExecutionConditionKind::Projection(_, owner) | ExecutionConditionKind::Element(owner, _) => term = owner,
             _ => return false,
         }
+    }
+}
+
+/// Returns the values named at a point, which `find` finds the first time.
+fn named_values(
+    found: &RefCell<HashMap<NamePoint, Rc<[NamedValue]>>>,
+    point: NamePoint,
+    find: impl FnOnce() -> Vec<NamedValue>,
+) -> Rc<[NamedValue]> {
+    if let Some(named) = found.borrow().get(&point) {
+        return Rc::clone(named);
+    }
+
+    let named = Rc::<[NamedValue]>::from(find());
+
+    found.borrow_mut().insert(point, Rc::clone(&named));
+
+    named
+}
+
+/// Returns the term of a value, or of a part of it, with another term in place of the value's name.
+fn with_name(value: &ExecutionCondition, name: &ExecutionCondition) -> ExecutionCondition {
+    match value.kind() {
+        ExecutionConditionKind::Projection(part, owner) => part_of(&with_name(owner, name), *part),
+        ExecutionConditionKind::Element(sequence, index) => with_name(sequence, name).element(index.as_ref().clone()),
+        _ => name.clone(),
     }
 }
 

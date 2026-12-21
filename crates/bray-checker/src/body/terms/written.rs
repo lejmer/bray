@@ -17,6 +17,8 @@ pub(in crate::body) struct WrittenLoan {
     pub(super) kept: Option<Arc<[StorageProjection]>>,
     /// Whether the borrowed value itself stays, so that only what its references reach can change.
     pub(in crate::body) is_settled: bool,
+    /// Whether the write goes through a shared borrow, so that it changes only atomic and guarded storage.
+    pub(super) is_shared: bool,
     /// Whether the loan is a shared borrow of a reference, so that the write changes what the reference reaches.
     is_reached: bool,
     /// The paths to the parts that the write changes, when the loan is shared and they aren't all of the value. Only
@@ -30,6 +32,7 @@ impl WrittenLoan {
             loan,
             kept,
             is_settled: false,
+            is_shared: false,
             is_reached: false,
             changed: None,
         }
@@ -39,7 +42,12 @@ impl WrittenLoan {
     fn shared(loans: &Loans<'_>, loan: LoanId) -> Self {
         let (is_reached, changed) = loans.shared_changes(loan);
 
-        Self { is_reached, changed, ..Self::new(loan, None) }
+        Self {
+            is_shared: true,
+            is_reached,
+            changed,
+            ..Self::new(loan, None)
+        }
     }
 
     /// Returns the place that the location writes to.

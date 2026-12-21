@@ -102,6 +102,8 @@ pub(super) struct Goal {
 pub(super) struct GoalValue {
     /// The value by its owner.
     pub(super) owner: ExecutionCondition,
+    /// What the value contains, which tells whether an earlier goal was about the same value.
+    pub(super) contents: ExecutionCondition,
     /// What the value was before the body changed it, when a term names that. It satisfied what its type requires.
     pub(super) original: Option<ExecutionCondition>,
 }

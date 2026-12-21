@@ -256,6 +256,46 @@ fn a_call_that_no_execution_reaches_needs_no_proof() {
 }
 
 #[test]
+fn a_condition_about_what_a_shared_borrow_reaches_stays_true_while_other_code_runs() {
+    assert_unproven(
+        r#"
+            trait Surface
+            {
+                const func size() -> u32 executes(pure, total);
+                func draw();
+                func count() -> u32 ensures(result == self.size());
+                mut func resize();
+            }
+
+            struct Holder<T> { inner: &T; }
+
+            func shown(pos value: &view Surface) requires(value.size() > 5)
+            {
+                let other = value;
+
+                other.draw();
+                high(value.size());
+                high(other.count());
+            }
+
+            func generic<T>(pos holder: &Holder<T>) with(T: Surface) requires(holder.inner.size() > 5)
+            {
+                holder.inner.draw();
+                high(holder.inner.size());
+                high(holder.inner.count());
+            }
+
+            func changed(pos value: &mut view Surface) requires(value.size() > 5)
+            {
+                value.resize();
+                high((value.size()));
+            }
+        "#,
+        &["high((value.size()))"],
+    );
+}
+
+#[test]
 fn only_what_a_declaration_says_is_known_after_a_call() {
     assert_unproven(
         r#"
