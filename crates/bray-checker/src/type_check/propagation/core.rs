@@ -535,11 +535,12 @@ fn add_transfer_value<C>(
                 inference.add_evidence(target, actual, transfer);
             }
 
-            if let Some(expected) = inference
-                .evidence(target)
-                .filter(|expected| *expected != types.never && *expected != types.error)
-                .or_else(|| inference.unique_expectation(target))
-            {
+            // What the surroundings expect decides, because the join can hold the type of this value by now.
+            if let Some(expected) = inference.unique_expectation(target).or_else(|| {
+                inference
+                    .evidence(target)
+                    .filter(|expected| *expected != types.never && *expected != types.error)
+            }) {
                 add_expectations(
                     request,
                     [ExpressionTypeExpectation::new(expression, expected)],

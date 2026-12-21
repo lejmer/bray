@@ -3,6 +3,25 @@ use bray_diagnostics::{DiagnosticArgValue, DiagnosticArrayGeneratorCardinalityPr
 use bray_testing::assert_goal_state_diagnostic_kind;
 
 #[test]
+fn array_generators_check_yielded_values_against_the_element_type() {
+    let source = r#"
+        module app;
+
+        func build() -> [usize; 4]
+        {
+            return [each item in 0..4 { yield item; }];
+        }
+    "#;
+
+    let compilation = compilation(source);
+
+    assert_goal_state_diagnostic_kind(
+        compilation.check_diagnostics(),
+        DiagnosticKind::CheckingIncompatibleExpressionType,
+    );
+}
+
+#[test]
 fn fixed_array_generators_report_divergent_yield_cardinality() {
     assert_generator_problem(
         r#"
