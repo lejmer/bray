@@ -47,12 +47,6 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
             return Ok(false);
         }
 
-        if path.len() >= self.request.context().maximum_recursion_depth() {
-            self.report_recursion_limit(path.len().saturating_add(1));
-
-            return Ok(false);
-        }
-
         if expansion == CleanupExpansion::MovedPaths && moved.iter().all(|path| path.is_empty()) {
             append_whole(cleanup, path, parts);
 

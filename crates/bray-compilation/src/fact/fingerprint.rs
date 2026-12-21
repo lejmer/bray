@@ -20,8 +20,6 @@ pub(crate) enum CompilationInputKey {
     ProductKind,
     SelectedTarget,
     NativeLinkInputs,
-    SemanticRecursionLimit,
-    SemanticPairwiseLimit,
     DependencySet,
     DependencyInterface(ImportedInterfaceId),
     DependencyImplementation(ImportedInterfaceId),
@@ -67,7 +65,7 @@ impl CompilationInputs {
 }
 
 impl CompilationInputKey {
-    pub(super) const FIXED: [Self; 16] = [
+    pub(super) const FIXED: [Self; 14] = [
         Self::PackageIdentity,
         Self::PackageSourceAuthority,
         Self::SourceSet,
@@ -75,8 +73,6 @@ impl CompilationInputKey {
         Self::ProductKind,
         Self::SelectedTarget,
         Self::NativeLinkInputs,
-        Self::SemanticRecursionLimit,
-        Self::SemanticPairwiseLimit,
         Self::DependencySet,
         Self::PlatformServices,
         Self::RuntimeRoles,
@@ -95,15 +91,13 @@ impl CompilationInputKey {
             Self::ProductKind => 4,
             Self::SelectedTarget => 5,
             Self::NativeLinkInputs => 6,
-            Self::SemanticRecursionLimit => 7,
-            Self::SemanticPairwiseLimit => 8,
-            Self::DependencySet => 9,
-            Self::PlatformServices => 10,
-            Self::RuntimeRoles => 11,
-            Self::PackageInterfaceExport => 12,
-            Self::CodegenConfiguration => 13,
-            Self::StandardLibrary => 14,
-            Self::NativeImplementations => 15,
+            Self::DependencySet => 7,
+            Self::PlatformServices => 8,
+            Self::RuntimeRoles => 9,
+            Self::PackageInterfaceExport => 10,
+            Self::CodegenConfiguration => 11,
+            Self::StandardLibrary => 12,
+            Self::NativeImplementations => 13,
             Self::Source(_) | Self::DependencyInterface(_) | Self::DependencyImplementation(_) => {
                 return None;
             }

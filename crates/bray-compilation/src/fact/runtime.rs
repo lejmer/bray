@@ -726,8 +726,7 @@ impl<'a> EvaluationGuard<'a> {
         &self,
         operation: impl FnOnce() -> Result<T, FactQueryError> + Send,
     ) -> Result<T, FactQueryError> {
-        self.context
-            .run(|| evaluate_on_bounded_stack(&self.key, self.context.identity(), operation))
+        self.context.run(|| evaluate_on_bounded_stack(operation))
     }
 
     pub(crate) fn prepare<T>(mut self, value: &T) -> Result<EvaluationCommit<'a>, FactQueryError>

@@ -24,7 +24,6 @@ pub use imported::diagnostic_native_artifact_cause;
 mod input;
 mod iteration;
 mod lifecycle;
-mod limits;
 mod linking;
 mod load;
 mod lowering;

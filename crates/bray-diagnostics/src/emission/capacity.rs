@@ -101,8 +101,6 @@ pub enum DiagnosticSemanticData {
     Implementation,
     /// Implementation candidates.
     ImplementationCandidate,
-    /// Implementation comparisons.
-    ImplementationComparison,
     /// Implementation using clauses.
     ImplementationUsing,
     /// Imported templates.
@@ -117,8 +115,6 @@ pub enum DiagnosticSemanticData {
     MemberName,
     /// Operation selections.
     OperationSelection,
-    /// Overload comparisons.
-    OverloadComparison,
     /// Runtime defaults.
     RuntimeDefault,
     /// Source anchors.
@@ -162,7 +158,6 @@ impl DiagnosticSemanticData {
             Self::GenericSubstitution => "generic_substitution",
             Self::Implementation => "implementation",
             Self::ImplementationCandidate => "implementation_candidate",
-            Self::ImplementationComparison => "implementation_comparison",
             Self::ImplementationUsing => "implementation_using",
             Self::ImportedTemplate => "imported_template",
             Self::IterationProtocol => "iteration_protocol",
@@ -170,7 +165,6 @@ impl DiagnosticSemanticData {
             Self::LiteralValue => "literal_value",
             Self::MemberName => "member_name",
             Self::OperationSelection => "operation_selection",
-            Self::OverloadComparison => "overload_comparison",
             Self::RuntimeDefault => "runtime_default",
             Self::SourceAnchor => "source_anchor",
             Self::SourceSnapshot => "source_snapshot",

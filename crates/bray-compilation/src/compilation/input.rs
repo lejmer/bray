@@ -79,17 +79,11 @@ fn insert_source_inputs(inputs: &mut CompilationInputs, sources: &SourceStore, s
 }
 
 fn insert_option_inputs(inputs: &mut CompilationInputs, options: &CompilationOptions) {
-    let limits = options.semantic_analysis_limits();
-
     inputs.insert(CompilationInputKey::ProductKind, &options.product_kind());
 
     inputs.insert(CompilationInputKey::SelectedTarget, options.selected_target());
 
     inputs.insert(CompilationInputKey::NativeLinkInputs, options.native_link_inputs());
-
-    inputs.insert(CompilationInputKey::SemanticRecursionLimit, &limits.recursion_depth());
-
-    inputs.insert(CompilationInputKey::SemanticPairwiseLimit, &limits.pairwise_comparisons());
 }
 
 fn insert_dependency_inputs(inputs: &mut CompilationInputs, dependencies: &[DependencyInterfaceInput]) {
@@ -165,18 +159,6 @@ impl Compilation {
         self.record_input(CompilationInputKey::NativeLinkInputs);
 
         self.state.options.native_link_inputs()
-    }
-
-    pub(super) fn semantic_recursion_limit(&self) -> usize {
-        self.record_input(CompilationInputKey::SemanticRecursionLimit);
-
-        self.state.options.semantic_analysis_limits().recursion_depth()
-    }
-
-    pub(super) fn semantic_pairwise_limit(&self) -> u64 {
-        self.record_input(CompilationInputKey::SemanticPairwiseLimit);
-
-        self.state.options.semantic_analysis_limits().pairwise_comparisons()
     }
 
     pub(super) fn dependency_interface_count(&self) -> usize {

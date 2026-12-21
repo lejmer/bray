@@ -57,12 +57,8 @@ const RECURSIVE_CONDITION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this condition is needed to check itself",
 )];
 
-const PREDICATE_NESTING_LIMIT_EXCEEDED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "the predicates used here nest too deeply",
-)];
-
-const CLEANUP_RECURSION_LIMIT_EXCEEDED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "recursive cleanup exceeds the configured limit here",
+const ENDLESS_TYPE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this code uses a value of the endless type",
 )];
 
 const NESTING_LIMIT_EXCEEDED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -144,10 +140,6 @@ const INVALID_FOREIGN_BOUNDARY: &[MessageTemplatePart] = &[MessageTemplatePart::
 
 const OVERLAPPING_IMPLEMENTATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this implementation overlaps another applicable implementation",
-)];
-
-const IMPLEMENTATION_COHERENCE_LIMIT_EXCEEDED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "coherence comparison reached the configured limit here",
 )];
 
 const UNGROUPED_IMPLEMENTATION_OVERLOAD: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -280,8 +272,7 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         }
         DiagnosticLabelKind::UnsupportedTargetRequirement => MessageTemplate::new(UNSUPPORTED_TARGET_REQUIREMENT),
         DiagnosticLabelKind::RecursiveCondition => MessageTemplate::new(RECURSIVE_CONDITION),
-        DiagnosticLabelKind::PredicateNestingLimitExceeded => MessageTemplate::new(PREDICATE_NESTING_LIMIT_EXCEEDED),
-        DiagnosticLabelKind::CleanupRecursionLimitExceeded => MessageTemplate::new(CLEANUP_RECURSION_LIMIT_EXCEEDED),
+        DiagnosticLabelKind::EndlessType => MessageTemplate::new(ENDLESS_TYPE),
         DiagnosticLabelKind::CompilerCapacityExceeded => MessageTemplate::new(COMPILER_CAPACITY_EXCEEDED),
         DiagnosticLabelKind::MemoryOperationFailure => MessageTemplate::new(MEMORY_OPERATION_FAILURE),
         DiagnosticLabelKind::TargetControlContractBreak => MessageTemplate::new(TARGET_CONTROL_CONTRACT_BREAK),
@@ -377,9 +368,6 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::InvalidProductEntry => MessageTemplate::new(INVALID_PRODUCT_ENTRY),
         DiagnosticLabelKind::InvalidForeignBoundary => MessageTemplate::new(INVALID_FOREIGN_BOUNDARY),
         DiagnosticLabelKind::OverlappingImplementation => MessageTemplate::new(OVERLAPPING_IMPLEMENTATION),
-        DiagnosticLabelKind::ImplementationCoherenceLimitExceeded => {
-            MessageTemplate::new(IMPLEMENTATION_COHERENCE_LIMIT_EXCEEDED)
-        }
         DiagnosticLabelKind::UngroupedImplementationOverload => MessageTemplate::new(UNGROUPED_IMPLEMENTATION_OVERLOAD),
         DiagnosticLabelKind::InvalidOverload => MessageTemplate::new(INVALID_OVERLOAD),
         DiagnosticLabelKind::DuplicateOverloadArm => MessageTemplate::new(DUPLICATE_OVERLOAD_ARM),

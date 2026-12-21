@@ -5,7 +5,7 @@ use bray_bound_tree::{
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::DiagnosticBag;
-use bray_symbols::{GenericArgument, TypeData, TypeExpressionTemplate, TypeId};
+use bray_symbols::{GenericArgument, TypeData, TypeExpressionTemplate, TypeId, TypeWalk};
 
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 
@@ -96,7 +96,7 @@ where
     pub(crate) completed: std::sync::Arc<BTreeMap<TypeId, CleanupShape>>,
     pub(crate) cleanup_types: BTreeMap<TypeId, StorageCleanupType>,
     pub(crate) requirements: Option<std::sync::Arc<super::StorageCleanupRequirements>>,
-    limit_exceeded: bool,
+    endless_type_reported: bool,
     // Query diagnostics are cloned because the cleanup result owns them independently.
     pub(crate) diagnostics: DiagnosticBag,
 }
@@ -111,7 +111,7 @@ where
             completed: std::sync::Arc::new(BTreeMap::new()),
             cleanup_types: BTreeMap::new(),
             requirements: None,
-            limit_exceeded: false,
+            endless_type_reported: false,
             diagnostics: DiagnosticBag::new(),
         }
     }
@@ -322,44 +322,42 @@ where
             return Ok(*shape);
         }
 
-        if self.limit_exceeded {
+        if self.endless_type_reported {
             return Ok(CleanupShape::RECOVERED);
         }
 
-        let maximum = self.request.context().maximum_recursion_depth();
-        let mut pending = vec![(ty, 1_usize)];
+        let mut walk = TypeWalk::new(self.request.semantic_values(), [ty]);
         let mut shapes = BTreeMap::new();
         let mut dependents = BTreeMap::<TypeId, Vec<(TypeId, CleanupShapeInput)>>::new();
 
-        while let Some((subject, depth)) = pending.pop() {
+        while let Some(subject) = walk.next_type() {
             if self.request.is_cancelled() {
                 return Err(CheckerQueryError::Cancelled);
             }
 
-            if self.completed.contains_key(&subject) || shapes.contains_key(&subject) {
-                continue;
-            }
-
-            if depth > maximum {
-                self.report_recursion_limit(depth);
-
-                return Ok(CleanupShape::RECOVERED);
-            }
-
             let (mut shape, inputs) = self.shape_inputs(subject)?;
 
-            for input in inputs.into_iter().rev() {
+            let mut parts = Vec::with_capacity(inputs.len());
+
+            for input in inputs {
                 let child = input.ty();
 
                 if let Some(completed) = self.completed.get(&child) {
                     input.merge(&mut shape, *completed);
                 } else {
                     dependents.entry(child).or_default().push((subject, input));
-                    pending.push((child, depth.saturating_add(1)));
+                    parts.push(child);
                 }
             }
 
+            walk.add_parts(parts);
             shapes.insert(subject, shape);
+        }
+
+        if walk.is_endless() {
+            self.report_endless_type(ty)?;
+
+            return Ok(CleanupShape::RECOVERED);
         }
 
         // Close the exact-type graph before publishing any summaries. Each flag only grows,
@@ -443,25 +441,10 @@ where
         Ok((shape, inputs))
     }
 
-    pub(in crate::asynchronous) fn report_recursion_limit(&mut self, actual: usize) {
-        if self.limit_exceeded {
-            return;
-        }
+    fn report_endless_type(&mut self, ty: TypeId) -> Result<(), CheckerQueryError<C::UpstreamError>> {
+        self.endless_type_reported = true;
 
-        self.limit_exceeded = true;
-
-        let owner = self
-            .request
-            .symbols()
-            .symbol_for_key(self.request.unit().key().declared_owner());
-
-        crate::diagnostic::report_cleanup_recursion_limit(
-            self.request,
-            owner,
-            actual,
-            self.request.context().maximum_recursion_depth(),
-            &mut self.diagnostics,
-        );
+        crate::diagnostic::report_endless_type(self.request, ty, &mut self.diagnostics)
     }
 
     fn named_shape(
@@ -641,10 +624,9 @@ mod tests {
     use std::sync::Arc;
 
     use bray_bound_tree::BoundUnitId;
-    use bray_diagnostics::DiagnosticKind;
     use bray_symbols::{TypeData, TypeId};
 
-    use super::CleanupShapeResolver;
+    use super::{CleanupShape, CleanupShapeResolver};
     use crate::test_support::{TestCheckerContext, callable_entry, expression_unit, semantic_values};
     use crate::{CheckerQueryError, CheckerUnitView};
 
@@ -665,7 +647,7 @@ mod tests {
     }
 
     #[test]
-    fn cleanup_shape_limits_do_not_publish_partial_summaries() {
+    fn cleanup_shapes_of_deep_types_have_no_limit() {
         let (unit, _) = expression_unit(BoundUnitId::new(70), |_, _| Vec::new());
 
         let context = TestCheckerContext::new(false);
@@ -674,16 +656,11 @@ mod tests {
         let mut resolver = CleanupShapeResolver::new(request);
 
         let shape = resolver
-            .resolve(nested_type(1_024))
-            .expect("bounded shape analysis must finish");
+            .resolve(nested_type(100_000))
+            .expect("a finite type has a cleanup shape");
 
-        assert!(shape.recovered);
-        assert!(resolver.completed.is_empty());
-
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &resolver.diagnostics,
-            DiagnosticKind::CheckingCleanupRecursionLimitExceeded,
-        );
+        assert_eq!(shape, CleanupShape::default());
+        assert!(resolver.diagnostics.is_empty());
     }
 
     #[test]

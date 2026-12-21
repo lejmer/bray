@@ -22,7 +22,9 @@ use super::super::checker::checker_query_error;
 use super::super::substitution::named_type;
 use super::support::{integer_role, symbol_span};
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
-use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, ImportedSemanticRecordKey};
+use crate::fact::{
+    CancellationToken, CompilationFactKey, FactQueryError, ImportedSemanticRecordKey, continue_on_new_stack,
+};
 
 type CheckerQueryResult<T> = bray_checker::CheckerQueryResult<T, FactQueryError>;
 
@@ -239,10 +241,6 @@ struct CompilationTypeRepresentationContext<'compilation> {
 impl TypeRepresentationContext for CompilationTypeRepresentationContext<'_> {
     type UpstreamError = FactQueryError;
 
-    fn maximum_recursion_depth(&self) -> usize {
-        self.compilation.semantic_recursion_limit()
-    }
-
     fn semantic_values(&self) -> &bray_symbols::SemanticValueStore {
         self.semantic_values
     }
@@ -406,6 +404,10 @@ impl TypeRepresentationContext for CompilationTypeRepresentationContext<'_> {
         Ok(RepresentationIntegerType::new(ty, representation, target_width))
     }
 
+    fn on_new_stack<T: Send>(&self, operation: impl FnOnce() -> T + Send) -> CheckerQueryResult<T> {
+        continue_on_new_stack(operation).map_err(checker_query_error)
+    }
+
     fn cancellation(&self) -> &dyn bray_base::Cancellation {
         self.cancellation
     }
@@ -436,10 +438,9 @@ mod tests {
     use bray_testing::assert_goal_state_diagnostic_kind;
 
     use crate::test_support::{
-        compilation, compilation_with_options, diagnostic_kinds, encoded_semantic_dependency, package_identity,
-        source_input,
+        compilation, diagnostic_kinds, encoded_semantic_dependency, package_identity, source_input,
     };
-    use crate::{Compilation, CompilationOptions, CompilationRequest, SemanticAnalysisLimits, WorkerBudget};
+    use crate::{Compilation, CompilationRequest};
 
     #[test]
     fn valid_product_contracts_publish_source_level_representation_contracts() {
@@ -619,73 +620,6 @@ struct Buffer
         );
 
         assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingRecursiveTypeRepresentation);
-    }
-
-    #[test]
-    fn representation_recursion_limit_recovers_with_a_structured_diagnostic() {
-        let options = CompilationOptions::new(
-            WorkerBudget::serial(),
-            bray_symbols::ProductKind::Library,
-            crate::SelectedTarget::baseline(),
-        )
-        .with_semantic_analysis_limits(SemanticAnalysisLimits::new(1, 100));
-
-        let compilation = compilation_with_options(
-            concat!(
-                "module app;\n",
-                "\n",
-                "struct Outer\n",
-                "{\n",
-                "    inner: Inner;\n",
-                "}\n",
-                "\n",
-                "struct Inner\n",
-                "{\n",
-                "    value: i32;\n",
-                "}\n",
-            ),
-            options,
-        );
-
-        let symbols = crate::test_support::symbol_graph(&compilation);
-
-        let Some(structure) = symbols
-            .structures()
-            .iter()
-            .find(|symbol| symbol.origin() == SymbolOrigin::Source)
-        else {
-            panic!("test source must declare Outer");
-        };
-
-        let result = compilation
-            .declared_type_representation(NamedTypeSymbolId::from(structure.id()))
-            .unwrap_or_else(|error| panic!("limited representation must recover: {error:?}"));
-
-        assert!(result.value().is_recovered());
-
-        assert!(
-            diagnostic_kinds(result.diagnostics())
-                .contains(&DiagnosticKind::CheckingTypeRepresentationRecursionLimitExceeded)
-        );
-
-        let diagnostic = result
-            .diagnostics()
-            .iter()
-            .find(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingTypeRepresentationRecursionLimitExceeded)
-            .unwrap_or_else(|| panic!("recursion limit diagnostic must be present"));
-
-        assert_eq!(
-            diagnostic.args(),
-            &[
-                DiagnosticArg::actual_count(2),
-                DiagnosticArg::maximum_count(1),
-            ]
-        );
-
-        assert_goal_state_diagnostic_kind(
-            result.diagnostics(),
-            DiagnosticKind::CheckingTypeRepresentationRecursionLimitExceeded,
-        );
     }
 
     #[test]

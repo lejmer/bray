@@ -112,8 +112,8 @@ pub enum DiagnosticNoteKind {
     ConstantDefaultMustBeEvaluable,
     /// Constant-evaluation resource-limit recovery guidance.
     ConstantEvaluationMustFitLimits,
-    /// Recovery guidance for unbounded recursive generic cleanup checking.
-    SimplifyRecursiveCleanup,
+    /// Recovery guidance for a type that contains ever larger versions of a type.
+    ContainSameOrSmallerTypes,
     /// Accepted type-layout directive forms and constraints.
     TypeLayoutDirectiveForms,
     /// Accepted union-tag directive forms and consistency rules.
@@ -341,7 +341,7 @@ impl DiagnosticNoteKind {
             Self::ConstantExpressionMustBeEvaluable => "constant_expression_must_be_evaluable",
             Self::ConstantDefaultMustBeEvaluable => "constant_default_must_be_evaluable",
             Self::ConstantEvaluationMustFitLimits => "constant_evaluation_must_fit_limits",
-            Self::SimplifyRecursiveCleanup => "simplify_recursive_cleanup",
+            Self::ContainSameOrSmallerTypes => "contain_same_or_smaller_types",
             Self::TypeLayoutDirectiveForms => "type_layout_directive_forms",
             Self::UnionTagDirectiveForms => "union_tag_directive_forms",
             Self::CopyContractRequirements => "copy_contract_requirements",

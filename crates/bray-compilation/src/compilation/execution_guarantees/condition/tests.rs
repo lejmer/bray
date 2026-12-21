@@ -930,7 +930,7 @@ fn field_mutation_preserves_only_disjoint_entry_facts() {
 }
 
 #[test]
-fn predicates_report_recursion_and_deep_nesting() {
+fn predicates_report_recursion_but_nest_without_a_limit() {
     let chain = |levels: usize| {
         let nested = (1..levels)
             .map(|level| {
@@ -949,15 +949,10 @@ fn predicates_report_recursion_and_deep_nesting() {
         )
     };
 
-    let limit = crate::SemanticAnalysisLimits::default().recursion_depth();
-
-    let deep = DiagnosticKind::CheckingPredicateNestingLimitExceeded;
     let recursive = DiagnosticKind::CheckingRecursiveCondition;
 
     for (predicates, kind, reports) in [
-        (chain(limit - 1), deep, 0),
-        (chain(limit), deep, 1),
-        (chain(limit + 20), deep, 1),
+        (chain(1_000), recursive, 0),
         (
             "predicate used(value: u32) = value == 0 || used(value - 1);".to_owned(),
             recursive,
@@ -988,13 +983,6 @@ func checked(pos value: u32) requires(used(value)) {{}}"
             vec![kind; reports],
             "{source}",
         );
-
-        if reports > 0 && kind == deep {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                checked.check_diagnostics(),
-                DiagnosticKind::CheckingPredicateNestingLimitExceeded,
-            );
-        }
     }
 }
 

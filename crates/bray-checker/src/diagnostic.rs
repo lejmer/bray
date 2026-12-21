@@ -464,48 +464,31 @@ pub(crate) fn anchor_diagnostics(
         .collect();
 }
 
-pub(crate) fn report_cleanup_recursion_limit<C: crate::CheckerRequestContext + ?Sized>(
+/// Reports that code uses a value of `ty`, whose parts contain ever larger versions of a type.
+pub(crate) fn report_endless_type<C: crate::CheckerRequestContext + ?Sized>(
     request: crate::CheckerUnitView<'_, C>,
-    owner: Option<bray_symbols::AnySymbolId>,
-    actual: usize,
-    maximum: usize,
+    ty: TypeId,
     diagnostics: &mut bray_diagnostics::DiagnosticBag,
-) {
-    use bray_diagnostics::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
-
+) -> Result<(), CheckerQueryError<C::UpstreamError>> {
     let source = request.unit().key().source().syntax();
     let span = SourceSpan::new(source.source_id(), source.range());
-
-    let name = owner.and_then(|owner| request.symbols().member_name(owner)).map_or_else(
-        || {
-            DiagnosticArg::new(
-                DiagnosticArgName::DeclarationName,
-                DiagnosticArgValue::SyntaxKind(source.syntax_kind()),
-            )
-        },
-        |name| DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::of(&name)),
-    );
 
     diagnostics.add(
         Diagnostic::new(
             diagnostic_id(diagnostics.len()),
-            DiagnosticKind::CheckingCleanupRecursionLimitExceeded,
+            DiagnosticKind::CheckingEndlessType,
             SeverityKind::Error,
         )
         .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(
-            DiagnosticLabelKind::CleanupRecursionLimitExceeded,
-            span,
-        ))
-        .with_arg(name)
-        .with_arg(DiagnosticArg::actual_count(
-            u64::try_from(actual).expect("cleanup depth fits diagnostic count"),
-        ))
-        .with_arg(DiagnosticArg::maximum_count(
-            u64::try_from(maximum).expect("semantic recursion limit fits diagnostic count"),
-        ))
-        .with_note(DiagnosticNote::new(DiagnosticNoteKind::SimplifyRecursiveCleanup)),
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::EndlessType, span))
+        .with_arg(bray_diagnostics::DiagnosticArg::actual_type(diagnostic_type(
+            request.context(),
+            ty,
+        )?))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::ContainSameOrSmallerTypes)),
     );
+
+    Ok(())
 }
 
 #[cfg(test)]

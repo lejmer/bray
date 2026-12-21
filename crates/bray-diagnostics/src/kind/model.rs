@@ -460,14 +460,10 @@ define_diagnostic_kinds! {
     CheckingInvalidStoredType,
     /// A declared type contains an inline representation cycle.
     CheckingRecursiveTypeRepresentation,
-    /// Type-representation analysis exceeded its deterministic recursion limit.
-    CheckingTypeRepresentationRecursionLimitExceeded,
     /// A predicate or contract condition depends on itself.
     CheckingRecursiveCondition,
-    /// Predicates nest deeper than the recursion limit.
-    CheckingPredicateNestingLimitExceeded,
-    /// Cleanup analysis exceeded its deterministic recursion limit.
-    CheckingCleanupRecursionLimitExceeded,
+    /// The parts of a type never end, because they contain ever larger versions of a type.
+    CheckingEndlessType,
     /// A layout directive does not describe a valid source-level layout contract.
     CheckingInvalidLayoutDirective,
     /// A declared implicit-copy contract is not satisfied by the represented type.
@@ -525,10 +521,6 @@ define_diagnostic_kinds! {
     CheckingConflictingCallableOverloadFamily,
     /// Two callable overload arms have indistinguishable selection signatures.
     CheckingConflictingCallableOverloadSignature,
-    /// Implementation coherence analysis exceeded its deterministic comparison limit.
-    CheckingImplementationCoherenceLimitExceeded,
-    /// Callable overload analysis exceeded its deterministic comparison limit.
-    CheckingCallableOverloadLimitExceeded,
     /// A foreign callable omits one directive required by its boundary contract.
     CheckingMissingForeignCallableDirective,
     /// A foreign callable declaration does not establish a trusted boundary.
@@ -1003,10 +995,8 @@ impl DiagnosticKind {
             Self::CheckingArrayGeneratorCardinalityNotProvable => 7026,
             Self::CheckingInvalidStoredType => 7028,
             Self::CheckingRecursiveTypeRepresentation => 7029,
-            Self::CheckingTypeRepresentationRecursionLimitExceeded => 7078,
-            Self::CheckingPredicateNestingLimitExceeded => 7142,
             Self::CheckingRecursiveCondition => 7143,
-            Self::CheckingCleanupRecursionLimitExceeded => 7132,
+            Self::CheckingEndlessType => 7132,
             Self::CheckingInvalidLayoutDirective => 7030,
             Self::CheckingInvalidCopyContract => 7031,
             Self::CheckingRepeatedArrayElementNotCopyable => 7134,
@@ -1035,8 +1025,6 @@ impl DiagnosticKind {
             Self::CheckingDuplicateCallableOverloadArm => 7050,
             Self::CheckingConflictingCallableOverloadFamily => 7051,
             Self::CheckingConflictingCallableOverloadSignature => 7052,
-            Self::CheckingImplementationCoherenceLimitExceeded => 7079,
-            Self::CheckingCallableOverloadLimitExceeded => 7080,
             Self::CheckingMissingForeignCallableDirective => 7053,
             Self::CheckingForeignCallableRequiresTrusted => 7054,
             Self::CheckingForeignCallableRequiresCapability => 7055,
@@ -1391,12 +1379,8 @@ impl DiagnosticKind {
             Self::CheckingArrayGeneratorCardinalityNotProvable => "checking_array_generator_cardinality_not_provable",
             Self::CheckingInvalidStoredType => "checking_invalid_stored_type",
             Self::CheckingRecursiveTypeRepresentation => "checking_recursive_type_representation",
-            Self::CheckingTypeRepresentationRecursionLimitExceeded => {
-                "checking_type_representation_recursion_limit_exceeded"
-            }
             Self::CheckingRecursiveCondition => "checking_recursive_condition",
-            Self::CheckingPredicateNestingLimitExceeded => "checking_predicate_nesting_limit_exceeded",
-            Self::CheckingCleanupRecursionLimitExceeded => "checking_cleanup_recursion_limit_exceeded",
+            Self::CheckingEndlessType => "checking_endless_type",
             Self::CheckingInvalidLayoutDirective => "checking_invalid_layout_directive",
             Self::CheckingInvalidCopyContract => "checking_invalid_copy_contract",
             Self::CheckingRepeatedArrayElementNotCopyable => "checking_repeated_array_element_not_copyable",
@@ -1425,8 +1409,6 @@ impl DiagnosticKind {
             Self::CheckingDuplicateCallableOverloadArm => "checking_duplicate_callable_overload_arm",
             Self::CheckingConflictingCallableOverloadFamily => "checking_conflicting_callable_overload_family",
             Self::CheckingConflictingCallableOverloadSignature => "checking_conflicting_callable_overload_signature",
-            Self::CheckingImplementationCoherenceLimitExceeded => "checking_implementation_coherence_limit_exceeded",
-            Self::CheckingCallableOverloadLimitExceeded => "checking_callable_overload_limit_exceeded",
             Self::CheckingMissingForeignCallableDirective => "checking_missing_foreign_callable_directive",
             Self::CheckingForeignCallableRequiresTrusted => "checking_foreign_callable_requires_trusted",
             Self::CheckingForeignCallableRequiresCapability => "checking_foreign_callable_requires_capability",

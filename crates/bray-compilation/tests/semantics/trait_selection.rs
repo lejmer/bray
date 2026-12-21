@@ -340,10 +340,10 @@ fn implementations_that_need_themselves_for_ever_larger_types_are_rejected() {
 }
 
 /// Constants contain no other constants, so a search whose generic arguments only grow in a constant stops where it
-/// needs the same implementation as often as the semantic recursion limit allows. That search nests far deeper than
+/// needs the same implementation many times without reaching a smaller type. That search nests far deeper than
 /// the stack of a test thread holds.
 #[test]
-fn implementations_that_grow_only_in_constants_stop_at_the_recursion_limit() {
+fn implementations_that_grow_only_in_constants_are_reported() {
     let application = compilation(
         "module app;
          trait Show {}

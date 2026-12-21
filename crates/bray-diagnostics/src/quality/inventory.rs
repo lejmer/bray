@@ -707,27 +707,14 @@ impl DiagnosticKind {
             Self::CheckingIncompatiblePattern => {
                 Self::quality_source(&[ActualType], primary_components!(&[ActualType]))
             }
-            Self::CheckingTypeRepresentationRecursionLimitExceeded => {
-                Self::quality_source(&[ActualCount, MaximumCount], primary_components!(&[ActualCount, MaximumCount]))
-            }
             Self::CheckingRecursiveCondition => Self::quality_source(
                 &[DeclarationName],
                 note_components!(&[DeclarationName], DiagnosticNoteKind::StateConditionWithoutCycle),
             ),
-            Self::CheckingPredicateNestingLimitExceeded => Self::quality_source(
-                &[DeclarationName, MaximumCount],
-                primary_components!(&[DeclarationName, MaximumCount]),
+            Self::CheckingEndlessType => Self::quality_source(
+                &[ActualType],
+                note_components!(&[ActualType], [DiagnosticNoteKind::ContainSameOrSmallerTypes]),
             ),
-            Self::CheckingCleanupRecursionLimitExceeded => Self::quality_source(
-                &[DeclarationName, ActualCount, MaximumCount],
-                primary_components!(&[DeclarationName, ActualCount, MaximumCount]),
-            ),
-            Self::CheckingImplementationCoherenceLimitExceeded => {
-                Self::quality_source(&[ActualCount, MaximumCount], primary_components!(&[ActualCount, MaximumCount]))
-            }
-            Self::CheckingCallableOverloadLimitExceeded => {
-                Self::quality_source(&[ActualCount, MaximumCount], primary_components!(&[ActualCount, MaximumCount]))
-            }
             Self::CheckingMissingTraitFulfillment | Self::CheckingExtraTraitFulfillment => {
                 Self::quality_source(&[TraitMemberName], primary_components!(&[TraitMemberName]))
             }

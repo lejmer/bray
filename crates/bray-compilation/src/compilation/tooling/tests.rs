@@ -9,7 +9,7 @@ use crate::test_support::{
     FactEvaluationLog, FactTestGate, INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE, compilation, compilation_with_options,
     compilation_with_sources_and_worker_budget,
 };
-use crate::{CompilationOptions, CompletionCandidate, SelectedTarget, SemanticAnalysisLimits, WorkerBudget};
+use crate::{CompilationOptions, CompletionCandidate, SelectedTarget, WorkerBudget};
 
 const SOURCE: &str = r#"
     module app;
@@ -367,30 +367,26 @@ fn diagnostic_queries_preserve_source_unit_and_package_scope() {
 }
 
 #[test]
-fn resource_exhaustion_is_deterministic_across_workers_priorities_and_shared_waiters() {
-    let limits = SemanticAnalysisLimits::new(256, 0);
-
+fn package_diagnostics_are_deterministic_across_workers_priorities_and_shared_waiters() {
     let serial = compilation_with_options(
         INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE,
         CompilationOptions::new(
             WorkerBudget::serial(),
             bray_symbols::ProductKind::Library,
             SelectedTarget::baseline(),
-        )
-        .with_semantic_analysis_limits(limits),
+        ),
     );
 
     let serial_diagnostics = serial
         .diagnostics_for_package(&CancellationToken::new(), QueryPriority::Interactive)
-        .unwrap_or_else(|error| panic!("serial limited query must complete: {error:?}"));
+        .unwrap_or_else(|error| panic!("serial query must complete: {error:?}"));
 
     let parallel_budget =
         WorkerBudget::new(2).unwrap_or_else(|error| panic!("parallel worker budget must be valid: {error:?}"));
 
     let parallel = compilation_with_options(
         INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE,
-        CompilationOptions::new(parallel_budget, bray_symbols::ProductKind::Library, SelectedTarget::baseline())
-            .with_semantic_analysis_limits(limits),
+        CompilationOptions::new(parallel_budget, bray_symbols::ProductKind::Library, SelectedTarget::baseline()),
     );
 
     let gate = FactTestGate::holding(FactCellTestEvent::Computing);
@@ -420,8 +416,8 @@ fn resource_exhaustion_is_deterministic_across_workers_priorities_and_shared_wai
         [background, interactive].map(|request| {
             request
                 .join()
-                .unwrap_or_else(|_| panic!("limited query must not panic"))
-                .unwrap_or_else(|error| panic!("limited query must complete: {error:?}"))
+                .unwrap_or_else(|_| panic!("parallel query must not panic"))
+                .unwrap_or_else(|error| panic!("parallel query must complete: {error:?}"))
         })
     });
 
@@ -431,12 +427,12 @@ fn resource_exhaustion_is_deterministic_across_workers_priorities_and_shared_wai
     assert!(
         serial_diagnostics
             .iter()
-            .any(|diagnostic| { diagnostic.kind() == DiagnosticKind::CheckingCallableOverloadLimitExceeded })
+            .any(|diagnostic| { diagnostic.kind() == DiagnosticKind::CheckingConflictingCallableOverloadSignature })
     );
 
     let repeated = parallel
         .diagnostics_for_package(&CancellationToken::new(), QueryPriority::Normal)
-        .unwrap_or_else(|error| panic!("repeated limited query must complete: {error:?}"));
+        .unwrap_or_else(|error| panic!("repeated query must complete: {error:?}"));
 
     assert_eq!(repeated, serial_diagnostics);
 }

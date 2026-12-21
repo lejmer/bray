@@ -10,58 +10,36 @@ use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
     /// Evaluates the predicates that a predicate uses, starting with the innermost ones, so that a long chain
-    /// doesn't exhaust the stack. Returns a diagnostic when the predicate uses itself or nests too deeply.
+    /// doesn't exhaust the stack. Returns a diagnostic when the predicate uses itself.
     pub(in crate::compilation) fn evaluate_nested_predicates(
         &self,
         owner: PredicateDefinitionSymbolId,
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<Option<Diagnostic>, FactQueryError> {
-        let maximum = self.semantic_recursion_limit();
         let mut seen = std::collections::BTreeSet::from([owner]);
-        let mut depths = std::collections::BTreeMap::<_, usize>::new();
         let mut order = Vec::new();
-        let mut active = vec![(owner, self.used_predicates(owner, cancellation)?.into_iter(), 1)];
+        let mut active = vec![(owner, self.used_predicates(owner, cancellation)?.into_iter())];
 
-        while let Some((predicate, used, depth)) = active.last_mut() {
+        while let Some((predicate, used)) = active.last_mut() {
             if let Some(next) = used.next() {
                 if next == owner {
                     return self.recursive_condition_diagnostic(key, cancellation).map(Some);
                 }
 
-                if let Some(nested) = depths.get(&next) {
-                    *depth = (nested + 1).max(*depth);
-                } else if seen.insert(next) {
-                    active.push((next, self.used_predicates(next, cancellation)?.into_iter(), 1));
+                if seen.insert(next) {
+                    active.push((next, self.used_predicates(next, cancellation)?.into_iter()));
                 }
 
                 continue;
             }
 
-            let (predicate, depth) = (*predicate, *depth);
-
+            order.push(*predicate);
             active.pop();
-            depths.insert(predicate, depth);
-
-            if let Some((_, _, parent)) = active.last_mut() {
-                *parent = (depth + 1).max(*parent);
-                order.push(predicate);
-            }
         }
 
-        // A deeper predicate uses one that already reports this.
-        if depths[&owner] == maximum + 1 {
-            let maximum = u64::try_from(maximum).expect("the recursion limit fits a diagnostic count");
-
-            return self
-                .condition_diagnostic(
-                    key,
-                    DiagnosticKind::CheckingPredicateNestingLimitExceeded,
-                    DiagnosticLabelKind::PredicateNestingLimitExceeded,
-                    cancellation,
-                )
-                .map(|diagnostic| Some(diagnostic.with_arg(DiagnosticArg::maximum_count(maximum))));
-        }
+        // The caller evaluates the predicate itself.
+        order.pop();
 
         for predicate in order {
             self.predicate_definition_with_cancellation(predicate, cancellation)?;
