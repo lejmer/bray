@@ -453,7 +453,6 @@ trusted internal func native_directory_next(
     pos capacity: usize,
 ) -> Result<NativeDirectoryEntry?, std.io.IoError>
     requires(trusted core.memory.valid_write<u8>(pointer = destination, count = capacity))
-    ensures(trusted core.memory.valid_write<u8>(pointer = destination, count = capacity))
     uses(raw_memory, unchecked_init)
 {
     let directory: DataPointer<u8> = trusted internal std.platform.handle_pointer(handle);

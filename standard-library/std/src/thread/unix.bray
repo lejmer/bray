@@ -270,7 +270,6 @@ trusted internal func platform_thread_storage_store(
 
 @abi(c)
 trusted internal func platform_thread_storage_destroy(pos key: u64) -> std.platform.PlatformStatus
-    executes(total)
 {
     let status: i32 = trusted std.os.unix.pthread_key_delete(key);
 
