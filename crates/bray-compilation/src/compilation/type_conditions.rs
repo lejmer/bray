@@ -28,7 +28,7 @@ use crate::fact::{CancellationToken, FactQueryError};
 #[derive(Clone, Copy, Debug)]
 pub(in crate::compilation) struct ConditionPart {
     /// The field that holds the part, when the part is a field.
-    field: Option<AnySymbolId>,
+    pub(in crate::compilation) field: Option<AnySymbolId>,
     /// The type of the part.
     pub(in crate::compilation) ty: TypeId,
 }

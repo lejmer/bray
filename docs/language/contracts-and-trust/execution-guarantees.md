@@ -164,6 +164,26 @@ every reachable cycle decreases a measure, such as the base-case domain of a rec
 Open generic dependencies remain attached to the promise and are checked with the actual implementation witnesses.
 A call through a callable value relies on the `executes(...)` promises of the callable type.
 
+Naming a function in a body counts as a call to it, for example when the body stores it in a callable value. Converting
+a value to a trait view counts as a call to each method of the trait. Reading a static counts as a call to each function
+that its initializer names.
+
+A type can't contain a `total` function value that takes that same type, directly or through other types:
+
+```bray
+struct Step
+{
+    run: func(pos step: &Step) executes(total);
+}
+```
+
+This declaration is rejected. A function stored in `run` could call `step.run(step)`, which never ends, and no
+declaration would show the cycle. The type is valid without `executes(total)`.
+
+For this rule, a type contains the types of its fields, payloads and elements, the types that its borrows and pointers
+lead to, and the results of its function values. A trait view contains a function value for each method of its trait.
+That function value takes the method's parameters, but not its receiver. A promise in a `when(...)` group counts too.
+
 ## Relationship to `const`
 
 [`const`](../callables/const-functions.md) makes a callable eligible for constant evaluation. Its body, operations,

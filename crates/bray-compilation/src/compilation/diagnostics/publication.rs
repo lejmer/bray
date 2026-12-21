@@ -396,6 +396,7 @@ impl Compilation {
             diagnostics.push(self.declared_type_representation(subject)?.diagnostics().clone());
             diagnostics.push(self.declared_type_condition_diagnostics(subject, cancellation)?);
             diagnostics.push(self.field_type_diagnostics(subject, cancellation)?);
+            diagnostics.push(self.total_value_diagnostics(subject, cancellation)?);
 
             diagnostics.push(
                 self.declared_type_requirements(subject.into_any(), cancellation)?
@@ -431,6 +432,7 @@ impl Compilation {
             );
 
             diagnostics.push(self.restated_member_diagnostics(subject.id(), cancellation)?);
+            diagnostics.push(self.total_method_diagnostics(subject.id(), cancellation)?);
         }
 
         Ok(diagnostics)

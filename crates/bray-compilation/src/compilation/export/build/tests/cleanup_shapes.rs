@@ -135,3 +135,50 @@ fn types_that_grow_through_raw_buffers_are_reported() {
         DiagnosticKind::CheckingGrowingType,
     );
 }
+
+#[test]
+fn imported_types_show_the_total_functions_that_they_contain() {
+    let provider = compilation(
+        r#"
+        module api;
+
+        struct Run<T>
+        {
+            run: func(pos value: &T) executes(total);
+        }
+
+        trait Take<T>
+        {
+            func take(pos value: &T, count: u32) when(count > 0) { executes(total) };
+        }
+
+        trait Look<T>
+        {
+            func look(pos value: &T);
+        }
+        "#,
+    );
+
+    for (field, rejected) in [
+        ("example.package.api.Run<Step>", true),
+        ("&view example.package.api.Take<Step>", true),
+        ("example.package.api.Run<u32>", false),
+        ("&view example.package.api.Look<Step>", false),
+    ] {
+        let consumer = execution_consumer(
+            &provider,
+            &format!("module app; using example.package.api; struct Step {{ part: {field}; }}"),
+        );
+
+        let diagnostics = consumer.check_diagnostics();
+
+        if rejected {
+            bray_testing::assert_goal_state_diagnostic_kind(
+                diagnostics,
+                DiagnosticKind::CheckingSelfTakingTotalFunction,
+            );
+        } else {
+            assert!(diagnostics.is_empty(), "{field}: {diagnostics:?}");
+        }
+    }
+}

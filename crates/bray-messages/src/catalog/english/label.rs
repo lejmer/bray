@@ -287,6 +287,9 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::GrowingType => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this part contains a larger version of the type",
         )]),
+        DiagnosticLabelKind::SelfTakingTotalFunction => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this leads to a `total` function that takes the type itself",
+        )]),
         DiagnosticLabelKind::EndlessType => MessageTemplate::new(ENDLESS_TYPE),
         DiagnosticLabelKind::CompilerCapacityExceeded => MessageTemplate::new(COMPILER_CAPACITY_EXCEEDED),
         DiagnosticLabelKind::MemoryOperationFailure => MessageTemplate::new(MEMORY_OPERATION_FAILURE),

@@ -90,6 +90,7 @@ mod structural_patterns;
 mod target_paths;
 mod terminal_destructor;
 mod text_literals;
+mod total_function_values;
 mod trait_refinements;
 mod trait_result_dependencies;
 mod trait_selection;

@@ -478,6 +478,8 @@ define_diagnostic_kinds! {
     CheckingRecursiveCondition,
     /// A type contains ever larger versions of itself.
     CheckingGrowingType,
+    /// A type contains a `total` function value that takes the same type.
+    CheckingSelfTakingTotalFunction,
     /// Code uses a value of a type whose parts never end.
     CheckingEndlessType,
     /// A type is used with a member of an implementation that does not apply to it.
@@ -1024,6 +1026,7 @@ impl DiagnosticKind {
             Self::CheckingRecursiveTypeRepresentation => 7029,
             Self::CheckingRecursiveCondition => 7143,
             Self::CheckingGrowingType => 7178,
+            Self::CheckingSelfTakingTotalFunction => 7182,
             Self::CheckingEndlessType => 7132,
             Self::CheckingInvalidLayoutDirective => 7030,
             Self::CheckingInvalidCopyContract => 7031,
@@ -1417,6 +1420,7 @@ impl DiagnosticKind {
             Self::CheckingRecursiveTypeRepresentation => "checking_recursive_type_representation",
             Self::CheckingRecursiveCondition => "checking_recursive_condition",
             Self::CheckingGrowingType => "checking_growing_type",
+            Self::CheckingSelfTakingTotalFunction => "checking_self_taking_total_function",
             Self::CheckingEndlessType => "checking_endless_type",
             Self::CheckingInapplicableMember => "checking_inapplicable_member",
             Self::CheckingInvalidLayoutDirective => "checking_invalid_layout_directive",

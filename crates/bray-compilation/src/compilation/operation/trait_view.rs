@@ -346,7 +346,9 @@ impl Compilation {
         Ok(true)
     }
 
-    fn trait_view_signature(
+    /// Returns what a call of a trait's method through a view of the trait gets and returns, or nothing when a view can't
+    /// call the method.
+    pub(in crate::compilation) fn trait_view_signature(
         &self,
         context: &CompilationBindingContext<'_>,
         member: TraitCallableMemberSymbolId,

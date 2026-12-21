@@ -50,6 +50,7 @@ mod symbol_surface;
 mod template;
 mod testing;
 mod tooling;
+mod total_values;
 mod trait_refinement;
 mod trusted_operations;
 mod type_conditions;
