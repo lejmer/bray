@@ -9,6 +9,7 @@ mod validation;
 pub use arithmetic::{integer_input_limits, integer_operator_requirements};
 pub(crate) use built_in::representation_supports_operator;
 pub use built_in::{built_in_operator_supported, is_built_in_conversion};
+pub use construction::construction_input_expectations;
 pub(crate) use conversion::c_variadic_promotion_target;
 pub(super) use conversion::implicit_input_conversion;
 pub use conversion::{

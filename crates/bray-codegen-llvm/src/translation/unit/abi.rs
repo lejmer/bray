@@ -4,6 +4,7 @@ use inkwell::values::{BasicValue, BasicValueEnum};
 
 use super::core::UnitTranslator;
 use super::support::{extract_value, insert_value, llvm};
+use crate::translation::clear_storage;
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
     pub(super) fn encode_abi_pieces(
@@ -52,7 +53,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let mapped = self.types.map(ty)?;
         let storage = self.allocate_temporary(mapped, "abi.value")?;
 
-        llvm(self.builder.build_store(storage, mapped.const_zero()))?;
+        clear_storage(&self.builder, self.types, storage, mapped)?;
 
         for (piece, value) in coercion.pieces().iter().zip(pieces) {
             let pointer = self.representation_offset_pointer(storage, piece.offset_bytes)?;

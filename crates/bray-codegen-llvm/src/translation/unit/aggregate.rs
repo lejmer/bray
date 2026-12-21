@@ -6,6 +6,7 @@ use inkwell::values::{BasicValueEnum, PointerValue};
 use super::core::UnitTranslator;
 use super::packed::PlacePointer;
 use super::support::{extract_value, insert_value, integer_constant, llvm, pointer_value};
+use crate::translation::clear_storage;
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
     pub(super) fn initialize_value(
@@ -21,6 +22,25 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let storage = self.allocate_temporary(value.get_type(), name)?;
 
         llvm(self.builder.build_store(storage, value))?;
+
+        Ok(storage.into())
+    }
+
+    /// Builds a value whose bytes are all zero.
+    pub(super) fn zeroed_value(
+        &mut self,
+        ty: bray_symbols::TypeId,
+        name: &str,
+    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
+        let mapped = self.types.map(ty)?;
+
+        if !self.types.is_address_value(ty)? {
+            return Ok(mapped.const_zero());
+        }
+
+        let storage = self.allocate_temporary(mapped, name)?;
+
+        clear_storage(&self.builder, self.types, storage, mapped)?;
 
         Ok(storage.into())
     }
@@ -119,8 +139,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR memory translation violated an established compiler contract");
         }
 
-        let mapped = self.types.map(ty)?;
-        let mut result = self.initialize_value(mapped.const_zero(), ty, "aggregate.product")?;
+        let mut result = self.zeroed_value(ty, "aggregate.product")?;
 
         for (index, value) in values.iter().copied().enumerate() {
             result = self.insert_aggregate_field(result, &fields, index, value)?;

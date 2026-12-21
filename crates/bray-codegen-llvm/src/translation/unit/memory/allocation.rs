@@ -26,8 +26,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let bytes = self.pointer_sized_memory_operand(bytes)?;
         let alignment = self.pointer_sized_memory_operand(alignment)?;
         let result = self.operation_result_type(operation);
-        let zero = self.types.map(result)?.const_zero();
-        let empty_value = self.initialize_value(zero, result, "memory.buffer.empty")?;
+        let empty_value = self.zeroed_value(result, "memory.buffer.empty")?;
 
         let empty = self.builder.get_insert_block().expect("allocation has an entry block");
 

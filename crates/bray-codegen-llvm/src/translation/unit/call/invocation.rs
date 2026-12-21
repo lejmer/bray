@@ -1,5 +1,6 @@
 use super::super::core::UnitTranslator;
 use super::super::support::llvm;
+use crate::translation::clear_storage;
 use bray_codegen::{CodegenCallableSignature, CodegenFailure, CodegenParameterMapping, CodegenResultMapping};
 use inkwell::values::{BasicMetadataValueEnum, BasicValueEnum, FunctionValue, PointerValue};
 
@@ -170,7 +171,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 let storage = self.aligned_alloca(*pointee, alignment.get(), "call.result")?;
 
                 if signature.has_panic_report_context() && signature.abi() != bray_symbols::CallableAbi::Bray {
-                    llvm(self.builder.build_store(storage, self.types.map(*pointee)?.const_zero()))?;
+                    let mapped = self.types.map(*pointee)?;
+
+                    clear_storage(&self.builder, self.types, storage, mapped)?;
                 }
 
                 arguments.push(storage.into());

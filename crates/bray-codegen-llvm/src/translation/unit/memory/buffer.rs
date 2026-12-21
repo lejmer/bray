@@ -7,6 +7,7 @@ use inkwell::values::{BasicValueEnum, PointerValue};
 use super::super::core::UnitTranslator;
 use super::super::support::{extract_value, llvm, next_helper};
 use super::support::LoadedMemoryAggregate;
+use crate::translation::clear_storage;
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
     pub(super) fn translate_raw_buffer_push(
@@ -240,7 +241,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         llvm(self.builder.build_unconditional_branch(done))?;
         self.builder.position_at_end(done);
-        llvm(self.builder.build_store(buffer, llvm_type.const_zero()))?;
+        clear_storage(&self.builder, self.types, buffer, llvm_type)?;
 
         Ok(())
     }

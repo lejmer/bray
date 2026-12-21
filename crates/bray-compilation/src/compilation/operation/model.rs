@@ -215,6 +215,12 @@ impl SemanticResolution {
         self.result_type
     }
 
+    pub(super) fn with_expectations(mut self, expectations: Vec<(BoundExpressionId, TypeId)>) -> Self {
+        self.expectations = expectations.into();
+
+        self
+    }
+
     pub(in crate::compilation) fn expectations(&self) -> &[(BoundExpressionId, TypeId)] {
         &self.expectations
     }

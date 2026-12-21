@@ -1,3 +1,4 @@
+use super::support::fixtures::source_errors;
 use super::support::selection::selection_rejections;
 use crate::test_support::{compilation, source_callable_body_key};
 use bray_bound_tree::{ConstructionTarget, SelectedOperation, SemanticSelection};
@@ -270,7 +271,7 @@ fn construction_inputs_reject_nullable_extraction_and_scalar_coercion() {
 
         assert_goal_state_diagnostic_kind(
             application.check_diagnostics(),
-            DiagnosticKind::CheckingIncompatibleCandidate,
+            DiagnosticKind::CheckingIncompatibleExpressionType,
         );
     }
 }
@@ -310,6 +311,63 @@ fn construction_inputs_adapt_array_literals_to_their_field_types() {
 }
 
 #[test]
+fn construction_inputs_take_the_type_that_the_field_expects() {
+    let declarations = r#"
+        module app;
+
+        struct Entry { range: (u8, u32); }
+        struct Holder { value: i8; limit: u64?; entry: (Entry, string); bounds: (u8, u32)?; }
+        union Shape { Size(pos value: u8, limit: (u8, i64)); }
+
+        func values(pos condition: bool)
+        {
+            let first = Holder
+            {
+                value = 1 + 2,
+                limit = 3 * 4,
+                entry = ({ range = (1, 100000) }, "first"),
+                bounds = (1, 100000),
+            };
+
+            let second: Holder =
+            {
+                value = if condition { yield -4; } else { yield 5; },
+                limit = none,
+                entry = ({ range = (2, 200000) }, "second"),
+                bounds = none,
+            };
+
+            let shape: Shape = Size(1 + 2, limit = (3, -4));
+        }
+    "#;
+
+    assert_eq!(source_errors(declarations), []);
+
+    let errors = source_errors(
+        r#"
+        module app;
+
+        struct Holder { value: i8; pair: (u8, u32); }
+
+        func main()
+        {
+            let holder = Holder { value = "text", pair = (1, true) };
+        }
+        "#,
+    );
+
+    let mismatch = DiagnosticKind::CheckingIncompatibleExpressionType;
+
+    assert_eq!(
+        errors,
+        [
+            (mismatch, "\"text\"".to_owned()),
+            (mismatch, "true".to_owned())
+        ]
+    );
+}
+
+#[test]
 fn construction_inputs_reject_typed_arrays_and_mismatched_array_literals() {
     for value in ["values", "[0, 1, 2]", "[0.5, 1.5]"] {
         let source = format!(
@@ -324,7 +382,7 @@ fn construction_inputs_reject_typed_arrays_and_mismatched_array_literals() {
 
         assert_goal_state_diagnostic_kind(
             application.check_diagnostics(),
-            DiagnosticKind::CheckingIncompatibleCandidate,
+            DiagnosticKind::CheckingIncompatibleExpressionType,
         );
     }
 }

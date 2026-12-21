@@ -317,11 +317,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let Some(raw_output) = raw_output else {
             return match output_type {
-                Some(output) => {
-                    let zero = self.types.map(output)?.const_zero();
-
-                    self.initialize_value(zero, output, "assembly.empty").map(Some)
-                }
+                Some(output) => self.zeroed_value(output, "assembly.empty").map(Some),
                 None => Ok(None),
             };
         };
@@ -348,8 +344,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         output_type: bray_symbols::TypeId,
         outputs: &[InlineAssemblyOperand],
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let mapped = self.types.map(output_type)?;
-
         let mapping = self
             .type_mapping(output_type)
             .expect("checked MIR memory translation requires an established mapping or value");
@@ -360,7 +354,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let fields = fields.clone();
 
-        let mut result = self.initialize_value(mapped.const_zero(), output_type, "assembly.result")?;
+        let mut result = self.zeroed_value(output_type, "assembly.result")?;
 
         for (ordinal, _) in outputs.iter().enumerate() {
             let value = if outputs.len() == 1 {

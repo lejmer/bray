@@ -262,7 +262,7 @@ fn a_written_generic_type_meets_the_with_clauses_of_its_declaration() {
             (unmet, 5),
             (unmet, 6),
             (unmet, 9),
-            (DiagnosticKind::CheckingIncompatibleCandidate, 10),
+            (DiagnosticKind::CheckingIncompatibleExpressionType, 10),
         ]
     );
 }

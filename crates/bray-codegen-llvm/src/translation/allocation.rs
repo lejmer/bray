@@ -5,6 +5,29 @@ use inkwell::context::Context;
 use inkwell::types::{BasicType, BasicTypeEnum};
 use inkwell::values::{BasicValueEnum, InstructionOpcode, PointerValue};
 
+use crate::mapping::LlvmTypeMappings;
+
+/// Sets every byte of `storage` to zero.
+///
+/// LLVM expands a store of a whole aggregate into one store per element, so this must not use one.
+pub(crate) fn clear_storage<'context>(
+    builder: &Builder<'context>,
+    types: &LlvmTypeMappings<'context, '_>,
+    storage: PointerValue<'context>,
+    ty: BasicTypeEnum<'context>,
+) -> Result<(), CodegenFailure> {
+    let context = types.context();
+    let size = types.target_data().get_store_size(&ty);
+
+    let size = context.ptr_sized_int_type(types.target_data(), None).const_int(size, false);
+
+    builder
+        .build_memset(storage, 1, context.i8_type().const_zero(), size)
+        .map_err(CodegenFailure::backend_library)?;
+
+    Ok(())
+}
+
 pub(crate) fn reinterpret_value<'context>(
     context: &'context Context,
     builder: &Builder<'context>,

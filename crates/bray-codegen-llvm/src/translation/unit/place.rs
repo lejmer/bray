@@ -470,11 +470,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             "index.byte_offset",
         ))?;
 
-        let address = llvm(self.builder.build_ptr_to_int(pointer, integer_type, "index.base"))?;
-
-        let address = llvm(self.builder.build_int_add(address, offset, "index.address"))?;
-
-        llvm(self.builder.build_int_to_ptr(address, pointer.get_type(), "index.pointer"))
+        llvm(crate::pointer::build_offset_pointer(
+            self.types.context(),
+            &self.builder,
+            pointer,
+            offset,
+            "index.pointer",
+        ))
     }
 
     pub(super) fn pointer_sized_integer(

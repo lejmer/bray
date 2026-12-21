@@ -68,14 +68,10 @@ fn abnormal_bray_calls_leave_language_results_unobserved_and_native_results_defi
         assert!(indirect.contains("call.result"), "{indirect}");
 
         for epilogue in epilogues {
-            assert_eq!(epilogue.contains("store "), !abi.is_empty(), "{epilogue}");
+            assert_eq!(epilogue.contains("@llvm.memset"), !abi.is_empty(), "{epilogue}");
         }
 
-        assert_eq!(
-            indirect.contains("zeroinitializer, ptr %call.result"),
-            !abi.is_empty(),
-            "{indirect}"
-        );
+        assert_eq!(indirect.contains("(ptr align 1 %call.result"), !abi.is_empty(), "{indirect}");
     }
 }
 

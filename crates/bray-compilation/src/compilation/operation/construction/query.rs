@@ -141,6 +141,11 @@ impl Compilation {
             return Ok(Some(SemanticResolution::new(key.expression(), result_type, [], None)));
         }
 
+        let expectations = candidate
+            .as_ref()
+            .map(|candidate| bray_checker::construction_input_expectations(unit.view(), key.expression(), candidate))
+            .unwrap_or_default();
+
         let selected = self.select_operation(
             key,
             binding_context,
@@ -152,9 +157,12 @@ impl Compilation {
             diagnostics,
         )?;
 
-        Ok(Some(selected.unwrap_or_else(|| {
-            SemanticResolution::new(key.expression(), result_type, [], None)
-        })))
+        // The expected input types can make a rejected candidate applicable in the next round of type checking.
+        Ok(Some(
+            selected
+                .unwrap_or_else(|| SemanticResolution::new(key.expression(), result_type, [], None))
+                .with_expectations(expectations),
+        ))
     }
 
     fn construction_result_type(

@@ -4,6 +4,7 @@ use inkwell::values::{BasicValueEnum, FunctionValue, PointerValue};
 
 use super::core::UnitTranslator;
 use super::support::{llvm, native_run_outcome_value, native_run_state_is, pointer_value};
+use crate::translation::clear_storage;
 
 use bray_runtime_abi::NativeRunState;
 
@@ -457,7 +458,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                         .and_then(pointer_value)
                         .expect("checked MIR translation requires an established mapping or value");
 
-                    llvm(builder.build_store(destination, self.types.map(*pointee)?.const_zero()))?;
+                    let result = self.types.map(*pointee)?;
+
+                    clear_storage(&builder, self.types, destination, result)?;
                 }
 
                 llvm(builder.build_return(None))?;

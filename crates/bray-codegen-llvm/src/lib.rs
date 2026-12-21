@@ -13,6 +13,7 @@ mod machine;
 mod mapping;
 mod native;
 mod optimization;
+mod pointer;
 mod serialization;
 mod session;
 mod summary;

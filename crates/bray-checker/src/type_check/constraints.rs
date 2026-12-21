@@ -9,6 +9,7 @@ use bray_compiler_known::RepresentationRole;
 use bray_declarations::SyntaxAnchor;
 use bray_symbols::{NamedTypeSymbolId, TypeData, TypeId};
 
+use crate::expression::is_boolean_result_operator;
 use crate::representation::representation_type;
 
 use super::ExpressionTypeExpectation;
@@ -592,6 +593,10 @@ where
                 .first()
                 .is_some_and(|operand| is_contextual_numeric_literal(request, *operand))
         }
+        Some(BoundExpression::Binary(binary)) if !is_boolean_result_operator(binary.operator()) => binary
+            .operands()
+            .iter()
+            .all(|operand| is_contextual_numeric_literal(request, *operand)),
         _ => false,
     }
 }
