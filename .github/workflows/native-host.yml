@@ -181,13 +181,18 @@ jobs:
           BRAY_RUNTIME_BOOTSTRAP: ${{ github.workspace }}/target/runtime-rust-host
         run: cargo clippy --profile ci -p bray-runtime-adapter --all-targets --features test-host,bray-runtime/prebuilt-bootstrap -- -D warnings
       # A plain `cargo test --workspace` compiles the bootstrap in the build script of the runtime. That builds the
-      # compiler again, so pull requests leave it out.
-      - name: Test and lint the runtime with the bootstrap that its build script compiles
+      # compiler again, so pull requests leave it out. These steps don't use Bash, because Git for Windows puts its own
+      # `link` program before the linker of Visual Studio there.
+      - name: Test the runtime with the bootstrap that its build script compiles
         if: ${{ !cancelled() && inputs.full }}
-        shell: bash
+        shell: pwsh
+        run: cargo test --profile ci -p bray-runtime --lib
+      - name: Lint the runtime with the bootstrap that its build script compiles
+        if: ${{ !cancelled() && inputs.full }}
+        shell: pwsh
         run: |
-          cargo test --profile ci -p bray-runtime --lib
-          PATH="$PWD/target/toolchains/llvm/active/bin:$PATH" cargo clippy --profile ci -p bray-runtime --all-targets -- -D warnings
+          $env:PATH = "$PWD/target/toolchains/llvm/active/bin$([IO.Path]::PathSeparator)$env:PATH"
+          cargo clippy --profile ci -p bray-runtime --all-targets -- -D warnings
 
   runtime-artifact-smoke:
     needs: build
