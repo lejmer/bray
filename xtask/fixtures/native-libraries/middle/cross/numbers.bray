@@ -24,7 +24,7 @@ static STORED: Stored = Stored
     value = 0
 };
 
-public func result() -> i32
+func result() -> i32
 {
     return fixture.base.numbers.answer() + STORED.value;
 }

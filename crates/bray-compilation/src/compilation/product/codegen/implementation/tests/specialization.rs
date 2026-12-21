@@ -220,7 +220,7 @@ fn generic_method_self_uses_its_declaring_instances_layout() {
             return { value = value };
         }
 
-        public func read() -> i32
+        func read() -> i32
         {
             let narrow: Container<i32>? = Container<i32>.wrapped<bool>(1);
             let wide: Container<i64>? = Container<i64>.wrapped<bool>(2);
@@ -359,7 +359,7 @@ fn trait_owned_default_bodies_specialize_with_the_selected_implementation() {
         "{\n",
         "    return value.quadrupled();\n",
         "}\n",
-        "public func read() -> i32\n",
+        "func read() -> i32\n",
         "{\n",
         "    let value: Value = { count = 3 };\n",
         "    return value.quadrupled() + read_generic<Value>(&value);\n",
@@ -423,7 +423,7 @@ fn constrained_trait_owned_default_bodies_dispatch_required_members() {
         "{\n",
         "    return value;\n",
         "}\n",
-        "public func read() -> i32\n",
+        "func read() -> i32\n",
         "{\n",
         "    return 1.increase(2);\n",
         "}\n",

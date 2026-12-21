@@ -90,7 +90,7 @@ fn runtime_native_plan_with_source_roles(
 #[ignore = "tier:native"]
 fn library_runtime_defaults_coalesce_with_consumer_generated_bodies() {
     let (backend, plan) = runtime_native_plan_for_product(
-        "module app; public func answer(pos value: i32 = 42) -> i32 { return value; }",
+        "module app; func answer(pos value: i32 = 42) -> i32 { return value; }",
         ProductKind::Library,
     );
 
@@ -140,7 +140,7 @@ fn runtime_source_imports_share_generated_runtime_calls() {
             @abi(c)
             extern trusted internal func reserve(pos count: usize, pos outcome: DataPointer<u8>) uses(foreign_call);
             struct Guard { destruct() {} }
-            public trusted func invoke(pos outcome: DataPointer<u8>) uses(foreign_call) {
+            trusted func invoke(pos outcome: DataPointer<u8>) uses(foreign_call) {
                 let guard = Guard {};
                 reserve(1, outcome);
             }
@@ -548,13 +548,13 @@ fn native_atomic_word_calls_survive_generic_specialization() {
             core.atomic.notify_one<T>(word);
             core.atomic.notify_all<T>(word);
         }
-        public func direct(pos word: &core.atomic.Atomic<u32>, pos expected: u32)
+        func direct(pos word: &core.atomic.Atomic<u32>, pos expected: u32)
         {
             core.atomic.wait<u32, 1>(word, expected);
             core.atomic.notify_one<u32>(word);
             core.atomic.notify_all<u32>(word);
         }
-        public func specialized(pos word: &core.atomic.Atomic<u32>, pos expected: u32)
+        func specialized(pos word: &core.atomic.Atomic<u32>, pos expected: u32)
         {
             generic<u32>(word, expected);
         }
@@ -1180,7 +1180,7 @@ fn foreign_callbacks_resolve_abnormal_outcomes_before_boundary_release() {
                         return 73;
                     }
                     @abi(c)
-                    public func forwarded(pos mode: u32) -> u32 { return leaf(mode); }
+                    func forwarded(pos mode: u32) -> u32 { return leaf(mode); }
                 "#,
                     runtime_frames: &[],
                     executable_templates: 2,
@@ -1497,7 +1497,7 @@ fn task_observation_callbacks_retain_the_existing_execution_boundary() {
         }
 
         @abi(c)
-        public func ordinary() {}
+        func ordinary() {}
     "#;
 
     let roles = [

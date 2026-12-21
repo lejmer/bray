@@ -92,7 +92,7 @@ fn shared_libraries_own_hosts_while_archives_contribute_storage() {
     let source = r#"
             module app;
 
-            public static VALUE: i32 = 42;
+            static VALUE: i32 = 42;
         "#;
 
     let (_, compilation) = codegen_compilation(source_request_with_runtime(
@@ -155,7 +155,7 @@ fn shared_library_runtime_roles_do_not_require_static_storage() {
     let source = r#"
             module app;
 
-            public func fail()
+            func fail()
             {
                 panic("library failure");
             }
@@ -264,7 +264,7 @@ fn public_library_static_contributes_a_linked_host_table_entry() {
     let source = r#"
         module app;
 
-        public static EXPORTED_VALUE: i32 = 42;
+        static EXPORTED_VALUE: i32 = 42;
     "#;
 
     let (backend, compilation) = codegen_compilation(source_request_with_runtime(

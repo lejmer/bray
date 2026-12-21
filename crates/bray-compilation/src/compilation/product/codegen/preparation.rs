@@ -569,7 +569,7 @@ mod tests {
             r#"
             module app;
 
-            public struct OnMain
+            struct OnMain
             {
                 destruct()
                     requires(main_thread_execution())
@@ -577,7 +577,7 @@ mod tests {
                 }
             }
 
-            public struct Pinned
+            struct Pinned
             {
                 destruct()
                     requires(same_thread_execution())
@@ -590,13 +590,13 @@ mod tests {
                 return value;
             }
 
-            public async func on_main(pos value: OnMain) -> OnMain
+            async func on_main(pos value: OnMain) -> OnMain
                 requires(main_thread_execution())
             {
                 return await identity<OnMain>(value);
             }
 
-            public async func pinned(pos value: Pinned) -> Pinned
+            async func pinned(pos value: Pinned) -> Pinned
                 requires(same_thread_execution())
             {
                 return await identity<Pinned>(value);

@@ -32,7 +32,7 @@ const DIRECT_CALLABLE_TUPLE_INFERENCE_SOURCE: &str = concat!(
     "    return value;\n",
     "}\n",
     "\n",
-    "public func exercise() -> func() -> never\n",
+    "func exercise() -> func() -> never\n",
     "{\n",
     "    return identity<(func() -> never,)>(value = (alternate,)).0;\n",
     "}\n",
@@ -147,12 +147,12 @@ fn borrowed_literal_identity_remains_reachable_for_every_representation() {
         &[concat!(
             "module app;\n",
             "\n",
-            "public func owned() -> string\n",
+            "func owned() -> string\n",
             "{\n",
             "    return \"shared literal\";\n",
             "}\n",
             "\n",
-            "public func borrowed() -> &string\n",
+            "func borrowed() -> &string\n",
             "{\n",
             "    return &\"shared literal\";\n",
             "}\n",
@@ -194,12 +194,12 @@ fn inlined_callee_parameter_remains_valid_across_blocks() {
     assert_source_emits_valid_native_units(
         concat!(
             "module app;\n",
-            "public func choose(pos value: i32) -> bool\n",
+            "func choose(pos value: i32) -> bool\n",
             "{\n",
             "    if value == 1 { return true; }\n",
             "    return false;\n",
             "}\n",
-            "public func entry(pos value: i32) -> bool\n",
+            "func entry(pos value: i32) -> bool\n",
             "{\n",
             "    return choose(value);\n",
             "}\n",
@@ -214,8 +214,8 @@ fn borrowed_union_patterns_emit_valid_native_units() {
     assert_source_emits_valid_native_units(
         concat!(
             "module app;\n",
-            "public union Choice { First; Second; }\n",
-            "public func select(pos value: &Choice) -> bool\n",
+            "union Choice { First; Second; }\n",
+            "func select(pos value: &Choice) -> bool\n",
             "{\n",
             "    match value\n",
             "    {\n",
@@ -238,7 +238,7 @@ using core.atomic;
 internal static VALUES: [core.atomic.Atomic<usize>; 1] = [
     core.atomic.initialize<usize>(7)
 ];
-public trusted func read() -> usize
+trusted func read() -> usize
 {
     return core.atomic.load<usize, 0>(&VALUES[0]);
 }
@@ -266,7 +266,7 @@ fn aggregate_static_borrows_emit_valid_native_units_in_either_declaration_order(
         "#;
 
     let root = r#"
-            public func read() -> usize
+            func read() -> usize
             {
                 return FIRST.count + SECOND.count + core.atomic.load<usize, 0>(&COUNTER.value);
             }
@@ -293,8 +293,8 @@ fn imported_aggregate_static_borrows_emit_valid_native_units() {
                     module templates;
 
                     using core.atomic;
-                    public struct Counter { public value: core.atomic.Atomic<usize>; }
-                    public static COUNTER: Counter = Counter
+                    struct Counter { value: core.atomic.Atomic<usize>; }
+                    static COUNTER: Counter = Counter
                     {
                         value = core.atomic.initialize<usize>(7)
                     };
@@ -323,7 +323,7 @@ fn imported_aggregate_static_borrows_emit_valid_native_units() {
                 count = 2,
                 counter = &example.dependency.templates.COUNTER
             };
-            public func read() -> usize
+            func read() -> usize
             {
                 return FIRST.count + SECOND.count;
             }
@@ -377,7 +377,7 @@ fn aggregate_static_relocation_preserves_native_export_names() {
             static COUNTER: Counter = Counter { value = 7 };
             @symbol(name = "counter.unresolved")
             static OTHER: usize = 9;
-            public func read() -> usize
+            func read() -> usize
             {
                 return FIRST.count + OTHER;
             }
@@ -410,7 +410,7 @@ trusted func terminate() -> never uses(intrinsic)
 {
     trusted core.target.abort();
 }
-public trusted func select(pos terminate_now: bool) -> u64
+trusted func select(pos terminate_now: bool) -> u64
 {
     if terminate_now
     {
@@ -431,7 +431,7 @@ fn imported_execution_guarantees_emit_native_units() {
         true,
         false,
         GenericDependencyFixture {
-            source: "module templates; func helper<T>() -> bool executes(pure, total) when(true) { ensures(result) } { return true; } public func certified<T>() -> bool executes(pure, total) when(true) { ensures(result) } { return helper<T>(); }",
+            source: "module templates; func helper<T>() -> bool executes(pure, total) when(true) { ensures(result) } { return true; } func certified<T>() -> bool executes(pure, total) when(true) { ensures(result) } { return helper<T>(); }",
             runtime_frames: &[],
             executable_templates: 2,
             platform_service: None,
@@ -451,7 +451,7 @@ fn imported_execution_guarantees_emit_native_units() {
 
     let request = CompilationRequest::with_options(
             crate::test_support::package_identity(),
-            vec![crate::test_support::source_input("module app; using example.dependency.templates.certified; public func root() -> bool executes(pure, total) when(true) { ensures(result) } { return example.dependency.templates.certified<bool>(); }", 0)],
+            vec![crate::test_support::source_input("module app; using example.dependency.templates.certified; func root() -> bool executes(pure, total) when(true) { ensures(result) } { return example.dependency.templates.certified<bool>(); }", 0)],
             CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, target.clone()),
         ).with_dependency_interfaces([dependency, crate::test_support::runtime_standard_library_dependency(&target)]);
 
@@ -486,7 +486,7 @@ fn weakened_callable_execution_contract_emits_native_units() {
                     return true;
                 }
 
-                public func root() -> bool
+                func root() -> bool
                 {
                     let provided: Strong = supplied;
                     let weakened = provided as Plain;
@@ -637,7 +637,7 @@ fn tuple_destructuring_projects_each_initializer_field_once() {
     let (_, compilation) = codegen_compilation(source_request_with_runtime(
         &[concat!(
             "module app;\n",
-            "public func sum(pos value: (u64, u64)) -> u64\n",
+            "func sum(pos value: (u64, u64)) -> u64\n",
             "{\n",
             "    let(first, second) = value;\n",
             "    return first + second;\n",
@@ -698,7 +698,7 @@ func admit(pos records: Records) -> (u32, Records)
     return (7, records);
 }
 
-public func update(pos records: Records) -> Records
+func update(pos records: Records) -> Records
 {
     let (status, updated) = admit(records);
 
@@ -742,7 +742,7 @@ fn constant_slice_places_emit_valid_native_units() {
         ("&[u8; 3]", "match value { case [.., last] { return last; } }"),
     ] {
         assert_source_emits_valid_native_units(
-            &format!("module app; public func read(pos value: {ty}) -> u8 {{ {body} }}"),
+            &format!("module app; func read(pos value: {ty}) -> u8 {{ {body} }}"),
             crate::BuildConfiguration::Development,
         );
     }
@@ -774,7 +774,7 @@ fn predicate_complement_preserves_the_declared_integer_width() {
                 return true;
             }}
 
-            public func caller(pos value: {ty}) -> bool
+            func caller(pos value: {ty}) -> bool
             {{
                 return check(value);
             }}
@@ -802,7 +802,7 @@ fn predicate_power_handles_zero_and_one_bit_counts_without_full_width_shifts() {
                 return true;
             }}
 
-            public func caller(pos base: u8, pos count: u8) -> bool
+            func caller(pos base: u8, pos count: u8) -> bool
             {{
                 return check(base, count);
             }}
@@ -840,7 +840,7 @@ fn predicate_signed_complement_preserves_exact_intermediates() {
 
             const EXPECTED: bool = check(1);
 
-            public func caller(pos value: {ty}) -> bool
+            func caller(pos value: {ty}) -> bool
             {{
                 return check(value);
             }}
@@ -881,7 +881,7 @@ fn closed_array_extents_reach_native_layout_and_cleanup() {
 
         const PAIR: [u8; 2] = retain<1>([2, 3]);
 
-        public func sample() -> u8
+        func sample() -> u8
         {
             let mut buffer: bytes<BUFFER_CAPACITY> = [0; BUFFER_CAPACITY];
             let pair: [u8; count(2)] = retain<1>(PAIR);

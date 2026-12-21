@@ -27,22 +27,22 @@ const BUILT_IN_COMPARISON_SOURCE: &str = concat!(
     "    return ordering;\n",
     "}\n",
     "\n",
-    "public func compare_u64(pos left: u64, pos right: u64) -> Ordering?\n",
+    "func compare_u64(pos left: u64, pos right: u64) -> Ordering?\n",
     "{\n",
     "    return compare_values<u64>(left, right);\n",
     "}\n",
     "\n",
-    "public func compare_r64(pos left: r64, pos right: r64) -> Ordering?\n",
+    "func compare_r64(pos left: r64, pos right: r64) -> Ordering?\n",
     "{\n",
     "    return compare_values<r64>(left, right);\n",
     "}\n",
     "\n",
-    "public func compare_bool(pos left: bool, pos right: bool) -> Ordering?\n",
+    "func compare_bool(pos left: bool, pos right: bool) -> Ordering?\n",
     "{\n",
     "    return compare_values<bool>(left, right);\n",
     "}\n",
     "\n",
-    "public func compare_string(pos left: string, pos right: string) -> Ordering?\n",
+    "func compare_string(pos left: string, pos right: string) -> Ordering?\n",
     "{\n",
     "    return compare_values<string>(left, right);\n",
     "}\n",
@@ -166,7 +166,7 @@ trusted internal func flush() -> PlatformStatus
     return { category = 0, reserved = 0, native_code = 0 };
 }
 
-public func invoke<T>(pos value: T) with(disposable<T>())
+func invoke<T>(pos value: T) with(disposable<T>())
 {
     _ = flush();
 }
@@ -631,7 +631,7 @@ const GENERIC_DEPENDENCY: GenericDependencyFixture = GenericDependencyFixture {
         "    return value;\n",
         "}\n",
         "\n",
-        "public func identity<T>(pos value: T) -> T\n",
+        "func identity<T>(pos value: T) -> T\n",
         "{\n",
         "    let invoke = lambda(pos item: T) -> T\n",
         "    {\n",
@@ -655,7 +655,7 @@ func helper<T>(pos value: T) -> T
     return value;
 }
 
-public async func identity<T>(pos value: T) -> T
+async func identity<T>(pos value: T) -> T
 {
     let worker = async lambda(pos item: T) -> T
     {
@@ -693,14 +693,14 @@ const CONSTRAINED_IMPLEMENTATION_DEPENDENCY: GenericDependencyFixture = GenericD
     source: concat!(
         "module templates;\n",
         "\n",
-        "public trait Source\n",
+        "trait Source\n",
         "{\n",
         "    func value() -> i32;\n",
         "}\n",
         "\n",
-        "public struct Wrapper<S>\n",
+        "struct Wrapper<S>\n",
         "{\n",
-        "    public source: S;\n",
+        "    source: S;\n",
         "}\n",
         "\n",
         "impl I32Source = i32(Source)\n",
@@ -729,7 +729,7 @@ const TRAIT_DEFAULT_DEPENDENCY: GenericDependencyFixture = GenericDependencyFixt
     source: concat!(
         "module templates;\n",
         "\n",
-        "public trait Counter\n",
+        "trait Counter\n",
         "{\n",
         "    func count() -> i32;\n",
         "    func doubled() -> i32\n",
@@ -759,7 +759,7 @@ const TRAIT_DEFAULT_DEPENDENCY: GenericDependencyFixture = GenericDependencyFixt
         "    }\n",
         "}\n",
         "\n",
-        "public func read<T>(pos value: &T) -> i32\n",
+        "func read<T>(pos value: &T) -> i32\n",
         "    with(T: Counter)\n",
         "{\n",
         "    return value.tripled();\n",
@@ -866,19 +866,19 @@ fn imported_generic_destructors_retain_their_receiver_continuations() {
             source: r#"
             module templates;
 
-            public struct Owner<T>
+            struct Owner<T>
             {
                 value: T;
 
                 destruct() {}
             }
 
-            public struct Child
+            struct Child
             {
                 finalize() {}
             }
 
-            public func make() -> Owner<Child>
+            func make() -> Owner<Child>
             {
                 return { value = Child {} };
             }

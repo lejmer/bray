@@ -22,7 +22,7 @@ extern trusted func close_inside() -> u64
     uses(foreign_call);
 
 @layout(c)
-public struct Owner
+struct Owner
 {
     value: u64;
 
@@ -40,7 +40,7 @@ internal callable MakeOwner =
 
 @abi(c)
 @symbol(name = "bray_entry_value")
-public trusted func value(pos input: u64) -> u64
+trusted func value(pos input: u64) -> u64
     uses(foreign_call)
 {
     record(1);
@@ -50,7 +50,7 @@ public trusted func value(pos input: u64) -> u64
 
 @abi(c)
 @symbol(name = "bray_entry_nested")
-public trusted func nested(pos input: u64) -> u64
+trusted func nested(pos input: u64) -> u64
     uses(foreign_call)
 {
     return reenter(input);
@@ -58,7 +58,7 @@ public trusted func nested(pos input: u64) -> u64
 
 @abi(c)
 @symbol(name = "bray_entry_create")
-public trusted func create() -> Owner
+trusted func create() -> Owner
     uses(foreign_call)
 {
     record(3);
@@ -71,14 +71,14 @@ public trusted func create() -> Owner
 
 @abi(c)
 @symbol(name = "bray_entry_dispose")
-public func dispose(pos owner: Owner)
+func dispose(pos owner: Owner)
 {
     assert(owner.value == 73);
 }
 
 @abi(c)
 @symbol(name = "bray_entry_returned_owner")
-public trusted func returned_owner() -> u64
+trusted func returned_owner() -> u64
     uses(foreign_call)
 {
     let before = count(2);
@@ -98,7 +98,7 @@ public trusted func returned_owner() -> u64
 
 @abi(c)
 @symbol(name = "bray_entry_closing")
-public trusted func closing() -> u64
+trusted func closing() -> u64
     uses(foreign_call)
 {
     return close_inside();

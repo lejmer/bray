@@ -443,7 +443,7 @@ fn export_failures_carry_the_first_source_diagnostic() {
             {
             }
 
-            public func expose(pos value: Hidden)
+            func expose(pos value: Hidden)
             {
             }
         "#,
