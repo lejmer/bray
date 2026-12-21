@@ -41,7 +41,7 @@ impl Compilation {
             diagnostics.add_range(root?);
         }
 
-        diagnostics.add_range(self.recursion_errors(cancellation)?);
+        diagnostics.add_range(self.recursion_errors(roots, cancellation)?);
         diagnostics.add_range(self.finite_iterator_errors(cancellation)?);
 
         for declaration in source_graph.declarations().declarations() {

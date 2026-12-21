@@ -18,12 +18,14 @@ use crate::fact::{CancellationToken, FactQueryError};
 type TotalBodies = BTreeMap<BoundUnitKey, BTreeSet<BoundUnitKey>>;
 
 impl Compilation {
-    /// Returns the errors for the declarations that promise to end normally and may call themselves forever.
+    /// Returns the errors for the bodies among `roots`, and those that they can run, that promise to end normally and may
+    /// call themselves forever.
     pub(in crate::compilation) fn recursion_errors(
         &self,
+        roots: &[BoundUnitKey],
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticBag, FactQueryError> {
-        let bodies = self.total_bodies(cancellation)?;
+        let bodies = self.total_bodies(roots, cancellation)?;
         let keys = bodies.keys().collect::<Vec<_>>();
 
         let callees = bodies
@@ -62,10 +64,13 @@ impl Compilation {
         Ok(diagnostics)
     }
 
-    /// Finds the bodies that promise to end normally, and what they can run.
-    fn total_bodies(&self, cancellation: &CancellationToken) -> Result<TotalBodies, FactQueryError> {
-        let mut pending = self
-            .declared_unit_keys()?
+    /// Finds the bodies that promise to end normally among `roots` and the bodies that they can run.
+    fn total_bodies(
+        &self,
+        roots: &[BoundUnitKey],
+        cancellation: &CancellationToken,
+    ) -> Result<TotalBodies, FactQueryError> {
+        let mut pending = roots
             .iter()
             .filter(|key| matches!(key.kind(), BoundUnitKind::CallableBody | BoundUnitKind::RuntimeDefault))
             .cloned()

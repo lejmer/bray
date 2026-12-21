@@ -18,7 +18,8 @@ use bray_syntax::{SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_tree};
 use bray_testing::test_source_inputs;
 
 use crate::test_support::{
-    PLATFORM_FLUSH_IMPLEMENTATION_SOURCE, source_function_body_key, source_named_trait_callable_fulfillment_body_key,
+    PLATFORM_FLUSH_IMPLEMENTATION_SOURCE, declaration_diagnostics, source_function_body_key,
+    source_module_function_body_key, source_named_trait_callable_fulfillment_body_key,
 };
 use crate::{
     Compilation, CompilationOptions, CompilationRequest, DependencyInterfaceInput, SelectedTarget, WorkerBudget,
@@ -1879,7 +1880,7 @@ fn standard_runtime_text_storage_has_complete_contracts() {
 fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
     use bray_diagnostics::{DiagnosticArgValue, DiagnosticKind};
 
-    for (guard, valid) in [
+    let guards = [
         ("4 <= count", true),
         ("count >= 4", true),
         ("3 < count", true),
@@ -1888,13 +1889,14 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
         ("count >= 3", false),
         ("2 < count", false),
         ("count > 2", false),
-    ] {
-        let source = format!(
-            r#"
-            module std.memory;
+    ];
 
-            using core.memory;
-            trusted internal func read_prefix(pos pointer: DataPointer<u8>, count: usize) -> u8
+    let mut source = "module std.memory;\n\nusing core.memory;\n".to_owned();
+
+    for (case, (guard, _)) in guards.into_iter().enumerate() {
+        source.push_str(&format!(
+            r#"
+            trusted internal func read_prefix_{case}(pos pointer: DataPointer<u8>, count: usize) -> u8
                 requires(
                     trusted core.memory.valid_read<u8>(pointer = pointer, count = count),
                     trusted core.memory.initialized_range_as<u8>(pointer = pointer, count = count),
@@ -1905,23 +1907,32 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
                 return internal byte_buffer_read(pointer, index = 3);
             }}
         "#
+        ));
+    }
+
+    let compilation = memory_library_compilation([source.as_str()]);
+    let mut reported = 0;
+
+    for (case, (guard, valid)) in guards.into_iter().enumerate() {
+        let function =
+            source_module_function_body_key(&compilation, &["std", "memory"], &format!("read_prefix_{case}"));
+
+        let diagnostics = declaration_diagnostics(&compilation, &function);
+
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            &diagnostics,
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            guard,
         );
 
-        let compilation = memory_library_compilation([source.as_str()]);
-
-        if valid {
-            assert!(
-                !compilation.check_diagnostics().has_errors(),
-                "{guard}: {:#?}",
-                compilation.check_diagnostics()
-            );
-        } else {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                compilation.check_diagnostics(),
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
+        reported += diagnostics.len();
     }
+
+    assert_eq!(
+        compilation.check_diagnostics().len(),
+        reported,
+        "only the functions report errors"
+    );
 
     let compilation = memory_library_compilation([r#"
         module std.memory;

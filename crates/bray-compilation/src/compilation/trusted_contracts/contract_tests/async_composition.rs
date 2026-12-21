@@ -1,5 +1,5 @@
-use super::fixtures::production_host_compilation;
-use crate::test_support::source_function_body_key;
+use super::fixtures::{production_host_compilation, standard_library};
+use crate::test_support::{FixtureCases, source_function_body_key};
 use bray_diagnostics::DiagnosticKind;
 
 #[test]
@@ -34,7 +34,7 @@ fn async_ownership_composition_checks_real_source_transitions() {
 fn async_ownership_composition_rejects_fabricated_and_moved_owners() {
     let source = include_str!("../../../../../../xtask/fixtures/native-execution/async-ownership-composition.bray");
 
-    for (original, replacement, body, expected) in [
+    let cases = [
         (
             "acquire(false)",
             r#"ChildCleanup
@@ -63,15 +63,20 @@ fn async_ownership_composition_rejects_fabricated_and_moved_owners() {
             "transport",
             DiagnosticKind::CheckingConflictingBorrow,
         ),
-    ] {
+    ];
+
+    let sources = cases.map(|(original, replacement, ..)| {
         assert_eq!(source.matches(original).count(), 1);
 
-        let invalid = source.replace(original, replacement);
+        source
+            .replace("module async_ownership_composition;", "module app;")
+            .replace(original, replacement)
+    });
 
-        let compilation =
-            crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), &invalid);
+    let fixture = FixtureCases::new(&standard_library(), sources);
 
-        let lowered = crate::test_support::source_function_lowering(&compilation, body);
+    for (case, (_, _, body, expected)) in cases.into_iter().enumerate() {
+        let lowered = fixture.function_lowering(case, body);
 
         bray_testing::assert_goal_state_diagnostic_kind(lowered.diagnostics(), expected);
     }

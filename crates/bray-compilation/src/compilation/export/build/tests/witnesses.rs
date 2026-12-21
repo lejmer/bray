@@ -1,4 +1,5 @@
 use super::fixtures::{compilation, execution_dependency};
+use crate::test_support::{declaration_diagnostics, source_function_body_key};
 
 const NESTED_ORDERS: [[usize; 3]; 6] = [
     [0, 1, 2],
@@ -1129,24 +1130,32 @@ const CASES: &[(&str, &str, bool)] = &[
 
 #[test]
 fn witness_ownership_survives_source_control_flow() {
-    let api = api_source();
-    let mut failures = Vec::new();
+    let api = compilation(&api_source());
 
-    for (name, body, valid) in cases() {
+    assert!(!api.check_diagnostics().has_errors(), "{:?}", api.check_diagnostics());
+
+    let mut source = api_source();
+
+    for (case, (_, body, _)) in cases().enumerate() {
         let body = body.replace("api.", "");
 
-        let source = compilation(&format!(
+        source.push_str(&format!(
             r"
-            {api}
-
-            func caller(pos existing: bool, pos repeat: bool)
+            func caller_{case}(pos existing: bool, pos repeat: bool)
             {{
                 {body}
             }}
             "
         ));
+    }
 
-        collect_witness_failure(&name, &source, valid, &mut failures);
+    let source = compilation(&source);
+    let mut failures = Vec::new();
+
+    for (case, (name, _, valid)) in cases().enumerate() {
+        let caller = source_function_body_key(&source, &format!("caller_{case}"));
+
+        collect_witness_failure(&name, &declaration_diagnostics(&source, &caller), valid, &mut failures);
     }
 
     assert!(failures.is_empty(), "{}", failures.join("\n"));
@@ -1187,7 +1196,7 @@ fn witness_ownership_survives_imported_control_flow() {
             ),
         );
 
-        collect_witness_failure(&name, &caller, valid, &mut failures);
+        collect_witness_failure(&name, caller.check_diagnostics(), valid, &mut failures);
     }
 
     assert!(failures.is_empty(), "{}", failures.join("\n"));
@@ -1297,9 +1306,12 @@ fn cases() -> impl Iterator<Item = (String, String, bool)> {
         .chain(declared)
 }
 
-fn collect_witness_failure(name: &str, compilation: &crate::Compilation, valid: bool, failures: &mut Vec<String>) {
-    let diagnostics = compilation.check_diagnostics();
-
+fn collect_witness_failure(
+    name: &str,
+    diagnostics: &bray_diagnostics::DiagnosticBag,
+    valid: bool,
+    failures: &mut Vec<String>,
+) {
     // A value whose address outlives the storage that it addresses cannot leave that storage's scope at all.
     let expected = if name.contains("address") {
         bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency

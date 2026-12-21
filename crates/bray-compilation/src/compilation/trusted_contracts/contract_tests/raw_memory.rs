@@ -1,5 +1,5 @@
 use super::fixtures::{assert_lowers_without_errors, diagnostic_at_call, production_sync_compilation};
-use crate::test_support::{compilation, source_function_body_key};
+use crate::test_support::{FixtureCases, compilation, source_function_body_key};
 use bray_diagnostics::DiagnosticKind;
 
 #[test]
@@ -78,7 +78,7 @@ fn copied_addresses_keep_value_dependencies_without_the_container_loan() {
 
 #[test]
 fn raw_entry_addresses_do_not_replace_borrowed_owners_at_completion() {
-    for (body, valid) in [
+    let cases = [
         (
             r#"
             let recognize = trusted lambda(pos input: &DataPointer<Owner>, pos address: DataPointer<Owner>)
@@ -109,8 +109,10 @@ fn raw_entry_addresses_do_not_replace_borrowed_owners_at_completion() {
             "let owner = borrow_owner(&pointer, pointer); pointer = std.memory.null<Owner>(); visit(owner, callback);",
             false,
         ),
-    ] {
-        let source = format!(
+    ];
+
+    let sources = cases.map(|(body, _)| {
+        format!(
             r#"
             trusted module app;
             using core.memory;
@@ -183,13 +185,15 @@ fn raw_entry_addresses_do_not_replace_borrowed_owners_at_completion() {
                 {body}
             }}
         "#
-        );
+        )
+    });
 
-        let application = production_sync_compilation(&source);
+    let fixture = FixtureCases::new(&production_sync_compilation("module app;"), sources);
 
-        let checked = crate::test_support::source_function_lowering(&application, "caller");
+    for (case, (_, valid)) in cases.into_iter().enumerate() {
+        let checked = fixture.function_lowering(case, "caller");
 
-        bray_testing::assert_error_free(checked.diagnostics(), valid, &source);
+        bray_testing::assert_error_free(checked.diagnostics(), valid, fixture.source(case));
     }
 }
 

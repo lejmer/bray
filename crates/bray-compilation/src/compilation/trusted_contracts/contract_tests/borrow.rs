@@ -26,22 +26,48 @@ fn typed_data_transfers_preserve_borrowed_ownership_markers() {
             ),
             (format!("_ = trusted core.memory.read<{pointee}>(destination);"), "raw_memory"),
         ] {
-            for (borrowed, mutable, expose, call) in [
-                ("owner", "mut ", "_ = core.memory.address_of<Owner>(owner);", None),
-                ("forward(owner)", "mut ", "_ = core.memory.address_of<Owner>(owner);", None),
-                ("forward(owner)", "", "", None),
-                ("forward(owner)", "", "", Some("trusted transfer(destination);")),
-                ("forward(owner)", "", "", Some("trusted forward_transfer(borrowed);")),
-                ("forward(owner)", "", "", Some("trusted transfer_external();")),
-                ("forward(owner)", "", "", Some("trusted transfer_unresolved(address);")),
-            ] {
-                let invoke = call.unwrap_or(operation.as_str());
+            let exposed_routes: &[_] = &[("owner", None), ("forward(owner)", None)];
 
-                let caller_capabilities = if call.is_some() {
-                    String::new()
-                } else {
-                    format!("uses({capabilities})")
-                };
+            let hidden_routes: &[_] = &[
+                ("forward(owner)", None),
+                ("forward(owner)", Some("trusted transfer(destination);")),
+                ("forward(owner)", Some("trusted forward_transfer(borrowed);")),
+                ("forward(owner)", Some("trusted transfer_external();")),
+                ("forward(owner)", Some("trusted transfer_unresolved(address);")),
+            ];
+
+            for (mutable, expose, routes) in [
+                ("mut ", "_ = core.memory.address_of<Owner>(owner);", exposed_routes),
+                ("", "", hidden_routes),
+            ] {
+                let callers = routes
+                    .iter()
+                    .enumerate()
+                    .map(|(route, &(borrowed, call))| {
+                        let invoke = call.unwrap_or(operation.as_str());
+
+                        let caller_capabilities = if call.is_some() {
+                            String::new()
+                        } else {
+                            format!("uses({capabilities})")
+                        };
+
+                        format!(
+                            r#"
+            trusted func caller_{route}(pos owner: &Owner, pos address: usize)
+                requires(trusted held(&owner.marker), trusted known_address(address))
+                {caller_capabilities}
+            {{
+                {expose}
+                let borrowed = {borrowed};
+                let destination = trusted pointer(borrowed);
+                {invoke}
+                observe(borrowed);
+            }}
+            "#
+                        )
+                    })
+                    .collect::<String>();
 
                 let source = format!(
                     r#"
@@ -156,16 +182,7 @@ fn typed_data_transfers_preserve_borrowed_ownership_markers() {
             }}
             func observe(pos owner: &Owner)
                 requires(trusted held(&owner.marker)) executes(pure, total) {{}}
-            trusted func caller(pos owner: &Owner, pos address: usize)
-                requires(trusted held(&owner.marker), trusted known_address(address))
-                {caller_capabilities}
-            {{
-                {expose}
-                let borrowed = {borrowed};
-                let destination = trusted pointer(borrowed);
-                {invoke}
-                observe(borrowed);
-            }}
+            {callers}
             "#
                 );
 

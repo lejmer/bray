@@ -25,7 +25,7 @@ pub(crate) use fixtures::{
     source_type_callable_member_body_key, valid_key,
 };
 pub(crate) use production::{
-    ProductionFixtureCache, production_fixture, production_native_link_inputs, production_source_inputs,
+    FixtureCases, ProductionFixtureCache, production_fixture, production_native_link_inputs, production_source_inputs,
     production_standard_library_compilation, with_fixture_caller, with_fixture_callers,
 };
 pub(crate) use queries::{
