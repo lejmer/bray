@@ -31,7 +31,7 @@ pub struct MemberTarget {
     callable_templates: Arc<[CallableDeclarationTemplate]>,
     callable_defaults: Arc<[(CallableParameterSymbolId, CallableParameterDefaultProviderSymbolId)]>,
     trait_dispatch: Option<bray_symbols::ImplementationRequirementKey>,
-    trait_view_dispatch: Option<TraitViewDispatch>,
+    trait_view_dispatch: Option<Arc<TraitViewDispatch>>,
     witnesses: Arc<[SelectedImplementationWitness]>,
 }
 
@@ -145,15 +145,15 @@ impl MemberTarget {
     }
 
     /// Retains how a call through a trait view finds the member.
-    pub const fn with_trait_view_dispatch(mut self, dispatch: TraitViewDispatch) -> Self {
-        self.trait_view_dispatch = Some(dispatch);
+    pub fn with_trait_view_dispatch(mut self, dispatch: TraitViewDispatch) -> Self {
+        self.trait_view_dispatch = Some(Arc::new(dispatch));
 
         self
     }
 
     /// Returns how a call through a trait view finds the member.
-    pub const fn trait_view_dispatch(&self) -> Option<TraitViewDispatch> {
-        self.trait_view_dispatch
+    pub fn trait_view_dispatch(&self) -> Option<&TraitViewDispatch> {
+        self.trait_view_dispatch.as_deref()
     }
 
     /// Returns the exact selected member.

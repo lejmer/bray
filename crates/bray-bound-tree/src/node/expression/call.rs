@@ -74,8 +74,6 @@ pub enum BoundCallableTarget {
     TraitView {
         /// Exact trait declaration and applied trait arguments.
         member: CallableInstanceData,
-        /// The view as the subject that implements its trait.
-        requirement: bray_symbols::ImplementationRequirementKey,
         /// Declaration-order table slot selected before lowering.
         slot: bray_symbols::SymbolOrdinal,
         /// First parameter-default slot for this method.
