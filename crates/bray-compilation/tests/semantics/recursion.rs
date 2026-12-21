@@ -142,6 +142,32 @@ fn the_end_of_a_value_can_call_back() {
 }
 
 #[test]
+fn reading_a_box_can_call_back() {
+    assert_broken(
+        r#"
+            struct Slow { mut value: u32; }
+
+            impl SlowStorage = Slow(Storage<u32>) {
+                trusted static func create(pos value: u32) -> Self { return { value = value }; }
+                static func borrow(pos storage: &Self) -> &u32 executes(pure, total) { return first(storage); }
+                static func borrow_mut(pos storage: &mut Self) -> &mut u32 executes(pure, total) { return &mut storage.value; }
+                trusted static func release(pos storage: Self) {}
+            }
+
+            func first(pos storage: &Slow) -> &u32 executes(pure, total)
+            {
+                let read: func(pos holder: &box[Slow] u32) -> u32 executes(pure, total) = peek;
+
+                return &storage.value;
+            }
+
+            func peek(pos holder: &box[Slow] u32) -> u32 executes(pure, total) { return holder.*.*; }
+        "#,
+        &[("total", "peek")],
+    );
+}
+
+#[test]
 fn a_function_value_can_call_back() {
     assert_broken(
         r#"
