@@ -51,6 +51,77 @@ fn a_call_in_a_predicate_needs_what_the_predicate_tests_before_it() {
     );
 }
 
+const SELECTED: &str = r#"
+    trusted module app;
+
+    struct Cursor { count: usize; }
+
+    trusted predicate selected(cursor: &Cursor);
+
+    const func position(pos cursor: &Cursor) -> usize
+        requires(trusted selected(cursor = cursor))
+    {
+        return cursor.count;
+    }
+
+    predicate chosen(cursor: &Cursor) = selected(cursor = cursor) && cursor.count < 9;
+"#;
+
+#[test]
+fn a_call_in_a_predicate_relies_on_the_trusted_predicates_tested_before_it() {
+    let body = r#"
+        predicate after(cursor: &Cursor) = selected(cursor = cursor) && position(cursor) > 0;
+        predicate otherwise(cursor: &Cursor) = !selected(cursor = cursor) || position(cursor) > 0;
+        predicate between(cursor: &Cursor) = (selected(cursor = cursor) && cursor.count < 9) && position(cursor) > 0;
+        predicate nested(cursor: &Cursor) = chosen(cursor = cursor) && position(cursor) > 0;
+
+        predicate before(cursor: &Cursor) = position(cursor) > 1 && selected(cursor = cursor);
+        predicate either(cursor: &Cursor) = selected(cursor = cursor) || position(cursor) > 2;
+        predicate other(cursor: &Cursor, second: &Cursor) = selected(cursor = second) && position(cursor) > 3;
+    "#;
+
+    let unproven = (
+        DiagnosticKind::CheckingTrustedObligationNotProven,
+        "position(cursor)".to_owned(),
+    );
+
+    assert_eq!(source_errors(&format!("{SELECTED}{body}")), vec![unproven; 3]);
+}
+
+#[test]
+fn a_requirement_relies_on_the_trusted_ones_before_it() {
+    let body = r#"
+        func listed(pos cursor: &Cursor) requires(trusted selected(cursor = cursor), position(cursor) > 0) {}
+        func joined(pos cursor: &Cursor) requires(trusted selected(cursor = cursor) && position(cursor) > 0) {}
+        func reversed(pos cursor: &Cursor) requires(position(cursor) > 0, trusted selected(cursor = cursor)) {}
+    "#;
+
+    assert_eq!(
+        source_errors(&format!("{SELECTED}{body}")),
+        [(
+            DiagnosticKind::CheckingTrustedObligationNotProven,
+            "position(cursor)".to_owned()
+        )]
+    );
+}
+
+#[test]
+fn a_predicate_stands_for_the_trusted_predicates_in_it() {
+    let body = r#"
+        trusted func select(pos cursor: &Cursor) ensures(trusted selected(cursor = cursor)) {}
+        func ask(pos cursor: &Cursor) requires(trusted chosen(cursor = cursor)) {}
+
+        func required(pos cursor: &Cursor) requires(trusted chosen(cursor = cursor)) { _ = trusted position(cursor); }
+        func shown(pos cursor: &Cursor) requires(cursor.count < 9) { select(cursor); trusted ask(cursor); }
+        func missing(pos cursor: &Cursor) requires(cursor.count < 9) { trusted ask(cursor); }
+    "#;
+
+    assert_eq!(
+        source_errors(&format!("{SELECTED}{body}")),
+        [(DiagnosticKind::CheckingTrustedObligationNotProven, "ask(cursor)".to_owned())]
+    );
+}
+
 #[test]
 fn a_predicate_reads_a_payload_only_of_the_active_variant() {
     assert_errors(

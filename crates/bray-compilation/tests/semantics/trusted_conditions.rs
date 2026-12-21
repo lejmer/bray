@@ -855,6 +855,44 @@ func lost(pos count: usize)
 }
 
 #[test]
+fn a_loop_keeps_a_condition_whose_ordinary_part_some_rounds_change() {
+    assert_unproven(
+        r#"
+trusted func start(pos marker: &mut Marker) ensures(trusted live(owner = &marker.*)) {}
+trusted func stop(pos marker: &mut Marker) requires(trusted live(owner = &marker.*)) {}
+
+struct Holder requires(!self.active || trusted live(owner = &self.marker)) { mut active: bool; mut marker: Marker; }
+
+func alternating(pos holder: &mut Holder, times: usize)
+{
+    let mut index: usize = 0;
+
+    while index < times
+    {
+        if holder.active { holder.active = false; trusted stop(&mut holder.marker); }
+        else { start(&mut holder.marker); holder.active = true; }
+
+        index += 1;
+    }
+}
+
+func stopped_without_a_test(pos holder: &mut Holder, times: usize)
+{
+    let mut index: usize = 0;
+
+    while index < times
+    {
+        holder.active = false;
+        trusted stop(&mut holder.marker);
+        index += 1;
+    }
+}
+"#,
+        &[("stop(&mut holder.marker)", &["stop(&mut holder.marker)"])],
+    );
+}
+
+#[test]
 fn a_missing_condition_is_reported_where_the_body_first_needs_it() {
     assert_unproven(
         &format!(
