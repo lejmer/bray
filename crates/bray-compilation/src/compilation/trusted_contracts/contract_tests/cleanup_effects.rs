@@ -88,7 +88,7 @@ fn destructor_guarantees_hold_for_what_a_borrow_in_the_value_leads_to() {
                         slot = &second
                     }};
                 }}
-                observe(&{observed});
+                trusted observe(&{observed});
             }}
             "#
         );
@@ -127,8 +127,8 @@ fn initialized_moves_require_the_cleanup_write_on_every_path() {
                 {{
                     let value: u32 = 42;
 
-                    trusted take_over<u32>(&value);
-                    core.memory.uninit_write<u32>(self.slot, value);
+                    take_over<u32>(&value);
+                    trusted core.memory.uninit_write<u32>(self.slot, value);
                 }}
             }}
 
@@ -139,7 +139,7 @@ fn initialized_moves_require_the_cleanup_write_on_every_path() {
 
                 {cleanup}
 
-                return core.memory.move_initialized<u32>(&mut slot);
+                return trusted core.memory.move_initialized<u32>(&mut slot);
             }}
         "#
         );
@@ -154,20 +154,24 @@ fn initialized_moves_require_the_cleanup_write_on_every_path() {
 #[test]
 fn cleanup_guarantees_reach_following_blocks_and_replacement() {
     for (body, total, valid) in [
-        ("{ let value: Producer = { tag = 0 }; } observe();", "executes(total)", true),
         (
-            "{ let value: Producer = { tag = 0 }; } if branch { observe(); } else { observe(); }",
+            "{ let value: Producer = { tag = 0 }; } trusted observe();",
             "executes(total)",
             true,
         ),
         (
-            "let mut value: Producer = { tag = 0 }; value = { tag = 0 }; observe();",
+            "{ let value: Producer = { tag = 0 }; } if branch { trusted observe(); } else { trusted observe(); }",
             "executes(total)",
             true,
         ),
-        ("{ let value: Producer = { tag = 0 }; } observe();", "", true),
         (
-            "{ let value: Producer = { tag = 0 }; } { let other: Interference = { tag = 0 }; } observe();",
+            "let mut value: Producer = { tag = 0 }; value = { tag = 0 }; trusted observe();",
+            "executes(total)",
+            true,
+        ),
+        ("{ let value: Producer = { tag = 0 }; } trusted observe();", "", true),
+        (
+            "{ let value: Producer = { tag = 0 }; } { let other: Interference = { tag = 0 }; } trusted observe();",
             "executes(total)",
             true,
         ),
@@ -237,7 +241,7 @@ fn releasing_a_box_keeps_what_the_destructor_in_it_guarantees() {
             {{
                 {{
                     let released = value;
-                }} observe();
+                }} trusted observe();
             }}
         "#
         );
@@ -249,9 +253,9 @@ fn releasing_a_box_keeps_what_the_destructor_in_it_guarantees() {
 #[test]
 fn conditional_cleanup_cannot_publish_unconditional_guarantees() {
     for body in [
-        "{ let value: Producer = { tag = 0 }; if flag { retained = value; } } observe();",
-        "let mut value: Producer = { tag = 0 }; if flag { retained = value; } value = { tag = 0 }; observe();",
-        "{ let value: Producer? = none; } observe();",
+        "{ let value: Producer = { tag = 0 }; if flag { retained = value; } } trusted observe();",
+        "let mut value: Producer = { tag = 0 }; if flag { retained = value; } value = { tag = 0 }; trusted observe();",
+        "{ let value: Producer? = none; } trusted observe();",
     ] {
         let source = format!(
             r#"
@@ -626,7 +630,7 @@ fn nested_owner_cleanup_preserves_its_required_authority() {
         func caller()
         {
             let value = make();
-            value.close();
+            trusted value.close();
         }
     "#,
     );

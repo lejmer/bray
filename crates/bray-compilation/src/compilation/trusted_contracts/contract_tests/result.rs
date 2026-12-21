@@ -4,29 +4,29 @@ use bray_diagnostics::DiagnosticKind;
 #[test]
 fn caught_results_preserve_only_the_successful_owner() {
     for (body, valid) in [
-        ("let value = acquire(); forward(value);", true),
+        ("let value = acquire(); trusted forward(value);", true),
         (
-            "let caught = catch acquire(); match consume caught { case Ok(value) { forward(value); } case Error(_) {} }",
+            "let caught = catch acquire(); match consume caught { case Ok(value) { trusted forward(value); } case Error(_) {} }",
             true,
         ),
         (
-            "let caught = catch { yield acquire(); }; match consume caught { case Ok(value) { forward(value); } case Error(_) {} }",
+            "let caught = catch { yield acquire(); }; match consume caught { case Ok(value) { trusted forward(value); } case Error(_) {} }",
             true,
         ),
         (
-            "let outer = catch catch acquire(); match consume outer { case Ok(inner) { match consume inner { case Ok(value) { forward(value); } case Error(_) {} } } case Error(_) {} }",
+            "let outer = catch catch acquire(); match consume outer { case Ok(inner) { match consume inner { case Ok(value) { trusted forward(value); } case Error(_) {} } } case Error(_) {} }",
             true,
         ),
         (
-            "let caught = catch acquire(); let value = match consume caught { case Ok(value) { yield value; } case Error(_) { return; } }; forward(value);",
+            "let caught = catch acquire(); let value = match consume caught { case Ok(value) { yield value; } case Error(_) { return; } }; trusted forward(value);",
             true,
         ),
         (
-            "let caught = catch acquire(); match consume caught { case Ok(_) { let fake: Guard = { active = true }; forward(fake); } case Error(_) {} }",
+            "let caught = catch acquire(); match consume caught { case Ok(_) { let fake: Guard = { active = true }; trusted forward(fake); } case Error(_) {} }",
             false,
         ),
         (
-            "let caught = catch acquire(); match consume caught { case Ok(_) {} case Error(_) { let fake: Guard = { active = true }; forward(fake); } }",
+            "let caught = catch acquire(); match consume caught { case Ok(_) {} case Error(_) { let fake: Guard = { active = true }; trusted forward(fake); } }",
             false,
         ),
     ] {
@@ -76,7 +76,7 @@ fn caught_results_preserve_only_the_successful_owner() {
                 diagnostics
                     .by_kind(DiagnosticKind::CheckingTrustedObligationNotProven)
                     .any(|diagnostic| {
-                        crate::test_support::diagnostic_at_call(diagnostic, source_id, &source, "forward(fake)")
+                        crate::test_support::diagnostic_at_call(diagnostic, source_id, &source, "trusted forward(fake)")
                     }),
                 "{source}: {diagnostics:#?}"
             );
@@ -150,8 +150,8 @@ fn fallible_pair_factory_keeps_each_complete_owner() {
         func caller(pos fail: bool) -> Result<unit, u32>
         {
             let (left, right) = try pair(fail);
-            observe(&left);
-            observe(&right);
+            trusted observe(&left);
+            trusted observe(&right);
             return Ok(unit);
         }
     "#;
@@ -235,7 +235,7 @@ fn forwarding_a_union_owner_preserves_the_checked_payload_projection() {
             {{
                 let allocation = trusted allocate(&owner);
                 {operation}
-                consume_owner(owner);
+                trusted consume_owner(owner);
                 trusted core.memory.deallocate(allocation, bytes = 1, align = 1);
             }}
             "#,
@@ -283,14 +283,14 @@ fn returned_owner_facts_follow_only_the_active_result_payload() {
             func caller(pos owner: Owner, pos reject: bool, pos change: bool)
                 requires(trusted held(&owner))
             {{
-                match consume forward(owner, reject, change)
+                match consume trusted forward(owner, reject, change)
                 {{
                     case Ok(_)
                     {{
                     }}
                     case Error(rejected)
                     {{
-                        use_owner(rejected);
+                        trusted use_owner(rejected);
                     }}
                 }}
             }}

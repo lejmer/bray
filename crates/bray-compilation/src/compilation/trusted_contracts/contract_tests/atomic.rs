@@ -186,7 +186,7 @@ fn production_raw_synchronization_pointer_does_not_grant_safe_atomic_access() {
 
     func production_probe()
     {
-        let pointer = trusted bray.runtime.bootstrap.host.synchronization_pointer();
+        let pointer = bray.runtime.bootstrap.host.synchronization_pointer();
         let borrowed = trusted &pointer.*;
 
         core.atomic.store<u64, 2>(&borrowed.lock, 0);
@@ -195,9 +195,12 @@ fn production_raw_synchronization_pointer_does_not_grant_safe_atomic_access() {
 
     let compilation = production_host_compilation(source);
 
-    let checked = crate::test_support::source_function_lowering(&compilation, "production_probe");
-
-    let diagnostics = checked.diagnostics().iter().collect::<Vec<_>>();
+    let diagnostics = compilation
+        .semantic_unit_diagnostics_with_cancellation(
+            crate::test_support::source_function_body_key(&compilation, "production_probe"),
+            &crate::fact::CancellationToken::new(),
+        )
+        .expect("the probe must be checked");
 
     assert!(
         diagnostics

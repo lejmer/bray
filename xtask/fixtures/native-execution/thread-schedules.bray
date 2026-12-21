@@ -61,7 +61,7 @@ internal async func channel_senders_keep_their_order()
 {
     match consume std.channel.bounded<i32>(capacity = 2)
     {
-        case Ok((sender, receiver)) { await receive_from_two_senders(sender, receiver); }
+        case Ok((sender, receiver)) { await trusted receive_from_two_senders(sender, receiver); }
         case Error(_) { panic("a small channel must fit in memory"); }
     }
 }
@@ -77,17 +77,17 @@ internal async func receive_from_two_senders(
         trusted std.channel.owner.receiver(&receiver.owner.instance),
     )
 {
-    let first_sender: std.channel.Sender<i32> = sender.duplicate();
-    let second_sender: std.channel.Sender<i32> = sender.duplicate();
-    let first: Task<unit> = send_sequence(first_sender, first = 0).start();
-    let second: Task<unit> = send_sequence(second_sender, first = 1_000).start();
+    let first_sender: std.channel.Sender<i32> = trusted sender.duplicate();
+    let second_sender: std.channel.Sender<i32> = trusted sender.duplicate();
+    let first: Task<unit> = trusted send_sequence(first_sender, first = 0).start();
+    let second: Task<unit> = trusted send_sequence(second_sender, first = 1_000).start();
     let mut first_expected: i32 = 0;
     let mut second_expected: i32 = 1_000;
     let mut received: i32 = 0;
 
     while received < 16
     {
-        if let Received(value) = try await receiver.receive().start().join()
+        if let Received(value) = try await trusted receiver.receive().start().join()
         {
             if value < 1_000
             {
@@ -111,8 +111,8 @@ internal async func receive_from_two_senders(
     try await first.join();
     try await second.join();
 
-    sender.close();
-    receiver.close();
+    trusted sender.close();
+    trusted receiver.close();
 }
 
 internal async func send_sequence(pos mut sender: std.channel.Sender<i32>, pos first: i32)
@@ -125,7 +125,7 @@ internal async func send_sequence(pos mut sender: std.channel.Sender<i32>, pos f
 
     while offset < 8
     {
-        let sent: Result<unit, std.channel.SendError<i32>> = await sender.send(first + offset);
+        let sent: Result<unit, std.channel.SendError<i32>> = await trusted sender.send(first + offset);
 
         assert(sent matches Ok(_));
 
@@ -133,7 +133,7 @@ internal async func send_sequence(pos mut sender: std.channel.Sender<i32>, pos f
         await std.task.yield_now();
     }
 
-    sender.close();
+    trusted sender.close();
 }
 
 internal async func mutex_holders_exclude_each_other()
@@ -222,15 +222,15 @@ internal async func cross_barrier(pos barrier: &std.sync.Barrier, pos leaders: &
 internal async func free_spin_lock_admits_any_running_thread()
 {
     let counter: std.sync.SpinLock<u32> = std.sync.SpinLock<u32>(0);
-    let first: Task<unit> = trusted increment_spin_lock(&counter, pauses = 1).start();
-    let second: Task<unit> = trusted increment_spin_lock(&counter, pauses = 0).start();
-    let third: Task<unit> = trusted increment_spin_lock(&counter, pauses = 0).start();
+    let first: Task<unit> = increment_spin_lock(&counter, pauses = 1).start();
+    let second: Task<unit> = increment_spin_lock(&counter, pauses = 0).start();
+    let third: Task<unit> = increment_spin_lock(&counter, pauses = 0).start();
 
     try await first.join();
     try await second.join();
     try await third.join();
 
-    let mut guard: std.sync.SpinLockGuard<u32> = trusted counter.lock();
+    let mut guard: std.sync.SpinLockGuard<u32> = counter.lock();
 
     assert(guard.get() == 24);
 }
@@ -245,7 +245,7 @@ trusted internal async func increment_spin_lock(pos counter: &std.sync.SpinLock<
         {
             trusted pause_at_spin(pauses);
 
-            let mut guard: std.sync.SpinLockGuard<u32> = trusted counter.lock();
+            let mut guard: std.sync.SpinLockGuard<u32> = counter.lock();
 
             trusted pause_at_spin(0);
 

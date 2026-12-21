@@ -273,11 +273,11 @@ fn renewed_loan_guarantees_survive_loop_joins_in_source_and_imported_calls() {
 
                         while again
                         {{
-                            {api}.observe(&owner.acquisition);
-                            {api}.renew(owner);
+                            trusted {api}.observe(&owner.acquisition);
+                            trusted {api}.renew(owner);
                         }}
 
-                        {api}.observe(&owner.acquisition);
+                        trusted {api}.observe(&owner.acquisition);
                     }}
                 "#
                 );
@@ -413,7 +413,7 @@ fn disjoint_raw_slot_moves_still_invalidate_opaque_reachable_observations() {
             uses(raw_memory)
         {
             let first = trusted core.memory.read<Header>(primary);
-            inspect(incident);
+            trusted inspect(incident);
             let second = trusted core.memory.read<Header>(incident);
             return first.value + second.value;
         }
@@ -1542,7 +1542,7 @@ fn execution_guarantees_retain_foreign_trust_and_caller_obligations() {
                     uses(foreign_call)
                     executes(total)
                 {{
-                    return example.package.api.asserted();
+                    return trusted example.package.api.asserted();
                 }}
             "#
         );
@@ -1665,27 +1665,27 @@ fn imported_trusted_contracts_preserve_requirements_and_live_witnesses() {
     for (body, valid) in [
         ("let value = example.package.api.negative_owner(); let copied = value;", false),
         (
-            "let value = example.package.api.owner(); example.package.api.observe(&value);",
+            "let value = example.package.api.owner(); trusted example.package.api.observe(&value);",
             true,
         ),
         (
-            "let value = example.package.api.conditional_owner(true); example.package.api.observe(&value);",
+            "let value = example.package.api.conditional_owner(true); trusted example.package.api.observe(&value);",
             true,
         ),
         (
-            "let value = example.package.api.conditional_owner(false); example.package.api.observe(&value);",
+            "let value = example.package.api.conditional_owner(false); trusted example.package.api.observe(&value);",
             false,
         ),
         (
-            "let value = example.package.api.owner(); let moved = value; example.package.api.observe(&moved);",
+            "let value = example.package.api.owner(); let moved = value; trusted example.package.api.observe(&moved);",
             true,
         ),
         (
-            "let value: example.package.api.Owner = { epoch = 1 }; example.package.api.observe(&value);",
+            "let value: example.package.api.Owner = { epoch = 1 }; trusted example.package.api.observe(&value);",
             false,
         ),
         (
-            "let mut value = example.package.api.owner(); value.epoch = 2; example.package.api.observe(&value);",
+            "let mut value = example.package.api.owner(); value.epoch = 2; trusted example.package.api.observe(&value);",
             false,
         ),
         (
@@ -1753,13 +1753,13 @@ fn imported_mixed_predicate_conditions_preserve_trusted_occurrences() {
     );
 
     for (precondition, body, valid) in [
-        ("", "observe(value, flag);", false),
-        ("requires(trusted live(value))", "observe(value, flag);", true),
-        ("requires(flag)", "observe(value, flag);", true),
-        ("requires(trusted ready(value))", "observe_guarded(value);", true),
-        ("", "observe_guarded(value);", false),
-        ("requires(trusted ready(value))", "observe_live(make(value));", true),
-        ("", "observe_live(make(value));", false),
+        ("", "trusted observe(value, flag);", false),
+        ("requires(trusted live(value))", "trusted observe(value, flag);", true),
+        ("requires(flag)", "trusted observe(value, flag);", true),
+        ("requires(trusted ready(value))", "trusted observe_guarded(value);", true),
+        ("", "trusted observe_guarded(value);", false),
+        ("requires(trusted ready(value))", "trusted observe_live(make(value));", true),
+        ("", "trusted observe_live(make(value));", false),
     ] {
         let precondition = precondition
             .replace("live(", "example.package.api.live(")
@@ -1797,19 +1797,19 @@ fn imported_mixed_predicate_conditions_preserve_trusted_occurrences() {
 
     for (body, valid) in [
         (
-            "example.package.api.observe_live(example.package.api.make_borrowed(&value));",
+            "trusted example.package.api.observe_live(example.package.api.make_borrowed(&value));",
             true,
         ),
         (
-            "example.package.api.observe_live(example.package.api.make_borrowed_pure(&value));",
+            "trusted example.package.api.observe_live(example.package.api.make_borrowed_pure(&value));",
             true,
         ),
         (
-            "value = 1; example.package.api.observe_live(example.package.api.make_borrowed_pure(&value));",
+            "value = 1; trusted example.package.api.observe_live(example.package.api.make_borrowed_pure(&value));",
             false,
         ),
         (
-            "value = 1; example.package.api.observe_live(example.package.api.make_borrowed(&value));",
+            "value = 1; trusted example.package.api.observe_live(example.package.api.make_borrowed(&value));",
             false,
         ),
     ] {
@@ -1845,7 +1845,7 @@ fn imported_mixed_predicate_conditions_preserve_trusted_occurrences() {
             r#"
             module app;
             using example.package.api;
-            func caller(pos value: &(bool, bool)) {precondition} {{ example.package.api.observe_component(value); }}
+            func caller(pos value: &(bool, bool)) {precondition} {{ trusted example.package.api.observe_component(value); }}
         "#
         );
 
@@ -1873,7 +1873,7 @@ fn imported_mixed_predicate_conditions_preserve_trusted_occurrences() {
             r#"
             module app;
             using example.package.api;
-            func caller(pos value: &[u8; 1]) {precondition} {{ example.package.api.observe_array(value); }}
+            func caller(pos value: &[u8; 1]) {precondition} {{ trusted example.package.api.observe_array(value); }}
         "#
         );
 
@@ -1948,7 +1948,7 @@ fn imported_cleanup_guarantees_reach_following_calls() {
             func caller() {{
                 {{ let value: example.package.api.Producer = {{ tag = 0 }}; }}
                 {interference}
-                example.package.api.observe();
+                trusted example.package.api.observe();
             }}
         "#
         );
@@ -1995,7 +1995,7 @@ fn imported_cleanup_postconditions_follow_the_updated_borrowed_storage() {
                 let second: example.package.api.Owner = {{ epoch = 0 }};
                 {{ let writer: example.package.api.Writer = {{ slot = &mut first }}; }}
                 {mutation}
-                example.package.api.observe(&{observed});
+                trusted example.package.api.observe(&{observed});
             }}
         "#
         );
@@ -2073,7 +2073,7 @@ fn imported_forwarded_carrier_preserves_its_original_boundary() {
 
     for (body, valid) in [
         (
-            "let wrapper = example.package.api.wrap(); let guard = wrapper.guard; example.package.api.observe(&guard);",
+            "let wrapper = example.package.api.wrap(); let guard = wrapper.guard; trusted example.package.api.observe(&guard);",
             true,
         ),
         ("let marker = example.package.api.wrap().guard.marker;", false),
@@ -2112,11 +2112,11 @@ fn imported_static_owner_retains_initializer_authority() {
 
     for (body, valid) in [
         (
-            "example.package.api.observe(&example.package.api.OWNER); example.package.api.opaque(); example.package.api.observe(&example.package.api.OWNER);",
+            "trusted example.package.api.observe(&example.package.api.OWNER); example.package.api.opaque(); trusted example.package.api.observe(&example.package.api.OWNER);",
             true,
         ),
         (
-            "let owner = example.package.api.Owner { marker = example.package.api.Marker {} }; example.package.api.observe(&owner);",
+            "let owner = example.package.api.Owner { marker = example.package.api.Marker {} }; trusted example.package.api.observe(&owner);",
             false,
         ),
     ] {
@@ -2282,7 +2282,7 @@ fn imported_checked_edges_retain_the_producers_selected_entry_domain() {
             requires(trusted admitted(value))
             executes(total)
         {
-            leaf(value);
+            trusted leaf(value);
         }
     ",
     );
@@ -2307,7 +2307,7 @@ fn imported_checked_edges_retain_the_producers_selected_entry_domain() {
                 {entry}
                 executes(total)
             {{
-                example.package.api.wrapper(value);
+                trusted example.package.api.wrapper(value);
             }}
         "
         );
@@ -2430,7 +2430,7 @@ fn checked_total_calls_support_imported_static_termination() {
         {{
             let value = prepared();
 
-            yield trusted kept<Owner>(
+            yield kept<Owner>(
                 {{
                     marker = value.0,
                     value = value.1,
@@ -2454,7 +2454,7 @@ fn checked_total_calls_support_imported_static_termination() {
         {
             let value = example.package.api.prepared();
 
-            yield trusted example.package.api.kept<example.package.api.Owner>(
+            yield example.package.api.kept<example.package.api.Owner>(
                 {
                     marker = value.0,
                     value = value.1,
@@ -2685,7 +2685,7 @@ fn guarded_foreign_assertions_and_postconditions_match_imported_behavior() {
             using example.package.api;
             trusted func root(pos flag: bool) -> bool
                 uses(foreign_call) {requirement} executes(total) ensures(result)
-            {{ return example.package.api.asserted({argument}); }}
+            {{ return trusted example.package.api.asserted({argument}); }}
         "#
         );
 
@@ -2816,18 +2816,18 @@ fn imported_address_retirement_preserves_independent_returned_guarantees() {
         { return core.memory.offset<u32>(receipt.pointer, elements = 0); }
         func forward(pos pointer: DataPointer<u32>) -> Receipt
             requires(trusted core.memory.valid_read<u32>(pointer = pointer, count = 1))
-        { return shifted(pointer); }
+        { return trusted shifted(pointer); }
         func forward_explicit(pos pointer: DataPointer<u32>) -> Receipt
             requires(trusted core.memory.valid_read<u32>(pointer = pointer, count = 1))
             ensures(trusted core.memory.valid_read<u32>(pointer = result.pointer, count = 1))
-        { return shifted(pointer); }
+        { return trusted shifted(pointer); }
         func forward_default(pos payload: &u32, pos receipt: Receipt = produce(payload)) -> Receipt
             requires(trusted held(owner = &receipt.marker), trusted core.memory.valid_read<u32>(pointer = receipt.pointer, count = 1))
         { return receipt; }
         trusted async func shifted_async(pos pointer: DataPointer<u32>) -> Receipt
             requires(trusted core.memory.valid_read<u32>(pointer = pointer, count = 1))
             ensures(trusted held(owner = &result.marker), trusted core.memory.valid_read<u32>(pointer = result.pointer, count = 1))
-        { return shifted(pointer); }
+        { return trusted shifted(pointer); }
         func observe_raw(pos pointer: DataPointer<u32>)
             requires(trusted core.memory.valid_read<u32>(pointer = pointer, count = 1)) {}
         func observe_marker(pos receipt: &Receipt)
@@ -2842,43 +2842,43 @@ fn imported_address_retirement_preserves_independent_returned_guarantees() {
     for (value, after, valid, asynchronous) in [
         (
             "example.package.api.produce(&payload)",
-            "example.package.api.observe_address(&receipt);",
+            "trusted example.package.api.observe_address(&receipt);",
             false,
             false,
         ),
         (
             "example.package.api.shifted(core.memory.address_of<u32>(&payload))",
-            "example.package.api.observe_address(&receipt);",
+            "trusted example.package.api.observe_address(&receipt);",
             false,
             false,
         ),
         (
             "example.package.api.derived(example.package.api.produce(&payload))",
-            "example.package.api.observe_raw(receipt);",
+            "trusted example.package.api.observe_raw(receipt);",
             false,
             false,
         ),
         (
             "example.package.api.forward(core.memory.address_of<u32>(&payload))",
-            "example.package.api.observe_address(&receipt);",
+            "trusted example.package.api.observe_address(&receipt);",
             false,
             false,
         ),
         (
             "example.package.api.forward_explicit(core.memory.address_of<u32>(&payload))",
-            "example.package.api.observe_address(&receipt);",
+            "trusted example.package.api.observe_address(&receipt);",
             false,
             false,
         ),
         (
             "example.package.api.forward_default(&payload)",
-            "example.package.api.observe_address(&receipt);",
+            "trusted example.package.api.observe_address(&receipt);",
             false,
             false,
         ),
         (
             "await example.package.api.shifted_async(core.memory.address_of<u32>(&payload))",
-            "example.package.api.observe_address(&receipt);",
+            "trusted example.package.api.observe_address(&receipt);",
             false,
             true,
         ),
@@ -2969,31 +2969,31 @@ fn imported_input_and_sibling_address_guarantees_keep_their_storage_bounds() {
 
     for (body, valid) in [
         (
-            "let payload: u32 = 0; trusted example.package.api.set(&mut receipt, &payload); example.package.api.observe(receipt.pointer);",
+            "let payload: u32 = 0; trusted example.package.api.set(&mut receipt, &payload); trusted example.package.api.observe(receipt.pointer);",
             true,
         ),
         (
-            "{ let payload: u32 = 0; trusted example.package.api.set(&mut receipt, &payload); } example.package.api.observe(receipt.pointer);",
+            "{ let payload: u32 = 0; trusted example.package.api.set(&mut receipt, &payload); } trusted example.package.api.observe(receipt.pointer);",
             false,
         ),
         (
-            "{ let payload: u32 = 0; trusted example.package.api.set(&mut receipt, &payload); } example.package.api.observe_marker(&receipt);",
+            "{ let payload: u32 = 0; trusted example.package.api.set(&mut receipt, &payload); } trusted example.package.api.observe_marker(&receipt);",
             false,
         ),
         (
-            "{ let payload: u32 = 0; trusted receipt.set(&payload); } example.package.api.observe(receipt.pointer);",
+            "{ let payload: u32 = 0; trusted receipt.set(&payload); } trusted example.package.api.observe(receipt.pointer);",
             false,
         ),
         (
-            "{ let payload: u32 = 0; trusted receipt.set(&payload); } example.package.api.observe_marker(&receipt);",
+            "{ let payload: u32 = 0; trusted receipt.set(&payload); } trusted example.package.api.observe_marker(&receipt);",
             false,
         ),
         (
-            "let token = { let payload: u32 = 0; yield trusted example.package.api.set_result(&mut receipt, &payload); }; example.package.api.observe(receipt.pointer);",
+            "let token = { let payload: u32 = 0; yield trusted example.package.api.set_result(&mut receipt, &payload); }; trusted example.package.api.observe(receipt.pointer);",
             false,
         ),
         (
-            "let token = { let payload: u32 = 0; yield trusted example.package.api.set_result(&mut receipt, &payload); }; example.package.api.observe_marker(&receipt); example.package.api.observe_token(&token);",
+            "let token = { let payload: u32 = 0; yield trusted example.package.api.set_result(&mut receipt, &payload); }; trusted example.package.api.observe_marker(&receipt); trusted example.package.api.observe_token(&token);",
             false,
         ),
     ] {
@@ -3028,8 +3028,8 @@ fn imported_input_and_sibling_address_guarantees_keep_their_storage_bounds() {
             using example.package.api;
             func caller() {{
                 let retained: u32 = 1;
-                let values = {{ let expired: u32 = 0; yield trusted example.package.api.{forwarding}(trusted example.package.api.produce(&expired, &retained)); }};
-                example.package.api.observe(values.{field});
+                let values = {{ let expired: u32 = 0; yield trusted example.package.api.{forwarding}(example.package.api.produce(&expired, &retained)); }};
+                trusted example.package.api.observe(values.{field});
             }}
         "#
             ),
@@ -3069,7 +3069,7 @@ fn imported_address_store_keeps_destination_initialization_independent_of_the_po
 
     for (after, valid) in [
         ("_ = bits;", true),
-        ("_ = core.memory.read<u32>(bits);", false),
+        ("_ = trusted core.memory.read<u32>(bits);", false),
     ] {
         let source = format!(
             r#"
@@ -3127,30 +3127,35 @@ fn imported_input_address_postconditions_preserve_independent_field_origins() {
         ("set(&mut values, &expired, &retained);", false),
         ("values.set(&expired, &retained);", false),
         (
-            "let sources = produce(&expired, &retained); copy_owned(&mut values, sources);",
+            "let sources = produce(&expired, &retained); trusted copy_owned(&mut values, sources);",
             false,
         ),
         (
-            "let sources = produce(&expired, &retained); copy_borrowed(&mut values, &sources);",
+            "let sources = produce(&expired, &retained); trusted copy_borrowed(&mut values, &sources);",
             false,
         ),
         (
-            "let sources = produce(&expired, &retained); derive_owned(&mut values, sources);",
+            "let sources = produce(&expired, &retained); trusted derive_owned(&mut values, sources);",
             false,
         ),
         (
-            "let sources = produce(&expired, &retained); derive_borrowed(&mut values, &sources);",
+            "let sources = produce(&expired, &retained); trusted derive_borrowed(&mut values, &sources);",
             false,
         ),
-        ("let sources = produce(&expired, &retained); yield copy_from(&sources);", true),
+        (
+            "let sources = produce(&expired, &retained); yield trusted copy_from(&sources);",
+            true,
+        ),
     ] {
         let field = "left";
 
         let body = if returned {
-            format!("let retained: u32 = 1; let values = {{ let expired: u32 = 0; {call} }}; observe(values.{field});")
+            format!(
+                "let retained: u32 = 1; let values = {{ let expired: u32 = 0; {call} }}; trusted observe(values.{field});"
+            )
         } else {
             format!(
-                "let retained: u32 = 1; let mut values = empty(); {{ let expired: u32 = 0; {call} }} observe(values.{field});"
+                "let retained: u32 = 1; let mut values = empty(); {{ let expired: u32 = 0; {call} }} trusted observe(values.{field});"
             )
         };
 
@@ -3196,10 +3201,10 @@ fn imported_mutated_address_sources_preserve_their_entry_bounds() {
     );
 
     for operation in [
-        "transfer(&mut destination, &mut source);",
-        "destination = take(&mut source);",
-        "destination.receive(&mut source);",
-        "destination = source.take();",
+        "trusted transfer(&mut destination, &mut source);",
+        "destination = trusted take(&mut source);",
+        "trusted destination.receive(&mut source);",
+        "destination = trusted source.take();",
     ] {
         for clear in [false, true] {
             for expired in [false, true] {
@@ -3216,7 +3221,7 @@ fn imported_mutated_address_sources_preserve_their_entry_bounds() {
                 };
 
                 let body = format!(
-                    "let retained: u32 = 1; let mut source = produce(&retained); let mut destination = empty(); {{ let expired: u32 = 0; source = produce(&{payload}); {operation} }} observe(destination.pointer);"
+                    "let retained: u32 = 1; let mut source = produce(&retained); let mut destination = empty(); {{ let expired: u32 = 0; source = produce(&{payload}); {operation} }} trusted observe(destination.pointer);"
                 );
 
                 let provider = compilation(&provider);
@@ -3228,7 +3233,7 @@ fn imported_mutated_address_sources_preserve_their_entry_bounds() {
 
                 body = body
                     .replace(" transfer(", " example.package.api.transfer(")
-                    .replace("= take(", "= example.package.api.take(");
+                    .replace("= trusted take(", "= trusted example.package.api.take(");
 
                 let consumer = execution_consumer(
                     &provider,

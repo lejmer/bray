@@ -269,7 +269,7 @@ fn buffer_traversal_admits_local_work_and_retains_it_after_borrowed_release() {
 
         trusted async func allocate_owner() uses(manual_alloc)
         {
-            let buffer: std.memory.RawBuffer<Owner> = internal std.memory.allocate_buffer<Owner>(
+            let buffer: std.memory.RawBuffer<Owner> = trusted internal std.memory.allocate_buffer<Owner>(
                 capacity = 0, bytes = 0, align = std.memory.align_of<Owner>());
         }
     "#;

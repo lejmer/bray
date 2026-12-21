@@ -56,7 +56,7 @@ func exercise(pos callback: func() -> unit, pos active: bool)
         callback();
         state.progress += 1;
         callback();
-        observe(&state.owner);
+        trusted observe(&state.owner);
     }
 
     let selected = if active
@@ -72,7 +72,7 @@ func exercise(pos callback: func() -> unit, pos active: bool)
 
     match consume selected
     {
-        case Selection.Active(value) { observe(&value.owner); }
+        case Selection.Active(value) { trusted observe(&value.owner); }
         case Selection.Empty {}
     }
 }
@@ -100,7 +100,7 @@ func exercise_return(pos callback: func() -> unit, pos choose_high: bool)
         progress = 0
     };
 
-    let returned_state = update_state(initial_state, choose_high);
+    let returned_state = trusted update_state(initial_state, choose_high);
 
     let expected_progress: u32 = if choose_high
     {
@@ -114,7 +114,7 @@ func exercise_return(pos callback: func() -> unit, pos choose_high: bool)
     callback();
     assert(returned_state.progress == expected_progress);
     assert(returned_state.owner.value == 7);
-    observe(&returned_state.owner);
+    trusted observe(&returned_state.owner);
 }
 
 struct ScopedOwner
@@ -131,7 +131,7 @@ struct ScopedOwner
     exit(pos entered_state: State)
         requires(trusted retained(marker = &entered_state.owner.marker))
     {
-        observe(&entered_state.owner);
+        trusted observe(&entered_state.owner);
     }
 }
 
@@ -143,13 +143,13 @@ func exercise_scope(pos callback: func() -> unit, pos early_exit: bool)
         progress = 0
     };
 
-    let mut returned_state = update_state(initial_state, early_exit);
+    let mut returned_state = trusted update_state(initial_state, early_exit);
 
     while returned_state.progress != 10
     {
         callback();
         returned_state.progress += 1;
-        observe(&returned_state.owner);
+        trusted observe(&returned_state.owner);
     }
 
     let scoped_owner: ScopedOwner =
@@ -160,7 +160,7 @@ func exercise_scope(pos callback: func() -> unit, pos early_exit: bool)
     _ = with entered_state = scoped_owner
     {
         callback();
-        observe(&entered_state.owner);
+        trusted observe(&entered_state.owner);
 
         if early_exit
         {

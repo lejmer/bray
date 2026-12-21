@@ -10,13 +10,13 @@ func probe_attachment_finish()
     requires(trusted native_acquisition())
 {
     let owner = trusted acquire();
-    _ = trusted finish(owner);
+    _ = finish(owner);
 }
 
 func probe_attachment_mutated()
     requires(trusted native_acquisition())
 {
-    let mut owner = trusted acquire();
+    let mut owner = acquire();
     owner.identity = 1;
 }
 

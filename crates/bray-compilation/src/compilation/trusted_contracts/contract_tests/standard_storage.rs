@@ -78,7 +78,7 @@ fn absent_buffer_cleanup_preserves_unrelated_input_facts() {
                     let buffer: std.memory.RawBuffer<u8>? = {value};
                 }}
 
-                observe(pointer);
+                trusted observe(pointer);
             }}
         "#
         );

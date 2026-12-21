@@ -6,23 +6,23 @@ use bray_diagnostics::DiagnosticKind;
 fn nullable_acquisition_contract_follows_the_present_owner() {
     for (body, valid) in [
         (
-            "let value = acquire(); match consume value { case ?guard { observe(guard); } case none {} }",
+            "let value = acquire(); match consume value { case ?guard { trusted observe(guard); } case none {} }",
             true,
         ),
         (
-            "let value = acquire(); match consume value { case ?guard { let mut changed = guard; changed.active = false; observe(changed); } case none {} }",
+            "let value = acquire(); match consume value { case ?guard { let mut changed = guard; changed.active = false; trusted observe(changed); } case none {} }",
             false,
         ),
         (
-            "let value = acquire(); match consume value { case ?guard { let fake: Guard = { active = guard.active }; observe(fake); } case none {} }",
+            "let value = acquire(); match consume value { case ?guard { let fake: Guard = { active = guard.active }; trusted observe(fake); } case none {} }",
             false,
         ),
-        ("forward(acquire());", true),
+        ("trusted forward(acquire());", true),
         (
-            "let value = acquire(); match consume value { case ?guard { observe(guard); observe(guard); } case none {} }",
+            "let value = acquire(); match consume value { case ?guard { trusted observe(guard); trusted observe(guard); } case none {} }",
             false,
         ),
-        ("let guard: Guard = { active = true }; observe(guard);", false),
+        ("let guard: Guard = { active = true }; trusted observe(guard);", false),
     ] {
         let source = format!(
             r#"
@@ -49,7 +49,7 @@ fn nullable_acquisition_contract_follows_the_present_owner() {
                 {{
                     case ?guard
                     {{
-                        observe(guard);
+                        trusted observe(guard);
                     }}
                     case none
                     {{
@@ -606,7 +606,7 @@ fn nullable_propagation_keeps_only_the_successful_carriers_authority() {
         func caller(pos fail: bool) -> unit?
         {
             let owner: Owner = maybe(fail)?;
-            observe(&owner);
+            trusted observe(&owner);
             return unit;
         }
     "#,
@@ -683,7 +683,7 @@ fn nullable_input_adaptation_preserves_physical_owners_and_rejected_values() {
                 let selected = &owner.value;
                 _ = exchange(selected.pointer);
                 activity();
-                observe(selected);
+                trusted observe(selected);
             }}
             func release(pos owner: Owner)
                 requires(trusted live(&owner.marker))
@@ -705,7 +705,7 @@ fn nullable_input_adaptation_preserves_physical_owners_and_rejected_values() {
             {{
                 _ = exchange(owner.pointer);
                 {operation}
-                match consume forward(owner, reject)
+                match consume trusted forward(owner, reject)
                 {{
                     case Ok(_)
                     {{
@@ -716,7 +716,7 @@ fn nullable_input_adaptation_preserves_physical_owners_and_rejected_values() {
                         {{
                             case ?value
                             {{
-                                release(value);
+                                trusted release(value);
                             }}
                             case none
                             {{
@@ -727,13 +727,13 @@ fn nullable_input_adaptation_preserves_physical_owners_and_rejected_values() {
             }}
             func caller(pos pointer: DataPointer<u8>, pos reject: bool)
             {{
-                caller_existing(make(pointer), reject);
-                _ = relay(make(pointer), reject);
+                trusted caller_existing(make(pointer), reject);
+                _ = trusted relay(make(pointer), reject);
             }}
             func relay(pos owner: Owner, pos reject: bool) -> Result<unit, (Owner?, u32)>
                 requires(trusted live(&owner.marker))
             {{
-                return forward(owner, reject);
+                return trusted forward(owner, reject);
             }}
             "#
         );

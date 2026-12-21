@@ -86,13 +86,12 @@ trusted func main() -> i32
 
     let final_pointer = core.atomic.load<DataPointer<u32>, 1>(&pointer);
 
-    let pointers_match = core.target.address_equal<u32>(loaded_pointer, first_pointer) && core.target.address_equal<
-        u32
-    >(exchanged_pointer, first_pointer) && pointer_exchange.1 && core.target.address_equal<u32>(
-        pointer_exchange.0,
-        second_pointer
-    ) && pointer_restore.1 && core.target.address_equal<u32>(pointer_restore.0, first_pointer) &&
-        core.target.address_equal<u32>(final_pointer, second_pointer);
+    let pointers_match = trusted core.target.address_equal<u32>(loaded_pointer, first_pointer) &&
+        trusted core.target.address_equal<u32>(exchanged_pointer, first_pointer) && pointer_exchange.1 &&
+        trusted core.target.address_equal<u32>(pointer_exchange.0, second_pointer) && pointer_restore.1 &&
+        trusted core.target.address_equal<u32>(pointer_restore.0, first_pointer) && trusted core.target.address_equal<
+            u32
+        >(final_pointer, second_pointer);
 
     let wrapped = core.atomic.initialize<Counter>(
         Counter

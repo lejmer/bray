@@ -688,7 +688,7 @@ fn a_value_that_paths_meet_with_keeps_its_evidence_inside_another_value() {
             {
                 let kept = match consume holder.slot
                 {
-                    case Slot.Open(value) { yield close(value); }
+                    case Slot.Open(value) { yield trusted close(value); }
                     case Slot.Closed(value) { yield value; }
                 };
 
@@ -701,7 +701,7 @@ fn a_value_that_paths_meet_with_keeps_its_evidence_inside_another_value() {
             {
                 let kept = match consume holder.slot
                 {
-                    case Slot.Open(value) { yield close(value); }
+                    case Slot.Open(value) { yield trusted close(value); }
                     case Slot.Closed(_) { yield { marker = Marker {} }; }
                 };
 

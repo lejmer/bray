@@ -619,7 +619,7 @@ fn a_result_that_borrows_what_a_raw_pointer_addresses_leaves_the_pointer_and_the
                 func fill(pos buffer: &mut Buffer<u32>)
                     ensures(buffer.count > 0)
                 {{
-                    let values = trusted lend<u32>(buffer);
+                    let values = lend<u32>(buffer);
 
                     values[0] = 1;
                 }}
@@ -627,7 +627,7 @@ fn a_result_that_borrows_what_a_raw_pointer_addresses_leaves_the_pointer_and_the
                 func first(pos buffer: &mut Buffer<u32>) -> &mut u32
                     {clause}
                 {{
-                    let values = trusted lend<u32>(buffer);
+                    let values = lend<u32>(buffer);
 
                     return &mut values[0];
                 }}
@@ -635,7 +635,7 @@ fn a_result_that_borrows_what_a_raw_pointer_addresses_leaves_the_pointer_and_the
                 func find(pos buffer: &mut Buffer<u32>, pos key: u32) -> (&mut u32)?
                     {clause}
                 {{
-                    let values = trusted lend<u32>(buffer);
+                    let values = lend<u32>(buffer);
                     let count: usize = values.length();
                     let mut index: usize = 0;
 

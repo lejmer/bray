@@ -75,7 +75,7 @@ fn a_value_that_ends_needs_what_its_destructor_requires() {
     assert_unproven(
         r#"
             func held() { let guard = lock(); opaque(); }
-            func used() { let mut guard = lock(); guard.count += 1; need(&guard); }
+            func used() { let mut guard = lock(); guard.count += 1; trusted need(&guard); }
             func replaced() { let mut guard = lock(); guard = lock(); }
             func forged() { let made: Guard = { mark = {}, count = 0 }; }
             func replaced_by_forged() { let mut other = lock(); other = { mark = {}, count = 0 }; }
@@ -114,8 +114,8 @@ fn a_value_inside_another_one_ends_with_it() {
             func in_nullable() { let maybe: Guard? = lock(); opaque(); }
             func in_union() { let slot = Slot.Full(lock()); opaque(); }
             func tried() { let maybe = try_lock(); opaque(); }
-            func tried_and_used() { match try_lock() { case ?held { need(&held); } case none { opaque(); } } }
-            func tried_and_moved() { let maybe = try_lock(); match maybe { case ?held { release(held); } case none { opaque(); } } }
+            func tried_and_used() { match try_lock() { case ?held { trusted need(&held); } case none { opaque(); } } }
+            func tried_and_moved() { let maybe = try_lock(); match maybe { case ?held { trusted release(held); } case none { opaque(); } } }
             func absent() { let maybe: Guard? = none; opaque(); }
             func half_forged() { let half = Pair { left = lock(), right = { mark = {}, count = 0 } }; }
         "#,
@@ -159,8 +159,8 @@ fn a_value_in_a_box_ends_with_the_box() {
 
             func held() { let kept = box[InlineStorage<Held>](lock()); opaque(); }
             func lent() { let kept = box[InlineStorage<Held>](lock()); look(&kept); opaque(); }
-            func used() { let kept = box[InlineStorage<Held>](lock()); match &kept { case box(inner) { need(&inner); } } }
-            func emptied() { let kept = box[InlineStorage<Held>](lock()); let box(inner) = kept; opaque(); release(inner); }
+            func used() { let kept = box[InlineStorage<Held>](lock()); match &kept { case box(inner) { trusted need(&inner); } } }
+            func emptied() { let kept = box[InlineStorage<Held>](lock()); let box(inner) = kept; opaque(); trusted release(inner); }
             func replaced() { let mut kept = box[InlineStorage<Held>](lock()); kept = box[InlineStorage<Held>](lock()); }
             func in_struct() { let mut app = App { held = box[InlineStorage<Held>](lock()), ticks = 0 }; app.ticks += 1; }
             func waiting() { let both = (box[InlineStorage<Held>](lock()), how_many()); }
@@ -185,7 +185,7 @@ fn a_value_in_a_box_ends_with_the_box() {
                 let mut kept = box[InlineStorage<Held>](lock());
                 let box(inner) = kept;
 
-                release(inner);
+                trusted release(inner);
                 kept = box[InlineStorage<Held>](Held { mark = {}, count = 0 });
             }
         "#,
@@ -201,14 +201,14 @@ fn a_value_in_a_box_ends_with_the_box() {
 fn a_value_moved_on_some_paths_keeps_its_condition_on_the_others() {
     assert_unproven(
         r#"
-            func in_one_branch(pos flag: bool) { let guard = lock(); if flag { release(guard); } opaque(); }
+            func in_one_branch(pos flag: bool) { let guard = lock(); if flag { trusted release(guard); } opaque(); }
 
             func one_of_two(pos flag: bool)
             {
                 let first = lock();
                 let second = lock();
 
-                if flag { release(first); } else { release(second); }
+                if flag { trusted release(first); } else { trusted release(second); }
 
                 opaque();
             }
@@ -217,9 +217,9 @@ fn a_value_moved_on_some_paths_keeps_its_condition_on_the_others() {
             {
                 let mut guard = lock();
 
-                if flag { release(guard); guard = lock(); }
+                if flag { trusted release(guard); guard = lock(); }
 
-                need(&guard);
+                trusted need(&guard);
             }
 
             func in_a_loop(pos count: u32)
@@ -227,17 +227,17 @@ fn a_value_moved_on_some_paths_keeps_its_condition_on_the_others() {
                 let guard = lock();
                 let mut index: u32 = 0;
 
-                while index < count { index += 1; if index == 3 { release(guard); break; } }
+                while index < count { index += 1; if index == 3 { trusted release(guard); break; } }
             }
 
             func forged_in_one_branch(pos flag: bool)
             {
                 let mut mixed = lock();
 
-                if flag { release(mixed); mixed = { mark = {}, count = 0 }; }
+                if flag { trusted release(mixed); mixed = { mark = {}, count = 0 }; }
             }
         "#,
-        &["{ release(mixed); mixed = { mark = {}, count = 0 }; }"],
+        &["{ trusted release(mixed); mixed = { mark = {}, count = 0 }; }"],
     );
 }
 
@@ -245,15 +245,15 @@ fn a_value_moved_on_some_paths_keeps_its_condition_on_the_others() {
 fn a_number_is_worth_nothing_after_its_owner_ended() {
     assert_unproven(
         r#"
-            func before() { let file = create(); let number = file.number; write(number); }
+            func before() { let file = create(); let number = file.number; trusted write(number); }
 
             func after()
             {
                 let file = create();
                 let closed = file.number;
 
-                close(file);
-                write(closed);
+                trusted close(file);
+                trusted write(closed);
             }
 
             func after_some_paths(pos flag: bool)
@@ -261,9 +261,9 @@ fn a_number_is_worth_nothing_after_its_owner_ended() {
                 let file = create();
                 let uncertain = file.number;
 
-                if flag { close(file); }
+                if flag { trusted close(file); }
 
-                write(uncertain);
+                trusted write(uncertain);
             }
 
             func after_scope()
@@ -272,7 +272,7 @@ fn a_number_is_worth_nothing_after_its_owner_ended() {
 
                 { let file = create(); ended = file.number; }
 
-                write(ended);
+                trusted write(ended);
             }
         "#,
         &["write(closed)", "write(uncertain)", "write(ended)"],
@@ -313,7 +313,7 @@ fn a_promise_of_a_cleanup_call_counts_for_the_code_after_it() {
 
                 { let restores = Restores { mark = &first }; }
 
-                observe(&first);
+                trusted observe(&first);
             }
 
             func another()
@@ -323,7 +323,7 @@ fn a_promise_of_a_cleanup_call_counts_for_the_code_after_it() {
 
                 { let restores = Restores { mark = &second }; }
 
-                observe(&third);
+                trusted observe(&third);
             }
         "#,
         &["observe(&third)"],
@@ -365,7 +365,7 @@ fn a_value_keeps_its_condition_while_the_body_waits() {
                 requires(trusted live(&guard.mark))
             {
                 await suspend();
-                need(guard);
+                trusted need(guard);
             }
 
             async func held() { let guard = lock(); await suspend(); }
@@ -385,10 +385,10 @@ fn a_value_keeps_its_condition_while_the_body_waits() {
             async func shared_with_a_task()
             {
                 let guard = lock();
-                let task = look(&guard).start();
+                let task = trusted look(&guard).start();
 
                 try await task.join();
-                need(&guard);
+                trusted need(&guard);
             }
         "#,
         &[],
@@ -429,7 +429,7 @@ fn a_shared_borrow_does_not_let_a_call_change_its_owner() {
             func pointers(pos queue: &mut Queue, pos cell: &core.atomic.Atomic<DataPointer<u32>>)
             {
                 let mut guard = lock_queue(queue);
-                let list = guard.get();
+                let list = trusted guard.get();
                 let head = core.atomic.load<DataPointer<u32>, 0>(&list.head);
 
                 give(head);
@@ -599,14 +599,14 @@ fn a_finalizer_that_names_its_writes_keeps_what_it_promises_about_them() {
         {
             let mut slot: Slot = { number = 0 };
             { let ended: Declared = { slot = &mut slot }; }
-            write(slot.number);
+            trusted write(slot.number);
         }
 
         func undeclared()
         {
             let mut slot: Slot = { number = 0 };
             { let ended: Undeclared = { slot = &mut slot }; }
-            write(slot.number + 0);
+            trusted write(slot.number + 0);
         }
     "#;
 
@@ -640,7 +640,7 @@ fn a_raw_pointer_that_a_finalizer_stores_may_lead_into_the_ended_value() {
         {
             let mut slot: Slot = { pointer = core.memory.null<u32>() };
             { let ended: Stored = { slot = &mut slot, backing = backing }; }
-            observe(slot.pointer);
+            trusted observe(slot.pointer);
         }
     "#;
 

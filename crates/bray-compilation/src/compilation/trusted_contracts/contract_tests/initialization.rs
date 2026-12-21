@@ -18,7 +18,7 @@ fn initialized_protected_storage_transfers_and_consumes_its_witness() {
                 trusted func probe() -> u32
                     uses(unchecked_init)
                 {{
-                    let mut storage = trusted kept<u32>(42);
+                    let mut storage = kept<u32>(42);
                     {intervening}
                     return trusted core.memory.move_initialized<u32>(&mut storage);
                 }}
@@ -51,9 +51,9 @@ fn calls_that_write_outside_the_body_keep_storage_validity_of_input_memory() {
                 )
                 uses(raw_memory, unchecked_init)
             {{
-                core.memory.write<u8>(pointer, 1);
+                trusted core.memory.write<u8>(pointer, 1);
                 {intervening}
-                return core.memory.read<u8>(pointer);
+                return trusted core.memory.read<u8>(pointer);
             }}
         "#
         );
@@ -80,8 +80,8 @@ fn returned_terminal_storage_keeps_initialization_with_its_owner() {
             {{
                 let mut storage: Uninit<u32> = core.memory.uninit<u32>();
                 let value: u32 = 7;
-                trusted take_over<u32>(&value);
-                _ = core.memory.uninit_write<u32>(&mut storage, value);
+                take_over<u32>(&value);
+                _ = trusted core.memory.uninit_write<u32>(&mut storage, value);
                 return (1, storage);
             }}
             trusted func consume_terminal() -> u32
@@ -91,7 +91,7 @@ fn returned_terminal_storage_keeps_initialization_with_its_owner() {
                 if terminal.0 == 1
                 {{
                     {intervening}
-                    return core.memory.move_initialized<u32>(&mut terminal.1);
+                    return trusted core.memory.move_initialized<u32>(&mut terminal.1);
                 }}
                 return 0;
             }}
@@ -203,8 +203,8 @@ fn conditional_initialization_guarantees_reach_borrowed_fields() {
                     return 0;
                 }}
                 let value: u8 = 42;
-                trusted take_over<u8>(&value);
-                _ = core.memory.uninit_write<u8>(&mut storage.value, value);
+                take_over<u8>(&value);
+                _ = trusted core.memory.uninit_write<u8>(&mut storage.value, value);
                 return 1;
             }}
 

@@ -105,7 +105,7 @@ trusted func nothing_known(pos pointer: DataPointer<u8>) -> u8 uses(raw_memory)
 
 trusted func written(pos pointer: DataPointer<u8>) -> u8 uses(raw_memory, unchecked_init)
 {
-    trusted writable(pointer);
+    writable(pointer);
     trusted core.memory.write<u8>(pointer, 1);
 
     return trusted core.memory.read<u8>(pointer);
@@ -113,7 +113,7 @@ trusted func written(pos pointer: DataPointer<u8>) -> u8 uses(raw_memory, unchec
 
 trusted func never_written(pos pointer: DataPointer<u8>) -> u8 uses(raw_memory)
 {
-    trusted writable(pointer);
+    writable(pointer);
 
     return trusted core.memory.read<u8>(pointer);
 }
@@ -133,7 +133,7 @@ trusted func twice(pos pointer: DataPointer<Payload>) uses(raw_memory, unchecked
 {
     let alias = pointer;
 
-    trusted writable(pointer);
+    writable(pointer);
     trusted core.memory.write<Payload>(pointer, { value = 1 });
 
     let first = trusted core.memory.read<Payload>(alias);
@@ -144,7 +144,7 @@ trusted func written_again(pos pointer: DataPointer<Payload>) uses(raw_memory, u
 {
     let alias = pointer;
 
-    trusted writable(pointer);
+    writable(pointer);
     trusted core.memory.write<Payload>(pointer, { value = 1 });
 
     let first = trusted core.memory.read<Payload>(alias);
@@ -156,7 +156,7 @@ trusted func written_again(pos pointer: DataPointer<Payload>) uses(raw_memory, u
 
 trusted func copied(pos pointer: DataPointer<u8>) -> u8 uses(raw_memory, unchecked_init)
 {
-    trusted writable(pointer);
+    writable(pointer);
     trusted core.memory.write<u8>(pointer, 1);
 
     let first = trusted core.memory.read<u8>(pointer);
@@ -174,23 +174,23 @@ fn deallocation_ends_everything_known_about_the_memory() {
         r#"
 trusted func through_an_alias() uses(manual_alloc, raw_memory, unchecked_init)
 {
-    let pointer = core.memory.allocate(bytes = 1, align = 1);
+    let pointer = trusted core.memory.allocate(bytes = 1, align = 1);
     let alias = pointer;
 
     if core.memory.is_null<u8>(pointer) { return; }
 
-    trusted writable(pointer);
+    writable(pointer);
     trusted core.memory.deallocate(pointer = alias, bytes = 1, align = 1);
     trusted core.memory.write<u8>(pointer, 1);
 }
 
 trusted func on_each_path(pos condition: bool) uses(manual_alloc, raw_memory, unchecked_init)
 {
-    let pointer = core.memory.allocate(bytes = 1, align = 1);
+    let pointer = trusted core.memory.allocate(bytes = 1, align = 1);
 
     if core.memory.is_null<u8>(pointer) { return; }
 
-    trusted writable(pointer);
+    writable(pointer);
 
     if condition
     {
@@ -251,7 +251,7 @@ trusted func separate(pos pointer: DataPointer<Payload>) uses(raw_memory, unchec
 {
     let mut other: Payload = { value = 1 };
 
-    trusted writable(pointer);
+    writable(pointer);
     trusted core.memory.write<Payload>(pointer, { value = 1 });
     rewrite(&mut other);
     reads(&other);
@@ -261,7 +261,7 @@ trusted func separate(pos pointer: DataPointer<Payload>) uses(raw_memory, unchec
 
 trusted func handed_over(pos pointer: DataPointer<Payload>) uses(raw_memory, unchecked_init)
 {
-    trusted writable(pointer);
+    writable(pointer);
     trusted core.memory.write<Payload>(pointer, { value = 1 });
     receives(pointer);
 
@@ -284,23 +284,23 @@ func needs(pos holder: &Holder) requires(trusted filled(holder = holder)) {}
 
 trusted func overwrites(pos holder: &Holder) requires(trusted filled(holder = holder)) uses(raw_memory, unchecked_init)
 {
-    trusted writable(holder.pointer);
+    writable(holder.pointer);
     trusted core.memory.write<Payload>(holder.pointer, { value = 2 });
-    needs(holder);
+    trusted needs(holder);
 }
 
 extern trusted func scribble(pos pointer: DataPointer<Payload>);
 
 trusted func hands_over(pos holder: &Holder) requires(trusted filled(holder = holder))
 {
-    trusted scribble(holder.pointer);
-    needs(holder);
+    scribble(holder.pointer);
+    trusted needs(holder);
 }
 
 trusted func keeps(pos holder: &Holder) requires(trusted filled(holder = holder))
 {
     unrelated();
-    needs(holder);
+    trusted needs(holder);
 }
 "#,
         &[
@@ -317,8 +317,8 @@ fn a_chosen_pointer_needs_evidence_for_each_choice() {
 trusted func both(pos condition: bool, pos left: DataPointer<u8>, pos right: DataPointer<u8>)
     uses(raw_memory, unchecked_init)
 {
-    trusted writable(left);
-    trusted writable(right);
+    writable(left);
+    writable(right);
 
     let pointer = if condition { yield left; } else { yield right; };
 
@@ -328,7 +328,7 @@ trusted func both(pos condition: bool, pos left: DataPointer<u8>, pos right: Dat
 trusted func only_one(pos condition: bool, pos left: DataPointer<u8>, pos right: DataPointer<u8>)
     uses(raw_memory, unchecked_init)
 {
-    trusted writable(left);
+    writable(left);
 
     let pointer = if condition { yield left; } else { yield right; };
 
@@ -347,7 +347,7 @@ trusted func same_pointer(pos start: DataPointer<u8>, pos count: usize) uses(raw
 {
     let mut index: usize = 0;
 
-    trusted writable(start);
+    writable(start);
 
     while index < count
     {
@@ -361,7 +361,7 @@ trusted func next_pointer(pos start: DataPointer<u8>, pos count: usize) uses(raw
     let mut pointer = start;
     let mut index: usize = 0;
 
-    trusted writable(start);
+    writable(start);
 
     while index < count
     {
@@ -381,7 +381,7 @@ fn conditions_about_a_field_stay_while_other_fields_change() {
         r#"
 trusted func keeps()
 {
-    let mut owner = trusted open();
+    let mut owner = open();
 
     owner.current = core.memory.null<u16>();
     unrelated();
@@ -391,7 +391,7 @@ trusted func keeps()
 
 trusted func replaced()
 {
-    let mut owner = trusted open();
+    let mut owner = open();
 
     owner = { identity = Marker {}, current = core.memory.null<u16>() };
     trusted advance(&mut owner);
@@ -434,7 +434,7 @@ trusted func shorter_state(pos pointer: DataPointer<u8>)
 
 trusted func longer(pos pointer: DataPointer<u8>)
 {
-    trusted writable(pointer);
+    writable(pointer);
     trusted needs_four(pointer);
 }
 "#,
@@ -499,40 +499,40 @@ fn evidence_about_a_value_moves_with_it() {
 struct Holder {{ marker: Marker; count: u32; }}
 union Choice {{ Value(pos value: Marker); Empty; }}
 
-func variables() {{ let marker = seal(); let moved = marker; inspect(&moved); }}
-func parameters(pos marker: Marker) requires(trusted live(owner = &marker)) {{ let moved = marker; inspect(&moved); }}
-func tuples() {{ let pair = (1, seal()); inspect(&pair.1); let moved = pair.1; inspect(&moved); }}
+func variables() {{ let marker = seal(); let moved = marker; trusted inspect(&moved); }}
+func parameters(pos marker: Marker) requires(trusted live(owner = &marker)) {{ let moved = marker; trusted inspect(&moved); }}
+func tuples() {{ let pair = (1, seal()); trusted inspect(&pair.1); let moved = pair.1; trusted inspect(&moved); }}
 
 func fields()
 {{
     let holder: Holder = {{ marker = seal(), count = 1 }};
 
-    inspect(&holder.marker);
+    trusted inspect(&holder.marker);
 
     let moved = holder.marker;
 
-    inspect(&moved);
+    trusted inspect(&moved);
 }}
 
-func yielded() {{ let moved = {{ let marker = seal(); inspect(&marker); yield marker; }}; inspect(&moved); }}
+func yielded() {{ let moved = {{ let marker = seal(); trusted inspect(&marker); yield marker; }}; trusted inspect(&moved); }}
 
 func caught()
 {{
     let sealed = catch {{ yield seal(); }};
 
-    match consume sealed {{ case Ok(marker) {{ inspect(&marker); }} case Error(_) {{}} }}
+    match consume sealed {{ case Ok(marker) {{ trusted inspect(&marker); }} case Error(_) {{}} }}
 }}
 
-func elements() {{ let [left, right] = [seal(), seal()]; inspect(&left); inspect(&right); }}
+func elements() {{ let [left, right] = [seal(), seal()]; trusted inspect(&left); trusted inspect(&right); }}
 
 func variants()
 {{
     let choice: Choice = .Value(seal());
 
-    match consume choice {{ case .Value(marker) {{ inspect(&marker); }} case .Empty {{}} }}
+    match consume choice {{ case .Value(marker) {{ trusted inspect(&marker); }} case .Empty {{}} }}
 }}
 
-func replaced() {{ let mut marker = seal(); marker = Marker {{}}; inspect(&marker); }}
+func replaced() {{ let mut marker = seal(); marker = Marker {{}}; trusted inspect(&marker); }}
 "#
         ),
         &[("inspect(&marker)", &[])],
@@ -544,7 +544,7 @@ fn equal_contents_are_not_the_same_owner() {
     assert_unproven(
         &format!(
             r#"{CARRIERS}
-func markers() {{ let sealed = seal(); let other = Marker {{}}; inspect(&other); inspect(&sealed); }}
+func markers() {{ let sealed = seal(); let other = Marker {{}}; trusted inspect(&other); trusted inspect(&sealed); }}
 
 trusted predicate ready(value: &u8);
 func wait(pos value: &u8) requires(trusted ready(value)) {{}}
@@ -552,8 +552,8 @@ func wait(pos value: &u8) requires(trusted ready(value)) {{}}
 func scalars(pos first: u8, pos second: u8)
     requires(first == second, trusted ready(&first))
 {{
-    wait(&second);
-    wait(&first);
+    trusted wait(&second);
+    trusted wait(&first);
 }}
 "#
         ),
@@ -566,7 +566,7 @@ fn a_copied_part_has_its_evidence_while_its_owner_is_whole() {
     assert_unproven(
         &format!(
             r#"{CARRIERS}
-func kept() {{ let permit = permission(); let id = permit.id; use_id(id); discard(permit); }}
+func kept() {{ let permit = permission(); let id = permit.id; trusted use_id(id); discard(permit); }}
 
 func moved()
 {{
@@ -574,8 +574,8 @@ func moved()
     let id = permit.id;
     let second = permit;
 
-    use_id(id);
-    use_id(second.id);
+    trusted use_id(id);
+    trusted use_id(second.id);
 }}
 
 func discarded()
@@ -584,20 +584,20 @@ func discarded()
     let id = permit.id;
 
     discard(permit);
-    use_id(id);
+    trusted use_id(id);
 }}
 
-func out_of_scope() {{ let late = {{ let permit = permission(); yield permit.id; }}; use_id(late); }}
+func out_of_scope() {{ let late = {{ let permit = permission(); yield permit.id; }}; trusted use_id(late); }}
 
 func replaced()
 {{
     let mut permit = permission();
 
     permit = {{ id = 1, seal = Marker {{}} }};
-    use_id(permit.id);
+    trusted use_id(permit.id);
 }}
 
-func without_owner() {{ let id: u8 = 1; approve(id); use_id(id); use_id(1); }}
+func without_owner() {{ let id: u8 = 1; approve(id); trusted use_id(id); trusted use_id(1); }}
 "#
         ),
         &[
@@ -617,7 +617,7 @@ func every_path(pos condition: bool)
 {{
     let marker = if condition {{ yield seal(); }} else {{ yield seal(); }};
 
-    inspect(&marker);
+    trusted inspect(&marker);
 }}
 
 func chosen(pos condition: bool)
@@ -626,7 +626,7 @@ func chosen(pos condition: bool)
     let right = seal();
     let marker = if condition {{ yield left; }} else {{ yield right; }};
 
-    inspect(&marker);
+    trusted inspect(&marker);
 }}
 
 func exchanged(pos condition: bool)
@@ -636,7 +636,7 @@ func exchanged(pos condition: bool)
 
     if condition {{ permit = other; }}
 
-    use_id(permit.id);
+    trusted use_id(permit.id);
 }}
 
 func present(pos condition: bool)
@@ -645,14 +645,14 @@ func present(pos condition: bool)
 
     unrelated();
 
-    match consume marker {{ case ?sealed {{ inspect(&sealed); }} case none {{}} }}
+    match consume marker {{ case ?sealed {{ trusted inspect(&sealed); }} case none {{}} }}
 }}
 
 func later(pos condition: bool)
 {{
     let marker = if condition {{ yield seal(); }} else {{ yield Marker {{}}; }};
 
-    if condition {{ inspect(&marker); }} else {{ inspect((&marker)); }}
+    if condition {{ trusted inspect(&marker); }} else {{ trusted inspect((&marker)); }}
 }}
 "#
         ),
@@ -679,7 +679,7 @@ func renewed(pos condition: bool)
     let mut marker = seal();
     let status: u32 = if condition {{ yield trusted renew(&mut marker); }} else {{ yield 0; }};
 
-    inspect(&marker);
+    trusted inspect(&marker);
 }}
 
 func ended(pos condition: bool)
@@ -687,7 +687,7 @@ func ended(pos condition: bool)
     let mut marker = seal();
     let status: u32 = if condition {{ yield touch(&mut marker); }} else {{ yield trusted renew(&mut marker); }};
 
-    inspect((&marker));
+    trusted inspect((&marker));
 }}
 "#
         ),
@@ -735,7 +735,7 @@ trusted func close(pos owner: &Owner, pos other: Owner) requires(trusted valid(o
 
 trusted func moved()
 {
-    let mut owner = trusted acquire();
+    let mut owner = acquire();
 
     trusted prepare(&mut owner);
     trusted finish(owner);
@@ -743,7 +743,7 @@ trusted func moved()
 
 trusted func beside(pos owner: &Owner) requires(trusted valid(owner = owner))
 {
-    let mut other = trusted acquire();
+    let mut other = acquire();
 
     trusted inspect(owner, &mut other);
     trusted close(owner, other);
@@ -755,11 +755,11 @@ trusted func taken(pos pointer: DataPointer<Owner>, pos flag: bool)
     {
         let mut link: Link = { pointer = pointer };
 
-        yield trusted take(&mut link);
+        yield take(&mut link);
     }
     else
     {
-        yield trusted acquire();
+        yield acquire();
     };
 
     trusted finish(owner);
@@ -796,11 +796,11 @@ trusted func viewed(pos pointer: DataPointer<Owner>, pos flag: bool)
     {{
         let mut link: Link = {{ pointer = pointer }};
 
-        yield trusted peek(&mut link);
+        yield peek(&mut link);
     }}
     else
     {{
-        yield trusted acquire();
+        yield acquire();
     }};
 
     trusted finish(owner);
@@ -824,9 +824,9 @@ func renewed(pos count: usize)
     let mut marker = seal();
     let mut index: usize = 0;
 
-    while index < count {{ inspect(&marker); marker = seal(); index += 1; }}
+    while index < count {{ trusted inspect(&marker); marker = seal(); index += 1; }}
 
-    inspect(&marker);
+    trusted inspect(&marker);
 }}
 
 func untouched(pos count: usize)
@@ -834,11 +834,11 @@ func untouched(pos count: usize)
     let marker = seal();
     let mut index: usize = 0;
 
-    while index < count {{ inspect(&marker); index += 1; }}
+    while index < count {{ trusted inspect(&marker); index += 1; }}
 
     let moved = marker;
 
-    inspect(&moved);
+    trusted inspect(&moved);
 }}
 
 func lost(pos count: usize)
@@ -846,7 +846,7 @@ func lost(pos count: usize)
     let mut last = seal();
     let mut index: usize = 0;
 
-    while index < count {{ inspect(&last); last = Marker {{}}; index += 1; }}
+    while index < count {{ trusted inspect(&last); last = Marker {{}}; index += 1; }}
 }}
 "#
         ),
@@ -859,15 +859,15 @@ fn a_missing_condition_is_reported_where_the_body_first_needs_it() {
     assert_unproven(
         &format!(
             r#"{CARRIERS}
-func twice() {{ let marker = Marker {{}}; inspect(&marker); inspect((&marker)); }}
+func twice() {{ let marker = Marker {{}}; trusted inspect(&marker); trusted inspect((&marker)); }}
 
 func on_one_path(pos condition: bool)
 {{
     let other = Marker {{}};
 
-    if condition {{ inspect(&other); }}
+    if condition {{ trusted inspect(&other); }}
 
-    inspect((&other));
+    trusted inspect((&other));
 }}
 "#
         ),
@@ -912,24 +912,24 @@ fn evidence_reaches_through_stored_references() {
             r#"{CARRIERS}
 struct View {{ mut marker: &Marker; mut count: u32; }}
 
-func passed(pos viewer: &View) requires(trusted live(owner = viewer.marker)) {{ inspect(viewer.marker); }}
+func passed(pos viewer: &View) requires(trusted live(owner = viewer.marker)) {{ trusted inspect(viewer.marker); }}
 
 func written(pos viewer: &mut View) requires(trusted live(owner = viewer.marker))
 {{
     viewer.count = 1;
-    inspect(viewer.marker);
+    trusted inspect(viewer.marker);
 }}
 
 func copied(pos viewer: &mut View) requires(trusted live(owner = viewer.marker))
 {{
     let marker = viewer.marker;
 
-    inspect(marker);
+    trusted inspect(marker);
 }}
 
 func other(pos first: &View, pos second: &View) requires(trusted live(owner = first.marker))
 {{
-    inspect(second.marker);
+    trusted inspect(second.marker);
 }}
 "#
         ),
@@ -949,13 +949,13 @@ trusted func fill(pos pointer: DataPointer<u8>, count: usize)
 func shorter(pos pointer: DataPointer<u8>, extent: usize, count: usize)
     requires(count <= extent, trusted core.memory.valid_write<u8>(pointer = pointer, count = extent))
 {
-    fill(pointer, count = count);
+    trusted fill(pointer, count = count);
 }
 
 func longer(pos pointer: DataPointer<u8>, extent: usize, count: usize)
     requires(count >= extent, trusted core.memory.valid_write<u8>(pointer = pointer, count = extent))
 {
-    fill(pointer, count = count + 0);
+    trusted fill(pointer, count = count + 0);
 }
 "#,
         &[("fill(pointer, count = count + 0)", &[])],
@@ -1018,42 +1018,42 @@ fn evidence_reaches_through_a_borrow_that_a_const_function_returns() {
     assert_unproven(
         &format!(
             r#"{ACCESSORS}
-func direct() {{ let owner = fresh(); inspect(marker(&owner)); inspect(nested(&owner)); }}
-func stored() {{ let owner = fresh(); let found = marker(&owner); inspect(found); }}
-func right_input() {{ let first = fresh(); let second = fresh(); inspect(marker(later(&first, &second))); }}
-func under_a_condition() {{ let owner = fresh(); if owner.first {{ inspect(chosen(&owner)); }} }}
-func in_a_view() {{ let owner = fresh(); let seen = viewed(&owner); inspect(seen.mark); }}
-func in_a_union() {{ let choice = Choice.First(seal()); inspect(inside(&choice)); }}
+func direct() {{ let owner = fresh(); trusted inspect(marker(&owner)); trusted inspect(nested(&owner)); }}
+func stored() {{ let owner = fresh(); let found = marker(&owner); trusted inspect(found); }}
+func right_input() {{ let first = fresh(); let second = fresh(); trusted inspect(marker(later(&first, &second))); }}
+func under_a_condition() {{ let owner = fresh(); if owner.first {{ trusted inspect(chosen(&owner)); }} }}
+func in_a_view() {{ let owner = fresh(); let seen = viewed(&owner); trusted inspect(seen.mark); }}
+func in_a_union() {{ let choice = Choice.First(seal()); trusted inspect(inside(&choice)); }}
 
 func when_present(pos has: bool)
 {{
     let owner = fresh();
 
-    match present(&owner, has) {{ case ?found {{ inspect(found); }} case none {{}} }}
+    match present(&owner, has) {{ case ?found {{ trusted inspect(found); }} case none {{}} }}
 }}
 
 func required(pos owner: &Owner)
     requires(trusted live(owner = marker(owner)))
 {{
-    inspect(marker(owner));
-    inspect(nested(owner));
-    inspect(&owner.mark);
+    trusted inspect(marker(owner));
+    trusted inspect(nested(owner));
+    trusted inspect(&owner.mark);
 }}
 
 func required_choice(pos choice: &Choice)
     requires(trusted live(owner = inside(choice)))
 {{
-    match choice {{ case .First(value) {{ inspect(&value); }} case .Second(value) {{ inspect(&value); }} }}
+    match choice {{ case .First(value) {{ trusted inspect(&value); }} case .Second(value) {{ trusted inspect(&value); }} }}
 }}
 
 func required_with_a_flag(pos owner: &Owner, pos last: bool)
     requires(trusted live(owner = either(owner, last)))
 {{
-    inspect(either(owner, last));
+    trusted inspect(either(owner, last));
 }}
 
 func omitted(pos owner: &Owner, pos found: &Marker = marker(owner)) requires(trusted live(owner = found)) {{}}
-func default_value() {{ let owner = fresh(); omitted(&owner); }}
+func default_value() {{ let owner = fresh(); trusted omitted(&owner); }}
 "#
         ),
         &[],
@@ -1065,32 +1065,32 @@ fn a_const_function_gives_no_evidence_about_another_value() {
     assert_unproven(
         &format!(
             r#"{ACCESSORS}
-func another_part() {{ let owner = fresh(); inspect(other(&owner)); }}
+func another_part() {{ let owner = fresh(); trusted inspect(other(&owner)); }}
 
 func another_input()
 {{
     let first = fresh();
     let second = Owner {{ mark = Marker {{}}, other = Marker {{}}, first = true }};
 
-    inspect(marker(later(&first, &second)));
+    trusted inspect(marker(later(&first, &second)));
 }}
 
 func another_flag(pos owner: &Owner, pos last: bool, pos unrelated: bool)
     requires(trusted live(owner = either(owner, last)))
 {{
-    inspect(either(owner, unrelated));
+    trusted inspect(either(owner, unrelated));
 }}
 
-func unknown_condition() {{ let owner = fresh(); inspect(chosen(&owner)); }}
+func unknown_condition() {{ let owner = fresh(); trusted inspect(chosen(&owner)); }}
 
 func changed()
 {{
     let mut owner = fresh();
 
     owner.first = true;
-    inspect(chosen(&owner));
+    trusted inspect(chosen(&owner));
     owner.first = false;
-    inspect(chosen(&(owner)));
+    trusted inspect(chosen(&(owner)));
 }}
 
 func replaced()
@@ -1098,7 +1098,7 @@ func replaced()
     let mut owner = fresh();
     owner = {{ mark = Marker {{}}, other = Marker {{}}, first = true }};
 
-    inspect(nested(&owner));
+    trusted inspect(nested(&owner));
 }}
 
 trusted predicate counted(count: &u32);
@@ -1112,8 +1112,8 @@ func built_twice()
     let two = viewed(&owner);
 
     count(&one);
-    use_count(&one.count);
-    use_count(&two.count);
+    trusted use_count(&one.count);
+    trusted use_count(&two.count);
 }}
 "#
         ),
@@ -1152,26 +1152,26 @@ trusted func pass(pos owner: Owner, pos started: bool) -> Owner
 
 func kept()
 {
-    let owner = trusted admit();
-    let passed = trusted pass(trusted pass(owner, false), true);
+    let owner = admit();
+    let passed = pass(pass(owner, false), true);
 
-    inspect(&passed);
-    start(&passed);
+    trusted inspect(&passed);
+    trusted start(&passed);
 }
 
 func not_started()
 {
-    let passed = trusted pass(trusted admit(), false);
+    let passed = pass(admit(), false);
 
-    inspect(&passed);
-    start(&(passed));
+    trusted inspect(&passed);
+    trusted start(&(passed));
 }
 
 func never_admitted(pos owner: Owner)
 {
-    let passed = trusted pass(owner, true);
+    let passed = pass(owner, true);
 
-    inspect(&(passed));
+    trusted inspect(&(passed));
 }
 "#,
         &[("start(&(passed))", &[]), ("inspect(&(passed))", &[])],
@@ -1194,8 +1194,8 @@ func pass_job(pos job: &Job) {}
 func use_signal(pos signal: &Signal) requires(trusted signal_owned(signal = signal)) {}
 func use_job(pos job: &Job) requires(trusted job_owned(job = job)) {}
 
-func keep_signal(pos signal: &Signal) requires(trusted signal_owned(signal = signal)) { pass_signal(signal); use_signal(signal); }
-func keep_job(pos job: &Job) requires(trusted job_owned(job = job)) { pass_job(job); use_job(job); }
+func keep_signal(pos signal: &Signal) requires(trusted signal_owned(signal = signal)) { pass_signal(signal); trusted use_signal(signal); }
+func keep_job(pos job: &Job) requires(trusted job_owned(job = job)) { pass_job(job); trusted use_job(job); }
 "#,
         &[("use_job(job)", &["pass_job(job)"])],
     );
@@ -1240,7 +1240,7 @@ func take(pos owner: Owner) requires(trusted pending(owner = &owner)) {}
 func inspected(pos mut owner: Owner) requires(trusted pending(owner = &owner))
 {
     trusted inspect(&mut owner.parent, producer(&owner.producer));
-    take(owner);
+    trusted take(owner);
 }
 
 func admitted(pos mut owner: Owner) requires(trusted pending(owner = &owner))
@@ -1249,7 +1249,7 @@ func admitted(pos mut owner: Owner) requires(trusted pending(owner = &owner))
     let mut invocation = trusted prepare(&mut owner.parent, &mut records);
 
     trusted admit(&mut owner.parent, &mut invocation);
-    take(owner);
+    trusted take(owner);
 }
 "#,
         &[],
@@ -1271,7 +1271,7 @@ func pointers(pos pointer: DataPointer<u16>, pos owner: &Shared)
     _ = core.memory.null<u8>();
     _ = core.memory.offset<u16>(pointer, elements = 1);
     _ = core.memory.byte_address<u16>(pointer);
-    use_value(owner.value);
+    trusted use_value(owner.value);
 }
 "#,
         &[],
@@ -1291,7 +1291,7 @@ func keep(pos pointer: DataPointer<u32>) {}
 func before(pos owner: &mut Shared) requires(trusted seen(value = owner.value))
 {
     unrelated();
-    use_value(owner.value);
+    trusted use_value(owner.value);
     keep(core.memory.address_of_mut<u32>(&mut owner.value));
 }
 
@@ -1299,7 +1299,7 @@ func after(pos owner: &mut Shared) requires(trusted seen(value = owner.value))
 {
     keep(core.memory.address_of_mut<u32>(&mut owner.value));
     unrelated();
-    use_value((owner.value));
+    trusted use_value((owner.value));
 }
 
 func around(pos owner: &mut Shared, pos again: bool) requires(trusted seen(value = owner.value))
@@ -1313,7 +1313,7 @@ func around(pos owner: &mut Shared, pos again: bool) requires(trusted seen(value
         repeat = false;
     }
 
-    use_value(((owner.value)));
+    trusted use_value(((owner.value)));
 }
 "#,
         &[
@@ -1397,22 +1397,22 @@ fn storing_a_value_without_cleanup_needs_evidence_that_something_else_ends_it() 
 
     for (code, expected) in [
         (
-            "func lose(pos value: Held) { _ = core.memory.uninit_from<Held>(value); }",
+            "func lose(pos value: Held) { _ = trusted core.memory.uninit_from<Held>(value); }",
             &unproven[..],
         ),
         (
-            "func lose(pos storage: &mut Uninit<Held>, pos value: Held) { _ = core.memory.uninit_write<Held>(storage, value); }",
+            "func lose(pos storage: &mut Uninit<Held>, pos value: Held) { _ = trusted core.memory.uninit_write<Held>(storage, value); }",
             &unproven,
         ),
         (
-            "static Stored: Uninit<Held> = core.memory.uninit_from<Held>({ number = 3 });",
+            "static Stored: Uninit<Held> = trusted core.memory.uninit_from<Held>({ number = 3 });",
             &unproven,
         ),
         (
-            "trusted func keep(pos value: Held) -> Uninit<Held> { return trusted kept<Held>(value); }",
+            "trusted func keep(pos value: Held) -> Uninit<Held> { return kept<Held>(value); }",
             &[],
         ),
-        ("static Stored: Uninit<Held> = trusted kept<Held>({ number = 3 });", &[]),
+        ("static Stored: Uninit<Held> = kept<Held>({ number = 3 });", &[]),
     ] {
         let source = format!(
             "trusted module app;\nusing core.memory;\n{CLEANUP_TAKEOVER_SOURCE}\nstruct Held {{ number: u32; destruct() {{}} }}\n{code}\n"
@@ -1427,7 +1427,7 @@ fn storing_a_value_without_cleanup_needs_evidence_that_something_else_ends_it() 
 #[test]
 fn a_constant_uses_the_trusted_evidence_of_the_functions_that_it_calls() {
     for (code, expected) in [
-        ("const VALUE: u32 = trusted vouched(3);", &[][..]),
+        ("const VALUE: u32 = vouched(3);", &[][..]),
         (
             "const VALUE: u32 = trusted wrap(3);",
             &[DiagnosticKind::CheckingConstantCallRequirementNotProven],
@@ -1451,7 +1451,7 @@ fn a_constant_uses_the_trusted_evidence_of_the_functions_that_it_calls() {
 
             trusted const func vouched(pos value: u32) -> u32
             {{
-                trusted know(value);
+                know(value);
 
                 return trusted wrap(value);
             }}

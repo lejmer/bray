@@ -52,9 +52,9 @@ trusted async func main()
         // Successful registrations stay live to force control-slab growth.
         let pending = complete(Capture {});
 
-        let before = deny_allocation();
+        let before = trusted deny_allocation();
         let acquired = catch pending.start();
-        _ = restore_allocation(before);
+        _ = trusted restore_allocation(before);
 
         match consume acquired
         {

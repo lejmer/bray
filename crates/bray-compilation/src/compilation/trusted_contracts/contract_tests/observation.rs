@@ -79,7 +79,7 @@ fn completed_value_requirements_preserve_snapshots_without_restoring_mutated_bor
                 requires(trusted core.memory.valid_read<u8>(pointer = pointer, {requirement}))
             {{
                 {preparation}
-                inspect(pointer, count = {count});
+                trusted inspect(pointer, count = {count});
             }}
         "#
         );
@@ -106,13 +106,13 @@ fn equal_aggregate_elements_cannot_share_borrowed_authority() {
     let scalar_borrow_functions = SCALAR_BORROW_FUNCTIONS;
 
     for body in [
-        "let first: [u8; 1] = [0]; let second: [u8; 1] = [0]; establish(&first[0]); observe(&second[0]);",
-        "let value = (false, false); establish_bool(&value.0); observe_bool(&value.1);",
+        "let first: [u8; 1] = [0]; let second: [u8; 1] = [0]; establish(&first[0]); trusted observe(&second[0]);",
+        "let value = (false, false); establish_bool(&value.0); trusted observe_bool(&value.1);",
         r#"
             let original = (false, false);
             let copied = original;
             establish_bool(&original.0);
-            observe_bool(&copied.0);
+            trusted observe_bool(&copied.0);
         "#,
     ] {
         let compilation = compilation(&format!(
@@ -140,10 +140,10 @@ fn repeated_borrows_of_one_scalar_component_preserve_authority() {
     let scalar_borrow_functions = SCALAR_BORROW_FUNCTIONS;
 
     for body in [
-        "let first: [u8; 1] = [0]; establish(&first[0]); observe(&first[0]);",
-        "let value = (false, false); establish_bool(&value.0); observe_bool(&value.0);",
-        "let values: [[u8; 1]; 1] = [[0]]; establish(&values[0][0]); observe(&values[0][0]);",
-        "let value = ((false, false), false); establish_bool(&(value.0).0); observe_bool(&(value.0).0);",
+        "let first: [u8; 1] = [0]; establish(&first[0]); trusted observe(&first[0]);",
+        "let value = (false, false); establish_bool(&value.0); trusted observe_bool(&value.0);",
+        "let values: [[u8; 1]; 1] = [[0]]; establish(&values[0][0]); trusted observe(&values[0][0]);",
+        "let value = ((false, false), false); establish_bool(&(value.0).0); trusted observe_bool(&(value.0).0);",
         r#"
             let original = (false, false);
             let mut values = original;
@@ -159,7 +159,7 @@ fn repeated_borrows_of_one_scalar_component_preserve_authority() {
             };
 
             establish_component(&values);
-            observe_mutable(&mut values.0);
+            trusted observe_mutable(&mut values.0);
         "#,
     ] {
         let compilation = compilation(&format!(
@@ -201,7 +201,7 @@ fn unknown_array_selectors_cannot_borrow_another_components_authority() {
         {
             let values: [u8; 2] = [0, 0];
             establish(&values[0]);
-            observe(&values[index]);
+            trusted observe(&values[index]);
         }
     "#,
     );
@@ -245,9 +245,9 @@ fn equal_scalar_contents_do_not_identify_borrowed_predicate_subjects() {
             }}
         "#,
             body = if requirement.contains("live") {
-                "observe(&second);"
+                "trusted observe(&second);"
             } else {
-                "observe_result(make(&second));"
+                "trusted observe_result(make(&second));"
             }
         );
 
@@ -284,7 +284,7 @@ fn mutation_cannot_reuse_an_ordinary_borrowed_guard_to_establish_authority() {
             requires(trusted ready(&value))
         {
             value = 1;
-            observe(make(&value));
+            trusted observe(make(&value));
         }
     "#,
     );
@@ -317,7 +317,7 @@ fn ordinary_borrowed_guards_select_the_producers_entry_domain() {
         func caller(pos value: u8)
             requires(trusted ready(&value))
         {
-            observe(make(&value));
+            trusted observe(make(&value));
         }
     "#,
     );
@@ -336,39 +336,39 @@ fn scalar_component_mutation_revokes_only_overlapping_authority() {
 
     for (body, valid) in [
         (
-            "let mut values: [u8; 2] = [0, 0]; establish(&values[0]); values[1] = 1; observe(&values[0]);",
+            "let mut values: [u8; 2] = [0, 0]; establish(&values[0]); values[1] = 1; trusted observe(&values[0]);",
             true,
         ),
         (
-            "let mut values: [u8; 2] = [0, 0]; establish(&values[0]); values[0] = 1; observe(&values[0]);",
+            "let mut values: [u8; 2] = [0, 0]; establish(&values[0]); values[0] = 1; trusted observe(&values[0]);",
             false,
         ),
         (
-            "let mut values: [u8; 2] = [0, 0]; establish(&values[0]); values[index] = 1; observe(&values[0]);",
+            "let mut values: [u8; 2] = [0, 0]; establish(&values[0]); values[index] = 1; trusted observe(&values[0]);",
             false,
         ),
         (
-            "let mut values = Indexed { value = 0 }; establish(&values.value); values[index] = 1; observe(&values.value);",
+            "let mut values = Indexed { value = 0 }; establish(&values.value); values[index] = 1; trusted observe(&values.value);",
             false,
         ),
         (
-            "let mut values = Indexed { value = 0 }; establish(&values.value); let other = &mut values; other.value = 1; observe(&values.value);",
+            "let mut values = Indexed { value = 0 }; establish(&values.value); let other = &mut values; other.value = 1; trusted observe(&values.value);",
             false,
         ),
         (
-            "let mut value = (false, false); establish_bool(&value.0); value.1 = true; observe_bool(&value.0);",
+            "let mut value = (false, false); establish_bool(&value.0); value.1 = true; trusted observe_bool(&value.0);",
             true,
         ),
         (
-            "let mut value = (false, false); establish_bool(&value.0); value.0 = true; observe_bool(&value.0);",
+            "let mut value = (false, false); establish_bool(&value.0); value.0 = true; trusted observe_bool(&value.0);",
             false,
         ),
         (
-            "let mut value = ((false, false), false); establish_bool(&(value.0).0); (value.0).1 = true; observe_bool(&(value.0).0);",
+            "let mut value = ((false, false), false); establish_bool(&(value.0).0); (value.0).1 = true; trusted observe_bool(&(value.0).0);",
             true,
         ),
         (
-            "let mut value = ((false, false), false); establish_bool(&(value.0).0); value.0 = (false, false); observe_bool(&(value.0).0);",
+            "let mut value = ((false, false), false); establish_bool(&(value.0).0); value.0 = (false, false); trusted observe_bool(&(value.0).0);",
             false,
         ),
         (
@@ -376,7 +376,7 @@ fn scalar_component_mutation_revokes_only_overlapping_authority() {
                 let mut values = (false, false);
                 establish_bool(&values.0);
                 values.0 = false;
-                observe_bool(&values.0);
+                trusted observe_bool(&values.0);
             "#,
             false,
         ),
@@ -430,7 +430,7 @@ fn mutation_invalidates_owner_witnesses() {
             {
                 let mut value = owner();
                 value.epoch = 2;
-                observe(&value);
+                trusted observe(&value);
             }
         "#,
     ]
@@ -463,7 +463,7 @@ fn equal_scalar_values_do_not_share_borrowed_authority() {
             let value: u8 = 1;
             let unrelated: u8 = 1;
             establish(&value);
-            observe(&{observed});
+            trusted observe(&{observed});
         }}
     "#
         ));
@@ -477,9 +477,9 @@ fn borrowed_results_do_not_invalidate_their_input_observations() {
     // The shared cell protects its marker's inline fields while callbacks run.
     for marker_fields in ["", "mut active: bool;"] {
         for body in [
-            "return obtain<T>(&lazy.cell, lazy.initializer);",
-            "let output = obtain<T>(&lazy.cell, lazy.initializer); return output;",
-            "_ = obtain<T>(&lazy.cell, lazy.initializer); return &lazy.cell.value;",
+            "return trusted obtain<T>(&lazy.cell, lazy.initializer);",
+            "let output = trusted obtain<T>(&lazy.cell, lazy.initializer); return output;",
+            "_ = trusted obtain<T>(&lazy.cell, lazy.initializer); return &lazy.cell.value;",
         ] {
             for opaque in [false, true] {
                 for guarantee in [false, true] {
@@ -550,7 +550,7 @@ fn consuming_reference_carriers_preserves_referent_evidence() {
         ("pos guard: Guard<T>", "requires(trusted acquired(&guard.acquisition))", ""),
         ("pos input: &Cell<T>", "", "let guard = make<T>(input);"),
     ] {
-        for dispose in ["guard.unlock();", "dispose<T>(guard);"] {
+        for dispose in ["trusted guard.unlock();", "trusted dispose<T>(guard);"] {
             let source = format!(
                 r#"
                 trusted module app;
@@ -599,7 +599,7 @@ fn consuming_reference_carriers_preserves_referent_evidence() {
                     {initialization}
                     let cell = guard.owner();
                     {dispose}
-                    observe(cell);
+                    trusted observe(cell);
                 }}
                 "#
             );

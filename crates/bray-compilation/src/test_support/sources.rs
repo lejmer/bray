@@ -1,16 +1,3 @@
-/// A trusted caller of a callee that uses `foreign_call`. The caller does not inherit the capability.
-pub(crate) const TRUSTED_CALLER_OF_FOREIGN_CALL_SOURCE: &str = r#"
-trusted module app;
-
-trusted func outer()
-{
-    inner();
-}
-
-trusted func inner()
-    uses(foreign_call) {}
-"#;
-
 /// An async callable that requires same-thread execution.
 pub(crate) const SAME_THREAD_ASYNC_REQUIREMENT_SOURCE: &str = r#"
 module app;
@@ -304,14 +291,14 @@ impl Addresses
         requires(trusted core.memory.valid_read<u32>(pointer = self.pointer, count = 1))
         ensures(trusted core.memory.valid_read<u32>(pointer = result.pointer, count = 1))
     {
-        return take(&mut self);
+        return trusted take(&mut self);
     }
 
     trusted mut func receive(pos source: &mut Addresses)
         requires(trusted core.memory.valid_read<u32>(pointer = source.pointer, count = 1))
         ensures(trusted core.memory.valid_read<u32>(pointer = self.pointer, count = 1))
     {
-        transfer(&mut self, source);
+        trusted transfer(&mut self, source);
     }
 }
 "#;

@@ -204,7 +204,7 @@ fn terminal_destructor_rejects_protected_payload_initialization() {
 
                 take_over(&child);
 
-                _ = std.memory.uninit_write<Child>(&mut self.slot, child);
+                _ = trusted std.memory.uninit_write<Child>(&mut self.slot, child);
 
                 _ = trusted std.memory.move_initialized<Child>(&mut self.slot);
             }
@@ -241,7 +241,7 @@ fn terminal_destructor_rejects_unknown_foreign_writes_through_receiver() {
             trusted destruct()
                 uses(foreign_call)
             {
-                change(std.memory.address_of_mut<i32>(&mut self.value));
+                trusted change(std.memory.address_of_mut<i32>(&mut self.value));
             }
         }
         "#,
@@ -256,9 +256,9 @@ fn terminal_destructor_rejects_unknown_foreign_writes_through_receiver() {
 #[test]
 fn terminal_destructor_distinguishes_local_address_formation_from_escape() {
     for (operation, accepted) in [
-        ("opaque();", true),
-        ("increment(&mut self.value); opaque();", true),
-        ("publish(pointer); opaque();", false),
+        ("trusted opaque();", true),
+        ("increment(&mut self.value); trusted opaque();", true),
+        ("trusted publish(pointer); trusted opaque();", false),
     ] {
         let compilation = standard_memory_compilation(&format!(
             r#"
@@ -336,7 +336,7 @@ fn terminal_destructor_checks_unnamed_retained_dependency() {
             trusted destruct()
                 uses(foreign_call)
             {
-                opaque();
+                trusted opaque();
             }
         }
         "#,

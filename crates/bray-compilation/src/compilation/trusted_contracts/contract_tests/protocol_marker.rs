@@ -37,8 +37,8 @@ fn complete_protocol_owners_survive_unrelated_calls() {
                     requires(trusted live(owner = &owner))
                 {{
                     {operation}
-                    inspect(&owner);
-                    observe(&owner);
+                    trusted inspect(&owner);
+                    trusted observe(&owner);
                     release_owner(owner);
                 }}
             "#
@@ -64,9 +64,9 @@ fn shared_protocol_markers_survive_native_exposure_and_loop_merges() {
         ("pos original: Owner", "original", "let owner = &original;"),
     ] {
         for (use_owner, valid) in [
-            ("observe(&owner.acquisition);", true),
-            ("let fabricated: Marker = {}; observe(&fabricated);", false),
-            ("observe_payload(owner.pointer);", false),
+            ("trusted observe(&owner.acquisition);", true),
+            ("let fabricated: Marker = {}; trusted observe(&fabricated);", false),
+            ("trusted observe_payload(owner.pointer);", false),
         ] {
             let source = format!(
                 r#"
@@ -127,13 +127,13 @@ fn shared_protocol_markers_survive_native_exposure_and_loop_merges() {
                     let mut index: u32 = 0;
                     while index < count
                     {{
-                        if index & 1 == 0 {{ opaque(owner.pointer); }}
+                        if index & 1 == 0 {{ trusted opaque(owner.pointer); }}
                         {use_owner}
-                        observe_scalar(&owner.identity);
+                        trusted observe_scalar(&owner.identity);
                         advance(&mut index);
                     }}
-                    observe(&owner.acquisition);
-                    observe_scalar(&owner.identity);
+                    trusted observe(&owner.acquisition);
+                    trusted observe_scalar(&owner.identity);
                 }}
                 "#
             );
@@ -205,7 +205,7 @@ fn mutable_protocol_markers_survive_only_marker_free_writes() {
             {{
                 {publication}
                 {operation}
-                observe(&owner.acquisition);
+                trusted observe(&owner.acquisition);
             }}
             "#
             );
@@ -372,7 +372,7 @@ fn shared_component_borrow_preserves_only_its_marker_observations() {
             let pair = make();
             let borrowed = &pair.first;
             opaque();
-            observe(borrowed);
+            trusted observe(borrowed);
         }
     "#,
     );

@@ -4,50 +4,50 @@ use bray_diagnostics::DiagnosticKind;
 #[test]
 fn immutable_guard_fields_keep_acquisition_permits_paired() {
     for (name, body, expected) in [
-        ("acquired", "let guard = acquire(&first); observe(&guard);", None),
+        ("acquired", "let guard = acquire(&first); trusted observe(&guard);", None),
         (
             "fabricated",
-            "let guard: Guard = { owner = &first, permit = Permit {} }; observe(&guard);",
+            "let guard: Guard = { owner = &first, permit = Permit {} }; trusted observe(&guard);",
             Some(DiagnosticKind::CheckingTrustedObligationNotProven),
         ),
         (
             "wrong owner through an intact permit",
-            "let guard = acquire(&first); observe_pair(&guard.permit, &second);",
+            "let guard = acquire(&first); trusted observe_pair(&guard.permit, &second);",
             Some(DiagnosticKind::CheckingTrustedObligationNotProven),
         ),
         (
             "detached",
-            "let original = acquire(&first); let guard: Guard = { owner = &second, permit = original.permit }; observe(&guard);",
+            "let original = acquire(&first); let guard: Guard = { owner = &second, permit = original.permit }; trusted observe(&guard);",
             Some(DiagnosticKind::CheckingIncompleteLifecycleStorage),
         ),
         (
             "replaced source",
-            "let mut original = acquire(&first); let guard: Guard = { owner = &second, permit = original.permit }; original = acquire(&first); observe(&guard);",
+            "let mut original = acquire(&first); let guard: Guard = { owner = &second, permit = original.permit }; original = acquire(&first); trusted observe(&guard);",
             Some(DiagnosticKind::CheckingIncompleteLifecycleStorage),
         ),
         (
             "whole move",
-            "let original = acquire(&first); let guard = original; observe(&guard);",
+            "let original = acquire(&first); let guard = original; trusted observe(&guard);",
             None,
         ),
         (
             "fresh detached",
-            "let guard: Guard = { owner = &second, permit = acquire(&first).permit }; observe(&guard);",
+            "let guard: Guard = { owner = &second, permit = acquire(&first).permit }; trusted observe(&guard);",
             Some(DiagnosticKind::CheckingIncompleteLifecycleStorage),
         ),
         (
             "fabricated alongside live",
-            "let original = acquire(&first); let guard: Guard = { owner = &second, permit = Permit {} }; observe(&guard); observe(&original);",
+            "let original = acquire(&first); let guard: Guard = { owner = &second, permit = Permit {} }; trusted observe(&guard); trusted observe(&original);",
             Some(DiagnosticKind::CheckingTrustedObligationNotProven),
         ),
         (
             "restore immutable field",
-            "let mut original = acquire(&first); let guard: Guard = { owner = &second, permit = original.permit }; original.permit = Permit {}; observe(&guard);",
+            "let mut original = acquire(&first); let guard: Guard = { owner = &second, permit = original.permit }; original.permit = Permit {}; trusted observe(&guard);",
             Some(DiagnosticKind::CheckingMissingMutationAuthority),
         ),
         (
             "consume pattern",
-            "let original = acquire(&first); match consume original { case { owner, permit } { let guard: Guard = { owner = &second, permit = permit }; observe(&guard); } }",
+            "let original = acquire(&first); match consume original { case { owner, permit } { let guard: Guard = { owner = &second, permit = permit }; trusted observe(&guard); } }",
             Some(DiagnosticKind::CheckingIncompleteLifecycleStorage),
         ),
     ] {
@@ -127,10 +127,10 @@ fn immutable_guard_fields_keep_acquisition_permits_paired() {
 #[test]
 fn acquisition_authority_belongs_to_the_complete_produced_carrier() {
     for (name, body, valid) in [
-        ("whole fresh", "let guard = acquire(&first); observe(&guard);", true),
+        ("whole fresh", "let guard = acquire(&first); trusted observe(&guard);", true),
         (
             "whole moved",
-            "let original = acquire(&first); let guard = original; observe(&guard);",
+            "let original = acquire(&first); let guard = original; trusted observe(&guard);",
             true,
         ),
         ("fresh extracted", "let marker = acquire(&first).marker;", false),
@@ -141,12 +141,12 @@ fn acquisition_authority_belongs_to_the_complete_produced_carrier() {
         ),
         (
             "fresh reassembled",
-            "let guard: Guard = { owner = &second, marker = acquire(&first).marker }; observe(&guard);",
+            "let guard: Guard = { owner = &second, marker = acquire(&first).marker }; trusted observe(&guard);",
             false,
         ),
         (
             "named reassembled",
-            "let original = acquire(&first); let guard: Guard = { owner = &second, marker = original.marker }; observe(&guard);",
+            "let original = acquire(&first); let guard: Guard = { owner = &second, marker = original.marker }; trusted observe(&guard);",
             false,
         ),
         ("fresh destructured", "let { owner, marker } = acquire(&first);", false),
@@ -157,7 +157,7 @@ fn acquisition_authority_belongs_to_the_complete_produced_carrier() {
         ),
         (
             "fabricated",
-            "let guard: Guard = { owner = &first, marker = Marker {} }; observe(&guard);",
+            "let guard: Guard = { owner = &first, marker = Marker {} }; trusted observe(&guard);",
             false,
         ),
     ] {
@@ -211,9 +211,15 @@ fn acquisition_authority_belongs_to_the_complete_produced_carrier() {
 #[test]
 fn independent_tuple_carriers_remain_whole_after_destructuring() {
     for (body, valid) in [
-        ("let (first, second) = pair(); observe(&first); observe(&second);", true),
-        ("let first = pair().0; observe(&first);", true),
-        ("let first = { let owners = pair(); yield owners.0; }; observe(&first);", true),
+        (
+            "let (first, second) = pair(); trusted observe(&first); trusted observe(&second);",
+            true,
+        ),
+        ("let first = pair().0; trusted observe(&first);", true),
+        (
+            "let first = { let owners = pair(); yield owners.0; }; trusted observe(&first);",
+            true,
+        ),
         ("let marker = pair().0.marker;", false),
         ("let original = make_stamp(); let copied = original;", false),
         ("let original = make_stamp(); let copied = (0, original);", false),
@@ -314,7 +320,7 @@ fn input_authority_uses_the_same_complete_carrier_as_the_producer() {
                     ensures(trusted held(&{borrowed_subject}.marker))
                     executes(pure, total) {{}}
                 func transfer(pos guard: {input}, pos other: &Lock) -> {result}
-                    requires(trusted held(&{subject}.marker)) {{ preserve(&guard); {body} }}
+                    requires(trusted held(&{subject}.marker)) {{ trusted preserve(&guard); {body} }}
             "#
             );
 
@@ -330,10 +336,13 @@ fn input_authority_uses_the_same_complete_carrier_as_the_producer() {
 #[test]
 fn forwarded_nested_carrier_keeps_its_original_authority_boundary() {
     for (body, valid) in [
-        ("let wrapper = wrap(); let guard = wrapper.guard; observe(&guard);", true),
+        (
+            "let wrapper = wrap(); let guard = wrapper.guard; trusted observe(&guard);",
+            true,
+        ),
         ("let marker = wrap().guard.marker;", false),
         (
-            "let wrapper: Wrapper = { guard = Guard { marker = Marker {} } }; observe(&wrapper.guard);",
+            "let wrapper: Wrapper = { guard = Guard { marker = Marker {} } }; trusted observe(&wrapper.guard);",
             false,
         ),
     ] {

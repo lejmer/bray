@@ -20,18 +20,18 @@ internal struct CleanupProbe
 
 trusted func main() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let empty: std.memory.RawBuffer<CleanupProbe> = try trusted std.memory.RawBuffer<CleanupProbe>(capacity = 0);
+    let empty: std.memory.RawBuffer<CleanupProbe> = try std.memory.RawBuffer<CleanupProbe>(capacity = 0);
 
     assert(std.memory.initialized_count<CleanupProbe>(&empty) == 0);
     assert(std.memory.capacity<CleanupProbe>(&empty) == 0);
 
-    let buffer: std.memory.RawBuffer<u8> = try trusted std.memory.RawBuffer<u8>(capacity = 5);
+    let buffer: std.memory.RawBuffer<u8> = try std.memory.RawBuffer<u8>(capacity = 5);
 
     assert(std.memory.initialized_count<u8>(&buffer) == 0);
     assert(std.memory.capacity<u8>(&buffer) == 5);
 
     core.atomic.store<usize, 4>(&CLEANUP_ORDER, 0);
-    trusted destroy_probes();
+    destroy_probes();
 
     assert(core.atomic.load<usize, 1>(&CLEANUP_ORDER) == 321);
 
@@ -39,7 +39,7 @@ trusted func main() -> Result<unit, std.memory.MemoryLayoutError>
 
     let cleanup: Result<unit, PanicReport> = catch
     {
-        let buffer_owner: std.memory.RawBuffer<CleanupProbe> = trusted probe_buffer();
+        let buffer_owner: std.memory.RawBuffer<CleanupProbe> = probe_buffer();
         let panic_after_initialize: bool = true;
 
         if panic_after_initialize
@@ -64,18 +64,18 @@ trusted func main() -> Result<unit, std.memory.MemoryLayoutError>
 
 trusted internal func destroy_probes() -> unit
 {
-    let buffer_owner: std.memory.RawBuffer<CleanupProbe> = trusted probe_buffer();
+    let buffer_owner: std.memory.RawBuffer<CleanupProbe> = probe_buffer();
 }
 
 trusted internal func probe_buffer() -> std.memory.RawBuffer<CleanupProbe>
 {
-    let mut buffer: std.memory.RawBuffer<CleanupProbe> = match trusted std.memory.RawBuffer<CleanupProbe>(capacity = 3)
+    let mut buffer: std.memory.RawBuffer<CleanupProbe> = match std.memory.RawBuffer<CleanupProbe>(capacity = 3)
     {
         case Ok(value) { yield value; }
         case Error(_) { panic("raw buffer cleanup probe layout is unavailable"); }
     };
 
-    trusted internal std.memory.initialize_spare<CleanupProbe>(
+    internal std.memory.initialize_spare<CleanupProbe>(
         &mut buffer,
         CleanupProbe
         {
@@ -83,7 +83,7 @@ trusted internal func probe_buffer() -> std.memory.RawBuffer<CleanupProbe>
         },
     );
 
-    trusted internal std.memory.initialize_spare<CleanupProbe>(
+    internal std.memory.initialize_spare<CleanupProbe>(
         &mut buffer,
         CleanupProbe
         {
@@ -91,7 +91,7 @@ trusted internal func probe_buffer() -> std.memory.RawBuffer<CleanupProbe>
         },
     );
 
-    trusted internal std.memory.initialize_spare<CleanupProbe>(
+    internal std.memory.initialize_spare<CleanupProbe>(
         &mut buffer,
         CleanupProbe
         {

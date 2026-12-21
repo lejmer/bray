@@ -196,7 +196,7 @@ fn imported_requirement_diagnostics_retain_actual_fields_and_arguments() {
 
             func caller(pos actual_owner: example.package.api.Owner)
             {
-                example.package.api.inspect_owner(&OPERAND, 42);
+                trusted example.package.api.inspect_owner(&OPERAND, 42);
             }
         "#
             .replace("OPERAND", operand),
@@ -336,7 +336,7 @@ fn imported_opaque_predicate_aliases_remain_compile_time_obligations() {
 
         func main()
         {
-            let value = trusted example.package.api.issue(1);
+            let value = example.package.api.issue(1);
             trusted example.package.api.selected(value);
         }
     "#,
@@ -694,7 +694,7 @@ fn imported_generic_requirements_preserve_all_checking_domains() {
         {
             let marker: bool = true;
 
-            example.package.api.selected<bool>(value, marker = &marker);
+            trusted example.package.api.selected<bool>(value, marker = &marker);
         }
     "#,
         [implementation_dependency(export(&provider))],
@@ -1110,7 +1110,7 @@ fn byte_address_preserves_only_the_supplied_allocation_authority() {
         ("pointer", true, false),
     ] {
         let second = if repeated {
-            "core.memory.deallocate(address, bytes = 4, align = 2);"
+            "trusted core.memory.deallocate(address, bytes = 4, align = 2);"
         } else {
             ""
         };
@@ -1133,7 +1133,7 @@ fn byte_address_preserves_only_the_supplied_allocation_authority() {
                 {{
                     let address = core.memory.byte_address<u16>({argument});
 
-                    core.memory.deallocate(address, bytes = 4, align = 2);
+                    trusted core.memory.deallocate(address, bytes = 4, align = 2);
                     {second}
                 }}
             "#

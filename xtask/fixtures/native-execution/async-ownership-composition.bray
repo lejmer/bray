@@ -42,7 +42,7 @@ struct ChildCleanup
     {
         await direct();
         self.visits += 1;
-        observe(&self);
+        trusted observe(&self);
     }
 
     async finalize()
@@ -115,7 +115,7 @@ struct ScopedOwner
     {
         assert(std.run.cancellation_requested());
         await direct();
-        observe(&owner);
+        trusted observe(&owner);
         assert(core.atomic.fetch_add<u32, 3>(&SCOPED_EXITS, 1) == 0);
     }
 }
@@ -167,7 +167,7 @@ async func child(pos cleanup: ChildCleanup)
         {
             assert(std.thread.is_main());
             await std.task.yield_now();
-            observe(&owner);
+            trusted observe(&owner);
         }
     };
 }
@@ -188,9 +188,9 @@ async func transport(pos mut owner: ChildCleanup, pos early: bool) -> ChildClean
 
     while progress != 2
     {
-        await owner.advance();
-        observe(&owner);
-        observe_whole(&owner);
+        await trusted owner.advance();
+        trusted observe(&owner);
+        trusted observe_whole(&owner);
         progress += 1;
         assert(owner.visits == progress);
     }
@@ -210,18 +210,18 @@ async func inactive(pos owner: ChildCleanup)
 {
     _ = core.atomic.fetch_add<u32, 3>(&INACTIVE_BODIES, 1);
 
-    observe(&owner);
+    trusted observe(&owner);
 }
 
 async func produce() -> Future<unit>
     requires(main_thread_execution())
 {
-    let mut returned_owner = await transport(acquire(false), true);
+    let mut returned_owner = await trusted transport(acquire(false), true);
 
-    await returned_owner.advance();
-    observe_whole(&returned_owner);
+    await trusted returned_owner.advance();
+    trusted observe_whole(&returned_owner);
 
-    return inactive(returned_owner);
+    return trusted inactive(returned_owner);
 }
 
 async func dispose_returned()
@@ -247,8 +247,8 @@ async func main() -> i32
     assert(core.atomic.load<u32, 1>(&RETURNED_DESTROYED) == 1);
     assert(core.atomic.load<u32, 1>(&INACTIVE_BODIES) == 0);
 
-    let owner = await transport(acquire(true), false);
-    let pending = child(owner).start();
+    let owner = await trusted transport(acquire(true), false);
+    let pending = trusted child(owner).start();
 
     await direct();
 

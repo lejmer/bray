@@ -48,7 +48,7 @@ fn opaque_carrier_predicates_are_revoked_by_referent_mutation() {
                 let mut payload: Payload = {{ value = 0 }};
                 let mut carrier = {acquire};
                 {mutation}
-                observe(&carrier);
+                trusted observe(&carrier);
             }}
             "#
         );
@@ -64,9 +64,9 @@ fn opaque_carrier_predicates_are_revoked_by_referent_mutation() {
 #[test]
 fn opaque_callback_preserves_only_unexposed_complete_marker_carriers() {
     for (observation, after, valid) in [
-        ("&result.marker", "observe(&guard);", true),
+        ("&result.marker", "trusted observe(&guard);", true),
         ("&result.marker", "let marker = guard.marker;", false),
-        ("&result", "observe(&guard);", true),
+        ("&result", "trusted observe(&guard);", true),
     ] {
         let ty = if observation == "&result" {
             "Guard"
@@ -127,22 +127,28 @@ fn opaque_callback_preserves_only_unexposed_complete_marker_carriers() {
 #[test]
 fn opaque_execution_preserves_only_unexposed_shared_carrier_references() {
     for (body, valid) in [
-        ("let owner = make(); observe(&owner); opaque(); observe(&owner);", true),
-        ("let mut owner = make(); replace_owner(&mut owner); observe(&owner);", false),
         (
-            "let mut owner = make(); let holder: Holder = { owner = &mut owner }; replace_holder(holder); observe(&owner);",
-            false,
-        ),
-        (
-            "let mut owner = make(); let address = core.memory.address_of_mut<Owner>(&mut owner); opaque(); observe(&owner);",
+            "let owner = make(); trusted observe(&owner); opaque(); trusted observe(&owner);",
             true,
         ),
         (
-            "let mut owner = make(); let address = core.memory.address_of_mut<Owner>(&mut owner); publish(address); opaque(); observe(&owner);",
+            "let mut owner = make(); replace_owner(&mut owner); trusted observe(&owner);",
             false,
         ),
         (
-            "let owner = make(); let mut borrowed = borrow(&owner); replace(&mut borrowed); observe(borrowed);",
+            "let mut owner = make(); let holder: Holder = { owner = &mut owner }; replace_holder(holder); trusted observe(&owner);",
+            false,
+        ),
+        (
+            "let mut owner = make(); let address = core.memory.address_of_mut<Owner>(&mut owner); opaque(); trusted observe(&owner);",
+            true,
+        ),
+        (
+            "let mut owner = make(); let address = core.memory.address_of_mut<Owner>(&mut owner); publish(address); opaque(); trusted observe(&owner);",
+            false,
+        ),
+        (
+            "let owner = make(); let mut borrowed = borrow(&owner); replace(&mut borrowed); trusted observe(borrowed);",
             false,
         ),
     ] {
@@ -274,7 +280,7 @@ fn unresolved_structured_escapes_do_not_publish_other_arguments() {
 
             trusted install(&owner, trusted previous());
             trusted opaque();
-            observe(&owner);
+            trusted observe(&owner);
         }
     "#;
 
@@ -523,7 +529,7 @@ fn protected_nullable_results_carry_only_their_live_owner_witness() {
             let optional = trusted core.memory.assume_initialized<(Owner?)>(envelope.payload);
             match consume optional
             {
-                case ?value { use_owner(value); }
+                case ?value { trusted use_owner(value); }
                 case none {}
             }
         }
@@ -534,7 +540,7 @@ fn protected_nullable_results_carry_only_their_live_owner_witness() {
             let optional = trusted core.memory.assume_initialized<(Owner?)>(envelope.payload);
             match consume optional
             {
-                case ?value { use_owner(value); }
+                case ?value { trusted use_owner(value); }
                 case none {}
             }
         }
@@ -545,7 +551,7 @@ fn protected_nullable_results_carry_only_their_live_owner_witness() {
             let optional = trusted core.memory.move_initialized<(Owner?)>(&mut envelope.payload);
             match consume optional
             {
-                case ?value { use_owner(value); }
+                case ?value { trusted use_owner(value); }
                 case none {}
             }
         }
@@ -556,7 +562,7 @@ fn protected_nullable_results_carry_only_their_live_owner_witness() {
             let optional = trusted core.memory.move_initialized<(Owner?)>(&mut envelope.payload);
             match consume optional
             {
-                case ?value { use_owner(value); }
+                case ?value { trusted use_owner(value); }
                 case none {}
             }
         }
@@ -611,7 +617,7 @@ fn returned_shared_views_do_not_freeze_mutable_referents() {
             {{
                 let borrowed = selected(owner);
                 change();
-                observe({subject});
+                trusted observe({subject});
             }}
             "#
         );
@@ -669,7 +675,7 @@ fn opaque_calls_preserve_whole_unexposed_values_only_without_indirect_storage() 
                 let mut owner = acquire();
                 {exposure}
                 opaque({argument});
-                inspect(&owner);
+                trusted inspect(&owner);
             }}
             "#,
         );
@@ -711,7 +717,7 @@ fn opaque_calls_change_atomic_storage_behind_input_shared_borrows() {
                 requires(trusted observed(owner))
             {{
                 {call}
-                observe(owner);
+                trusted observe(owner);
             }}
             "#
         );

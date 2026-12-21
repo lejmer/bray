@@ -104,7 +104,7 @@ fn buffer_destruction_emits_ordinary_and_abandoned_element_paths() {
 
         trusted async func construct_suspending() -> Result<unit, std.memory.MemoryLayoutError>
         {
-            let buffer: std.memory.RawBuffer<Suspending> = try trusted std.memory.RawBuffer<Suspending>(capacity = 1);
+            let buffer: std.memory.RawBuffer<Suspending> = try std.memory.RawBuffer<Suspending>(capacity = 1);
 
             return Ok(unit);
         }
@@ -131,12 +131,12 @@ fn buffer_destruction_emits_ordinary_and_abandoned_element_paths() {
 
         trusted async func release_generic_owner(pos buffer: &mut std.memory.RawBuffer<Suspending>)
         {
-            await trusted release_generic<Suspending>(buffer);
+            await release_generic<Suspending>(buffer);
         }
 
         trusted async func release_generic_bytes(pos buffer: &mut std.memory.RawBuffer<u8>)
         {
-            await trusted release_generic<u8>(buffer);
+            await release_generic<u8>(buffer);
         }
 
         trusted async func release_suspending(pos buffer: &mut std.memory.RawBuffer<Suspending>)

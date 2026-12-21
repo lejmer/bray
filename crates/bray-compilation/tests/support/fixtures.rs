@@ -448,8 +448,8 @@ trusted const func kept<T>(pos value: T) -> Uninit<T>
     ensures(trusted core.memory.uninit_initialized<T>(storage = &result))
     executes(pure, total)
 {
-    trusted take_over<T>(&value);
+    take_over<T>(&value);
 
-    return core.memory.uninit_from<T>(value);
+    return trusted core.memory.uninit_from<T>(value);
 }
 ";

@@ -260,7 +260,7 @@ trusted func value(pos slot: &Slot) -> &u32
 
 #[test]
 fn a_value_that_holds_a_borrow_of_a_raw_place_depends_only_on_what_its_declaration_says() {
-    let came_in = "let pointer = trusted owned(address);";
+    let came_in = "let pointer = owned(address);";
     let borrowed = "core.memory.address_of<u32>(trusted &pointer.*)";
 
     // The declaration vouches for the target of a pointer that came in, but the body's own storage ends with it. A
@@ -268,12 +268,12 @@ fn a_value_that_holds_a_borrow_of_a_raw_place_depends_only_on_what_its_declarati
     for (setup, target, expected) in [
         (came_in, borrowed, None),
         (
-            "let mut own: u32 = 1; let pointer = trusted owned(core.memory.address_of_mut<u32>(&mut own));",
+            "let mut own: u32 = 1; let pointer = owned(core.memory.address_of_mut<u32>(&mut own));",
             borrowed,
             Some("CheckingEscapingStorageDependency"),
         ),
         (
-            "let pointer = trusted owned(address); let read = core.memory.address_of<u32>(trusted &pointer.*);",
+            "let pointer = owned(address); let read = core.memory.address_of<u32>(trusted &pointer.*);",
             "pointer",
             Some("CheckingUndeclaredResultBorrow"),
         ),

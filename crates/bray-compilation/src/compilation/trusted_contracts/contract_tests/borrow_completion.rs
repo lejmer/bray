@@ -90,7 +90,7 @@ fn compound_borrow_postconditions_agree_with_the_next_owner_read() {
                 if !ready
                 {{
                     {replacement}
-                    observe(&lease);
+                    trusted observe(&lease);
                 }}
             }}
         "#
@@ -107,35 +107,50 @@ fn compound_borrow_postconditions_agree_with_the_next_owner_read() {
 #[test]
 fn borrowed_scalar_authority_tracks_storage_independently_of_copied_values() {
     for (parameter, initial, action, valid) in [
-        ("", "let mut value: u8 = 1; let mut other: u8 = 1;", "observe(&value);", true),
-        ("", "let mut value: u8 = 1; let mut other: u8 = 1;", "observe(&other);", false),
         (
             "",
             "let mut value: u8 = 1; let mut other: u8 = 1;",
-            "other = 2; observe(&value);",
+            "trusted observe(&value);",
             true,
         ),
-        ("", "let mut value: u8 = 1;", "value = 2; observe(&value);", false),
-        ("", "let mut value: u8 = 1;", "value = 1; observe(&value);", false),
-        ("", "let mut value: u8 = 1;", "value = 2; value = 1; observe(&value);", false),
+        (
+            "",
+            "let mut value: u8 = 1; let mut other: u8 = 1;",
+            "trusted observe(&other);",
+            false,
+        ),
+        (
+            "",
+            "let mut value: u8 = 1; let mut other: u8 = 1;",
+            "other = 2; trusted observe(&value);",
+            true,
+        ),
+        ("", "let mut value: u8 = 1;", "value = 2; trusted observe(&value);", false),
+        ("", "let mut value: u8 = 1;", "value = 1; trusted observe(&value);", false),
         (
             "",
             "let mut value: u8 = 1;",
-            "value = 2; establish(&value); observe(&value);",
+            "value = 2; value = 1; trusted observe(&value);",
+            false,
+        ),
+        (
+            "",
+            "let mut value: u8 = 1;",
+            "value = 2; establish(&value); trusted observe(&value);",
             true,
         ),
-        ("pos mut value: u8", "let mut other = value;", "observe(&value);", true),
-        ("pos mut value: u8", "let mut other = value;", "observe(&other);", false),
+        ("pos mut value: u8", "let mut other = value;", "trusted observe(&value);", true),
+        ("pos mut value: u8", "let mut other = value;", "trusted observe(&other);", false),
         (
             "pos mut value: u8",
             "let mut other = value;",
-            "other = 2; observe(&value);",
+            "other = 2; trusted observe(&value);",
             true,
         ),
         (
             "pos mut value: u8",
             "let mut other = value;",
-            "value = other; observe(&value);",
+            "value = other; trusted observe(&value);",
             false,
         ),
     ] {
@@ -173,7 +188,7 @@ fn borrowed_postconditions_name_the_updated_storage_only() {
 
     for (case, (action, observed, valid)) in [
         (
-            "{ let mut writer: Writer = { slot = &mut first }; set(&mut writer); observe(&writer.slot.*); }",
+            "{ let mut writer: Writer = { slot = &mut first }; set(&mut writer); trusted observe(&writer.slot.*); }",
             "first",
             true,
         ),
@@ -183,12 +198,12 @@ fn borrowed_postconditions_name_the_updated_storage_only() {
             true,
         ),
         (
-            "{ let mut writer: Writer = { slot = &mut first }; forward(&mut writer); observe(&writer.slot.*); }",
+            "{ let mut writer: Writer = { slot = &mut first }; forward(&mut writer); trusted observe(&writer.slot.*); }",
             "first",
             true,
         ),
         (
-            "{ let mut writer: Writer = { slot = &mut first }; forward(&mut writer); writer.slot.epoch = 2; observe(&writer.slot.*); }",
+            "{ let mut writer: Writer = { slot = &mut first }; forward(&mut writer); writer.slot.epoch = 2; trusted observe(&writer.slot.*); }",
             "first",
             false,
         ),
@@ -198,7 +213,7 @@ fn borrowed_postconditions_name_the_updated_storage_only() {
             false,
         ),
         (
-            "{ let mut writer: Writer = { slot = &mut first }; set(&mut writer); writer.slot.epoch = 2; observe(&writer.slot.*); }",
+            "{ let mut writer: Writer = { slot = &mut first }; set(&mut writer); writer.slot.epoch = 2; trusted observe(&writer.slot.*); }",
             "first",
             false,
         ),
@@ -259,7 +274,7 @@ fn borrowed_postconditions_name_the_updated_storage_only() {
                 let second: Owner = {{ epoch = 0 }};
 
                 {action}
-                observe(&{observed});
+                trusted observe(&{observed});
             }}
         "#
         );
@@ -299,11 +314,11 @@ fn scoped_borrow_postconditions_name_only_what_the_lease_reaches() {
         // No declaration says that the lease reaches `first`, so what `exit` promises of the lease says nothing about it.
         for (case, (action, promised, valid)) in [
             ("", true, true),
-            ("observe(&first);", true, false),
-            ("let moved = relay(first); observe(&moved);", true, false),
-            ("first.epoch = 2; observe(&first);", true, false),
-            ("observe(&second);", true, false),
-            ("observe(&first);", false, false),
+            ("trusted observe(&first);", true, false),
+            ("let moved = trusted relay(first); trusted observe(&moved);", true, false),
+            ("first.epoch = 2; trusted observe(&first);", true, false),
+            ("trusted observe(&second);", true, false),
+            ("trusted observe(&first);", false, false),
         ]
         .into_iter()
         .enumerate()
@@ -370,7 +385,7 @@ fn scoped_borrow_postconditions_name_only_what_the_lease_reaches() {
 
                 with lease = scope
                 {{
-                    observe(&lease.slot.*);
+                    trusted observe(&lease.slot.*);
                 }};
 
                 {action}
@@ -444,7 +459,7 @@ fn completion_observes_the_evaluated_borrow_after_its_source_slot_changes() {
                 let second: Owner = {{ epoch = 1 }};
                 let mut holder: Holder = {{ slot = &first, other = &second }};
                 {invocation}
-                observe(&{observed});
+                trusted observe(&{observed});
             }}
         "#
         );
@@ -463,8 +478,8 @@ fn completion_observes_the_evaluated_borrow_after_its_source_slot_changes() {
 #[test]
 fn field_projection_preserves_the_evidence_of_a_borrowed_call_result() {
     for binding in [
-        "let token = &project(owner).token;",
-        "let value = project(owner); let token = &value.token;",
+        "let token = &trusted project(owner).token;",
+        "let value = trusted project(owner); let token = &value.token;",
     ] {
         let source = format!(
             r#"
@@ -511,19 +526,19 @@ fn field_projection_preserves_the_evidence_of_a_borrowed_call_result() {
             {{
                 let selected = nested(owner);
                 opaque();
-                observe(&selected.current.token);
+                trusted observe(&selected.current.token);
 
                 let fresh = introduced(owner);
 
                 opaque();
-                observe(&fresh.current.token);
+                trusted observe(&fresh.current.token);
             }}
             func caller(pos owner: &Owner)
                 requires(trusted live(&owner.token))
             {{
                 {binding}
-                observe(token);
-                project(owner).check();
+                trusted observe(token);
+                trusted project(owner).check();
             }}
             "#
         );
@@ -591,13 +606,13 @@ fn const_borrowed_getters_preserve_the_existing_carrier_identity() {
         {
             if backing matches Backing.Owned(_)
             {
-                observe(owner(backing).token());
+                trusted observe(owner(backing).token());
                 let selected = owner(backing);
-                observe(selected.token());
-                owner(backing).inspect_after_argument(argument_value());
-                selected.inspect_after_argument(argument_value());
+                trusted observe(selected.token());
+                trusted owner(backing).inspect_after_argument(argument_value());
+                trusted selected.inspect_after_argument(argument_value());
                 let copied = selected;
-                copied.inspect_after_argument(argument_value());
+                trusted copied.inspect_after_argument(argument_value());
             }
         }
     "#;
@@ -670,7 +685,7 @@ func caller(pos mut value: Value)
     requires(trusted held(value = &value))
 {
     let provider = trusted take(&mut value);
-    observe(&mut value, &provider);
+    trusted observe(&mut value, &provider);
 }
 "#
         .replace("$PRESERVED", preserved);

@@ -276,7 +276,7 @@ func check_output_error(pos error: std.io.IoError, transferred: usize)
 trusted func check_output_success()
     uses(foreign_call)
 {
-    output_reset(0, 0);
+    trusted output_reset(0, 0);
 
     let printed: unit = std.io.print("ab");
     let line: unit = std.io.print_line("é");
@@ -284,15 +284,15 @@ trusted func check_output_success()
     std.io.print("");
     std.io.print_line("");
 
-    assert(output_write_count() == 6);
-    assert(output_flush_count() == 4);
-    assert(output_byte_count() == 6);
-    assert(output_byte(0) == 97);
-    assert(output_byte(1) == 98);
-    assert(output_byte(2) == 195);
-    assert(output_byte(3) == 169);
-    assert(output_byte(4) == 10);
-    assert(output_byte(5) == 10);
+    assert(trusted output_write_count() == 6);
+    assert(trusted output_flush_count() == 4);
+    assert(trusted output_byte_count() == 6);
+    assert(trusted output_byte(0) == 97);
+    assert(trusted output_byte(1) == 98);
+    assert(trusted output_byte(2) == 195);
+    assert(trusted output_byte(3) == 169);
+    assert(trusted output_byte(4) == 10);
+    assert(trusted output_byte(5) == 10);
 }
 
 trusted async func check_standard_output()
@@ -339,7 +339,7 @@ trusted async func check_standard_output()
             yield 3;
         };
 
-        output_reset(fail_write, fail_flush);
+        trusted output_reset(fail_write, fail_flush);
 
         let line_failure: Result<unit, PanicReport> = catch
         {
@@ -350,11 +350,11 @@ trusted async func check_standard_output()
 
         _ = std.testing.assert_error<unit, PanicReport>(line_failure);
 
-        assert(output_byte_count() as usize == progress);
-        assert(output_flush_count() == fail_flush);
+        assert(trusted output_byte_count() as usize == progress);
+        assert(trusted output_flush_count() == fail_flush);
 
         check_output_success();
-        output_reset(fail_write, fail_flush);
+        trusted output_reset(fail_write, fail_flush);
 
         let async_line: Result<unit, std.io.IoError> = await std.io.print_line_async("ab");
         let line_error: std.io.IoError = std.testing.assert_error<unit, std.io.IoError>(async_line);
@@ -364,7 +364,7 @@ trusted async func check_standard_output()
 
         if stage != 1
         {
-            output_reset(fail_write, fail_flush);
+            trusted output_reset(fail_write, fail_flush);
 
             let print_failure: Result<unit, PanicReport> = catch
             {
@@ -376,7 +376,7 @@ trusted async func check_standard_output()
             _ = std.testing.assert_error<unit, PanicReport>(print_failure);
 
             check_output_success();
-            output_reset(fail_write, fail_flush);
+            trusted output_reset(fail_write, fail_flush);
 
             let async_print: Result<unit, std.io.IoError> = await std.io.print_async("ab");
             let print_error: std.io.IoError = std.testing.assert_error<unit, std.io.IoError>(async_print);
@@ -399,31 +399,31 @@ trusted async func check_standard_output()
 
     let mut writer: std.io.StandardOutput = std.io.standard_output();
 
-    output_reset(1, 0);
+    trusted output_reset(1, 0);
 
     let write_error: std.io.IoError = std.testing.assert_error<usize, std.io.IoError>(
         writer(std.io.Writer).write("ab".as_bytes())
     );
 
     check_output_error(write_error, transferred = 0);
-    output_reset(2, 0);
+    trusted output_reset(2, 0);
 
     let bulk_error: std.io.IoError = std.testing.assert_error<unit, std.io.IoError>(
         writer(std.io.Writer).write_all("ab".as_bytes())
     );
 
     check_output_error(bulk_error, transferred = 1);
-    output_reset(0, 1);
+    trusted output_reset(0, 1);
 
     let flush_error: std.io.IoError = std.testing.assert_error<unit, std.io.IoError>(writer(std.io.Writer).flush());
 
     check_output_error(flush_error, transferred = 0);
     check_output_success();
-    output_reset(0, 0);
+    trusted output_reset(0, 0);
     std.testing.assert_ok<unit, std.io.IoError>(await std.io.print_async("ab"));
     std.testing.assert_ok<unit, std.io.IoError>(await std.io.print_line_async("ab"));
 
-    assert(output_byte_count() == 5);
-    assert(output_flush_count() == 2);
-    assert(output_byte(4) == 10);
+    assert(trusted output_byte_count() == 5);
+    assert(trusted output_flush_count() == 2);
+    assert(trusted output_byte(4) == 10);
 }

@@ -55,7 +55,7 @@ fn platform_state_source(
             ensures(state.registration matches ?_)
             uses(foreign_call)
         {{
-            _ = {name}({arguments});
+            _ = trusted {name}({arguments});
         }}
     "#
     )

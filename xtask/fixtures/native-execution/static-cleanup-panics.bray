@@ -12,7 +12,7 @@ struct Counter
     {
         if core.atomic.load<usize, 1>(&self.visits) != 6
         {
-            core.target.abort();
+            trusted core.target.abort();
         }
     }
 }

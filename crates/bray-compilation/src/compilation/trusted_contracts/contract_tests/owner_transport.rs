@@ -288,7 +288,7 @@ fn transparent_predicate_getters_preserve_the_contained_owner() {
 #[ignore = "tier:proof"]
 fn physical_entry_origin_does_not_erase_a_local_lifetime_anchor() {
     for (inside, valid) in [(true, true), (false, false)] {
-        let observe = "observe(pointer);";
+        let observe = "trusted observe(pointer);";
 
         let source = format!(
             r#"
@@ -422,7 +422,7 @@ fn trusted_implementation_does_not_export_undeclared_authority() {
         func caller()
         {
             let value = hidden();
-            observe(&value);
+            trusted observe(&value);
         }
     "#,
     );
@@ -441,11 +441,11 @@ fn consuming_copyable_receivers_move_authority_and_retire_the_source() {
         ("let choice: u32? = none; trusted ticket.redeem(choice);", None),
         ("let choice: u32 = 1; trusted ticket.redeem(choice);", None),
         (
-            "let choice: u32? = none; trusted ticket.redeem(choice); observe(&ticket);",
+            "let choice: u32? = none; trusted ticket.redeem(choice); trusted observe(&ticket);",
             Some(DiagnosticKind::CheckingUseOfMovedStorage),
         ),
         // Passing a witness by value to a call isn't a copy, and the call's declaration says what it keeps.
-        ("copy_ticket(ticket);", None),
+        ("trusted copy_ticket(ticket);", None),
         ("let choice: u32 = 1; accept(choice);", None),
         (
             "let nested: Holder<u32> = { value = 1 }; require_nested(nested);",
@@ -568,7 +568,7 @@ fn returned_tuple_owner_keeps_its_predicate_after_scalar_field_reads() {
                 if state == 1
                 {
                     let fields = (owner.first, owner.second, owner.third, owner.fourth);
-                    consume_owner(owner);
+                    trusted consume_owner(owner);
                 }
                 else
                 {
@@ -674,8 +674,8 @@ fn consuming_transitions_introduce_child_owners_without_detaching_parent_authori
                 ensures(trusted child_owned(&result.marker))
             {{
                 let mut owner = make();
-                let child = extract(&mut owner);
-                observe_parent(&owner);
+                let child = trusted extract(&mut owner);
+                trusted observe_parent(&owner);
                 return child;
             }}
             trusted func take(pos mut owner: Parent, pos flag: bool) -> {result}
@@ -688,7 +688,7 @@ fn consuming_transitions_introduce_child_owners_without_detaching_parent_authori
             func caller(pos owner: Parent, pos flag: bool) -> {result}
                 requires(trusted parent_owned(&owner.marker))
             {{
-                return take(owner, flag);
+                return trusted take(owner, flag);
             }}
             "#
         );
@@ -704,13 +704,13 @@ fn consuming_transitions_introduce_child_owners_without_detaching_parent_authori
 #[test]
 fn structural_storage_preserves_whole_moved_and_fresh_owner_guarantees() {
     for body in [
-        "let value = owner(); let holder: Holder = { owner = value }; observe(&holder.owner);",
-        "let holder: Holder = { owner = owner() }; observe(&holder.owner);",
-        "let holder: Holder = { owner = { let value = owner(); yield value; } }; observe(&holder.owner);",
-        "let nested: Nested = { holder = { owner = owner() } }; observe(&nested.holder.owner);",
-        "let holder: Holder = { owner = owner() }; let moved = holder; observe(&moved.owner);",
-        "let holder: Holder = { owner = owner() }; let moved = holder.owner; observe(&moved);",
-        "let mut holder: Holder = { owner = { epoch = 0 } }; holder.owner = owner(); observe(&holder.owner);",
+        "let value = owner(); let holder: Holder = { owner = value }; trusted observe(&holder.owner);",
+        "let holder: Holder = { owner = owner() }; trusted observe(&holder.owner);",
+        "let holder: Holder = { owner = { let value = owner(); yield value; } }; trusted observe(&holder.owner);",
+        "let nested: Nested = { holder = { owner = owner() } }; trusted observe(&nested.holder.owner);",
+        "let holder: Holder = { owner = owner() }; let moved = holder; trusted observe(&moved.owner);",
+        "let holder: Holder = { owner = owner() }; let moved = holder.owner; trusted observe(&moved);",
+        "let mut holder: Holder = { owner = { epoch = 0 } }; holder.owner = owner(); trusted observe(&holder.owner);",
     ] {
         let compilation = compilation(&format!(
             r#"
@@ -758,18 +758,18 @@ fn structural_storage_preserves_whole_moved_and_fresh_owner_guarantees() {
 #[test]
 fn destructured_storage_preserves_whole_owner_guarantees() {
     for body in [
-        "let number: u8 = 0; let (value, copied) = (owner(), number); observe(&value);",
-        "let [value]: [Owner; 1] = [owner()]; observe(&value);",
-        "let holder = Holder.Owned(owner()); match consume holder { case .Owned(value) { observe(&value); } }",
-        "let value: Owner = owner(); let holder: Owner? = value; match consume holder { case ?present { observe(&present); } case none {} }",
-        "let value = (owner(), owner()); observe(&value.0);",
-        "let value = (owner(), owner()); observe(&value.1);",
-        "let value: [Owner; 1] = [owner()]; observe(&value[0]);",
-        "let number: u8 = 0; let (_, value) = (number, owner()); observe(&value);",
-        "let [first, .., last]: [Owner; 2] = [owner(), owner()]; observe(&first);",
-        "let [first, .., last]: [Owner; 2] = [owner(), owner()]; observe(&last);",
-        "let value = { let number: u8 = 0; let pair = (owner(), number); let (value, copied) = pair; yield value; }; observe(&value);",
-        "let value = { let values: [Owner; 1] = [owner()]; let [value] = values; yield value; }; observe(&value);",
+        "let number: u8 = 0; let (value, copied) = (owner(), number); trusted observe(&value);",
+        "let [value]: [Owner; 1] = [owner()]; trusted observe(&value);",
+        "let holder = Holder.Owned(owner()); match consume holder { case .Owned(value) { trusted observe(&value); } }",
+        "let value: Owner = owner(); let holder: Owner? = value; match consume holder { case ?present { trusted observe(&present); } case none {} }",
+        "let value = (owner(), owner()); trusted observe(&value.0);",
+        "let value = (owner(), owner()); trusted observe(&value.1);",
+        "let value: [Owner; 1] = [owner()]; trusted observe(&value[0]);",
+        "let number: u8 = 0; let (_, value) = (number, owner()); trusted observe(&value);",
+        "let [first, .., last]: [Owner; 2] = [owner(), owner()]; trusted observe(&first);",
+        "let [first, .., last]: [Owner; 2] = [owner(), owner()]; trusted observe(&last);",
+        "let value = { let number: u8 = 0; let pair = (owner(), number); let (value, copied) = pair; yield value; }; trusted observe(&value);",
+        "let value = { let values: [Owner; 1] = [owner()]; let [value] = values; yield value; }; trusted observe(&value);",
     ] {
         let compilation = compilation(&format!(
             r#"

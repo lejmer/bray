@@ -49,16 +49,16 @@ fn async_ownership_composition_rejects_fabricated_and_moved_owners() {
             DiagnosticKind::CheckingTrustedObligationNotProven,
         ),
         (
-            "let pending = child(owner).start();",
-            r#"let pending = child(owner).start();
-    observe(&owner);"#,
+            "let pending = trusted child(owner).start();",
+            r#"let pending = trusted child(owner).start();
+    trusted observe(&owner);"#,
             "main",
             DiagnosticKind::CheckingUseOfMovedStorage,
         ),
         (
-            "await owner.advance();",
-            r#"let pending = owner.advance();
-        observe(&owner);
+            "await trusted owner.advance();",
+            r#"let pending = trusted owner.advance();
+        trusted observe(&owner);
         await pending;"#,
             "transport",
             DiagnosticKind::CheckingConflictingBorrow,

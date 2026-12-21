@@ -44,9 +44,9 @@ fn writing_through_an_address_does_not_extend_its_owner_lifetime() {
             {
                 let mut value: u8 = 1;
                 pointer = core.memory.address_of_mut<u8>(&mut value);
-                core.memory.write<u8>(pointer, 2);
+                trusted core.memory.write<u8>(pointer, 2);
             };
-            return core.memory.read<u8>(pointer);
+            return trusted core.memory.read<u8>(pointer);
         }
     "#,
     );
@@ -60,13 +60,13 @@ fn writing_through_an_address_does_not_extend_its_owner_lifetime() {
 #[test]
 fn copied_callable_addresses_preserve_validity_without_creating_it() {
     for (producer, valid) in [
-        ("core.memory.function_address<Callback>(entry)", true),
+        ("trusted core.memory.function_address<Callback>(entry)", true),
         (
-            "trusted core.memory.function.from_data<Callback>(trusted core.memory.function.to_data<Callback>(core.memory.function_address<Callback>(entry)))",
+            "trusted core.memory.function.from_data<Callback>(trusted core.memory.function.to_data<Callback>(trusted core.memory.function_address<Callback>(entry)))",
             true,
         ),
         (
-            "trusted core.memory.function.reinterpret<Callback, Callback>(core.memory.function_address<Callback>(entry))",
+            "trusted core.memory.function.reinterpret<Callback, Callback>(trusted core.memory.function_address<Callback>(entry))",
             true,
         ),
         (
@@ -93,7 +93,7 @@ fn copied_callable_addresses_preserve_validity_without_creating_it() {
             {{
                 let pointer: FunctionPointer<Callback> = {producer};
                 let copied: FunctionPointer<Callback> = pointer;
-                let callback: Callback = core.memory.callable_from_pointer<Callback>(copied);
+                let callback: Callback = trusted core.memory.callable_from_pointer<Callback>(copied);
                 _ = callback;
             }}
             "#
@@ -210,11 +210,11 @@ fn device_addresses_cannot_bypass_custom_witness_copy_contracts() {
 
 #[test]
 fn address_guarantees_expire_with_the_borrowed_storage_owner() {
-    for (invocation, valid) in [("observe(pointer);", true), ("", false)] {
+    for (invocation, valid) in [("trusted observe(pointer);", true), ("", false)] {
         let later = if valid {
             ""
         } else {
-            "observe(pointer);"
+            "trusted observe(pointer);"
         };
 
         let compilation = compilation(&format!(
@@ -276,7 +276,7 @@ fn returned_addresses_preserve_only_the_checked_input_authority() {
                 let value: u8 = 1;
                 let pointer = core.memory.address_of<u8>(&value);
                 let forwarded = forward(pointer, core.memory.null<u8>());
-                return core.memory.read<u8>(forwarded);
+                return trusted core.memory.read<u8>(forwarded);
             }}
             "#,
         );
@@ -309,7 +309,7 @@ fn returned_address_authority_expires_with_its_original_owner() {
                 let value: u8 = 1;
                 forwarded = forward(core.memory.address_of<u8>(&value));
             };
-            return core.memory.read<u8>(forwarded);
+            return trusted core.memory.read<u8>(forwarded);
         }
     "#,
     );
@@ -338,7 +338,7 @@ fn address_formation_keeps_the_value_owner_distinct_from_the_address_witness() {
             let owner = Bytes { first = 1 };
             let pointer = core.memory.address_of<Bytes>(&owner);
             let copied = owner.first;
-            observe(pointer);
+            trusted observe(pointer);
             return copied;
         }
     "#,
@@ -355,15 +355,15 @@ fn address_formation_keeps_the_value_owner_distinct_from_the_address_witness() {
 fn returned_borrow_alias_keeps_address_authority_tied_to_physical_storage() {
     for (body, valid) in [
         (
-            "let value: u8 = 1; let pointer = locate(&value); return core.memory.read<u8>(pointer);",
+            "let value: u8 = 1; let pointer = locate(&value); return trusted core.memory.read<u8>(pointer);",
             true,
         ),
         (
-            "let mut pointer = core.memory.null<u8>(); { let value: u8 = 1; pointer = locate(&value); }; return core.memory.read<u8>(pointer);",
+            "let mut pointer = core.memory.null<u8>(); { let value: u8 = 1; pointer = locate(&value); }; return trusted core.memory.read<u8>(pointer);",
             false,
         ),
         (
-            "let original: u8 = 1; let mut pointer = core.memory.null<u8>(); { let copy: u8 = original; pointer = locate(&copy); }; return core.memory.read<u8>(pointer);",
+            "let original: u8 = 1; let mut pointer = core.memory.null<u8>(); { let copy: u8 = original; pointer = locate(&copy); }; return trusted core.memory.read<u8>(pointer);",
             false,
         ),
     ] {
@@ -432,8 +432,8 @@ fn opaque_effects_preserve_unexposed_pointer_identity_without_preserving_authori
                 let mut pointer = input;
                 {exposure}
                 renew(pointer);
-                let contents = core.memory.read<u8>(pointer);
-                core.memory.write<u8>(pointer, contents);
+                let contents = trusted core.memory.read<u8>(pointer);
+                trusted core.memory.write<u8>(pointer, contents);
             }}
         "#
         );
@@ -447,7 +447,7 @@ fn content_writes_keep_spatial_facts_about_copied_pointer_values() {
     // Memory that the inputs lead to is lent to the body for the call, so a call that writes outside the body doesn't
     // change it.
     for (write, valid) in [
-        ("core.memory.write<DataPointer<u8>>(slot, replacement);", true),
+        ("trusted core.memory.write<DataPointer<u8>>(slot, replacement);", true),
         ("opaque();", true),
     ] {
         let source = format!(
@@ -470,7 +470,7 @@ fn content_writes_keep_spatial_facts_about_copied_pointer_values() {
             {{
                 let captured = owner.value;
                 {write}
-                core.memory.write<u8>(captured, 1);
+                trusted core.memory.write<u8>(captured, 1);
             }}
         "#
         );
@@ -482,12 +482,12 @@ fn content_writes_keep_spatial_facts_about_copied_pointer_values() {
 #[test]
 fn conditional_calls_rejoin_preserved_borrowed_pointer_records() {
     for (guarantee, observation, valid) in [
-        ("ensures(trusted selected(cursor))", "observe(cursor);", true),
-        ("", "observe(cursor);", false),
-        ("ensures(trusted selected(cursor))", "observe(other);", false),
+        ("ensures(trusted selected(cursor))", "trusted observe(cursor);", true),
+        ("", "trusted observe(cursor);", false),
+        ("ensures(trusted selected(cursor))", "trusted observe(other);", false),
         (
             "ensures(trusted selected(cursor))",
-            "let rebuilt: Cursor = { root = cursor.root, member = cursor.member }; observe(&rebuilt);",
+            "let rebuilt: Cursor = { root = cursor.root, member = cursor.member }; trusted observe(&rebuilt);",
             false,
         ),
     ] {

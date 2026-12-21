@@ -18,7 +18,7 @@ internal struct Counter
     {
         if core.atomic.load<u32, 1>(&self.visits) != 3
         {
-            core.target.abort();
+            trusted core.target.abort();
         }
     }
 }
@@ -65,6 +65,6 @@ trusted func main()
         counter = &COUNTER
     };
 
-    deny_through_shutdown();
+    trusted deny_through_shutdown();
     panic("");
 }

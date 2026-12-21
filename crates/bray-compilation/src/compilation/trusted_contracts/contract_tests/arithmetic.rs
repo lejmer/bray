@@ -122,7 +122,7 @@ fn machine_products_retain_proven_bounds_across_boolean_joins() {
                 let bytes: usize = stride * capacity;
                 let owner = allocate(bytes);
 
-                inspect(&owner, stride, capacity);
+                trusted inspect(&owner, stride, capacity);
             }}
         "
         );

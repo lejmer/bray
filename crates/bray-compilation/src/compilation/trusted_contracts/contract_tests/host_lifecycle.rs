@@ -215,7 +215,7 @@ fn production_retirement_owner_preserves_its_frozen_row_and_lock() {
 #[ignore = "tier:proof"]
 fn lease_holders_can_terminate_but_target_abort_is_not_total_execution() {
     let variants = [
-        ("abort", "core.target.abort();"),
+        ("abort", "trusted core.target.abort();"),
         ("panic", "panic(\"lease invariant failed\");"),
     ];
 
@@ -277,7 +277,7 @@ fn lease_holders_can_terminate_but_target_abort_is_not_total_execution() {
             executes(total)
             uses(intrinsic)
         {
-            core.target.abort();
+            trusted core.target.abort();
         }
     "#,
     );

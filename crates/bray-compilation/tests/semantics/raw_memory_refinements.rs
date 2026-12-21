@@ -102,11 +102,11 @@ fn a_buffer_keeps_its_requirement_when_the_body_writes_its_elements() {
         struct Table<T> { mut buckets: std.memory.RawBuffer<usize>; mut items: std.memory.RawBuffer<(T?)>; }
         trusted func occupied(pos buckets: &std.memory.RawBuffer<usize>, index: usize) -> bool uses(raw_memory)
         {
-            return std.memory.initialized_slice<usize>(buckets)[index] != 0;
+            return trusted std.memory.initialized_slice<usize>(buckets)[index] != 0;
         }
         trusted func mark<T>(pos table: &mut Table<T>, pos item: T, pos value: usize, index: usize) uses(raw_memory)
         {
-            assert(!trusted occupied(&table.buckets, index = index), "the bucket is free");
+            assert(!occupied(&table.buckets, index = index), "the bucket is free");
             write<T>(&mut table.items, item, index = index);
 
             let values: &mut [usize] = trusted std.memory.initialized_slice_mut<usize>(&mut table.buckets);
@@ -160,7 +160,7 @@ fn a_borrow_anchored_to_a_guard_reaches_only_the_guarded_value() {
         struct Counter { mut count: usize; }
         trusted func bump(pos guard: &mut Guard<Counter>)
         {
-            let counter = trusted guard.get();
+            let counter = guard.get();
 
             counter.count += 1;
         }
@@ -214,21 +214,21 @@ fn a_changed_element_of_a_buffer_keeps_what_its_type_requires_of_no_part() {
         extern trusted func host_value(pos anchor: &mut Anchor) -> &mut Host;
         func probe(pos anchor: &mut Anchor, pos key: usize) -> u32
         {
-            let host = trusted host_value(anchor);
+            let host = host_value(anchor);
 
             if let ?rows = host.rows
             {
-                if let ?row = trusted find(&mut rows, key)
+                if let ?row = find(&mut rows, key)
                 {
                     if let ?provider = row.provider
                     {
-                        if !provider.observing && (key == 0 || (trusted residency(&provider)).epoch == 1)
+                        if !provider.observing && (key == 0 || (residency(&provider)).epoch == 1)
                         {
                             provider.observing = true;
                             provider.observed = none;
 
                             let callback = pin(&provider);
-                            let cell = trusted residency(&provider);
+                            let cell = residency(&provider);
 
                             return callback + cell.epoch;
                         }
@@ -272,7 +272,7 @@ fn a_result_lent_from_the_elements_of_a_buffer_leaves_the_buffer_alone() {
         }
         trusted func bump(pos rows: &mut std.memory.RawBuffer<Row>, pos key: usize) uses(raw_memory)
         {
-            if let ?row = trusted find(rows, key)
+            if let ?row = find(rows, key)
             {
                 row.count += 1;
             }
@@ -298,7 +298,7 @@ fn a_buffer_in_an_input_keeps_its_requirement_through_a_loop_that_changes_anothe
         struct Tree { mut nodes: std.memory.RawBuffer<usize>; mut items: std.memory.RawBuffer<usize>; }
         trusted func node(pos tree: &Tree, index: usize) -> usize uses(raw_memory)
         {
-            return std.memory.initialized_slice<usize>(&tree.nodes)[index];
+            return trusted std.memory.initialized_slice<usize>(&tree.nodes)[index];
         }
         trusted func clear(pos items: &mut std.memory.RawBuffer<usize>, index: usize) uses(raw_memory)
         {
@@ -313,8 +313,8 @@ fn a_buffer_in_an_input_keeps_its_requirement_through_a_loop_that_changes_anothe
 
             while index < count
             {
-                total += trusted node(&tree.*, index = index);
-                trusted clear(&mut tree.items, index = index);
+                total += node(&tree.*, index = index);
+                clear(&mut tree.items, index = index);
 
                 index += 1;
             }
@@ -324,7 +324,7 @@ fn a_buffer_in_an_input_keeps_its_requirement_through_a_loop_that_changes_anothe
         trusted func grow(pos tree: &mut Tree, capacity: usize) -> Result<unit, std.memory.MemoryLayoutError>
             uses(manual_alloc, raw_memory)
         {
-            let mut replacement: std.memory.RawBuffer<usize> = try trusted std.memory.RawBuffer<usize>(
+            let mut replacement: std.memory.RawBuffer<usize> = try std.memory.RawBuffer<usize>(
                 capacity = capacity
             );
 
@@ -399,7 +399,7 @@ fn a_buffer_keeps_its_requirement_when_the_body_writes_an_element_after_another_
 
                 self.length += 1;
 
-                slot.* = trusted internal std.memory.store_without_cleanup<T>(trusted pending.take());
+                slot.* = internal std.memory.store_without_cleanup<T>(pending.take());
             }
         }
         trusted func store<T>(pos ring: &mut Ring<T>, pos value: T) uses(raw_memory)
@@ -416,7 +416,7 @@ fn a_buffer_keeps_its_requirement_when_the_body_writes_an_element_after_another_
 
             ring.length += 1;
 
-            slot.* = trusted internal std.memory.store_without_cleanup<T>(value);
+            slot.* = internal std.memory.store_without_cleanup<T>(value);
         }
         "#;
 
@@ -431,13 +431,13 @@ fn a_buffer_keeps_its_requirement_when_a_call_sets_how_much_is_initialized() {
         using std.memory;
         trusted func filled(capacity: usize) -> usize uses(raw_memory, unchecked_init)
         {
-            let mut storage: std.memory.RawBuffer<u8> = match trusted std.memory.RawBuffer<u8>(capacity = capacity)
+            let mut storage: std.memory.RawBuffer<u8> = match std.memory.RawBuffer<u8>(capacity = capacity)
             {
                 case Ok(value) { yield value; }
                 case Error(_) { return 0; }
             };
 
-            let initialized: usize = trusted internal std.memory.fill_spare_bytes(
+            let initialized: usize = internal std.memory.fill_spare_bytes(
                 &mut storage,
                 value = 0,
                 count = capacity
@@ -474,7 +474,7 @@ fn a_buffer_keeps_its_requirement_when_a_call_writes_its_elements_through_a_valu
         }
         trusted func reset(capacity: usize) -> std.memory.RawBuffer<u32> uses(raw_memory)
         {
-            let mut entries: std.memory.RawBuffer<u32> = match trusted std.memory.RawBuffer<u32>(capacity = capacity)
+            let mut entries: std.memory.RawBuffer<u32> = match std.memory.RawBuffer<u32>(capacity = capacity)
             {
                 case Ok(value) { yield value; }
                 case Error(_) { panic("no memory"); }
@@ -513,7 +513,7 @@ fn a_buffer_that_a_loop_fills_keeps_its_requirement_when_a_call_writes_its_eleme
         trusted func table(count: usize, sorted: bool) -> Table uses(raw_memory)
         {
             let created: Result<std.memory.RawBuffer<u32>, std.memory.MemoryLayoutError> =
-                trusted std.memory.RawBuffer<u32>(capacity = count);
+                std.memory.RawBuffer<u32>(capacity = count);
 
             let mut entries: std.memory.RawBuffer<u32> = match consume created
             {
@@ -525,7 +525,7 @@ fn a_buffer_that_a_loop_fills_keeps_its_requirement_when_a_call_writes_its_eleme
 
             while index < count
             {
-                trusted internal std.memory.initialize_spare(&mut entries, 1);
+                internal std.memory.initialize_spare(&mut entries, 1);
 
                 index += 1;
             }
@@ -621,7 +621,7 @@ fn a_buffer_inside_a_nullable_keeps_its_requirement_after_a_call_finds_one_of_it
 
             if let ?events = host.events
             {
-                if let ?entry = trusted find(&mut events, key)
+                if let ?entry = find(&mut events, key)
                 {
                     if let ?tag = entry.tag
                     {
@@ -668,10 +668,10 @@ fn a_buffer_keeps_its_requirement_through_calls_that_may_write_its_elements() {
         {
             if let ?events = host.events
             {
-                if let ?entry = trusted find(&mut events, key)
+                if let ?entry = find(&mut events, key)
                 {
-                    trusted touch(&entry.tag);
-                    trusted touch(&entry.tag);
+                    touch(&entry.tag);
+                    touch(&entry.tag);
                     return 1;
                 }
             }
@@ -728,7 +728,7 @@ fn memory_that_a_result_owns_stays_with_the_body_across_other_calls() {
 
             trusted func caller()
             {{
-                let mut allocation = match consume trusted get(8) {{ case ?owner {{ yield owner; }} case none {{ return; }} }};
+                let mut allocation = match consume get(8) {{ case ?owner {{ yield owner; }} case none {{ return; }} }};
                 {between}
                 trusted write(allocation);
             }}

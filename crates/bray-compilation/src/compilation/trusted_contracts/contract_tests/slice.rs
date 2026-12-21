@@ -23,7 +23,7 @@ fn slice_descriptor_preservation_does_not_preserve_element_authority() {
             {{
                 establish(slice);
                 {operation}
-                observe(&slice.*);
+                trusted observe(&slice.*);
             }}
         "#
         );
@@ -153,7 +153,7 @@ fn slice_contents_calls_are_not_reused_after_element_mutation() {
                 if slice.length() > 0 && first(&slice.*) == 0
                 {{
                     {operation}
-                    observe(&slice.*);
+                    trusted observe(&slice.*);
                 }}
             }}
         "#

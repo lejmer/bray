@@ -286,7 +286,7 @@ fn a_write_through_a_raw_pointer_counts_for_where_the_pointer_came_from() {
                 {{
                     let pointer = {pointer};
 
-                    trusted writable(pointer);
+                    writable(pointer);
                     trusted core.memory.write<u32>(pointer, {value});
                 }}
             "#

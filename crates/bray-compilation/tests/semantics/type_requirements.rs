@@ -272,8 +272,8 @@ const OWNER: &str = "struct Marker {}
 #[test]
 fn code_relies_on_and_proves_trusted_requirements() {
     let functions = [
-        "func relies(pos owner: &Owner) { observe(&owner.marker); }",
-        "func behind(pos holder: &Holder) { observe(&holder.owner.marker); }",
+        "func relies(pos owner: &Owner) { trusted observe(&owner.marker); }",
+        "func behind(pos holder: &Holder) { trusted observe(&holder.owner.marker); }",
         "func made() -> Owner { return { marker = create() }; }",
         "func unmade() -> Owner { return { marker = Marker {} }; }",
         "func ended() { let owner: Owner? = make(); }",
@@ -492,7 +492,7 @@ fn a_changed_value_keeps_what_it_owns_and_what_it_says_about_memory() {
             let pointer = block.pointer;
             let count = block.bytes;
             bump(&mut block.tag);
-            write_bytes(pointer = pointer, count = count);
+            trusted write_bytes(pointer = pointer, count = count);
         }",
     ];
 
@@ -530,7 +530,7 @@ fn a_call_that_can_replace_an_input_ends_what_its_type_said() {
         let pointer = block.pointer;
         let count = block.bytes;
         reset(block);
-        write_bytes(pointer = pointer, count = count);
+        trusted write_bytes(pointer = pointer, count = count);
     }";
 
     assert_eq!(
@@ -569,7 +569,7 @@ fn a_value_inside_a_nullable_keeps_what_its_type_requires_after_a_call_changes_i
 
         if let ?buffer = host.events
         {
-            let rows = trusted slice_mut<Entry>(&mut buffer);
+            let rows = slice_mut<Entry>(&mut buffer);
 
             if rows.length() > 0
             {
@@ -595,7 +595,7 @@ fn a_requirement_that_names_no_part_of_the_value_holds_after_a_write() {
     extern trusted func find(pos products: &mut Products) -> (&mut Product)?;
     func found(pos products: &mut Products) -> u32
     {
-        if let ?product = trusted find(products)
+        if let ?product = find(products)
         {
             if let ?provider = product.provider
             {
@@ -611,7 +611,7 @@ fn a_requirement_that_names_no_part_of_the_value_holds_after_a_write() {
     extern trusted func find_row(pos rows: &mut Rows) -> (&mut Product)? borrows(rows.pointer[0..rows.count]);
     func stored(pos rows: &mut Rows) -> u32
     {
-        if let ?product = trusted find_row(rows)
+        if let ?product = find_row(rows)
         {
             if let ?provider = product.provider
             {
@@ -630,11 +630,11 @@ fn a_requirement_that_names_no_part_of_the_value_holds_after_a_write() {
     {
         if let ?rows = host.rows
         {
-            if let ?product = trusted find_row(&mut rows)
+            if let ?product = find_row(&mut rows)
             {
                 if let ?provider = product.provider
                 {
-                    if !provider.observing && (epoch == 0 || (trusted residency(&provider)).epoch == epoch)
+                    if !provider.observing && (epoch == 0 || (residency(&provider)).epoch == epoch)
                     {
                         provider.observing = true;
                         provider.observed = none;
