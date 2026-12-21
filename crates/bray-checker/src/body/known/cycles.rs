@@ -22,7 +22,7 @@ type Edge = (MirBlockId, MirBlockId);
 
 /// Something that can't get smaller forever. It is stated over the values at the start of a cycle.
 enum Measure {
-    /// How much `from` can still grow while `from <= to` holds and nothing changes `to`.
+    /// How far `from` is below `to`. It can only get smaller a limited number of times while `from <= to` holds.
     Distance {
         from: ExecutionCondition,
         to: ExecutionCondition,
@@ -40,6 +40,8 @@ struct Turn {
     facts: Facts,
     /// What the names at the start stand for when the next turn starts.
     next: Vec<(ExecutionCondition, ExecutionCondition)>,
+    /// What the values that the turn calculates were calculated from.
+    results: CalculatedFrom,
 }
 
 /// Shows that a cycle ends by finding what gets smaller in it.
@@ -111,9 +113,9 @@ impl<'a, 'body> CycleSearch<'a, 'body> {
 
         for measure in self.measures(start, cycle, &turns) {
             let is_kept = turns.iter_mut().all(|turn| {
-                let conditions = measure.keeps(turn);
+                let alternatives = measure.keeps(turn);
 
-                self.shows(turn, conditions)
+                self.shows(turn, alternatives)
             });
 
             if !is_kept {
@@ -154,9 +156,9 @@ impl<'a, 'body> CycleSearch<'a, 'body> {
             .collect::<BTreeSet<_>>();
 
         for turn in turns {
-            let conditions = measure.shrinks(turn);
+            let alternatives = measure.shrinks(turn);
 
-            if !self.shows(turn, conditions) {
+            if !self.shows(turn, alternatives) {
                 turn.edges.iter().for_each(|edge| {
                     edges.remove(edge);
                 });
@@ -166,28 +168,33 @@ impl<'a, 'body> CycleSearch<'a, 'body> {
         edges
     }
 
-    /// Whether what holds in a turn shows some conditions. A turn that can't happen shows everything.
-    fn shows(&mut self, turn: &mut Turn, conditions: Option<Vec<ExecutionCondition>>) -> bool {
+    /// Whether what holds in a turn shows all the conditions of some alternative. A turn that can't happen shows
+    /// everything.
+    fn shows(&mut self, turn: &mut Turn, alternatives: Vec<Vec<ExecutionCondition>>) -> bool {
         let premises = self.premises;
 
         if turn.facts.contradict(&premises.groups) {
             return true;
         }
 
-        let Some(conditions) = conditions else {
-            return false;
-        };
+        let mut missing = Vec::new();
 
-        let unproven = conditions
-            .into_iter()
-            .filter(|condition| !premises.prove(&mut turn.facts, condition))
-            .collect::<Vec<_>>();
+        for conditions in alternatives {
+            let unproven = conditions
+                .into_iter()
+                .filter(|condition| !premises.prove(&mut turn.facts, condition))
+                .collect::<Vec<_>>();
 
-        let is_shown = unproven.is_empty();
+            if unproven.is_empty() {
+                return true;
+            }
 
-        self.unproven.extend(unproven);
+            missing.extend(unproven);
+        }
 
-        is_shown
+        self.unproven.extend(missing);
+
+        false
     }
 
     /// Returns the blocks where the ways through a turn meet, with the blocks in the cycle that lead to each. A turn
@@ -320,6 +327,7 @@ impl<'a, 'body> CycleSearch<'a, 'body> {
             edges: through.into_iter().chain([last]).collect(),
             facts,
             next,
+            results: self.results(last.0, last.1),
         }
     }
 
@@ -365,11 +373,12 @@ impl<'a, 'body> CycleSearch<'a, 'body> {
                     // The condition can speak of what the turn calculates, such as a length.
                     let results = results.get_or_insert_with(|| self.results(*from, *to));
 
-                    let (Some(from), Some(to)) = (stated(low, results, &exists), stated(high, results, &exists)) else {
+                    let (Some(from), Some(to)) = (results.follow_to(low, &exists), results.follow_to(high, &exists))
+                    else {
                         continue;
                     };
 
-                    if from.observations().any(|term| names.contains(&term)) {
+                    if from.observations().chain(to.observations()).any(|term| names.contains(&term)) {
                         measures.push(Measure::Distance { from, to });
                     }
                 }
@@ -402,23 +411,11 @@ impl<'a, 'body> CycleSearch<'a, 'body> {
     }
 
     /// Returns what the names known on an edge were calculated from.
-    fn results(&self, from: MirBlockId, to: MirBlockId) -> Vec<(ExecutionCondition, ExecutionCondition)> {
-        let mut results = Vec::new();
+    fn results(&self, from: MirBlockId, to: MirBlockId) -> CalculatedFrom {
+        let mut results = CalculatedFrom::default();
 
         self.premises
-            .visit_edge_facts(&self.known.blocks, from, to, &mut |(condition, holds): &Fact| {
-                let ExecutionConditionKind::ValueAlias(left, right) = condition.kind() else {
-                    return;
-                };
-
-                let is_name = |term: &ExecutionCondition| matches!(term.kind(), ExecutionConditionKind::BodyValue(..));
-
-                match (is_name(left), is_name(right)) {
-                    (true, false) if *holds => results.push((left.as_ref().clone(), right.as_ref().clone())),
-                    (false, true) if *holds => results.push((right.as_ref().clone(), left.as_ref().clone())),
-                    _ => {}
-                }
-            });
+            .visit_edge_facts(&self.known.blocks, from, to, &mut |fact: &Fact| results.add(fact));
 
         results
     }
@@ -434,47 +431,167 @@ impl<'a, 'body> CycleSearch<'a, 'body> {
 }
 
 impl Measure {
-    /// Returns what shows that a turn doesn't make the measure larger, if anything could.
-    fn keeps(&self, turn: &Turn) -> Option<Vec<ExecutionCondition>> {
+    /// Returns what shows that a turn doesn't make the measure larger. Each alternative is enough.
+    fn keeps(&self, turn: &Turn) -> Vec<Vec<ExecutionCondition>> {
         match self {
             Self::Distance { from, to } => {
-                let mut conditions = unchanged(to, turn);
-
-                conditions.push(compare(BoundOperator::LessEqual, from.clone(), at(from, &turn.next)));
-
-                Some(conditions)
+                Distances::of(from, to, turn).changes(BoundOperator::LessEqual, &turn.results)
             }
-            Self::Amount(value) => Some(vec![compare(
+            Self::Amount(value) => vec![vec![compare(
                 BoundOperator::LessEqual,
                 at(value, &turn.next),
                 value.clone(),
-            )]),
+            )]],
             Self::Whole(value) => {
                 let next = at(value, &turn.next);
 
-                (next == *value || is_part(&next, value)).then(Vec::new)
+                (next == *value || is_part(&next, value)).then(Vec::new).into_iter().collect()
             }
         }
     }
 
-    /// Returns what shows that a turn makes the measure smaller, if anything could.
-    fn shrinks(&self, turn: &Turn) -> Option<Vec<ExecutionCondition>> {
+    /// Returns what shows that a turn makes the measure smaller. Each alternative is enough.
+    fn shrinks(&self, turn: &Turn) -> Vec<Vec<ExecutionCondition>> {
         match self {
             Self::Distance { from, to } => {
-                let mut conditions = unchanged(to, turn);
+                let is_left = compare(BoundOperator::LessEqual, from.clone(), to.clone());
+                let mut alternatives = Distances::of(from, to, turn).changes(BoundOperator::Less, &turn.results);
 
-                conditions.push(compare(BoundOperator::LessEqual, from.clone(), to.clone()));
-                conditions.push(compare(BoundOperator::Less, from.clone(), at(from, &turn.next)));
+                for conditions in &mut alternatives {
+                    conditions.push(is_left.clone());
+                }
 
-                Some(conditions)
+                alternatives
             }
-            Self::Amount(value) => Some(vec![compare(
+            Self::Amount(value) => vec![vec![compare(
                 BoundOperator::Less,
                 at(value, &turn.next),
                 value.clone(),
-            )]),
-            Self::Whole(value) => is_part(&at(value, &turn.next), value).then(Vec::new),
+            )]],
+            Self::Whole(value) => is_part(&at(value, &turn.next), value).then(Vec::new).into_iter().collect(),
         }
+    }
+}
+
+/// The two ends of a distance before and after something that may change them.
+pub(super) struct Distances {
+    pub(super) from: [ExecutionCondition; 2],
+    pub(super) to: [ExecutionCondition; 2],
+}
+
+impl Distances {
+    fn of(from: &ExecutionCondition, to: &ExecutionCondition, turn: &Turn) -> Self {
+        Self {
+            from: [from.clone(), at(from, &turn.next)],
+            to: [to.clone(), at(to, &turn.next)],
+        }
+    }
+
+    /// Returns what shows that the distance afterwards compares to the one before in this way. Each alternative is
+    /// enough.
+    fn changes(&self, operator: BoundOperator, results: &CalculatedFrom) -> Vec<Vec<ExecutionCondition>> {
+        let mut alternatives = self.towards_each_other(operator);
+
+        alternatives.push(vec![self.by_amounts(operator, results)]);
+
+        alternatives
+    }
+
+    /// Returns what shows it when each end moves only towards the other one.
+    pub(super) fn towards_each_other(&self, operator: BoundOperator) -> Vec<Vec<ExecutionCondition>> {
+        let Self { from: [from, next_from], to: [to, next_to] } = self;
+
+        let grows = |operator| compare(operator, from.clone(), next_from.clone());
+        let shrinks = |operator| compare(operator, next_to.clone(), to.clone());
+
+        let mut alternatives = vec![vec![grows(operator), shrinks(BoundOperator::LessEqual)]];
+
+        if operator == BoundOperator::Less {
+            alternatives.push(vec![grows(BoundOperator::LessEqual), shrinks(operator)]);
+        }
+
+        alternatives
+    }
+
+    /// Returns what shows it when both ends move by known amounts, which only show in what the new values were calculated
+    /// from.
+    pub(super) fn by_amounts(&self, operator: BoundOperator, results: &CalculatedFrom) -> ExecutionCondition {
+        let distance = |position: usize| {
+            let ends = vec![
+                results.follow(&self.to[position]),
+                results.follow(&self.from[position]),
+            ];
+
+            ExecutionCondition::operation(BoundOperator::Subtract, ends)
+        };
+
+        compare(operator, distance(1), distance(0))
+    }
+}
+
+/// What the names that a body calculates were calculated from.
+#[derive(Default)]
+pub(super) struct CalculatedFrom(Vec<(ExecutionCondition, ExecutionCondition)>);
+
+impl CalculatedFrom {
+    /// Adds what a fact says about it.
+    pub(super) fn add(&mut self, (condition, holds): &Fact) {
+        let ExecutionConditionKind::ValueAlias(left, right) = condition.kind() else {
+            return;
+        };
+
+        let is_name = |term: &ExecutionCondition| matches!(term.kind(), ExecutionConditionKind::BodyValue(..));
+
+        match (is_name(left), is_name(right)) {
+            (true, false) if *holds => self.0.push((left.as_ref().clone(), right.as_ref().clone())),
+            (false, true) if *holds => self.0.push((right.as_ref().clone(), left.as_ref().clone())),
+            _ => {}
+        }
+    }
+
+    /// Returns a term with each calculated value in it replaced by what it was calculated from.
+    fn follow(&self, term: &ExecutionCondition) -> ExecutionCondition {
+        self.follow_until(term.clone(), &|_| false).0
+    }
+
+    /// Returns a term over values that exist when a cycle starts, or `None` when it needs others.
+    fn follow_to(
+        &self,
+        term: ExecutionCondition,
+        exists: &impl Fn(&ExecutionCondition) -> bool,
+    ) -> Option<ExecutionCondition> {
+        let (term, is_found) = self.follow_until(term, exists);
+
+        is_found.then_some(term)
+    }
+
+    /// Follows a term until `is_enough` accepts it, or until nothing in it was calculated. Every value was calculated from
+    /// earlier ones, so there are no more steps than values.
+    fn follow_until(
+        &self,
+        mut term: ExecutionCondition,
+        is_enough: &impl Fn(&ExecutionCondition) -> bool,
+    ) -> (ExecutionCondition, bool) {
+        for _ in 0..=self.0.len() {
+            if is_enough(&term) {
+                return (term, true);
+            }
+
+            let next = replace(&term, &|term| {
+                self.0
+                    .iter()
+                    .find(|(name, _)| name == term && !is_enough(name))
+                    .map(|(_, result)| result.clone())
+            });
+
+            if next == term {
+                break;
+            }
+
+            term = next;
+        }
+
+        (term, false)
     }
 }
 
@@ -483,17 +600,6 @@ fn at(term: &ExecutionCondition, values: &MetValues) -> ExecutionCondition {
     replace(term, &|term| {
         values.iter().find(|(name, _)| name == term).map(|(_, value)| value.clone())
     })
-}
-
-/// Returns what shows that a turn doesn't change a term.
-fn unchanged(term: &ExecutionCondition, turn: &Turn) -> Vec<ExecutionCondition> {
-    let next = at(term, &turn.next);
-
-    if next == *term {
-        Vec::new()
-    } else {
-        vec![compare(BoundOperator::Equal, next, term.clone())]
-    }
 }
 
 /// Whether a value lies inside another one. What a raw pointer leads to doesn't.
@@ -516,35 +622,6 @@ pub(super) fn is_part(mut value: &ExecutionCondition, whole: &ExecutionCondition
     }
 
     is_smaller
-}
-
-/// Returns a condition over values that exist when a cycle starts, or `None` when it needs others. Every result was
-/// calculated from earlier ones, so there are no more steps than results.
-fn stated(
-    mut condition: ExecutionCondition,
-    results: &[(ExecutionCondition, ExecutionCondition)],
-    exists: &impl Fn(&ExecutionCondition) -> bool,
-) -> Option<ExecutionCondition> {
-    for _ in 0..=results.len() {
-        if exists(&condition) {
-            return Some(condition);
-        }
-
-        let next = replace(&condition, &|term| {
-            results
-                .iter()
-                .find(|(name, _)| name == term && !exists(name))
-                .map(|(_, result)| result.clone())
-        });
-
-        if next == condition {
-            break;
-        }
-
-        condition = next;
-    }
-
-    None
 }
 
 /// Adds the pairs of values that a condition orders, with the lower one first.

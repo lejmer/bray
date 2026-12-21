@@ -6,7 +6,6 @@ fn recursion_ends_when_an_unsigned_integer_shrinks() {
         r#"
             func counts_down(pos n: usize) executes(total) { if n > 0 { counts_down(n - 1); } }
             func stays(pos n: usize) executes(total) { if n > 0 { stays(n); } }
-            func grows(pos n: usize) executes(total) { if n < 10 { grows(n + 1); } }
             func swaps(pos left: usize, pos right: usize) executes(total) { if left > 0 { swaps(right, left - 1); } }
             func signed(pos n: i32) executes(total) { if n != 0 { signed(n - 1); } }
             const func power(pos n: u32) -> u32 { if n == 0 { return 1; } return power(n - 1); }
@@ -14,7 +13,6 @@ fn recursion_ends_when_an_unsigned_integer_shrinks() {
         "#,
         &[
             ("total", "stays(n)"),
-            ("total", "grows(n + 1)"),
             ("total", "swaps(right, left - 1)"),
             // A negative count ends the recursion when its subtraction fails.
             ("total", "n - 1"),
@@ -35,7 +33,40 @@ fn functions_that_call_each_other_share_a_measure() {
             func down(pos n: u32) executes(total) { if n > 0 { up(n - 1); } }
             func up(pos n: u32) executes(total) { if n < 10 { down(n + 1); } }
         "#,
-        &[("total", "down(n + 1)")],
+        &[("total", "up(n - 1)")],
+    );
+}
+
+#[test]
+fn recursion_ends_when_a_distance_shrinks() {
+    assert_broken(
+        r#"
+            func sum(pos values: &[u32], pos index: usize) executes(total)
+            {
+                if index < values.length() { sum(values, index + 1); }
+            }
+
+            func to_ten(pos n: i32) executes(total) { if n < 10 { to_ten(n + 1); } }
+            func countdown(pos n: i32) executes(total) requires(n >= 0) { if n != 0 { countdown(n - 1); } }
+
+            func halves(pos low: usize, pos high: usize, pos first: bool) executes(total)
+            {
+                if low >= high { return; }
+
+                let middle = low + (high - low) / 2;
+
+                if first { halves(low, middle, first); } else { halves(middle + 1, high, first); }
+            }
+
+            func both_grow(pos a: u32, pos b: u32) executes(total) { if a < b && b < 50 { both_grow(a + 2, b + 1); } }
+
+            func there(pos index: u32, pos count: u32) executes(total) { if index < count { back(index + 1, count); } }
+            func back(pos index: u32, pos count: u32) executes(total) { if index < count { there(index + 1, count); } }
+
+            func keeps_distance(pos a: i32, pos b: i32) executes(total) { if a < b && b < 50 { keeps_distance(a, b); } }
+            func swaps(pos a: i32, pos b: i32) executes(total) { if a != b { swaps(b, a); } }
+        "#,
+        &[("total", "keeps_distance(a, b)"), ("total", "swaps(b, a)")],
     );
 }
 

@@ -2,9 +2,9 @@
 
 use bray_bound_tree::BoundOperator;
 use bray_ir::MirOperand;
-use bray_symbols::{SemanticValueStoreError, TypeId};
+use bray_symbols::SemanticValueStoreError;
 
-use super::cycles::is_part;
+use super::cycles::{CalculatedFrom, Distances, is_part};
 use super::find::{BodyPremises, KnownFacts};
 use super::operations::StartedCall;
 use super::promises::compare;
@@ -12,7 +12,10 @@ use crate::ExecutionCondition;
 use crate::body::accesses::source;
 use crate::body::dataflow::BodyLocation;
 use crate::body::promises::PromisedEffect;
-use crate::body::recursion::{CallSizes, CalledWith, InputSize, RecursiveCall, SizeChange, SizeKind};
+use crate::body::recursion::{
+    CallSizes, CalledWith, InputNumber, InputPart, InputSize, NumberValue, RecursiveCall, SizeChange,
+};
+use crate::body::terms::constant_term;
 use crate::execution_guarantees::Facts;
 
 impl BodyPremises<'_> {
@@ -26,12 +29,11 @@ impl BodyPremises<'_> {
         calls: &[RecursiveCall],
     ) -> Result<Vec<CallSizes>, SemanticValueStoreError> {
         let inputs = self.inputs.iter().map(|input| input.entry.clone()).collect::<Vec<_>>();
-        let start = sizes[caller].iter().map(|size| self.sized(size, &inputs)).collect::<Vec<_>>();
         let mut found = Vec::new();
 
         for call in calls {
-            let source = source(self.unit, call.location);
             let with = self.called_with(call);
+            let results = self.results_at(known, call.location);
 
             // What ends inside of a value is a part of it.
             let inside = matches!(call.with, CalledWith::Ended { inside: true, .. });
@@ -51,22 +53,18 @@ impl BodyPremises<'_> {
                     continue;
                 }
 
-                let mut sizes_at = CallSizes::unknown(caller, call.callee, source);
+                let mut compared = CallSizes::unknown(caller, call.callee, source(self.unit, call.location));
 
-                sizes_at.changes = sizes[call.callee]
-                    .iter()
-                    .map(|size| {
-                        let next = self.sized(size, &with);
+                let passed = PassedInputs {
+                    start: &inputs,
+                    next: &with,
+                    inside,
+                    results: &results,
+                };
 
-                        sizes[caller]
-                            .iter()
-                            .zip(&start)
-                            .map(|(before, start)| self.change(&mut facts, (size, &next), (before, start), inside))
-                            .collect()
-                    })
-                    .collect();
+                compared.changes = self.changes(&mut facts, &sizes[caller], &sizes[call.callee], passed);
 
-                found.push(sizes_at);
+                found.push(compared);
             }
         }
 
@@ -75,9 +73,6 @@ impl BodyPremises<'_> {
 
     /// Returns how the sizes of the inputs where the body returns compare to those where it started, at each of some
     /// returns. Each return counts as a call from the body to itself.
-    ///
-    /// After the sizes come the gaps `b - a` between two amounts of one type, in the order of [`gaps`]. A gap gets
-    /// smaller where `a < b` held at the start, `a` grew, and `b` didn't.
     pub(in crate::body) fn returned_sizes(
         &self,
         known: &KnownFacts,
@@ -85,75 +80,30 @@ impl BodyPremises<'_> {
         returns: &[BodyLocation],
     ) -> Vec<CallSizes> {
         let inputs = self.inputs.iter().map(|input| input.entry.clone()).collect::<Vec<_>>();
-        let start = sizes.iter().map(|size| self.sized(size, &inputs)).collect::<Vec<_>>();
 
         returns
             .iter()
             .map(|location| {
-                let mut facts = self.at(known, *location);
-
                 let returned = self.terms.at(*location, |terms| {
                     self.inputs.iter().map(|input| input.completed(terms)).collect::<Vec<_>>()
                 });
 
-                let next = sizes.iter().map(|size| self.sized(size, &returned)).collect::<Vec<_>>();
-                let gaps = gaps(sizes);
-                let mut returned_sizes = CallSizes::unknown(0, 0, source(self.unit, *location));
+                let results = self.results_at(known, *location);
+                let mut facts = self.at(known, *location);
+                let mut compared = CallSizes::unknown(0, 0, source(self.unit, *location));
 
-                returned_sizes.changes = sizes
-                    .iter()
-                    .zip(&next)
-                    .map(|(size, next)| {
-                        let mut changes = sizes
-                            .iter()
-                            .zip(&start)
-                            .map(|(before, start)| self.change(&mut facts, (size, next), (before, start), false))
-                            .collect::<Vec<_>>();
+                let passed = PassedInputs {
+                    start: &inputs,
+                    next: &returned,
+                    inside: false,
+                    results: &results,
+                };
 
-                        changes.resize(sizes.len() + gaps.len(), SizeChange::Unknown);
+                compared.changes = self.changes(&mut facts, sizes, sizes, passed);
 
-                        changes
-                    })
-                    .collect();
-
-                for (position, &(low, high)) in gaps.iter().enumerate() {
-                    let mut changes = vec![SizeChange::Unknown; sizes.len() + gaps.len()];
-
-                    changes[sizes.len() + position] =
-                        self.gap_change(&mut facts, (&start[low], &next[low]), (&start[high], &next[high]));
-
-                    returned_sizes.changes.push(changes);
-                }
-
-                returned_sizes
+                compared
             })
             .collect()
-    }
-
-    /// Returns how the gap `high - low` changes from the start to the next values.
-    fn gap_change(
-        &self,
-        facts: &mut Facts,
-        (low, next_low): (&ExecutionCondition, &ExecutionCondition),
-        (high, next_high): (&ExecutionCondition, &ExecutionCondition),
-    ) -> SizeChange {
-        if [low, next_low, high, next_high].iter().any(|term| term.contains_unknown()) {
-            return SizeChange::Unknown;
-        }
-
-        let mut holds = |operator, left: &ExecutionCondition, right: &ExecutionCondition| {
-            self.prove(facts, &compare(operator, left.clone(), right.clone()))
-        };
-
-        if !holds(BoundOperator::LessEqual, next_high, high) {
-            SizeChange::Unknown
-        } else if holds(BoundOperator::Less, low, next_low) && holds(BoundOperator::Less, low, high) {
-            SizeChange::Smaller
-        } else if holds(BoundOperator::LessEqual, low, next_low) {
-            SizeChange::NotLarger
-        } else {
-            SizeChange::Unknown
-        }
     }
 
     /// Returns what the inputs of a called declaration hold when the call starts, as far as it's known.
@@ -174,46 +124,46 @@ impl BodyPremises<'_> {
         }
     }
 
-    /// Returns what a size measures, with the integer itself for an amount or a length.
-    fn sized(&self, size: &InputSize, inputs: &[ExecutionCondition]) -> ExecutionCondition {
-        let input = usize::try_from(size.input).ok().and_then(|position| inputs.get(position));
+    /// Returns what the names known before a location were calculated from.
+    fn results_at(&self, known: &KnownFacts, location: BodyLocation) -> CalculatedFrom {
+        let mut results = CalculatedFrom::default();
 
-        let Some(input) = input else {
-            return ExecutionCondition::unknown();
-        };
+        self.visit_facts_at(&known.blocks, location, &mut |fact| results.add(fact));
 
-        let value = size.parts.iter().fold(input.clone(), |value, part| value.project(*part));
-
-        match size.kind {
-            SizeKind::Length(ty) => self.length(&value, ty).unwrap_or_else(ExecutionCondition::unknown),
-            SizeKind::Amount(_) | SizeKind::Contents => value,
-        }
+        results
     }
 
-    /// Returns the type of the integer that a size is.
-    fn number_type(&self, kind: SizeKind) -> Option<TypeId> {
-        match kind {
-            SizeKind::Amount(ty) => Some(ty),
-            SizeKind::Length(_) => self.length.map(|(_, returned)| returned.ty),
-            SizeKind::Contents => None,
-        }
+    /// Returns, for each size of a called declaration, how it compares to each size of the caller.
+    fn changes(
+        &self,
+        facts: &mut Facts,
+        caller: &[InputSize],
+        callee: &[InputSize],
+        passed: PassedInputs<'_>,
+    ) -> Vec<Vec<SizeChange>> {
+        callee
+            .iter()
+            .map(|size| caller.iter().map(|before| self.change(facts, before, size, passed)).collect())
+            .collect()
     }
 
     /// Returns how a size of the called declaration compares to one of the caller.
     fn change(
         &self,
         facts: &mut Facts,
-        (size, next): (&InputSize, &ExecutionCondition),
-        (before, start): (&InputSize, &ExecutionCondition),
-        inside: bool,
+        before: &InputSize,
+        size: &InputSize,
+        PassedInputs { start, next, inside, results }: PassedInputs<'_>,
     ) -> SizeChange {
-        if next.contains_unknown() || start.contains_unknown() {
-            return SizeChange::Unknown;
-        }
+        match (before, size) {
+            (InputSize::Contents(before), InputSize::Contents(size)) => {
+                let (Some(start), Some(next)) = (input(start, *before), input(next, *size)) else {
+                    return SizeChange::Unknown;
+                };
 
-        match (self.number_type(size.kind), self.number_type(before.kind)) {
-            (None, None) => {
-                if is_part(next, start) || inside && next == start {
+                if next.contains_unknown() || start.contains_unknown() {
+                    SizeChange::Unknown
+                } else if is_part(next, start) || inside && next == start {
                     SizeChange::Smaller
                 } else if next == start {
                     SizeChange::NotLarger
@@ -221,33 +171,106 @@ impl BodyPremises<'_> {
                     SizeChange::Unknown
                 }
             }
-            (ty, other) if ty != other || inside => SizeChange::Unknown,
-            _ => {
-                let mut holds = |operator| self.prove(facts, &compare(operator, next.clone(), start.clone()));
+            (InputSize::Amount(before), InputSize::Amount(size))
+                if !inside && before.representation == size.representation =>
+            {
+                let ends = [self.number(before, start), self.number(size, next)];
 
-                if holds(BoundOperator::Less) {
-                    SizeChange::Smaller
-                } else if holds(BoundOperator::LessEqual) {
+                let [Some(start), Some(next)] = ends else {
+                    return SizeChange::Unknown;
+                };
+
+                self.ordered(facts, |operator| vec![vec![compare(operator, next.clone(), start.clone())]])
+            }
+            (InputSize::Distance { from, to }, InputSize::Distance { from: next_from, to: next_to })
+                if !inside && from.representation == next_from.representation =>
+            {
+                let ends = [
+                    self.number(from, start),
+                    self.number(next_from, next),
+                    self.number(to, start),
+                    self.number(next_to, next),
+                ];
+
+                let [Some(from), Some(next_from), Some(to), Some(next_to)] = ends else {
+                    return SizeChange::Unknown;
+                };
+
+                let is_left = compare(BoundOperator::LessEqual, from.clone(), to.clone());
+                let distances = Distances { from: [from, next_from], to: [to, next_to] };
+
+                let change = self.ordered(facts, |operator| {
+                    let mut alternatives = distances.towards_each_other(operator);
+
+                    // Comparing the distances themselves says more only where both ends move the same way.
+                    if before == size {
+                        alternatives.push(vec![distances.by_amounts(operator, results)]);
+                    }
+
+                    alternatives
+                });
+
+                // Below zero, a distance could get smaller forever.
+                if change == SizeChange::Smaller && !self.prove(facts, &is_left) {
                     SizeChange::NotLarger
                 } else {
-                    SizeChange::Unknown
+                    change
                 }
             }
+            _ => SizeChange::Unknown,
         }
+    }
+
+    /// Returns how a size compares to an earlier one, given what shows that it compares in a certain way. Each
+    /// alternative is enough.
+    fn ordered(
+        &self,
+        facts: &mut Facts,
+        alternatives: impl Fn(BoundOperator) -> Vec<Vec<ExecutionCondition>>,
+    ) -> SizeChange {
+        let mut holds = |operator| {
+            alternatives(operator)
+                .iter()
+                .any(|conditions| conditions.iter().all(|condition| self.prove(facts, condition)))
+        };
+
+        if holds(BoundOperator::Less) {
+            SizeChange::Smaller
+        } else if holds(BoundOperator::LessEqual) {
+            SizeChange::NotLarger
+        } else {
+            SizeChange::Unknown
+        }
+    }
+
+    /// Returns the number that some inputs say, when it's known.
+    fn number(&self, number: &InputNumber, inputs: &[ExecutionCondition]) -> Option<ExecutionCondition> {
+        let part = |InputPart { input: position, parts }: &InputPart| {
+            let input = input(inputs, *position)?;
+
+            Some(parts.iter().fold(input.clone(), |value, part| value.project(*part)))
+        };
+
+        let value = match &number.value {
+            NumberValue::Part(value) => part(value)?,
+            NumberValue::Length(value, ty) => self.length(&part(value)?, *ty)?,
+            NumberValue::Constant(value) => constant_term(self.constants, *value),
+        };
+
+        (!value.contains_unknown()).then_some(value)
     }
 }
 
-/// Returns the pairs of positions of two amounts of one type, lower one first, whose gap can measure progress.
-pub(in crate::body) fn gaps(sizes: &[InputSize]) -> Vec<(usize, usize)> {
-    let amount = |size: &InputSize| match size.kind {
-        SizeKind::Amount(ty) => Some(ty),
-        SizeKind::Length(_) | SizeKind::Contents => None,
-    };
+/// What the inputs hold where a caller started, and what it passes on.
+#[derive(Clone, Copy)]
+struct PassedInputs<'a> {
+    start: &'a [ExecutionCondition],
+    next: &'a [ExecutionCondition],
+    /// Whether the called declaration gets something inside of the value that it is passed.
+    inside: bool,
+    results: &'a CalculatedFrom,
+}
 
-    (0..sizes.len())
-        .flat_map(|low| (0..sizes.len()).map(move |high| (low, high)))
-        .filter(|&(low, high)| {
-            low != high && amount(&sizes[low]).is_some() && amount(&sizes[low]) == amount(&sizes[high])
-        })
-        .collect()
+fn input(inputs: &[ExecutionCondition], position: u32) -> Option<&ExecutionCondition> {
+    inputs.get(usize::try_from(position).ok()?)
 }

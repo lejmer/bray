@@ -340,6 +340,52 @@ fn a_loop_ends_when_a_count_shrinks() {
 }
 
 #[test]
+fn a_loop_ends_when_a_distance_shrinks() {
+    assert_broken(
+        r#"
+            func signed(pos from: i64) executes(pure, total)
+            {
+                let mut rest = from;
+
+                while rest > 0 { rest -= 1; }
+            }
+
+            func search(pos count: usize, pos first: bool) -> usize executes(pure, total)
+            {
+                let mut low: usize = 0;
+                let mut high = count;
+
+                while low < high
+                {
+                    let middle = low + (high - low) / 2;
+
+                    if first { high = middle; } else { low = middle + 1; }
+                }
+
+                return low;
+            }
+
+            func both_grow(pos count: u32) executes(pure, total)
+            {
+                let mut low: u32 = 0;
+                let mut high = count;
+
+                while low < high && high < 5000 { low += 2; high += 1; }
+            }
+
+            func below_zero(pos start: i64) executes(pure, total)
+            {
+                let low = start;
+                let mut high: i64 = 0;
+
+                while low != high { if high > -50 { high -= 1; } }
+            }
+        "#,
+        &[("total", "low != high")],
+    );
+}
+
+#[test]
 fn a_loop_ends_when_a_quotient_shrinks() {
     assert_broken(
         r#"

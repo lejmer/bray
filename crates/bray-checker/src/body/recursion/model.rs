@@ -3,52 +3,77 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::{BoundSourceAnchor, StorageProjection};
-use bray_ir::{MirPlace, MirProjection, MirProjectionKind, MirStorageId, MirStorageKind, MirUnit};
-use bray_symbols::{SemanticValueStore, TypeData, TypeId};
+use bray_compiler_known::IntegerRepresentation;
+use bray_ir::{
+    MirBinaryOperator, MirOperand, MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirStorageId,
+    MirStorageKind, MirUnit,
+};
+use bray_symbols::{ConstantValueId, SemanticValueStore, TypeData, TypeId};
 
 use crate::body::dataflow::BodyLocation;
 use crate::body::parts::component;
 
 /// Something about the inputs of a declaration that can't get smaller forever.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum InputSize {
+    /// A number that is never negative.
+    Amount(InputNumber),
+    /// How far one number is below another one. It can only get smaller a limited number of times while `from <= to`
+    /// holds.
+    Distance {
+        from: InputNumber,
+        to: InputNumber,
+    },
+    /// Everything that the input at a position contains, which is more than any of its parts contains.
+    Contents(u32),
+}
+
+/// An integer that the inputs of a declaration say, or one that the declaration compares them with.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub struct InputSize {
+pub struct InputNumber {
+    pub(in crate::body) representation: IntegerRepresentation,
+    pub(in crate::body) value: NumberValue,
+}
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(in crate::body) enum NumberValue {
+    /// A part of an input.
+    Part(InputPart),
+    /// The length of a slice of this type.
+    Length(InputPart, TypeId),
+    Constant(ConstantValueId),
+}
+
+/// An input, or a part of it.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(in crate::body) struct InputPart {
     /// The position of the input, from a receiver on.
     pub(in crate::body) input: u32,
-    /// The parts that lead from the input to what is measured. A borrowed input stands for what it leads to.
+    /// The parts that lead from the input to this one. A borrowed input stands for what it leads to.
     pub(in crate::body) parts: Box<[StorageProjection]>,
-    pub(in crate::body) kind: SizeKind,
 }
 
-/// How a value is measured.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(in crate::body) enum SizeKind {
-    /// By an unsigned integer of this type.
-    Amount(TypeId),
-    /// By the length of a slice of this type.
-    Length(TypeId),
-    /// By everything it contains, which is more than any of its parts contains.
-    Contents,
-}
-
-/// Returns the sizes of the inputs of a body: what each input contains, and the unsigned integers and the slices in the
-/// inputs that the body names.
+/// Returns the sizes of the inputs of a body: what each input contains, the numbers in the inputs that the body names and
+/// that are never negative, and the distances between those numbers. A distance can also lead to a constant that the body
+/// compares something with.
 pub fn input_sizes(
     unit: &MirUnit,
     constants: &SemanticValueStore,
-    is_unsigned: &dyn Fn(TypeId) -> bool,
+    representation: &dyn Fn(TypeId) -> Option<IntegerRepresentation>,
 ) -> Vec<InputSize> {
-    let mut sizes = BTreeSet::new();
+    let mut numbers = BTreeSet::new();
 
     let mut add = |input, parts: &[StorageProjection], ty| {
-        let kind = if is_unsigned(ty) {
-            SizeKind::Amount(ty)
-        } else if matches!(constants.type_data(ty), TypeData::Slice(_)) {
-            SizeKind::Length(ty)
-        } else {
-            return;
-        };
+        let part = InputPart { input, parts: parts.into() };
 
-        sizes.insert(InputSize { input, parts: parts.into(), kind });
+        if let Some(representation) = representation(ty) {
+            numbers.insert(InputNumber { representation, value: NumberValue::Part(part) });
+        } else if matches!(constants.type_data(ty), TypeData::Slice(_)) {
+            numbers.insert(InputNumber {
+                representation: IntegerRepresentation::TargetUnsigned,
+                value: NumberValue::Length(part, ty),
+            });
+        }
     };
 
     let input = |storage: MirStorageId| match unit.storage(storage)?.kind() {
@@ -97,18 +122,96 @@ pub fn input_sizes(
             continue;
         };
 
-        let ty = constants.unborrowed_type(storage.ty());
+        add(*position, &[], constants.unborrowed_type(storage.ty()));
 
-        add(*position, &[], ty);
-
-        contents.push(InputSize {
-            input: *position,
-            parts: Box::default(),
-            kind: SizeKind::Contents,
-        });
+        contents.push(InputSize::Contents(*position));
     }
 
-    sizes.into_iter().chain(contents).collect()
+    let amounts = numbers
+        .iter()
+        .filter(|number| number.is_unsigned())
+        .cloned()
+        .map(InputSize::Amount)
+        .collect::<Vec<_>>();
+
+    numbers.extend(compared_constants(unit, representation));
+
+    amounts.into_iter().chain(distances(&numbers)).chain(contents).collect()
+}
+
+/// Returns the constants that a body compares something with.
+fn compared_constants(
+    unit: &MirUnit,
+    representation: &dyn Fn(TypeId) -> Option<IntegerRepresentation>,
+) -> Vec<InputNumber> {
+    let mut found = Vec::new();
+
+    for operation in unit.operations() {
+        let MirOperationKind::Binary { operator, left, right } = operation.kind() else {
+            continue;
+        };
+
+        let compares = matches!(
+            operator,
+            MirBinaryOperator::Equal
+                | MirBinaryOperator::NotEqual
+                | MirBinaryOperator::LessThan
+                | MirBinaryOperator::LessThanOrEqual
+                | MirBinaryOperator::GreaterThan
+                | MirBinaryOperator::GreaterThanOrEqual
+        );
+
+        if !compares {
+            continue;
+        }
+
+        for operand in [left, right] {
+            if let MirOperand::Constant { value, ty } = operand
+                && let Some(representation) = representation(*ty)
+            {
+                found.push(InputNumber {
+                    representation,
+                    value: NumberValue::Constant(*value),
+                });
+            }
+        }
+    }
+
+    found
+}
+
+/// Returns the distances between some numbers of the same type. One of the two comes from an input, and a constant below
+/// an amount says no more than the amount.
+fn distances(numbers: &BTreeSet<InputNumber>) -> Vec<InputSize> {
+    let mut distances = Vec::new();
+
+    for from in numbers {
+        let starts_constant = matches!(from.value, NumberValue::Constant(_));
+
+        if starts_constant && from.is_unsigned() {
+            continue;
+        }
+
+        for to in numbers {
+            if from != to
+                && from.representation == to.representation
+                && !(starts_constant && matches!(to.value, NumberValue::Constant(_)))
+            {
+                distances.push(InputSize::Distance { from: from.clone(), to: to.clone() });
+            }
+        }
+    }
+
+    distances
+}
+
+impl InputNumber {
+    const fn is_unsigned(&self) -> bool {
+        matches!(
+            self.representation,
+            IntegerRepresentation::Unsigned(_) | IntegerRepresentation::TargetUnsigned
+        )
+    }
 }
 
 /// A call of a declaration that can lead back to the body that makes the call.
