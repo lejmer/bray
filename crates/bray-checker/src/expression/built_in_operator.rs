@@ -481,7 +481,7 @@ where
     }
 }
 
-const fn is_boolean_result_operator(operator: BoundOperator) -> bool {
+pub(crate) const fn is_boolean_result_operator(operator: BoundOperator) -> bool {
     is_logical_operator(operator) || is_comparison_operator(operator)
 }
 

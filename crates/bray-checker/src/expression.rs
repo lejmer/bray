@@ -8,6 +8,7 @@ mod nested;
 mod pattern_reference;
 mod template;
 
+pub(crate) use built_in_operator::is_boolean_result_operator;
 pub use candidate::{active_constraint_evidence, declared_constraint_outcome, generic_constraint_outcome};
 pub(crate) use check::check_expression_semantics;
 pub(crate) use literal::check_literal_values;

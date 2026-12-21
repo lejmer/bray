@@ -172,6 +172,14 @@ impl OperationCandidate {
         Self::construction(key.into(), target, result_type, inputs, state)
     }
 
+    /// Returns the inputs that a construction candidate accepts. Other candidates have none.
+    pub(in crate::selection) fn construction_inputs(&self) -> &[ConstructionInputSurface] {
+        match &self.plan {
+            OperationCandidatePlan::Construction { inputs, .. } => inputs,
+            OperationCandidatePlan::Exact { .. } => &[],
+        }
+    }
+
     fn exact(
         key: SelectionCandidateKey,
         operation: SelectedOperation,

@@ -195,24 +195,10 @@ impl Compilation {
             .result_type()
             .ok_or_else(|| operation_contract_failure(key, SemanticQueryViolation::Missing(SemanticDataKind::Type)))?;
 
-        let expectations = match &operation {
-            bray_bound_tree::SelectedOperation::Construction(construction) => construction
-                .inputs()
-                .iter()
-                .filter_map(|input| match input {
-                    bray_bound_tree::SelectedConstructionInput::Explicit { expression, conversion, .. } => {
-                        Some((*expression, conversion.target_type()))
-                    }
-                    bray_bound_tree::SelectedConstructionInput::Default { .. } => None,
-                })
-                .collect::<Vec<_>>(),
-            _ => Vec::new(),
-        };
-
         Ok(Some(SemanticResolution::new(
             key.expression(),
             result_type,
-            expectations,
+            [],
             Some(operation),
         )))
     }

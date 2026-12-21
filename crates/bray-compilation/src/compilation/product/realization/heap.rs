@@ -152,6 +152,7 @@ impl Compilation {
 #[cfg(test)]
 mod tests {
     use bray_compiler_known::{CompilerKnownDeclarationKey, RepresentationRole};
+    use bray_diagnostics::DiagnosticKind;
     use bray_ir::{MirBlockKind, MirCleanupPhase, MirOperationKind, MirTerminatorKind, MirUnitId, MirUnitKey};
     use bray_symbols::{NamedTypeSymbolId, PackageIdentity, StructSymbolId};
 
@@ -190,19 +191,31 @@ mod tests {
 
     #[test]
     fn custom_box_construction_checks_policy_arguments_and_defaults() {
-        for (parameter, arguments, valid) in [
-            ("storage: i32", "42, storage = 1", true),
-            ("storage: i32 = 7", "42", true),
-            ("storage: i32 = 7", "42, storage = 1", true),
-            ("pos storage: i32", "42, 1", true),
-            ("pos storage: i32", "42, storage = 1", true),
-            ("storage: i32?", "42, storage = supplied()", true),
-            ("storage: i32? = none", "42", true),
-            ("storage: i32", "42", false),
-            ("storage: i32", "42, 1", false),
-            ("storage: i32", "42, unknown = 1", false),
-            ("storage: i32", "42, storage = 1, storage = 2", false),
-            ("storage: i32", "42, storage = true", false),
+        for (parameter, arguments, error) in [
+            ("storage: i32", "42, storage = 1", None),
+            ("storage: i32 = 7", "42", None),
+            ("storage: i32 = 7", "42, storage = 1", None),
+            ("pos storage: i32", "42, 1", None),
+            ("pos storage: i32", "42, storage = 1", None),
+            ("storage: i32?", "42, storage = supplied()", None),
+            ("storage: i32? = none", "42", None),
+            ("storage: i32", "42", Some(DiagnosticKind::CheckingIncompatibleCandidate)),
+            ("storage: i32", "42, 1", Some(DiagnosticKind::CheckingIncompatibleCandidate)),
+            (
+                "storage: i32",
+                "42, unknown = 1",
+                Some(DiagnosticKind::CheckingIncompatibleCandidate),
+            ),
+            (
+                "storage: i32",
+                "42, storage = 1, storage = 2",
+                Some(DiagnosticKind::CheckingIncompatibleCandidate),
+            ),
+            (
+                "storage: i32",
+                "42, storage = true",
+                Some(DiagnosticKind::CheckingIncompatibleExpressionType),
+            ),
         ] {
             let source = format!(
                 r#"
@@ -234,14 +247,13 @@ mod tests {
             let compilation = crate::test_support::compilation(&source);
             let diagnostics = compilation.check_diagnostics();
 
-            bray_testing::assert_error_free(diagnostics, valid, &source);
+            bray_testing::assert_error_free(diagnostics, error.is_none(), &source);
 
-            if !valid {
+            if let Some(error) = error {
                 assert!(
-                    diagnostics.iter().any(|diagnostic| {
-                        diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingIncompatibleCandidate
-                            && diagnostic.primary_span().is_some()
-                    }),
+                    diagnostics
+                        .iter()
+                        .any(|diagnostic| { diagnostic.kind() == error && diagnostic.primary_span().is_some() }),
                     "{source}: {diagnostics:?}"
                 );
             }

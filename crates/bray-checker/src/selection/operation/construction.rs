@@ -1,13 +1,14 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, CheckedExpressionTypes, ConstructionTarget, SelectedConstructionInput,
+    BoundExpression, BoundExpressionId, BoundUnitView, CheckedExpressionTypes, ConstructionTarget,
+    SelectedConstructionInput,
 };
-use bray_symbols::CallablePosition;
+use bray_symbols::{CallablePosition, TypeId};
 
 use crate::{CheckerRequestContext, CheckerUnitView};
 
-use super::super::{ConstructionInputSurface, SelectionConstructionInputRejection};
+use super::super::{ConstructionInputSurface, OperationCandidate, SelectionConstructionInputRejection};
 
 pub(super) struct MappedConstructionInputs {
     pub(super) values: Vec<SelectedConstructionInput>,
@@ -35,7 +36,7 @@ pub(super) fn map_construction_inputs<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let source = construction_inputs(request, expression);
+    let source = construction_inputs(request.view(), expression);
     let mut surfaces = surfaces.iter().collect::<Vec<_>>();
 
     surfaces.sort_unstable_by_key(|surface| surface.ordinal());
@@ -160,14 +161,35 @@ where
     ConstructionInputMapping::Mapped(MappedConstructionInputs { values, recovered })
 }
 
-fn construction_inputs<C>(
-    request: CheckerUnitView<'_, C>,
+/// Returns the type that a construction candidate expects of each supplied input.
+///
+/// An input takes this type before selection compares types, so a literal or another expression that adapts to its
+/// context doesn't get the type that it has by itself.
+pub fn construction_input_expectations(
+    unit: BoundUnitView<'_>,
     expression: BoundExpressionId,
-) -> Vec<SourceConstructionInput<'_>>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    let Some(expression) = request.view().expression(expression) else {
+    candidate: &OperationCandidate,
+) -> Vec<(BoundExpressionId, TypeId)> {
+    let mut positional = candidate
+        .construction_inputs()
+        .iter()
+        .filter(|surface| surface.position() == CallablePosition::PositionalOrNamed);
+
+    construction_inputs(unit, expression)
+        .into_iter()
+        .filter_map(|input| {
+            let surface = match input.name {
+                Some(name) => candidate.construction_inputs().iter().find(|surface| surface.name() == name),
+                None => positional.next(),
+            }?;
+
+            Some((input.expression, surface.ty()))
+        })
+        .collect()
+}
+
+fn construction_inputs(unit: BoundUnitView<'_>, expression: BoundExpressionId) -> Vec<SourceConstructionInput<'_>> {
+    let Some(expression) = unit.expression(expression) else {
         panic!(
             "Semantic-selection inputs do not describe the requested bound unit or operation category. in construction_inputs"
         );

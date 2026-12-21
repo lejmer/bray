@@ -29,6 +29,6 @@ pub(crate) use operation::representation_supports_operator;
 pub use operation::{
     built_in_conversion_plan, built_in_conversion_plan_for_context, built_in_operator_supported,
     callable_contract_conversion_is_valid, compiler_known_operation_role, composite_conversion_children,
-    integer_input_limits, integer_operator_requirements, is_built_in_conversion,
+    construction_input_expectations, integer_input_limits, integer_operator_requirements, is_built_in_conversion,
 };
 pub(crate) use propagation::select_propagations;
