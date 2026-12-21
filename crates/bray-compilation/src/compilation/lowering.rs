@@ -12,6 +12,7 @@ mod end_calls;
 mod ended;
 mod guarded;
 mod kept_fields;
+mod packed_borrows;
 mod promises;
 mod query;
 mod receiver;

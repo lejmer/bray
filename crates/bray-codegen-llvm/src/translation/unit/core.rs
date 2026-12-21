@@ -190,6 +190,10 @@ pub(crate) struct UnitTranslator<'context, 'module, 'request, 'types> {
     pub(super) storages: BTreeMap<MirStorageId, PointerValue<'context>>,
     pub(super) values: BTreeMap<MirValueId, BasicValueEnum<'context>>,
     pub(super) moved_reports: Vec<MirPlace>,
+    /// The addresses of places that can lack the alignment of their types.
+    pub(super) packed_addresses: BTreeSet<MirValueId>,
+    /// The storages that hold such an address, so that an assignment can reach its place later.
+    pub(super) packed_pointers: BTreeSet<MirStorageId>,
     pub(super) panic_report_context: Option<PointerValue<'context>>,
     pub(super) pending_call_panic_report_context: Option<PointerValue<'context>>,
     pub(super) propagated_outcome_return: Option<BasicBlock<'context>>,
@@ -371,6 +375,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             storages: BTreeMap::new(),
             values: BTreeMap::new(),
             moved_reports: Vec::new(),
+            packed_addresses: BTreeSet::new(),
+            packed_pointers: BTreeSet::new(),
             panic_report_context,
             pending_call_panic_report_context: None,
             propagated_outcome_return: None,
@@ -460,6 +466,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             storages: BTreeMap::new(),
             values: BTreeMap::new(),
             moved_reports: Vec::new(),
+            packed_addresses: BTreeSet::new(),
+            packed_pointers: BTreeSet::new(),
             panic_report_context: None,
             pending_call_panic_report_context: None,
             propagated_outcome_return: None,

@@ -4,8 +4,8 @@ use bray_bound_tree::{
 };
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBlockId, MirBlockKind, MirEdge, MirMemoryOperation, MirOperand, MirOperationKind, MirStoreKind,
-    MirTerminatorKind,
+    MirBlockId, MirBlockKind, MirEdge, MirMemoryOperation, MirOperand, MirOperationKind, MirRequiredProof,
+    MirStoreKind, MirTerminatorKind,
 };
 
 use super::super::super::super::LoweringError;
@@ -141,6 +141,7 @@ impl Lowerer<'_> {
         self.track_generator_input(&source, Self::retained_place(&destination), range);
 
         self.yield_targets.push(YieldTarget::Generator {
+            region: iteration_id,
             syntax: result_syntax,
             destination: Self::retained_place(&destination),
             element_type,
@@ -174,6 +175,15 @@ impl Lowerer<'_> {
         let Some(iteration) = self.begin_iteration(id, expression.source(), current)? else {
             return Ok(LoweredExpression::terminated(source));
         };
+
+        if let Some(generated) = self.yield_targets.last().and_then(|target| target.filled_by(id))
+            && let bray_symbols::TypeData::Array { .. } = self.input.semantic_values().type_data(generated)
+        {
+            self.builder.require_proof(
+                iteration.entry,
+                MirRequiredProof::RangeFillsArray { range: iteration.cursor, array: generated },
+            );
+        }
 
         let result_type = self.expression_type(id);
 

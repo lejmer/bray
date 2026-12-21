@@ -17,7 +17,7 @@ use crate::{CheckerOutcome, CheckerQueryError, CheckerRequestContext, CheckerUni
 
 use super::ExpressionTypeInput;
 use super::array::{append_inferred_bytes_diagnostics, check_repeated_array_copyability};
-use super::cardinality::unproven_array_generators;
+use super::cardinality::{array_generator_diagnostic, unproven_array_generators};
 use super::session::{ExpressionTypeSession, SessionProgress};
 
 #[derive(Clone, Eq, Ord, PartialEq, PartialOrd)]
@@ -236,22 +236,12 @@ where
     };
 
     for unproven in unproven_generators {
-        let span = expression_span(request, unproven.expression);
-
-        diagnostics.push(
-            Diagnostic::new(
-                diagnostic_id(diagnostics.len()),
-                DiagnosticKind::CheckingArrayGeneratorCardinalityNotProvable,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(
-                DiagnosticLabelKind::UnprovenArrayGeneratorCardinality,
-                span,
-            ))
-            .with_arg(DiagnosticArg::array_generator_cardinality_problem(unproven.problem))
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement)),
-        );
+        diagnostics.push(array_generator_diagnostic(
+            diagnostic_id(diagnostics.len()),
+            expression_span(request, unproven.expression),
+            unproven.problem,
+            unproven.note,
+        ));
     }
 
     CheckerOutcome::complete(checked_types, DiagnosticBag::from(diagnostics))

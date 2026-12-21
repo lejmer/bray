@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_mir_construction::MirConstructionCapability;
 
 use crate::{
-    MirBlockId, MirCapacityError, MirCleanupExit, MirFrameDescriptor, MirOperand, MirOperationId, MirScopeEnd,
-    MirStorageId, MirTerminatorKind, MirUnit, MirUnitBuilder, MirValueId,
+    MirBlockId, MirCapacityError, MirCleanupExit, MirFrameDescriptor, MirOperand, MirOperationId, MirRequiredProof,
+    MirScopeEnd, MirStorageId, MirTerminatorKind, MirUnit, MirUnitBuilder, MirValueId,
 };
 
 use super::local_id_remap::{MirLocalIdMapping, remap_operation, remap_terminator};
@@ -164,11 +164,24 @@ fn keep_marks(
         .filter_map(|block| mappings.block(*block))
         .collect::<BTreeSet<_>>();
 
-    let required_unreachable = unit
-        .required_unreachable()
+    let proof = |proof| match proof {
+        MirRequiredProof::RangeFillsArray { range, array } => MirRequiredProof::RangeFillsArray {
+            range: mappings
+                .storage(range)
+                .expect("a reconstruction keeps the storage of an iterated range"),
+            array,
+        },
+        proof @ (MirRequiredProof::NoElseBody | MirRequiredProof::NoResult) => proof,
+    };
+
+    let required_proofs = unit
+        .required_proofs()
         .iter()
-        .filter(|(block, _)| !terminators.contains_key(block))
-        .filter_map(|(block, omission)| Some((mappings.block(*block)?, *omission)))
+        .filter(|(block, proof)| {
+            // A block that ends in another way no longer stands in for what source leaves out.
+            matches!(proof, MirRequiredProof::RangeFillsArray { .. }) || !terminators.contains_key(block)
+        })
+        .filter_map(|(block, required)| Some((mappings.block(*block)?, proof(*required))))
         .collect::<BTreeMap<_, _>>();
 
     let scope_end = |end: &MirScopeEnd| {
@@ -183,7 +196,7 @@ fn keep_marks(
     reconstructed.cleanup_candidates = candidates.keys().copied().collect();
     reconstructed.cleanup_exits = candidates.into_values().collect();
     reconstructed.asserted_checks = checks.into_iter().collect();
-    reconstructed.required_unreachable = required_unreachable.into_iter().collect();
+    reconstructed.required_proofs = required_proofs.into_iter().collect();
     reconstructed.scope_ends = unit.scope_ends.iter().filter_map(scope_end).collect();
 }
 

@@ -73,11 +73,17 @@ impl Compilation {
 
                 offset = align_to(offset, field_alignment).ok_or(CodegenPreparationError::LayoutOverflow(ty))?;
 
-                fields.push(CodegenFieldLayout::new(
+                let layout = CodegenFieldLayout::new(
                     field.field().map(bray_ir::MirFieldReference::UnionPayload),
                     field_ty,
                     offset,
-                ));
+                );
+
+                fields.push(if field_alignment < field_layout.alignment() {
+                    layout.packed()
+                } else {
+                    layout
+                });
 
                 offset = offset
                     .checked_add(field_layout.size())
@@ -104,7 +110,7 @@ impl Compilation {
                             .checked_add(field.offset_bytes())
                             .ok_or(CodegenPreparationError::LayoutOverflow(ty))?;
 
-                        Ok(CodegenFieldLayout::new(field.reference(), field.ty(), offset))
+                        Ok(field.at_offset(offset))
                     })
                     .collect::<Result<Vec<_>, CodegenPreparationError>>()?;
 
@@ -343,7 +349,13 @@ impl Compilation {
 
             offset = align_to(offset, field_alignment).ok_or(CodegenPreparationError::LayoutOverflow(ty))?;
 
-            layouts.push(CodegenFieldLayout::new(reference, field, offset));
+            let layout = CodegenFieldLayout::new(reference, field, offset);
+
+            layouts.push(if field_alignment < field_layout.alignment() {
+                layout.packed()
+            } else {
+                layout
+            });
 
             offset = offset
                 .checked_add(field_layout.size())

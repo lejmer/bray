@@ -204,7 +204,6 @@ struct InspectionIteration {
     element_type: InspectionType,
     iterate: InspectionProtocolOperation,
     next: InspectionProtocolOperation,
-    has_exact_count: bool,
 }
 
 #[derive(Serialize)]
@@ -576,7 +575,6 @@ fn iteration_target(
                 symbols,
                 semantic_values,
             )?,
-            has_exact_count: iteration.exact_count().is_some(),
         }),
     })
 }

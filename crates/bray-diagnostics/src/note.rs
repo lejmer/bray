@@ -128,8 +128,14 @@ pub enum DiagnosticNoteKind {
     StoredTypeRequiresIndirection,
     /// Recovery guidance for propagation without a compatible result boundary.
     PropagationBoundaryMustMatch,
-    /// Recovery guidance for fixed-array generator cardinality.
+    /// Yield exactly once on every path through the body of an array generator.
     ArrayGeneratorMustYieldOncePerElement,
+    /// Copy a part of a packed value and borrow the copy.
+    CopyPackedValueBeforeBorrow,
+    /// Iterate over a range in an array generator.
+    ArrayGeneratorNeedsRange,
+    /// Establish that the range of an array generator has as many elements as the array.
+    ArrayGeneratorRangeMustMatchLength,
     /// Source contract required for callback-state access.
     CallbackStateRequirements,
     /// Recovery guidance for a refutable pattern used in an irrefutable context.
@@ -350,6 +356,9 @@ impl DiagnosticNoteKind {
             Self::StoredTypeRequiresIndirection => "stored_type_requires_indirection",
             Self::PropagationBoundaryMustMatch => "propagation_boundary_must_match",
             Self::ArrayGeneratorMustYieldOncePerElement => "array_generator_must_yield_once_per_element",
+            Self::CopyPackedValueBeforeBorrow => "copy_packed_value_before_borrow",
+            Self::ArrayGeneratorNeedsRange => "array_generator_needs_range",
+            Self::ArrayGeneratorRangeMustMatchLength => "array_generator_range_must_match_length",
             Self::CallbackStateRequirements => "callback_state_requirements",
             Self::RefutablePatternRequiresConditionalContext => "refutable_pattern_requires_conditional_context",
             Self::PatternTestMustNotBind => "pattern_test_must_not_bind",

@@ -11,16 +11,17 @@ use bray_diagnostics::{
     DiagnosticNote, DiagnosticNoteKind, DiagnosticOwnedInputChange, DiagnosticRelatedLocation,
     DiagnosticRelatedLocationKind, DiagnosticType, DiagnosticWitnessTransfer, SeverityKind,
 };
-use bray_ir::MirOmission;
+use bray_ir::MirRequiredProof;
 use bray_source::{SourceSpan, TextRange, TextSize};
 use bray_symbols::{AnySymbolId, CallableInstanceData, ConstantTermId, PredicateDomain, TypeId};
 use bray_syntax::SyntaxKind;
 
 use super::obligations::{
-    Postcondition, TransferredWitness, UnprovenPostcondition, UnprovenRequirement, UnprovenValue,
+    MissingProof, Postcondition, TransferredWitness, UnprovenPostcondition, UnprovenRequirement, UnprovenValue,
 };
-use crate::diagnostic::{expression_category, expression_snippet};
+use crate::diagnostic::{expression_category, expression_snippet, expression_span};
 use crate::portable_condition::{body_condition, condition_over, portable_condition};
+use crate::type_check::{array_generator_diagnostic, range_length_problem};
 use crate::{CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
 /// Returns the requirement of the call at `source` as the callee states it, and the part `missing` of it that the call
@@ -156,26 +157,28 @@ pub fn unproven_requirement_diagnostics<C: CheckerRequestContext + ?Sized>(
     Ok(diagnostics)
 }
 
-/// Creates the errors for the blocks that control must never reach and that the body doesn't rule out: a conditional that
-/// yields a value without an else body, and the end of a body that has to return a result. `result` is the body's result
-/// type.
-pub fn reached_unreachable_diagnostics<C: CheckerRequestContext + ?Sized>(
+/// Creates the errors for what a body has to prove at the end of some blocks and doesn't: that a conditional that yields
+/// a value needs no else body, that the end of a body that has to return a result is never reached, and that an array
+/// generator iterates over as many elements as its array has. `result` is the body's result type.
+pub fn missing_proof_diagnostics<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
-    reached: &[(BoundSourceAnchor, MirOmission)],
+    missing: &[MissingProof],
     result: Option<TypeId>,
 ) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
     let mut diagnostics = DiagnosticBag::new();
 
-    for (source, omission) in reached {
+    for MissingProof { source, required, elements } in missing {
         let span = request.source(*source).span();
         let id = DiagnosticId::from_index(diagnostics.len());
 
-        let diagnostic = match omission {
-            MirOmission::ElseBody => Diagnostic::new(id, DiagnosticKind::CheckingElseBodyRequired, SeverityKind::Error)
-                .with_primary_span(span)
-                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ConditionCanFail, span))
-                .with_note(DiagnosticNote::new(DiagnosticNoteKind::AddElseBody)),
-            MirOmission::Result => {
+        let diagnostic = match required {
+            MirRequiredProof::NoElseBody => {
+                Diagnostic::new(id, DiagnosticKind::CheckingElseBodyRequired, SeverityKind::Error)
+                    .with_primary_span(span)
+                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ConditionCanFail, span))
+                    .with_note(DiagnosticNote::new(DiagnosticNoteKind::AddElseBody))
+            }
+            MirRequiredProof::NoResult => {
                 // A result type that is already wrong has its own error.
                 let result = result.expect("a body that has to return a result has a result type");
 
@@ -206,6 +209,12 @@ pub fn reached_unreachable_diagnostics<C: CheckerRequestContext + ?Sized>(
                     .with_arg(DiagnosticArg::expected_type(expected))
                     .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::CallableResultRequired, span))
                     .with_note(DiagnosticNote::new(DiagnosticNoteKind::ReturnRequiredResult))
+            }
+            MirRequiredProof::RangeFillsArray { array, .. } => {
+                let problem = range_length_problem(request, *array, *elements)?;
+                let span = expression_span(request, iterated_expression(request, *source));
+
+                array_generator_diagnostic(id, span, problem, DiagnosticNoteKind::ArrayGeneratorRangeMustMatchLength)
             }
         };
 
@@ -478,6 +487,25 @@ pub fn changed_input_diagnostic(
         .with_arg(DiagnosticArg::owned_input_change(change))
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ChangedOwnedInput, mention))
         .with_note(DiagnosticNote::new(DiagnosticNoteKind::BorrowMentionedInput))
+}
+
+/// Returns what the generator iteration at a source iterates over.
+fn iterated_expression<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    source: BoundSourceAnchor,
+) -> BoundExpressionId {
+    let iterated = request
+        .unit()
+        .tree()
+        .expressions()
+        .find_map(|(_, expression)| match expression {
+            BoundExpression::Generator(iteration) if iteration.origin().source_anchor() == source => {
+                Some(iteration.source())
+            }
+            _ => None,
+        });
+
+    iterated.expect("only a generator iteration requires its range to fill an array")
 }
 
 /// Returns the expression that makes a call, and what it selected.

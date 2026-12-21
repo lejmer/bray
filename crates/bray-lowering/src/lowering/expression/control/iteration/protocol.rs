@@ -5,7 +5,8 @@ use bray_bound_tree::{
 use bray_compiler_known::ImplementationHook;
 use bray_ir::{
     MirBlockId, MirBlockKind, MirCall, MirCallTarget, MirCallableReference, MirEdge, MirOperand, MirOperationKind,
-    MirPatternPredicate, MirPlace, MirProjection, MirProjectionKind, MirSourceAnchor, MirStoreKind, MirTerminatorKind,
+    MirPatternPredicate, MirPlace, MirProjection, MirProjectionKind, MirSourceAnchor, MirStorageId, MirStoreKind,
+    MirTerminatorKind,
 };
 use bray_symbols::{BorrowKind, CallableAbi, ReceiverMode};
 
@@ -15,6 +16,9 @@ use super::super::super::super::lowerer::Lowerer;
 use super::range::is_range_iterate_hook;
 
 pub(super) struct Iteration {
+    /// The block that sets the cursor, before the first step.
+    pub(super) entry: MirBlockId,
+    pub(super) cursor: MirStorageId,
     pub(super) header: MirBlockId,
     pub(super) item: MirBlockId,
     pub(super) exhausted: MirBlockId,
@@ -237,6 +241,8 @@ impl Lowerer<'_> {
             MirTerminatorKind::Goto(MirEdge::new(header, [])),
         );
 
+        let cursor_storage = cursor.storage();
+
         let (item, exhausted) = if self.is_range_type(selection.cursor_type()) {
             let next = self.push_range_step(id, header, cursor, selection.cursor_type())?;
 
@@ -273,7 +279,15 @@ impl Lowerer<'_> {
             (item, exhausted)
         };
 
-        Ok(Some(Iteration { header, item, exhausted, element, source }))
+        Ok(Some(Iteration {
+            entry: current,
+            cursor: cursor_storage,
+            header,
+            item,
+            exhausted,
+            element,
+            source,
+        }))
     }
 
     /// Stores what one step of an iteration gives.

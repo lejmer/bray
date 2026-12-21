@@ -395,7 +395,6 @@ fn renderer_localizes_propagation_and_array_cardinality_causes() {
     .with_arg(DiagnosticArg::array_generator_cardinality_problem(
         DiagnosticArrayGeneratorCardinalityProblem::YieldCountNotExact {
             element: DiagnosticType::Boolean,
-            source_length: DiagnosticArrayLength::Symbolic,
             required: DiagnosticArrayLength::Exact(2),
             actual: DiagnosticYieldCardinality::Multiple,
         },
@@ -415,12 +414,12 @@ fn renderer_localizes_propagation_and_array_cardinality_causes() {
 
     assert_eq!(
         renderer.render(&unavailable_count).message(),
-        "fixed-array generator of bool from app.Items requires 2 elements, but the source iteration count is not statically known"
+        "fixed-array generator of bool from app.Items requires 2 elements, but only a range has a known number of elements"
     );
 
     assert_eq!(
         renderer.render(&divergent_yield).message(),
-        "fixed-array generator of bool over a symbolic number of elements can yield multiple values per iteration but requires a result of 2 elements"
+        "fixed-array generator of bool can yield multiple values per iteration but requires a result of 2 elements"
     );
 }
 

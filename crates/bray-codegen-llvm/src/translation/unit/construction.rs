@@ -226,10 +226,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .type_mapping(result)
             .expect("checked MIR construction translation requires an established mapping or value");
 
-        let CodegenTypeKind::Union { tag, .. } = mapping.kind() else {
-            panic!("checked MIR construction translation violated an established compiler contract");
-        };
-
         let variant = mapping
             .kind()
             .union_variant(variant)
@@ -241,7 +237,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         // Only the tag and active fields form the initialized union value. Clearing
         // inactive payload storage makes small variants pay for the largest variant.
-        self.store_union_tag(storage, *tag, variant.tag())?;
+        self.store_union_tag(storage, result, variant.tag())?;
 
         for construction_input in construction.inputs() {
             let input = construction_input.input();
@@ -261,9 +257,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 .payload_field(field)
                 .expect("checked MIR construction translation requires an established mapping or value");
 
-            let destination = self.representation_offset_pointer(storage, layout.offset_bytes())?;
+            let destination = self.field_place(storage, layout)?;
 
-            self.store_value(destination, *input_value, layout.ty())?;
+            self.write_place(destination, *input_value, layout.ty())?;
         }
 
         self.place_value(storage, result, "construction.union.value")

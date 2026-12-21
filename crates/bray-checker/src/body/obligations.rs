@@ -5,28 +5,32 @@ use std::sync::Arc;
 use bray_bound_tree::{BoundOperator, BoundSourceAnchor, PatternOperation};
 use bray_diagnostics::DiagnosticWitnessTransferKind;
 use bray_ir::{
-    MirAggregateKind, MirBlockId, MirOmission, MirOperand, MirOperationId, MirOperationKind, MirPlace,
-    MirProjectionKind, MirTerminatorKind, MirUnit, MirValueId,
+    MirAggregateKind, MirBlockId, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirProjectionKind,
+    MirRequiredProof, MirStorageId, MirTerminatorKind, MirUnit, MirValueId,
 };
 use bray_symbols::{
     AnySymbolId, CallFacts, CallableExecutionContract, CallableInstanceData, ConstantTermId, ExecutionProperty,
     PredicateDefinitionSymbolId, PredicateDomain, PredicateSemanticSummary, SemanticValueStore,
     SemanticValueStoreError, TypeData, TypeId, UnionVariantSymbolId,
 };
+use num_bigint::BigInt;
 
 use super::accesses::source;
 use super::callees::{KnownCallees, promised_facts};
 use super::dataflow::BodyLocation;
 use super::facts::BodyFacts;
 use super::known::gaps;
-use super::known::{BodyInput, BodyPremises, CalleeBodies, ContractCall, ImpliedFacts, KnownFacts};
+use super::known::{BodyInput, BodyPremises, CalleeBodies, ContractCall, ImpliedFacts, KnownFacts, compare, integer};
+use super::parts::part_of;
 use super::promises::{Breach, BrokenPromise, ExecutionPromise};
 use super::recursion::{CallSizes, InputSize, RecursiveCall, endless_call};
 use super::repeated::without_repeated_cleanups;
-use super::terms::{BodyTerms, absent};
+use super::terms::{BodyTerms, RANGE_BOUNDS, absent};
 use super::types::BodyTypes;
 use super::values::TypeRequirements;
-use crate::execution_guarantees::{ConditionEncoder, FactGroups, Facts, decode_condition};
+use crate::execution_guarantees::{
+    ConditionEncoder, FactGroups, Facts, decode_condition, literal_integer, only_type_argument,
+};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// What the declaration or the lambda of a body states about it.
@@ -248,6 +252,17 @@ pub struct UnprovenPostcondition {
     pub source: Option<BoundSourceAnchor>,
     /// Where the evidence for a trusted condition ended on the way to the completion.
     pub evidence_ends: Vec<BoundSourceAnchor>,
+}
+
+/// Something that a body must prove at the end of a block and doesn't.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MissingProof {
+    /// The source that requires the proof.
+    pub source: BoundSourceAnchor,
+    /// What the body has to prove.
+    pub required: MirRequiredProof,
+    /// How many elements the range of an array generator has, when both of its bounds are literals.
+    pub elements: Option<u64>,
 }
 
 /// Something that a type requires of every value, when a body creates or changes a value and nothing proves it where the
@@ -554,28 +569,90 @@ impl<'body> Obligations<'body> {
         Ok(decided)
     }
 
-    /// Returns the source of each block that control must never reach, where what is known on the way doesn't rule it
-    /// out, with what the block stands in for.
-    pub fn reached_unreachable_blocks(&self) -> Result<Vec<(BoundSourceAnchor, MirOmission)>, SemanticValueStoreError> {
-        let mut reached = Vec::new();
+    /// Returns what the body has to prove at the end of some blocks, where what is known there doesn't prove it.
+    pub fn missing_proofs(&self) -> Result<Vec<MissingProof>, SemanticValueStoreError> {
+        let mut missing = Vec::new();
 
-        for (block, omission) in self.premises.unit.required_unreachable() {
+        for (block, required) in self.premises.unit.required_proofs() {
             if self.premises.facts.position(*block).is_none() {
                 continue;
             }
 
-            // Facts that contradict each other prove `false`, and only there control never goes.
             let location = BodyLocation::Terminator(*block);
 
-            if !self.holds(location, &ExecutionCondition::boolean(false))? {
-                reached.push((
-                    source(self.premises.unit, location).expect("only source requires a block to be unreachable"),
-                    *omission,
-                ));
+            let (goal, elements) = match *required {
+                // Facts that contradict each other prove `false`, and only there control never goes.
+                MirRequiredProof::NoElseBody | MirRequiredProof::NoResult => (ExecutionCondition::boolean(false), None),
+                MirRequiredProof::RangeFillsArray { range, array } => {
+                    let bounds = self.range_bounds(location, range);
+
+                    (self.range_fills_array(range, &bounds, array)?, exact_elements(&bounds))
+                }
+            };
+
+            if !self.holds(location, &goal)? {
+                missing.push(MissingProof {
+                    source: source(self.premises.unit, location).expect("only source requires a proof"),
+                    required: *required,
+                    elements,
+                });
             }
         }
 
-        Ok(reached)
+        Ok(missing)
+    }
+
+    /// Returns what the start and the end of a stored range are at a location.
+    fn range_bounds(&self, location: BodyLocation, range: MirStorageId) -> [ExecutionCondition; 2] {
+        let place = MirPlace::new(range, [], self.storage_type(range));
+        let held = self.premises.terms.operand_at(location, &MirOperand::Copy(place));
+
+        RANGE_BOUNDS.map(|bound| part_of(&held, bound))
+    }
+
+    fn storage_type(&self, storage: MirStorageId) -> TypeId {
+        let storage = self.premises.unit.storage(storage);
+
+        storage.expect("a storage belongs to its body").ty()
+    }
+
+    /// Returns the condition that a stored range between two bounds has as many elements as an array: `end - start` when
+    /// the start isn't after the end, and none otherwise.
+    fn range_fills_array(
+        &self,
+        range: MirStorageId,
+        [start, end]: &[ExecutionCondition; 2],
+        array: TypeId,
+    ) -> Result<ExecutionCondition, SemanticValueStoreError> {
+        let TypeData::Array { length, .. } = self.premises.constants.type_data(array) else {
+            panic!("an array generator makes an array, not {array:?}");
+        };
+
+        let TypeData::Named { substitution, .. } = self.premises.constants.type_data(self.storage_type(range)) else {
+            panic!("an array generator iterates over a range, not {range:?}");
+        };
+
+        let bound =
+            only_type_argument(self.premises.constants, *substitution).expect("a range has one type for its bounds");
+
+        let length = decode_condition(self.premises.constants, *length, &[])?;
+        let elements = ExecutionCondition::operation(BoundOperator::Subtract, vec![end.clone(), start.clone()]);
+
+        let all = |conditions| ExecutionCondition::operation(BoundOperator::LogicalAnd, conditions);
+
+        Ok(ExecutionCondition::operation(
+            BoundOperator::LogicalOr,
+            vec![
+                all(vec![
+                    compare(BoundOperator::LessEqual, start.clone(), end.clone()),
+                    compare(BoundOperator::Equal, elements, length.clone()),
+                ]),
+                all(vec![
+                    compare(BoundOperator::Greater, start.clone(), end.clone()),
+                    compare(BoundOperator::Equal, length, integer(bound, BigInt::ZERO)),
+                ]),
+            ],
+        ))
     }
 
     /// Returns the execution promises that the body doesn't keep, given what could break them.
@@ -702,6 +779,16 @@ impl<'body> Obligations<'body> {
 
         Ok(false)
     }
+}
+
+/// Returns how many elements a range has, when both of its bounds are literals.
+fn exact_elements(bounds: &[ExecutionCondition; 2]) -> Option<u64> {
+    let [start, end] = bounds.each_ref().map(|bound| match bound.kind() {
+        ExecutionConditionKind::Literal(value) => literal_integer(value),
+        _ => None,
+    });
+
+    (end? - start?).max(BigInt::ZERO).try_into().ok()
 }
 
 #[cfg(test)]
@@ -1073,8 +1160,7 @@ mod tests {
             body.end(done, RETURN);
             body.end(impossible, MirTerminatorKind::Unreachable);
 
-            body.builder
-                .mark_required_unreachable(impossible, bray_ir::MirOmission::ElseBody);
+            body.builder.require_proof(impossible, bray_ir::MirRequiredProof::NoElseBody);
 
             let ty = body.ty;
 
@@ -1091,11 +1177,11 @@ mod tests {
             let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
             let own = BodyClauses { requires: &requires, inputs: &[ty], ..NO_CLAUSES };
 
-            let reached = Obligations::new(&unit, &facts, &terms, &constants, own, BodyTypes::default(), &NO_CALLEES)
-                .reached_unreachable_blocks()
+            let missing = Obligations::new(&unit, &facts, &terms, &constants, own, BodyTypes::default(), &NO_CALLEES)
+                .missing_proofs()
                 .expect("test conditions decode");
 
-            assert_eq!(reached.len(), usize::from(!required), "required: {required}");
+            assert_eq!(missing.len(), usize::from(!required), "required: {required}");
         }
     }
 

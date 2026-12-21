@@ -6,8 +6,8 @@ use bray_checker::body::{
     BodyFacts, BodyLoans, BodyOwnership, BodyTerms, BodyTypes, BorrowRules, Obligations, PredicateCondition,
     UnprovenClauses, accesses_union_payload, calls_with_requirements, calls_with_trusted_guarantees,
     calls_with_trusted_requirements, changed_inputs, changed_types, escaping_borrows, evaluates_trusted,
-    gets_trusted_evidence, has_raw_accesses, incomplete_ends, limits_writes, mutually_borrowing_owners, raw_accesses,
-    reached_unreachable_diagnostics, rejected_accesses, transfers_values, unproven_requirement_diagnostics,
+    gets_trusted_evidence, has_raw_accesses, incomplete_ends, limits_writes, missing_proof_diagnostics,
+    mutually_borrowing_owners, raw_accesses, rejected_accesses, transfers_values, unproven_requirement_diagnostics,
     unproven_value_diagnostics, witness_transfer_diagnostics,
 };
 use bray_checker::{
@@ -94,13 +94,20 @@ impl Compilation {
 
         let guarded = self.guarded_body_errors(&unchecked, key, storage, checked.as_ref().err(), cancellation)?;
 
+        let (misaligned, layouts) = self.misaligned_borrow_errors(&unchecked, key, cancellation)?;
+
+        let other_errors = guarded.merged(&misaligned);
+
         let Elaboration { checks, cleanup, reads_pointer_width } = match checked {
-            Ok(_) if guarded.has_errors() => return Ok(Err(guarded)),
+            Ok(_) if other_errors.has_errors() => return Ok(Err(other_errors)),
             Ok(elaboration) => elaboration,
-            Err(errors) => return Ok(Err(errors.merged(&guarded))),
+            Err(errors) => return Ok(Err(errors.merged(&other_errors))),
         };
 
-        let targets = self.assumed_targets(&mir, key, reads_pointer_width, cancellation)?;
+        let targets = self
+            .assumed_targets(&mir, key, reads_pointer_width, cancellation)?
+            .union(&layouts);
+
         let mir = bray_lowering::record_decided_checks(mir, &checks);
 
         let mir = match cleanup {
@@ -270,8 +277,9 @@ impl Compilation {
         let has_postconditions = own_clauses.has_postconditions;
 
         // Only postconditions, execution promises, the requirements of calls, the completion of finalizers, asserted
-        // checks, blocks that must be unreachable, union payloads, trusted evidence about the values that end and copies
-        // and partial moves of values that the body's trusted requirements speak of need proofs, so other bodies skip their clauses.
+        // checks, what must hold at the end of some blocks, union payloads, trusted evidence about the values that end
+        // and copies and partial moves of values that the body's trusted requirements speak of need proofs, so other
+        // bodies skip their clauses.
         let needs_proofs = required
             || own_clauses.needs_proofs()
             || (transfers_values(mir)
@@ -281,7 +289,7 @@ impl Compilation {
                     .map_err(FactQueryError::SemanticValueStore)?)
             || !ended.finalizers.is_empty()
             || !mir.asserted_checks().is_empty()
-            || !mir.required_unreachable().is_empty()
+            || !mir.required_proofs().is_empty()
             || accesses_union_payload(mir)
             || calls_with_requirements(mir, compile_time)
             || calls_with_trusted_requirements(mir)
@@ -464,8 +472,7 @@ impl Compilation {
             None => None,
         };
 
-        let reached =
-            self.reached_unreachable_errors(key, mir, obligations, cleanup.as_ref(), storage, cancellation)?;
+        let missing = self.missing_proof_errors(key, mir, obligations, cleanup.as_ref(), storage, cancellation)?;
 
         let changed = proofs.has_postconditions.then(|| changed_inputs(mir, facts, constants));
 
@@ -481,7 +488,7 @@ impl Compilation {
             None => self.contract_errors(key, proofs, changed, cancellation)?,
         };
 
-        let errors = errors.merged(&reached);
+        let errors = errors.merged(&missing);
 
         if !errors.is_empty() {
             return Ok(Err(errors));
@@ -581,10 +588,9 @@ impl Compilation {
         Ok(errors)
     }
 
-    /// Returns the errors for the blocks that control must never reach, where what the body knows doesn't rule them out.
-    /// Before the cleanup plan, a cleanup that ends nothing can still fail, so only the blocks that the body still reaches
-    /// once the plan replaces its cleanup count.
-    fn reached_unreachable_errors(
+    /// Returns the errors for what the body has to prove at the end of some blocks and doesn't. Before the cleanup plan, a
+    /// cleanup that ends nothing can still fail, so only what is still missing once the plan replaces the cleanup counts.
+    fn missing_proof_errors(
         &self,
         key: &BoundUnitKey,
         mir: &MirUnit,
@@ -593,11 +599,9 @@ impl Compilation {
         storage: &StoragePlan,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticBag, FactQueryError> {
-        let mut reached = obligations
-            .reached_unreachable_blocks()
-            .map_err(FactQueryError::SemanticValueStore)?;
+        let mut missing = obligations.missing_proofs().map_err(FactQueryError::SemanticValueStore)?;
 
-        if let Some((plan, scalars)) = cleanup.filter(|_| !reached.is_empty()) {
+        if let Some((plan, scalars)) = cleanup.filter(|_| !missing.is_empty()) {
             let calls = EndCalls::new();
 
             let planned =
@@ -607,19 +611,16 @@ impl Compilation {
             let checked = self.storage_cleanup_with_cancellation(key.clone(), cancellation)?;
             let planned = self.prune_lowered_cleanup(planned, checked.result().value(), cancellation)?;
 
-            reached = self
+            missing = self
                 .analyze_body(planned, &calls, key, None, cancellation, |analysis| {
                     self.with_proofs(analysis, key, cancellation, |proofs| {
-                        proofs
-                            .obligations
-                            .reached_unreachable_blocks()
-                            .map_err(FactQueryError::SemanticValueStore)
+                        proofs.obligations.missing_proofs().map_err(FactQueryError::SemanticValueStore)
                     })
                 })?
                 .1;
         }
 
-        if reached.is_empty() {
+        if missing.is_empty() {
             return Ok(DiagnosticBag::new());
         }
 
@@ -627,7 +628,7 @@ impl Compilation {
         let result = expressions.result().value().types().callable_result_type();
 
         self.check_unit(key, cancellation, |request| {
-            reached_unreachable_diagnostics(request, &reached, result)
+            missing_proof_diagnostics(request, &missing, result)
         })
     }
 

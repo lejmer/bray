@@ -4,6 +4,7 @@ use inkwell::types::BasicTypeEnum;
 use inkwell::values::{BasicValueEnum, PointerValue};
 
 use super::core::UnitTranslator;
+use super::packed::PlacePointer;
 use super::support::{extract_value, insert_value, integer_constant, llvm, pointer_value};
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
@@ -30,11 +31,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         ty: bray_symbols::TypeId,
         name: &str,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        if self.types.is_address_value(ty)? {
-            Ok(pointer.into())
-        } else {
-            llvm(self.builder.build_load(self.types.map(ty)?, pointer, name))
-        }
+        self.read_place(PlacePointer::aligned(pointer), ty, name)
     }
 
     pub(super) fn load_value(
@@ -142,13 +139,21 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let field = fields.get(index).expect("aggregate field ordinal is checked");
 
         if let BasicValueEnum::PointerValue(storage) = value {
-            let destination = self.representation_offset_pointer(storage, field.offset_bytes())?;
+            let destination = self.field_place(storage, field)?;
 
-            self.store_value(destination, child, field.ty())?;
+            self.write_place(destination, child, field.ty())?;
 
             Ok(value)
         } else {
             let child = self.abi_register_value(child, field.ty())?;
+
+            let child = if field.is_packed() {
+                let wrapper = self.types.context().struct_type(&[child.get_type()], true);
+
+                insert_value(&self.builder, wrapper.const_zero().into(), child, 0)?
+            } else {
+                child
+            };
 
             insert_value(&self.builder, value, child, self.aggregate_value_element(fields, index)?)
         }
@@ -321,10 +326,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     pub(super) fn store_union_tag(
         &mut self,
         storage: PointerValue<'context>,
-        tag: Option<bray_symbols::TypeId>,
+        union: bray_symbols::TypeId,
         value: Option<&bray_symbols::IntegerConstant>,
     ) -> Result<(), CodegenFailure> {
-        let (Some(tag), Some(value)) = (tag, value) else {
+        let (Some((place, tag)), Some(value)) = (self.union_tag_place(storage, union), value) else {
             return Ok(());
         };
 
@@ -332,9 +337,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR translation violated an established compiler contract");
         };
 
-        llvm(self.builder.build_store(storage, integer_constant(tag_type, value)))?;
-
-        Ok(())
+        self.write_place(place, integer_constant(tag_type, value).into(), tag)
     }
 
     pub(super) fn translate_pattern_projection(
@@ -451,11 +454,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let field = fields.get(index).expect("aggregate field ordinal is checked");
 
         if let BasicValueEnum::PointerValue(storage) = subject {
-            let pointer = self.representation_offset_pointer(storage, field.offset_bytes())?;
+            let place = self.field_place(storage, field)?;
 
-            self.place_value(pointer, field.ty(), "aggregate.field")
+            self.read_place(place, field.ty(), "aggregate.field")
         } else {
-            let value = extract_value(&self.builder, subject, self.aggregate_element(fields, index)?)?;
+            let mut value = extract_value(&self.builder, subject, self.aggregate_element(fields, index)?)?;
+
+            if field.is_packed() {
+                value = extract_value(&self.builder, value, 0)?;
+            }
 
             self.initialize_value(value, field.ty(), "aggregate.field")
         }
@@ -535,9 +542,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .kind()
             .union_variant(variant)
             .and_then(|layout| layout.payload_field(field))
+            .cloned()
             .expect("checked MIR construction translation requires an established mapping or value");
-
-        let offset = layout.offset_bytes();
 
         let storage = if self.types.is_address_value(subject_type)? {
             pointer_value(subject).expect("union value retains its storage")
@@ -549,8 +555,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             storage
         };
 
-        let field = self.representation_offset_pointer(storage, offset)?;
+        let field = self.field_place(storage, &layout)?;
 
-        self.place_value(field, result_type, "pattern.union.field")
+        self.read_place(field, result_type, "pattern.union.field")
     }
 }

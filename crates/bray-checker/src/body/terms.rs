@@ -17,7 +17,7 @@ mod written;
 pub(super) use analysis::calculates_exactly;
 pub use analysis::{PredicateCondition, TermAnalysis, TermState};
 pub(super) use changes::WrittenPlace;
-pub(super) use construction::created_parts;
+pub(super) use construction::{RANGE_BOUNDS, created_parts};
 pub(super) use named::{NamePoint, NamedValue, value_name};
 pub use names::BodyValueName;
 pub(super) use names::{absent, constant_term, value_id};

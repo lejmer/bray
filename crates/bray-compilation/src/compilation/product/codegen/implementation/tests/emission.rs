@@ -735,6 +735,124 @@ func update(pos records: Records) -> Records
 
 #[test]
 #[ignore = "tier:native"]
+fn packed_values_emit_valid_native_units() {
+    assert_source_emits_valid_native_units(
+        r#"
+        module app;
+
+        @layout(stable, pack = 1)
+        struct Packet
+        {
+            tag: u8;
+            mut value: u32;
+        }
+
+        @layout(stable, pack = 2)
+        struct Envelope
+        {
+            tag: u8;
+            packet: Packet;
+            total: u64;
+        }
+
+        func read(pos packet: &Packet) -> u32 { return packet.value; }
+
+        func write(pos packet: &mut Packet, pos value: u32) { packet.value = value; }
+
+        func wrap(pos packet: Packet) -> Envelope
+        {
+            return Envelope { tag = 1, packet = packet, total = 2 };
+        }
+
+        func total(pos envelope: &Envelope) -> u64 { return envelope.total; }
+
+        @layout(stable, pack = 1, tag = u32)
+        union Shape
+        {
+            Empty;
+            Sized(size: u32);
+            Moved(tag: u8, packets: [Packet; 4]);
+        }
+
+        @layout(stable, pack = 1)
+        struct Large
+        {
+            tag: u8;
+            mut numbers: [u64; 4];
+            mut shape: Shape;
+        }
+
+        func pick(pos large: &Large, pos index: usize) -> u64
+            requires(index < 4)
+        {
+            return large.numbers[index];
+        }
+
+        func fill(pos large: &mut Large, pos numbers: [u64; 4])
+        {
+            large.numbers = numbers;
+            large.numbers[1] = 3;
+            large.numbers[2] += 1;
+            large.shape = Shape.Sized(size = 7);
+        }
+
+        func size_of_shape(pos large: &Large) -> u32
+        {
+            match large.shape
+            {
+                case .Sized(size = size) { return size; }
+                case .Moved(tag = _, packets = packets) { return packets[2].value; }
+                case .Empty { return 0; }
+            }
+        }
+        "#,
+        crate::BuildConfiguration::Development,
+    );
+}
+
+#[test]
+#[ignore = "tier:native"]
+fn packed_fields_are_read_and_written_without_assuming_alignment() {
+    let source = r#"
+        module app;
+
+        @layout(stable, pack = 1)
+        struct Packet
+        {
+            tag: u8;
+            mut value: u32;
+        }
+
+        func read(pos packet: &Packet) -> u32 { return packet.value; }
+
+        func write(pos packet: &mut Packet, pos value: u32) { packet.value = value; }
+    "#;
+
+    let (backend, compilation) = codegen_compilation(source_request_with_runtime(
+        &[source],
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
+    ));
+
+    let plan = development_native_plan(&compilation).expect("fixture product must reach native planning");
+    let ir = generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendIr);
+
+    let instructions = ir
+        .iter()
+        .flat_map(|artifact| String::from_utf8_lossy(artifact).lines().map(str::to_owned).collect::<Vec<_>>())
+        .collect::<Vec<_>>();
+
+    for access in ["load i32, ", "store i32 "] {
+        assert!(
+            instructions
+                .iter()
+                .any(|line| line.contains(access) && line.contains("align 1")),
+            "{access}: {instructions:#?}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "tier:native"]
 fn constant_slice_places_emit_valid_native_units() {
     for (ty, body) in [
         ("&[u8]", "return value[0];"),

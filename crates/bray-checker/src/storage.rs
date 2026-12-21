@@ -8,8 +8,9 @@ mod projection;
 mod protocol;
 
 pub use diagnostic::{
-    escaping_borrow_diagnostics, incomplete_end_diagnostics, kept_value_diagnostics, mutual_borrow_diagnostics,
-    rejected_access_diagnostics, terminal_breach_diagnostics, unfinished_end_diagnostics,
+    MisalignedBorrow, escaping_borrow_diagnostics, incomplete_end_diagnostics, kept_value_diagnostics,
+    misaligned_borrow_diagnostics, mutual_borrow_diagnostics, rejected_access_diagnostics, terminal_breach_diagnostics,
+    unfinished_end_diagnostics,
 };
 pub(crate) use plan::plan_storage;
 pub use projection::projected_storage_type;

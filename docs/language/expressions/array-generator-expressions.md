@@ -41,15 +41,27 @@ nearest enclosing array generator region.
 A fixed-size array generator must yield exactly one element per iteration and exactly `N` total elements, where `N` is
 the resulting array length. That length may be zero when the source has zero iterations.
 
-Only these sources have a known count:
-
-- a fixed-size array or a slice `x`, whose count is `x.length()`,
-- a range, whose count is `max(end - start, 0)`, as [range cardinality](range-expressions.md#cardinality) defines.
+Only a range has a known count, which is `max(end - start, 0)`, as
+[range cardinality](range-expressions.md#cardinality) defines. The number of elements that any other source produces
+depends on its cursor, and the [`Iterator`](../types/implementations.md#iteration-traits) contract doesn't state that
+number.
 
 The expression is valid only when [contract
 reasoning](../contracts-and-trust/contract-reasoning.md#required-evidence-and-proof-limits) establishes that the
 source's count is `N`. This holds for `0..4` in an array of length `4`, for `0..N` in an array of length `N`, and for a
 runtime range `0..n` after `assert(n == N)`. A source with no known count is rejected.
+
+An array is such a source too. To build an array from the elements of another one, iterate over the indexes:
+
+```bray
+let doubled: [i32; 4] =
+[
+    each index in 0..4
+    {
+        yield values[index] * 2;
+    }
+];
+```
 
 The yielded value is checked against the array element type.
 

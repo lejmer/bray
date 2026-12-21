@@ -631,7 +631,7 @@ impl ValueTypes {
     }
 }
 
-pub(in crate::execution_guarantees) fn literal_integer(value: &ConstantValueData) -> Option<BigInt> {
+pub(crate) fn literal_integer(value: &ConstantValueData) -> Option<BigInt> {
     match value.kind() {
         ConstantValueKind::Integer(value) => Some(crate::constant::to_big_integer(value)),
         ConstantValueKind::Character(value) => Some(u32::from(*value).into()),

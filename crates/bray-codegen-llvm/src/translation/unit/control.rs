@@ -91,7 +91,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                         MirPatternPredicate::NullablePresent | MirPatternPredicate::NullableAbsent,
                         MirOperand::Copy(place),
                     ) => {
-                        let address = self.place(place)?;
+                        let address = self.located_place(place)?;
                         let present = self.nullable_present_at(address, place.ty())?;
 
                         if *predicate == MirPatternPredicate::NullablePresent {
@@ -408,17 +408,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         mut subject: BasicValueEnum<'context>,
         mut subject_type: bray_symbols::TypeId,
     ) -> Result<IntValue<'context>, CodegenFailure> {
-        let (storage, tag_type) = loop {
+        let (tag, tag_type) = loop {
             let mapping = self
                 .type_mapping(subject_type)
                 .expect("checked MIR control translation requires an established mapping or value");
 
             match mapping.kind() {
-                CodegenTypeKind::Union { tag, .. } => {
-                    let Some(tag) = *tag else {
-                        panic!("checked MIR control translation violated an established compiler contract");
-                    };
-
+                CodegenTypeKind::Union { .. } => {
                     let storage = if self.types.is_address_value(subject_type)? {
                         pointer_value(subject).expect("union value retains its storage")
                     } else {
@@ -429,7 +425,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                         storage
                     };
 
-                    break (storage, tag);
+                    break self
+                        .union_tag_place(storage, subject_type)
+                        .expect("checked MIR observes only the tag of a tagged union");
                 }
                 CodegenTypeKind::Pointer { target, .. } => {
                     let storage = pointer_value(subject)
@@ -439,12 +437,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                         .type_mapping(*target)
                         .expect("checked MIR control translation requires an established mapping or value");
 
-                    if let CodegenTypeKind::Union { tag, .. } = target_mapping.kind() {
-                        let Some(tag) = *tag else {
-                            panic!("checked MIR control translation violated an established compiler contract");
-                        };
-
-                        break (storage, tag);
+                    if let CodegenTypeKind::Union { .. } = target_mapping.kind() {
+                        break self
+                            .union_tag_place(storage, *target)
+                            .expect("checked MIR observes only the tag of a tagged union");
                     }
 
                     subject = self.place_value(storage, *target, "pattern.union.borrow")?;
@@ -459,7 +455,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let mapped_tag = self.types.map(tag_type)?;
 
-        let tag = llvm(self.builder.build_load(mapped_tag, storage, "pattern.union.tag"))?;
+        let tag = self.load(tag, mapped_tag, "pattern.union.tag")?;
 
         let tag = int_value(tag).expect("checked MIR control translation requires an established mapping or value");
 

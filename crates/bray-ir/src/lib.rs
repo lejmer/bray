@@ -64,9 +64,9 @@ pub use target::MirTargetContract;
 pub use unit::{
     MakeEndCalls, MirCapacityError, MirCleanupExit, MirCleanupPlan, MirCleanupReport, MirCleanupScalars, MirDropFlag,
     MirDropFlagStep, MirElementEnds, MirEndAction, MirExecutableTemplateId, MirExitCleanup, MirGeneratedLifecycleKey,
-    MirGeneratedLifecycleRole, MirImportedExecutableKey, MirInlineParameters, MirMatchedEnds, MirOmission,
-    MirReconstructionMappings, MirReverseLoop, MirScopeEnd, MirUnit, MirUnitBuilder, MirUnitKey, MirUnitKind,
-    MirValidationError, MirValidationSite, MirValidationSubject, MirValueEnd, ReachOwnedTarget,
+    MirGeneratedLifecycleRole, MirImportedExecutableKey, MirInlineParameters, MirMatchedEnds,
+    MirReconstructionMappings, MirRequiredProof, MirReverseLoop, MirScopeEnd, MirUnit, MirUnitBuilder, MirUnitKey,
+    MirUnitKind, MirValidationError, MirValidationSite, MirValidationSubject, MirValueEnd, ReachOwnedTarget,
     append_cleanup_continuation, elaborate_cleanup, inline_call, possible_routes, predicate_borrows, prune_cleanup,
     reachable_blocks, reconstruct_reachable, reconstruct_with_edits, unobservable_shields,
 };

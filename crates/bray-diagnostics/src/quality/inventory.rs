@@ -890,6 +890,10 @@ impl DiagnosticKind {
             Self::CheckingRefinementImplemented => {
                 Self::quality_source(&[], note_components!(&[], [DiagnosticNoteKind::ImplementRefinedTrait]))
             }
+            Self::CheckingMisalignedPackedBorrow => Self::quality_source(
+                &[ActualType],
+                note_components!(&[ActualType], [DiagnosticNoteKind::CopyPackedValueBeforeBorrow]),
+            ),
             Self::CheckingGrowingImplementationSearch => Self::quality_source(
                 &[ActualType, InterfaceSymbolIdentity],
                 note_components!(
@@ -956,7 +960,11 @@ impl DiagnosticKind {
                 &[ArrayGeneratorCardinalityProblem],
                 note_components!(
                     &[ArrayGeneratorCardinalityProblem],
-                    DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement
+                    [
+                        DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement,
+                        DiagnosticNoteKind::ArrayGeneratorNeedsRange,
+                        DiagnosticNoteKind::ArrayGeneratorRangeMustMatchLength,
+                    ]
                 ),
             ),
             Self::CheckingInvalidStoredType => Self::quality_source(

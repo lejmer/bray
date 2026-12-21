@@ -368,6 +368,13 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
 
             let field_type = self.map(field.ty())?;
 
+            // A packed wrapper removes the alignment that LLVM would otherwise require at this position.
+            let field_type = if field.is_packed() {
+                self.context.struct_type(&[field_type], true).into()
+            } else {
+                field_type
+            };
+
             let element = crate::conversion::target_value(
                 elements.len(),
                 bray_diagnostics::DiagnosticTargetConstraint::AggregateFieldCount,
@@ -660,6 +667,43 @@ mod tests {
             assert_eq!(target_data.get_store_size(&mapped), alignment.get());
 
             assert_eq!(u64::from(target_data.get_abi_alignment(&mapped)), alignment.get());
+        }
+    }
+
+    #[test]
+    fn packed_fields_keep_their_offsets_and_the_layout_of_their_aggregate() {
+        let fixture = codegen_request();
+        let request = fixture.request();
+
+        let machine = LlvmTargetMachine::create(request.target())
+            .unwrap_or_else(|error| panic!("test target must construct an LLVM machine: {error:?}"));
+
+        let target_data = machine.target_data();
+        let context = Context::create();
+
+        // The packing, the offset of a four-byte field after a byte, and the size that they give.
+        for (packing, offset, size) in [(1, 1, 5), (2, 2, 6)] {
+            let mut types = mapped_type_fixture();
+            let alignment = NonZeroU64::new(packing).expect("the packing is not zero");
+
+            types.mappings.push(CodegenTypeMapping::new(
+                types.invalid_aggregate,
+                layout(size, alignment),
+                CodegenTypeKind::aggregate([
+                    CodegenFieldLayout::new(None, types.byte, 0),
+                    CodegenFieldLayout::new(None, types.scalar, offset).packed(),
+                ]),
+            ));
+
+            let mappings = combined_mappings(request, &types);
+            let mut llvm = LlvmTypeMappings::new(&context, &mappings, request.target(), &target_data);
+
+            let mapped = llvm
+                .map(types.invalid_aggregate)
+                .unwrap_or_else(|error| panic!("packing {packing}: {error:?}"));
+
+            assert_eq!(target_data.get_store_size(&mapped), size);
+            assert_eq!(u64::from(target_data.get_abi_alignment(&mapped)), packing);
         }
     }
 

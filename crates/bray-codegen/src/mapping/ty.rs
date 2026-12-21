@@ -298,12 +298,25 @@ pub struct CodegenFieldLayout {
     reference: Option<MirFieldReference>,
     ty: TypeId,
     offset_bytes: u64,
+    packed: bool,
 }
 
 impl CodegenFieldLayout {
     /// Creates one field layout in declaration or structural order.
     pub const fn new(reference: Option<MirFieldReference>, ty: TypeId, offset_bytes: u64) -> Self {
-        Self { reference, ty, offset_bytes }
+        Self { reference, ty, offset_bytes, packed: false }
+    }
+
+    /// Marks a field whose position can lack the alignment of its type.
+    #[must_use]
+    pub const fn packed(self) -> Self {
+        Self { packed: true, ..self }
+    }
+
+    /// Places the same field at another byte offset from the aggregate base.
+    #[must_use]
+    pub const fn at_offset(self, offset_bytes: u64) -> Self {
+        Self { offset_bytes, ..self }
     }
 
     /// Returns the declared field identity, when the field is declaration-backed.
@@ -319,6 +332,11 @@ impl CodegenFieldLayout {
     /// Returns the field's byte offset from the aggregate base.
     pub const fn offset_bytes(&self) -> u64 {
         self.offset_bytes
+    }
+
+    /// Returns whether the field's position can lack the alignment of its type.
+    pub const fn is_packed(&self) -> bool {
+        self.packed
     }
 }
 

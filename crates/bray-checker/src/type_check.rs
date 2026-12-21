@@ -10,6 +10,7 @@ mod propagation;
 mod region;
 mod session;
 
+pub(crate) use cardinality::{array_generator_diagnostic, range_length_problem};
 pub(crate) use check::diagnostic_type;
 pub(crate) use check::{check_expression_types, finish_expression_types_with_deferred};
 pub use input::{ExpressionTypeEvidence, ExpressionTypeExpectation, ExpressionTypeInput};

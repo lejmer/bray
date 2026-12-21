@@ -172,18 +172,17 @@ impl<'unit> Merge<'unit> {
     fn rebuild(&self) -> Result<MirUnit, MirCapacityError> {
         let mut joined = rebuild_unit(self.unit, &self.runs, |_| true, &BTreeSet::new(), &BTreeMap::new(), self)?;
 
-        // A joined block ends the way the last block of its run did.
-        joined.required_unreachable = self
+        // Joining only appends blocks that nothing else reaches, and no step changes an iterated range before
+        // the block that takes its first element ends.
+        joined.required_proofs = self
             .runs
             .iter()
             .filter_map(|run| {
-                let last = run.last().expect("a run has a block");
-
                 self.unit
-                    .required_unreachable()
+                    .required_proofs()
                     .iter()
-                    .find(|(block, _)| block == last)
-                    .map(|(_, omission)| (self.blocks[&run[0]], *omission))
+                    .find(|(block, _)| run.contains(block))
+                    .map(|(_, proof)| (self.blocks[&run[0]], *proof))
             })
             .collect();
 

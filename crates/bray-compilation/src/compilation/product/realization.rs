@@ -7,6 +7,7 @@ mod defaults;
 mod execution;
 mod heap;
 mod known;
+mod layout;
 mod lifecycle;
 mod names;
 mod native_statics;

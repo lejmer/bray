@@ -1,6 +1,7 @@
 use super::core::UnitTranslator;
+use super::packed::PlacePointer;
 use super::support::{insert_value, int_value, llvm, pointer_value};
-use bray_codegen::{CodegenFailure, CodegenTypeKind};
+use bray_codegen::{CodegenFailure, CodegenFieldLayout, CodegenTypeKind};
 use bray_ir::{MirBlockId, MirOperand, MirOperation, MirPlace, MirProjectionKind, MirStorageId, MirValueId};
 use inkwell::basic_block::BasicBlock;
 use inkwell::types::BasicTypeEnum;
@@ -8,7 +9,11 @@ use inkwell::values::{BasicValueEnum, PointerValue};
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
     pub(super) fn place(&mut self, place: &MirPlace) -> Result<PointerValue<'context>, CodegenFailure> {
-        let mut pointer = self.storage(place.storage())?;
+        Ok(self.located_place(place)?.pointer)
+    }
+
+    pub(super) fn located_place(&mut self, place: &MirPlace) -> Result<PlacePointer<'context>, CodegenFailure> {
+        let mut located = PlacePointer::aligned(self.storage(place.storage())?);
 
         let mut source_type = self
             .unit
@@ -16,7 +21,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .map(bray_ir::MirStorage::ty)
             .expect("checked MIR place translation requires an established mapping or value");
 
-        for projection in place.projections() {
+        for (index, projection) in place.projections().iter().enumerate() {
             assert_eq!(
                 projection.source_type(),
                 source_type,
@@ -24,7 +29,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 self.unit.key(),
             );
 
-            pointer = self.project_place(pointer, source_type, projection)?;
+            located = self.project_place(located, source_type, projection)?;
+
+            if index == 0 && self.packed_pointers.contains(&place.storage()) {
+                located.packed = true;
+            }
 
             source_type = projection.result_type();
         }
@@ -36,23 +45,25 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             self.unit.key(),
         );
 
-        Ok(pointer)
+        Ok(located)
     }
 
-    pub(super) fn project_place(
+    fn project_place(
         &mut self,
-        pointer: PointerValue<'context>,
+        source: PlacePointer<'context>,
         source_type: bray_symbols::TypeId,
         projection: &bray_ir::MirProjection,
-    ) -> Result<PointerValue<'context>, CodegenFailure> {
+    ) -> Result<PlacePointer<'context>, CodegenFailure> {
         // Projection can translate index operands after releasing the immutable mapping borrow.
         let kind = self
             .type_mapping(source_type)
             .map(|mapping| mapping.kind().clone())
             .expect("checked MIR place translation requires an established mapping or value");
 
+        let pointer = source.pointer;
+
         // Keep this exhaustive so every place projection requires an explicit translation.
-        match projection.kind() {
+        let projected = match projection.kind() {
             MirProjectionKind::Dereference
                 if self.type_mapping(projection.result_type()).is_some_and(|mapping| {
                     matches!(
@@ -61,37 +72,34 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     )
                 }) =>
             {
-                Ok(pointer)
+                pointer
             }
-            MirProjectionKind::Dereference => Ok(pointer_value(llvm(self.builder.build_load(
-                self.types.map(source_type)?,
-                pointer,
-                "dereference",
-            ))?)
-            .expect("dereferencing a represented pointer must produce a pointer value")),
+            MirProjectionKind::Dereference => {
+                let ty = self.types.map(source_type)?;
+
+                let target = pointer_value(self.load(source, ty, "dereference")?)
+                    .expect("dereferencing a represented pointer must produce a pointer value");
+
+                return Ok(PlacePointer::aligned(target));
+            }
             MirProjectionKind::Field(_)
             | MirProjectionKind::TupleField(_)
             | MirProjectionKind::ElementFromStart(_)
             | MirProjectionKind::ElementFromEnd(_)
-                if matches!(kind, CodegenTypeKind::Aggregate(_)) =>
+                if let CodegenTypeKind::Aggregate(fields) = &kind =>
             {
-                let index = self.projection_element(source_type, projection.kind())?;
-
-                llvm(
-                    self.builder
-                        .build_struct_gep(self.types.map(source_type)?, pointer, index, "projection"),
-                )
+                return self.part_place(source, projected_field(fields, projection.kind()));
             }
             MirProjectionKind::ElementFromStart(index) => {
-                self.sequence_element_pointer(pointer, source_type, &kind, *index, false)
+                self.sequence_element_pointer(pointer, source_type, &kind, *index, false)?
             }
             MirProjectionKind::ElementFromEnd(index) => {
-                self.sequence_element_pointer(pointer, source_type, &kind, *index, true)
+                self.sequence_element_pointer(pointer, source_type, &kind, *index, true)?
             }
             MirProjectionKind::Index(index) => {
                 let index = self.operand(index)?;
 
-                self.index_pointer(pointer, source_type, &kind, index)
+                self.index_pointer(pointer, source_type, &kind, index)?
             }
             MirProjectionKind::Slice { start, end } => self.slice_pointer(
                 pointer,
@@ -100,10 +108,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 &kind,
                 start.as_ref(),
                 end.as_ref(),
-            ),
-            MirProjectionKind::Variant(variant) => self.union_variant_pointer(pointer, &kind, *variant),
+            )?,
+            MirProjectionKind::Variant(variant) => self.union_variant_pointer(pointer, &kind, *variant)?,
             MirProjectionKind::ActiveUnionPayloadField { variant, field } => {
-                self.union_field_pointer(pointer, &kind, *variant, *field)
+                let field = kind
+                    .union_variant(*variant)
+                    .and_then(|layout| layout.payload_field(*field))
+                    .expect("checked MIR place translation requires an established mapping or value");
+
+                return self.part_place(source, field);
             }
             MirProjectionKind::ActiveUnionPayloadElement { variant, ordinal } => {
                 let field = kind
@@ -111,10 +124,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     .and_then(|layout| layout.payload_element(*ordinal))
                     .expect("checked MIR place translation requires an established mapping or value");
 
-                self.representation_offset_pointer(pointer, field.offset_bytes())
+                return self.part_place(source, field);
             }
-            MirProjectionKind::NullableValue => self.nullable_value_pointer(pointer, source_type, &kind),
-            MirProjectionKind::OwnedStorage => Ok(pointer),
+            MirProjectionKind::NullableValue => return self.nullable_value_place(source, source_type, &kind),
+            MirProjectionKind::OwnedStorage => pointer,
             MirProjectionKind::OwnedTarget => {
                 panic!("owned target {projection:?} is named only by an addressed place, never by a translated place")
             }
@@ -123,7 +136,19 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     "field projection {projection:?} requires aggregate representation, got {kind:?} for {source_type:?}"
                 )
             }
-        }
+        };
+
+        Ok(source.part(projected))
+    }
+
+    fn part_place(
+        &self,
+        source: PlacePointer<'context>,
+        field: &CodegenFieldLayout,
+    ) -> Result<PlacePointer<'context>, CodegenFailure> {
+        let part = self.field_place(source.pointer, field)?;
+
+        Ok(PlacePointer { packed: source.packed || part.packed, ..part })
     }
 
     fn sequence_element_pointer(
@@ -401,31 +426,27 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.representation_offset_pointer(pointer, offset)
     }
 
-    pub(super) fn nullable_value_pointer(
+    fn nullable_value_place(
         &mut self,
-        pointer: PointerValue<'context>,
+        source: PlacePointer<'context>,
         source_type: bray_symbols::TypeId,
         kind: &CodegenTypeKind,
-    ) -> Result<PointerValue<'context>, CodegenFailure> {
+    ) -> Result<PlacePointer<'context>, CodegenFailure> {
         match kind {
-            CodegenTypeKind::Pointer { .. } => Ok(pointer_value(llvm(self.builder.build_load(
-                self.types.map(source_type)?,
-                pointer,
-                "nullable.value",
-            ))?)
-            .expect("pointer-represented nullable values must load a pointer payload")),
+            CodegenTypeKind::Pointer { .. } => {
+                let ty = self.types.map(source_type)?;
+
+                let target = pointer_value(self.load(source, ty, "nullable.value")?)
+                    .expect("pointer-represented nullable values must load a pointer payload");
+
+                Ok(PlacePointer::aligned(target))
+            }
             CodegenTypeKind::Aggregate(fields) => {
                 let payload = fields
-                    .len()
-                    .checked_sub(1)
+                    .last()
                     .expect("checked MIR place translation requires an established mapping or value");
 
-                llvm(self.builder.build_struct_gep(
-                    self.types.map(source_type)?,
-                    pointer,
-                    self.aggregate_element(fields, payload)?,
-                    "nullable.value",
-                ))
+                self.part_place(source, payload)
             }
             unexpected => {
                 panic!("checked MIR place translation violated an established compiler contract: {unexpected:?}")
@@ -465,55 +486,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let integer_type = self.types.context().ptr_sized_int_type(self.types.target_data(), None);
 
         llvm(self.builder.build_int_cast(value, integer_type, "integer.pointer_size"))
-    }
-
-    pub(super) fn projection_element(
-        &self,
-        source: bray_symbols::TypeId,
-        projection: &MirProjectionKind,
-    ) -> Result<u32, CodegenFailure> {
-        let mapping = self
-            .type_mapping(source)
-            .expect("checked MIR place translation requires an established mapping or value");
-
-        match (mapping.kind(), projection) {
-            (CodegenTypeKind::Aggregate(fields), MirProjectionKind::Field(reference)) => {
-                let index = fields
-                    .iter()
-                    .position(|field| field.reference() == Some(*reference))
-                    .expect("checked MIR place translation requires an established mapping or value");
-
-                self.aggregate_element(fields, index)
-            }
-            (CodegenTypeKind::Aggregate(fields), MirProjectionKind::TupleField(index))
-            | (CodegenTypeKind::Aggregate(fields), MirProjectionKind::ElementFromStart(index)) => self
-                .aggregate_element(
-                    fields,
-                    crate::conversion::resource_limit::<usize, _>(
-                        *index,
-                        bray_diagnostics::DiagnosticCodegenResource::PlaceFieldIndex,
-                    )?,
-                ),
-            (CodegenTypeKind::Aggregate(fields), MirProjectionKind::ElementFromEnd(index)) => {
-                let index: usize = crate::conversion::resource_limit(
-                    *index,
-                    bray_diagnostics::DiagnosticCodegenResource::PlaceFieldIndex,
-                )?;
-
-                let index = fields
-                    .len()
-                    .checked_sub(index + 1)
-                    .expect("checked MIR place translation requires an established mapping or value");
-
-                self.aggregate_element(fields, index)
-            }
-            (_, MirProjectionKind::NullableValue | MirProjectionKind::Variant(_) | MirProjectionKind::OwnedStorage) => {
-                Ok(0)
-            }
-            unexpected => {
-                panic!("checked MIR place translation violated an established compiler contract: {unexpected:?}")
-            }
-        }
     }
 
     pub(super) fn convert(
@@ -675,4 +647,20 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         self.static_storage_pointer(storage)
     }
+}
+
+fn projected_field<'fields>(
+    fields: &'fields [CodegenFieldLayout],
+    projection: &MirProjectionKind,
+) -> &'fields CodegenFieldLayout {
+    let at = |index: u32| usize::try_from(index).expect("a field ordinal fits usize");
+
+    let field = match projection {
+        MirProjectionKind::Field(reference) => fields.iter().find(|field| field.reference() == Some(*reference)),
+        MirProjectionKind::TupleField(index) | MirProjectionKind::ElementFromStart(index) => fields.get(at(*index)),
+        MirProjectionKind::ElementFromEnd(index) => fields.iter().rev().nth(at(*index)),
+        unexpected => panic!("projection {unexpected:?} selects no aggregate field"),
+    };
+
+    field.expect("checked MIR projects a represented field")
 }
