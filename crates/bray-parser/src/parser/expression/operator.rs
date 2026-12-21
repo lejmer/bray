@@ -82,7 +82,12 @@ impl Parser {
                 break;
             };
 
+            if self.at_chained_operator() {
+                break;
+            }
+
             if non_associative_binding_power == Some(operator.left_binding_power) {
+                self.reject_chained_operator();
                 break;
             }
 
@@ -208,6 +213,23 @@ mod tests {
 
     use crate::parser::state::Parser;
     use crate::test_support::{diagnostic_kinds, source};
+
+    #[test]
+    fn parser_rejects_chained_comparisons_after_every_expression_prefix() {
+        for text in [
+            "module app; func f(pos a: i32, pos b: bool) -> bool { return a > 0 != b; }",
+            "module app; func f(pos a: i32, pos b: bool) -> bool { return trusted a > 0 != b; }",
+            "module app; func f(pos a: i32, pos b: bool) -> bool { let c: bool = a > 0 != b; return c; }",
+        ] {
+            let sources = source_store([text]);
+            let result = crate::parser::parse_compilation_unit(&sources);
+
+            assert!(
+                diagnostic_kinds(result.diagnostics()).contains(&DiagnosticKind::SyntaxUnexpectedToken),
+                "{text}"
+            );
+        }
+    }
 
     #[test]
     fn parser_parses_expression_precedence_and_associativity() {
