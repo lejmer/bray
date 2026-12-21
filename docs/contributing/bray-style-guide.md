@@ -141,313 +141,118 @@ The declaration syntax and catalog metadata already communicate those properties
 Use short generic names such as `T` only when their meaning is obvious throughout the declaration. Prefer a descriptive
 name such as `Sink`, `Element`, or `Error` when several generic roles appear together.
 
-## File layout
+## Layout
 
-Write the source module declaration before ordinary module items. Place module directives immediately before the module
-declaration they modify.
+`brayfmt` owns the layout of Bray source: indentation, line width, braces, spacing, line breaks, and the blank lines that
+have a fixed place. Run it instead of applying layout rules by hand. Its golden tests in `crates/bray-formatter/tests/`
+define each rule. When you write Bray code where the formatter doesn't run, such as in documentation, follow this
+example:
 
-Place `using` and `export` declarations after the source module declaration and before ordinary declarations, as the
-check requires. Keep consecutive declarations of the same kind together without blank lines. Use one blank line between
-the module declaration, the import or export group, and the first ordinary declaration.
+```bray
+module app.transfer;
+
+using std.fs;
+using std.io;
+
+@copy
+struct Options
+{
+    radix: Radix;
+    width: u8;
+}
+
+/// Copies bytes from a reader to a writer.
+///
+/// Returns the number of bytes that were copied.
+func transfer<Source, Destination>(
+    pos source: &mut Source,
+    pos destination: &mut Destination,
+    count: usize,
+    policy: TransferPolicy,
+) -> Result<usize, TransferError>
+    with(Source: Reader)
+    with(Destination: Writer)
+    requires(count > 0)
+{
+    let mut remaining: usize = count;
+
+    // An empty read ends the source.
+    while remaining > 0
+    {
+        let read: usize = source.read(count = remaining)?;
+
+        if read == 0
+        {
+            break;
+        }
+        else
+        {
+            remaining = remaining - read;
+        }
+    }
+
+    let options = Options
+    {
+        radix = Radix.Decimal,
+        width = 0,
+    };
+
+    match policy.kind
+    {
+        case Flush { flush(destination); }
+        case Keep {}
+        case Report(target)
+        {
+            write(target, options = &options);
+            flush(target);
+        }
+    }
+
+    return Ok(count - remaining);
+}
+```
+
+The formatter keeps the tokens of a file, their order, and most of the blank lines. The rest of this section covers what
+it leaves to you.
+
+### Order of declarations
 
 Do not impose a universal alphabetical or declaration-kind order on ordinary declarations. Keep a public operation near
 its supporting types and implementations when that makes the concept easier to follow.
-
-## Indentation and line width
-
-Use four spaces for each indentation level. Do not use tabs for indentation.
-
-Indent continuation lines by one additional level. Do not align unrelated lines by inserting variable amounts of
-whitespace.
-
-The default maximum line width is 120 display columns. This is a layout target rather than permission to alter source
-tokens. An indivisible token, preserved comment, or other text without a legal breakpoint may exceed it.
-
-Do not leave trailing whitespace.
-
-## Braces
-
-Place the opening brace of a module, declaration body, control-flow body, match case, or block expression on the next
-line at the same indentation as its header.
-
-```bray
-func classify(value: i32) -> Result<Category, Error>
-{
-    if value < 0
-    {
-        return Error(invalid_value(value));
-    }
-
-    return Ok(category_for(value));
-}
-```
-
-Place a closing brace on its own line at the indentation of the construct it closes.
-
-Write an empty body as `{}` on the same line as its header, with one space before it and nothing inside. When a function
-has declaration clauses, `{}` follows the last clause. A body that holds only a comment is not empty and keeps the normal
-block layout.
-
-```bray
-func invalid() {}
-
-func provider()
-    executes(pure, total) {}
-
-struct Marker {}
-```
-
-Write an empty struct construction the same way. A construction that holds only a comment keeps the normal block
-layout.
-
-```bray
-let marker: Marker = Marker {};
-```
-
-Write continuation keywords such as `else` on the line after the preceding closing brace.
-
-```bray
-if ready
-{
-    run();
-}
-else
-{
-    wait();
-}
-```
-
-Do not write single-line braced bodies that are not empty.
-
-## Blank lines
-
-Use one blank line between top-level declarations.
-
-Do not put a blank line:
-
-- immediately after an opening brace,
-- immediately before a closing brace,
-- between a Braydoc comment, directives, and the declaration they document,
-- between adjacent match cases,
-- between homogeneous field, variant, or overload-arm entries.
-
-Inside a declaration body, use one blank line between member declarations with bodies or between groups that serve
-different purposes. Keep a homogeneous run of fields or variants together.
-
-Inside an executable block, use blank lines as semantic paragraph boundaries. Keep setup together, separate validation
-from the work it guards, and separate a final returned expression from the statements that prepare it. Do not put a
-blank line between near-identical statements that form one conceptual group.
-
-Separate a `return`, `break`, `continue`, or `yield` statement from the previous statement in the same block with one
-blank line. Do not put a blank line before one that is the first item in its block.
-
-Place one blank line before a standalone comment inside a block when a statement, expression, or declaration precedes
-it. Do not require that blank line when the comment is the block's first content. Keep the comment attached to the
-statement or expression it documents without a blank line between them.
-
-Use at most one consecutive blank line.
-
-## Directives and declaration headers
-
-Write each directive on its own line immediately before the declaration it modifies. Keep consecutive directives
-together.
-
-```bray
-/// Runs one isolated test case.
-@test
-@target(testing_enabled())
-func isolated_case() {}
-```
-
-A directive that applies to a value also goes on its own line, even when the whole statement would fit on one line.
-This covers a directive that starts a lambda expression or the right-hand side of a callable alias. Indent the directive
-one level from the start of the statement. The construct it applies to follows on the next line at the same
-indentation. Indent its continuation lines, such as `requires` clauses and lambda bodies, relative to that construct.
-When the construct starts an entry of a wrapped list, the directive starts that entry's line.
-
-```bray
-internal callable CleanupContext =
-    @abi(c)
-    trusted func(
-        pos resource: usize,
-        pos context: usize,
-        pos callback: CleanupBody,
-        pos attachment: u64
-    ) -> CleanupResult
-        requires(trusted native_host());
-
-let callback: @abi(c) func(pos value: i32) -> i32 =
-    @abi(c)
-    lambda(pos value: i32) -> i32
-    {
-        return value;
-    };
-```
-
-A directive that is part of a type annotation stays on the same line as the type. The line breaks only where the type's
-lists wrap to fit the maximum line width.
-
-```bray
-let callback: @abi(c) func(pos left: i32, pos right: i32) -> i32 = compare;
-```
 
 Use the required modifier order defined for a declaration form. Module modifiers use `trusted` before visibility. Where
 the language does not define an order, keep modifiers in a stable order within the surrounding API rather than changing
 the order declaration by declaration.
 
-Keep a callable header on one line when it fits. When its parameter list must wrap, place one parameter on each line,
-include a trailing comma, and put the closing parenthesis on its own line.
+### Paragraphs
 
-```bray
-func transfer<Source, Destination>(
-    pos source: &mut Source,
-    pos destination: &mut Destination,
-    count: usize,
-) -> Result<usize, TransferError>
-    with(Source: Reader)
-    with(Destination: Writer)
-    requires(main_thread_execution()) {}
-```
+Inside an executable block, use blank lines as semantic paragraph boundaries. Keep setup together, separate validation
+from the work it guards, and separate a final returned expression from the statements that prepare it. Do not put a
+blank line between near-identical statements that form one conceptual group.
 
-Lambda and callable type headers follow the same layout. When a header does not fit, its parameter list wraps before
-its result type.
+Inside a declaration body, keep a homogeneous run of fields or variants together. Use one blank line between groups that
+serve different purposes.
 
-```bray
-let take = trusted lambda(
-    pos owner: &bray.runtime.bootstrap.execution.Reference,
-    pos lease: &bray.runtime.bootstrap.host.HostLease,
-) -> Result<bray.runtime.bootstrap.activation.Progress, u32>
-    requires(retained(owner = owner))
-{
-    return Ok(progress);
-};
-```
+### Trailing commas
 
-Write each `with(...)`, `requires(...)`, `ensures(...)`, and `uses(...)` clause on its own continuation line after the
-declaration header. This rule applies to every declaration form that accepts clauses, including callables, types, and
-implementations.
-
-Keep a match arm body on the same line as its case when it contains exactly one expression and the complete arm fits
-within the configured line width. Put one space inside the inline braces. This is the only exception to the block-brace
-placement rule for nonempty bodies. An empty arm body follows the empty-body rule.
-
-```bray
-case 0 { yield 48; }
-case None {}
-```
-
-Use ordinary multiline block layout when an arm contains declarations, multiple expressions, or does not fit on one
-line.
-
-## Lists and delimiters
-
-Keep a parenthesized or bracketed list inline when it fits comfortably within the line-width target.
-
-When a list wraps:
-
-- place one entry on each line,
-- indent entries by one level,
-- include a trailing comma where the grammar permits one,
-- place the closing delimiter on its own line.
-
-```bray
-let result: Result<usize, IoError> = transfer(
-    source = source,
-    destination = destination,
-    count = requested,
-);
-```
-
-Use a trailing comma in multiline comma-separated lists. A trailing comma in a short inline list is acceptable when it
-expresses a single-element tuple or another grammatical distinction.
-
-Write struct construction fields and overload arms one per line with trailing commas.
-
-```bray
-return Options
-{
-    radix = Radix.Decimal,
-    precision = 0,
-    width = 0,
-};
-```
-
-## Spaces and punctuation
-
-Use one space:
-
-- on both sides of binary operators and `=`,
-- after a comma,
-- after a colon in a type annotation or named entry,
-- on both sides of `->`,
-- between a keyword and the expression or declaration that follows it.
-
-Do not use spaces:
-
-- before commas, colons, or semicolons,
-- immediately inside parentheses or brackets,
-- around member access `.`,
-- around range operators such as `..`,
-- between a prefix operator and its operand,
-- immediately inside generic delimiters.
-
-```bray
-let borrowed: &mut Value = &mut values[index];
-let remaining: &[u8] = &source[start..end];
-let result: Result<usize, IoError> = left + right;
-```
-
-Write generic lists as `Map<Key, Value>` and generic constant declarations as `Buffer<Element, const N: usize>`.
+End the last entry of a wrapped comma-separated list, a struct construction, or an overload with a comma where the
+grammar permits one. In a short inline list, use a trailing comma only when it expresses a grammatical distinction, such
+as a single-element tuple.
 
 ## Statements and expressions
 
-Write one sequenced expression or local declaration per line.
-
-Use semicolons where the grammar requires a sequenced expression or declaration terminator. Do not add a semicolon after
-a block-shaped expression used directly as a block item.
+Do not add a semicolon after a block-shaped expression used directly as a block item.
 
 Prefer early returns when they keep the successful path clear. Avoid unnecessary nested conditionals when combining
 conditions or using `else if` preserves evaluation order, scope, lifecycle behavior, and comments.
-
-Write `match` cases without blank lines between them.
-
-```bray
-match consume result
-{
-    case Ok(value) { return value; }
-    case Error(error) { return fallback(error); }
-}
-```
 
 Use an unqualified union variant when the expected type makes the union unambiguous, such as `return Ok(value);`. Use an
 explicit path such as `Result.Ok(value)` when context does not determine the union or the qualification materially
 improves clarity. The leading-dot form remains available where its expected-type shorthand is useful, but it is not the
 default spelling when an unqualified variant is clear.
 
-## Comments and Braydoc
-
-Use comments to explain intent, constraints, invariants, and decisions that the code does not make clear. Do not narrate
-the
-code mechanically.
-
-Put one space after `//` in an ordinary line comment. Keep a trailing line comment on the same line only when it is
-short and directly documents that line. Otherwise, place it on the preceding line at the indentation of the code it
-documents.
-
-Do not manually wrap comment text merely to make the formatter alter it. Comment spelling is preserved exactly, and a
-comment without a safe breakpoint may exceed the line-width target.
-
-Place a declaration's Braydoc comment immediately before its directives and declaration. The module Braydoc comment
-belongs in the thin module root.
-
-Document public APIs in terms of purpose, observable behavior, caller obligations, and failure conditions. Do not expose
-internal storage or implementation mechanics unless they materially affect callers.
-
-## Pattern conditions
-
-Use `value matches Pattern(_)` to assert a variant or structural shape. Keep one space on each side of `matches` and
-around a pattern alternative's `|`. Use `if let` or `while let` when the successful body needs a matched part. Write the
-initializer separator with one space on each side, and format the body using the ordinary conditional or loop rules.
+Use `value matches Pattern(_)` to assert a variant or structural shape. Use `if let` or `while let` when the successful
+body needs a matched part.
 
 ```bray
 assert(result matches Ok(_));
@@ -457,6 +262,20 @@ if let Ok(value) = result
     inspect(value);
 }
 ```
+
+## Comments and Braydoc
+
+Use comments to explain intent, constraints, invariants, and decisions that the code does not make clear. Do not narrate
+the code mechanically.
+
+Put one space after `//` in an ordinary line comment, because the formatter does not change comment text. Keep a
+trailing line comment on the same line only when it is short and directly documents that line. Otherwise, place it on
+the preceding line at the indentation of the code it documents.
+
+Place a declaration's Braydoc comment before its directives. The module Braydoc comment belongs in the thin module root.
+
+Document public APIs in terms of purpose, observable behavior, caller obligations, and failure conditions. Do not expose
+internal storage or implementation mechanics unless they materially affect callers.
 
 ## Construction APIs
 
