@@ -100,19 +100,19 @@ trusted func scalar_formatting_is_deterministic() -> Result<unit, std.memory.Mem
     let integer: i32 = -42;
     let character: char = 'A';
 
-    try trusted std.format.write<i32>(&mut sink, std.format.Argument<i32>(&integer));
+    try std.format.write<i32>(&mut sink, std.format.Argument<i32>(&integer));
 
     let expected_integer: bytes = b"-42";
 
     assert(std.bytes.equals(std.format.bytes(&sink), &expected_integer[..]));
 
-    try trusted std.format.write<bool>(&mut sink, std.format.Argument<bool>(&true));
+    try std.format.write<bool>(&mut sink, std.format.Argument<bool>(&true));
 
     let expected_boolean: bytes = b"-42true";
 
     assert(std.bytes.equals(std.format.bytes(&sink), &expected_boolean[..]));
 
-    try trusted std.format.write<char>(&mut sink, std.format.Argument<char>(&character));
+    try std.format.write<char>(&mut sink, std.format.Argument<char>(&character));
 
     let expected: bytes = b"-42trueA";
 
@@ -138,7 +138,7 @@ trusted func formatting_options_control_output() -> Result<unit, std.memory.Memo
     let argument: std.format.Argument<u32> = std.format.Argument<u32>(&42, options = options);
     let mut sink: std.format.ByteSink = try std.format.ByteSink(capacity = 6);
 
-    try trusted std.format.write<u32>(&mut sink, argument);
+    try std.format.write<u32>(&mut sink, argument);
 
     let expected: bytes = b" +002A";
 
@@ -153,7 +153,7 @@ trusted func wide_integer_formatting_is_total() -> Result<unit, std.memory.Memor
     let minimum: i128 = -170141183460469231731687303715884105727 - 1;
     let mut decimal_sink: std.format.ByteSink = try std.format.ByteSink(capacity = 40);
 
-    try trusted std.format.write<i128>(&mut decimal_sink, std.format.Argument<i128>(&minimum));
+    try std.format.write<i128>(&mut decimal_sink, std.format.Argument<i128>(&minimum));
 
     let expected_decimal: string = "-170141183460469231731687303715884105728";
 
@@ -172,7 +172,7 @@ trusted func wide_integer_formatting_is_total() -> Result<unit, std.memory.Memor
 
     let mut hexadecimal_sink: std.format.ByteSink = try std.format.ByteSink(capacity = 33);
 
-    try trusted std.format.write<i128>(
+    try std.format.write<i128>(
         &mut hexadecimal_sink,
         std.format.Argument<i128>(&minimum, options = hexadecimal_options),
     );
@@ -195,7 +195,7 @@ trusted func wide_integer_formatting_is_total() -> Result<unit, std.memory.Memor
         escaping = std.format.Escaping.Raw,
     );
 
-    try trusted std.format.write<u128>(
+    try std.format.write<u128>(
         &mut maximum_sink,
         std.format.Argument<u128>(&maximum, options = maximum_hexadecimal_options),
     );
@@ -224,7 +224,7 @@ trusted func escaped_string_formatting() -> Result<unit, std.memory.MemoryLayout
     let argument: std.format.Argument<string> = std.format.Argument<string>(&"A\n", options = options);
     let mut sink: std.format.ByteSink = try std.format.ByteSink(capacity = 0);
 
-    try trusted std.format.write<string>(&mut sink, argument);
+    try std.format.write<string>(&mut sink, argument);
 
     let expected: bytes = b"\"A\\n\"";
 
@@ -433,7 +433,7 @@ trusted func native_integer_zero_preserves_space_sign_precision_and_padding(
     let value: u64 = 0;
     let mut sink: std.format.ByteSink = try std.format.ByteSink(capacity = 4);
 
-    try trusted std.format.write<u64>(&mut sink, std.format.Argument<u64>(&value, options = options));
+    try std.format.write<u64>(&mut sink, std.format.Argument<u64>(&value, options = options));
 
     let expected: bytes = b" 00 ";
 

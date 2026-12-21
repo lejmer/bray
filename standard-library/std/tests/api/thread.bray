@@ -173,9 +173,9 @@ func main_native_thread_identity_is_stable()
 @test
 func native_platform_identity_is_stable_and_distinguishes_concurrent_threads()
 {
-    let expected: u64 = trusted std.thread.current_platform_identity();
+    let expected: u64 = std.thread.current_platform_identity();
 
-    assert(trusted std.thread.current_platform_identity() == expected);
+    assert(std.thread.current_platform_identity() == expected);
 
     let mut thread: std.thread.Thread<u64> = std.testing.assert_ok<std.thread.Thread<u64>, std.thread.ThreadError>(
         std.thread.start<unit, u64>(observe_platform_identity, unit)

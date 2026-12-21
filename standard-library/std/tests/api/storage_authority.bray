@@ -30,13 +30,10 @@ trusted func hash_table_metadata_cannot_initialize_an_absent_payload()
     let caught: Result<unit, PanicReport> = catch
     {
         let buckets = std.testing.assert_ok(
-            trusted internal std.collection.hash_table_filled_buffer<usize>(
-                8,
-                internal std.collection.HASH_TABLE_OCCUPIED
-            )
+            internal std.collection.hash_table_filled_buffer<usize>(8, internal std.collection.HASH_TABLE_OCCUPIED)
         );
 
-        let items = std.testing.assert_ok(trusted internal std.memory.nullable_buffer<u32>(capacity = 8));
+        let items = std.testing.assert_ok(internal std.memory.nullable_buffer<u32>(capacity = 8));
 
         let mut table: std.collection.HashTable<u32> =
         {
@@ -45,11 +42,11 @@ trusted func hash_table_metadata_cannot_initialize_an_absent_payload()
             count = 1
         };
 
-        _ = trusted internal std.collection.hash_table_item(&table, index = 0);
+        _ = internal std.collection.hash_table_item(&table, index = 0);
 
         // Only the access may panic. Without its panic, the restored table destructs normally.
         table.buckets = std.testing.assert_ok(
-            trusted internal std.collection.hash_table_filled_buffer<usize>(8, internal std.collection.HASH_TABLE_EMPTY)
+            internal std.collection.hash_table_filled_buffer<usize>(8, internal std.collection.HASH_TABLE_EMPTY)
         );
 
         table.count = 0;
@@ -63,8 +60,8 @@ trusted func hash_table_metadata_cannot_initialize_an_absent_payload()
 @test
 trusted func ordered_tree_links_cannot_initialize_an_absent_payload()
 {
-    let nodes = std.testing.assert_ok(trusted internal std.collection.ordered_tree_nodes(1));
-    let items = std.testing.assert_ok(trusted internal std.memory.nullable_buffer<u32>(capacity = 1));
+    let nodes = std.testing.assert_ok(internal std.collection.ordered_tree_nodes(1));
+    let items = std.testing.assert_ok(internal std.memory.nullable_buffer<u32>(capacity = 1));
 
     let mut tree: std.collection.OrderedTree<u32> =
     {
@@ -81,7 +78,7 @@ trusted func ordered_tree_links_cannot_initialize_an_absent_payload()
 
     let caught: Result<unit, PanicReport> = catch
     {
-        _ = trusted internal std.collection.ordered_tree_item(&tree, index = index);
+        _ = internal std.collection.ordered_tree_item(&tree, index = index);
 
         yield unit;
     };
@@ -95,7 +92,7 @@ trusted func deque_count_cannot_initialize_an_absent_payload()
     // The invalid owner stays inside the catch, so its destruction during unwinding is caught too.
     let caught: Result<unit, PanicReport> = catch
     {
-        let storage = std.testing.assert_ok(trusted internal std.memory.nullable_buffer<u32>(capacity = 1));
+        let storage = std.testing.assert_ok(internal std.memory.nullable_buffer<u32>(capacity = 1));
 
         let mut deque: std.collection.Deque<u32> =
         {
@@ -123,9 +120,9 @@ trusted func metadata_replacement_preserves_owned_sparse_payload_cleanup()
     let deque_count = core.atomic.initialize<u32>(0);
 
     {
-        let mut table = std.testing.assert_ok(trusted internal std.collection.HashTable<CleanupProbe>(capacity = 1));
+        let mut table = std.testing.assert_ok(internal std.collection.HashTable<CleanupProbe>(capacity = 1));
 
-        _ = trusted internal std.collection.hash_table_insert_available(
+        _ = internal std.collection.hash_table_insert_available(
             &mut table,
             {
                 count = &hash_count
@@ -133,12 +130,12 @@ trusted func metadata_replacement_preserves_owned_sparse_payload_cleanup()
             hash = 0
         );
 
-        table.buckets = std.testing.assert_ok(trusted internal std.collection.hash_table_filled_buffer<usize>(8, 0));
+        table.buckets = std.testing.assert_ok(internal std.collection.hash_table_filled_buffer<usize>(8, 0));
         table.count = 0;
 
-        let mut tree = std.testing.assert_ok(trusted internal std.collection.OrderedTree<CleanupProbe>(capacity = 1));
+        let mut tree = std.testing.assert_ok(internal std.collection.OrderedTree<CleanupProbe>(capacity = 1));
 
-        trusted internal std.collection.slot.write(
+        internal std.collection.slot.write(
             &mut tree.items,
             {
                 count = &tree_count
@@ -149,10 +146,10 @@ trusted func metadata_replacement_preserves_owned_sparse_payload_cleanup()
         tree.root = none;
         tree.count = 0;
 
-        let mut deque = std.testing.assert_ok(trusted std.collection.Deque<CleanupProbe>(capacity = 1));
+        let mut deque = std.testing.assert_ok(std.collection.Deque<CleanupProbe>(capacity = 1));
 
         std.testing.assert_ok(
-            trusted deque.push_back(
+            deque.push_back(
                 {
                     count = &deque_count
                 }
@@ -174,9 +171,9 @@ trusted func hash_table_clear_panic_preserves_remaining_payload_cleanup()
     let second = core.atomic.initialize<u32>(0);
 
     {
-        let mut table = std.testing.assert_ok(trusted internal std.collection.HashTable<CleanupProbe>(capacity = 2));
+        let mut table = std.testing.assert_ok(internal std.collection.HashTable<CleanupProbe>(capacity = 2));
 
-        _ = trusted internal std.collection.hash_table_insert_available(
+        _ = internal std.collection.hash_table_insert_available(
             &mut table,
             {
                 count = &first,
@@ -185,7 +182,7 @@ trusted func hash_table_clear_panic_preserves_remaining_payload_cleanup()
             hash = 0
         );
 
-        _ = trusted internal std.collection.hash_table_insert_available(
+        _ = internal std.collection.hash_table_insert_available(
             &mut table,
             {
                 count = &second
@@ -195,7 +192,7 @@ trusted func hash_table_clear_panic_preserves_remaining_payload_cleanup()
 
         let caught: Result<unit, PanicReport> = catch
         {
-            trusted internal std.collection.hash_table_clear(&mut table);
+            internal std.collection.hash_table_clear(&mut table);
 
             yield unit;
         };
@@ -216,9 +213,9 @@ trusted func ordered_tree_clear_panic_preserves_remaining_payload_cleanup()
     let second = core.atomic.initialize<u32>(0);
 
     {
-        let mut tree = std.testing.assert_ok(trusted internal std.collection.OrderedTree<CleanupProbe>(capacity = 2));
+        let mut tree = std.testing.assert_ok(internal std.collection.OrderedTree<CleanupProbe>(capacity = 2));
 
-        trusted internal std.collection.slot.write(
+        internal std.collection.slot.write(
             &mut tree.items,
             {
                 count = &second
@@ -226,7 +223,7 @@ trusted func ordered_tree_clear_panic_preserves_remaining_payload_cleanup()
             index = 0
         );
 
-        trusted internal std.collection.slot.write(
+        internal std.collection.slot.write(
             &mut tree.items,
             {
                 count = &first,
@@ -237,7 +234,7 @@ trusted func ordered_tree_clear_panic_preserves_remaining_payload_cleanup()
 
         let caught: Result<unit, PanicReport> = catch
         {
-            trusted internal std.collection.ordered_tree_clear(&mut tree);
+            internal std.collection.ordered_tree_clear(&mut tree);
 
             yield unit;
         };
@@ -257,10 +254,10 @@ trusted func deque_panic_retires_every_present_payload_once()
     let first = core.atomic.initialize<u32>(0);
     let second = core.atomic.initialize<u32>(0);
 
-    let mut deque = std.testing.assert_ok(trusted std.collection.Deque<CleanupProbe>(capacity = 2));
+    let mut deque = std.testing.assert_ok(std.collection.Deque<CleanupProbe>(capacity = 2));
 
     std.testing.assert_ok(
-        trusted deque.push_back(
+        deque.push_back(
             {
                 count = &second
             }
@@ -268,7 +265,7 @@ trusted func deque_panic_retires_every_present_payload_once()
     );
 
     std.testing.assert_ok(
-        trusted deque.push_back(
+        deque.push_back(
             {
                 count = &first,
                 fail = true
@@ -311,9 +308,9 @@ trusted async func cancellation_retires_all_sparse_collection_owners()
     let tree_count = core.atomic.initialize<u32>(0);
     let deque_count = core.atomic.initialize<u32>(0);
     let ready = core.atomic.initialize<u32>(0);
-    let mut table = std.testing.assert_ok(trusted internal std.collection.HashTable<CleanupProbe>(capacity = 1));
+    let mut table = std.testing.assert_ok(internal std.collection.HashTable<CleanupProbe>(capacity = 1));
 
-    _ = trusted internal std.collection.hash_table_insert_available(
+    _ = internal std.collection.hash_table_insert_available(
         &mut table,
         {
             count = &hash_count
@@ -321,9 +318,9 @@ trusted async func cancellation_retires_all_sparse_collection_owners()
         hash = 0
     );
 
-    let mut tree = std.testing.assert_ok(trusted internal std.collection.OrderedTree<CleanupProbe>(capacity = 1));
+    let mut tree = std.testing.assert_ok(internal std.collection.OrderedTree<CleanupProbe>(capacity = 1));
 
-    trusted internal std.collection.slot.write(
+    internal std.collection.slot.write(
         &mut tree.items,
         {
             count = &tree_count
@@ -331,10 +328,10 @@ trusted async func cancellation_retires_all_sparse_collection_owners()
         index = 0
     );
 
-    let mut deque = std.testing.assert_ok(trusted std.collection.Deque<CleanupProbe>(capacity = 1));
+    let mut deque = std.testing.assert_ok(std.collection.Deque<CleanupProbe>(capacity = 1));
 
     std.testing.assert_ok(
-        trusted deque.push_back(
+        deque.push_back(
             {
                 count = &deque_count
             }

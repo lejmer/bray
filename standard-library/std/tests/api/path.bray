@@ -140,7 +140,7 @@ trusted func path_ordering_uses_native_units() -> Result<unit, std.path.PathErro
 @test
 trusted func native_paths_preserve_non_utf8_units() -> Result<unit, std.path.PathError>
 {
-    let width: usize = trusted internal std.platform.native_text_width() / 8;
+    let width: usize = internal std.platform.native_text_width() / 8;
 
     let bytes: bytes<2> = if width == 2
     {
@@ -151,7 +151,7 @@ trusted func native_paths_preserve_non_utf8_units() -> Result<unit, std.path.Pat
         yield[255, 0];
     };
 
-    let native: std.path.NativeText = try trusted internal std.path.native_text_from_bytes(&bytes[0..width]);
+    let native: std.path.NativeText = try internal std.path.native_text_from_bytes(&bytes[0..width]);
     let path: std.path.Path = try std.path.Path.from_native(native);
     let actual: &[u8] = internal std.path.native_bytes(path.to_native());
 

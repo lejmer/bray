@@ -277,7 +277,7 @@ fn emit_fixture(
         .replace(
             "__TARGET_AGGREGATE_ABI_AUDIT__",
             if sysv_aggregates {
-                "trusted audit_aggregate_abi();"
+                "audit_aggregate_abi();"
             } else {
                 ""
             },

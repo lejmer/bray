@@ -72,7 +72,7 @@ trusted func handle_zero_length_and_failure_preserve_progress()
 
     let failed_write: std.platform.PlatformStatus = trusted internal std.platform.handle_write(
         handle,
-        source = trusted internal std.memory.slice_pointer<u8>(&source[..], count = 1),
+        source = internal std.memory.slice_pointer<u8>(&source[..], count = 1),
         length = 1,
         transferred = std.memory.address_of_mut<u64>(&mut transferred),
     );
@@ -89,7 +89,7 @@ trusted func handle_failure_keeps_the_reported_prefix_in_the_caller_error()
     // A message-mode pipe read can report ERROR_MORE_DATA with a successfully read prefix.
     trusted std.os.windows.set_last_error(234);
 
-    let status: std.platform.PlatformStatus = trusted internal std.platform.handle_transfer_status(0);
+    let status: std.platform.PlatformStatus = internal std.platform.handle_transfer_status(0);
 
     let error: std.io.IoError = std.testing.assert_error<usize, std.io.IoError>(
         internal std.io.checked_transfer(status, transferred = 2, maximum = 4, require_progress = false)
@@ -101,7 +101,7 @@ trusted func handle_failure_keeps_the_reported_prefix_in_the_caller_error()
 
     trusted std.os.windows.set_last_error(std.os.windows.ERROR_OPERATION_ABORTED);
 
-    let interrupted: std.platform.PlatformStatus = trusted internal std.platform.handle_transfer_status(0);
+    let interrupted: std.platform.PlatformStatus = internal std.platform.handle_transfer_status(0);
 
     let interrupted_error: std.io.IoError = std.testing.assert_error<usize, std.io.IoError>(
         internal std.io.checked_transfer(interrupted, transferred = 1, maximum = 4, require_progress = false)
@@ -116,7 +116,7 @@ trusted func handle_failure_keeps_the_reported_prefix_in_the_caller_error()
 
     assert(interrupted_error.transferred == 1);
 
-    let partial: std.platform.PlatformStatus = trusted internal std.platform.handle_transfer_status(1);
+    let partial: std.platform.PlatformStatus = internal std.platform.handle_transfer_status(1);
 
     assert(partial.category == 0);
 
@@ -126,7 +126,7 @@ trusted func handle_failure_keeps_the_reported_prefix_in_the_caller_error()
         ) == 3
     );
 
-    let eof: std.platform.PlatformStatus = trusted internal std.platform.handle_transfer_status(1);
+    let eof: std.platform.PlatformStatus = internal std.platform.handle_transfer_status(1);
 
     assert(eof.category == 0);
 

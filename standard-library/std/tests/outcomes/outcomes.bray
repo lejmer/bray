@@ -266,21 +266,21 @@ func lambda_postcondition_check_failure()
 trusted func invalid_allocation_alignment()
     uses(manual_alloc)
 {
-    _ = core.memory.allocate(bytes = 8, align = 3);
+    _ = trusted core.memory.allocate(bytes = 8, align = 3);
 }
 
 @test
 trusted func allocation_size_overflow()
     uses(manual_alloc)
 {
-    _ = core.memory.allocate(bytes = ~0, align = 8);
+    _ = trusted core.memory.allocate(bytes = ~0, align = 8);
 }
 
 @test
 trusted func allocation_then_panic_preserves_report()
     uses(manual_alloc)
 {
-    let allocation: DataPointer<u8> = core.memory.allocate(bytes = 8, align = 8);
+    let allocation: DataPointer<u8> = trusted core.memory.allocate(bytes = 8, align = 8);
 
     trusted core.memory.deallocate(pointer = allocation, bytes = 8, align = 8);
     panic("panic after valid allocation");
@@ -304,7 +304,7 @@ trusted func owned_storage_then_panic_preserves_report()
 trusted func raw_buffer_release_preserves_destructor_panic()
     uses(manual_alloc)
 {
-    let mut buffer: std.memory.RawBuffer<PanickingBufferElement> = trusted internal initialized_panicking_buffer();
+    let mut buffer: std.memory.RawBuffer<PanickingBufferElement> = internal initialized_panicking_buffer();
 
     trusted internal std.memory.raw_buffer_release<PanickingBufferElement>(&mut buffer);
 }
@@ -313,12 +313,12 @@ trusted func raw_buffer_release_preserves_destructor_panic()
 trusted func raw_buffer_replace_preserves_destructor_panic()
     uses(manual_alloc)
 {
-    let mut buffer: std.memory.RawBuffer<PanickingBufferElement> = trusted internal initialized_panicking_buffer();
+    let mut buffer: std.memory.RawBuffer<PanickingBufferElement> = internal initialized_panicking_buffer();
 
     let replacement: std.memory.RawBuffer<PanickingBufferElement> = std.testing.assert_ok<
         std.memory.RawBuffer<PanickingBufferElement>,
         std.memory.MemoryLayoutError,
-    >(trusted std.memory.RawBuffer<PanickingBufferElement>(capacity = 0));
+    >(std.memory.RawBuffer<PanickingBufferElement>(capacity = 0));
 
     trusted internal std.memory.raw_buffer_replace<PanickingBufferElement>(
         destination = &mut buffer,
@@ -329,7 +329,7 @@ trusted func raw_buffer_replace_preserves_destructor_panic()
 @test
 trusted func raw_buffer_implicit_release_preserves_destructor_panic()
 {
-    _ = trusted internal initialized_panicking_buffer();
+    _ = internal initialized_panicking_buffer();
 }
 
 @test
@@ -341,16 +341,16 @@ trusted func raw_buffer_release_finishes_each_element_once()
     let mut buffer: std.memory.RawBuffer<PanickingBufferElement> = std.testing.assert_ok<
         std.memory.RawBuffer<PanickingBufferElement>,
         std.memory.MemoryLayoutError,
-    >(trusted std.memory.RawBuffer<PanickingBufferElement>(capacity = 2));
+    >(std.memory.RawBuffer<PanickingBufferElement>(capacity = 2));
 
-    trusted internal std.memory.initialize_spare<PanickingBufferElement>(
+    internal std.memory.initialize_spare<PanickingBufferElement>(
         &mut buffer,
         {
             value = 1
         }
     );
 
-    trusted internal std.memory.initialize_spare<PanickingBufferElement>(
+    internal std.memory.initialize_spare<PanickingBufferElement>(
         &mut buffer,
         {
             value = 2
@@ -496,7 +496,7 @@ func channel_close_finishes_each_panicking_element_once()
     while value < 3
     {
         std.testing.assert_ok<unit, std.channel.TrySendError<PanickingBufferElement>>(
-            sender.try_send(
+            trusted sender.try_send(
                 PanickingBufferElement
                 {
                     value = value
@@ -509,7 +509,7 @@ func channel_close_finishes_each_panicking_element_once()
 
     let caught: Result<unit, PanicReport> = catch
     {
-        receiver.close();
+        trusted receiver.close();
 
         yield unit;
     };
@@ -517,7 +517,7 @@ func channel_close_finishes_each_panicking_element_once()
     _ = std.testing.assert_error<unit, PanicReport>(caught);
 
     assert(core.atomic.load<u32, 1>(&RAW_BUFFER_CLEANUP_COUNT) == 3);
-    sender.close();
+    trusted sender.close();
     assert(core.atomic.load<u32, 1>(&RAW_BUFFER_CLEANUP_COUNT) == 3);
     panic("channel cleanup progress checked");
 }

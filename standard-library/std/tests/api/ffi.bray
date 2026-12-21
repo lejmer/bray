@@ -50,12 +50,12 @@ func c_scalar_wrappers_preserve_values_and_layouts()
 @test
 trusted func callback_bindings_preserve_state_ownership() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let context: std.ffi.CallbackContext<i32> = try trusted std.ffi.CallbackContext<i32>(41);
+    let context: std.ffi.CallbackContext<i32> = try std.ffi.CallbackContext<i32>(41);
 
     let entry: @abi(c) trusted func(pos context: DataPointer<i32>, pos value: i32) -> bool
         uses(raw_memory) = stateful_callback;
 
-    let callback = trusted std.ffi.borrow_callback(&context, entry);
+    let callback = std.ffi.borrow_callback(&context, entry);
 
     assert(!std.memory.is_null<i32>(callback.context()));
 
@@ -66,12 +66,12 @@ trusted func callback_bindings_preserve_state_ownership() -> Result<unit, std.me
 trusted func callback_entries_recover_state() -> Result<unit, std.memory.MemoryLayoutError>
     uses(foreign_call)
 {
-    let context: std.ffi.CallbackContext<i32> = try trusted std.ffi.CallbackContext<i32>(41);
+    let context: std.ffi.CallbackContext<i32> = try std.ffi.CallbackContext<i32>(41);
 
     let exported: @abi(c) trusted func(pos context: DataPointer<i32>, pos value: i32) -> bool
         uses(raw_memory) = stateful_callback;
 
-    let callback = trusted std.ffi.borrow_callback(&context, exported);
+    let callback = std.ffi.borrow_callback(&context, exported);
 
     let entry: @abi(c) trusted func(pos context: DataPointer<i32>, pos value: i32) -> bool
         uses(raw_memory) = callback.entry();
@@ -87,8 +87,8 @@ trusted func callback_entries_recover_state() -> Result<unit, std.memory.MemoryL
 trusted func c_strings_validate_termination_and_ownership() -> Result<unit, std.ffi.c.StringError>
 {
     let input: bytes = b"ABC";
-    let owned: std.ffi.c.OwnedNarrowString = try trusted std.ffi.c.OwnedNarrowString.from_bytes(&input[..]);
-    let owned_text: std.ffi.c.OwnedNarrowString = try trusted std.ffi.c.OwnedNarrowString.from_utf8(&"ABC");
+    let owned: std.ffi.c.OwnedNarrowString = try std.ffi.c.OwnedNarrowString.from_bytes(&input[..]);
+    let owned_text: std.ffi.c.OwnedNarrowString = try std.ffi.c.OwnedNarrowString.from_utf8(&"ABC");
     let borrowed: std.ffi.c.BorrowedNarrowString = owned.as_borrowed();
     let bytes: &[u8] = borrowed.as_bytes();
     let terminated: &[u8] = borrowed.as_bytes_with_nul();
@@ -110,7 +110,7 @@ trusted func c_strings_validate_termination_and_ownership() -> Result<unit, std.
 
     let wide_units: [std.ffi.c.WideChar; 2] = [std.ffi.c.wide_char_wrapping(65), std.ffi.c.wide_char_wrapping(66)];
 
-    let wide_owned: std.ffi.c.OwnedWideString = try trusted std.ffi.c.OwnedWideString.from_units(&wide_units[..]);
+    let wide_owned: std.ffi.c.OwnedWideString = try std.ffi.c.OwnedWideString.from_units(&wide_units[..]);
     let wide_borrowed: std.ffi.c.BorrowedWideString = wide_owned.as_borrowed();
     let borrowed_units: &[std.ffi.c.WideChar] = wide_borrowed.as_units();
     let terminated_units: &[std.ffi.c.WideChar] = wide_borrowed.as_units_with_nul();
@@ -131,7 +131,7 @@ trusted func c_strings_reject_invalid_contents() -> Result<unit, std.ffi.c.Strin
 
     assert(
         std.testing.assert_error<std.ffi.c.OwnedNarrowString, std.ffi.c.StringError>(
-            trusted std.ffi.c.OwnedNarrowString.from_bytes(&invalid[..]),
+            std.ffi.c.OwnedNarrowString.from_bytes(&invalid[..]),
         ) matches std.ffi.c.StringError.InteriorNul
     );
 
@@ -167,7 +167,7 @@ trusted func c_strings_reject_invalid_contents() -> Result<unit, std.ffi.c.Strin
 
     assert(
         std.testing.assert_error<std.ffi.c.OwnedWideString, std.ffi.c.StringError>(
-            trusted std.ffi.c.OwnedWideString.from_units(&wide_interior[..]),
+            std.ffi.c.OwnedWideString.from_units(&wide_interior[..]),
         ) matches std.ffi.c.StringError.InteriorNul
     );
 
@@ -203,7 +203,7 @@ trusted func foreign_resources_reject_invalid_handles() -> Result<unit, std.ffi.
     native_code = invalid_code;
 
     let error: std.ffi.ForeignError = std.testing.assert_error<std.ffi.ForeignResourceState, std.ffi.ForeignError>(
-        trusted internal std.ffi.owned_foreign_resource(0, valid = false, invalid_native_code = native_code)
+        internal std.ffi.owned_foreign_resource(0, valid = false, invalid_native_code = native_code)
     );
 
     assert(error.kind() matches std.ffi.ForeignErrorKind.InvalidResource);
@@ -221,23 +221,23 @@ trusted func foreign_resources_borrow_transfer_and_reject_repeated_transfer() ->
     let mut resource: std.ffi.ForeignResourceState = std.testing.assert_ok<
         std.ffi.ForeignResourceState,
         std.ffi.ForeignError
-    >(trusted internal std.ffi.owned_foreign_resource(41, valid = true));
+    >(internal std.ffi.owned_foreign_resource(41, valid = true));
 
     assert(internal std.ffi.foreign_resource_is_owned(&resource));
 
     {
-        let borrowed: &u64 = trusted internal std.ffi.borrow_foreign_resource_handle(&resource);
+        let borrowed: &u64 = internal std.ffi.borrow_foreign_resource_handle(&resource);
 
         assert(borrowed == 41);
     }
 
-    let transferred: u64 = try trusted internal std.ffi.transfer_foreign_resource(&mut resource);
+    let transferred: u64 = try internal std.ffi.transfer_foreign_resource(&mut resource);
 
     assert(transferred == 41);
     assert(!internal std.ffi.foreign_resource_is_owned(&resource));
 
     let error: std.ffi.ForeignError = std.testing.assert_error<u64, std.ffi.ForeignError>(
-        trusted internal std.ffi.transfer_foreign_resource(&mut resource),
+        internal std.ffi.transfer_foreign_resource(&mut resource),
     );
 
     assert(error.kind() matches std.ffi.ForeignErrorKind.InvalidResource);
@@ -259,9 +259,9 @@ trusted func foreign_resource_release_consumes_successful_and_failed_owners() ->
         let mut released: std.ffi.ForeignResourceState = std.testing.assert_ok<
             std.ffi.ForeignResourceState,
             std.ffi.ForeignError
-        >(trusted internal std.ffi.owned_foreign_resource(42, valid = true));
+        >(internal std.ffi.owned_foreign_resource(42, valid = true));
 
-        try trusted internal std.ffi.resolve_foreign_resource_release(&mut released, success);
+        try internal std.ffi.resolve_foreign_resource_release(&mut released, success);
 
         assert(!internal std.ffi.foreign_resource_is_owned(&released));
 
@@ -273,7 +273,7 @@ trusted func foreign_resource_release_consumes_successful_and_failed_owners() ->
         };
 
         let error: std.ffi.ForeignError = std.testing.assert_error<unit, std.ffi.ForeignError>(
-            trusted internal std.ffi.resolve_foreign_resource_release(&mut released, repeated_release),
+            internal std.ffi.resolve_foreign_resource_release(&mut released, repeated_release),
         );
 
         assert(error.kind() matches std.ffi.ForeignErrorKind.InvalidResource);
@@ -290,10 +290,10 @@ trusted func foreign_resource_release_consumes_successful_and_failed_owners() ->
         let mut failed: std.ffi.ForeignResourceState = std.testing.assert_ok<
             std.ffi.ForeignResourceState,
             std.ffi.ForeignError
-        >(trusted internal std.ffi.owned_foreign_resource(43, valid = true));
+        >(internal std.ffi.owned_foreign_resource(43, valid = true));
 
         let release_error: std.ffi.ForeignError = std.testing.assert_error<unit, std.ffi.ForeignError>(
-            trusted internal std.ffi.resolve_foreign_resource_release(&mut failed, denied),
+            internal std.ffi.resolve_foreign_resource_release(&mut failed, denied),
         );
 
         assert(release_error.kind() matches std.ffi.ForeignErrorKind.PermissionDenied);
@@ -305,7 +305,7 @@ trusted func foreign_resource_release_consumes_successful_and_failed_owners() ->
         assert(!internal std.ffi.foreign_resource_is_owned(&failed));
 
         let transfer_error: std.ffi.ForeignError = std.testing.assert_error<u64, std.ffi.ForeignError>(
-            trusted internal std.ffi.transfer_foreign_resource(&mut failed),
+            internal std.ffi.transfer_foreign_resource(&mut failed),
         );
 
         assert(transfer_error.kind() matches std.ffi.ForeignErrorKind.InvalidResource);
