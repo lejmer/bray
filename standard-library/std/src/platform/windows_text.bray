@@ -41,7 +41,6 @@ trusted internal func owned_windows_text(
     pos bytes: &[u8],
     terminate: bool,
 ) -> Result<std.memory.RawBuffer<u16>, PlatformStatus>
-    borrows()
 {
     if bytes.length() % 2 != 0
     {

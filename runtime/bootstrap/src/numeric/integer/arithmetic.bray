@@ -4,7 +4,6 @@ using std.numeric;
 using std.memory;
 
 trusted internal func shift_left(pos value: &Natural, pos count: usize) -> Natural
-    borrows()
 {
     let source = trusted read_words(value);
 
@@ -35,7 +34,6 @@ trusted internal func shift_left(pos value: &Natural, pos count: usize) -> Natur
 }
 
 trusted internal func shift_right(pos value: &Natural, pos count: usize) -> Natural
-    borrows()
 {
     let whole: usize = count / 64;
     let source = trusted read_words(value);
@@ -67,7 +65,6 @@ trusted internal func shift_right(pos value: &Natural, pos count: usize) -> Natu
 }
 
 trusted internal func add(pos left: &Natural, pos right: &Natural) -> Natural
-    borrows()
 {
     let a = trusted read_words(left);
     let b = trusted read_words(right);
@@ -143,7 +140,6 @@ trusted internal func increment(pos value: &mut Natural)
 }
 
 trusted internal func subtract(pos left: &Natural, pos right: &Natural) -> Natural
-    borrows()
 {
     let mut result = trusted duplicate(left);
 
@@ -153,7 +149,6 @@ trusted internal func subtract(pos left: &Natural, pos right: &Natural) -> Natur
 }
 
 trusted internal func multiply(pos left: &Natural, pos right: &Natural) -> Natural
-    borrows()
 {
     let a = trusted read_words(left);
     let b = trusted read_words(right);

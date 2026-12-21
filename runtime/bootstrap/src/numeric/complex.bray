@@ -9,7 +9,6 @@ trusted internal func decode(
     pos bits: [u128; 2],
     pos recover: bool,
 ) -> [bray.runtime.bootstrap.numeric.number.Number; 2]
-    borrows()
 {
     let infinite: bool = bray.runtime.bootstrap.numeric.format.is_infinite(format, bits[0]) ||
         bray.runtime.bootstrap.numeric.format.is_infinite(format, bits[1]);

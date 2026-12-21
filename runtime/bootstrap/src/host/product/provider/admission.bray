@@ -33,7 +33,6 @@ trusted internal func binding_value(pos pointer: DataPointer<ProviderBinding>) -
 
 trusted internal func dependency_value(pos binding: &ProviderBinding, pos index: usize) -> ProviderHandle
     requires(trusted native_host(), index < binding.dependency_count)
-    borrows()
     uses(raw_memory)
 {
     let address = trusted lambda(pos binding: &ProviderBinding, pos index: usize) -> DataPointer<ProviderHandle>

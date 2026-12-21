@@ -57,7 +57,6 @@ struct Environment
     }
 
     func value(pos key: &std.path.NativeText) -> std.path.NativeText?
-        borrows()
     {
         let expected: &[u8] = internal std.path.native_bytes(key);
         let mut index: usize = 0;
@@ -87,7 +86,6 @@ struct Environment
     }
 
     func entry_at(pos index: usize) -> EnvironmentEntry?
-        borrows()
     {
         if index >= self.length()
         {
@@ -113,7 +111,6 @@ struct Environment
 /// Reads one current native environment value without initializing the cached process-context snapshot.
 /// Returns an I/O error when the target cannot retrieve the current environment.
 trusted func current_environment_value(pos key: &std.path.NativeText) -> Result<std.path.NativeText?, std.io.IoError>
-    borrows()
     uses(raw_memory)
 {
     let expected: &[u8] = internal std.path.native_bytes(key);
@@ -226,7 +223,6 @@ func current_directory() -> std.path.Path
 }
 
 internal func required_native_slice(pos bytes: &[u8]) -> std.path.NativeText
-    borrows()
 {
     match consume trusted internal std.path.native_text_from_bytes(bytes)
     {

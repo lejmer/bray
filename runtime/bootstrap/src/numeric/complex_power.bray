@@ -10,7 +10,6 @@ trusted internal func multiply_guarded(
     pos right: &[bray.runtime.bootstrap.numeric.number.Number; 2],
     pos precision: usize
 ) -> [bray.runtime.bootstrap.numeric.number.Number; 2]
-    borrows()
 {
     let ac = trusted bray.runtime.bootstrap.numeric.number.product(&left[0], &right[0], precision);
     let bd = trusted bray.runtime.bootstrap.numeric.number.product(&left[1], &right[1], precision);
@@ -27,7 +26,6 @@ trusted internal func reciprocal(
     pos value: &[bray.runtime.bootstrap.numeric.number.Number; 2],
     pos precision: usize
 ) -> [bray.runtime.bootstrap.numeric.number.Number; 2]
-    borrows()
 {
     let aa = trusted bray.runtime.bootstrap.numeric.number.product(&value[0], &value[0], 0);
     let bb = trusted bray.runtime.bootstrap.numeric.number.product(&value[1], &value[1], 0);
@@ -46,7 +44,6 @@ trusted internal func evaluate(
     pos precision: usize,
     pos growth: i64
 ) -> [bray.runtime.bootstrap.numeric.number.Number; 2]
-    borrows()
 {
     let one = trusted bray.runtime.bootstrap.numeric.number.integer(1);
     let half = trusted bray.runtime.bootstrap.numeric.number.scale_by(&one, -1);

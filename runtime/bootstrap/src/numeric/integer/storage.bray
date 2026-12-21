@@ -160,7 +160,6 @@ trusted internal func from_bits(pos value: u128) -> Natural
 }
 
 trusted internal func duplicate(pos value: &Natural) -> Natural
-    borrows()
 {
     let mut result = trusted zeroed(value.count);
     let source = trusted read_words(value);

@@ -139,7 +139,6 @@ trusted internal func integer_power(
     pos count: u64,
     pos precision: usize
 ) -> bray.runtime.bootstrap.numeric.number.Number
-    borrows()
 {
     let mut remaining: u64 = count;
     let mut factor = trusted bray.runtime.bootstrap.numeric.number.duplicate(base);
@@ -175,7 +174,6 @@ trusted internal func magnitude_power(
     pos exponent: &bray.runtime.bootstrap.numeric.number.Number,
     pos precision: usize
 ) -> bray.runtime.bootstrap.numeric.number.Number
-    borrows()
 {
     let one = trusted bray.runtime.bootstrap.numeric.number.integer(1);
 

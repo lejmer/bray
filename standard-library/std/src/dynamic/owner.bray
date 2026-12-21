@@ -27,7 +27,6 @@ struct DynamicLibrary
     internal mut is_owned_value: bool;
 
     internal construct open_path(pos path: &std.path.Path, pos policy: LoadPolicy) -> Result<Self, std.ffi.ForeignError>
-        borrows()
     {
         let handle: u64 = try trusted open_dynamic_library_path(path, policy = policy);
 

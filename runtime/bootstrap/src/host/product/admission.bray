@@ -66,7 +66,6 @@ trusted internal func admit_static(
 
 trusted internal func acquire_execution(pos descriptor: &Descriptor) -> Result<(Execution?), u32>
     requires(trusted native_host())
-    borrows()
     uses(foreign_call, raw_memory)
 {
     let factory: ExecutionFactory = match consume trusted execution_factory(descriptor)

@@ -423,7 +423,6 @@ trusted internal func prepare_outputs(
         trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.1.report)
     )
-    borrows()
 {
     let progress = if destroying
     {

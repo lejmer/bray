@@ -67,7 +67,6 @@ trusted internal func acknowledge_domain_locked(
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition),
     )
     ensures(trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition))
-    borrows()
     uses(intrinsic)
 {
     let mut worker: bool = false;

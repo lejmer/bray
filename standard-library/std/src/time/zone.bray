@@ -49,7 +49,6 @@ struct TimeZone
     internal state: TimeZoneState;
 
     construct load(pos name: &string) -> Result<Self, TimeError>
-        borrows()
     {
         return trusted load_zone(name);
     }

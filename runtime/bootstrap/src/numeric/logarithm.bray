@@ -8,7 +8,6 @@ trusted internal func atanh_series(
     pos value: &bray.runtime.bootstrap.numeric.number.Number,
     pos precision: usize
 ) -> bray.runtime.bootstrap.numeric.number.Number
-    borrows()
 {
     if bray.runtime.bootstrap.numeric.number.is_zero(value)
     {
@@ -47,7 +46,6 @@ trusted internal func logarithm(
     pos ln2: &bray.runtime.bootstrap.numeric.number.Number,
     pos pi: &bray.runtime.bootstrap.numeric.number.Number,
 ) -> bray.runtime.bootstrap.numeric.number.Number
-    borrows()
 {
     if value.kind == 2 || value.negative
     {
@@ -209,7 +207,6 @@ trusted internal func exponential_series(
     pos value: &bray.runtime.bootstrap.numeric.number.Number,
     pos precision: usize
 ) -> bray.runtime.bootstrap.numeric.number.Number
-    borrows()
 {
     let mut reductions: usize = 4;
 
@@ -257,7 +254,6 @@ trusted internal func exponential(
     pos ln2: &bray.runtime.bootstrap.numeric.number.Number,
     pos pi: &bray.runtime.bootstrap.numeric.number.Number,
 ) -> bray.runtime.bootstrap.numeric.number.Number
-    borrows()
 {
     if value.kind == 2
     {

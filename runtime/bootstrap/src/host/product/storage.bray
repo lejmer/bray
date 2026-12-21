@@ -71,7 +71,6 @@ trusted internal func reserve_product_locked(
         )
     )
     ensures(trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition))
-    borrows()
     uses(raw_memory, unchecked_init, intrinsic)
 {
     let host = trusted bray.runtime.bootstrap.host.host_value(lease, anchor);
@@ -281,7 +280,6 @@ trusted internal func fresh_product(
 
 trusted internal func vacant_product(pos products: &mut std.memory.RawBuffer<Product>) -> usize?
     executes(pure, total)
-    borrows()
     uses(raw_memory)
 {
     let rows = trusted std.memory.initialized_slice_mut<Product>(products);

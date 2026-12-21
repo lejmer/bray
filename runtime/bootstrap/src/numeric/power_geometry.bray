@@ -10,7 +10,6 @@ trusted internal func complex_square_root(
     pos imaginary: &bray.runtime.bootstrap.numeric.number.Number,
     pos precision: usize
 ) -> [bray.runtime.bootstrap.numeric.number.Number; 2]
-    borrows()
 {
     if imaginary.kind == 1
     {
@@ -71,7 +70,6 @@ trusted internal func axis_power(
     pos exponent: &bray.runtime.bootstrap.numeric.number.Number,
     pos precision: usize
 ) -> [bray.runtime.bootstrap.numeric.number.Number; 2]?
-    borrows()
 {
     let mut magnitude = trusted bray.runtime.bootstrap.numeric.number.zero(false);
     let mut turns = trusted bray.runtime.bootstrap.numeric.number.zero(false);
@@ -158,7 +156,6 @@ trusted internal func argument(
     pos precision: usize,
     pos pi: &bray.runtime.bootstrap.numeric.number.Number
 ) -> bray.runtime.bootstrap.numeric.number.Number
-    borrows()
 {
     let rounded_pi = trusted bray.runtime.bootstrap.numeric.number.round(
         trusted bray.runtime.bootstrap.numeric.number.duplicate(pi),
@@ -219,7 +216,6 @@ trusted internal func polar(
     pos precision: usize,
     pos pi: &bray.runtime.bootstrap.numeric.number.Number
 ) -> [bray.runtime.bootstrap.numeric.number.Number; 2]
-    borrows()
 {
     let components = trusted bray.runtime.bootstrap.numeric.math.sine_cosine(angle, precision, pi);
     let mut real = trusted bray.runtime.bootstrap.numeric.number.zero(false);

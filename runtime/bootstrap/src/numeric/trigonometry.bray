@@ -30,7 +30,6 @@ trusted internal func anchor_index(pos value: &bray.runtime.bootstrap.numeric.nu
 trusted internal func nearest_integer(
     pos value: &bray.runtime.bootstrap.numeric.number.Number
 ) -> bray.runtime.bootstrap.numeric.number.Number
-    borrows()
 {
     if value.scale >= 0
     {
@@ -61,7 +60,6 @@ trusted internal func arctangent(
     pos precision: usize,
     pos pi: &bray.runtime.bootstrap.numeric.number.Number
 ) -> bray.runtime.bootstrap.numeric.number.Number
-    borrows()
 {
     if value.kind == 2
     {
@@ -186,7 +184,6 @@ trusted internal func sine_cosine(
     pos precision: usize,
     pos pi: &bray.runtime.bootstrap.numeric.number.Number
 ) -> [bray.runtime.bootstrap.numeric.number.Number; 2]
-    borrows()
 {
     if angle.kind != 0
     {

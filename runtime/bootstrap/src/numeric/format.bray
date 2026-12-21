@@ -73,7 +73,6 @@ internal func is_zero(pos format: &Format, pos bits: u128) -> bool
 }
 
 trusted internal func decode(pos format: &Format, pos bits: u128) -> bray.runtime.bootstrap.numeric.number.Number
-    borrows()
 {
     let negative: bool = bits & format.sign != 0;
     let magnitude: u128 = bits & ~format.sign;

@@ -165,7 +165,6 @@ trusted internal func close_runtime_admission(
         trusted bray.runtime.bootstrap.execution.retained(owner = owner),
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
     )
-    borrows()
     uses(intrinsic)
 {
     let mut guard = trusted lock_cell(reference);

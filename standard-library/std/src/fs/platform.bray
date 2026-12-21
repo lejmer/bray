@@ -362,7 +362,6 @@ trusted internal func directory_entry_path(
         trusted core.memory.valid_read<u8>(pointer = source, count = bytes),
         trusted core.memory.initialized_range_as<u8>(pointer = source, count = bytes),
     )
-    borrows()
     uses(unchecked_init)
 {
     let mut storage: std.memory.RawBuffer<u8> = trusted internal std.memory.allocate_bytes(capacity = bytes);

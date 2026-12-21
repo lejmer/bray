@@ -41,7 +41,6 @@ trusted internal func transition_locked(
     )
     ensures(trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition))
     executes(total)
-    borrows()
 {
     let host = trusted bray.runtime.bootstrap.host.host_value(lease, anchor);
 

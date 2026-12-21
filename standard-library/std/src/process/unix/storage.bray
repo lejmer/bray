@@ -244,9 +244,14 @@ trusted internal func copy_native_text(
     pos destination: &mut std.memory.RawBuffer<u8>,
     pos text: &[u8],
 ) -> DataPointer<u8>
-    uses(raw_memory, unchecked_init)
+    borrows(destination.pointer)
+    uses(unchecked_init)
 {
-    let start: DataPointer<u8> = trusted std.memory.spare_pointer<u8>(&destination.*);
+    let start: DataPointer<u8> = std.memory.offset<u8>(
+        destination.pointer.address,
+        elements = std.numeric.truncate_to<isize>(destination.initialized),
+    );
+
     let length: usize = text.length();
 
     if length >= destination.capacity - std.memory.initialized_count<u8>(&destination.*)
@@ -266,9 +271,14 @@ trusted internal func copy_environment_entry(
     pos destination: &mut std.memory.RawBuffer<u8>,
     pos entry: PlatformEnvironmentEntry,
 ) -> DataPointer<u8>
-    uses(raw_memory, unchecked_init)
+    borrows(destination.pointer)
+    uses(unchecked_init)
 {
-    let start: DataPointer<u8> = trusted std.memory.spare_pointer<u8>(&destination.*);
+    let start: DataPointer<u8> = std.memory.offset<u8>(
+        destination.pointer.address,
+        elements = std.numeric.truncate_to<isize>(destination.initialized),
+    );
+
     let key_length: usize = entry.key.length();
     let value_length: usize = entry.value.length();
 

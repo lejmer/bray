@@ -1,7 +1,6 @@
 trusted internal module bray.runtime.bootstrap.numeric.integer;
 
 trusted internal func square_root(pos value: &Natural) -> (Natural, bool)
-    borrows()
 {
     let bits: usize = trusted bit_length(value);
 
@@ -45,7 +44,6 @@ trusted internal func square_root(pos value: &Natural) -> (Natural, bool)
 }
 
 trusted internal func square_root_base(pos value: &Natural) -> (Natural, bool)
-    borrows()
 {
     let bits: usize = trusted bit_length(value);
 

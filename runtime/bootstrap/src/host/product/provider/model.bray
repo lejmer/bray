@@ -137,7 +137,6 @@ trusted internal func provider_roots(pos provider: &LoadedProvider) -> usize
 trusted internal func pin_provider(pos provider: &LoadedProvider) -> RootCallback
     requires(trusted native_host())
     ensures(trusted root_callback_live(owner = &result.acquisition))
-    borrows()
     uses(intrinsic)
 {
     let cell = trusted provider_residency(provider);

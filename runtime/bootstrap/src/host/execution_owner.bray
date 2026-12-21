@@ -116,7 +116,6 @@ trusted internal func take_attachment_execution(pos owner: &AttachmentExit) -> E
         trusted attachment_exit_selected(owner = owner),
         result matches none || trusted execution_option_owned(owner = &result)
     )
-    borrows()
     uses(intrinsic)
 {
     let lease = trusted host_access();

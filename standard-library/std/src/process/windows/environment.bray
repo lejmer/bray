@@ -10,7 +10,6 @@ using std.order;
 trusted internal func windows_environment(
     pos entries: &[PlatformEnvironmentEntry],
 ) -> Result<std.memory.RawBuffer<u16>, std.platform.PlatformStatus>
-    borrows()
     uses(raw_memory)
 {
     let count: usize = entries.length();

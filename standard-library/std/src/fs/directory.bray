@@ -17,7 +17,6 @@ struct Directory
     internal mut is_open: bool;
 
     trusted construct open(pos path: &std.path.Path) -> Result<Self, std.io.IoError>
-        borrows()
     {
         let mut handle: u64 = 0;
 
@@ -174,7 +173,6 @@ trusted internal func directory_entry_from_buffer(
     pos buffer: &[u8],
     pos metadata: PlatformFileMetadata
 ) -> Result<DirectoryEntry, std.io.IoError>
-    borrows()
 {
     let path: std.path.Path = try trusted internal directory_entry_path(
         internal std.memory.slice_pointer<u8>(buffer, count = buffer.length()),
