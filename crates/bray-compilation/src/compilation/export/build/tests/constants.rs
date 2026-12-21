@@ -100,6 +100,28 @@ fn imported_constant_templates_preserve_materialization_checks() {
 }
 
 #[test]
+fn an_exported_body_can_declare_constants() {
+    let provider = compilation(
+        r#"
+        module api;
+
+        func limit<T>() -> u32
+        {
+            const BASE: u32 = 6;
+            const LIMIT: u32 = BASE + 1;
+
+            let read = lambda() -> u32 { return LIMIT; };
+
+            return read();
+        }
+    "#,
+    );
+
+    // The function and its lambda. The constants have no code of their own.
+    assert_eq!(export(&provider).executable_templates().len(), 2);
+}
+
+#[test]
 fn public_constant_callables_round_trip_as_implementation_bodies() {
     let compilation = compilation(
         r#"

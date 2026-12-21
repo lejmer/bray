@@ -237,6 +237,11 @@ fn executable_template_family(
     let mut pending = vec![root];
 
     while let Some(key) = pending.pop() {
+        // Its value is already part of the code that uses it.
+        if key.is_block_constant() {
+            continue;
+        }
+
         let output = compilation
             .source_output_unit(key.clone(), &compilation.state.cancellation)
             .map_err(|cause| super::super::executable_template_evaluation_export_error(declaration.clone(), cause))?;
