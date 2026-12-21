@@ -45,7 +45,7 @@ impl<'body> BodyTerms<'body> {
     /// Returns the terms that tell the values of the body apart by their owner, and not by what they contain.
     pub(in crate::body) fn of_owners(&self) -> Self {
         Self {
-            analysis: self.analysis.of_owners(),
+            analysis: self.analysis.of_owners(self.indices()),
             results: OnceCell::new(),
         }
     }

@@ -406,6 +406,7 @@ impl<'a> ConditionEncoder<'a> {
             K::Unknown
             | K::ValueAlias(_, _)
             | K::Element(_, _)
+            | K::Updated { .. }
             | K::Offset(_, _)
             | K::Repeated(_)
             | K::JoinPath(_)

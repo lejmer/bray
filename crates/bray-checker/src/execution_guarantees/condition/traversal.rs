@@ -60,6 +60,7 @@ impl ExecutionCondition {
             }
             K::Projection(field, value) => map(value).project(*field),
             K::Element(sequence, index) => map(sequence).element(map(index)),
+            K::Updated { sequence, index, element } => map(sequence).updated(map(index), map(element)),
             K::Offset(pointer, count) => map(pointer).offset(map(count)),
             K::Observation { owner, contents, kind } => {
                 Self::observe_retaining(map(owner), map(contents), *kind, Some(self))
@@ -130,7 +131,7 @@ impl ExecutionCondition {
             K::Projection(component, _) => {
                 components.insert(*component);
             }
-            K::Element(..) => {
+            K::Element(..) | K::Updated { .. } => {
                 components.insert(bray_bound_tree::StorageProjection::AnyElement);
             }
             K::Call(_, _, _, _, returned) => types.extend(returned.map(|returned| returned.ty)),
@@ -161,9 +162,16 @@ impl super::ExecutionConditionKind {
     }
 
     fn children(&self) -> impl Iterator<Item = &ExecutionCondition> {
+        let mut third = None;
+
         let (first, second, operands, fields) = match self {
             K::ValueAlias(left, right) | K::Element(left, right) | K::Offset(left, right) => {
                 (Some(left.as_ref()), Some(right.as_ref()), &[][..], &[][..])
+            }
+            K::Updated { sequence, index, element } => {
+                third = Some(element.as_ref());
+
+                (Some(sequence.as_ref()), Some(index.as_ref()), &[][..], &[][..])
             }
             K::Observation { owner, contents, .. } => (Some(owner.as_ref()), Some(contents.as_ref()), &[][..], &[][..]),
             K::Constructed(base, fields) => (Some(base.as_ref()), None, &[][..], fields.as_ref()),
@@ -195,6 +203,7 @@ impl super::ExecutionConditionKind {
         first
             .into_iter()
             .chain(second)
+            .chain(third)
             .chain(operands)
             .chain(fields.iter().map(|(_, value)| value))
     }

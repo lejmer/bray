@@ -117,6 +117,12 @@ pub enum ExecutionConditionKind {
     Projection(bray_bound_tree::StorageProjection, Arc<ExecutionCondition>),
     /// The element of a sequence at an index that isn't a constant.
     Element(Arc<ExecutionCondition>, Arc<ExecutionCondition>),
+    /// The elements of a sequence, with another one at an index that isn't a constant.
+    Updated {
+        sequence: Arc<ExecutionCondition>,
+        index: Arc<ExecutionCondition>,
+        element: Arc<ExecutionCondition>,
+    },
     /// Elements that are all this value, such as those of a repeated array.
     Repeated(Arc<ExecutionCondition>),
     /// The raw pointer a number of elements after another one.
@@ -373,6 +379,11 @@ impl ExecutionCondition {
             | ExecutionConditionKind::Element(left, right)
             | ExecutionConditionKind::Offset(left, right) => {
                 left.contains_trusted_in(seen, true) || right.contains_trusted_in(seen, pending)
+            }
+            ExecutionConditionKind::Updated { sequence, index, element } => {
+                sequence.contains_trusted_in(seen, true)
+                    || index.contains_trusted_in(seen, true)
+                    || element.contains_trusted_in(seen, pending)
             }
             ExecutionConditionKind::Trusted(_) => true,
             ExecutionConditionKind::Operation(_, operands)

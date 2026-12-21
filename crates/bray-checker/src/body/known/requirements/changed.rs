@@ -3,7 +3,7 @@ use bray_ir::{MirOperand, MirPlace, MirProjection, MirProjectionKind, MirStorage
 use bray_symbols::{TypeData, TypeId};
 
 use super::super::find::BodyPremises;
-use crate::body::parts::{component, overlay, part_of};
+use crate::body::parts::{ElementChoice, component, overlay, part_of};
 use crate::body::terms::TermsAt;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
@@ -40,6 +40,70 @@ impl Seen {
             term: part_of(&self.term, part),
             owner: self.owner.as_ref().map(|owner| part_of(owner, part)),
         }
+    }
+
+    /// Returns the terms of each value that the value can be, when it is a part of a sequence that the body changed.
+    fn choices(&self) -> Option<Vec<Self>> {
+        let choice = ElementChoice::of(&self.term)?;
+        let owner = self.owner.as_ref().map(ElementChoice::of);
+
+        let owner_of = |find: &dyn Fn(&ElementChoice) -> Option<ExecutionCondition>| {
+            owner
+                .as_ref()
+                .map(|owner| owner.as_ref().and_then(find).unwrap_or_else(ExecutionCondition::unknown))
+        };
+
+        let changed = choice.changed.iter().enumerate().map(|(index, (_, term))| Self {
+            term: term.clone(),
+            owner: owner_of(&|owner| Some(owner.changed.get(index)?.1.clone())),
+        });
+
+        Some(
+            changed
+                .chain([Self {
+                    term: choice.other.clone(),
+                    owner: owner_of(&|owner| Some(owner.other.clone())),
+                }])
+                .collect(),
+        )
+    }
+
+    /// Returns the terms of the elements of a sequence before the change at an index that isn't a constant, and of the
+    /// element that changed.
+    fn updated(&self) -> Option<[Self; 2]> {
+        let parts = |term: &ExecutionCondition| match term.kind() {
+            ExecutionConditionKind::Updated { sequence, element, .. } => {
+                Some([sequence.as_ref().clone(), element.as_ref().clone()])
+            }
+            _ => None,
+        };
+
+        let [sequence, element] = parts(&self.term)?;
+
+        let owners = self.owner.as_ref().map(|owner| {
+            parts(owner).unwrap_or_else(|| [ExecutionCondition::unknown(), ExecutionCondition::unknown()])
+        });
+
+        let [sequence_owner, element_owner] = match owners {
+            Some([sequence, element]) => [Some(sequence), Some(element)],
+            None => [None, None],
+        };
+
+        Some([
+            Self { term: sequence, owner: sequence_owner },
+            Self { term: element, owner: element_owner },
+        ])
+    }
+
+    /// Returns the terms of the sequence that the value was before the body changed elements at constant indices, when
+    /// the body changed another one before.
+    fn updated_before(&self) -> Option<Self> {
+        let (term, _) = overlay(&self.term);
+
+        matches!(term.kind(), ExecutionConditionKind::Updated { .. }).then(|| Self {
+            term: term.clone(),
+            owner: self.owner.as_ref().map(|owner| overlay(owner).0.clone()),
+        })
     }
 
     /// Returns the terms of the value where another term says what the value contains.
@@ -100,6 +164,14 @@ pub(super) enum Where {
 impl BodyPremises<'_> {
     /// Adds the changed values in a term of a type.
     pub(super) fn add_changed(&self, seen: &Seen, ty: TypeId, place: Where, found: &mut Vec<ChangedValue>) {
+        if let Some(choices) = seen.choices() {
+            for seen in choices {
+                self.add_changed(&seen, ty, place, found);
+            }
+
+            return;
+        }
+
         let term = &seen.term;
         let reached = self.constants.unborrowed_type(ty);
 
@@ -121,9 +193,20 @@ impl BodyPremises<'_> {
             }
         };
 
+        if let Some([sequence, element]) = seen.updated() {
+            self.add_changed(&sequence, reached, place, found);
+            self.add_changed(&element, self.element_type(reached), place, found);
+
+            return;
+        }
+
         match term.kind() {
             ExecutionConditionKind::Constructed(_, parts) => {
                 add();
+
+                if let Some(before) = seen.updated_before() {
+                    self.add_changed(&before, ty, place, found);
+                }
 
                 for (part, held) in parts.iter() {
                     self.add_changed_part(&seen.with_term(held, *part), reached, *part, place, found);
@@ -194,12 +277,31 @@ impl BodyPremises<'_> {
             return;
         };
 
+        if let Some(choices) = seen.choices() {
+            for seen in choices {
+                self.add_changed_behind(&seen, ty, projections, found);
+            }
+
+            return;
+        }
+
         let next = projection.result_type();
 
         match projection.kind() {
             // What a slice leaves out still counts, because no term tells it apart.
             MirProjectionKind::Slice { .. } => self.add_changed_behind(seen, ty, rest, found),
             MirProjectionKind::Index(_) | MirProjectionKind::ElementFromEnd(_) => {
+                if let Some([sequence, element]) = seen.updated() {
+                    self.add_changed_behind(&sequence, ty, projections, found);
+                    self.add_changed_behind(&element, next, rest, found);
+
+                    return;
+                }
+
+                if let Some(before) = seen.updated_before() {
+                    self.add_changed_behind(&before, ty, projections, found);
+                }
+
                 for (part, held) in overlay(&seen.term).1 {
                     let held = seen.with_term(held, *part);
 
@@ -241,6 +343,14 @@ impl BodyPremises<'_> {
         );
 
         MirPlace::new(storage, projections.iter().cloned(), ty)
+    }
+
+    /// Returns the type of the elements of an array or a slice.
+    fn element_type(&self, sequence: TypeId) -> TypeId {
+        match self.constants.type_data(sequence) {
+            TypeData::Array { element, .. } | TypeData::Slice(element) => *element,
+            other => panic!("the body changes an element of {other:?}"),
+        }
     }
 
     /// Returns the type of a part that the body wrote to a value. A reference has the type of what it reaches.

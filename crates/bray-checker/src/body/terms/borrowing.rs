@@ -24,6 +24,9 @@ pub(super) fn leads_to_borrow(term: &ExecutionCondition) -> bool {
             ExecutionConditionKind::Constructed(base, parts) => {
                 leads_to_borrow(base) || parts.iter().any(|(_, held)| leads_to_borrow(held))
             }
+            ExecutionConditionKind::Updated { sequence, element, .. } => {
+                leads_to_borrow(sequence) || leads_to_borrow(element)
+            }
             _ => false,
         }
 }
@@ -64,6 +67,12 @@ impl<'body> TermAnalysis<'body> {
                         .collect();
 
                     ExecutionCondition::constructed(self.follow(state, base.as_ref().clone(), followed), parts)
+                }
+                ExecutionConditionKind::Updated { sequence, index, element } if leads_to_borrow(&term) => {
+                    let sequence = self.follow(state, sequence.as_ref().clone(), followed);
+                    let element = self.follow(state, element.as_ref().clone(), followed);
+
+                    sequence.updated(index.as_ref().clone(), element)
                 }
                 _ => term,
             };

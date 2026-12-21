@@ -32,7 +32,7 @@ pub(super) fn original(term: &ExecutionCondition) -> ExecutionCondition {
 
 /// How a slice's term names its elements: by another slice that holds them. What a slice is, such as its length, stays
 /// the same when its elements change.
-const ELEMENTS: StorageProjection = StorageProjection::AnyElement;
+pub(super) const ELEMENTS: StorageProjection = StorageProjection::AnyElement;
 
 /// Returns the term of a slice once its elements are those of another slice.
 pub(super) fn with_elements(slice: &ExecutionCondition, elements: ExecutionCondition) -> ExecutionCondition {
@@ -54,31 +54,123 @@ pub(super) fn part_of(term: &ExecutionCondition, part: StorageProjection) -> Exe
     term.clone().project(part)
 }
 
-/// Returns what the element of a sequence at an index is.
-pub(super) fn element_of(sequence: &ExecutionCondition, index: ExecutionCondition) -> ExecutionCondition {
-    part_of(sequence, ELEMENTS).element(index)
+/// A step from a value to a part of it.
+#[derive(Clone, Debug)]
+pub(super) enum TermStep {
+    Part(StorageProjection),
+    /// The element of a sequence at an index.
+    Element(ExecutionCondition),
 }
 
-/// Returns a term with the part that `parts` leads to replaced. A write to one element of a term that names its
-/// elements by another slice changes that slice, so an element at any index can be the new one.
+impl TermStep {
+    /// Returns what the step leads to in a term.
+    pub(super) fn of(&self, term: &ExecutionCondition) -> ExecutionCondition {
+        match self {
+            Self::Part(part) => part_of(term, *part),
+            Self::Element(index) => term.clone().element(index.clone()),
+        }
+    }
+}
+
+/// Returns a term with the part that `parts` leads to replaced.
 pub(super) fn with_part(
     term: &ExecutionCondition,
     parts: &[StorageProjection],
     replacement: ExecutionCondition,
 ) -> ExecutionCondition {
-    let Some((part, rest)) = parts.split_first() else {
+    let steps = parts.iter().copied().map(TermStep::Part).collect::<Vec<_>>();
+
+    with_step(term, &steps, replacement)
+}
+
+/// Returns a term with what `steps` lead to replaced. A write to one element of a term that names its elements by another
+/// slice changes that slice, so an element at any index can be the new one.
+pub(super) fn with_step(
+    term: &ExecutionCondition,
+    steps: &[TermStep],
+    replacement: ExecutionCondition,
+) -> ExecutionCondition {
+    let Some((step, rest)) = steps.split_first() else {
         return replacement;
     };
 
-    if let StorageProjection::ElementFromStart(_) = part
-        && let Some((_, elements)) = overlay(term).1.iter().find(|(written, _)| *written == ELEMENTS)
-    {
-        return with_elements(term, with_part(elements, parts, replacement));
+    let elements = || overlay(term).1.iter().find(|(written, _)| *written == ELEMENTS);
+
+    let part = match step {
+        TermStep::Part(StorageProjection::ElementFromStart(_)) if let Some((_, elements)) = elements() => {
+            return with_elements(term, with_step(elements, steps, replacement));
+        }
+        TermStep::Part(ELEMENTS) => return with_elements(term, with_step(&step.of(term), rest, replacement)),
+        TermStep::Element(index) => {
+            let element = with_step(&step.of(term), rest, replacement);
+
+            return with_elements(term, part_of(term, ELEMENTS).updated(index.clone(), element));
+        }
+        TermStep::Part(part) => *part,
+    };
+
+    let replaced = with_step(&step.of(term), rest, replacement);
+
+    ExecutionCondition::constructed(term.clone(), Arc::new([(part, replaced)]))
+}
+
+/// What a part of a sequence is, where the body changed elements of the sequence and the term doesn't say whether the
+/// part lies in one of them.
+pub(super) struct ElementChoice {
+    /// The step from the sequence to the element with the part.
+    pub(super) element: TermStep,
+    /// The step to each changed element, with what the part is when it lies in that element.
+    pub(super) changed: Vec<(TermStep, ExecutionCondition)>,
+    /// What the part is when it lies in none of them.
+    pub(super) other: ExecutionCondition,
+}
+
+impl ElementChoice {
+    /// Returns what a term can be, or `None` when the term is no part of a changed sequence.
+    pub(super) fn of(term: &ExecutionCondition) -> Option<Self> {
+        let mut steps = Vec::new();
+        let mut term = term;
+
+        loop {
+            let (step, whole) = match term.kind() {
+                ExecutionConditionKind::Projection(part, whole) => (TermStep::Part(*part), whole),
+                ExecutionConditionKind::Element(whole, index) => (TermStep::Element(index.as_ref().clone()), whole),
+                _ => return None,
+            };
+
+            term = whole;
+
+            let inside = |element: &ExecutionCondition| {
+                let steps: &[TermStep] = &steps;
+
+                steps.iter().rev().fold(element.clone(), |term, step| step.of(&term))
+            };
+
+            let (original, changed) = match (term.kind(), &step) {
+                (ExecutionConditionKind::Updated { sequence, index, element }, _) => {
+                    (sequence, vec![(TermStep::Element(index.as_ref().clone()), inside(element))])
+                }
+                (ExecutionConditionKind::Constructed(base, elements), TermStep::Element(_)) => (
+                    base,
+                    elements
+                        .iter()
+                        .map(|(part, element)| (TermStep::Part(*part), inside(element)))
+                        .collect(),
+                ),
+                _ => {
+                    steps.push(step);
+
+                    continue;
+                }
+            };
+
+            return Some(Self {
+                other: inside(&step.of(original)),
+                element: step,
+                changed,
+            });
+        }
     }
-
-    let part_term = with_part(&part_of(term, *part), rest, replacement);
-
-    ExecutionCondition::constructed(term.clone(), Arc::new([(*part, part_term)]))
 }
 
 /// Returns how a term names the part a step selects, or `None` when terms can't name it.

@@ -208,6 +208,11 @@ impl ExecutionCondition {
     pub(crate) fn as_owner(&self) -> Self {
         match self.kind() {
             K::BodyValue(name, ty) => Self::new(K::BodyOwner(*name, *ty)),
+            // An index says which element it is by what it contains.
+            K::Element(sequence, index) => sequence.as_owner().element(index.as_ref().clone()),
+            K::Updated { sequence, index, element } => {
+                sequence.as_owner().updated(index.as_ref().clone(), element.as_owner())
+            }
             _ => self.map_children(Self::as_owner),
         }
     }
