@@ -81,7 +81,7 @@ pub use execution_guarantees::{
 };
 pub use expression::{
     NestedCallableEvidence, active_constraint_evidence, call_result, check_generic_arguments,
-    generic_constraint_outcome,
+    declared_constraint_outcome, generic_constraint_outcome,
 };
 pub use generator::generator_observations;
 pub use lifecycle::{

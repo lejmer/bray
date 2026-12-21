@@ -1,28 +1,37 @@
 use std::collections::BTreeMap;
 
-use bray_binder::SymbolQueryProvider;
+use bray_binder::{SymbolQueryErrorProvider, SymbolQueryProvider};
 use bray_bound_tree::{
-    BoundBlockItem, BoundExpression, BoundReferenceTarget, BoundUnit, DeclaredValueTypeTemplates, DeclaredValueTypeTerm,
+    BoundBlockItem, BoundCallableTarget, BoundExpression, BoundExpressionId, BoundReferenceTarget,
+    BoundStructuredExpressionKind, BoundUnit, CheckedExpressionSemantics, DeclaredValueTypeTemplates,
+    DeclaredValueTypeTerm, SemanticSelection,
 };
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel};
 use bray_diagnostics::{DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind};
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, CallableSignatureQuery, CallableSymbolId, DeclaredStorageShape, GenericArgument,
-    GenericConstraintObligationKey, GenericOwnerId, NamedTypeSymbolId, ProofOutcome, SymbolQueryRequest, TypeData,
-    TypeId,
+    AnySymbolId, CallableSignatureQuery, CallableSymbolId, CheckedConstraintKind, ConstantDeclaredTypeQuery,
+    DeclaredStorageShape, GenericArgument, GenericConstraintObligationKey, GenericConstraintsQuery, GenericOwnerId,
+    GenericSubstitutionId, ImplementationCoherenceQuery, ImplementationSymbolId, InherentTypeMemberSymbolId,
+    InherentTypeMemberValueQuery, NamedTypeSymbolId, ProofOutcome, StaticDeclaredTypeQuery, SymbolQueryContract,
+    SymbolQueryRequest, TraitApplicationId, TraitConstantFulfillmentDeclaredTypeQuery,
+    TraitConstantMemberDeclaredTypeQuery, TraitTypeFulfillmentValueQuery, TypeData, TypeExpressionTemplate,
+    TypeExpressionTemplatePart, TypeId,
 };
 
+use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
+use crate::compilation::operation::inapplicable_member_diagnostic;
 use crate::compilation::state::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
-    /// Checks the types that a body writes for its local values and box storage policies.
+    /// Checks the types that a body writes.
     pub(in crate::compilation) fn written_body_type_diagnostics(
         &self,
         bound: &BoundUnit,
         declared: &DeclaredValueTypeTemplates,
+        semantics: &CheckedExpressionSemantics,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticBag, FactQueryError> {
         let mut written = BTreeMap::new();
@@ -48,27 +57,128 @@ impl Compilation {
             }
         }
 
+        let mut diagnostics = DiagnosticBag::new();
+
         for (expression, node) in bound.tree().expressions() {
-            if let BoundExpression::BoxConstruction(construction) = node
-                && let Some(policy) = construction.policy()
-            {
-                written.insert(DeclaredValueTypeTerm::BoxStoragePolicy(expression), policy.syntax());
+            match node {
+                BoundExpression::BoxConstruction(construction) => {
+                    if let Some(policy) = construction.policy() {
+                        written.insert(DeclaredValueTypeTerm::BoxStoragePolicy(expression), policy.syntax());
+                    }
+                }
+                BoundExpression::Conversion(conversion) => {
+                    written.insert(DeclaredValueTypeTerm::Expression(expression), conversion.target_syntax());
+                }
+                BoundExpression::Structured(structured) if structured.kind() == BoundStructuredExpressionKind::With => {
+                    for pattern in structured.patterns() {
+                        written.insert(
+                            DeclaredValueTypeTerm::Pattern(*pattern),
+                            structured.origin().source_anchor().syntax(),
+                        );
+                    }
+                }
+                _ => {
+                    let types = self.applied_expression_types(bound, semantics, expression, node, cancellation)?;
+                    let span = span_of(node.origin().source_anchor().syntax());
+
+                    self.report_type_applications(types, span, cancellation, &mut diagnostics)?;
+                }
             }
         }
 
-        let mut diagnostics = DiagnosticBag::new();
+        if written.is_empty() {
+            return Ok(diagnostics);
+        }
+
+        let owner = self
+            .symbol_graph()?
+            .symbol_for_key(bound.key().declared_owner())
+            .expect("a checked unit retains its declaration");
 
         for evidence in declared.evidence() {
             let Some(syntax) = written.get(&evidence.term()) else {
                 continue;
             };
 
-            if let Some(ty) = self.resolve_declared_type(evidence.template(), cancellation)? {
-                self.report_type_applications(ty, span_of(*syntax), cancellation, &mut diagnostics)?;
-            }
+            self.report_written_type(owner, evidence.template(), span_of(*syntax), cancellation, &mut diagnostics)?;
         }
 
         Ok(diagnostics)
+    }
+
+    /// Returns the types that an expression applies to arguments: the type it constructs or names, and the type
+    /// arguments and the result of a call to a generic function.
+    fn applied_expression_types(
+        &self,
+        bound: &BoundUnit,
+        semantics: &CheckedExpressionSemantics,
+        expression: BoundExpressionId,
+        node: &BoundExpression,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<TypeId>, FactQueryError> {
+        let written_type = |expression: BoundExpressionId| {
+            matches!(
+                bound.view().expression(expression),
+                Some(BoundExpression::Name(name)) if name.generic_argument_list().is_some()
+            )
+        };
+
+        let types = semantics.types();
+        let result = || types.expression(expression).filter(|ty| !ty.is_recovered()).map(|ty| ty.ty());
+
+        match node {
+            BoundExpression::Name(name)
+                if name.generic_argument_list().is_some() && name.target().is_compile_time_qualifier() =>
+            {
+                // The access that the name qualifies reports the name's own errors.
+                let ty = self.member_receiver_type(
+                    &self.binding_context(cancellation)?,
+                    bound,
+                    types,
+                    expression,
+                    &mut DiagnosticBag::new(),
+                )?;
+
+                Ok(ty.into_iter().collect())
+            }
+            BoundExpression::StructConstruction(construction)
+                if construction.head().is_some_and(|head| !written_type(head)) =>
+            {
+                Ok(result().into_iter().collect())
+            }
+            // The receiver of a method was checked where its own type is written.
+            BoundExpression::Call(call)
+                if !call.generic_arguments().is_empty()
+                    || matches!(bound.view().expression(call.callee()), Some(BoundExpression::Name(_))) =>
+            {
+                let Some(SemanticSelection::Call(selected)) = semantics.selections().expression(expression) else {
+                    return Ok(Vec::new());
+                };
+
+                let BoundCallableTarget::Declaration(instance) = selected.target() else {
+                    return Ok(Vec::new());
+                };
+
+                let bindings = self
+                    .semantic_value_store()?
+                    .generic_substitution_data(instance.substitution())
+                    .bindings();
+
+                if bindings.is_empty() {
+                    return Ok(Vec::new());
+                }
+
+                Ok(bindings
+                    .iter()
+                    .filter_map(|binding| match binding.argument() {
+                        GenericArgument::Type(ty) => Some(ty),
+                        GenericArgument::Constant(_) => None,
+                    })
+                    .chain(result())
+                    .collect())
+            }
+            _ => Ok(Vec::new()),
+        }
     }
 
     /// Checks the types of the fields of a struct or union.
@@ -99,12 +209,154 @@ impl Compilation {
                 continue;
             };
 
-            if let Some(ty) = self.resolve_declared_type(template, cancellation)? {
-                self.report_type_applications(ty, span_of(anchor), cancellation, &mut diagnostics)?;
-            }
+            self.report_written_type(definition.into_any(), template, span_of(anchor), cancellation, &mut diagnostics)?;
         }
 
         Ok(diagnostics)
+    }
+
+    /// Checks the types that a constant, a static, a type member or an implementation header writes. Any other
+    /// declaration has nothing to check here.
+    pub(in crate::compilation) fn declared_type_diagnostics(
+        &self,
+        declaration: AnySymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticBag, FactQueryError> {
+        match declaration {
+            AnySymbolId::Constant(id) => {
+                self.written_type_diagnostics(SymbolQueryRequest::<ConstantDeclaredTypeQuery>::new(id), cancellation)
+            }
+            AnySymbolId::Static(id) => {
+                self.written_type_diagnostics(SymbolQueryRequest::<StaticDeclaredTypeQuery>::new(id), cancellation)
+            }
+            AnySymbolId::TraitConstantMember(id) => self.written_type_diagnostics(
+                SymbolQueryRequest::<TraitConstantMemberDeclaredTypeQuery>::new(id),
+                cancellation,
+            ),
+            AnySymbolId::TraitConstantFulfillment(id) => self.written_type_diagnostics(
+                SymbolQueryRequest::<TraitConstantFulfillmentDeclaredTypeQuery>::new(id),
+                cancellation,
+            ),
+            AnySymbolId::InherentTypeMember(id) => {
+                self.written_type_diagnostics(SymbolQueryRequest::<InherentTypeMemberValueQuery>::new(id), cancellation)
+            }
+            AnySymbolId::TraitTypeFulfillment(id) => self
+                .written_type_diagnostics(SymbolQueryRequest::<TraitTypeFulfillmentValueQuery>::new(id), cancellation),
+            _ => match ImplementationSymbolId::try_from_any(declaration) {
+                Some(implementation) => self.implementation_header_diagnostics(implementation, cancellation),
+                None => Ok(DiagnosticBag::new()),
+            },
+        }
+    }
+
+    fn written_type_diagnostics<'compilation, F>(
+        &'compilation self,
+        request: SymbolQueryRequest<F>,
+        cancellation: &'compilation CancellationToken,
+    ) -> Result<DiagnosticBag, FactQueryError>
+    where
+        F: SymbolQueryContract<Value = TypeExpressionTemplate>,
+        CompilationBindingContext<'compilation>:
+            SymbolQueryErrorProvider<UpstreamError = FactQueryError> + SymbolQueryProvider<F>,
+    {
+        let mut diagnostics = DiagnosticBag::new();
+
+        let Some(anchor) = self.symbol_graph()?.declaration_syntax_anchor(request.symbol()) else {
+            return Ok(diagnostics);
+        };
+
+        let template = self
+            .binding_context(cancellation)?
+            .resolve_symbol_query(request)
+            .map_err(binding_query_error)?;
+
+        self.report_written_type(
+            request.symbol(),
+            template.value(),
+            span_of(anchor),
+            cancellation,
+            &mut diagnostics,
+        )?;
+
+        Ok(diagnostics)
+    }
+
+    fn implementation_header_diagnostics(
+        &self,
+        implementation: ImplementationSymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticBag, FactQueryError> {
+        let mut diagnostics = DiagnosticBag::new();
+
+        let Some(anchor) = self.symbol_graph()?.declaration_syntax_anchor(implementation.into_any()) else {
+            return Ok(diagnostics);
+        };
+
+        let coherence = self
+            .binding_context(cancellation)?
+            .resolve_symbol_query(SymbolQueryRequest::<ImplementationCoherenceQuery>::new(implementation))
+            .map_err(binding_query_error)?;
+
+        // A header with errors was reported where it is written.
+        if coherence.diagnostics().has_errors() {
+            return Ok(diagnostics);
+        }
+
+        let span = span_of(anchor);
+
+        let mut types = vec![coherence.value().subject()];
+
+        if let Some(application) = coherence.value().trait_application() {
+            types.push(self.applied_trait(application)?);
+        }
+
+        self.report_type_applications(types, span, cancellation, &mut diagnostics)?;
+
+        Ok(diagnostics)
+    }
+
+    /// Checks the types and traits that the `with(...)` clause of a declaration writes.
+    pub(in crate::compilation) fn constraint_type_diagnostics(
+        &self,
+        declaration: AnySymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticBag, FactQueryError> {
+        let mut diagnostics = DiagnosticBag::new();
+
+        let (Some(owner), Some(anchor)) = (
+            GenericOwnerId::try_new(declaration),
+            self.symbol_graph()?.declaration_syntax_anchor(declaration),
+        ) else {
+            return Ok(diagnostics);
+        };
+
+        let constraints = self
+            .binding_context(cancellation)?
+            .resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(owner))
+            .map_err(binding_query_error)?;
+
+        let mut types = Vec::new();
+
+        for constraint in constraints.value().constraints() {
+            match constraint.kind() {
+                CheckedConstraintKind::TraitSatisfaction { subject, application } => {
+                    types.extend([subject, self.applied_trait(application)?]);
+                }
+                CheckedConstraintKind::TypeEquality { left, right } => types.extend([left, right]),
+                CheckedConstraintKind::Condition { subject, .. } => types.push(subject),
+                CheckedConstraintKind::Predicate(_) => {}
+            }
+        }
+
+        self.report_type_applications(types, span_of(anchor), cancellation, &mut diagnostics)?;
+
+        Ok(diagnostics)
+    }
+
+    fn applied_trait(&self, application: TraitApplicationId) -> Result<TypeId, FactQueryError> {
+        self.semantic_value_store()?
+            .intern_type(TypeData::TraitView(application))
+            .map_err(FactQueryError::SemanticValueStore)
     }
 
     /// Checks the parameter and result types of a callable.
@@ -116,7 +368,7 @@ impl Compilation {
         let signature = self
             .binding_context(cancellation)?
             .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))
-            .map_err(crate::compilation::binder::binding_query_error)?;
+            .map_err(binding_query_error)?;
 
         let symbols = self.symbol_graph()?;
         let mut diagnostics = DiagnosticBag::new();
@@ -135,34 +387,116 @@ impl Compilation {
             .expect("a checked signature has a callable type with one type for each parameter");
 
         for (parameter, ty) in template.parameters().iter().zip(&parameters) {
-            if let Some(span) = anchor((*parameter).into())
-                && let Some(ty) = self.resolve_declared_type(ty, cancellation)?
-            {
-                self.report_type_applications(ty, span, cancellation, &mut diagnostics)?;
+            if let Some(span) = anchor((*parameter).into()) {
+                self.report_written_type(callable.into_any(), ty, span, cancellation, &mut diagnostics)?;
             }
         }
 
-        if let Some(span) = anchor(callable.into_any())
-            && let Some(ty) = self.resolve_declared_type(template.result(), cancellation)?
-        {
-            self.report_type_applications(ty, span, cancellation, &mut diagnostics)?;
+        if let Some(span) = anchor(callable.into_any()) {
+            self.report_written_type(callable.into_any(), template.result(), span, cancellation, &mut diagnostics)?;
         }
 
         Ok(diagnostics)
     }
 
-    /// Reports each concrete application of a generic type or trait inside a written type whose `with(...)` clauses don't
-    /// hold. An open application is checked where it becomes concrete.
-    pub(in crate::compilation) fn report_type_applications(
+    /// Reports the parts of a type written in `declaration` that its arguments don't allow.
+    fn report_written_type(
         &self,
-        ty: TypeId,
+        declaration: AnySymbolId,
+        template: &TypeExpressionTemplate,
+        span: SourceSpan,
+        cancellation: &CancellationToken,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<(), FactQueryError> {
+        let Some(ty) = self.resolve_declared_type(template, cancellation)? else {
+            return Ok(());
+        };
+
+        self.report_type_applications([ty], span, cancellation, diagnostics)?;
+
+        let mut members = Vec::new();
+
+        template.visit(&mut |part| {
+            if let TypeExpressionTemplatePart::Type(TypeExpressionTemplate::InherentTypeMember {
+                member,
+                implementation,
+                ..
+            }) = part
+            {
+                members.push((*member, *implementation));
+            }
+        });
+
+        for (member, implementation) in members {
+            self.report_type_member(declaration, (member, implementation), span, cancellation, diagnostics)?;
+        }
+
+        Ok(())
+    }
+
+    /// Reports a type member of an implementation whose `with(...)` clause isn't proven for the written type, and that
+    /// type's own applications.
+    fn report_type_member(
+        &self,
+        declaration: AnySymbolId,
+        (member, implementation): (InherentTypeMemberSymbolId, GenericSubstitutionId),
+        span: SourceSpan,
+        cancellation: &CancellationToken,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<(), FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let context = self.binding_context(cancellation)?;
+        let owner = values.generic_substitution_data(implementation).owner();
+
+        let implementing = ImplementationSymbolId::try_from_any(owner.symbol())
+            .expect("the arguments of a type member belong to its implementation");
+
+        // The declarations of the implementation and of the constraints report their own errors.
+        let mut reported = DiagnosticBag::new();
+
+        let subject = self.resolve_implementation_self_type(&context, implementing, &mut reported)?;
+
+        let subject = values
+            .substitute_type(subject, implementation)
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        self.report_type_applications([subject], span, cancellation, diagnostics)?;
+
+        let outcome = bray_checker::declared_constraint_outcome(
+            &self.checker_context(cancellation)?,
+            declaration,
+            GenericConstraintObligationKey::new(owner, implementation),
+            &mut reported,
+        )
+        .map_err(FactQueryError::from)?;
+
+        if matches!(outcome, ProofOutcome::Disproven | ProofOutcome::Unknown) {
+            diagnostics.add(inapplicable_member_diagnostic(
+                &context,
+                DiagnosticId::from_index(diagnostics.len()),
+                member.into(),
+                subject,
+                span,
+            )?);
+        }
+
+        Ok(())
+    }
+
+    /// Reports each concrete application of a generic type or trait inside some types whose `with(...)` clauses don't
+    /// hold. An open application is checked where it becomes concrete.
+    fn report_type_applications(
+        &self,
+        types: impl IntoIterator<Item = TypeId>,
         span: SourceSpan,
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<(), FactQueryError> {
         let mut failed = Vec::new();
 
-        self.failed_type_applications(ty, cancellation, &mut failed)?;
+        for ty in types {
+            self.failed_type_applications(ty, cancellation, &mut failed)?;
+        }
 
         if failed.is_empty() {
             return Ok(());
@@ -251,7 +585,7 @@ impl Compilation {
             cancellation,
         )?;
 
-        if *outcome.value() == ProofOutcome::Disproven {
+        if *outcome.value() == ProofOutcome::Disproven && !failed.contains(&ty) {
             failed.push(ty);
         }
 

@@ -59,7 +59,7 @@ fn template_diagnostic_type_at_depth(
     }
 
     let diagnostic = match template {
-        TypeExpressionTemplate::Resolved(ty) => {
+        TypeExpressionTemplate::Resolved(ty) | TypeExpressionTemplate::InherentTypeMember { ty, .. } => {
             let context = compilation.checker_context(cancellation)?;
 
             bray_checker::diagnostic_type(&context, *ty).map_err(FactQueryError::from)?

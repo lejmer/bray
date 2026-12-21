@@ -23,6 +23,7 @@ pub(super) fn type_template_context(template: &TypeExpressionTemplate) -> Semant
         TypeExpressionTemplate::CallableContract { definition, .. } => {
             SemanticQueryContext::Symbol((*definition).into())
         }
+        TypeExpressionTemplate::InherentTypeMember { member, .. } => SemanticQueryContext::Symbol((*member).into()),
         TypeExpressionTemplate::TypeValuedMemberProjection { member, .. } => {
             SemanticQueryContext::Symbol((*member).into())
         }

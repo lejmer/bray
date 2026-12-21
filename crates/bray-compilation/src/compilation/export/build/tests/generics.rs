@@ -1,3 +1,4 @@
+use bray_diagnostics::DiagnosticKind;
 use bray_package_interface::{
     InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationPolicy, ValidatedPackageInterface,
     encode_package_interface,
@@ -546,6 +547,60 @@ fn exported_callable_and_type_semantics_intern_without_provider_source() {
         default.template_reference(),
         RuntimeDefaultTemplateReference::Interface { .. }
     ));
+}
+
+#[test]
+fn imported_type_members_can_be_written_as_types() {
+    let provider = compilation(
+        r#"
+            module types;
+
+            trait Shown {}
+
+            struct BufferCursor<T> { value: T; }
+            struct Buffer<T> { value: T; }
+
+            impl Buffer<T> { type Cursor = BufferCursor<T>; }
+            impl Buffer<T> with(T: Shown) { type Line = u32; }
+
+            func first(pos buffer: Buffer<u8>, pos cursor: Buffer<u8>.Cursor) -> Buffer<u8>.Cursor { return cursor; }
+        "#,
+    );
+
+    for (parameter, expected) in [
+        ("example.package.types.Buffer<u8>.Cursor", None),
+        (
+            "example.package.types.Buffer<u8>.Line",
+            Some(DiagnosticKind::CheckingInapplicableMember),
+        ),
+        (
+            "example.package.types.Buffer<u8>.Missing",
+            Some(DiagnosticKind::BindingUnresolvedName),
+        ),
+    ] {
+        let consumer = execution_consumer(
+            &provider,
+            &format!(
+                r#"
+                module app;
+
+                using example.package.types;
+
+                func value(pos cursor: {parameter}) -> example.package.types.BufferCursor<u8>? {{ return none; }}
+                func main() {{}}
+                "#
+            ),
+        );
+
+        let kinds = consumer
+            .check_diagnostics()
+            .iter()
+            .filter(|diagnostic| diagnostic.severity() == bray_diagnostics::SeverityKind::Error)
+            .map(|diagnostic| diagnostic.kind())
+            .collect::<Vec<_>>();
+
+        assert_eq!(kinds, expected.into_iter().collect::<Vec<_>>(), "{parameter}");
+    }
 }
 
 #[test]

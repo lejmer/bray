@@ -96,7 +96,9 @@ impl<'model> TypeFormatter<'model> {
         check_depth(depth)?;
 
         match template {
-            TypeExpressionTemplate::Resolved(ty) => self.ty(*ty, depth + 1),
+            TypeExpressionTemplate::Resolved(ty) | TypeExpressionTemplate::InherentTypeMember { ty, .. } => {
+                self.ty(*ty, depth + 1)
+            }
             TypeExpressionTemplate::Named { definition, arguments, .. } => {
                 let definition = definition.into_any();
                 let name = self.symbol(definition);

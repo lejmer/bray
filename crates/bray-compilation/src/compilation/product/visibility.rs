@@ -245,6 +245,16 @@ fn template_internal_dependency(
                     return Ok(Some(internal));
                 }
             }
+            TypeExpressionTemplate::InherentTypeMember { member, ty, .. } => {
+                if source_symbol_is_not_publicly_reachable((*member).into(), declarations, symbols) {
+                    return Ok(Some((*member).into()));
+                }
+
+                if let Some(internal) = resolved_type_internal_dependency(*ty, semantic_values, symbols, declarations)?
+                {
+                    return Ok(Some(internal));
+                }
+            }
             TypeExpressionTemplate::Named { definition, arguments, .. } => {
                 if source_symbol_is_not_publicly_reachable(definition.into_any(), declarations, symbols) {
                     return Ok(Some(definition.into_any()));

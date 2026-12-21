@@ -98,16 +98,12 @@ pub(crate) fn bind_source_path<Upstream>(
     declarations: &bray_declarations::DeclarationTable,
     imported_root: Option<ImportedPathRoot<'_>>,
     module: ModuleSymbolId,
-    path: &PathSyntax,
+    references: Vec<NameReference>,
     access: NameAccess,
     ordinary: NameLookupResult<ResolvedName>,
     members: &mut impl FnMut(AnySymbolId, &str, NameAccess) -> BindingQueryResult<MemberLookupResult<AnySymbolId>, Upstream>,
 ) -> BindingQueryResult<NameLookupResult<ResolvedName>, Upstream> {
     let module = symbols.module(module).expect("source path has a module in its symbol graph");
-
-    let Some(references) = path_references(path) else {
-        return Ok(malformed_lookup());
-    };
 
     Ok(bind_path_with_ordinary(
         symbols,

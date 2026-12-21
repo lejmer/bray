@@ -67,6 +67,42 @@ fn endless_types_are_named_with_a_way_out() {
 }
 
 #[test]
+fn inapplicable_members_are_named_with_their_type() {
+    let span = bray_source::SourceSpan::new(
+        bray_source::SourceId::new(0),
+        bray_source::TextRange::new(TextSize::new(4), TextSize::new(12)),
+    );
+
+    let diagnostic = Diagnostic::new(
+        DiagnosticId::new(0),
+        DiagnosticKind::CheckingInapplicableMember,
+        SeverityKind::Error,
+    )
+    .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("Cursor")))
+    .with_arg(DiagnosticArg::actual_type(DiagnosticType::Unit))
+    .with_primary_span(span)
+    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InapplicableMember, span))
+    .with_note(DiagnosticNote::new(DiagnosticNoteKind::MeetMemberImplementation));
+
+    let rendered = DiagnosticRenderer::new(DiagnosticLocale::English).render(&diagnostic);
+
+    assert_eq!(rendered.message(), "member 'Cursor' isn't available for unit");
+    assert_eq!(rendered.primary_span(), diagnostic.primary_span());
+
+    assert_eq!(
+        rendered.labels()[0].message(),
+        "the implementation that declares this member doesn't apply to the type"
+    );
+
+    assert_eq!(rendered.notes()[0].rendered_kind(), RenderedDiagnosticNoteKind::Help);
+
+    assert_eq!(
+        rendered.notes()[0].message(),
+        "Use a type that matches the subject and the `with(...)` clause of the implementation that declares the member."
+    );
+}
+
+#[test]
 fn scoped_selection_failures_identify_enter_and_exit() {
     let renderer = DiagnosticRenderer::english();
 

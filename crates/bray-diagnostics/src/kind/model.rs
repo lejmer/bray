@@ -466,6 +466,8 @@ define_diagnostic_kinds! {
     CheckingRecursiveCondition,
     /// The parts of a type never end, because they contain ever larger versions of a type.
     CheckingEndlessType,
+    /// A type is used with a member of an implementation that does not apply to it.
+    CheckingInapplicableMember,
     /// A layout directive does not describe a valid source-level layout contract.
     CheckingInvalidLayoutDirective,
     /// A declared implicit-copy contract is not satisfied by the represented type.
@@ -943,6 +945,7 @@ impl DiagnosticKind {
             Self::CheckingGrowingImplementationSearch => 7171,
             Self::CheckingRefinementImplemented => 7172,
             Self::CheckingMisalignedPackedBorrow => 7173,
+            Self::CheckingInapplicableMember => 7177,
             Self::CheckingIgnoredExpressionResult => 7131,
             Self::CheckingRangeElementTypeMustBeInteger => 7098,
             Self::CheckingNoCompatiblePropagationBoundary => 7082,
@@ -1385,6 +1388,7 @@ impl DiagnosticKind {
             Self::CheckingRecursiveTypeRepresentation => "checking_recursive_type_representation",
             Self::CheckingRecursiveCondition => "checking_recursive_condition",
             Self::CheckingEndlessType => "checking_endless_type",
+            Self::CheckingInapplicableMember => "checking_inapplicable_member",
             Self::CheckingInvalidLayoutDirective => "checking_invalid_layout_directive",
             Self::CheckingInvalidCopyContract => "checking_invalid_copy_contract",
             Self::CheckingRepeatedArrayElementNotCopyable => "checking_repeated_array_element_not_copyable",

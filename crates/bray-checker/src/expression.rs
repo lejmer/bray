@@ -8,7 +8,7 @@ mod nested;
 mod pattern_reference;
 mod template;
 
-pub use candidate::{active_constraint_evidence, generic_constraint_outcome};
+pub use candidate::{active_constraint_evidence, declared_constraint_outcome, generic_constraint_outcome};
 pub(crate) use check::check_expression_semantics;
 pub(crate) use literal::check_literal_values;
 pub use nested::NestedCallableEvidence;

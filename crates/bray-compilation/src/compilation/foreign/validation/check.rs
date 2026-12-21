@@ -234,7 +234,7 @@ fn foreign_aggregate_alignment_is_supported(
     cancellation: &CancellationToken,
 ) -> Result<bool, FactQueryError> {
     let definition = match template {
-        TypeExpressionTemplate::Resolved(ty) => {
+        TypeExpressionTemplate::Resolved(ty) | TypeExpressionTemplate::InherentTypeMember { ty, .. } => {
             let data = compilation.semantic_value_store()?.type_data(*ty);
 
             let TypeData::Named { definition, .. } = data else {
@@ -271,7 +271,7 @@ pub(in crate::compilation::foreign) fn foreign_type_is_supported(
     cancellation: &CancellationToken,
 ) -> Result<bool, FactQueryError> {
     match template {
-        TypeExpressionTemplate::Resolved(ty) => {
+        TypeExpressionTemplate::Resolved(ty) | TypeExpressionTemplate::InherentTypeMember { ty, .. } => {
             let data = compilation.semantic_value_store()?.type_data(*ty);
 
             foreign_type_data_is_supported(compilation, data, abi, cancellation)

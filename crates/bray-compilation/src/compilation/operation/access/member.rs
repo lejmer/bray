@@ -3,9 +3,9 @@ use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundMemberSelector, M
 use bray_checker::resolve_type_expression_template;
 use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
 use bray_symbols::{
-    AnySymbolId, CallableDefinitionId, MemberLookupResult, NamedTypeSymbolId, SelfTypeContext, StructFieldTypeQuery,
-    SymbolName, SymbolQueryContract, SymbolQueryRequest, TypeAssociatedMemberOrigin, TypeData, TypeExpressionTemplate,
-    TypeId,
+    AnySymbolId, CallableDefinitionId, ImplementationSymbolId, MemberLookupResult, NamedTypeSymbolId, SelfTypeContext,
+    StructFieldTypeQuery, SymbolName, SymbolQueryContract, SymbolQueryRequest, TypeAssociatedMemberOrigin, TypeData,
+    TypeExpressionTemplate, TypeId,
 };
 
 use crate::compilation::Compilation;
@@ -231,8 +231,22 @@ impl Compilation {
             diagnostics,
         )?
         else {
+            self.report_inapplicable_member(site, member, receiver_type, diagnostics)?;
+
             return Ok(None);
         };
+
+        if !self.member_implementation_applies(
+            site,
+            surface.value(),
+            member_origin,
+            member_substitution,
+            diagnostics,
+        )? {
+            self.report_inapplicable_member(site, member, receiver_type, diagnostics)?;
+
+            return Ok(None);
+        }
 
         let (result_type, operation) = if matches!(member, AnySymbolId::UnionVariant(_)) {
             (receiver_type, None)
@@ -410,7 +424,7 @@ impl Compilation {
         Ok(Some(target))
     }
 
-    fn member_substitution(
+    pub(super) fn member_substitution(
         &self,
         binding_context: &CompilationBindingContext<'_>,
         surface: &bray_symbols::TypeAssociatedSurface,
@@ -424,11 +438,7 @@ impl Compilation {
             TypeAssociatedMemberOrigin::InherentImplementation(implementation) => implementation,
         };
 
-        let contribution = surface
-            .implementations()
-            .iter()
-            .find(|candidate| candidate.implementation() == implementation)
-            .unwrap_or_else(|| panic!("type-associated member references absent implementation {implementation:?}"));
+        let contribution = implementation_contribution(surface, implementation);
 
         let pattern = self.resolve_implementation_self_type(binding_context, implementation.into(), diagnostics)?;
 
@@ -440,6 +450,73 @@ impl Compilation {
             binding_context.semantic_values(),
         )
         .map_err(|error| implementation_match_query_error(implementation.into(), error))
+    }
+
+    /// Whether the `with(...)` clause of the implementation that declares a member is proven where the member is used.
+    fn member_implementation_applies(
+        &self,
+        site: &OperationSite<'_, '_>,
+        surface: &bray_symbols::TypeAssociatedSurface,
+        origin: TypeAssociatedMemberOrigin,
+        substitution: bray_symbols::GenericSubstitutionId,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<bool, FactQueryError> {
+        let TypeAssociatedMemberOrigin::InherentImplementation(implementation) = origin else {
+            return Ok(true);
+        };
+
+        // Checked constraints can need the module's target gate, which can itself use members.
+        if implementation_contribution(surface, implementation)
+            .generic()
+            .constraints()
+            .is_empty()
+        {
+            return Ok(true);
+        }
+
+        let context = site.binding_context;
+        let checker = CompilationCheckerContext::new(*context);
+        let semantic_context = bray_checker::semantic_unit_context(context.symbols(), site.unit);
+        let owner = context.semantic_values().generic_substitution_data(substitution).owner();
+
+        let outcome = bray_checker::generic_constraint_outcome(
+            bray_checker::CheckerUnitView::new(site.unit, &semantic_context, &checker),
+            bray_symbols::GenericConstraintObligationKey::new(owner, substitution),
+            diagnostics,
+        )
+        .map_err(FactQueryError::from)?;
+
+        Ok(!matches!(
+            outcome,
+            bray_symbols::ProofOutcome::Disproven | bray_symbols::ProofOutcome::Unknown
+        ))
+    }
+
+    fn report_inapplicable_member(
+        &self,
+        site: &OperationSite<'_, '_>,
+        member: AnySymbolId,
+        receiver_type: TypeId,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<(), FactQueryError> {
+        let source = site
+            .unit
+            .view()
+            .expression(site.expression)
+            .expect("a resolved operation belongs to its unit")
+            .origin()
+            .source_anchor()
+            .syntax();
+
+        diagnostics.add(super::inapplicable_member_diagnostic(
+            site.binding_context,
+            bray_diagnostics::DiagnosticId::from_index(diagnostics.len()),
+            member,
+            receiver_type,
+            bray_source::SourceSpan::new(source.source_id(), source.range()),
+        )?);
+
+        Ok(())
     }
 
     pub(super) fn compiler_provided_surface(
@@ -496,8 +573,25 @@ impl Compilation {
             return Ok(None);
         };
 
-        let ty = binding_context
-            .semantic_values()
+        let values = binding_context.semantic_values();
+
+        let implementation = binding_context
+            .containing_symbol(request.symbol())
+            .map_err(binding_query_error)?
+            .and_then(ImplementationSymbolId::try_from_any);
+
+        // `Self` in an implementation is its subject, whose arguments the substitution also replaces.
+        let ty = if let Some(implementation) = implementation {
+            let subject = self.resolve_implementation_self_type(binding_context, implementation, diagnostics)?;
+
+            values
+                .substitute_contextual_self(ty, SelfTypeContext::Implementation(implementation), subject)
+                .map_err(FactQueryError::SemanticValueStore)?
+        } else {
+            ty
+        };
+
+        let ty = values
             .substitute_type(ty, substitution)
             .map_err(FactQueryError::SemanticValueStore)?;
 
@@ -505,6 +599,17 @@ impl Compilation {
             .map(Some)
             .map_err(FactQueryError::from)
     }
+}
+
+fn implementation_contribution(
+    surface: &bray_symbols::TypeAssociatedSurface,
+    implementation: bray_symbols::InherentImplementationSymbolId,
+) -> &bray_symbols::TypeAssociatedImplementation {
+    surface
+        .implementations()
+        .iter()
+        .find(|candidate| candidate.implementation() == implementation)
+        .unwrap_or_else(|| panic!("type-associated member references absent implementation {implementation:?}"))
 }
 
 pub(super) fn member_is_type_qualifier_use(unit: &bray_bound_tree::BoundUnit, expression: BoundExpressionId) -> bool {

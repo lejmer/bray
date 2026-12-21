@@ -2172,6 +2172,9 @@ const NOTE_IMPLEMENT_FOR_SATISFYING_TYPES: &[MessageTemplatePart] = &[MessageTem
 const NOTE_MEET_TYPE_CONSTRAINTS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Use type arguments that meet the `with(...)` clause of the type, or state the same constraints in the `with(...)` clause of this declaration.",
 )];
+const NOTE_MEET_MEMBER_IMPLEMENTATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Use a type that matches the subject and the `with(...)` clause of the implementation that declares the member.",
+)];
 const NOTE_SEPARATE_OVERLAPPING_IMPLEMENTATIONS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Remove one of the two implementations, or make them apply to different types.",
 )];
@@ -2335,6 +2338,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ChangeFieldTypeOrStateCondition
         | DiagnosticNoteKind::ImplementForSatisfyingTypes
         | DiagnosticNoteKind::MeetTypeConstraints
+        | DiagnosticNoteKind::MeetMemberImplementation
         | DiagnosticNoteKind::SeparateOverlappingImplementations
         | DiagnosticNoteKind::GroupImplementationOverloads
         | DiagnosticNoteKind::ListMatchingImplementations
@@ -2696,6 +2700,12 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Text("a condition of "),
             MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
             MessageTemplatePart::Text(" depends on itself"),
+        ]),
+        DiagnosticKind::CheckingInapplicableMember => MessageTemplate::new(&[
+            MessageTemplatePart::Text("member "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+            MessageTemplatePart::Text(" isn't available for "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
         ]),
         DiagnosticKind::CheckingEndlessType => MessageTemplate::new(&[
             MessageTemplatePart::Text("the parts of "),
@@ -3440,6 +3450,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         }
         DiagnosticNoteKind::ImplementForSatisfyingTypes => MessageTemplate::new(NOTE_IMPLEMENT_FOR_SATISFYING_TYPES),
         DiagnosticNoteKind::MeetTypeConstraints => MessageTemplate::new(NOTE_MEET_TYPE_CONSTRAINTS),
+        DiagnosticNoteKind::MeetMemberImplementation => MessageTemplate::new(NOTE_MEET_MEMBER_IMPLEMENTATION),
         DiagnosticNoteKind::SeparateOverlappingImplementations => {
             MessageTemplate::new(NOTE_SEPARATE_OVERLAPPING_IMPLEMENTATIONS)
         }

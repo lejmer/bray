@@ -412,7 +412,7 @@ where
         TypeExpressionTemplate::Callable(callable) => {
             Ok(callable.parameters().iter().map(|parameter| parameter.mode()).collect())
         }
-        TypeExpressionTemplate::Resolved(ty) => {
+        TypeExpressionTemplate::Resolved(ty) | TypeExpressionTemplate::InherentTypeMember { ty, .. } => {
             let data = request.semantic_values().type_data(*ty);
 
             let TypeData::Callable(callable) = data else {

@@ -3,6 +3,7 @@ use std::sync::Arc;
 use bray_base::Cancellation;
 use bray_declarations::DeclarationTable;
 use bray_diagnostics::DiagnosticResult;
+use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId, ImportedSymbolSkeleton,
     MemberLookupResult, ModuleSurface, ModuleSymbolId, NamedTypeSymbolId, SemanticValueStore, SymbolGraph, SymbolKey,
@@ -12,6 +13,9 @@ use bray_syntax::SyntaxTree;
 use bray_target::TargetProfile;
 
 use crate::{BindingQueryResult, ImportedPathRoot, NameAccess, SymbolQueryErrorProvider};
+
+/// The type that a written type member stands for, or why its name finds none.
+pub type InherentTypeMemberLookup = DiagnosticResult<MemberLookupResult<TypeExpressionTemplate, AnySymbolId>>;
 
 /// Injected read-only services available to one binding computation.
 pub trait BindingQueryContext: Send + Sync {
@@ -101,6 +105,17 @@ pub trait BindingQueryContext: Send + Sync {
         &self,
         definition: AnySymbolId,
     ) -> BindingQueryResult<Option<Arc<DiagnosticResult<TypeExpressionTemplate>>>, Self::UpstreamError>;
+
+    /// Finds the type member `name` that an inherent implementation declares for a written type.
+    ///
+    /// `reference` is what the diagnostics of a member that doesn't apply to the type point to. Returns `None` when
+    /// the member's type is still being bound by a request that reached this reference, so it depends on itself.
+    fn inherent_type_member(
+        &self,
+        subject: &TypeExpressionTemplate,
+        name: &str,
+        reference: SourceSpan,
+    ) -> BindingQueryResult<Option<InherentTypeMemberLookup>, Self::UpstreamError>;
 
     /// Returns the checked lexical imports and re-exports of one source module.
     fn module_surface(

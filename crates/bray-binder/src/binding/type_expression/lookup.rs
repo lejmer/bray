@@ -11,8 +11,8 @@ use bray_syntax::{
 
 use super::core::{TypeExpressionBinder, token_text};
 use crate::lookup::{
-    NameReference, ResolvedName, bind_source_path, classify_type, combine_name_lookups, lookup_diagnostic,
-    lookup_surface_name, lookup_surface_name_with_imports,
+    NameReference, ResolvedName, ResolvedTypeName, bind_source_path, classify_type, combine_name_lookups,
+    lookup_diagnostic, lookup_surface_name, lookup_surface_name_with_imports, path_references,
 };
 use crate::{BindingError, BindingQueryError, BindingQueryResult};
 
@@ -124,7 +124,34 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
 
         self.report_lookup(path, DiagnosticNameKind::Type, &lookup);
 
+        if matches!(lookup, MemberLookupResult::Found(ResolvedTypeName::InherentMember(_)))
+            && !self.names_type_without_arguments(path)?
+        {
+            return Ok(MemberLookupResult::Malformed(Box::new([])));
+        }
+
         Ok(lookup)
+    }
+
+    /// Checks that the type before the last name of a path, such as `Buffer` in `Buffer.Cursor`, takes no generic
+    /// arguments, because the path gives it none.
+    fn names_type_without_arguments(&mut self, path: &PathSyntax) -> BindingQueryResult<bool, Upstream> {
+        let mut names = path_references(path).expect("a resolved path has names");
+
+        names.pop();
+
+        let Some(subject) = names.last().map(NameReference::span) else {
+            return Ok(true);
+        };
+
+        match self.bind_path_names(names)?.classify(classify_type) {
+            MemberLookupResult::Found(ResolvedTypeName::Named(definition)) => {
+                let parameters = self.named_type_parameters(definition)?.len();
+
+                self.validate_generic_argument_count(path.source(), subject.range(), None, parameters)
+            }
+            _ => Ok(true),
+        }
     }
 
     pub(super) fn bind_trait_path(
@@ -183,10 +210,17 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         &self,
         path: &PathSyntax,
     ) -> BindingQueryResult<MemberLookupResult<ResolvedName>, Upstream> {
-        let references = path
-            .identifier_tokens()
-            .filter_map(|token| token_text(path.source(), &token))
-            .collect::<Vec<_>>();
+        match path_references(path) {
+            Some(names) => self.bind_path_names(names),
+            None => Ok(MemberLookupResult::Malformed(Box::new([]))),
+        }
+    }
+
+    fn bind_path_names(
+        &self,
+        names: Vec<NameReference>,
+    ) -> BindingQueryResult<MemberLookupResult<ResolvedName>, Upstream> {
+        let references = names.iter().map(NameReference::text).collect::<Vec<_>>();
 
         let Some(first) = references.first() else {
             return Ok(MemberLookupResult::Malformed(Box::new([])));
@@ -261,7 +295,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             self.imports.declarations(),
             imported_root,
             module,
-            path,
+            names,
             crate::lookup::NameAccess::Local,
             ordinary,
             &mut |owner, name, access| self.imports.semantic_member_lookup(owner, name, access),

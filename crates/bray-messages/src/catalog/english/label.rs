@@ -365,6 +365,9 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::KeptAcrossAwait => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this value is kept while the task waits",
         )]),
+        DiagnosticLabelKind::InapplicableMember => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "the implementation that declares this member doesn't apply to the type",
+        )]),
         DiagnosticLabelKind::UnsatisfiedTypeConstraint => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this type doesn't meet the with clause of its declaration",
         )]),

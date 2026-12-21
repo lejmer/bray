@@ -18,5 +18,5 @@ pub(crate) use dependency::{lookup_dependency_declared, module_using_access};
 pub use imported::ImportedPathRoot;
 pub(crate) use owner::bind_owner_path;
 pub use owner::bind_owner_surface_path;
-pub(crate) use prefix::lookup_surface_name_with_imports;
 pub(super) use prefix::token_reference;
+pub(crate) use prefix::{lookup_surface_name_with_imports, path_references};
