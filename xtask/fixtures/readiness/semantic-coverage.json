@@ -140,7 +140,7 @@
     },
     {
       "name": "control-flow-and-refinement",
-      "production": [{ "path": "crates/bray-checker/src/body/obligations.rs", "item": "Obligations::decided_checks" }, { "path": "crates/bray-checker/src/body/obligations.rs", "item": "Obligations::reached_unreachable_blocks" }],
+      "production": [{ "path": "crates/bray-checker/src/body/obligations.rs", "item": "Obligations::decided_checks" }, { "path": "crates/bray-checker/src/body/obligations.rs", "item": "Obligations::missing_proofs" }],
       "diagnostic_source_tests": ["storage_plans_retain_recovery_without_panicking"],
       "valid_source_tests": ["loops_and_merges_keep_what_every_way_establishes"],
       "boundary_tests": ["malformed_calls_and_conversions_preserve_category_specific_recovery"],
