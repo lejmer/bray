@@ -100,9 +100,10 @@ Any other borrow in an input was already inside that input. It can be part of an
 the storage that a lent borrow reaches.
 
 The result can depend on a lent borrow only when its declared type has a place for a borrow. A borrow type is such a
-place, and so is a raw pointer. A type has a place when one of its parts does. A type parameter, a type-valued trait
-member, and `Self` in a trait have none, whatever type a call selects for them, unless the declaration's `with(...)`
-clause equates them to a type that has one.
+place, and so is a raw pointer. A type has a place when one of its parts does. An `OwnedPointer<T>` and a
+`SharedOwner<T>` have a place only when `T` has one, because nobody lends memory that a value owns. A type parameter, a
+type-valued trait member, and `Self` in a trait have none, whatever type a call selects for them, unless the
+declaration's `with(...)` clause equates them to a type that has one.
 
 The result can depend on every borrow that was already inside the inputs when its declared type has a place for a
 borrow. When it has none, the result can depend on the borrows within input values whose declared type is a type
@@ -256,6 +257,9 @@ func add(pos list: &mut std.collection.List<&Item>, pos item: &Item)
 ```
 
 After the call, `list` depends on `item`.
+
+The declaration behind a callable value can know the type that a type parameter stands for. A call through a callable
+value can therefore store every borrow in its inputs in any part of its write set whose type can contain a borrow.
 
 The body is checked against its declaration. A lent borrow that the body stores where the declaration has no place for
 it is rejected.

@@ -14,6 +14,25 @@ Lifecycle declarations can appear in:
 
 Type-body and inherent implementation lifecycle declarations are type-wide lifecycle declarations.
 
+An implementation that declares `destruct` or `finalize` can't have a `with(...)` clause. All values of a type end the
+same way, so a condition that the end needs belongs on the type.
+
+```bray
+struct Holder<T>
+    with(T: Shown)
+{
+    value: T;
+}
+
+impl Holder<T>
+{
+    destruct()
+    {
+        ...
+    }
+}
+```
+
 Trait lifecycle requirements describe lifecycle behavior that an implementing subject must satisfy.
 
 Trait implementation lifecycle declarations can define only `enter` and `exit` fulfillments required by the trait being
