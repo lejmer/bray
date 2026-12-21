@@ -120,6 +120,7 @@ trusted internal func prepare_provider(pos key: usize, pos binding: &ProviderBin
         trusted bray.runtime.bootstrap.pool.protocol_access(),
         !core.memory.is_null<bray.runtime.bootstrap.provider.Callbacks>(binding.provider.callbacks.address)
     )
+    borrows(binding.provider)
     uses(foreign_call, raw_memory, unchecked_init)
 {
     let residency = match consume trusted bray.runtime.bootstrap.heap.try_buffer<Residency>(1)

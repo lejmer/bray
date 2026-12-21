@@ -280,6 +280,7 @@ trusted internal func take_retirement_provider(
 ) -> bray.runtime.bootstrap.provider.Reference
     requires(trusted bray.runtime.bootstrap.provider.native_owned_reference(reference = &retirement.provider))
     ensures(trusted bray.runtime.bootstrap.provider.native_owned_reference(reference = &result))
+    borrows(retirement.provider)
 {
     return std.memory.replace<bray.runtime.bootstrap.provider.Reference>(
         &mut retirement.provider,

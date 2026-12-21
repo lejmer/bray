@@ -32,7 +32,7 @@ internal union ProductReservation
 
 trusted internal func find_product(pos products: &mut std.memory.RawBuffer<Product>, pos key: usize) -> (&mut Product)?
     executes(pure, total)
-    borrows(products.pointer.address[0..products.initialized])
+    borrows(&mut products.pointer.address[0..products.initialized])
     uses(raw_memory)
 {
     let rows = trusted std.memory.initialized_slice_mut<Product>(products);
@@ -243,6 +243,7 @@ trusted internal func fresh_product(
     pos epoch: u64
 ) -> Product
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
+    borrows(descriptor, provider.*)
 {
     if let ?loaded = provider
     {

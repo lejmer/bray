@@ -25,6 +25,7 @@ trusted internal func retain_wake_claim(pos source: &u64) -> Reference
         trusted retained(owner = &result),
         trusted owned_reference(owner = &result)
     )
+    borrows()
     uses(raw_memory, unchecked_alias, intrinsic)
 {
     let address = std.numeric.truncate_to<usize, u64>(trusted std.memory.read<u64>(std.memory.address_of<u64>(source)));
@@ -51,6 +52,7 @@ trusted internal func retain_wake_claim(pos source: &u64) -> Reference
     let borrow = trusted lambda(pos source: &u64, pos slot: &Slot) -> Reference
         requires(trusted bray.runtime.bootstrap.execution.wake_input(owner = source))
         ensures(trusted retained(owner = &result))
+        borrows(slot.*)
     {
         return
         {
@@ -76,6 +78,7 @@ trusted internal func retain_source_claim(pos source: &u64) -> Reference
         trusted owned_reference(owner = &result),
         trusted resolution_owner(owner = &result)
     )
+    borrows()
 {
     let permit = trusted lambda(pos source: &u64)
         requires(trusted bray.runtime.bootstrap.execution.resolution_input(owner = source))

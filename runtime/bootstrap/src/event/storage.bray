@@ -88,6 +88,7 @@ trusted internal func initialize_domain(pos allocation: DataPointer<u8>) -> Refe
 trusted internal func retain_event(pos owner: &Reference) -> Reference
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = &result), trusted owned_reference(owner = &result))
+    borrows(owner.pointer.address.*)
     uses(intrinsic)
 {
     let value = trusted domain(owner);
@@ -180,6 +181,7 @@ trusted internal func take_optional_reference(pos owner: Reference?) -> Referenc
 trusted internal func read_owned_reference(pos input: &DataPointer<Reference>) -> Reference
     requires(trusted reference_slot(owner = input), trusted release_entry(pointer = input))
     ensures(trusted retained(owner = &result), trusted owned_reference(owner = &result))
+    borrows(input.*)
     uses(raw_memory)
 {
     let pointer = trusted std.memory.read<DataPointer<Reference>>(std.memory.address_of<DataPointer<Reference>>(input));

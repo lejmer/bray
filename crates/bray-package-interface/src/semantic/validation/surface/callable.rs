@@ -52,7 +52,7 @@ impl InterfaceSemantics {
 
         for ty in &*self.types {
             if let crate::InterfaceType::Callable(callable) = ty {
-                self.validate_promise_terms(callable.phase_behaviors(), callable.parameters().len(), surface)?;
+                self.validate_phase_inputs(callable.phase_behaviors(), callable.parameters().len(), surface)?;
             }
         }
 
@@ -141,23 +141,12 @@ impl InterfaceSemantics {
             return Err(broken_declaration_rule(Rule::ReceiverMismatch, subject));
         }
 
-        let borrows = signature.borrows().unwrap_or_default().iter().map(|entry| (entry, false));
-        let writes = signature.writes().unwrap_or_default().iter().map(|entry| (entry, true));
-
-        for (entry, is_write) in borrows.chain(writes) {
-            let is_valid = match entry.root() {
-                bray_symbols::AccessPathRoot::Receiver => signature.receiver().is_some(),
-                bray_symbols::AccessPathRoot::Parameter(ordinal) => {
-                    ordinal.to_index().is_some_and(|ordinal| ordinal < signature.parameters().len())
-                }
-                // A result keeps only borrows that a call is lent, and storage outside the program isn't. It has no parts.
-                bray_symbols::AccessPathRoot::External => is_write && entry.steps().is_empty(),
-            };
-
-            if !is_valid {
-                return Err(broken_declaration_rule(Rule::SignatureAccessPathRoot, subject));
-            }
-        }
+        validate_clause_roots(
+            signature.clauses(),
+            signature.receiver().is_some(),
+            signature.parameters().len(),
+            subject,
+        )?;
 
         self.validate_execution_phase_promises(record)
     }
@@ -408,13 +397,17 @@ impl InterfaceSemantics {
         Ok(())
     }
 
-    /// Checks that conditional promises only constrain the callable's inputs.
-    pub(super) fn validate_promise_terms(
+    /// Checks that the access clauses and conditional promises of a callable speak only of its inputs.
+    pub(super) fn validate_phase_inputs(
         &self,
         behaviors: &CallablePhaseBehaviors<InterfaceIds>,
         inputs: usize,
         surface: &PackageInterfaceSurface,
     ) -> Result<(), InterfaceValidationError> {
+        for behavior in behaviors.phases() {
+            validate_clause_roots(behavior.clauses(), false, inputs, None)?;
+        }
+
         for promise in behaviors.phases().flat_map(|behavior| behavior.execution_promises()) {
             for term in promise.entry().iter().filter_map(|predicate| predicate.condition()) {
                 self.validate_execution_term(term, inputs, false, surface)?;
@@ -423,6 +416,41 @@ impl InterfaceSemantics {
 
         Ok(())
     }
+}
+
+/// Checks that each entry of the access clauses of a callable starts from one of its inputs, or from `external` where that
+/// has a meaning.
+fn validate_clause_roots(
+    clauses: &bray_symbols::AccessClauses<InterfaceIds>,
+    has_receiver: bool,
+    parameters: usize,
+    subject: Option<Subject>,
+) -> Result<(), InterfaceValidationError> {
+    let borrows = clauses.borrows().unwrap_or_default().iter().map(|entry| (entry, false));
+    let writes = clauses.writes().unwrap_or_default().iter().map(|entry| (entry, true));
+
+    // An `isolated(...)` postcondition is isolated from a path or from `external`, like a write.
+    let isolated = clauses
+        .isolated()
+        .iter()
+        .flat_map(|isolation| [(isolation.storage(), false), (isolation.from(), true)]);
+
+    for (entry, is_write) in borrows.chain(writes).chain(isolated) {
+        let is_valid = match entry.root() {
+            bray_symbols::AccessPathRoot::Receiver => has_receiver,
+            bray_symbols::AccessPathRoot::Parameter(ordinal) => {
+                ordinal.to_index().is_some_and(|ordinal| ordinal < parameters)
+            }
+            // A result keeps only borrows that a call is lent, and storage outside the program isn't. It has no parts.
+            bray_symbols::AccessPathRoot::External => is_write && entry.steps().is_empty(),
+        };
+
+        if !is_valid {
+            return Err(broken_declaration_rule(Rule::SignatureAccessPathRoot, subject));
+        }
+    }
+
+    Ok(())
 }
 
 fn validate_callable_parameter_default(

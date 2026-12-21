@@ -44,7 +44,7 @@ impl BodyInput {
             let place = MirPlace::new(storage, [], data.ty());
 
             input.start = terms.operand_at_entry(&MirOperand::Move(place.clone()));
-            input.reference = terms.carries_borrows(data.ty()).then_some(place);
+            input.reference = terms.carries_references(data.ty()).then_some(place);
 
             let changeable = clauses
                 .completion

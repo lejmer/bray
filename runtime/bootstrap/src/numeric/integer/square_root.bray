@@ -79,7 +79,7 @@ trusted internal func square_root_base(pos value: &Natural) -> (Natural, bool)
 
         if trusted compare_shifted(&remainder, &root, 1, true) >= 0
         {
-            trusted subtract_shifted(&mut remainder, &root, 1, true);
+            trusted subtract_shifted(trusted write_words(&mut remainder), &root, 1, true);
 
             let previous: u64 = trusted word(&root, 0);
 

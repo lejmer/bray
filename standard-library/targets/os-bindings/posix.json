@@ -455,7 +455,8 @@
           "dependencies": [
             "foreign_call",
             "raw_memory"
-          ]
+          ],
+          "borrows": []
         },
         {
           "name": "posix_spawn",

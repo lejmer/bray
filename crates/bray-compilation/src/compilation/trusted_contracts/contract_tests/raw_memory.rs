@@ -4,7 +4,7 @@ use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn copied_addresses_keep_value_dependencies_without_the_container_loan() {
-    for mutation in ["", "source = 1;"] {
+    for (mutation, valid) in [("", true), ("source = 1;", false)] {
         let source = format!(
             r#"
             trusted module app;
@@ -34,6 +34,7 @@ fn copied_addresses_keep_value_dependencies_without_the_container_loan() {
             trusted func retain(pos owner: &Reference) -> Reference
                 requires(trusted acquired(owner = &owner.acquisition))
                 ensures(trusted acquired(owner = &result.acquisition))
+                borrows(owner.pointer)
             {{
                 return
                 {{
@@ -66,7 +67,12 @@ fn copied_addresses_keep_value_dependencies_without_the_container_loan() {
 
         let checked = crate::test_support::source_function_lowering(&application, "caller");
 
-        assert!(!checked.diagnostics().has_errors(), "{source}: {checked:#?}");
+        // The copied address still depends on `source`, but not on the borrow of the reference that it was copied from.
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            checked.diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingConflictingBorrow),
+            &source,
+        );
     }
 }
 

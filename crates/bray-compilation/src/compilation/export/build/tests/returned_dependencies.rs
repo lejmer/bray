@@ -1497,7 +1497,7 @@ fn imported_generic_addresses_retain_authority_only_while_the_owner_lives() {
 
         bray_testing::assert_goal_state_diagnostic_outcome(
             diagnostics,
-            (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+            (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency),
             body,
         );
     }
@@ -2958,6 +2958,7 @@ fn copied_handle_fields_do_not_retain_returned_view_loans() {
         }
 
         func copy_link_from_view(pos owner: &LinkOwner) -> Link
+            borrows(owner.link)
         {
             return link_view(owner).link;
         }
@@ -2984,6 +2985,7 @@ fn copied_handle_fields_do_not_retain_returned_view_loans() {
         }
 
         func retain(pos owner: &Handle) -> Handle
+            borrows(owner.pointer)
         {
             return
             {
@@ -3048,8 +3050,8 @@ fn copied_handle_fields_do_not_retain_returned_view_loans() {
 
                 return api.retain(api.reference(&local));
             "#,
-            // Raw addresses carry no access authority or borrow lifetime.
-            true,
+            // The copied address still depends on the storage of `value`.
+            false,
         ),
     ] {
         let caller = format!(
@@ -3574,7 +3576,7 @@ fn results_without_a_place_keep_only_borrows_within_values_of_unknown_types() {
         {
             type Element = T;
 
-            mut func next() -> T? borrows()
+            mut func next() -> T? borrows(self.values.*)
             {
                 if self.index >= 3 { return none; }
                 let value: T = self.values.items[self.index];
@@ -3606,7 +3608,7 @@ fn results_without_a_place_keep_only_borrows_within_values_of_unknown_types() {
         struct Reader<T> { record: &Record; read: func(pos record: &Record) -> T; }
 
         func number(pos record: &Record) -> &i32 { return &record.number; }
-        func read<T>(pos reader: &Reader<T>) -> T borrows() { return reader.read(reader.record); }
+        func read<T>(pos reader: &Reader<T>) -> T { return reader.read(reader.record); }
 
         CALLER
     "#;
@@ -3650,11 +3652,7 @@ fn entries_through_stored_shared_borrows_name_the_stored_borrow() {
     for (clause, body, expected) in [
         ("borrows(cursor.record.*)", "return &cursor.record.*.number;", None),
         ("borrows(cursor.record.number)", "return &cursor.record.*.number;", None),
-        (
-            "borrows(cursor.record)",
-            "return &cursor.record.*.number;",
-            Some(bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency),
-        ),
+        ("borrows(cursor.record)", "return &cursor.record.*.number;", None),
         (
             "borrows(cursor.record.*)",
             "return &cursor.count;",

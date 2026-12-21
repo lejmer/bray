@@ -80,6 +80,7 @@ trusted internal func run_entry(pos context: DataPointer<u8>)
             attachment.status == 0
         )
         ensures(trusted scope_owned(owner = &result.marker))
+        borrows(worker)
     {
         return
         {

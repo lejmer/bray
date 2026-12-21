@@ -24,6 +24,7 @@ internal struct ChannelState<T>
     trusted mut func take_storage() -> std.memory.RawBuffer<T>
         requires(trusted std.channel.owner.valid(&self.instance))
         ensures(trusted std.channel.owner.valid(&self.instance))
+        borrows(self.storage)
         uses(raw_memory, unchecked_init, layout_reinterpret)
     {
         let storage = trusted internal std.memory.take_buffer<Uninit<T>>(&mut self.storage);

@@ -126,39 +126,31 @@ fn publishing_global_addresses_keeps_unpublished_input_ownership() {
 }
 
 #[test]
-fn storing_address_bits_does_not_bind_destination_initialization_to_the_pointee() {
-    for (after, valid) in [
-        ("_ = bits;", true),
-        ("_ = trusted core.memory.read<u32>(bits);", false),
-    ] {
-        let application = compilation(&format!(
-            r#"
-            trusted module app;
-            using core.memory;
-            trusted func caller()
-                uses(raw_memory, unchecked_init)
-            {{
-                let mut storage: DataPointer<u32> = core.memory.null<u32>();
-                let slot = core.memory.address_of_mut<DataPointer<u32>>(&mut storage);
-                {{
-                    let payload: u32 = 7;
-                    let pointer = core.memory.address_of<u32>(&payload);
-                    trusted core.memory.write<DataPointer<u32>>(slot, pointer);
-                }}
-                let bits = trusted core.memory.read<DataPointer<u32>>(slot);
-                {after}
-            }}
-            "#
-        ));
+fn storing_address_bits_in_outer_storage_cannot_outlive_the_pointee() {
+    let application = compilation(
+        r#"
+        trusted module app;
+        using core.memory;
+        trusted func caller()
+            uses(raw_memory, unchecked_init)
+        {
+            let mut storage: DataPointer<u32> = core.memory.null<u32>();
+            let slot = core.memory.address_of_mut<DataPointer<u32>>(&mut storage);
+            {
+                let payload: u32 = 7;
+                let pointer = core.memory.address_of<u32>(&payload);
+                trusted core.memory.write<DataPointer<u32>>(slot, pointer);
+            }
+            let bits = trusted core.memory.read<DataPointer<u32>>(slot);
+            _ = bits;
+        }
+        "#,
+    );
 
-        let diagnostics = application.check_diagnostics();
-
-        bray_testing::assert_goal_state_diagnostic_outcome(
-            diagnostics,
-            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
-            after,
-        );
-    }
+    bray_testing::assert_goal_state_diagnostic_kind(
+        application.check_diagnostics(),
+        DiagnosticKind::CheckingEscapingStorageDependency,
+    );
 }
 
 #[test]
@@ -166,7 +158,7 @@ fn address_retirement_preserves_only_independent_returned_guarantees() {
     let receipt_declarations = super::fixtures::RECEIPT_DECLARATIONS;
 
     for (after, valid) in [
-        ("observe_marker(&receipt);", true),
+        ("observe_marker(&receipt);", false),
         ("observe_address(&receipt);", false),
     ] {
         let source = format!(
@@ -202,7 +194,7 @@ fn address_retirement_preserves_only_independent_returned_guarantees() {
 
         bray_testing::assert_goal_state_diagnostic_outcome(
             compilation(&source).check_diagnostics(),
-            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            (!valid).then_some(DiagnosticKind::CheckingEscapingStorageDependency),
             &source,
         );
     }
@@ -223,11 +215,11 @@ fn address_guarantees_follow_derived_values_without_revoking_independent_markers
         ),
         (
             "let receipt = { let payload: u32 = 0; yield shifted(core.memory.address_of<u32>(&payload)); }; observe_marker(&receipt);",
-            true,
+            false,
         ),
         (
             "let receipt = { let payload: u32 = 0; yield shifted(core.memory.address_of<u32>(&payload)); }; let complete = receipt; observe_marker(&complete);",
-            true,
+            false,
         ),
     ] {
         let application = compilation(&format!(
@@ -261,7 +253,7 @@ fn address_guarantees_follow_derived_values_without_revoking_independent_markers
 
         bray_testing::assert_goal_state_diagnostic_outcome(
             diagnostics,
-            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            (!valid).then_some(DiagnosticKind::CheckingEscapingStorageDependency),
             body,
         );
     }
@@ -319,7 +311,7 @@ fn input_postconditions_expire_only_their_address_access() {
             ),
             (
                 format!("let returned = {{ let payload: u32 = 0; yield {call}; }}; observe_marker(&receipt);"),
-                true,
+                false,
             ),
         ] {
             let application = compilation(&format!(
@@ -364,7 +356,7 @@ fn input_postconditions_expire_only_their_address_access() {
 
             bray_testing::assert_goal_state_diagnostic_outcome(
                 diagnostics,
-                (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+                (!valid).then_some(DiagnosticKind::CheckingEscapingStorageDependency),
                 format_args!("{setter}\n{body}"),
             );
         }

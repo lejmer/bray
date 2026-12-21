@@ -130,7 +130,7 @@ impl BodyPremises<'_> {
                     _ => None,
                 };
 
-                if ty.is_some_and(|ty| self.terms.carries_borrows(ty)) {
+                if ty.is_some_and(|ty| self.terms.carries_references(ty)) {
                     results.push((location, result));
                 }
             }

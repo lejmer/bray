@@ -921,7 +921,7 @@ fn copied_stored_borrow_outlives_its_consumed_carrier() {
         module app;
         struct Holder {
             reference: &bool;
-            func get() -> &bool borrows() { return self.reference; }
+            func get() -> &bool borrows(self.reference) { return self.reference; }
             consume func finish() {}
         }
         func test(pos holder: Holder) -> &bool {

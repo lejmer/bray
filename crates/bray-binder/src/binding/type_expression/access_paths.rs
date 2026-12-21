@@ -2,19 +2,22 @@ use std::sync::Arc;
 
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel,
-    DiagnosticLabelKind, DiagnosticNameKind, DiagnosticResult, DiagnosticSnippet, SeverityKind,
+    DiagnosticLabelKind, DiagnosticNameKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticResult, DiagnosticSnippet,
+    SeverityKind,
 };
 use bray_source::SourceSpan;
-use bray_symbols::{AccessPathRoot, MemberLookupResult, SymbolOrdinal};
+use bray_symbols::{AccessPathRoot, BorrowKind, MemberLookupResult, SymbolOrdinal};
 use bray_syntax::{
-    AccessExpressionSyntax, BorrowsClauseSyntax, ElementIndexOperationSyntax, ExpressionSyntax,
-    MemberAccessOperationSyntax, ParameterListSyntax, SliceIndexOperationSyntax, SourceSyntaxNode, SyntaxKind,
-    SyntaxNodeView, SyntaxWalkControl, TargetSelectionOperationSyntax, WritesClauseSyntax, walk_direct_child_nodes,
+    AccessExpressionSyntax, BorrowsClauseSyntax, CallOperationSyntax, DependencyEntrySyntax,
+    ElementIndexOperationSyntax, EnsuresClauseSyntax, ExpressionSyntax, MemberAccessOperationSyntax,
+    ParameterListSyntax, SliceIndexOperationSyntax, SourceSyntaxNode, SyntaxKind, SyntaxNodeView, SyntaxWalkControl,
+    TargetSelectionOperationSyntax, WritesClauseSyntax, walk_direct_child_nodes,
 };
 
 use crate::lookup::{NameReference, lookup_diagnostic};
 
-/// What the `borrows(...)` and `writes(...)` clauses of a declaration name, with nothing for a clause that it lacks.
+/// What the `borrows(...)` and `writes(...)` clauses of a declaration name, with nothing for a clause that it lacks, and
+/// the `isolated(...)` postconditions of its `ensures(...)` clauses.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct AccessPathClauses {
     /// The storage that the result can keep borrowed. The steps after each root are resolved once the types of the
@@ -22,6 +25,8 @@ pub struct AccessPathClauses {
     pub borrows: Option<Arc<[ClausePath]>>,
     /// The storage that a call can change.
     pub writes: Option<Arc<[ClausePath]>>,
+    /// Each `isolated(storage = ..., from = ...)` postcondition, as the storage and the path that it is isolated from.
+    pub isolated: Arc<[(ClausePath, ClausePath)]>,
 }
 
 /// An entry of a clause whose steps still need the types of the parameters.
@@ -29,6 +34,8 @@ pub struct AccessPathClauses {
 pub struct ClausePath {
     root: AccessPathRoot,
     steps: Box<[ClauseStep]>,
+    /// The kind of an entry of a `borrows(...)` clause written as a borrow, such as `&item.name`.
+    borrow: Option<BorrowKind>,
     span: SourceSpan,
     spelling: DiagnosticSnippet,
 }
@@ -103,6 +110,11 @@ impl ClausePath {
         &self.steps
     }
 
+    /// Returns the kind of the borrow that the entry writes, or none for an entry that names the value of the path.
+    pub const fn borrow(&self) -> Option<BorrowKind> {
+        self.borrow
+    }
+
     /// Returns where the source writes the entry.
     pub const fn span(&self) -> SourceSpan {
         self.span
@@ -113,10 +125,39 @@ impl ClausePath {
         unsupported(self.span, self.spelling.clone())
     }
 
-    /// Whether the storage that another entry names lies within what this one names. An element or a range covers
-    /// every element or range of the same storage, because an entry doesn't say which one it selects.
+    /// Returns an entry that borrows mutably what the call is lent only shared.
+    pub fn mutable_through_shared(&self) -> Diagnostic {
+        self.invalid_borrow(
+            DiagnosticKind::CheckingBorrowsEntryMutableThroughShared,
+            DiagnosticNoteKind::BorrowEntryShared,
+        )
+    }
+
+    /// Returns an entry that borrows storage that the call owns.
+    pub fn owned_input(&self) -> Diagnostic {
+        self.invalid_borrow(
+            DiagnosticKind::CheckingBorrowsEntryOwnedInput,
+            DiagnosticNoteKind::NameOwnedEntryValue,
+        )
+    }
+
+    fn invalid_borrow(&self, kind: DiagnosticKind, note: DiagnosticNoteKind) -> Diagnostic {
+        Diagnostic::new(DiagnosticId::new(self.span.range().start().bytes()), kind, SeverityKind::Error)
+            .with_primary_span(self.span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidDeclaration, self.span))
+            .with_arg(DiagnosticArg::spelling(
+                DiagnosticArgName::ReferencedName,
+                self.spelling.clone(),
+            ))
+            .with_note(DiagnosticNote::new(note))
+    }
+
+    /// Whether what another entry names lies within what this one names, as [`AccessPath::covers`] says.
+    ///
+    /// [`AccessPath::covers`]: bray_symbols::AccessPath::covers
     fn covers(&self, other: &Self) -> bool {
         self.root == other.root
+            && <bray_symbols::AccessPath>::covers_kind(self.borrow, other.borrow)
             && self.steps.len() <= other.steps.len()
             && self.steps.iter().zip(&other.steps).all(|(step, other)| match (step, other) {
                 (ClauseStep::Field(step), ClauseStep::Field(other)) => step.name == other.name,
@@ -141,24 +182,36 @@ pub fn bind_access_path_clauses(
     let mut diagnostics = DiagnosticBag::new();
     let mut borrows = None;
     let mut writes = None;
+    let mut isolated = Vec::new();
 
     walk_direct_child_nodes(&declaration, |child| {
-        let mut bind =
-            |paths: &mut dyn Iterator<Item = AccessExpressionSyntax>, is_write, named: &mut Option<Vec<ClausePath>>| {
-                let entries = distinct(paths.filter_map(|path| {
-                    bind_entry(&path, has_receiver, parameters, is_write, is_constant, &mut diagnostics)
-                }));
+        let mut bind = |paths: &mut dyn Iterator<Item = (AccessExpressionSyntax, Option<BorrowKind>)>,
+                        is_write,
+                        named: &mut Option<Vec<ClausePath>>| {
+            let entries = distinct(paths.filter_map(|(path, borrow)| {
+                let entry = bind_entry(&path, has_receiver, parameters, is_write, is_constant, &mut diagnostics)?;
 
-                *named = Some(match named.take() {
-                    Some(named) => within_both(&named, &entries),
-                    None => entries,
-                });
-            };
+                Some(ClausePath { borrow, ..entry })
+            }));
+
+            *named = Some(match named.take() {
+                Some(named) => within_both(&named, &entries),
+                None => entries,
+            });
+        };
 
         if let Some(clause) = child.cast::<BorrowsClauseSyntax>() {
-            bind(&mut clause.entries().map(|entry| entry.access_path()), false, &mut borrows);
+            let mut entries = clause.entries().map(|entry| (entry.access_path(), entry_borrow(&entry)));
+
+            bind(&mut entries, false, &mut borrows);
         } else if let Some(clause) = child.cast::<WritesClauseSyntax>() {
-            bind(&mut clause.access_paths(), true, &mut writes);
+            bind(&mut clause.access_paths().map(|path| (path, None)), true, &mut writes);
+        } else if let Some(clause) = child.cast::<EnsuresClauseSyntax>() {
+            for expression in clause.expressions() {
+                if let Some(call) = isolation_call(&expression) {
+                    isolated.extend(bind_isolation(&expression, &call, has_receiver, parameters, &mut diagnostics));
+                }
+            }
         }
 
         SyntaxWalkControl::SkipChildren
@@ -168,12 +221,111 @@ pub fn bind_access_path_clauses(
         AccessPathClauses {
             borrows: borrows.map(Into::into),
             writes: writes.map(Into::into),
+            isolated: isolated.into(),
         },
         diagnostics,
     )
 }
 
+/// Returns whether a predicate expression is a call of the built-in storage predicate `isolated`. Its arguments are
+/// access paths, so the declaration's clauses bind it, not the predicate expressions.
+pub fn is_isolation(expression: &ExpressionSyntax) -> bool {
+    isolation_call(expression).is_some()
+}
+
+/// Returns the call operation of a call of `isolated`.
+fn isolation_call(expression: &ExpressionSyntax) -> Option<CallOperationSyntax> {
+    let call = expression.call_operations().next()?;
+    let callee = expression.expressions().next()?.primary_expression()?.access_expression()?;
+
+    let mut steps = 0;
+
+    walk_direct_child_nodes(&callee, |_| {
+        steps += 1;
+
+        SyntaxWalkControl::Stop
+    });
+
+    let name = callee.identifier_token()?;
+
+    (steps == 0 && name.text(callee.source().text()) == Some("isolated")).then_some(call)
+}
+
+/// Binds the arguments of a call of `isolated`, which name the storage and the path, or `external`, that it is isolated
+/// from.
+fn bind_isolation(
+    expression: &ExpressionSyntax,
+    call: &CallOperationSyntax,
+    has_receiver: bool,
+    parameters: &ParameterListSyntax,
+    diagnostics: &mut DiagnosticBag,
+) -> Option<(ClausePath, ClausePath)> {
+    let source = expression.source();
+    let mut storage = None;
+    let mut from = None;
+    let mut complete = true;
+
+    for argument in call.argument_list().arguments() {
+        let name = argument.identifier_token().and_then(|token| token.text(source.text()));
+        let path = argument_path(&argument.expression());
+
+        let (slot, is_from) = match name {
+            Some("storage") if storage.is_none() => (&mut storage, false),
+            Some("from") if from.is_none() => (&mut from, true),
+            _ => {
+                complete = false;
+
+                continue;
+            }
+        };
+
+        match path {
+            Some(path) => *slot = bind_entry(&path, has_receiver, parameters, is_from, false, diagnostics),
+            None => complete = false,
+        }
+    }
+
+    match (storage, from) {
+        (Some(storage), Some(from)) if complete => Some((storage, from)),
+        _ => {
+            let range = expression.range();
+
+            diagnostics.add(unsupported(
+                SourceSpan::new(source.source_id(), range),
+                DiagnosticSnippet::from_source(source, range),
+            ));
+
+            None
+        }
+    }
+}
+
+/// Returns the access path that an argument of a storage predicate is, when it is one.
+fn argument_path(expression: &ExpressionSyntax) -> Option<AccessExpressionSyntax> {
+    let mut children = 0;
+
+    walk_direct_child_nodes(expression, |_| {
+        children += 1;
+
+        SyntaxWalkControl::Continue
+    });
+
+    if children != 1 || expression.operator_token().is_some() {
+        return None;
+    }
+
+    expression.primary_expression()?.access_expression()
+}
+
 /// Returns the entries that name what lies within the storage that both lists name.
+/// Returns the kind of the borrow that an entry of a `borrows(...)` clause writes.
+fn entry_borrow(entry: &DependencyEntrySyntax) -> Option<BorrowKind> {
+    entry.ampersand_token().map(|_| match entry.mut_keyword() {
+        Some(_) => BorrowKind::Mutable,
+        None => BorrowKind::Shared,
+    })
+}
+
 fn within_both(first: &[ClausePath], second: &[ClausePath]) -> Vec<ClausePath> {
     let within = |entry: &&ClausePath, other: &[ClausePath]| other.iter().any(|other| other.covers(entry));
 
@@ -255,7 +407,7 @@ fn bind_entry(
 
             None
         }
-        (root, Ok(steps)) => Some(ClausePath { root, steps, span, spelling }),
+        (root, Ok(steps)) => Some(ClausePath { root, steps, borrow: None, span, spelling }),
         (_, Err(Unbound::Reported)) => None,
         (_, Err(Unbound::NoForm)) => {
             diagnostics.add(unsupported(span, spelling));
@@ -414,7 +566,5 @@ fn constant_external_write(entry: SourceSpan) -> Diagnostic {
     )
     .with_primary_span(entry)
     .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ConstantExternalWrite, entry))
-    .with_note(bray_diagnostics::DiagnosticNote::new(
-        bray_diagnostics::DiagnosticNoteKind::RemoveExternalWrite,
-    ))
+    .with_note(DiagnosticNote::new(DiagnosticNoteKind::RemoveExternalWrite))
 }

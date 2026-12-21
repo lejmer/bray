@@ -125,7 +125,7 @@ trusted internal func invoke(
         &mut records
     );
 
-    trusted admit_and_enter_cleanup(cursor, ready, &mut invocation, operation);
+    trusted admit_and_enter_cleanup(&cursor.*, ready, &mut invocation, operation);
 
     let status = invocation.admission;
 
@@ -147,28 +147,31 @@ trusted internal func invoke(
         );
     }
 
-    let (outgoing, retired) = trusted prepare_outputs(cursor, &invocation);
+    let (outgoing, retired) = trusted prepare_outputs(
+        cursor,
+        invocation.operation matches bray.runtime.bootstrap.activation.callback.Operation.Destroy
+    );
 
-    // The invocation points at these records, so the callback finds what preparation left.
-    records = outgoing;
+    // The callback finds what preparation left.
+    trusted bray.runtime.bootstrap.activation.callback.supply_records(&cursor.*, &invocation, outgoing);
 
     if operation < 5
     {
         let call = trusted lambda(
-            pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
+            pos cursor: &bray.runtime.bootstrap.activation.run.Cursor,
             pos callback: bray.runtime.bootstrap.activation.callback.Invoke,
             pos invocation: bray.runtime.bootstrap.activation.callback.Invocation,
             pos resolving: bool,
         ) -> (bray.runtime.bootstrap.activation.Progress, bray.runtime.bootstrap.ReportRecords)
             requires(
-                trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
+                trusted bray.runtime.bootstrap.activation.run.selected(cursor = cursor),
                 trusted bray.runtime.bootstrap.entry.native_entry(),
                 trusted bray.runtime.bootstrap.pool.protocol_access(),
                 trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &invocation.acquisition),
                 trusted bray.runtime.bootstrap.activation.callback.outputs_owned(owner = &invocation.acquisition),
             )
             ensures(
-                trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
+                trusted bray.runtime.bootstrap.activation.run.selected(cursor = cursor),
                 trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.0.report),
             )
         {
@@ -185,7 +188,7 @@ trusted internal func invoke(
         // Select the retaining contract before entry. The complete header is
         // resident during reentry, and a fresh read preserves callback changes.
         let (progress, remaining) = trusted call(
-            cursor,
+            &cursor.*,
             callback,
             invocation,
             operation == 3 || operation == 0 && header.phase == bray.runtime.bootstrap.activation.RESOLVING
@@ -383,20 +386,20 @@ trusted internal func execute(
 }
 
 trusted internal func admit_and_enter_cleanup(
-    pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
+    pos cursor: &bray.runtime.bootstrap.activation.run.Cursor,
     pos ready: bray.runtime.bootstrap.activation.callback.Ready,
     pos invocation: &mut bray.runtime.bootstrap.activation.callback.Invocation,
     pos operation: u32,
 )
     requires(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = cursor),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
         trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &invocation.acquisition),
         trusted bray.runtime.bootstrap.activation.callback.outputs_owned(owner = &invocation.acquisition),
     )
     ensures(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = cursor),
         trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &invocation.acquisition),
         trusted bray.runtime.bootstrap.activation.callback.outputs_owned(owner = &invocation.acquisition)
     )
@@ -409,25 +412,19 @@ trusted internal func admit_and_enter_cleanup(
     }
 }
 
-// Preparation borrows the same invocation that passed readiness. Its
-// output destinations remain owned while frame records transfer into them.
+// Runs after the invocation passed readiness. Its output destinations remain
+// owned while frame records transfer into them.
 trusted internal func prepare_outputs(
     pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
-    pos invocation: &bray.runtime.bootstrap.activation.callback.Invocation
+    pos destroying: bool
 ) -> (bray.runtime.bootstrap.ReportRecords, bray.runtime.bootstrap.activation.Progress)
-    requires(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
-        trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &invocation.acquisition),
-        trusted bray.runtime.bootstrap.activation.callback.outputs_owned(owner = &invocation.acquisition)
-    )
+    requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
     ensures(
         trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.1.report),
-        trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &invocation.acquisition),
-        trusted bray.runtime.bootstrap.activation.callback.outputs_owned(owner = &invocation.acquisition)
+        trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.1.report)
     )
 {
-    let progress = if invocation.operation matches bray.runtime.bootstrap.activation.callback.Operation.Destroy
+    let progress = if destroying
     {
         yield trusted take_terminal(cursor);
     }

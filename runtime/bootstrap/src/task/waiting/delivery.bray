@@ -20,6 +20,7 @@ trusted internal predicate delivery_owned(owner: &Delivery);
 trusted internal func take_waiters(pos owner: &Dispatch, pos retirement: u8) -> Delivery
     requires(trusted dispatch_acquired(owner = &owner.acquisition))
     ensures(trusted delivery_owned(owner = &result), trusted dispatch_acquired(owner = &owner.acquisition))
+    borrows(owner.reference.pointer.address.*)
     uses(intrinsic)
 {
     let lease = trusted dispatch_wait_access(owner);
@@ -31,7 +32,7 @@ trusted internal func take_waiters(pos owner: &Dispatch, pos retirement: u8) -> 
 
     let reference = trusted dispatch_reference(owner);
     let mut access = trusted task_slot_access(reference, &lease);
-    let slot = trusted link_slot(&mut access);
+    let slot = trusted link_slot(&lease, &mut access);
 
     let next = if retirement == 0
     {
@@ -61,6 +62,7 @@ trusted internal func delivery_access(pos owner: &Delivery) -> bray.runtime.boot
 trusted internal func pop_delivery(pos owner: Delivery) -> (WaitRegistration, Delivery)
     requires(!owner.next.empty(), trusted delivery_owned(owner = &owner))
     ensures(trusted registration_owned(owner = &result.0.resources), trusted delivery_owned(owner = &result.1))
+    borrows(owner)
     uses(intrinsic)
 {
     let lease = trusted delivery_access(&owner);
@@ -71,7 +73,8 @@ trusted internal func pop_delivery(pos owner: Delivery) -> (WaitRegistration, De
     }
 
     let mut access = trusted delivery_link_access(&owner, &lease);
-    let taken = trusted take_registration(&mut access);
+    let slot = trusted link_slot(&lease, &mut access);
+    let taken = trusted take_registration(slot);
 
     if !(taken matches ?_)
     {
@@ -140,6 +143,7 @@ trusted internal func wake_waiter(
         trusted delivery_owned(owner = &result),
         trusted dispatch_acquired(owner = &owner.acquisition)
     )
+    borrows(remaining)
 {
     trusted wake_service(
         trusted dispatch_services(owner),
@@ -171,6 +175,7 @@ trusted internal func release_wait_target(pos owner: WaitRegistration) -> Refere
         trusted bray.runtime.bootstrap.host.product.native_host()
     )
     ensures(trusted retained(owner = &result), trusted owned_reference(owner = &result))
+    borrows(owner.resources.waiter)
 {
     let waiter = owner.resources.waiter;
 

@@ -109,7 +109,7 @@ scope Ambient at ambient {
         owner Iterator;
         iteration IteratorNext;
 
-        surface { mut func next() -> Element? borrows(self); }
+        surface { mut func next() -> Element? borrows(&mut self); }
     }
 
     declaration IndependentIterator {
@@ -119,7 +119,7 @@ scope Ambient at ambient {
     declaration IndependentIteratorNext {
         owner IndependentIterator;
 
-        surface { mut func next() -> Element? borrows(); }
+        surface { mut func next() -> Element? borrows(self); }
     }
 
     declaration FiniteIterator {

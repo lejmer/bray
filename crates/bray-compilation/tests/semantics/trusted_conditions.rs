@@ -1,3 +1,5 @@
+use bray_testing::assert_goal_state_diagnostic_kind;
+
 use crate::test_support::compilation;
 use bray_diagnostics::{DiagnosticKind, DiagnosticRelatedLocationKind, SeverityKind};
 
@@ -726,12 +728,6 @@ trusted func take(pos from: &mut Link) -> Owner
     return { pointer = core.memory.null<u8>() };
 }
 
-trusted func peek(pos from: &mut Link) -> Owner
-    ensures(trusted valid(owner = &result))
-{
-    return { pointer = core.memory.null<u8>() };
-}
-
 trusted func finish(pos owner: Owner) requires(trusted valid(owner = &owner)) {}
 
 trusted func close(pos owner: &Owner, pos other: Owner) requires(trusted valid(owner = owner)) {}
@@ -767,24 +763,53 @@ trusted func taken(pos pointer: DataPointer<Owner>, pos flag: bool)
 
     trusted finish(owner);
 }
+"#,
+        &[],
+    );
+}
+
+#[test]
+fn a_call_that_may_keep_a_pointer_to_what_it_is_lent_keeps_it_borrowed() {
+    // The result holds a raw pointer and the declaration lists nothing, so it may point into the link.
+    let source = format!(
+        r#"{DECLARATIONS}
+struct Owner {{ pointer: DataPointer<u8>; }}
+
+struct Link {{ pointer: DataPointer<Owner>; }}
+
+trusted func peek(pos from: &mut Link) -> Owner
+{{
+    return {{ pointer = core.memory.null<u8>() }};
+}}
+
+trusted func acquire() -> Owner
+{{
+    return {{ pointer = core.memory.null<u8>() }};
+}}
+
+trusted func finish(pos owner: Owner) {{}}
 
 trusted func viewed(pos pointer: DataPointer<Owner>, pos flag: bool)
-{
+{{
     let owner = if flag
-    {
-        let mut link: Link = { pointer = pointer };
+    {{
+        let mut link: Link = {{ pointer = pointer }};
 
         yield trusted peek(&mut link);
-    }
+    }}
     else
-    {
+    {{
         yield trusted acquire();
-    };
+    }};
 
-    trusted finish((owner));
-}
-"#,
-        &[("finish((owner))", &[])],
+    trusted finish(owner);
+}}
+"#
+    );
+
+    assert_goal_state_diagnostic_kind(
+        compilation(&source).check_diagnostics(),
+        DiagnosticKind::CheckingEscapingStorageDependency,
     );
 }
 
@@ -854,24 +879,28 @@ func on_one_path(pos condition: bool)
 }
 
 #[test]
-fn a_pointer_to_a_variable_is_of_no_use_after_its_scope() {
-    assert_unproven(
-        r#"
+fn a_pointer_to_a_variable_keeps_it_borrowed_after_its_scope() {
+    let source = format!(
+        r#"{DECLARATIONS}
 trusted func caller() -> u8 uses(raw_memory, unchecked_init)
-{
+{{
     let mut pointer = core.memory.null<u8>();
 
-    {
+    {{
         let mut value: u8 = 1;
 
         pointer = core.memory.address_of_mut<u8>(&mut value);
         trusted core.memory.write<u8>(pointer, 2);
-    };
+    }};
 
     return trusted core.memory.read<u8>(pointer);
-}
-"#,
-        &[("core.memory.read<u8>(pointer)", &[])],
+}}
+"#
+    );
+
+    assert_goal_state_diagnostic_kind(
+        compilation(&source).check_diagnostics(),
+        DiagnosticKind::CheckingEscapingStorageDependency,
     );
 }
 

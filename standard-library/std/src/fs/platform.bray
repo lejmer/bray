@@ -534,7 +534,7 @@ trusted internal func prepare_native_path(pos path: PlatformPath) -> Result<Prep
         trusted std.memory.set_initialized_count<u8>(&mut buffer, count = initialized);
     }
 
-    let mut start: usize = 0;
+    let mut start: isize = 0;
 
     if width == 2 && trusted internal std.platform.pointer_handle(buffer.pointer.address) % 2 != 0
     {
@@ -559,8 +559,7 @@ trusted internal func prepare_native_path(pos path: PlatformPath) -> Result<Prep
         trusted internal std.memory.initialize_spare<u8>(&mut buffer, 0);
     }
 
-    let bytes: &[u8] = trusted std.memory.initialized_slice<u8>(&buffer);
-    let pointer: DataPointer<u8> = std.memory.address_of<u8>(&bytes[start]);
+    let pointer: DataPointer<u8> = std.memory.offset<u8>(buffer.pointer.address, elements = start);
     let mut storage: std.memory.RawBuffer<u8>? = none;
 
     storage = buffer;

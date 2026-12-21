@@ -181,6 +181,7 @@ trusted internal func initialize(
             trusted core.memory.valid_write<Domain>(pointer = result, count = 1),
             trusted core.memory.aligned_for<Domain>(pointer = result)
         )
+        borrows(allocation.pointer.address)
         uses(layout_reinterpret)
     {
         return trusted std.memory.reinterpret<Domain, u8>(allocation.pointer.address);
@@ -350,6 +351,7 @@ trusted internal func destroy_storage(pos owner: Reference)
     {
         let take_storage = trusted lambda(pos owner: &Reference) -> Domain
             requires(trusted retained(owner = owner), trusted retiring(owner = owner))
+            borrows(owner.pointer.address.*)
             uses(raw_memory)
         {
             let permit = trusted lambda(pos owner: &Reference)

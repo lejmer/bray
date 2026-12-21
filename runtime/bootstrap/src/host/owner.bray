@@ -459,6 +459,8 @@ trusted internal func find_attachment(
     pos native_thread: u64
 ) -> (&mut Attachment)?
     executes(total)
+    borrows(&mut host.attachments.pointer.address[0..host.attachments.initialized])
+    writes()
     uses(raw_memory)
 {
     let entries: &mut [Attachment] = trusted std.memory.initialized_slice_mut<Attachment>(&mut host.attachments);
@@ -593,9 +595,11 @@ trusted internal func shutdown_host() -> u32
             ensures(
                 trusted prepared_host_storage(owner = &retired.*),
                 trusted host_access_live(owner = &lease.acquisition),
+                isolated(storage = lease.*, from = retired),
+                isolated(storage = anchor.*, from = retired),
             )
             executes(total)
-            uses(raw_memory, unchecked_alias)
+            uses(raw_memory)
         {
             let synchronization = trusted bray.runtime.bootstrap.host.lease_synchronization(lease);
 
@@ -757,9 +761,14 @@ trusted internal func shutdown_host() -> u32
             trusted host_access_live(owner = &lease.acquisition),
             trusted bray.runtime.bootstrap.host.product.native_host(),
             trusted bray.runtime.bootstrap.pool.protocol_access(),
+            isolated(storage = lease.*, from = retired),
+            isolated(storage = anchor.*, from = retired),
+            isolated(storage = lease.*, from = products),
+            isolated(storage = anchor.*, from = products),
+            isolated(storage = lease.*, from = events),
+            isolated(storage = anchor.*, from = events),
         )
         executes(total)
-        uses(raw_memory, unchecked_alias)
     {
         let synchronization = trusted bray.runtime.bootstrap.host.lease_synchronization(lease);
 

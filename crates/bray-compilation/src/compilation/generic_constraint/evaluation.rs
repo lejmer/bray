@@ -494,7 +494,7 @@ impl Compilation {
                 ImplementationSelection::Deferred => ProofOutcome::Unknown,
                 ImplementationSelection::Unavailable | ImplementationSelection::Ambiguous(_) => ProofOutcome::Disproven,
             }
-        } else if bray_checker::is_built_in_conversion(&context, subject, application) {
+        } else if bray_checker::is_built_in_conversion(&context, subject, application)? {
             ProofOutcome::Proven
         } else if self.is_copyable_trait(application_data.definition())? {
             self.evaluate_copyable_constraint(unit, subject, substitution, cancellation, &mut diagnostics)?

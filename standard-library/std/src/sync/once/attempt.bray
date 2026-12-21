@@ -13,6 +13,7 @@ struct Attempt<T>
 
     internal trusted func cell() -> &std.sync.Once<T>
         executes(pure, total)
+        borrows(self.once)
     {
         return self.once;
     }

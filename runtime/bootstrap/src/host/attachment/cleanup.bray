@@ -78,12 +78,12 @@ trusted internal func select_cleanup_slot(
         !result.pending || trusted core.memory.aligned_for<(AttachmentExit?)>(pointer = result.slot.storage)
     )
     executes(total)
+    borrows(lease.owner, anchor.owner)
 {
     let rejected: AttachmentSelection =
     {
         slot =
         {
-            value = std.memory.null<AttachmentExit>(),
             storage = std.memory.null<(AttachmentExit?)>()
         },
         pending = false,
@@ -138,8 +138,7 @@ trusted internal func select_cleanup_slot(
             {
                 slot =
                 {
-                    value = std.memory.null<AttachmentExit>(),
-                    storage = std.memory.address_of_mut<(AttachmentExit?)>(&mut entry.cleanup)
+                    storage = trusted resident_pointer<(AttachmentExit?)>(lease, &mut entry.cleanup)
                 },
                 pending = true,
                 status = 0

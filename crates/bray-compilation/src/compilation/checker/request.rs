@@ -580,6 +580,13 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         }
     }
 
+    fn may_contain_borrow(&self, ty: TypeId) -> CheckerQueryResult<bool> {
+        self.binding_context
+            .compilation()
+            .may_contain_borrow(ty)
+            .map_err(bray_checker::CheckerQueryError::Upstream)
+    }
+
     fn declared_type_representation(
         &self,
         subject: NamedTypeSymbolId,

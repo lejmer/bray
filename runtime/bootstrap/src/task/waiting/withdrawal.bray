@@ -9,13 +9,10 @@ using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.event;
 using internal bray.runtime.bootstrap.host.product;
 
-trusted internal func take_registration(pos access: &mut LinkAccess) -> WaitRegistration?
-    requires(trusted link_access(owner = &access.acquisition))
-    ensures(trusted optional_registration(owner = &result), trusted link_access(owner = &access.acquisition))
-    borrows()
+trusted internal func take_registration(pos slot: &mut Slot) -> WaitRegistration?
+    ensures(trusted optional_registration(owner = &result))
+    borrows(slot.registration)
 {
-    let slot = trusted link_slot(access);
-
     return std.memory.replace<(WaitRegistration?)>(&mut slot.registration, none);
 }
 
@@ -37,7 +34,8 @@ trusted internal func withdraw_wait(pos parent: &Reference, pos preserve_unready
         }
 
         let mut access = trusted task_slot_access(parent, &lease);
-        let taken = trusted take_registration(&mut access);
+        let slot = trusted link_slot(&lease, &mut access);
+        let taken = trusted take_registration(slot);
 
         if taken matches none
         {
@@ -154,7 +152,7 @@ trusted internal func unlink_registration(
             if owner.previous.empty()
             {
                 let mut access = trusted task_slot_access(trusted registration_target(owner), lease);
-                let observed_slot = trusted link_slot(&mut access);
+                let observed_slot = trusted link_slot(lease, &mut access);
 
                 if owner.retirement == 0
                 {
@@ -186,7 +184,7 @@ trusted internal func unlink_registration(
 
     if let ?access = previous_access
     {
-        let previous = trusted link_slot(&mut access);
+        let previous = trusted link_slot(lease, &mut access);
 
         if let ?registration = previous.registration
         {
@@ -200,7 +198,7 @@ trusted internal func unlink_registration(
 
     if let ?access = next_access
     {
-        let next = trusted link_slot(&mut access);
+        let next = trusted link_slot(lease, &mut access);
 
         if let ?registration = next.registration
         {

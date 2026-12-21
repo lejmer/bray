@@ -362,7 +362,12 @@ fn push_contract_expressions(
 ) -> BindingQueryResult<()> {
     let expressions = direct_children::<ExpressionSyntax>(node)?;
 
-    for expression in expressions {
+    // The declaration's clauses bind a storage predicate, because its arguments are access paths.
+    let is_storage_predicate = |expression: &ExpressionSyntax| {
+        kind == DeclarationPredicateClauseKind::Ensures && bray_binder::is_isolation(expression)
+    };
+
+    for expression in expressions.into_iter().filter(|expression| !is_storage_predicate(expression)) {
         let ordinal = symbol_ordinal(output.len())?;
 
         output.push(CallableContractExpressionTemplate::new(

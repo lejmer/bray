@@ -143,7 +143,7 @@ trusted internal func subtract(pos left: &Natural, pos right: &Natural) -> Natur
 {
     let mut result = trusted duplicate(left);
 
-    trusted subtract_shifted(&mut result, right, 0, false);
+    trusted subtract_shifted(trusted write_words(&mut result), right, 0, false);
 
     return trusted trim(result);
 }
@@ -172,6 +172,7 @@ trusted internal func multiply(pos left: &Natural, pos right: &Natural) -> Natur
 }
 
 internal func multiply_to(pos left: &[u64], pos right: &[u64], pos destination: &mut [u64])
+    ensures(isolated(storage = left.*, from = destination), isolated(storage = right.*, from = destination))
 {
     let mut left_index: usize = 0;
 

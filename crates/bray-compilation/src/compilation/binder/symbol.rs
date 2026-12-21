@@ -15,6 +15,7 @@ mod static_storage;
 pub(in crate::compilation) use module_surface::using_path_candidates;
 pub(in crate::compilation) use static_storage::static_dependencies_from_contract;
 mod surface;
+pub(in crate::compilation) use clause_path::ClauseInputs;
 pub(in crate::compilation) use compute::guarded_access_paths;
 pub(in crate::compilation) use surface::with_declaration_root;
 mod template;

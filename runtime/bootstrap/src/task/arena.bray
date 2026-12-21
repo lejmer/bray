@@ -174,6 +174,7 @@ trusted internal func arena(pos owner: &ArenaReference) -> &Arena
 trusted internal func retain_arena(pos owner: &ArenaReference) -> ArenaReference
     requires(trusted arena_retained(owner = owner))
     ensures(trusted arena_retained(owner = owner), trusted arena_retained(owner = &result))
+    borrows(owner.pointer.address.*)
     uses(intrinsic)
 {
     let value = trusted arena(owner);
@@ -208,11 +209,11 @@ trusted internal func retain_arena(pos owner: &ArenaReference) -> ArenaReference
 internal struct ArenaAnchor
 {
     owner: &ArenaReference;
-    lease: &bray.runtime.bootstrap.host.HostLease;
 }
 
-internal predicate arena_access(owner: &ArenaAnchor) = arena_retained(owner = owner.owner) && owner.lease.active &&
-    bray.runtime.bootstrap.host.host_access_live(owner = &owner.lease.acquisition);
+internal predicate arena_access(owner: &ArenaAnchor, lease: &bray.runtime.bootstrap.host.HostLease) = arena_retained(
+    owner = owner.owner
+) && lease.active && bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition);
 
 trusted internal func arena_anchor(
     pos owner: &ArenaReference,
@@ -223,26 +224,36 @@ trusted internal func arena_anchor(
         lease.active,
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
     )
-    ensures(trusted arena_retained(owner = owner), trusted arena_access(owner = &result))
+    ensures(trusted arena_retained(owner = owner), trusted arena_access(owner = &result, lease = lease))
     executes(pure, total)
+    borrows(owner)
 {
     return
     {
-        owner = owner,
-        lease = lease
+        owner = owner
     };
 }
 
-trusted internal func arena_entries(pos anchor: &mut ArenaAnchor) -> &mut Entries
-    requires(trusted arena_access(owner = &anchor.*))
-    ensures(trusted arena_access(owner = &anchor.*))
+// The caller passes the lease again, because it is what gives exclusive access to the entries.
+trusted internal func arena_entries(
+    pos lease: &bray.runtime.bootstrap.host.HostLease,
+    pos anchor: &mut ArenaAnchor
+) -> &mut Entries
+    requires(trusted arena_access(owner = &anchor.*, lease = lease))
+    ensures(trusted arena_access(owner = &anchor.*, lease = lease))
+    borrows(anchor.owner)
+    writes()
     uses(raw_memory, unchecked_alias)
 {
     let value = trusted arena(anchor.owner);
     let pointer = std.memory.uninit_pointer<Entries>(&value.entries);
 
-    let permit = trusted lambda(pos owner: &ArenaAnchor, pos pointer: DataPointer<Entries>)
-        requires(trusted arena_access(owner = owner))
+    let permit = trusted lambda(
+        pos lease: &bray.runtime.bootstrap.host.HostLease,
+        pos owner: &ArenaAnchor,
+        pos pointer: DataPointer<Entries>
+    )
+        requires(trusted arena_access(owner = owner, lease = lease))
         ensures(
             trusted core.memory.valid_read<Entries>(pointer = pointer, count = 1),
             trusted core.memory.valid_write<Entries>(pointer = pointer, count = 1),
@@ -256,7 +267,7 @@ trusted internal func arena_entries(pos anchor: &mut ArenaAnchor) -> &mut Entrie
         )
         executes(pure, total) {};
 
-    trusted permit(&anchor.*, pointer);
+    trusted permit(lease, &anchor.*, pointer);
 
     return trusted &mut pointer.*;
 }
@@ -339,6 +350,7 @@ trusted internal func take_retired_arena(
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
     )
     ensures(trusted core.memory.uninit_initialized<Entries>(storage = &result.entries))
+    borrows(owner.pointer.address)
     uses(raw_memory)
 {
     let permit = trusted lambda(pos owner: &ArenaReference)

@@ -371,7 +371,7 @@ scope Ambient at ambient {
         owner ElementIndex;
         operation ElementIndex;
 
-        surface { func index(pos selector: &Selector) -> &Output borrows(self); }
+        surface { func index(pos selector: &Selector) -> &Output borrows(&self); }
     }
 
     declaration MutableElementIndex {
@@ -391,7 +391,7 @@ scope Ambient at ambient {
         owner MutableElementIndex;
         operation MutableElementIndex;
 
-        surface { mut func index(pos selector: &Selector) -> &mut Output borrows(self); }
+        surface { mut func index(pos selector: &Selector) -> &mut Output borrows(&mut self); }
     }
 
     declaration SliceIndex {
@@ -411,7 +411,7 @@ scope Ambient at ambient {
         owner SliceIndex;
         operation SliceIndex;
 
-        surface { func slice(pos start: Bound?, pos end: Bound?) -> &Output borrows(self); }
+        surface { func slice(pos start: Bound?, pos end: Bound?) -> &Output borrows(&self); }
     }
 
     declaration MutableSliceIndex {
@@ -431,6 +431,6 @@ scope Ambient at ambient {
         owner MutableSliceIndex;
         operation MutableSliceIndex;
 
-        surface { mut func slice(pos start: Bound?, pos end: Bound?) -> &mut Output borrows(self); }
+        surface { mut func slice(pos start: Bound?, pos end: Bound?) -> &mut Output borrows(&mut self); }
     }
 }

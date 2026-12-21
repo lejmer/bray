@@ -76,6 +76,7 @@ trusted internal func take_dependency_root(
         trusted bray.runtime.bootstrap.pool.protocol_access(),
         trusted bray.runtime.bootstrap.provider.native_owned_reference(reference = &result)
     )
+    borrows(owner.root)
 {
     return std.memory.replace<bray.runtime.bootstrap.provider.Reference>(
         &mut owner.root,
@@ -90,6 +91,7 @@ trusted internal func take_native_provider(pos owner: &mut LoadedProvider) -> br
         trusted bray.runtime.bootstrap.pool.protocol_access(),
         trusted bray.runtime.bootstrap.provider.native_owned_reference(reference = &result)
     )
+    borrows(owner.native)
 {
     return std.memory.replace<bray.runtime.bootstrap.provider.Reference>(
         &mut owner.native,
@@ -237,6 +239,7 @@ trusted internal func provider_view(pos owner: &LoadedProvider) -> bray.runtime.
     requires(trusted native_host())
     ensures(trusted bray.runtime.bootstrap.provider.native_reference(reference = &result))
     executes(pure, total)
+    borrows(owner.native)
 {
     return
     {
@@ -297,6 +300,7 @@ trusted internal func same_provider(pos established: &LoadedProvider, pos incomi
 trusted internal func acquire_loaded_root(pos owner: &LoadedProvider) -> bray.runtime.bootstrap.provider.Reference
     requires(trusted native_host())
     ensures(trusted bray.runtime.bootstrap.provider.native_owned_reference(reference = &result))
+    borrows()
     uses(intrinsic)
 {
     let cell = trusted provider_residency(owner);

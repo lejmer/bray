@@ -143,7 +143,9 @@ impl TerminalScan<'_> {
                     let place = written.place(self.loans);
 
                     match self.loans.loan(written.loan).origin() {
-                        LoanOrigin::Contents(0) => self.keeps_borrowed && self.types.borrows_graceful,
+                        LoanOrigin::Contents(0) | LoanOrigin::Pointer(0) => {
+                            self.keeps_borrowed && self.types.borrows_graceful
+                        }
                         _ => self.is_part(written.loan) && of_type(place.ty()),
                     }
                 })
@@ -227,7 +229,7 @@ impl TerminalScan<'_> {
                 Some(data.place().storage()) == self.receiver && self.is_part_projections(data.place().projections())
             }
             LoanOrigin::Lent(position) => position == 0,
-            LoanOrigin::Contents(position) => position == 0 && self.keeps_borrowed,
+            LoanOrigin::Contents(position) | LoanOrigin::Pointer(position) => position == 0 && self.keeps_borrowed,
         }
     }
 

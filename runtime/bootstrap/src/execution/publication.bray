@@ -44,6 +44,7 @@ trusted internal func take_previous(pos owner: &Current) -> bray.runtime.bootstr
         trusted view_owned(owner = &owner.acquisition),
         result matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(owner = &result)
     )
+    borrows(owner.pointer.*)
     uses(raw_memory, unchecked_init)
 {
     let value = trusted context(owner);

@@ -227,7 +227,7 @@ trusted internal func compose_owned(pos mut owner: Composition) -> usize
         &mut records
     );
 
-    trusted bray.runtime.bootstrap.activation.callback.admit(&mut owner.parent, owner.request.ready, &mut invocation);
+    trusted bray.runtime.bootstrap.activation.callback.admit(&owner.parent, owner.request.ready, &mut invocation);
 
     if invocation.admission != 0
     {
@@ -255,6 +255,7 @@ trusted internal func compose_owned(pos mut owner: Composition) -> usize
                 owner.request.producer matches none,
                 trusted bray.runtime.bootstrap.activation.producer_owned(owner = &result.acquisition)
             )
+            borrows(owner.request.producer)
             uses(intrinsic)
         {
             let producer = std.memory.take<bray.runtime.bootstrap.activation.Producer>(&mut owner.request.producer);

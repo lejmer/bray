@@ -513,6 +513,7 @@ internal func buffer_from_utf8(pos bytes: &[u8]) -> Result<std.bytes.Buffer, Pat
 }
 
 internal func append_bytes(pos buffer: &mut std.bytes.Buffer, pos bytes: &[u8]) -> Result<unit, PathError>
+    ensures(isolated(storage = bytes.*, from = buffer))
 {
     match trusted std.bytes.append(&mut buffer.*, bytes = bytes)
     {

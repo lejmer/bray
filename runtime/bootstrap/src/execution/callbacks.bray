@@ -86,6 +86,7 @@ trusted internal func enter_producer(
         trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &owner.acquisition),
         trusted bray.runtime.bootstrap.activation.callback.outputs_owned(owner = &owner.acquisition)
     )
+    borrows()
     uses(intrinsic)
 {
     let execution = trusted bray.runtime.bootstrap.activation.callback.execution(owner);

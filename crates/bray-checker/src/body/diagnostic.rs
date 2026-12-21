@@ -536,7 +536,8 @@ const fn raw_index(selection: &SemanticSelection) -> Option<IndexTarget> {
 
 type Inputs = Vec<DiagnosticCondition>;
 
-/// Returns the place that an expression borrows, or the expression itself when it isn't a borrow.
+/// Returns the place that an expression borrows, or the expression itself when it isn't a borrow, without any `trusted`
+/// around either.
 fn borrowed_place<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     expression: BoundExpressionId,
@@ -548,6 +549,15 @@ fn borrowed_place<C: CheckerRequestContext + ?Sized>(
             };
 
             *place
+        }
+        Some(BoundExpression::Structured(boundary))
+            if boundary.kind() == BoundStructuredExpressionKind::TrustBoundary =>
+        {
+            let [trusted] = boundary.operands() else {
+                panic!("trust boundary {expression:?} has one operand");
+            };
+
+            borrowed_place(request, *trusted)
         }
         _ => expression,
     }

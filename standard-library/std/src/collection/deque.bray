@@ -373,7 +373,7 @@ impl DequeReadCursorIterator = DequeReadCursor<T>(Iterator)
     type Element = &T;
 
     mut func next() -> (&T)?
-        borrows()
+        borrows(self)
     {
         let index: usize = self.index;
 
@@ -471,7 +471,7 @@ impl DequeMoveCursorIterator = DequeMoveCursor<T>(Iterator)
     type Element = T;
 
     mut func next() -> T?
-        borrows()
+        borrows(self)
     {
         if self.left == 0
         {

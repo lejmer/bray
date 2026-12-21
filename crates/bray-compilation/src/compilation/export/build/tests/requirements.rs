@@ -1881,7 +1881,7 @@ fn staged_reborrows_follow_source_and_imported_result_contracts() {
             "DataPointer<Value>",
             "core.memory.address_of_mut<Value>(value)",
             "let left = selected(value); value.state = 1; let right = selected(value); _ = (left, right);",
-            true,
+            false,
         ),
     ] {
         let declaration = format!(

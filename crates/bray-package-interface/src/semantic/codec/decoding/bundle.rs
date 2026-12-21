@@ -284,8 +284,9 @@ mod tests {
         RuntimeAbiVersion, RuntimeCapability, RuntimeIdentity, RuntimeRequirements,
     };
     use bray_symbols::{
-        AccessPath, AccessPathRoot, CallableSignatureTemplate, DeclaredStorageShape, DeclaredStructStorageMember,
-        InterfaceSymbolId, PredicateDefinitionState, PredicateSignatureTemplate, SymbolKind, SymbolOrdinal,
+        AccessClauses, AccessPath, AccessPathRoot, CallableSignatureTemplate, DeclaredStorageShape,
+        DeclaredStructStorageMember, InterfaceSymbolId, PredicateDefinitionState, PredicateSignatureTemplate,
+        SymbolKind, SymbolOrdinal,
     };
     use bray_symbols::{DependencyMutationKind, DependencyStorageEffect};
     use bray_symbols::{
@@ -683,7 +684,7 @@ mod tests {
         assert!(signature.callable_signatures()[0].signature().has_body());
 
         assert_eq!(
-            signature.callable_signatures()[0].signature().borrows(),
+            signature.callable_signatures()[0].signature().clauses().borrows(),
             Some(
                 [AccessPath::new(
                     AccessPathRoot::Parameter(SymbolOrdinal::new(0)),
@@ -694,7 +695,7 @@ mod tests {
         );
 
         assert_eq!(
-            signature.callable_signatures()[0].signature().writes(),
+            signature.callable_signatures()[0].signature().clauses().writes(),
             Some([AccessPath::new(AccessPathRoot::External, [])].as_slice())
         );
 
@@ -1194,10 +1195,14 @@ mod tests {
 
         let foreign_borrow = InterfaceCallableSignature::new(
             signature.owner().clone(),
-            signature.signature().clone().with_borrows(Some(Arc::from([AccessPath::new(
-                AccessPathRoot::Parameter(SymbolOrdinal::new(u32::MAX)),
+            signature.signature().clone().with_clauses(AccessClauses::new(
+                Some(Arc::from([AccessPath::new(
+                    AccessPathRoot::Parameter(SymbolOrdinal::new(u32::MAX)),
+                    [],
+                )])),
+                None,
                 [],
-            )]))),
+            )),
         );
 
         let foreign_borrow_semantics = base.clone().with_declarations(
