@@ -98,7 +98,7 @@ fn borrowed_trait_view_preserves_mutability_and_reborrows() {
 
             counter.increment();
 
-            let observed: &view Counter = &counter;
+            let observed: &view Counter = &counter.*;
 
             return read(observed);
         }
@@ -150,7 +150,7 @@ fn borrowed_trait_view_forms_at_argument_and_return_boundaries() {
         func erase<T>(pos value: &T) -> &view Value
             with(T: Value)
         {
-            return &value;
+            return &value.*;
         }
 
         func exercise() -> i32
@@ -1047,4 +1047,104 @@ fn a_contract_about_a_view_holds_until_a_method_can_change_the_value() {
     let kinds = source.iter().map(|diagnostic| diagnostic.kind()).collect::<Vec<_>>();
 
     assert_eq!(kinds, [DiagnosticKind::CheckingRequirementNotProven; 2], "{source:?}");
+}
+
+/// Returns the functions of `source` with an error, one per line of the source, with what is wrong there.
+fn errors_by_function(source: &str) -> Vec<(&str, DiagnosticKind)> {
+    compilation(source)
+        .check_diagnostics()
+        .iter()
+        .map(|diagnostic| {
+            let span = diagnostic.primary_span().expect("an error points at the source");
+            let start = usize::try_from(span.range().start().bytes()).expect("a source offset fits");
+            let line = source[..start].rsplit("func ").next().expect("each error lies in a function");
+
+            (line.split(['(', '<']).next().unwrap_or(line), diagnostic.kind())
+        })
+        .collect()
+}
+
+#[test]
+fn a_view_that_a_body_makes_holds_what_the_viewed_value_does() {
+    let source = "module app;
+        trait Counter {
+            const func size() -> usize executes(pure, total);
+            const func past(pos by: usize) -> usize requires(by < 10) executes(pure, total);
+            mut func shrink();
+        }
+        struct One { mut count: usize; }
+        impl OneCounter = One(Counter) {
+            const func size() -> usize executes(pure, total) { return self.count; }
+            const func past(pos by: usize) -> usize requires(by < 10) executes(pure, total) { return by + 1; }
+            mut func shrink() { self.count = 0; }
+        }
+        func need(pos value: usize) requires(value > 0) {}
+        func reads(pos value: &view Counter) requires(value.size() > 0) {}
+        func stored(pos one: &One) requires(one.count > 0) {
+            let shown: &view Counter = &one.*;
+            reads(shown);
+            need(shown.past(3));
+        }
+        func argument(pos one: &One) requires(one.count > 0) { reads(&one.*); }
+        func generic<T>(pos value: &T) with(T: Counter) requires(value.size() > 0) { reads(&value.*); }
+        func empty() { let one = One { count = 0 }; reads(&one); }
+        func other(pos one: &One, pos two: &One) requires(one.count > 0) { reads(&two.*); }
+        func through_view() {
+            let mut one = One { count = 5 };
+            let shown: &mut view Counter = &mut one;
+            reads(&shown.*);
+            shown.shrink();
+            reads(&shown.*);
+        }
+        func behind_view() {
+            let mut one = One { count = 5 };
+            { let shown: &mut view Counter = &mut one; shown.shrink(); }
+            need(one.count);
+        }";
+
+    let unproven = DiagnosticKind::CheckingRequirementNotProven;
+
+    assert_eq!(
+        errors_by_function(source),
+        [
+            ("empty", unproven),
+            ("other", unproven),
+            ("through_view", unproven),
+            ("behind_view", unproven)
+        ]
+    );
+}
+
+#[test]
+fn a_borrow_of_what_a_view_shows_is_the_same_view() {
+    let source = "module app;
+        trait Counter { mut func shrink(); }
+        func reads(pos value: &view Counter) {}
+        func shrinks(pos value: &mut view Counter) {}
+        func shared(pos shown: &view Counter) -> &view Counter { reads(&shown.*); return &shown.*; }
+        func changeable(pos shown: &mut view Counter) { shrinks(&mut shown.*); shrinks(&mut shown.*); reads(&shown.*); }
+        func reference(pos shown: &view Counter) { reads(&shown); }";
+
+    // The last one borrows the reference, and a reference doesn't implement the trait.
+    assert_eq!(
+        errors_by_function(source),
+        [("reference", DiagnosticKind::CheckingNoApplicableCandidate)]
+    );
+}
+
+#[test]
+fn a_default_body_uses_self_as_a_value_that_implements_the_trait() {
+    let source = "module app;
+        trait Encoder<const N: usize> {
+            func views() { shown<N>(&self); }
+            func passes() { passed<Self, N>(&self); }
+            func mismatched() { shown<3>(&self); }
+        }
+        func shown<const N: usize>(pos value: &view Encoder<N>) {}
+        func passed<T, const N: usize>(pos value: &T) with(T: Encoder<N>) {}";
+
+    assert_eq!(
+        errors_by_function(source),
+        [("mismatched", DiagnosticKind::CheckingNoApplicableCandidate)]
+    );
 }

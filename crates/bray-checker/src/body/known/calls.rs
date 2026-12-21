@@ -1,6 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use bray_ir::{MirOperation, MirOperationId, MirStorageId};
 use bray_symbols::{CallFacts, SemanticValueStore, SemanticValueStoreError};
@@ -8,7 +9,7 @@ use bray_symbols::{CallFacts, SemanticValueStore, SemanticValueStoreError};
 use super::find::Fact;
 use super::operations::ContractCall;
 use crate::body::callees::{ConstantCallee, KnownCallees, visit_calls};
-use crate::execution_guarantees::{OwnerInputs, decode_body_facts};
+use crate::execution_guarantees::{OwnerInputs, ValueTypes, decode_body_facts};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// What the bodies of `const` functions and the values of constants say about the conditions that name them.
@@ -18,6 +19,7 @@ use crate::{ExecutionCondition, ExecutionConditionKind};
 pub(in crate::body) struct CalleeBodies<'body> {
     constants: &'body SemanticValueStore,
     callees: &'body KnownCallees,
+    types: Arc<ValueTypes>,
     /// What each call says, without the calls that its facts speak of.
     calls: RefCell<HashMap<ExecutionCondition, Rc<[Fact]>>>,
     /// What all calls say that each condition leads to.
@@ -29,10 +31,15 @@ pub(in crate::body) struct CalleeBodies<'body> {
 }
 
 impl<'body> CalleeBodies<'body> {
-    pub(in crate::body) fn new(constants: &'body SemanticValueStore, callees: &'body KnownCallees) -> Self {
+    pub(in crate::body) fn new(
+        constants: &'body SemanticValueStore,
+        callees: &'body KnownCallees,
+        types: Arc<ValueTypes>,
+    ) -> Self {
         Self {
             constants,
             callees,
+            types,
             calls: RefCell::default(),
             conditions: RefCell::default(),
             operations: RefCell::default(),
@@ -74,6 +81,17 @@ impl<'body> CalleeBodies<'body> {
         add_calls(condition, None, &mut pending);
 
         while let Some((call, callee)) = pending.pop() {
+            let viewed = self
+                .callees
+                .viewed_call(self.constants, &call, |value| self.types.type_of(value));
+
+            if let Some(selected) = viewed {
+                let is_same = ExecutionCondition::value_alias(call.clone(), selected);
+
+                add_calls(&is_same, None, &mut pending);
+                found.push((is_same, true));
+            }
+
             let Some(facts) = self.callees.facts(&callee) else {
                 continue;
             };
