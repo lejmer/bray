@@ -537,6 +537,54 @@ trusted func main() -> i32
     }
 
     assert_cleanup_counts(35, 9, 19);
+
+    {
+        let rows: [[Source; 2]; 2] = [
+            each row in 0..2
+            {
+                yield[
+                    each item in 0..2
+                    {
+                        yield Source
+                        {
+                            value = 1
+                        };
+                    }
+                ];
+            }
+        ];
+    }
+
+    assert_cleanup_counts(39, 9, 19);
+
+    {
+        _ = catch
+        {
+            let rows: [[Source; 2]; 2] = [
+                each row in 0..2
+                {
+                    yield[
+                        each item in 0..2
+                        {
+                            if row == 1 && item == 1
+                            {
+                                panic("stop inside the second row");
+                            }
+
+                            yield Source
+                            {
+                                value = 1
+                            };
+                        }
+                    ];
+                }
+            ];
+
+            yield unit;
+        };
+    }
+
+    assert_cleanup_counts(42, 9, 19);
     verify_generator_iteration();
     verify_nested_generator_cleanup();
     trusted verify_denied_generator_growth(0);
@@ -653,7 +701,7 @@ func verify_generator_iteration()
     }
 
     assert(expected_owner == 5);
-    assert_cleanup_counts(44, 9, 19);
+    assert_cleanup_counts(51, 9, 19);
 
     let mut cursor = (&values)(Iterable).iterate();
 

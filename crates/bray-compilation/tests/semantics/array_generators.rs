@@ -284,6 +284,18 @@ fn array_generators_check_yielded_values_against_the_element_type() {
     );
 }
 
+#[test]
+fn array_generators_fill_a_new_array_each_time_they_run() {
+    for body in [
+        "let rows: [[u8; 2]; 2] = [each row in 0..2 { yield [each column in 0..2 { yield 1; }]; }];",
+        "for row in 0..2 { take([each column in 0..2 { yield 1; }]); }",
+    ] {
+        assert_accepted(&format!(
+            "module app; func take(pos bytes: [u8; 2]) {{ }} func main() {{ {body} }}"
+        ));
+    }
+}
+
 fn literal_range_generator(range: &str, length: u64) -> String {
     format!(
         r#"
