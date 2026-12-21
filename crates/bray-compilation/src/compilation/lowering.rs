@@ -14,6 +14,7 @@ mod guarded;
 mod kept_fields;
 mod packed_borrows;
 mod promises;
+mod proofs;
 mod query;
 mod receiver;
 mod recursion;
