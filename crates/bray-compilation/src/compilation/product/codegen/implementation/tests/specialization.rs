@@ -507,7 +507,7 @@ fn constraints_on_trait_refinements_dispatch_to_the_refined_implementation() {
         {
             return value.size();
         }
-        public func read() -> i32
+        func read() -> i32
         {
             let holder: Holder<i32> = { value = 1 };
             return measured<Holder<i32>>(&holder);
