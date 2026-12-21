@@ -32,13 +32,12 @@ where
             )
         {
             self.evaluate_static_address(kind, operand, ty)
+        } else if kind == bray_symbols::BorrowKind::Mutable {
+            // A template keeps the changes of the storage it holds, so this borrow reaches other storage.
+            Err(TemplateEvaluationFailure::invalid_expression(
+                bray_diagnostics::DiagnosticExpressionCategory::Borrow,
+            ))
         } else {
-            assert_eq!(
-                kind,
-                bray_symbols::BorrowKind::Shared,
-                "const observation has shared capability"
-            );
-
             let value = self.evaluate_node(operand)?;
 
             self.evaluate_conversion(value, ty)
@@ -380,10 +379,8 @@ where
             return Ok(value);
         }
 
-        if let bray_symbols::TypeData::Borrow {
-            kind: bray_symbols::BorrowKind::Shared,
-            target: referent,
-        } = self.context.semantic_values().type_data(target)
+        if let bray_symbols::TypeData::Borrow { target: referent, .. } =
+            self.context.semantic_values().type_data(target)
         {
             let observed = if data.ty() == *referent {
                 value

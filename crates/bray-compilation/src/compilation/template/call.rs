@@ -25,8 +25,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
     ) -> Result<CheckedTemplateOperation, FactQueryError> {
         if self.kind == bray_bound_tree::CheckedTemplateKind::ConstantCallableBody
             && call.implementation_hook() == Some(bray_compiler_known::ImplementationHook::RangeNext)
+            && let Some(receiver) = call.receiver()
+            && let Some(cursor) = self.borrowed_path(receiver.expression())?
         {
-            return self.advance_range(expression);
+            return self.advance_range(expression, &cursor);
         }
 
         if matches!(
@@ -69,11 +71,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             }
         };
 
-        let observational = self.kind == bray_bound_tree::CheckedTemplateKind::ConstantCallableBody
-            && call.constness() != bray_symbols::CallableConstness::Constant;
+        let in_body = self.kind == bray_bound_tree::CheckedTemplateKind::ConstantCallableBody;
 
-        let state_paths = if observational {
-            self.mutable_input_paths(expression, declaration)?
+        let state_paths = if in_body {
+            self.mutable_input_paths(call)?
         } else {
             std::collections::BTreeMap::new()
         };
@@ -136,7 +137,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         }
 
         for argument in call.arguments() {
-            let SelectedArgument::Explicit { expression, conversion, ordinal, .. } = argument else {
+            let SelectedArgument::Explicit { expression, conversion, ordinal, reborrow, .. } = argument else {
                 continue;
             };
 
@@ -151,7 +152,13 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
                 component
             } else {
-                self.converted_expression(*expression, conversion)?
+                let value = self.converted_expression(*expression, conversion)?;
+
+                if in_body && *reborrow == Some(bray_symbols::BorrowKind::Mutable) {
+                    self.unheld_change(value)?
+                } else {
+                    value
+                }
             };
 
             arguments.push(value);
@@ -209,7 +216,8 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             CheckedTemplateOperation::ordered_call(declaration, substitution, arguments, ordinals, dispatch)
                 .with_implementation_witnesses(witnesses);
 
-        if !observational {
+        // A call to a `const` function that changes none of its inputs has only its result.
+        if !in_body || state_paths.is_empty() && call.constness() == bray_symbols::CallableConstness::Constant {
             return Ok(operation);
         }
 
@@ -467,43 +475,39 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         Ok(CheckedTemplateOperation::Convert { value: result, target })
     }
 
+    /// Returns the storage that each mutable input of `call` reaches, by the number of the input.
+    ///
+    /// It leaves out the inputs that reach storage which this template does not hold.
     fn mutable_input_paths(
         &self,
-        expression: BoundExpressionId,
-        declaration: bray_symbols::AnySymbolId,
+        call: &bray_bound_tree::SelectedCall,
     ) -> Result<std::collections::BTreeMap<u32, bray_bound_tree::StoragePath>, FactQueryError> {
-        let definition = bray_symbols::CallableDefinitionId::try_new(declaration)
-            .expect("observational invocation retains a callable declaration");
+        let offset = u32::from(call.receiver().is_some());
 
-        let signature = self
-            .context
-            .resolve_symbol_query(bray_symbols::SymbolQueryRequest::<bray_symbols::CallableSignatureQuery>::new(
-                definition.callable_symbol(),
-            ))
-            .map_err(crate::compilation::binder::binding_query_error)?;
+        let receiver = call
+            .receiver()
+            .filter(|receiver| receiver.mode() == bray_symbols::ReceiverMode::Mutable)
+            .map(|receiver| (0, receiver.expression()));
 
-        let inputs = super::callable_template_inputs(self.context.compilation(), signature.value(), Vec::new())?;
+        let arguments = call.arguments().iter().filter_map(|argument| match argument {
+            SelectedArgument::Explicit {
+                expression,
+                ordinal,
+                reborrow: Some(bray_symbols::BorrowKind::Mutable),
+                ..
+            } => Some((ordinal + offset, *expression)),
+            _ => None,
+        });
 
-        let mut paths = std::collections::BTreeMap::new();
-
-        for (ordinal, input) in inputs.iter().enumerate() {
-            if !matches!(
-                self.context.semantic_values().type_data(input.ty),
-                bray_symbols::TypeData::Borrow { kind: bray_symbols::BorrowKind::Mutable, .. }
-            ) {
-                continue;
-            }
-
-            let ordinal = u32::try_from(ordinal).expect("formal ordinal fits u32");
-
-            let path = self
-                .input_path(expression, bray_symbols::SymbolOrdinal::new(ordinal))
-                .expect("a constant body lends only local inline storage mutably");
-
-            paths.insert(ordinal, path);
-        }
-
-        Ok(paths)
+        receiver
+            .into_iter()
+            .chain(arguments)
+            .filter_map(|(ordinal, expression)| {
+                self.borrowed_path(expression)
+                    .map(|path| path.map(|path| (ordinal, path)))
+                    .transpose()
+            })
+            .collect()
     }
 }
 

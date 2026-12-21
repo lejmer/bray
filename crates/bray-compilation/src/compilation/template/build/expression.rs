@@ -132,7 +132,9 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
             _ => None,
         };
 
-        if let Some(node) = target.and_then(|target| self.reference_value(target)) {
+        if let Some(target) = target
+            && let Some(node) = self.reference_value(target)?
+        {
             return Ok(node);
         }
 
@@ -308,6 +310,12 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                     let [operand] = expression.operands() else {
                         return Err(incomplete("invalid_borrow_operand_count"));
                     };
+
+                    if let Some(path) = self.borrowed_path(expression_id)? {
+                        let (_, value) = self.prepare_state_path(&path)?;
+
+                        return Ok(CheckedTemplateOperation::Sequence { before: value, value });
+                    }
 
                     Ok(CheckedTemplateOperation::Borrow {
                         kind: expression.borrow_kind().ok_or_else(|| incomplete("missing_borrow_kind"))?,

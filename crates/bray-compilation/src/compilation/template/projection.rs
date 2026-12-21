@@ -19,8 +19,16 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             .ty();
 
         match self.context.semantic_values().type_data(ty) {
-            bray_symbols::TypeData::Borrow { .. } => {
-                Ok(CheckedTemplateOperation::Target { subject: self.place_expression(receiver)? })
+            bray_symbols::TypeData::Borrow { target, .. } => {
+                let subject = self.place_expression(receiver)?;
+                let held = self.nodes[usize::try_from(subject.raw()).expect("checked place fits host")].ty();
+
+                // A mutable borrow of storage that this template holds is already read as that storage.
+                Ok(if held == *target {
+                    CheckedTemplateOperation::Sequence { before: subject, value: subject }
+                } else {
+                    CheckedTemplateOperation::Target { subject }
+                })
             }
             _ => Err(super::build::incomplete("unsupported const target of a box")),
         }

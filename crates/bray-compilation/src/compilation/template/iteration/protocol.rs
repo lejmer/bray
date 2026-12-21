@@ -298,12 +298,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
     pub(in crate::compilation::template) fn advance_range(
         &mut self,
         expression: BoundExpressionId,
+        path: &bray_bound_tree::StoragePath,
     ) -> Result<CheckedTemplateOperation, FactQueryError> {
-        let path = self
-            .input_path(expression, bray_symbols::SymbolOrdinal::new(0))
-            .expect("a constant body advances only a local range cursor");
-
-        let (base, component) = self.prepare_state_path(&path)?;
+        let (base, component) = self.prepare_state_path(path)?;
 
         let cursor_type = self.nodes[usize::try_from(component.raw()).expect("checked cursor fits host")].ty();
 

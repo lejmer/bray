@@ -35,6 +35,8 @@ pub enum DiagnosticExpressionCategory {
     Generator,
     /// A value construction expression.
     Construction,
+    /// A shared or mutable borrow.
+    Borrow,
     /// A receiver member access.
     MemberAccess,
     /// A trait-qualified receiver member access.
@@ -64,6 +66,7 @@ impl DiagnosticExpressionCategory {
             Self::ControlFlow => "control_flow",
             Self::Generator => "generator",
             Self::Construction => "construction",
+            Self::Borrow => "borrow",
             Self::MemberAccess => "member_access",
             Self::TraitMemberAccess => "trait_member_access",
             Self::Recovered => "recovered",

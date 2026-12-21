@@ -290,6 +290,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                         .expect("checked binding pattern retains its semantics")
                         .input_type();
 
+                    if self.bind_mutable_borrow(binding)? {
+                        continue;
+                    }
+
                     let value = self.expression(binding.initializer())?;
                     let value = self.converted(value, ty);
                     let value = self.record_evaluation(value);

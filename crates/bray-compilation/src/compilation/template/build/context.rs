@@ -158,6 +158,8 @@ pub(in crate::compilation) struct SourceTemplateBuilder<'context, 'compilation, 
     pub(in crate::compilation::template) temporaries: Vec<bray_bound_tree::CheckedTemplateTemporary>,
     pub(super) expression_nodes: BTreeMap<BoundExpressionId, (CheckedTemplateNodeId, Option<CheckedTemplateNodeId>)>,
     pub(in crate::compilation::template) bindings: BTreeMap<BoundReferenceTarget, CheckedTemplateNodeId>,
+    /// The storage that each local with a mutable borrow reaches, where this template holds that storage.
+    pub(in crate::compilation::template) borrowed_paths: BTreeMap<BoundReferenceTarget, bray_bound_tree::StoragePath>,
     pub(in crate::compilation::template) state_values:
         BTreeMap<bray_bound_tree::StorageIdentityId, CheckedTemplateNodeId>,
     pub(in crate::compilation::template) state_changes: Vec<super::super::state::StateChange>,
@@ -199,24 +201,22 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                 return Err(incomplete("duplicate_template_input_target"));
             }
 
+            let binding = input
+                .target
+                .and_then(bray_bound_tree::StorageBindingTarget::from_reference_target)
+                .and_then(|target| request.storage.binding(target));
+
             let state_type = (request.kind == CheckedTemplateKind::ConstantCallableBody)
-                .then(|| context.semantic_values().type_data(input.ty))
-                .and_then(|ty| match ty {
-                    bray_symbols::TypeData::Borrow { kind: bray_symbols::BorrowKind::Mutable, target } => Some(*target),
-                    _ => None,
-                });
+                .then(|| mutable_referent(context, request.storage, input.ty, binding))
+                .flatten();
 
             let ty = state_type.unwrap_or(input.ty);
             let mut checked = CheckedTemplateInput::new(input.kind.clone(), ty);
 
-            let root = input
-                .target
-                .and_then(bray_bound_tree::StorageBindingTarget::from_reference_target)
-                .and_then(|target| request.storage.binding(target))
-                .and_then(|binding| match binding {
-                    bray_bound_tree::StorageBinding::Identity(root) => Some(root),
-                    bray_bound_tree::StorageBinding::Access(access) => request.storage.root_identity(access),
-                });
+            let root = binding.and_then(|binding| match binding {
+                bray_bound_tree::StorageBinding::Identity(root) => Some(root),
+                bray_bound_tree::StorageBinding::Access(access) => request.storage.root_identity(access),
+            });
 
             if let Some(root) = root {
                 let value = CheckedTemplateNodeId::new(index(nodes.len()));
@@ -256,6 +256,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
             temporaries: Vec::new(),
             expression_nodes: BTreeMap::new(),
             bindings,
+            borrowed_paths: BTreeMap::new(),
             state_values,
             state_changes: Vec::new(),
             loops: Vec::new(),
@@ -274,6 +275,29 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
 
 pub(in crate::compilation::template) fn index(length: usize) -> u32 {
     u32::try_from(length).expect("checked source template identity fits its bound unit")
+}
+
+/// Returns the type of the storage that a body can change through an input. The type of a receiver input leaves out its
+/// borrow, which the storage plan keeps.
+fn mutable_referent(
+    context: &CompilationBindingContext<'_>,
+    storage: &bray_bound_tree::StoragePlan,
+    ty: TypeId,
+    binding: Option<bray_bound_tree::StorageBinding>,
+) -> Option<TypeId> {
+    if let bray_symbols::TypeData::Borrow { kind: bray_symbols::BorrowKind::Mutable, target } =
+        context.semantic_values().type_data(ty)
+    {
+        return Some(*target);
+    }
+
+    let Some(bray_bound_tree::StorageBinding::Access(access)) = binding else {
+        return None;
+    };
+
+    let capability = storage.access(access)?.root().borrow_capability()?;
+
+    (storage.borrow_capability(capability)?.kind() == bray_symbols::BorrowKind::Mutable).then_some(ty)
 }
 
 pub(in crate::compilation::template) fn incomplete(reason: &'static str) -> FactQueryError {
