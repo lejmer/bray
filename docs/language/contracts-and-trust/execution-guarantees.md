@@ -147,15 +147,32 @@ start of each pass with values at the next start. It can be built from:
 
 - unsigned integer values,
 - lengths of arrays and slices,
-- the difference `b - a` of a loop condition `a < b` or `a <= b`, when the loop doesn't change `b`,
+- the difference `b - a` of a condition `a < b` or `a <= b` that holds on each pass that makes the difference smaller,
 - a part of a value, which is smaller than the value that contains it.
 
-The values in a measure can be parameters, locals the cycle doesn't change, literals, and lengths of slices the cycle
-doesn't resize. Several measures can be ordered one after another, so a pass can keep the first one equal while it
-decreases the next. The evidence for each decrease comes from the [contract reasoning rules](contract-reasoning.md),
-applied to the operations of the body, its branch conditions and assertions, and the declared postconditions of its
-callees. When no measure decreases on some cycle, the declaration cannot promise `total` on a domain where that cycle
-is reachable.
+The values in a measure can be parameters, locals, literals, and lengths of slices, and the cycle can change them. A
+binary search ends because each pass moves one end of the difference `high - low` towards the other:
+
+```bray
+while low < high
+{
+    let middle = low + (high - low) / 2;
+
+    if is_before(middle)
+    {
+        low = middle + 1;
+    }
+    else
+    {
+        high = middle;
+    }
+}
+```
+
+Several measures can be ordered one after another, so a pass can keep the first one equal while it decreases the next.
+The evidence for each decrease comes from the [contract reasoning rules](contract-reasoning.md), applied to the
+operations of the body, its branch conditions and assertions, and the declared postconditions of its callees. When no
+measure decreases on some cycle, the declaration cannot promise `total` on a domain where that cycle is reachable.
 
 A `for` loop terminates when its cursor type implements
 [`FiniteIterator`](../types/implementations.md#finite-iteration). A guarded promise can cover only the inputs on which
