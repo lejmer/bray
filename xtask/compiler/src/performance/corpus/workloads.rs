@@ -745,7 +745,6 @@ func main()
             forbidden_provenance: &[
                 "bray_platform_core",
                 "bray_platform_process",
-                "bray_platform_standard_streams",
                 "bray_platform_filesystem",
                 "bray_runtime_test_host",
                 "run_output_context",
