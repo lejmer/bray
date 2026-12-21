@@ -101,6 +101,19 @@ fn static_type_expression_syntax(expression: &ExpressionSyntax) -> Option<TypeEx
         return None;
     }
 
+    if let Some(arguments) = expression.generic_argument_lists().next() {
+        if expression.struct_construction_bodies().next().is_some() {
+            return None;
+        }
+
+        let mut builder = TypeExpressionSyntax::builder(expression.source().clone(), expression.full_range().start());
+
+        builder.push_type_expression(static_type_expression_syntax(&subject)?);
+        builder.push_generic_argument_list(arguments);
+
+        return Some(builder.build());
+    }
+
     let mut members = expression.member_access_operations();
     let member = members.next()?;
 
