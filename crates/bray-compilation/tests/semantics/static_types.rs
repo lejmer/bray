@@ -192,14 +192,15 @@ fn a_thread_local_static_holds_no_main_thread_value_among_many_parts() {
 }
 
 #[test]
-fn a_static_holds_no_value_of_an_endless_type() {
+fn a_static_of_an_endless_type_reports_only_the_type() {
     let reported =
         errors("struct Node<T> { next: (box Node<(T,)>)?; }\nstatic Root: Node<i32> = Node<i32> { next = none };");
 
-    assert!(
-        reported
-            .iter()
-            .any(|(kind, _)| *kind == DiagnosticKind::CheckingTypeConditionNotSatisfied),
-        "{reported:?}"
+    assert_eq!(
+        reported,
+        [(
+            DiagnosticKind::CheckingGrowingType,
+            vec![DiagnosticNoteKind::ContainSameOrSmallerTypes],
+        )]
     );
 }
