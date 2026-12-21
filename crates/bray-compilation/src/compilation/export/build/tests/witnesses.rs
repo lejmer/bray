@@ -674,7 +674,7 @@ const CASES: &[(&str, &str, bool)] = &[
             case api.AddressChoice.Backing {}
         }
     ",
-        true,
+        false,
     ),
     (
         "observe_address",
@@ -1300,11 +1300,15 @@ fn cases() -> impl Iterator<Item = (String, String, bool)> {
 fn collect_witness_failure(name: &str, compilation: &crate::Compilation, valid: bool, failures: &mut Vec<String>) {
     let diagnostics = compilation.check_diagnostics();
 
+    // A value whose address outlives the storage that it addresses cannot leave that storage's scope at all.
+    let expected = if name.contains("address") {
+        bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency
+    } else {
+        bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven
+    };
+
     if diagnostics.has_errors() == valid
-        || !valid
-            && !diagnostics.iter().any(|diagnostic| {
-                diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven
-            })
+        || !valid && !diagnostics.iter().any(|diagnostic| diagnostic.kind() == expected)
     {
         let rendered = bray_messages::DiagnosticRenderer::default().render_bag(diagnostics);
 
@@ -1317,9 +1321,6 @@ fn collect_witness_failure(name: &str, compilation: &crate::Compilation, valid: 
     }
 
     if !valid {
-        bray_testing::assert_goal_state_diagnostic_kind(
-            diagnostics,
-            bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(diagnostics, expected);
     }
 }

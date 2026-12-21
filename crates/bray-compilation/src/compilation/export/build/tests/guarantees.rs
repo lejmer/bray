@@ -2908,7 +2908,7 @@ fn imported_address_retirement_preserves_independent_returned_guarantees() {
 
         bray_testing::assert_goal_state_diagnostic_outcome(
             diagnostics,
-            (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+            (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency),
             after,
         );
     }
@@ -2974,7 +2974,7 @@ fn imported_input_and_sibling_address_guarantees_keep_their_storage_bounds() {
         ),
         (
             "{ let payload: u32 = 0; trusted example.package.api.set(&mut receipt, &payload); } example.package.api.observe_marker(&receipt);",
-            true,
+            false,
         ),
         (
             "{ let payload: u32 = 0; trusted receipt.set(&payload); } example.package.api.observe(receipt.pointer);",
@@ -2982,7 +2982,7 @@ fn imported_input_and_sibling_address_guarantees_keep_their_storage_bounds() {
         ),
         (
             "{ let payload: u32 = 0; trusted receipt.set(&payload); } example.package.api.observe_marker(&receipt);",
-            true,
+            false,
         ),
         (
             "let token = { let payload: u32 = 0; yield trusted example.package.api.set_result(&mut receipt, &payload); }; example.package.api.observe(receipt.pointer);",
@@ -2990,7 +2990,7 @@ fn imported_input_and_sibling_address_guarantees_keep_their_storage_bounds() {
         ),
         (
             "let token = { let payload: u32 = 0; yield trusted example.package.api.set_result(&mut receipt, &payload); }; example.package.api.observe_marker(&receipt); example.package.api.observe_token(&token);",
-            true,
+            false,
         ),
     ] {
         let consumer = execution_consumer(
@@ -3008,7 +3008,7 @@ fn imported_input_and_sibling_address_guarantees_keep_their_storage_bounds() {
 
         bray_testing::assert_goal_state_diagnostic_outcome(
             diagnostics,
-            (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+            (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency),
             body,
         );
     }
@@ -3035,7 +3035,7 @@ fn imported_input_and_sibling_address_guarantees_keep_their_storage_bounds() {
 
         bray_testing::assert_goal_state_diagnostic_outcome(
             diagnostics,
-            Some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+            Some(bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency),
             format_args!("{forwarding}: {field}"),
         );
     }
@@ -3176,7 +3176,7 @@ fn imported_input_address_postconditions_preserve_independent_field_origins() {
 
         bray_testing::assert_goal_state_diagnostic_outcome(
             diagnostics,
-            Some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+            Some(bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency),
             format_args!("{call}: {field}"),
         );
     }
@@ -3242,7 +3242,7 @@ fn imported_mutated_address_sources_preserve_their_entry_bounds() {
                 if expired {
                     bray_testing::assert_goal_state_diagnostic_kind(
                         diagnostics,
-                        bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
+                        bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency,
                     );
                 }
             }
@@ -3310,5 +3310,53 @@ fn imported_trait_postconditions_bind_implementations_like_local_ones() {
         );
 
         bray_testing::assert_goal_state_diagnostic_outcome(consumer.check_diagnostics(), expected, &source);
+    }
+}
+
+#[test]
+fn an_imported_callable_type_keeps_its_borrows_clause() {
+    let provider = compilation(
+        r#"
+        module api;
+
+        struct Item { mut id: i32; }
+
+        callable Pick = func(pos left: &Item, pos right: &Item) -> &Item borrows(&left);
+        "#,
+    );
+
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+
+    for (changed, valid) in [("right", true), ("left", false)] {
+        let consumer = execution_consumer(
+            &provider,
+            &format!(
+                r#"
+                module app;
+
+                using example.package.api;
+
+                func caller(pos pick: example.package.api.Pick) -> i32
+                {{
+                    let mut left: example.package.api.Item = {{ id = 1 }};
+                    let mut right: example.package.api.Item = {{ id = 2 }};
+                    let kept = pick(&left, &right);
+
+                    {changed}.id = 3;
+
+                    return kept.id;
+                }}
+                "#
+            ),
+        );
+
+        if valid {
+            bray_testing::assert_diagnostic_free(consumer.check_diagnostics(), true, "");
+        } else {
+            bray_testing::assert_goal_state_diagnostic_kind(
+                consumer.check_diagnostics(),
+                bray_diagnostics::DiagnosticKind::CheckingConflictingBorrow,
+            );
+        }
     }
 }

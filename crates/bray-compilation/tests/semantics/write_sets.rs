@@ -366,8 +366,10 @@ fn a_writes_clause_names_inputs_and_their_fields_in_a_declaration() {
             DiagnosticKind::BindingUnresolvedName,
         ),
         ("func check(pos cell: &mut Cell) writes(external.value) {}", unsupported),
-        ("func check(pos action: func(pos cell: &mut Cell) writes(cell)) {}", unsupported),
-        ("callable Action = func(pos cell: &mut Cell) writes();", unsupported),
+        (
+            "func check(pos action: func(pos cell: &mut Cell) writes(missing)) {}",
+            DiagnosticKind::BindingUnresolvedName,
+        ),
     ] {
         assert!(
             errors(body).iter().any(|(found, _)| *found == kind),

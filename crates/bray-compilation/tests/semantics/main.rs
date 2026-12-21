@@ -22,6 +22,7 @@ mod borrows_entries;
 mod box_storage;
 mod call_requirements;
 mod call_result_lowering;
+mod callable_value_clauses;
 mod callbacks;
 mod cleanup;
 mod cleanup_contracts;

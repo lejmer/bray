@@ -587,7 +587,7 @@ fn copied_raw_buffer_fields_do_not_establish_initialized_ownership() {
 }
 
 #[test]
-fn raw_addresses_do_not_extend_borrows_or_retain_local_storage() {
+fn raw_addresses_keep_the_borrows_and_local_storage_they_were_made_from() {
     let compilation = memory_library_compilation([r#"
             module app;
 
@@ -616,8 +616,20 @@ fn raw_addresses_do_not_extend_borrows_or_retain_local_storage() {
             }
         "#]);
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
+    let kinds = compilation
+        .check_diagnostics()
+        .iter()
+        .map(bray_diagnostics::Diagnostic::kind)
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        kinds,
+        [
+            bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency,
+            bray_diagnostics::DiagnosticKind::CheckingConflictingBorrow,
+            bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency,
+            bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency,
+        ],
         "{:#?}",
         compilation.check_diagnostics()
     );
@@ -796,9 +808,7 @@ fn checked_slice_prefix_addresses_establish_the_exact_extent() {
                 consume_pair(internal std.memory.slice_pointer_mut<i32>(values, count = 2));
             }
 
-            func empty_address() -> DataPointer<i32> {
-                let values: [i32; 1] = [0];
-
+            func empty_address(pos values: &[i32]) -> DataPointer<i32> {
                 return internal std.memory.slice_pointer<i32>(&values[0..0], count = 0);
             }
         "#]);
@@ -850,7 +860,7 @@ fn checked_slice_prefix_authority_expires_with_its_storage() {
 
     bray_testing::assert_goal_state_diagnostic_kind(
         compilation.check_diagnostics(),
-        bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
+        bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency,
     );
 }
 
@@ -4182,7 +4192,7 @@ fn typed_links_preserve_pure_pointer_transport_without_address_observation() {
             "std.memory.null<u8>()",
             "owner.pointer",
             "std.memory.is_null<u8>(self.value)",
-            "",
+            "borrows(owner.pointer)",
             true,
         ),
         (
@@ -4351,11 +4361,13 @@ fn copied_opaque_pointee_fields_do_not_retain_the_reading_loan() {
         }
 
         func read_link(pos owner: &mut State) -> Link
+            borrows(owner.link)
         {
             return owner.link;
         }
 
         func take_link(pos owner: &mut State) -> Link
+            borrows(owner.link)
         {
             let value = owner.link;
 
@@ -4369,6 +4381,7 @@ fn copied_opaque_pointee_fields_do_not_retain_the_reading_loan() {
 
         trusted func read_link_from_guard(pos guard: &mut Guard) -> Link
             requires(trusted active(&guard.acquisition))
+            borrows(guard.pointer)
         {
             let state = trusted guard.get();
 
@@ -4384,6 +4397,7 @@ fn copied_opaque_pointee_fields_do_not_retain_the_reading_loan() {
         }
 
         func read_pointer(pos owner: &mut State) -> DataPointer<u32>
+            borrows(owner.link.pointer)
         {
             return owner.link.pointer;
         }
@@ -4407,12 +4421,10 @@ fn copied_opaque_pointee_fields_do_not_retain_the_reading_loan() {
     let escaping = Some(bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency);
 
     let envelope = r#"
-                let pin = number;
-
                 let mut envelope: std.loan_fixture.Envelope =
                 {
                     owner = guard,
-                    pin = &pin
+                    pin = pin
                 };
     "#;
 
@@ -4526,7 +4538,7 @@ fn copied_opaque_pointee_fields_do_not_retain_the_reading_loan() {
             using std.memory;
             using std.loan_fixture;
 
-            trusted func caller(pos mut guard: std.loan_fixture.Guard, pos number: u32) -> {result}
+            trusted func caller(pos mut guard: std.loan_fixture.Guard, pos pin: &u32) -> {result}
                 requires(trusted std.loan_fixture.active(&guard.acquisition))
             {{
                 {setup}

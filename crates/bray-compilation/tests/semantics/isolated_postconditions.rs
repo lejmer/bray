@@ -24,6 +24,40 @@ fn assert_rejected(source: &str, kind: DiagnosticKind) {
 }
 
 #[test]
+fn a_call_stores_no_pointer_through_a_borrow_of_numbers() {
+    // The borrow comes from the whole value, but code that gets it can store only numbers.
+    for (target, argument, valid) in [
+        ("&mut [u64]", "numbers(&mut words)", true),
+        ("&mut Words", "&mut words", false),
+    ] {
+        let source = format!(
+            r#"
+            struct Words {{ mut values: [u64; 4]; mut next: DataPointer<u8>; }}
+
+            func numbers(pos words: &mut Words) -> &mut [u64] borrows(words) {{ return &mut words.values[0..4]; }}
+
+            func fill(pos target: {target}, source: DataPointer<u8>) {{}}
+
+            func make(pos source: DataPointer<u8>) -> Words borrows()
+            {{
+                let mut words: Words = {{ values = [0; 4], next = core.memory.null<u8>() }};
+
+                fill({argument}, source = source);
+
+                return words;
+            }}
+            "#
+        );
+
+        if valid {
+            assert_accepted(&source);
+        } else {
+            assert_rejected(&source, DiagnosticKind::CheckingUndeclaredResultBorrow);
+        }
+    }
+}
+
+#[test]
 fn a_call_that_promises_isolation_keeps_no_pointer_to_its_source_in_what_it_writes() {
     for (postcondition, valid) in [
         ("ensures(isolated(storage = source.*, from = bytes))", true),

@@ -913,6 +913,19 @@ fn a_default_hands_on_the_borrows_of_earlier_arguments() {
         true,
     );
 
+    // A value that holds only a raw pointer to the item can't borrow the argument that holds the borrow.
+    assert_borrows(
+        r#"
+            struct Link { pointer: DataPointer<Item>; }
+
+            func link(pos item: &Item) -> Link { panic("not called"); }
+            func choose(pos item: &Item, other: Link = link(item)) -> Link { return other; }
+
+            func caller(pos item: &Item) -> Link { return choose(item); }
+        "#,
+        true,
+    );
+
     // The argument itself is only there during the call.
     assert_rejected(
         r#"
@@ -1060,6 +1073,54 @@ fn a_raw_pointer_result_keeps_what_the_call_was_lent() {
         match kind {
             Some(kind) => assert_goal_state_diagnostic_kind(diagnostics, kind),
             None => assert!(!diagnostics.has_errors(), "{body}: {diagnostics:#?}"),
+        }
+    }
+}
+
+#[test]
+fn a_raw_pointer_is_a_place_for_a_lent_borrow_unless_the_value_owns_its_target() {
+    for (field, valid) in [
+        ("DataPointer<Item>", false),
+        ("core.memory.SharedPointer<Item>", false),
+        ("core.memory.OwnedPointer<Item>", true),
+        ("core.memory.SharedOwner<Item>", true),
+        ("core.memory.OwnedPointer<&Item>", false),
+    ] {
+        for call in ["put(&mut holder, &item);", "holder = make(&item);"] {
+            let source = format!(
+                r#"
+                module app;
+
+                using core.memory;
+
+                struct Item {{ mut id: i32; }}
+                struct Holder {{ pointer: {field}; }}
+
+                func empty() -> Holder {{ panic("not called"); }}
+                func make(pos item: &Item) -> Holder {{ panic("not called"); }}
+                func put(pos holder: &mut Holder, pos item: &Item) {{}}
+                func look(pos holder: &Holder) {{}}
+
+                func caller()
+                {{
+                    let mut item: Item = {{ id = 1 }};
+                    let mut holder = empty();
+
+                    {call}
+                    item.id = 2;
+                    look(&holder);
+                }}
+            "#
+            );
+
+            let application = compilation(&source);
+            let diagnostics = application.check_diagnostics();
+
+            if valid {
+                assert!(!diagnostics.has_errors(), "{source}: {diagnostics:#?}");
+            } else {
+                assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingConflictingBorrow);
+            }
         }
     }
 }

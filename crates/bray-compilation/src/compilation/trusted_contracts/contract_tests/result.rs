@@ -220,6 +220,7 @@ fn forwarding_a_union_owner_preserves_the_checked_payload_projection() {
             trusted func allocate(pos owner: &Backing) -> DataPointer<u8>
                 requires(trusted retained(owner))
                 ensures(trusted retained(owner), trusted core.memory.owned_allocation(pointer = result, bytes = 1, align = 1))
+                borrows()
             {{
                 return native_allocate();
             }}
