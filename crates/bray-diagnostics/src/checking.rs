@@ -18,7 +18,7 @@ pub use callable::{
 };
 pub use expression::{
     DiagnosticArrayGeneratorCardinalityProblem, DiagnosticArrayLength, DiagnosticConstantOperation,
-    DiagnosticExpressionCategory, DiagnosticPropagationProblem, DiagnosticYieldCardinality,
+    DiagnosticExpressionCategory, DiagnosticPropagationProblem,
 };
 pub use memory::{DiagnosticCallbackStateProblem, DiagnosticMemoryOperation};
 pub use pattern::{DiagnosticPatternCoverage, DiagnosticPatternMissingCase, DiagnosticPatternUnreachability};

@@ -1,7 +1,7 @@
 use bray_bound_tree::{BoundControlTransferExpression, BoundControlTransferKind, BoundExpressionId};
 use bray_ir::{
     MirBinaryOperator, MirBlockId, MirOperand, MirOperationKind, MirPlace, MirProjection, MirProjectionKind,
-    MirSourceAnchor, MirStoreKind,
+    MirRequiredProof, MirSourceAnchor, MirStoreKind,
 };
 
 use super::super::super::LoweringError;
@@ -76,10 +76,10 @@ impl Lowerer<'_> {
                 self.finish_normal_completion(current, &source, value, id.into())?;
             }
             BoundControlTransferKind::Break => {
-                let (target, result_type, scope_depth) = {
+                let (target, result_type, scope_depth, filled_array) = {
                     let target = self.loop_target(id, expression);
 
-                    (target.break_block, target.result_type, target.scope_depth)
+                    (target.break_block, target.result_type, target.scope_depth, target.filled_array)
                 };
 
                 let value = self.adapt_control_transfer_value(expression, current, &source, value, result_type)?;
@@ -92,15 +92,24 @@ impl Lowerer<'_> {
                     Some((value, result_type)),
                     id.into(),
                 )?;
+
+                if let Some(filled) = filled_array {
+                    self.builder
+                        .require_proof(current, MirRequiredProof::NoBreak { array: filled.ty });
+                }
             }
             BoundControlTransferKind::Continue => {
-                let (target, scope_depth) = {
+                let (target, scope_depth, filled_array) = {
                     let target = self.loop_target(id, expression);
 
-                    (target.continue_block, target.scope_depth)
+                    (target.continue_block, target.scope_depth, target.filled_array)
                 };
 
                 self.finish_exit_to_block(current, &source, scope_depth, target, None, id.into())?;
+
+                if let Some(filled) = filled_array {
+                    self.builder.require_proof(current, filled.one_yield());
+                }
             }
             BoundControlTransferKind::Yield => {
                 panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
@@ -159,14 +168,14 @@ impl Lowerer<'_> {
                     source,
                 ))
             }
-            YieldTarget::Generator { destination, element_type, array_count, .. } => {
+            YieldTarget::Generator { destination, element_type, array_counts, .. } => {
                 let value = self.adapt_control_transfer_value(expression, current, &source, value, element_type)?;
 
-                if let Some(count) = array_count {
+                if let Some(counts) = array_counts {
                     let element = MirPlace::new(
                         destination.storage(),
                         [MirProjection::new(
-                            MirProjectionKind::Index(MirOperand::Copy(Self::retained_place(&count))),
+                            MirProjectionKind::Index(MirOperand::Copy(Self::retained_place(&counts.elements))),
                             destination.ty(),
                             element_type,
                         )],
@@ -184,30 +193,8 @@ impl Lowerer<'_> {
                         None,
                     )?;
 
-                    let one = crate::operand::integer_constant(self.input.semantic_values(), count.ty(), 1)?;
-
-                    let next = self.push_typed_value_operation(
-                        id,
-                        current,
-                        Self::retained_source(&source),
-                        MirOperationKind::Binary {
-                            operator: MirBinaryOperator::Add,
-                            left: MirOperand::Copy(Self::retained_place(&count)),
-                            right: one,
-                        },
-                        count.ty(),
-                    )?;
-
-                    self.builder.push_operation(
-                        current,
-                        Self::retained_source(&source),
-                        MirOperationKind::Store {
-                            kind: MirStoreKind::Assign,
-                            destination: count,
-                            value: next,
-                        },
-                        None,
-                    )?;
+                    self.increment(id, current, &source, counts.elements)?;
+                    self.increment(id, current, &source, counts.yields)?;
                 } else {
                     current = self.push_generator_element(id, current, &source, destination, element_type, value)?;
                 }
@@ -217,6 +204,42 @@ impl Lowerer<'_> {
                 Ok(LoweredExpression::continuing(current, Some(result), source))
             }
         }
+    }
+
+    /// Adds one to a stored count.
+    fn increment(
+        &mut self,
+        id: BoundExpressionId,
+        current: MirBlockId,
+        source: &MirSourceAnchor,
+        count: MirPlace,
+    ) -> Result<(), LoweringError> {
+        let one = crate::operand::integer_constant(self.input.semantic_values(), count.ty(), 1)?;
+
+        let next = self.push_typed_value_operation(
+            id,
+            current,
+            Self::retained_source(source),
+            MirOperationKind::Binary {
+                operator: MirBinaryOperator::Add,
+                left: MirOperand::Copy(Self::retained_place(&count)),
+                right: one,
+            },
+            count.ty(),
+        )?;
+
+        self.builder.push_operation(
+            current,
+            Self::retained_source(source),
+            MirOperationKind::Store {
+                kind: MirStoreKind::Assign,
+                destination: count,
+                value: next,
+            },
+            None,
+        )?;
+
+        Ok(())
     }
 
     fn loop_target(

@@ -582,7 +582,10 @@ impl<'body> Obligations<'body> {
 
             let (goal, elements) = match required {
                 // Facts that contradict each other prove `false`, and only there control never goes.
-                MirRequiredProof::NoElseBody | MirRequiredProof::NoResult => (ExecutionCondition::boolean(false), None),
+                MirRequiredProof::NoElseBody | MirRequiredProof::NoResult | MirRequiredProof::NoBreak { .. } => {
+                    (ExecutionCondition::boolean(false), None)
+                }
+                MirRequiredProof::OneYield { yields, .. } => (self.premises.yields_once(location, *yields), None),
                 MirRequiredProof::RangeFillsArray { range, array } => {
                     self.premises.range_fills_array(location, *range, *array)?
                 }

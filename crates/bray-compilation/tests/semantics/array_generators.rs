@@ -4,27 +4,61 @@ use bray_diagnostics::{
 };
 use bray_testing::assert_goal_state_diagnostic_kind;
 
+const YIELDS: &str = "
+    module app;
+
+    func filled(pos skip: bool, pos values: &[u8]) -> [u8; 2]
+        requires(!skip)
+    {
+        return [each index in 0..2 { BODY }];
+    }
+";
+
 #[test]
-fn fixed_array_generators_report_divergent_yield_cardinality() {
-    let source = r#"
-        module app;
+fn fixed_array_generators_accept_one_yield_on_every_path_that_can_be_reached() {
+    for body in [
+        "yield if index == 0 { yield 1; } else { yield 2; };",
+        "yield 1; if index == 0 { continue; }",
+        "if skip { continue; } yield 1;",
+        "if skip { break; } yield 1;",
+        "let mut sum: u8 = 0; for value in values.* { if value.* > 1 { sum = value.*; } } yield sum;",
+        "yield 1; loop { break; }",
+        "loop { yield 1; break; }",
+        "yield match index { case 0 { yield 1; } case _ { yield 2; } };",
+        "if index == 1 { return [0, 0]; } yield 1;",
+    ] {
+        assert_accepted(&YIELDS.replace("BODY", body));
+    }
+}
 
-        func main()
-        {
-            let generated: [i32; 2] = [each item in 0..2
-            {
-                yield item;
-                yield item;
-            }];
-        }
-        "#;
-
-    assert_generator_problem(source, "[each", |problem| matches!(problem, Problem::YieldCountNotExact { .. }));
+#[test]
+fn fixed_array_generators_reject_paths_without_exactly_one_yield() {
+    for (body, place) in [
+        ("yield 1; yield 2;", "{ yield 1; yield 2; }"),
+        ("let unused = index;", "{ let unused"),
+        ("if index == 0 { continue; } yield 1;", "continue"),
+        ("yield 1; yield 2; if index == 0 { return [0, 0]; }", "{ yield 1;"),
+        ("for value in values.* { yield value.*; }", "{ for value"),
+        ("while index == 0 { yield 1; break; }", "{ while"),
+    ] {
+        assert_generator_problem(&YIELDS.replace("BODY", body), place, |problem| {
+            matches!(problem, Problem::YieldCountNotExact { .. })
+        });
+    }
 
     assert_goal_state_diagnostic_kind(
-        compilation(source).check_diagnostics(),
+        compilation(&YIELDS.replace("BODY", "yield 1; yield 2;")).check_diagnostics(),
         DiagnosticKind::CheckingArrayGeneratorCardinalityNotProvable,
     );
+}
+
+#[test]
+fn fixed_array_generators_reject_a_break_that_can_be_reached() {
+    for body in ["yield 1; break;", "if index == 0 { break; } yield 1;"] {
+        assert_generator_problem(&YIELDS.replace("BODY", body), "break", |problem| {
+            matches!(problem, Problem::BreakReachable { .. })
+        });
+    }
 }
 
 #[test]

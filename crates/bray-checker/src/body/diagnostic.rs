@@ -21,7 +21,7 @@ use super::obligations::{
 };
 use crate::diagnostic::{expression_category, expression_snippet, expression_span};
 use crate::portable_condition::{body_condition, condition_over, portable_condition};
-use crate::type_check::{array_generator_diagnostic, source_length_problem};
+use crate::type_check::{array_generator_diagnostic, iteration_problem, source_length_problem};
 use crate::{CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
 /// Returns the requirement of the call at `source` as the callee states it, and the part `missing` of it that the call
@@ -157,9 +157,9 @@ pub fn unproven_requirement_diagnostics<C: CheckerRequestContext + ?Sized>(
     Ok(diagnostics)
 }
 
-/// Creates the errors for what a body has to prove at the end of some blocks and doesn't: that a conditional that yields
-/// a value needs no else body, that the end of a body that has to return a result is never reached, and that an array
-/// generator iterates over as many elements as its array has. `result` is the body's result type.
+/// Creates the errors for what a body has to prove at the end of some blocks and doesn't: that a conditional or a loop
+/// that gives a value needs no else body, that the end of a body that has to return a result is never reached, and that
+/// an array generator fills its array. `result` is the body's result type.
 pub fn missing_proof_diagnostics<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     missing: &[MissingProof],
@@ -216,6 +216,18 @@ pub fn missing_proof_diagnostics<C: CheckerRequestContext + ?Sized>(
 
                 array_generator_diagnostic(id, span, problem, DiagnosticNoteKind::ArrayGeneratorSourceMustMatchLength)
             }
+            MirRequiredProof::OneYield { array, .. } => array_generator_diagnostic(
+                id,
+                span,
+                iteration_problem(request, *array, false)?,
+                DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement,
+            ),
+            MirRequiredProof::NoBreak { array } => array_generator_diagnostic(
+                id,
+                span,
+                iteration_problem(request, *array, true)?,
+                DiagnosticNoteKind::ArrayGeneratorMustNotBreak,
+            ),
         };
 
         diagnostics.add(diagnostic);

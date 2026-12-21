@@ -718,6 +718,55 @@ func verify_generator_iteration()
 
     assert(count_cursor(make_cursor(&shared)) == 9);
     assert(count_cursor(make_cursor(shared)) == 9);
+    assert(first_endless_number_over(6) == 7);
+}
+
+struct EndlessCursor
+{
+    mut following: usize;
+}
+
+struct EndlessNumbers {}
+
+impl EndlessNumbers(Iterable)
+{
+    type Element = usize;
+    type Cursor = EndlessCursor;
+
+    consume func iterate() -> EndlessCursor
+    {
+        return EndlessCursor
+        {
+            following = 0
+        };
+    }
+}
+
+impl EndlessCursor(Iterator)
+{
+    type Element = usize;
+
+    mut func next() -> usize
+    {
+        let current = self.following;
+
+        self.following = current + 1;
+
+        return current;
+    }
+}
+
+func first_endless_number_over(pos limit: usize) -> usize
+{
+    let numbers: EndlessNumbers = EndlessNumbers {};
+
+    for number in move numbers
+    {
+        if number > limit
+        {
+            return number;
+        }
+    }
 }
 
 struct InterruptedIterable {}

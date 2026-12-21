@@ -6,6 +6,7 @@ use bray_bound_tree::{
     BoundOperator, BoundReferenceTarget, BoundStructuredExpressionKind,
 };
 use bray_compiler_known::RepresentationRole;
+use bray_declarations::SyntaxAnchor;
 use bray_symbols::{NamedTypeSymbolId, TypeData, TypeId};
 
 use crate::representation::representation_type;
@@ -133,6 +134,7 @@ where
     C: CheckerRequestContext + ?Sized,
 {
     let yielding = yielding_owners(request, expressions, regions);
+    let valued_loops = valued_loops(request, expressions);
 
     for &expression_id in expressions {
         if request.is_cancelled() {
@@ -183,7 +185,7 @@ where
                     && let Some(block_variable) = block_variables.get(&else_block).copied()
                 {
                     inference.unify(variable, block_variable, expression_id);
-                } else {
+                } else if !valued_loops.contains(&expression.origin().source_anchor().syntax()) {
                     inference.add_evidence(variable, types.unit, expression_id);
                 }
             }
@@ -219,7 +221,7 @@ where
                     && let Some(block_variable) = block_variables.get(else_block).copied()
                 {
                     inference.unify(variable, block_variable, expression_id);
-                } else {
+                } else if !valued_loops.contains(&structured.origin().source_anchor().syntax()) {
                     inference.add_evidence(variable, types.unit, expression_id);
                 }
             }
@@ -314,6 +316,24 @@ where
         .filter_map(|expression| match request.view().expression(*expression)? {
             BoundExpression::ControlTransfer(transfer) if transfer.kind() == BoundControlTransferKind::Yield => {
                 Some(regions.result(transfer.target()?)?.owner())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Returns the loops that a `break` gives a value. Without an else body, such a loop must not end in another way.
+fn valued_loops<C>(request: CheckerUnitView<'_, C>, expressions: &[BoundExpressionId]) -> BTreeSet<SyntaxAnchor>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    expressions
+        .iter()
+        .filter_map(|expression| match request.view().expression(*expression)? {
+            BoundExpression::ControlTransfer(transfer)
+                if transfer.kind() == BoundControlTransferKind::Break && transfer.operand().is_some() =>
+            {
+                transfer.target()
             }
             _ => None,
         })

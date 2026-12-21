@@ -8,8 +8,7 @@ use bray_diagnostics::{
     DiagnosticSelectionCandidateSignature, DiagnosticSelectionCandidates, DiagnosticSelectionKind,
     DiagnosticSelectionRejectionReason, DiagnosticSelectionRejections, DiagnosticSourceInput,
     DiagnosticSourceInputOrigin, DiagnosticStorageAccess, DiagnosticStorageAccessPurpose, DiagnosticStorageProjection,
-    DiagnosticStorageRoot, DiagnosticType, DiagnosticTypeArgument, DiagnosticUnionTagProblem,
-    DiagnosticYieldCardinality, SeverityKind,
+    DiagnosticStorageRoot, DiagnosticType, DiagnosticTypeArgument, DiagnosticUnionTagProblem, SeverityKind,
 };
 use bray_source::TextSize;
 
@@ -432,7 +431,6 @@ fn renderer_localizes_propagation_and_array_cardinality_causes() {
         DiagnosticArrayGeneratorCardinalityProblem::YieldCountNotExact {
             element: DiagnosticType::Boolean,
             required: DiagnosticArrayLength::Exact(2),
-            actual: DiagnosticYieldCardinality::Multiple,
         },
     ));
 
@@ -455,7 +453,7 @@ fn renderer_localizes_propagation_and_array_cardinality_causes() {
 
     assert_eq!(
         renderer.render(&divergent_yield).message(),
-        "fixed-array generator of bool can yield multiple values per iteration but requires a result of 2 elements"
+        "fixed-array generator of bool requires 2 elements, but this path through an iteration doesn't yield exactly one"
     );
 }
 

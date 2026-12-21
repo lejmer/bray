@@ -52,6 +52,7 @@ mod isolated_postconditions;
 mod iterator_elements;
 mod kept_across_await;
 mod lent_borrows;
+mod loop_results;
 mod memory_operations;
 mod nullable_and_union_patterns;
 mod operators;

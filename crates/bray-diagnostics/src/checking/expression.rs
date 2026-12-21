@@ -194,43 +194,6 @@ pub enum DiagnosticArrayLength {
     Symbolic,
 }
 
-/// Set of element counts possible on one continuing generator path.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum DiagnosticYieldCardinality {
-    /// A path yields no element.
-    Zero,
-    /// A path yields multiple elements.
-    Multiple,
-    /// Paths may yield zero or one element.
-    ZeroOrOne,
-    /// Paths may yield one or multiple elements.
-    OneOrMultiple,
-    /// Paths may yield zero or multiple elements.
-    ZeroOrMultiple,
-    /// Paths may yield zero, one, or multiple elements.
-    ZeroOneOrMultiple,
-    /// A break can end an iteration before its required yield.
-    Break,
-    /// Nested control flow prevents a finite cardinality proof.
-    Unknown,
-}
-
-impl DiagnosticYieldCardinality {
-    /// Returns the stable machine key for the possible yield counts.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Zero => "zero",
-            Self::Multiple => "multiple",
-            Self::ZeroOrOne => "zero_or_one",
-            Self::OneOrMultiple => "one_or_multiple",
-            Self::ZeroOrMultiple => "zero_or_multiple",
-            Self::ZeroOneOrMultiple => "zero_one_or_multiple",
-            Self::Break => "break",
-            Self::Unknown => "unknown",
-        }
-    }
-}
-
 /// Exact reason a fixed-array generator's result length cannot be proven.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticArrayGeneratorCardinalityProblem {
@@ -259,14 +222,19 @@ pub enum DiagnosticArrayGeneratorCardinalityProblem {
         /// Required result-array length.
         required: DiagnosticArrayLength,
     },
-    /// Generator control flow does not yield exactly once per source element.
+    /// A path through an iteration doesn't yield exactly once.
     YieldCountNotExact {
         /// Checked yielded element type.
         element: crate::DiagnosticType,
         /// Required result-array length.
         required: DiagnosticArrayLength,
-        /// Counts possible on continuing paths.
-        actual: DiagnosticYieldCardinality,
+    },
+    /// A `break` can end the generator before the array is full.
+    BreakReachable {
+        /// Checked yielded element type.
+        element: crate::DiagnosticType,
+        /// Required result-array length.
+        required: DiagnosticArrayLength,
     },
 }
 
@@ -278,6 +246,7 @@ impl DiagnosticArrayGeneratorCardinalityProblem {
             Self::SourceLengthMismatch { .. } => "source_length_mismatch",
             Self::SourceLengthNotProven { .. } => "source_length_not_proven",
             Self::YieldCountNotExact { .. } => "yield_count_not_exact",
+            Self::BreakReachable { .. } => "break_reachable",
         }
     }
 }

@@ -5,7 +5,7 @@ use bray_diagnostics::{
     DiagnosticLayoutProblem, DiagnosticMemoryOperation, DiagnosticPatternCoverage, DiagnosticPatternMissingCase,
     DiagnosticPatternUnreachability, DiagnosticPropagationProblem, DiagnosticStorageAccess,
     DiagnosticStorageAccessPurpose, DiagnosticStorageProjection, DiagnosticStorageRoot, DiagnosticStoredTypeProblem,
-    DiagnosticUnionTagProblem, DiagnosticYieldCardinality,
+    DiagnosticUnionTagProblem,
 };
 use std::fmt::Write as _;
 
@@ -278,10 +278,14 @@ pub(super) fn format_english_array_generator_problem(problem: &DiagnosticArrayGe
             format_english_type(element),
             format_english_array_length(*required),
         ),
-        DiagnosticArrayGeneratorCardinalityProblem::YieldCountNotExact { element, required, actual } => format!(
-            "fixed-array generator of {} can yield {} per iteration but requires a result of {}",
+        DiagnosticArrayGeneratorCardinalityProblem::YieldCountNotExact { element, required } => format!(
+            "fixed-array generator of {} requires {}, but this path through an iteration doesn't yield exactly one",
             format_english_type(element),
-            format_english_yield_cardinality(*actual),
+            format_english_array_length(*required),
+        ),
+        DiagnosticArrayGeneratorCardinalityProblem::BreakReachable { element, required } => format!(
+            "fixed-array generator of {} requires {}, but this `break` can end it early",
+            format_english_type(element),
             format_english_array_length(*required),
         ),
     }
@@ -485,19 +489,6 @@ pub(super) fn format_english_storage_access(access: &DiagnosticStorageAccess) ->
         "{purpose} of {root}{path} with type {}",
         format_english_type(access.reached_type())
     )
-}
-
-const fn format_english_yield_cardinality(cardinality: DiagnosticYieldCardinality) -> &'static str {
-    match cardinality {
-        DiagnosticYieldCardinality::Zero => "zero values",
-        DiagnosticYieldCardinality::Multiple => "multiple values",
-        DiagnosticYieldCardinality::ZeroOrOne => "zero or one value",
-        DiagnosticYieldCardinality::OneOrMultiple => "one or multiple values",
-        DiagnosticYieldCardinality::ZeroOrMultiple => "zero or multiple values",
-        DiagnosticYieldCardinality::ZeroOneOrMultiple => "zero, one, or multiple values",
-        DiagnosticYieldCardinality::Break => "no value when a break exits the iteration",
-        DiagnosticYieldCardinality::Unknown => "an unprovable number of values",
-    }
 }
 
 pub(super) const fn format_english_constant_operation(operation: DiagnosticConstantOperation) -> &'static str {

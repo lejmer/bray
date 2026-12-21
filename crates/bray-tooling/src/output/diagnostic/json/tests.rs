@@ -21,8 +21,7 @@ use bray_diagnostics::{
     DiagnosticSemanticQueryFailure, DiagnosticSemanticValueFailure, DiagnosticSourceEdit, DiagnosticStorageAccess,
     DiagnosticStorageAccessPurpose, DiagnosticStorageProjection, DiagnosticStorageRoot, DiagnosticSuggestion,
     DiagnosticSuggestionApplicability, DiagnosticSuggestionKind, DiagnosticTargetPredicateValueKind,
-    DiagnosticTraitFulfillmentMismatch, DiagnosticType, DiagnosticTypeArgument, DiagnosticVisibility,
-    DiagnosticYieldCardinality, SeverityKind,
+    DiagnosticTraitFulfillmentMismatch, DiagnosticType, DiagnosticTypeArgument, DiagnosticVisibility, SeverityKind,
 };
 use bray_source::{SourceSpan, TextRange, TextSize};
 use bray_syntax::SyntaxKind;
@@ -989,7 +988,6 @@ fn json_output_preserves_propagation_and_array_cardinality_causes() {
             DiagnosticArrayGeneratorCardinalityProblem::YieldCountNotExact {
                 element: DiagnosticType::Boolean,
                 required: DiagnosticArrayLength::Exact(2),
-                actual: DiagnosticYieldCardinality::Multiple,
             },
         )),
     ]);
@@ -1024,11 +1022,6 @@ fn json_output_preserves_propagation_and_array_cardinality_causes() {
     );
 
     assert_eq!(values[3]["args"][0]["value"]["value"]["reason"], "yield_count_not_exact");
-
-    assert_eq!(
-        values[3]["args"][0]["value"]["value"]["context"][2]["value"],
-        serde_json::json!({ "kind": "text", "value": "multiple" })
-    );
 }
 
 #[test]

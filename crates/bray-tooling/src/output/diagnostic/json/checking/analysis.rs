@@ -263,14 +263,11 @@ pub(in crate::output::diagnostic::json) fn array_generator_problem_json(
             problem_array_length("source_length", *source_length),
             problem_array_length("required", *required),
         ],
-        Problem::SourceLengthNotProven { element, required } => vec![
+        Problem::SourceLengthNotProven { element, required }
+        | Problem::YieldCountNotExact { element, required }
+        | Problem::BreakReachable { element, required } => vec![
             problem_type("element", element),
             problem_array_length("required", *required),
-        ],
-        Problem::YieldCountNotExact { element, required, actual } => vec![
-            problem_type("element", element),
-            problem_array_length("required", *required),
-            problem_text("actual", actual.as_str()),
         ],
     };
 

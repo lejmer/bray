@@ -73,7 +73,6 @@ pub use checking::{
     DiagnosticStorageProjection, DiagnosticStorageRoot, DiagnosticTargetControlParameter,
     DiagnosticTargetControlProblem, DiagnosticTargetControlRequirement, DiagnosticTraitFulfillmentMismatch,
     DiagnosticUncheckableCondition, DiagnosticWitnessTransfer, DiagnosticWitnessTransferKind,
-    DiagnosticYieldCardinality,
 };
 pub use code::DiagnosticCode;
 pub use diagnostic::Diagnostic;

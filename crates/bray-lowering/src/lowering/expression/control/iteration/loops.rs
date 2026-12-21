@@ -36,7 +36,8 @@ impl Lowerer<'_> {
 
         self.finish_edge(body, iteration.header)?;
 
-        self.finish_iteration_else(
+        self.finish_loop_else(
+            iteration.header,
             expression.else_body(),
             iteration.exhausted,
             join,
@@ -46,11 +47,7 @@ impl Lowerer<'_> {
 
         self.loop_targets.pop();
 
-        Ok(LoweredExpression::continuing(
-            join,
-            Some(MirOperand::Value(result)),
-            iteration.source,
-        ))
+        self.finish_result_join(iteration.header, join, result, iteration.source)
     }
 
     pub(in super::super) fn lower_boolean_fold(
@@ -137,27 +134,8 @@ impl Lowerer<'_> {
             break_block,
             result_type,
             scope_depth: self.active_scopes.len(),
+            filled_array: None,
         });
-    }
-
-    fn finish_iteration_else(
-        &mut self,
-        else_body: Option<bray_bound_tree::BoundBlockId>,
-        exhausted: MirBlockId,
-        join: MirBlockId,
-        result_type: bray_symbols::TypeId,
-        source: &bray_ir::MirSourceAnchor,
-    ) -> Result<(), LoweringError> {
-        let completion = match else_body {
-            Some(body) => self.lower_block(body, exhausted)?,
-            None => LoweredExpression::continuing(
-                exhausted,
-                Some(self.unit_operand(result_type)),
-                Self::retained_source(source),
-            ),
-        };
-
-        self.finish_result_edge(completion, join, result_type)
     }
 
     pub(in crate::lowering) fn boolean_operand(&self, ty: bray_symbols::TypeId, value: bool) -> MirOperand {

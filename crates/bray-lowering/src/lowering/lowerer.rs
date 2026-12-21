@@ -6,7 +6,7 @@ use bray_bound_tree::{
 use bray_declarations::SyntaxAnchor;
 use bray_ir::{
     MirBlockId, MirBlockKind, MirFrameDescriptor, MirFrameState, MirFrameStateId, MirOperand, MirPlace,
-    MirSourceAnchor, MirStorageId, MirTerminatorKind, MirUnit, MirUnitBuilder,
+    MirRequiredProof, MirSourceAnchor, MirStorageId, MirTerminatorKind, MirUnit, MirUnitBuilder,
 };
 use bray_runtime_interface::ProtectedFrameAbiVersions;
 use bray_symbols::TypeId;
@@ -33,9 +33,20 @@ pub(super) enum YieldTarget {
         syntax: SyntaxAnchor,
         destination: MirPlace,
         element_type: TypeId,
-        array_count: Option<MirPlace>,
+        array_counts: Option<ArrayCounts>,
     },
 }
+
+/// Counts what an array generator yields.
+#[derive(Clone)]
+pub(super) struct ArrayCounts {
+    /// How many elements the array has, which is where the next one goes.
+    pub(super) elements: MirPlace,
+    /// How many elements the current iteration yielded. The body check proves from it that each iteration yields one.
+    /// The number of all elements can't prove that, because the check doesn't know that it never wraps around.
+    pub(super) yields: MirPlace,
+}
+
 impl YieldTarget {
     pub(super) const fn syntax(&self) -> SyntaxAnchor {
         match self {
@@ -61,6 +72,22 @@ pub(super) struct LoopTarget {
     pub(super) break_block: MirBlockId,
     pub(super) result_type: TypeId,
     pub(super) scope_depth: usize,
+    pub(super) filled_array: Option<FilledArray>,
+}
+
+/// The array that the iterations of an array generator fill. Each of them adds one element.
+#[derive(Clone, Copy)]
+pub(super) struct FilledArray {
+    /// The storage that counts the elements of one iteration.
+    pub(super) yields: MirStorageId,
+    pub(super) ty: TypeId,
+}
+
+impl FilledArray {
+    /// Returns what must hold where an iteration ends.
+    pub(super) const fn one_yield(self) -> MirRequiredProof {
+        MirRequiredProof::OneYield { yields: self.yields, array: self.ty }
+    }
 }
 
 pub(super) struct CatchTarget {

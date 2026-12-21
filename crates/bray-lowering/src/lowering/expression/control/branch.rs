@@ -1,6 +1,7 @@
 use bray_bound_tree::{BoundExpressionId, BoundOperator, BoundStructuredExpression, BoundStructuredExpressionKind};
 use bray_compiler_known::RepresentationRole;
-use bray_ir::{MirBlockId, MirBlockKind, MirEdge, MirImmediateValue, MirOperand, MirTerminatorKind};
+use bray_ir::{MirBlockId, MirBlockKind, MirEdge, MirImmediateValue, MirOperand, MirSourceAnchor, MirTerminatorKind};
+use bray_symbols::TypeId;
 
 use super::super::super::LoweringError;
 use super::super::super::block::LoweredExpression;
@@ -150,23 +151,32 @@ impl Lowerer<'_> {
                 LoweredExpression::terminated(Self::retained_source(&source))
             }
             Some(block) => self.lower_yielding_block(block, current, join, ty, self.active_scopes.len(), None)?,
-            None if self.type_representation(ty) == Some(RepresentationRole::Unit) => {
-                LoweredExpression::continuing(current, Some(self.unit_operand(ty)), Self::retained_source(&source))
-            }
-            // A conditional that produces a value without an else body relies on its conditions to cover every path.
-            None => {
-                self.builder
-                    .set_terminator(current, Self::retained_source(&source), MirTerminatorKind::Unreachable);
-
-                self.builder.require_proof(current, bray_ir::MirRequiredProof::NoElseBody);
-
-                LoweredExpression::terminated(Self::retained_source(&source))
-            }
+            None => self.finish_missing_else(current, ty, &source),
         };
 
         self.finish_result_edge(else_completion, join, ty)?;
 
         self.finish_result_join(entry, join, result, source)
+    }
+
+    /// Completes the path that an else body would handle. An expression that produces a value without an else body relies
+    /// on control never getting there.
+    pub(super) fn finish_missing_else(
+        &mut self,
+        block: MirBlockId,
+        ty: TypeId,
+        source: &MirSourceAnchor,
+    ) -> LoweredExpression {
+        if self.type_representation(ty) == Some(RepresentationRole::Unit) {
+            return LoweredExpression::continuing(block, Some(self.unit_operand(ty)), Self::retained_source(source));
+        }
+
+        self.builder
+            .set_terminator(block, Self::retained_source(source), MirTerminatorKind::Unreachable);
+
+        self.builder.require_proof(block, bray_ir::MirRequiredProof::NoElseBody);
+
+        LoweredExpression::terminated(Self::retained_source(source))
     }
 
     pub(in crate::lowering::expression) fn lower_short_circuit(

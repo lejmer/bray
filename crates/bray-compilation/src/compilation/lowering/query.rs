@@ -324,7 +324,7 @@ impl Compilation {
         Ok(!key.is_static_initializer() && self.unit_requires_constant_evaluation(key, cancellation)?)
     }
 
-    /// Returns the called declarations, and whether the body's own declaration, that declare `T` where the trait member
+    /// Returns the declarations that calls and iterations call, and whether the body's own declaration, that declare `T` where the trait member
     /// they stand for returns `T?`.
     fn lowering_present_results(
         &self,
@@ -336,11 +336,13 @@ impl Compilation {
         let mut calls = Vec::new();
 
         for entry in selections.entries() {
-            let bray_bound_tree::SemanticSelection::Call(call) = entry.selection() else {
-                continue;
+            let definition = match entry.selection() {
+                bray_bound_tree::SemanticSelection::Call(call) => call.target().declaration(),
+                bray_bound_tree::SemanticSelection::Iteration(iteration) => Some(iteration.next().definition()),
+                _ => None,
             };
 
-            let Some(definition) = call.target().declaration() else {
+            let Some(definition) = definition else {
                 continue;
             };
 

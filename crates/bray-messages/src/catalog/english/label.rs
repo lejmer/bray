@@ -298,7 +298,7 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
             "a reachable path ends without returning a result",
         )]),
         DiagnosticLabelKind::ConditionCanFail => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "this condition can fail, and nothing handles that",
+            "no else body gives the value when this condition fails or this loop ends without a `break`",
         )]),
         DiagnosticLabelKind::ExecutionRequirementFailure => MessageTemplate::new(&[MessageTemplatePart::Text(
             "the caller must establish this execution-context condition",
