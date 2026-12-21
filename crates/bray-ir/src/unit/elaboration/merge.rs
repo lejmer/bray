@@ -180,11 +180,11 @@ impl<'unit> Merge<'unit> {
         joined.required_proofs = self
             .runs
             .iter()
-            .filter_map(|run| {
+            .flat_map(|run| {
                 self.unit
                     .required_proofs()
                     .iter()
-                    .find(|(block, _)| run.contains(block))
+                    .filter(|(block, _)| run.contains(block))
                     .map(|(_, proof)| {
                         let mut proof = proof.clone();
 

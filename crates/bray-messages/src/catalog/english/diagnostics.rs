@@ -2272,7 +2272,7 @@ const NOTE_PROPAGATION_BOUNDARY_MUST_MATCH: &[MessageTemplatePart] = &[MessageTe
 )];
 
 const NOTE_ARRAY_GENERATOR_MUST_YIELD_ONCE_PER_ELEMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "yield exactly once on every path through the generator body",
+    "Yield exactly one element on every path through the body, also on a path that ends with `continue`.",
 )];
 
 const NOTE_CALLBACK_STATE_REQUIREMENTS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2425,6 +2425,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::SelectionMustBeDisambiguated
         | DiagnosticNoteKind::PropagationBoundaryMustMatch
         | DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement
+        | DiagnosticNoteKind::ArrayGeneratorMustNotBreak
         | DiagnosticNoteKind::ArrayGeneratorNeedsCountedSource
         | DiagnosticNoteKind::CopyPackedValueBeforeBorrow
         | DiagnosticNoteKind::ArrayGeneratorSourceMustMatchLength
@@ -2845,7 +2846,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Text(" requires asynchronous execution in a synchronous scope"),
         ]),
         DiagnosticKind::CheckingElseBodyRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "conditional yields a value without an else body, but its condition can fail",
+            "this expression has a value but no else body, and it can end without a value",
         )]),
         DiagnosticKind::CheckingTrustedPredicateNotMarked => MessageTemplate::new(&[
             MessageTemplatePart::Text("trusted predicate "),
@@ -3353,6 +3354,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::SelectionMustBeDisambiguated => MessageTemplate::new(NOTE_SELECTION_MUST_BE_DISAMBIGUATED),
         DiagnosticNoteKind::PropagationBoundaryMustMatch => MessageTemplate::new(NOTE_PROPAGATION_BOUNDARY_MUST_MATCH),
         DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement
+        | DiagnosticNoteKind::ArrayGeneratorMustNotBreak
         | DiagnosticNoteKind::ArrayGeneratorNeedsCountedSource
         | DiagnosticNoteKind::ArrayGeneratorSourceMustMatchLength => array_generator_note_template(kind),
         DiagnosticNoteKind::CopyPackedValueBeforeBorrow => MessageTemplate::new(&[MessageTemplatePart::Text(
@@ -3400,7 +3402,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             "Return the declared result on every path that completes normally.",
         )]),
         DiagnosticNoteKind::AddElseBody => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "Add an else body, or establish before the `if` that its condition holds, for example with a requirement or a constraint in a `with(...)` clause.",
+            "Add an else body, or establish that nothing needs it. For an `if`, a requirement or a constraint in a `with(...)` clause can establish that its condition holds.",
         )]),
         DiagnosticNoteKind::FollowTraitRequirement => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Remove the requirement, assert it with `requires(assert(...))`, or make it follow from the trait member's requirements.",
@@ -3518,6 +3520,9 @@ const fn array_generator_note_template(kind: DiagnosticNoteKind) -> MessageTempl
         DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement => {
             MessageTemplate::new(NOTE_ARRAY_GENERATOR_MUST_YIELD_ONCE_PER_ELEMENT)
         }
+        DiagnosticNoteKind::ArrayGeneratorMustNotBreak => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Remove the `break` and yield a value for each remaining element. To stop early, use a generator that doesn't fill an array.",
+        )]),
         DiagnosticNoteKind::ArrayGeneratorNeedsCountedSource => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Iterate over a range, an array or a slice with as many elements as the array.",
         )]),

@@ -278,16 +278,20 @@ impl Lowerer<'_> {
 
             self.store_iteration_step(completed, &source, Self::retained_place(&step), next_value)?;
 
-            self.builder.set_terminator(
-                completed,
-                Self::retained_source(&source),
+            // A `next` that declares the result `Element` instead of `Element?` never runs out of elements.
+            let continuation = if self.input.presents_result(selection.next().definition()) {
+                MirTerminatorKind::Goto(MirEdge::new(item, []))
+            } else {
                 MirTerminatorKind::PatternBranch {
                     subject: MirOperand::Copy(step),
                     predicate: MirPatternPredicate::NullablePresent,
                     matched: MirEdge::new(item, []),
                     unmatched: MirEdge::new(exhausted, []),
-                },
-            );
+                }
+            };
+
+            self.builder
+                .set_terminator(completed, Self::retained_source(&source), continuation);
 
             (item, exhausted)
         };

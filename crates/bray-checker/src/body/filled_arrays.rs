@@ -1,4 +1,4 @@
-//! Whether the source of an array generator has as many elements as the array.
+//! Whether an array generator fills its array.
 
 use bray_bound_tree::BoundOperator;
 use bray_ir::{MirOperand, MirPlace, MirStorageId};
@@ -27,6 +27,17 @@ impl BodyPremises<'_> {
         let elements = exact_integer(&count).and_then(|count| count.try_into().ok());
 
         Ok((compare(BoundOperator::Equal, count, self.array_length(array)?), elements))
+    }
+
+    /// Returns the condition that the storage which counts the yields of an iteration holds one.
+    pub(super) fn yields_once(&self, location: BodyLocation, yields: MirStorageId) -> ExecutionCondition {
+        let ty = self.unit.storage(yields).expect("a storage belongs to its body").ty();
+
+        let yields = self
+            .terms
+            .operand_at(location, &MirOperand::Copy(MirPlace::new(yields, [], ty)));
+
+        compare(BoundOperator::Equal, yields, integer(ty, BigInt::from(1)))
     }
 
     /// Returns the condition that a stored range fills an array. It has `end - start` elements when the start isn't

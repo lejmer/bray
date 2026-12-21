@@ -1,5 +1,6 @@
-use bray_bound_tree::{BoundExpressionId, BoundStructuredExpression};
-use bray_ir::{MirBlockId, MirBlockKind, MirEdge, MirTerminatorKind};
+use bray_bound_tree::{BoundBlockId, BoundExpressionId, BoundStructuredExpression};
+use bray_ir::{MirBlockId, MirBlockKind, MirEdge, MirSourceAnchor, MirTerminatorKind};
+use bray_symbols::TypeId;
 
 use super::super::super::LoweringError;
 use super::super::super::block::LoweredExpression;
@@ -63,6 +64,7 @@ impl Lowerer<'_> {
             break_block: join,
             result_type,
             scope_depth: depth,
+            filled_array: None,
         });
 
         let mut completion = self.lower_block(*body, body_entry)?;
@@ -83,25 +85,41 @@ impl Lowerer<'_> {
             exhausted
         };
 
-        let exhausted = match expression.blocks().get(1).copied() {
-            _ if !self.builder.is_reachable(header, exhausted) => {
-                self.finish_unreachable_blocks(&[exhausted], &source)?;
-
-                LoweredExpression::terminated(Self::retained_source(&source))
-            }
-            Some(else_body) => self.lower_block(else_body, exhausted)?,
-            None => LoweredExpression::continuing(
-                exhausted,
-                Some(self.unit_operand(result_type)),
-                Self::retained_source(&source),
-            ),
-        };
-
-        self.finish_result_edge(exhausted, join, result_type)?;
+        self.finish_loop_else(
+            header,
+            expression.blocks().get(1).copied(),
+            exhausted,
+            join,
+            result_type,
+            &source,
+        )?;
 
         self.loop_targets.pop();
 
         self.finish_result_join(header, join, result, source)
+    }
+
+    /// Completes the way out of a loop that no `break` takes.
+    pub(super) fn finish_loop_else(
+        &mut self,
+        header: MirBlockId,
+        else_body: Option<BoundBlockId>,
+        exhausted: MirBlockId,
+        join: MirBlockId,
+        result_type: TypeId,
+        source: &MirSourceAnchor,
+    ) -> Result<(), LoweringError> {
+        let completion = match else_body {
+            _ if !self.builder.is_reachable(header, exhausted) => {
+                self.finish_unreachable_blocks(&[exhausted], source)?;
+
+                LoweredExpression::terminated(Self::retained_source(source))
+            }
+            Some(body) => self.lower_block(body, exhausted)?,
+            None => self.finish_missing_else(exhausted, result_type, source),
+        };
+
+        self.finish_result_edge(completion, join, result_type)
     }
 
     pub(super) fn lower_loop(
@@ -134,6 +152,7 @@ impl Lowerer<'_> {
             break_block: join,
             result_type,
             scope_depth: self.active_scopes.len(),
+            filled_array: None,
         });
 
         let body = self.lower_block(*body, header)?;

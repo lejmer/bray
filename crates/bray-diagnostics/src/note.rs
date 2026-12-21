@@ -130,6 +130,8 @@ pub enum DiagnosticNoteKind {
     PropagationBoundaryMustMatch,
     /// Yield exactly once on every path through the body of an array generator.
     ArrayGeneratorMustYieldOncePerElement,
+    /// Remove the `break` from an array generator.
+    ArrayGeneratorMustNotBreak,
     /// Copy a part of a packed value and borrow the copy.
     CopyPackedValueBeforeBorrow,
     /// Iterate over a range in an array generator.
@@ -365,6 +367,7 @@ impl DiagnosticNoteKind {
             Self::StoredTypeRequiresIndirection => "stored_type_requires_indirection",
             Self::PropagationBoundaryMustMatch => "propagation_boundary_must_match",
             Self::ArrayGeneratorMustYieldOncePerElement => "array_generator_must_yield_once_per_element",
+            Self::ArrayGeneratorMustNotBreak => "array_generator_must_not_break",
             Self::CopyPackedValueBeforeBorrow => "copy_packed_value_before_borrow",
             Self::ArrayGeneratorNeedsCountedSource => "array_generator_needs_counted_source",
             Self::ArrayGeneratorSourceMustMatchLength => "array_generator_source_must_match_length",

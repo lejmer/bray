@@ -4,13 +4,13 @@ use bray_bound_tree::{
 };
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBlockId, MirBlockKind, MirEdge, MirMemoryOperation, MirOperand, MirOperationKind, MirStoreKind,
-    MirTerminatorKind,
+    MirBlockId, MirBlockKind, MirEdge, MirMemoryOperation, MirOperand, MirOperationKind, MirPlace, MirSourceAnchor,
+    MirStorageKind, MirStoreKind, MirTerminatorKind,
 };
 
 use super::super::super::super::LoweringError;
 use super::super::super::super::block::LoweredExpression;
-use super::super::super::super::lowerer::{LoopTarget, Lowerer, YieldTarget};
+use super::super::super::super::lowerer::{ArrayCounts, FilledArray, LoopTarget, Lowerer, YieldTarget};
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub(in super::super) enum GeneratorKind {
@@ -51,7 +51,7 @@ impl Lowerer<'_> {
         // Lowering fills this storage itself and reads it only when it is full, so no planned access describes it.
         let destination = self.place_for_identity(owner, result_type, expression.origin())?;
 
-        let (array_count, range) = if kind == GeneratorKind::Array {
+        let (array_counts, range) = if kind == GeneratorKind::Array {
             let integer = self.representation_type(RepresentationRole::ScalarUsize)?;
             let zero = crate::operand::integer_constant(self.input.semantic_values(), integer, 0)?;
 
@@ -62,9 +62,18 @@ impl Lowerer<'_> {
                 integer,
             )?;
 
+            let yields =
+                self.builder
+                    .push_storage(Self::retained_source(&source), MirStorageKind::Temporary, integer)?;
+
             let range = [zero, MirOperand::Copy(Self::retained_place(&count))];
 
-            (Some(count), Some((element_type, range)))
+            let counts = ArrayCounts {
+                elements: count,
+                yields: MirPlace::new(yields, [], integer),
+            };
+
+            (Some(counts), Some((element_type, range)))
         } else {
             current = self.admit_outgoing_owner(current, &source, result_type)?;
 
@@ -142,7 +151,7 @@ impl Lowerer<'_> {
             syntax: result_syntax,
             destination: Self::retained_place(&destination),
             element_type,
-            array_count,
+            array_counts,
         });
 
         let iteration = self.lower_expression(iteration_id, current);
@@ -188,12 +197,15 @@ impl Lowerer<'_> {
             MirTerminatorKind::Goto(MirEdge::new(iteration.exhausted, [])),
         );
 
+        let filled_array = self.start_filling(id, iteration.item, &iteration.source)?;
+
         self.loop_targets.push(LoopTarget {
             syntax: expression.region(),
             continue_block: iteration.header,
             break_block,
             result_type,
             scope_depth: self.active_scopes.len(),
+            filled_array,
         });
 
         let pattern_subject =
@@ -202,8 +214,13 @@ impl Lowerer<'_> {
         let item = self.lower_pattern_bindings(expression.pattern(), pattern_subject, iteration.item)?;
 
         let body = self.lower_block(expression.body(), item)?;
+        let end = body.block;
 
         self.finish_edge(body, iteration.header)?;
+
+        if let (Some(filled), Some(end)) = (filled_array, end) {
+            self.builder.require_proof(end, filled.one_yield());
+        }
 
         self.loop_targets.pop();
 
@@ -212,6 +229,43 @@ impl Lowerer<'_> {
             Some(self.unit_operand(result_type)),
             source,
         ))
+    }
+
+    /// Counts the elements of an iteration from zero when it is the one of an array generator.
+    fn start_filling(
+        &mut self,
+        iteration: BoundExpressionId,
+        item: MirBlockId,
+        source: &MirSourceAnchor,
+    ) -> Result<Option<FilledArray>, LoweringError> {
+        let Some(YieldTarget::Generator {
+            region, destination, array_counts: Some(counts), ..
+        }) = self.yield_targets.last()
+        else {
+            return Ok(None);
+        };
+
+        if *region != iteration {
+            return Ok(None);
+        }
+
+        let ty = destination.ty();
+        let yields = Self::retained_place(&counts.yields);
+        let zero = crate::operand::integer_constant(self.input.semantic_values(), yields.ty(), 0)?;
+        let filled = FilledArray { yields: yields.storage(), ty };
+
+        self.builder.push_operation(
+            item,
+            Self::retained_source(source),
+            MirOperationKind::Store {
+                kind: MirStoreKind::Initialize,
+                destination: yields,
+                value: zero,
+            },
+            None,
+        )?;
+
+        Ok(Some(filled))
     }
 
     pub(in super::super) fn lower_generator_region(

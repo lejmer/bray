@@ -41,8 +41,8 @@ impl MirScopeEnd {
 /// What the body check has to prove at the end of a block.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum MirRequiredProof {
-    /// Control never reaches the block, which stands in for the missing else body of a conditional that produces a
-    /// value.
+    /// Control never reaches the block, which stands in for the missing else body of a conditional or a loop that
+    /// produces a value.
     NoElseBody,
     /// Control never reaches the block, which stands in for the missing result at the end of a callable body that has to
     /// return one.
@@ -58,6 +58,18 @@ pub enum MirRequiredProof {
     ElementsFillArray {
         /// How many elements the source has.
         count: MirOperand,
+        /// The type of the generated array.
+        array: TypeId,
+    },
+    /// The iteration of an array generator that ends with the block added exactly one element.
+    OneYield {
+        /// The storage that counts the elements of the iteration.
+        yields: MirStorageId,
+        /// The type of the generated array.
+        array: TypeId,
+    },
+    /// Control never reaches the block, which ends an array generator with a `break`.
+    NoBreak {
         /// The type of the generated array.
         array: TypeId,
     },

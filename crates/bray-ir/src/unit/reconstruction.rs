@@ -178,7 +178,15 @@ fn keep_marks(
 
             MirRequiredProof::ElementsFillArray { count, array: *array }
         }
-        proof @ (MirRequiredProof::NoElseBody | MirRequiredProof::NoResult) => proof.clone(),
+        MirRequiredProof::OneYield { yields, array } => MirRequiredProof::OneYield {
+            yields: mappings
+                .storage(*yields)
+                .expect("a reconstruction keeps the storage that counts the yields of an iteration"),
+            array: *array,
+        },
+        proof @ (MirRequiredProof::NoElseBody | MirRequiredProof::NoResult | MirRequiredProof::NoBreak { .. }) => {
+            proof.clone()
+        }
     };
 
     let required_proofs = unit
@@ -186,10 +194,8 @@ fn keep_marks(
         .iter()
         .filter(|(block, proof)| {
             // A block that ends in another way no longer stands in for what source leaves out.
-            matches!(
-                proof,
-                MirRequiredProof::RangeFillsArray { .. } | MirRequiredProof::ElementsFillArray { .. }
-            ) || !terminators.contains_key(block)
+            !matches!(proof, MirRequiredProof::NoElseBody | MirRequiredProof::NoResult)
+                || !terminators.contains_key(block)
         })
         .filter_map(|(block, required)| Some((mappings.block(*block)?, proof(required))))
         .collect::<BTreeMap<_, _>>();
