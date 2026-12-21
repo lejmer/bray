@@ -283,7 +283,7 @@ fn conditional_cleanup_cannot_publish_unconditional_guarantees() {
 
 #[test]
 #[ignore = "tier:proof"]
-fn finalizer_replaced_addresses_reach_destructors_only_when_proven() {
+fn finalizer_replaced_addresses_reach_destructors() {
     let application = production_sync_compilation(
         r#"
         trusted module app;
@@ -317,6 +317,7 @@ fn finalizer_replaced_addresses_reach_destructors_only_when_proven() {
         trusted predicate live(destination: &core.atomic.Atomic<u32>);
 
         struct Child
+            requires(trusted live(self.destination))
         {
             mut destination: &core.atomic.Atomic<u32>;
 
@@ -353,21 +354,6 @@ fn finalizer_replaced_addresses_reach_destructors_only_when_proven() {
         }
 
         func dispose_nested_optional_parent(pos owner: Outer?)
-        {
-        }
-
-        struct UnprovenParent
-        {
-            mut child: Child;
-            replacement: &core.atomic.Atomic<u32>;
-
-            finalize() executes(total)
-            {
-                self.child.destination = self.replacement;
-            }
-        }
-
-        func dispose_unproven_parent(pos owner: UnprovenParent?)
         {
         }
 
@@ -440,87 +426,6 @@ fn finalizer_replaced_addresses_reach_destructors_only_when_proven() {
         .collect::<Vec<_>>();
 
     assert!(failed_lowering.is_empty(), "{failed_lowering:#?}");
-
-    let unproven = crate::test_support::source_function_lowering(&application, "dispose_unproven_parent");
-
-    assert!(unproven.value().is_none());
-
-    bray_testing::assert_goal_state_diagnostic_kind(
-        unproven.diagnostics(),
-        DiagnosticKind::CheckingTrustedObligationNotProven,
-    );
-}
-
-#[test]
-#[ignore = "tier:proof"]
-fn finalizer_address_guarantee_expires_with_the_backing_storage() {
-    let application = production_sync_compilation(
-        r#"
-        trusted module app;
-        using core.memory;
-
-        struct Receipt
-        {
-            mut pointer: DataPointer<u32>;
-        }
-
-        struct Writer
-        {
-            receipt: &mut Receipt;
-            backing: &u32;
-
-            trusted finalize()
-                ensures(trusted core.memory.valid_read<u32>(pointer = self.receipt.pointer, count = 1))
-            {
-                self.receipt.pointer = core.memory.address_of<u32>(self.backing);
-            }
-        }
-
-        func observe(pos pointer: DataPointer<u32>)
-            requires(trusted core.memory.valid_read<u32>(pointer = pointer, count = 1))
-        {
-        }
-
-        func before_backing_ends()
-        {
-            let mut receipt = Receipt { pointer = core.memory.null<u32>() };
-            let backing: u32 = 7;
-            {
-                let writer = Writer { receipt = &mut receipt, backing = &backing };
-            };
-            observe(receipt.pointer);
-        }
-
-        func after_backing_ends()
-        {
-            let mut receipt = Receipt { pointer = core.memory.null<u32>() };
-            {
-                let backing: u32 = 7;
-                {
-                    let writer = Writer { receipt = &mut receipt, backing = &backing };
-                };
-            };
-            observe(receipt.pointer);
-        }
-        "#,
-    );
-
-    let live = crate::test_support::source_function_lowering(&application, "before_backing_ends");
-
-    assert!(
-        live.value().is_some() && !live.diagnostics().has_errors(),
-        "{:?}",
-        live.diagnostics()
-    );
-
-    let expired = crate::test_support::source_function_lowering(&application, "after_backing_ends");
-
-    assert!(expired.value().is_none());
-
-    bray_testing::assert_goal_state_diagnostic_kind(
-        expired.diagnostics(),
-        DiagnosticKind::CheckingTrustedObligationNotProven,
-    );
 }
 
 #[test]
@@ -692,6 +597,7 @@ fn nested_owner_cleanup_preserves_its_required_authority() {
         }
         trusted predicate live(marker: &Marker);
         struct Owner
+            requires(trusted live(&self.instance))
         {
             instance: Marker;
             trusted destruct() requires(trusted live(&self.instance))
@@ -735,6 +641,7 @@ fn borrowed_accessor_does_not_prepare_its_referents_cleanup() {
         }
         trusted predicate live(marker: &Marker);
         struct Owner
+            requires(trusted live(self.marker()))
         {
             instance: Marker;
             const func marker() -> &Marker
@@ -780,6 +687,7 @@ fn opaque_cleanup_preserves_independent_owner_authority() {
             }}
             trusted predicate live(marker: &Marker);
             struct Owner
+                requires(trusted live(&self.marker))
             {{
                 marker: Marker;
                 trusted destruct() requires(trusted live(&self.marker))

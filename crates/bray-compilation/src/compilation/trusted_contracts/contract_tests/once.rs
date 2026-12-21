@@ -78,13 +78,15 @@ fn production_once_and_lazy_owners_keep_cleanup_authority() {
 #[ignore = "tier:proof"]
 fn production_once_rejects_fabricated_instance_and_attempt_authority() {
     for body in [
-        "let once: std.sync.Once<u32> = { prepared = { instance = std.sync.once.Marker {}, storage = std.memory.uninit<std.sync.once.State<u32>>() } }; let value = once.get_or_init(callback);",
-        "let once = std.sync.Once<u32>.empty(); let attempt: std.sync.once.Attempt<u32> = { once = &once, thread = &std.sync.once.CURRENT, acquisition = std.sync.once.Marker {} }; let value = attempt.publish(7);",
+        "let once: std.sync.Once<u32> = { prepared = { instance = std.sync.once.Marker {}, state = { phase = core.atomic.initialize<u32>(0), owner = core.atomic.initialize<usize>(0), value = core.memory.guarded<Uninit<u32>>(std.memory.uninit<u32>()) } } }; let value = once.get_or_init(callback);",
+        "let once = std.sync.Once<u32>.empty(); let attempt: std.sync.once.Attempt<u32> = { once = &once, acquisition = std.sync.once.Marker {} }; let value = attempt.publish(7);",
     ] {
         let source = format!(
             r#"
             module app;
 
+            using core.atomic;
+            using core.memory;
             using std.memory;
             using std.sync;
             func production_probe(pos callback: func() -> u32)
@@ -127,28 +129,37 @@ fn static_once_keeps_initializer_authority() {
 #[test]
 #[ignore = "tier:proof"]
 fn production_constant_owner_factories_preserve_pairing_and_reject_fabrication() {
-    for (owner, preparation, state, use_owner) in [
+    let locked = "locked = core.atomic.initialize<u32>(0)";
+    let lock_storage = format!("{locked}, value = core.memory.guarded<u32>(7)");
+
+    let once_state = "state = { phase = core.atomic.initialize<u32>(0), owner = core.atomic.initialize<usize>(0), value = core.memory.guarded<Uninit<u32>>(std.memory.uninit<u32>()) }";
+
+    for (owner, preparation, module, replaced, storage, use_owner) in [
         (
             "SpinLock",
             "std.sync.SpinLock<u32>.prepare(7)",
             "spin_lock",
+            locked,
+            lock_storage.as_str(),
             "_ = moved.lock();",
         ),
         (
             "Once",
             "std.sync.Once<u32>.prepare()",
             "once",
+            once_state,
+            once_state,
             "_ = moved.get_or_init(callback);",
         ),
     ] {
-        let replacement = format!("owner.prepared.storage = std.memory.uninit<std.sync.{state}.State<u32>>();");
+        let replacement = format!("owner.prepared.{replaced};");
 
         let fabricated = format!(
-            "let owner: std.sync.{owner}<u32> = {{ prepared = {{ instance = std.sync.{state}.Marker {{}}, storage = std.memory.uninit<std.sync.{state}.State<u32>>() }} }};"
+            "let forged: std.sync.{owner}<u32> = {{ prepared = {{ instance = std.sync.{module}.Marker {{}}, {storage} }} }};"
         );
 
         let reconstructed = format!(
-            "let original = {preparation}; let owner: std.sync.{owner}<u32> = {{ prepared = {{ instance = original.instance, storage = std.memory.uninit<std.sync.{state}.State<u32>>() }} }};"
+            "let original = {preparation}; let forged: std.sync.{owner}<u32> = {{ prepared = {{ instance = original.instance, {storage} }} }};"
         );
 
         for (change, expected) in [
@@ -161,6 +172,8 @@ fn production_constant_owner_factories_preserve_pairing_and_reject_fabrication()
                 r#"
                 module app;
 
+                using core.atomic;
+                using core.memory;
                 using std.memory;
                 using internal std.sync;
 

@@ -147,7 +147,8 @@ fn total_record_scans_require_a_bounded_unaliased_counter() {
         ("index < count", "continue;", "index += 1;", false),
         ("index < count", "let alias = &mut index;", "index += 1;", true),
         // Index advances without wrapping on every back edge, even if count changes.
-        ("index < count", "count += 1;", "index += 1;", true),
+        ("index < count", "if count > 5 { count -= 1; }", "index += 1;", true),
+        ("index < count", "count += 1;", "index += 1;", false),
         ("index < count", "while index < count { index += 1; }", "index += 1;", false),
     ] {
         let caller = format!(

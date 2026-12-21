@@ -30,6 +30,7 @@ func probe_closing_epoch_fabricated_exit(pos mut selected: AttachmentExit)
         identity = selected.identity,
         native_thread = selected.native_thread,
         cleanup = none,
+        domain_cleanup = none,
     };
 
     _ = complete_attachment_exit(fake);

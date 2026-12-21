@@ -31,7 +31,7 @@ fn activation_cursor_fields_do_not_create_or_repair_selection_authority() {
                 pos original: &mut bray.runtime.bootstrap.activation.run.Cursor,
                 pos other: DataPointer<bray.runtime.bootstrap.activation.Header>,
             )
-                requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &original))
+                requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &original.*))
             {{
                 {body}
             }}
@@ -383,6 +383,13 @@ fn native_frame_acquisition_consumes_the_claim_even_if_address_bits_are_restored
     .into_iter()
     .enumerate()
     .map(|(case, (body, valid))| {
+        // A declaration can't state a capability that its body doesn't use.
+        let capability = if body.contains("std.memory.read") {
+            "uses(raw_memory)"
+        } else {
+            ""
+        };
+
         let source = format!(
             r#"
             trusted internal module bray.runtime.bootstrap.execution;
@@ -391,8 +398,8 @@ fn native_frame_acquisition_consumes_the_claim_even_if_address_bits_are_restored
             using std.memory;
 
             trusted func production_probe_{case}(pos frame: &mut usize) -> bray.runtime.bootstrap.activation.Producer
-                requires(trusted frame_input(owner = &frame))
-                uses(raw_memory)
+                requires(trusted frame_input(owner = &frame.*))
+                {capability}
             {{
                 {body}
             }}

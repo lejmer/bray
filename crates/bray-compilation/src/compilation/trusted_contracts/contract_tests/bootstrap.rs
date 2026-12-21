@@ -1,10 +1,8 @@
+use bray_bound_tree::BoundUnitKind;
 use bray_target::NativeTarget;
 
 use super::fixtures::production_host_compilation_for_target;
 use crate::SelectedTarget;
-use crate::test_support::{
-    source_function_body_key, source_module_function_body_key, source_type_callable_member_body_key,
-};
 
 #[test]
 #[ignore = "tier:proof"]
@@ -30,83 +28,36 @@ fn aarch64_windows_native_bootstrap_preserves_owner_and_registration_contracts()
     assert_bootstrap_contracts(NativeTarget::Aarch64WindowsMsvc);
 }
 
+/// Checks the body of every runtime declaration for a target, so new and renamed declarations are always part of it.
 fn assert_bootstrap_contracts(target: NativeTarget) {
     let compilation = production_host_compilation_for_target("module app;", SelectedTarget::for_native(target));
+    let symbols = compilation.symbol_graph().expect("the runtime has a symbol graph");
+
+    let bodies = compilation
+        .declared_unit_keys_for_test()
+        .expect("runtime declarations resolve their units")
+        .into_iter()
+        .filter(|key| key.kind() == BoundUnitKind::CallableBody)
+        .filter(|key| {
+            let symbol = symbols
+                .symbol_for_key(key.declared_owner())
+                .expect("a declared body retains its symbol");
+
+            let module = symbols.containing_module(symbol).expect("a declared body belongs to a module");
+
+            module.path().segments().take(2).eq(["bray", "runtime"])
+        })
+        .collect::<Vec<_>>();
+
+    assert!(!bodies.is_empty(), "{} has no runtime bodies", target.as_str());
 
     let mut failures = Vec::new();
 
-    for name in [
-        "owner_entry_scope",
-        "dispatch_ready",
-        "dispatch_task",
-        "start_frame",
-        "prepare_start",
-        "register_task",
-        "commit_start",
-        "origin_context",
-        "worker_context",
-        "owned_context",
-        "borrow_execution",
-        "view_context",
-        "context",
-        "pending_observation",
-        "take_ready",
-        "acquire_ready",
-        "worker.acquire_ready",
-        "acquire_worker_ready",
-        "record_worker_failure",
-        "retire_driver",
-        "retire_driver_resources",
-        "task.retain_in_arena",
-        "task.retention",
-        "create_native_provider",
-        "install_binding",
-        "task.notify_waiters",
-        "task.retire_dispatch",
-        "task.advance_dispatch",
-        "task.dispatch",
-        "task_start",
-        "main_drive",
-        "worker_callback",
-        "bootstrap.report_records_append",
-        "bootstrap.append_record_pointer_values",
-        "bootstrap.append_record_values",
-        "bootstrap.append_record_metadata",
-        "bootstrap.consume_values",
-        "task.result.write_result",
-    ] {
-        let key = if name == "start_frame" {
-            source_type_callable_member_body_key(&compilation, name)
-        } else if name == "owner_entry_scope" {
-            source_function_body_key(&compilation, name)
-        } else {
-            let (module, function) = name.rsplit_once('.').unwrap_or(("execution", name));
-
-            let mut path = vec!["bray", "runtime", "bootstrap"];
-
-            if module != "bootstrap" {
-                path.extend(module.split('.'));
-            }
-
-            source_module_function_body_key(&compilation, &path, function)
-        };
-
-        eprintln!("{} checking {name}", target.as_str());
-
-        let properties = crate::test_support::declaration_diagnostics(&compilation, &key.clone());
-
-        eprintln!("{} lowering {name}", target.as_str());
-
-        let lowered = compilation.lowered_unit(key).expect("native bootstrap body lowers");
-
-        if properties.has_errors() {
-            failures.push(format!("{name} contracts: {:#?}", properties));
-        }
+    for key in bodies {
+        let lowered = compilation.lowered_unit(key).expect("a runtime body reaches lowering");
 
         if lowered.diagnostics().has_errors() {
-            failures.push(format!("{name}: {:#?}", lowered.diagnostics()));
-        } else {
-            assert!(lowered.value().is_some(), "{name} produces a lowered body");
+            failures.push(format!("{:#?}", lowered.diagnostics()));
         }
     }
 

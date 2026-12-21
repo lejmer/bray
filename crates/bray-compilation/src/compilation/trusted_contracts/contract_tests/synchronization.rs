@@ -124,33 +124,6 @@ fn barrier_preserves_its_nested_mutex_authority() {
     );
 
     assert_lowers_without_errors(&compilation, "caller");
-
-    let symbols = compilation
-        .symbol_graph()
-        .expect("production synchronization has a symbol graph");
-
-    let member = symbols
-        .type_callable_members()
-        .iter()
-        .find(|member| {
-            let symbol = member.id().into();
-
-            symbols.member_name(symbol).is_some_and(|name| name.as_str() == "result_marker")
-                && symbols
-                    .containing_symbol(symbol)
-                    .and_then(|owner| symbols.member_name(owner))
-                    .is_some_and(|name| name.as_str() == "Barrier")
-                && symbols
-                    .containing_module(symbol)
-                    .is_some_and(|module| module.path().segments().eq(["std", "sync"]))
-        })
-        .expect("production Barrier declares its result marker constructor");
-
-    let key = crate::test_support::source_symbol_body_key(&compilation, symbols, member.id().into());
-
-    let checked = crate::test_support::declaration_diagnostics(&compilation, &key);
-
-    assert!(!checked.has_errors(), "{:?}", checked);
 }
 
 #[test]

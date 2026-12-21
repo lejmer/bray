@@ -7,85 +7,68 @@ const THREAD_STATE: &str = r#"
 
     using std.thread;
 
-    struct Context
+    func observe(pos state: &i32) -> bool
     {
-        value: &mut i32;
+        return state.* == 1;
     }
 
-    func observe(pos state: Context)
+    func started()
     {
-        _ = state;
+        let value: i32 = 1;
+
+        _ = std.thread.start<&i32, bool>(observe, &value);
     }
 
-    func conflict()
+    async func ended()
     {
         let mut value: i32 = 1;
-        let state: Context = { value = &mut value };
 
-        let mut thread: std.thread.Thread<unit> = match std.thread.start<Context, unit>(observe, state)
-        {
-            case Ok(thread) { yield thread; }
-            case Error(_) { panic("native thread creation failed"); }
-        };
-
-        value = 2;
-
-        _ = thread.join();
-    }
-
-    func joined()
-    {
-        let mut value: i32 = 1;
-        let state: Context = { value = &mut value };
-
-        let mut thread: std.thread.Thread<unit> = match std.thread.start<Context, unit>(observe, state)
-        {
-            case Ok(thread) { yield thread; }
-            case Error(_) { panic("native thread creation failed"); }
-        };
-
-        _ = thread.join();
+        _ = await std.thread.run<&i32, bool>(observe, &value);
 
         value = 3;
     }
 
-    func escape() -> std.thread.Thread<unit>
+    async func conflict()
     {
         let mut value: i32 = 1;
-        let state: Context = { value = &mut value };
+        let running: Task<Result<bool, std.thread.ThreadError>> = std.thread.run<&i32, bool>(observe, &value).start();
 
-        let thread: std.thread.Thread<unit> = match std.thread.start<Context, unit>(observe, state)
-        {
-            case Ok(thread) { yield thread; }
-            case Error(_) { panic("native thread creation failed"); }
-        };
+        value = 2;
 
-        return thread;
+        _ = await running.join();
     }
 
-    func caller()
+    async func escape() -> Task<Result<bool, std.thread.ThreadError>>
     {
-        let mut thread: std.thread.Thread<unit> = escape();
+        let value: i32 = 1;
+        let running: Task<Result<bool, std.thread.ThreadError>> = std.thread.run<&i32, bool>(observe, &value).start();
 
-        _ = thread.join();
+        return running;
     }
 "#;
 
 #[test]
 #[ignore = "tier:proof"]
-fn native_thread_owners_retain_borrowed_state_until_joined() {
+fn native_threads_keep_borrowed_state_until_they_end() {
     let application = crate::test_support::production_standard_library_compilation(
         crate::SelectedTarget::for_native(bray_target::NativeTarget::X86_64WindowsMsvc),
         THREAD_STATE,
     );
 
     for (name, expected) in [
-        ("joined", None),
-        ("caller", None),
+        ("ended", None),
+        // Nothing waits for a started thread, so its state can't hold a borrow.
+        (
+            "started",
+            Some((
+                DiagnosticKind::CheckingTypeConditionNotSatisfied,
+                "std.thread.start<&i32, bool>",
+            )),
+        ),
         ("conflict", Some((DiagnosticKind::CheckingConflictingBorrow, "value = 2"))),
         (
             "escape",
-            Some((DiagnosticKind::CheckingEscapingStorageDependency, "return thread")),
+            Some((DiagnosticKind::CheckingEscapingStorageDependency, "return running")),
         ),
     ] {
         let key = source_function_body_key(&application, name);

@@ -410,15 +410,15 @@ fn production_unix_text_storage_establishes_its_buffer_bounds() {
 #[ignore = "tier:proof"]
 fn cleanup_backing_requires_the_live_allocation_and_its_exact_layout() {
     for (body, valid) in [
-        ("deallocate_bytes(pointer, 64, align = 32);", true),
-        ("deallocate_bytes(pointer, 65, align = 32);", false),
-        ("deallocate_bytes(pointer, 64, align = 16);", false),
+        ("end(pointer, 64, align = 32);", true),
+        ("end(pointer, 65, align = 32);", false),
+        ("end(pointer, 64, align = 16);", false),
         (
-            "let copied = pointer; deallocate_bytes(pointer, 64, align = 32); deallocate_bytes(copied, 64, align = 32);",
+            "let copied = pointer; end(pointer, 64, align = 32); end(copied, 64, align = 32);",
             false,
         ),
         (
-            "deallocate_bytes(pointer, 64, align = 32); let next = trusted allocate(64, align = 32); if !std.memory.is_null<u8>(next) { deallocate_bytes(pointer, 64, align = 32); deallocate_bytes(next, 64, align = 32); }",
+            "end(pointer, 64, align = 32); let next = trusted allocate(64, align = 32); if !std.memory.is_null<u8>(next) { end(pointer, 64, align = 32); end(next, 64, align = 32); }",
             false,
         ),
     ] {
@@ -426,7 +426,20 @@ fn cleanup_backing_requires_the_live_allocation_and_its_exact_layout() {
             r#"
             trusted internal module bray.runtime.bootstrap.heap;
 
+            using core.memory;
             using std.memory;
+
+            trusted func end(pos pointer: DataPointer<u8>, pos bytes: usize, align: usize)
+                requires(trusted core.memory.owned_allocation(pointer = pointer, bytes = bytes, align = align))
+            {{
+                let allocation: std.memory.RawAllocation =
+                {{
+                    pointer = {{ address = pointer }},
+                    bytes = bytes,
+                    align = align
+                }};
+            }}
+
             func probe()
             {{
                 let pointer = trusted allocate(64, align = 32);
