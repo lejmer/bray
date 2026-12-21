@@ -26,16 +26,6 @@ use crate::fact::FactQueryError;
 impl CheckerRequestContext for CompilationCheckerContext<'_> {
     type UpstreamError = FactQueryError;
 
-    fn for_each_index(&self, count: usize, work: &(dyn Fn(usize) + Sync)) -> CheckerQueryResult<()> {
-        self.binding_context
-            .compilation()
-            .state
-            .fact_runtime
-            .map_indexed(count, work)
-            .map(drop)
-            .map_err(checker_query_error)
-    }
-
     fn static_guard_constraints(
         &self,
         context: &bray_checker::SemanticUnitContext,
@@ -120,17 +110,6 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
                 bray_diagnostics::DiagnosticResult::new(Arc::clone(result.value()), result.diagnostics().clone())
             })
             .map_err(checker_binder_error)
-    }
-
-    fn classify_trusted_completion(
-        &self,
-        contract: &mut bray_checker::TrustedCallContract,
-        diagnostics: &mut bray_diagnostics::DiagnosticBag,
-    ) -> CheckerQueryResult<()> {
-        self.binding_context
-            .compilation()
-            .classify_trusted_completion(contract, self.binding_context.cancellation(), diagnostics)
-            .map_err(checker_query_error)
     }
 
     fn semantic_values(&self) -> &SemanticValueStore {
@@ -361,23 +340,6 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
                 })
                 .expect("checked array extent retains a valid semantic value")
         }))
-    }
-
-    fn evaluate_closed_constant(
-        &self,
-        term: bray_symbols::ConstantTermId,
-        ty: TypeId,
-    ) -> CheckerQueryResult<DiagnosticResult<Option<bray_symbols::ConstantValueId>>> {
-        let resolver = crate::compilation::constant::CompilationConstantTemplateResolver::new(
-            self.binding_context.compilation(),
-            self.binding_context.cancellation(),
-        )
-        .with_implementation_witnesses(&self.implementation_witnesses);
-
-        let evaluated = checker_result(bray_checker::evaluate_constant_term(self, term, ty, &resolver, None))
-            .map_err(checker_query_error)?;
-
-        Ok(evaluated.map(|evaluated| evaluated.map(|evaluated| evaluated.value())))
     }
 
     fn normalize_constant_argument(

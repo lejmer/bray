@@ -15,8 +15,6 @@ pub enum LocalScopeBoundary {
     Callable,
     /// One pattern arm's binding scope.
     PatternArm,
-    /// A guard expression's binding scope.
-    Guard,
     /// A lexical block scope.
     Block,
     /// A callable contract context.

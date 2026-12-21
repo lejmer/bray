@@ -77,13 +77,7 @@ where
 
                 match transfer.kind() {
                     BoundControlTransferKind::Yield => Ok(EvaluationFlow::Yield { term, source_type }),
-                    BoundControlTransferKind::Return => {
-                        let result_type = self.input.result_type().unwrap_or(source_type);
-
-                        let term = self.adapt_nullable_present(term, source_type, result_type)?;
-
-                        Ok(EvaluationFlow::Return(term))
-                    }
+                    BoundControlTransferKind::Return => Ok(EvaluationFlow::Return(term)),
                     BoundControlTransferKind::Break | BoundControlTransferKind::Continue => {
                         Err(EvaluationFailure::invalid_expression(expression))
                     }
@@ -100,8 +94,9 @@ where
 
         if self.input.destination() == crate::constant::input::ConstantDestination::Definition {
             let (term, known_type) = match evaluated {
-                EvaluationFlow::Value(term) | EvaluationFlow::Propagate(term) => (term, None),
-                EvaluationFlow::Return(term) => (term, self.input.result_type()),
+                EvaluationFlow::Value(term) | EvaluationFlow::Propagate(term) | EvaluationFlow::Return(term) => {
+                    (term, None)
+                }
                 EvaluationFlow::Yield { term, source_type } => (term, Some(source_type)),
             };
 

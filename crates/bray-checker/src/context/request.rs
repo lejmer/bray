@@ -130,18 +130,6 @@ pub trait CheckerRequestContext: Sync {
     /// Exact failure type owned by the coordinating query layer.
     type UpstreamError: Send;
 
-    /// Runs `work` once for each index below `count`. The provider may run
-    /// indices concurrently, so work that needs ordered results stores them by index.
-    fn for_each_index(
-        &self,
-        count: usize,
-        work: &(dyn Fn(usize) + Sync),
-    ) -> CheckerQueryResult<(), Self::UpstreamError> {
-        (0..count).for_each(work);
-
-        Ok(())
-    }
-
     /// Returns the canonical semantic values used by bound structure and queries.
     fn semantic_values(&self) -> &SemanticValueStore;
 
@@ -197,13 +185,6 @@ pub trait CheckerRequestContext: Sync {
             bray_diagnostics::DiagnosticBag::new(),
         ))
     }
-
-    /// Classifies the witness and address support in checked completion guarantees.
-    fn classify_trusted_completion(
-        &self,
-        contract: &mut crate::TrustedCallContract,
-        diagnostics: &mut bray_diagnostics::DiagnosticBag,
-    ) -> CheckerQueryResult<(), Self::UpstreamError>;
 
     /// Resolves an abstract method using captured witnesses before the active context.
     fn witness_callable(
@@ -365,13 +346,6 @@ pub trait CheckerRequestContext: Sync {
         &self,
         term: bray_symbols::ConstantTermId,
     ) -> CheckerQueryResult<DiagnosticResult<bray_symbols::ConstantTermId>, Self::UpstreamError>;
-
-    /// Evaluates a closed constant term of type `ty`, or returns nothing when it has no value yet.
-    fn evaluate_closed_constant(
-        &self,
-        term: bray_symbols::ConstantTermId,
-        ty: TypeId,
-    ) -> CheckerQueryResult<DiagnosticResult<Option<bray_symbols::ConstantValueId>>, Self::UpstreamError>;
 
     /// Materializes a closed generic constant in its instantiated declared type.
     /// Open terms or declared types retain their symbolic identity.

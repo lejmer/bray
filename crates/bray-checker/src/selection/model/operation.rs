@@ -172,16 +172,6 @@ impl OperationCandidate {
         Self::construction(key.into(), target, result_type, inputs, state)
     }
 
-    /// Creates one compiler-defined construction candidate.
-    pub fn built_in_construction(
-        target: ConstructionTarget,
-        result_type: TypeId,
-        inputs: impl IntoIterator<Item = ConstructionInputSurface>,
-        state: OperationCandidateState,
-    ) -> Self {
-        Self::construction(SelectionCandidateKey::BuiltIn, target, result_type, inputs, state)
-    }
-
     fn exact(
         key: SelectionCandidateKey,
         operation: SelectedOperation,

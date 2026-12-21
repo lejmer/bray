@@ -557,31 +557,6 @@ impl MirUnitBuilder {
         }
     }
 
-    /// Materializes crossing values only in the selected continuation block.
-    pub fn substitute_block_values(
-        &mut self,
-        block: MirBlockId,
-        replacements: &std::collections::BTreeMap<MirValueId, crate::MirOperand>,
-    ) {
-        let index = self.block_index(block);
-
-        for id in &self.blocks[index].operations {
-            let operation = &mut self.operations[id.to_index().expect("allocated operation has its slot")];
-
-            let mut kind = operation.kind().clone();
-
-            kind.substitute_values(replacements);
-            *operation = MirOperation::new(operation.source().clone(), kind, operation.result());
-        }
-
-        if let Some(terminal) = &mut self.blocks[index].terminator {
-            let mut kind = terminal.kind().clone();
-
-            kind.substitute_values(replacements);
-            *terminal = MirTerminator::new(terminal.source().clone(), kind);
-        }
-    }
-
     /// Sets the cleanup of the receiver that this body hands to its owner, if any.
     pub fn set_cleanup_continuation(&mut self, continuation: Option<crate::MirCleanupContinuation>) {
         self.cleanup_continuation = continuation;

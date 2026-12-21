@@ -75,11 +75,6 @@ impl<Projection> DependencyValuePreservation<Projection> {
         Self { preserved: false, children: BTreeMap::new() }
     }
 
-    /// Returns the default preservation of this subtree.
-    pub fn preserves_value(&self) -> bool {
-        self.preserved
-    }
-
     /// Returns child overrides relative to the transferred input.
     pub fn children(&self) -> &BTreeMap<Projection, Self> {
         &self.children

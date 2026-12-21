@@ -21,25 +21,6 @@ impl StoragePath {
         self.root == other.root && other.projections.starts_with(&self.projections)
     }
 
-    /// Whether this path contains the other slot without crossing an owned allocation boundary.
-    pub fn contains_storage(&self, other: &Self) -> bool {
-        self.contains(other) && StorageProjection::remains_in_allocation(&other.projections[self.projections.len()..])
-    }
-
-    /// Expresses a known subpath relative to another base with the same value shape.
-    pub fn rebase(&self, source: &Self, destination: &Self) -> Option<Self> {
-        if self.root != source.root {
-            return None;
-        }
-
-        let suffix = self.projections.strip_prefix(source.projections.as_ref())?;
-
-        Some(Self {
-            root: destination.root,
-            projections: destination.projections.iter().chain(suffix).copied().collect(),
-        })
-    }
-
     /// Compares value slots without following references held in those slots.
     pub fn relationship(&self, other: &Self) -> StorageRelationship {
         if self.root != other.root {
@@ -57,11 +38,6 @@ impl StoragePath {
     /// Finds a source access with this path, when that path was explicitly evaluated.
     pub fn access_id(&self, storage: &StoragePlan) -> Option<StorageAccessId> {
         storage.access_at(self.root, &self.projections)
-    }
-
-    /// Whether the path stays within its inline value without reaching another owner or protected storage.
-    pub fn is_inline(&self) -> bool {
-        Self::inline_projections(&self.projections)
     }
 
     /// Returns whether projections remain within the same inline owner.

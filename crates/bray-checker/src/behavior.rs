@@ -228,10 +228,9 @@ fn invocation(
 #[cfg(test)]
 mod tests {
     use bray_bound_tree::{
-        AsyncSuspensionPoint, BodyBehaviorCall, BodyBehaviorPhase, BoundAwaitExpression, BoundCallExpression,
-        BoundCallResult, BoundCallableTarget, BoundExpression, BoundResolvedCall, BoundUnitId, CheckedAsync,
-        CheckedSemanticSelections, ExpressionTypeResult, ExpressionTypeStatus, SemanticSelection,
-        SemanticSelectionEntry,
+        BoundAwaitExpression, BoundCallExpression, BoundCallResult, BoundCallableTarget, BoundExpression,
+        BoundResolvedCall, BoundUnitId, CheckedSemanticSelections, ExpressionTypeResult, ExpressionTypeStatus,
+        SemanticSelection, SemanticSelectionEntry,
     };
     use bray_symbols::{CallableAbi, TypeData};
 
@@ -243,7 +242,7 @@ mod tests {
     use crate::{CheckerUnitView, DefaultBodyBehaviorCollector};
 
     #[test]
-    fn direct_awaits_retain_invocation_and_deferred_callable_phases() {
+    fn direct_awaits_retain_their_invocation() {
         let unit_id = BoundUnitId::new(50);
 
         let (unit, expressions) = expression_unit(unit_id, |tree, origin| {
@@ -297,23 +296,6 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("test selections must validate: {error:?}"));
 
-        let async_analysis = CheckedAsync::try_new(
-            unit_id,
-            unit.key().kind(),
-            [AsyncSuspensionPoint::new(
-                expressions[2],
-                bray_bound_tree::AsyncSuspensionKind::Await { operand: expressions[1] },
-                [BodyBehaviorCall::new(
-                    BoundCallableTarget::Indirect(callable_type),
-                    BodyBehaviorPhase::DeferredExecution,
-                )],
-                [],
-                false,
-            )],
-            false,
-        )
-        .unwrap_or_else(|error| panic!("test async analysis must validate: {error:?}"));
-
         let context = TestCheckerContext::new(false);
         let semantic_context = callable_entry(unit.key());
 
@@ -326,14 +308,5 @@ mod tests {
         };
 
         assert_eq!(result.value().calls().len(), 1);
-
-        let completed = result.into_parts().0.with_deferred_calls(
-            async_analysis
-                .suspensions()
-                .iter()
-                .flat_map(|suspension| suspension.deferred_calls().iter().cloned()),
-        );
-
-        assert_eq!(completed.calls().len(), 2);
     }
 }

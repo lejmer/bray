@@ -140,16 +140,6 @@ pub fn map_execution_condition_references<E>(
         crate::ExecutionConditionKind::Projection(field, value) => {
             map_execution_condition_references(value, map, input, literal, call)?.project(*field)
         }
-        crate::ExecutionConditionKind::CapturedValue { value, storage } => {
-            map_execution_condition_references(value, map, input, literal, call)?.captured_value(storage.clone())
-        }
-        crate::ExecutionConditionKind::StorageValue(operation, operands) => ExecutionCondition::storage_value(
-            *operation,
-            operands
-                .iter()
-                .map(|value| map_execution_condition_references(value, map, input, literal, call))
-                .collect::<Result<_, _>>()?,
-        ),
         crate::ExecutionConditionKind::Observation { owner, contents, kind } => ExecutionCondition::observation(
             map_execution_condition_references(owner, map, input, literal, call)?,
             map_execution_condition_references(contents, map, input, literal, call)?,

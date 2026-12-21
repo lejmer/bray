@@ -4,7 +4,7 @@ use super::super::{ConstantTermId, DependencyProjection};
 
 use super::failure::CapturedFailureOutcome;
 use super::rows::{common_bindings, common_cell_changes, normalize_references, reference_origins, stored_dependencies};
-use super::template::{CapturedCallable, CapturedValueOperation, CapturedValueTemplate};
+use super::template::{CapturedCallable, CapturedValueTemplate};
 
 /// A storage effect in one ID space.
 pub type StorageEffect<I> =
@@ -86,33 +86,6 @@ pub struct CapturedValueOutcome<
     )]
     #[semantic(set)]
     pub bindings: Arc<[(Subject, CapturedValueTemplate<Input, Projection, Static, Callee, Variant>)]>,
-}
-
-impl CapturedValueOutcome {
-    /// Whole contents established for a callable root by this outcome.
-    pub fn root_binding(&self, root: super::super::DependencySubjectRoot) -> Option<&CapturedValueTemplate> {
-        self.bindings.iter().find_map(|(subject, value)| {
-            (subject.subject_root() == root && subject.projections().is_empty()).then_some(value)
-        })
-    }
-
-    /// Exact tag carried by a produced union value, when the row establishes it.
-    pub fn result_variant(&self) -> Option<crate::UnionVariantSymbolId> {
-        let mut value = self.root_binding(super::super::DependencySubjectRoot::Result)?;
-
-        loop {
-            match value {
-                CapturedValueTemplate::Tagged(variant, _) => return Some(*variant),
-                CapturedValueTemplate::Aggregate { base, .. } => value = base,
-                CapturedValueTemplate::Operation(
-                    CapturedValueOperation::Owned | CapturedValueOperation::Scalar,
-                    inputs,
-                ) => value = &inputs[1],
-                CapturedValueTemplate::Operation(CapturedValueOperation::Inline, inputs) => value = &inputs[0],
-                _ => return None,
-            }
-        }
-    }
 }
 
 impl<

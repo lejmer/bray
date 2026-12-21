@@ -472,23 +472,6 @@ pub enum ConstantProjectionKind<I: SemanticIds = SymbolIds> {
 
 impl Copy for ConstantProjectionKind {}
 
-impl<I: SemanticIds> ConstantProjectionKind<I> {
-    /// Visits checked selector terms in evaluation order. Omitted bounds have no dependency.
-    pub fn term_references(&self) -> impl Iterator<Item = I::ConstantTerm> {
-        match self {
-            Self::ArrayElement(index) => [Some(*index), None],
-            Self::ArraySlice { lower, upper } => [*lower, *upper],
-            Self::TupleElement(_)
-            | Self::ArrayElementOrdinal(_)
-            | Self::ProductField(_)
-            | Self::UnionPayloadField { .. }
-            | Self::NullableValue => [None, None],
-        }
-        .into_iter()
-        .flatten()
-    }
-}
-
 /// A checked projection from one open constant term.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 #[semantic(family = Constant)]

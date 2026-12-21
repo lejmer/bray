@@ -1,7 +1,4 @@
-use crate::{
-    CheckerOutcome, CheckerUnitView, DeclaredUnitContext, DefaultExpressionTypeChecker, ExpressionTypeChecker,
-    ExpressionTypeInput, SemanticUnitContext,
-};
+use crate::{CheckerOutcome, CheckerUnitView, DeclaredUnitContext, ExpressionTypeInput, SemanticUnitContext};
 use bray_bound_tree::testing::push_expression;
 use bray_bound_tree::{
     BoundBlock, BoundBlockItem, BoundCallableBody, BoundCallableBodyId, BoundExpression, BoundExpressionId,
@@ -244,7 +241,7 @@ pub(crate) fn completed_expression_check(
     let entry = callable_entry(unit.key());
     let context = TestCheckerContext::new(false);
     let request = CheckerUnitView::new(unit, &entry, &context);
-    let outcome = DefaultExpressionTypeChecker.check_expression_types(request, input);
+    let outcome = crate::type_check::check_expression_types(request, input);
 
     let CheckerOutcome::Complete(result) = outcome else {
         panic!("expression type checking must complete");

@@ -107,11 +107,6 @@ impl<Subject, Projection> DependencyBorrowRelation<Subject, Projection> {
         }
     }
 
-    /// Whether the output identifies a backing region without an actual address.
-    pub const fn is_backing_region(&self) -> bool {
-        matches!(self.source, ReferenceSource::BackingRegion)
-    }
-
     /// Records a live reference with a null address.
     pub fn new_empty(exit: Subject, kind: DependencyReferenceKind) -> Self {
         Self {

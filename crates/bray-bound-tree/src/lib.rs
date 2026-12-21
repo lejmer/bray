@@ -6,7 +6,6 @@ mod asynchronous;
 mod behavior;
 mod bound_unit;
 mod declared_type;
-mod dependency;
 mod identity;
 mod lifecycle;
 mod literal;
@@ -14,7 +13,6 @@ mod memory;
 mod node;
 mod origin;
 mod pattern;
-mod refinement;
 mod selection;
 mod semantic;
 mod storage;
@@ -30,9 +28,8 @@ mod unwind;
 mod view;
 
 pub use asynchronous::{
-    AsyncAnalysisBuildError, AsyncCleanupPhases, AsyncStorageCleanupRequirement, AsyncStorageExitDecision,
-    AsyncStorageExitDisposition, AsyncStorageExitRecoveryCause, AsyncStorageRequirement, AsyncSuspensionKind,
-    AsyncSuspensionPoint, AsyncTaskOperationKind, CheckedAsync,
+    AsyncCleanupPhases, AsyncStorageCleanupRequirement, AsyncStorageExitRecoveryCause, AsyncStorageRequirement,
+    AsyncTaskOperationKind,
 };
 pub use behavior::{BodyBehaviorCall, BodyBehaviorContributions, BodyBehaviorPhase, CheckedBodyBehavior};
 pub use bound_unit::{BoundUnit, BoundUnitRoot};
@@ -40,34 +37,25 @@ pub use declared_type::{
     DeclaredValueTypeConstraint, DeclaredValueTypeConstraintKind, DeclaredValueTypeEvidence,
     DeclaredValueTypeTemplates, DeclaredValueTypeTerm,
 };
-pub use dependency::{
-    BoundCallDependencyContracts, BoundCallFailure, BoundCallReference, BoundCallReport, BoundCallReports,
-    BoundCallStorage, BoundDependencyContract, BoundDependencyContractId, BoundDependencyGuard,
-    BoundDependencyRequirement, BoundDependencyRequirementKind, BoundDependencySubject, BoundReturnedValue,
-    CallReportOutput, CheckedDependencyContracts, ConditionCallReferences, DependencyContractInstantiationContext,
-    DependencyContractInstantiationError, DependencyContractsBuildError, GuardedBoundDependencyRequirement,
-    LifecycleObligationId, ScopedCapabilityId,
-};
 pub use lifecycle::{LifecycleAction, LifecycleCallable, LifecyclePhase};
-pub use literal::{CheckedLiteralValueEntry, CheckedLiteralValueTableBuildError, CheckedLiteralValues};
+pub use literal::{CheckedLiteralValueEntry, CheckedLiteralValues};
 pub use memory::{
     AtomicFetchKind, CheckedMemoryOperation, CheckedMemoryOperationKind, CheckedMemoryOperations,
-    CheckedMemoryOperationsBuildError, InlineAssemblyConstraint, InlineAssemblyConstraintError, InlineAssemblyContract,
-    InlineAssemblyContractError, InlineAssemblyEmptyEntry, InlineAssemblyOperand, InlineAssemblyOperandKind,
-    InlineAssemblyOperandPart, InlineAssemblyOrdinalSequence, InlineAssemblySymbol, InlineAssemblyTypeMismatch,
-    MAX_INLINE_ASSEMBLY_OPERANDS, MemoryAddressKind, MemoryCopyKind, MemoryLayoutQueryKind, MemoryOffsetUnit,
-    MemoryOperationDecision, MemoryOperationStatus, MemoryOrder, MemoryReadKind, PointerAddressComparison,
+    InlineAssemblyConstraint, InlineAssemblyConstraintError, InlineAssemblyContract, InlineAssemblyContractError,
+    InlineAssemblyOperand, InlineAssemblyOperandKind, InlineAssemblyOperandPart, InlineAssemblyOrdinalSequence,
+    InlineAssemblySymbol, InlineAssemblyTypeMismatch, MAX_INLINE_ASSEMBLY_OPERANDS, MemoryAddressKind, MemoryCopyKind,
+    MemoryLayoutQueryKind, MemoryOffsetUnit, MemoryOrder, MemoryReadKind, PointerAddressComparison,
     VolatileAddressSpace,
 };
+pub(crate) use node::ExactBoundNodeId;
 pub use node::{
     AnyBoundNodeId, BoundAnonymousCallableExpression, BoundArgument, BoundAssignmentExpression,
     BoundAssignmentOperator, BoundAwaitExpression, BoundAwaitResolution, BoundBinaryExpression, BoundBlock,
     BoundBlockExpression, BoundBlockId, BoundBlockItem, BoundBoxConstructionExpression, BoundCallExpression,
-    BoundCallResolution, BoundCallResult, BoundCallableBody, BoundCallableBodyId, BoundCallableBodyKind,
-    BoundCallableTarget, BoundControlTransferExpression, BoundControlTransferKind, BoundConversionExpression,
-    BoundErrorCallExpression, BoundErrorCallableBody, BoundErrorConversionExpression, BoundErrorExpression,
-    BoundExecutionSite, BoundExpression, BoundExpressionId, BoundForExpression, BoundFutureComposition,
-    BoundFutureConstruction, BoundGeneratorExpression, BoundGenericArgument, BoundIterationSource,
+    BoundCallResult, BoundCallableBody, BoundCallableBodyId, BoundCallableBodyKind, BoundCallableTarget,
+    BoundControlTransferExpression, BoundControlTransferKind, BoundConversionExpression, BoundErrorCallExpression,
+    BoundErrorConversionExpression, BoundErrorExpression, BoundExecutionSite, BoundExpression, BoundExpressionId,
+    BoundForExpression, BoundFutureConstruction, BoundGeneratorExpression, BoundGenericArgument, BoundIterationSource,
     BoundLeadingDotVariantExpression, BoundLiteralExpression, BoundLiteralKind, BoundLocalBinding, BoundLocalConstant,
     BoundMatchArm, BoundMatchExpression, BoundMemberAccessExpression, BoundMemberSelector, BoundNameExpression,
     BoundNodeKind, BoundOperator, BoundPattern, BoundPatternEntry, BoundPatternEntryKind, BoundPatternId,
@@ -75,16 +63,12 @@ pub use node::{
     BoundReferenceTarget, BoundResolvedCall, BoundSliceBounds, BoundStructConstructionExpression,
     BoundStructFieldInitializer, BoundStructuredExpression, BoundStructuredExpressionKind,
     BoundTraitQualifiedMemberExpression, BoundTypeReference, BoundUnaryExpression, BoundUnqualifiedVariantExpression,
-    BoundUnresolvedReferenceExpression, BoundUnresolvedReferenceKind, ExactBoundNodeId, IterationSourceMode,
+    BoundUnresolvedReferenceExpression, BoundUnresolvedReferenceKind, IterationSourceMode,
 };
-pub use origin::{BoundNodeOrdinal, BoundNodeOrigin, BoundSynthesisRole, SynthesizedBoundNodeOrigin};
+pub use origin::{BoundNodeOrdinal, BoundNodeOrigin, BoundSynthesisRole};
 pub use pattern::{
     CheckedPatterns, MatchCoverageEntry, PatternBindingTypeEntry, PatternCheckEntry, PatternLiteralPredicate,
     PatternOperation, PatternPredicate, PatternProjection, PatternRefutability,
-};
-pub use refinement::{
-    CheckedRefinements, Refinement, RefinementKind, RefinementOccurrence, RefinementSetBuildError, StorageInvalidation,
-    StorageMutationScope, StoragePointeeChange,
 };
 pub use selection::{
     CallableCandidateTemplate, CallableCandidateTemplateState, CallableCandidateTemplates,
@@ -94,38 +78,21 @@ pub use selection::{
     OperatorTarget, PredicateCandidateTemplate, SelectedArgument, SelectedCall, SelectedCompoundAssignment,
     SelectedConstruction, SelectedConstructionInput, SelectedConversion, SelectedImplementationWitness, SelectedInput,
     SelectedIterationProtocolOperation, SelectedIterationSource, SelectedIterationTypes, SelectedOperation,
-    SelectedPredicateApplication, SelectedPredicateArgument, SelectedPropagation, SelectedPropagationBoundary,
-    SelectedReceiver, SelectedScopedUse, SelectionKind, SemanticSelection, SemanticSelectionEntry,
-    SemanticSelectionTableBuildError,
+    SelectedPredicateApplication, SelectedPropagation, SelectedPropagationBoundary, SelectedReceiver,
+    SelectedScopedUse, SelectionKind, SemanticSelection, SemanticSelectionEntry,
 };
-pub use semantic::{
-    CheckedBodySemantics, CheckedExpressionSemantics, SemanticSnapshotBuildError, SemanticSnapshotInputKind,
-};
+pub use semantic::CheckedExpressionSemantics;
 pub use storage::{
-    AnalysisEdgeId, AnalysisOperationId, BorrowCapabilityId, BorrowCapabilityOrigin, CheckedStorageCleanup, LastUse,
-    LiveAcrossScope, LiveAcrossSuspension, Liveness, LivenessBuildError, OwnerRetention, PlannedBorrowCapability,
-    RawPlaceAccess, ReportDependencies, SnapshotObservations, StablePointeeObservations, StorageAccess,
-    StorageAccessId, StorageAccessPlan, StorageAccessPlanRole, StorageAccessPurpose, StorageAccessRoot,
-    StorageAddressValue, StorageAlternative, StorageAlternativeId, StorageBinding, StorageBindingTarget,
-    StorageCapturedEffects, StorageCapturedTransition, StorageCapturedValue, StorageCleanupAction,
-    StorageCleanupActionKind, StorageCleanupEntry, StorageCleanupPart, StorageCleanupProjection,
-    StorageCleanupProjectionKind, StorageCleanupRemainder, StorageCleanupSchedule, StorageCleanupType,
-    StorageCompletion, StorageContents, StorageDeferredProducer, StorageDeferredTransition,
-    StorageDependencyCompleteness, StorageDischarge, StorageEffect, StorageEffectRow, StorageExitDecision,
-    StorageExitPoint, StorageFailureWrites, StorageFlow, StorageFlowBuildError, StorageIdentity, StorageIdentityId,
-    StorageInitialization, StorageMoves, StorageMutation, StorageMutationTarget, StorageObservationKind,
-    StorageObservationTransition, StorageObservedTarget, StorageOperationDecision, StorageOperationStatus,
-    StorageOrigin, StorageOutcomeRows, StoragePath, StoragePlan, StoragePlanBuildError, StoragePlanBuilder,
+    BorrowCapabilityId, BorrowCapabilityOrigin, CheckedStorageCleanup, PlannedBorrowCapability, RawPlaceAccess,
+    StorageAccess, StorageAccessId, StorageAccessPlan, StorageAccessPurpose, StorageAccessRoot, StorageAlternative,
+    StorageBinding, StorageBindingTarget, StorageCleanupPart, StorageCleanupProjection, StorageCleanupProjectionKind,
+    StorageCleanupType, StorageIdentity, StorageIdentityId, StoragePath, StoragePlan, StoragePlanBuilder,
     StorageProjection, StorageProtocolCall, StorageReferencePath, StorageReferenceStep, StorageRelationship,
-    StorageReplacementDecision, StorageReplacementState, StorageScope, StorageScopeBuildError, StorageScopeOwners,
-    StorageSnapshotRoot, StorageStateTarget, StorageSuspensionState, StorageTarget, StorageTargetRetirement,
-    StorageTaskOutcome, StorageValueBinding, StorageValueBoundary, StorageValueCapture, StorageValueConsumptionPhase,
-    StorageValueDestination, StorageValueInput, StorageValueRetirement, StorageValueTransition, StorageWriteInput,
-    merge_storage_bindings, merge_storage_contents, merge_storage_value_captures, merge_storage_value_transitions,
-    scoped_exit_completes_result, selected_storage_values, storage_expression_republishes_destructor_receiver,
-    storage_identity_is_destructor_receiver, storage_identity_transfers_at_unit_exit, storage_selector_parent,
-    storage_value_subtree,
+    StorageScope, StorageScopeOwners, StorageValueConsumptionPhase, scoped_exit_completes_result,
+    storage_expression_republishes_destructor_receiver, storage_identity_is_destructor_receiver,
+    storage_identity_transfers_at_unit_exit,
 };
+pub(crate) use storage::{StorageAccessPlanRole, StorageAlternativeId};
 pub use template::{
     CheckedTemplate, CheckedTemplateBehavior, CheckedTemplateConstantUsage, CheckedTemplateDispatch,
     CheckedTemplateExecution, CheckedTemplateExecutionRequirement, CheckedTemplateIndexCall, CheckedTemplateInput,
@@ -138,13 +105,8 @@ pub use tree::{
     BoundWalkOutcome, walk_bound_tree, walk_bound_unit_view,
 };
 pub use typing::{CheckedExpressionTypes, ExpressionTypeEntry, ExpressionTypeResult, ExpressionTypeStatus};
-pub use unit::{
-    AnonymousCallableUnitKey, BoundSourceAnchor, BoundUnitId, BoundUnitIdentity, BoundUnitKey, BoundUnitKeyData,
-    BoundUnitKind, DeclaredBoundUnitKey,
-};
+pub use unit::{BoundSourceAnchor, BoundUnitId, BoundUnitIdentity, BoundUnitKey, BoundUnitKeyData, BoundUnitKind};
 pub use view::BoundUnitView;
-
-pub use unwind::{CheckedUnwind, UnwindBehavior};
 
 mod generator;
 pub use generator::GeneratorObservations;

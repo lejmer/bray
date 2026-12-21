@@ -6,7 +6,6 @@ use crate::pattern::check_patterns;
 use crate::selection::{select_callable, select_iteration_source, select_operation};
 use crate::storage::plan_storage;
 use crate::target::check_target_validity;
-use crate::type_check::check_expression_types;
 use crate::{
     CallableSelectionRequest, CandidateSelection, CheckerOutcome, CheckerRequestContext, CheckerUnitView,
     ConstantEvaluationInput, ExpressionTypeInput, IterationSourceSelectionRequest, NestedCallableEvidence,
@@ -23,10 +22,6 @@ use bray_symbols::{
     GenericTypeConstraintsQuery,
 };
 use bray_symbols::{StructFieldTypeQuery, UnionPayloadFieldTypeQuery};
-
-/// The standard Bray expression-type checker implementation.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct DefaultExpressionTypeChecker;
 
 /// The standard cooperating expression type and semantic-selection checker.
 #[derive(Clone, Copy, Debug, Default)]
@@ -63,26 +58,6 @@ pub struct DefaultMemoryOperationChecker;
 /// The standard Bray direct body-behavior collector.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DefaultBodyBehaviorCollector;
-
-/// Expression type inference and compatibility checking over one bound semantic unit.
-///
-/// Type evidence can come from cooperating checking rules. Expected types constrain
-/// compatibility but never select an overload or operation.
-pub trait ExpressionTypeChecker<C>: Sync
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    /// Resolves a canonical type or recovery type for every expression occurrence.
-    fn check_expression_types(
-        &self,
-        request: CheckerUnitView<'_, C>,
-        input: &ExpressionTypeInput,
-    ) -> CheckerOutcome<CheckedExpressionTypes, C::UpstreamError> {
-        check_expression_types(request, input)
-    }
-}
-
-impl<C> ExpressionTypeChecker<C> for DefaultExpressionTypeChecker where C: CheckerRequestContext + ?Sized {}
 
 /// Pattern compatibility, binding typing, refutability, and match coverage checking.
 pub trait PatternChecker<C>: Sync

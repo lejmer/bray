@@ -83,19 +83,6 @@ impl CheckerRequestContext for TestCheckerContext {
         Ok(true)
     }
 
-    fn classify_trusted_completion(
-        &self,
-        contract: &mut crate::TrustedCallContract,
-        _: &mut bray_diagnostics::DiagnosticBag,
-    ) -> CheckerQueryResult<(), Self::UpstreamError> {
-        assert!(
-            contract.guarantees.is_empty(),
-            "checker test signatures have no trusted completion declarations"
-        );
-
-        Ok(())
-    }
-
     fn static_guard_constraints(
         &self,
         _context: &SemanticUnitContext,
@@ -207,14 +194,6 @@ impl CheckerRequestContext for TestCheckerContext {
         term: bray_symbols::ConstantTermId,
     ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<bray_symbols::ConstantTermId>> {
         Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(term))
-    }
-
-    fn evaluate_closed_constant(
-        &self,
-        _term: bray_symbols::ConstantTermId,
-        _ty: bray_symbols::TypeId,
-    ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<Option<bray_symbols::ConstantValueId>>> {
-        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(None))
     }
 
     fn normalize_constant_argument(

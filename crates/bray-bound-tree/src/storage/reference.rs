@@ -56,14 +56,6 @@ pub struct StorageReferencePath {
 }
 
 impl StorageReferencePath {
-    /// Returns the mode of the first language borrow read along the path.
-    pub fn first_borrow_kind(&self) -> Option<BorrowKind> {
-        self.steps.iter().find_map(|step| match step {
-            StorageReferenceStep::ReadBorrow { mode, .. } => Some(*mode),
-            _ => None,
-        })
-    }
-
     /// Returns the access that the borrows read along the path give together, or `None` when the path reads none.
     /// A mutable borrow behind a shared one gives shared access.
     pub fn borrow_authority(&self) -> Option<BorrowKind> {
@@ -80,10 +72,6 @@ impl StorageReferencePath {
                     mode
                 }
             })
-    }
-
-    pub(crate) fn is_valid_for(&self, unit: crate::BoundUnitId) -> bool {
-        self.projections.iter().all(|projection| projection.is_valid_for(unit))
     }
 
     /// Retains ordered operations prepared by type analysis. Repeated read
@@ -161,16 +149,6 @@ impl StorageReferencePath {
         })
     }
 
-    /// The typed buffer descriptors which this route reads to reach their backing.
-    pub fn backing_descriptors(&self) -> impl Iterator<Item = (&[StorageProjection], StructFieldSymbolId)> + '_ {
-        self.steps.iter().filter_map(|step| match *step {
-            StorageReferenceStep::Backing { index, pointer: Some(pointer), .. } => {
-                Some((&self.projections[..index], pointer))
-            }
-            _ => None,
-        })
-    }
-
     /// Binds selectors while keeping the prepared read positions, kinds and types.
     pub fn bind_selectors(
         &self,
@@ -206,28 +184,6 @@ impl StorageReferencePath {
                 .collect::<Option<Vec<_>>>()?
                 .into(),
         })
-    }
-
-    /// Appends checked terminal language-borrow reads.
-    pub fn with_terminal_borrows(&self, targets: &[(BorrowKind, TypeId)]) -> Self {
-        if targets.is_empty() {
-            return self.clone();
-        }
-
-        Self {
-            projections: Arc::clone(&self.projections),
-            steps: self
-                .steps
-                .iter()
-                .copied()
-                .chain(targets.iter().map(|&(mode, target)| StorageReferenceStep::ReadBorrow {
-                    index: self.projections.len(),
-                    target,
-                    mode,
-                }))
-                .collect::<Vec<_>>()
-                .into(),
-        }
     }
 }
 

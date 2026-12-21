@@ -37,11 +37,9 @@ impl ExecutionCondition {
 
     /// Canonicalizes the reached observation shared by predicates and their preservation checks.
     pub(crate) fn predicate_observation(&self) -> Self {
-        let value = self.predicate_value();
-
         // A by-value predicate observes copied data. A borrowed argument
         // retains its storage context even when the contents are equal.
-        let mut argument = value.copied_value().clone();
+        let mut argument = self.copied_value().clone();
 
         if let K::Present(payload) = argument.kind() {
             // Predicate arguments name the nullable value. Structural visitors
@@ -60,9 +58,7 @@ impl ExecutionCondition {
         }
 
         if let K::Observation { contents, kind: ObservationKind::Reference, .. } = argument.kind()
-            && (contents
-                .ownership_identity()
-                .is_some_and(|(role, _)| role == ObservationKind::Owned)
+            && (contents.ownership_identity().is_some_and(|(is_borrowed, _)| !is_borrowed)
                 || contents.is_reference_computation())
         {
             // Retain the actual referent or checked reference computation.
@@ -70,21 +66,6 @@ impl ExecutionCondition {
         }
 
         argument
-    }
-
-    /// A reference already identifies the same storage context used by its reached data.
-    pub(in crate::execution_guarantees::condition) fn redundant_reference_contents<'a>(
-        owner: &Self,
-        contents: &'a Self,
-    ) -> Option<&'a Self> {
-        match contents.value_inside_capture().kind() {
-            K::Observation {
-                owner: context,
-                contents,
-                kind: ObservationKind::Owned,
-            } if context.as_ref() == owner => Some(contents),
-            _ => None,
-        }
     }
 
     pub(super) fn is_reference_computation(&self) -> bool {
@@ -100,16 +81,6 @@ impl ExecutionCondition {
     pub(crate) fn project(self, projection: bray_bound_tree::StorageProjection) -> Self {
         use bray_bound_tree::StorageProjection;
 
-        if let K::CapturedValue { value, storage } = self.kind() {
-            let selected = value.as_ref().clone().project(projection);
-
-            return if selected.captured_storage().is_some() {
-                selected
-            } else {
-                selected.captured_value(storage.project(projection))
-            };
-        }
-
         if projection == StorageProjection::AddressTarget {
             return self.into_referent();
         }
@@ -121,20 +92,6 @@ impl ExecutionCondition {
             )
         {
             return element.as_ref().clone();
-        }
-
-        if let (
-            K::StorageValue(bray_symbols::CapturedValueOperation::OwningStorage(_), _),
-            StorageProjection::ElementFromEnd(index),
-        ) = (self.computed_value().kind(), projection)
-        {
-            let mut prefix = self;
-
-            for _ in 0..index.raw() {
-                prefix = Self::storage_value(bray_symbols::CapturedValueOperation::Remainder, vec![prefix].into());
-            }
-
-            return Self::storage_value(bray_symbols::CapturedValueOperation::Last, vec![prefix].into());
         }
 
         if let (K::Constructed(_, fields), StorageProjection::ElementFromEnd(index)) = (self.kind(), projection) {
@@ -184,10 +141,6 @@ impl ExecutionCondition {
         }
 
         match self.kind() {
-            K::StorageValue(bray_symbols::CapturedValueOperation::Inline, values) => Self::storage_value(
-                bray_symbols::CapturedValueOperation::Inline,
-                vec![values[0].clone().project(projection)].into(),
-            ),
             K::Present(value) if projection == StorageProjection::NullableValue => value.as_ref().clone(),
             K::Input(name) => ExecutionCondition::new(K::Input(name.clone().component(projection))),
             K::Tagged(_, value) => value.as_ref().clone().project(projection),
@@ -292,10 +245,7 @@ mod tests {
 
         let loan = data.borrowed().project(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
 
-        assert_eq!(
-            loan.ownership_identity().map(|(role, _)| role),
-            Some(ObservationKind::Reference)
-        );
+        assert_eq!(loan.ownership_identity().map(|(is_borrowed, _)| is_borrowed), Some(true));
 
         assert!(!child.is_owned_projection_of(&loan));
         assert_eq!(loan.into_referent(), child);

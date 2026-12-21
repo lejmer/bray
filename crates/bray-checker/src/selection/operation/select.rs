@@ -327,7 +327,7 @@ mod tests {
     use crate::{
         CandidateSelection, CheckerUnitView, ConstructionInputSurface, DefaultSemanticSelector,
         ImplementationSelectionEvidence, OperationCandidate, OperationCandidateState, OperationSelectionRequest,
-        SelectionCandidateKey, SelectionFailure, SemanticSelector,
+        SelectionFailure, SemanticSelector,
     };
 
     #[test]
@@ -644,8 +644,8 @@ mod tests {
         assert_eq!(
             keys.iter().map(|candidate| candidate.key()).collect::<Vec<_>>(),
             [
-                &SelectionCandidateKey::Symbol(declaration_key(SymbolKind::Function, 1)),
-                &SelectionCandidateKey::Symbol(declaration_key(SymbolKind::Function, 2)),
+                &crate::selection::SelectionCandidateKey::Symbol(declaration_key(SymbolKind::Function, 1)),
+                &crate::selection::SelectionCandidateKey::Symbol(declaration_key(SymbolKind::Function, 2)),
             ]
         );
     }

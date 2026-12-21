@@ -14,8 +14,8 @@ mod selection;
 
 pub use box_construction::BoundBoxConstructionExpression;
 pub use call::{
-    BoundArgument, BoundCallExpression, BoundCallResolution, BoundCallResult, BoundCallableTarget,
-    BoundFutureConstruction, BoundGenericArgument, BoundResolvedCall,
+    BoundArgument, BoundCallExpression, BoundCallResult, BoundCallableTarget, BoundFutureConstruction,
+    BoundGenericArgument, BoundResolvedCall,
 };
 pub use category::{
     BoundAnonymousCallableExpression, BoundAssignmentExpression, BoundAssignmentOperator, BoundBinaryExpression,
@@ -25,7 +25,7 @@ pub use category::{
 pub use construction::{BoundStructConstructionExpression, BoundStructFieldInitializer};
 pub use control::{BoundForExpression, BoundMatchArm, BoundMatchExpression};
 pub use core::{BoundBlockExpression, BoundErrorExpression, BoundExpression};
-pub use execution::{BoundAwaitExpression, BoundAwaitResolution, BoundFutureComposition};
+pub use execution::{BoundAwaitExpression, BoundAwaitResolution};
 pub use flow::{BoundControlTransferExpression, BoundControlTransferKind};
 pub use generator::BoundGeneratorExpression;
 pub use iteration::{BoundIterationSource, IterationSourceMode};

@@ -54,8 +54,7 @@ pub(super) fn checked_bound_contract(
 
         let ((types, selections, literals), diagnostics) = checked.into_parts();
 
-        let semantics = CheckedExpressionSemantics::try_new(types, selections, literals)
-            .expect("contract expression semantics describe the supplied bound unit");
+        let semantics = CheckedExpressionSemantics::new(types, selections, literals);
 
         let (next, operation_diagnostics) = compilation
             .semantic_selection_inputs(bound.key(), bound, &semantics, &operations, &resolutions, context.cancellation)

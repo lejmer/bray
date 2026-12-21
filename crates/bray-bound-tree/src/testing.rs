@@ -2,23 +2,8 @@
 
 use crate::{
     BoundExpression, BoundExpressionId, BoundTreeBuilder, BoundUnit, CheckedExpressionTypes, ExpressionTypeEntry,
-    ExpressionTypeResult, LifecycleObligationId, ScopedCapabilityId,
+    ExpressionTypeResult,
 };
-
-/// Creates a scoped-capability identity for cross-crate semantic tests.
-pub fn scoped_capability_id(unit: crate::BoundUnitId, ordinal: u32) -> ScopedCapabilityId {
-    ScopedCapabilityId::from_test_slot(unit, ordinal)
-}
-
-/// Creates a storage identity for cross-crate semantic tests.
-pub fn storage_identity_id(unit: crate::BoundUnitId, ordinal: u32) -> crate::StorageIdentityId {
-    crate::StorageIdentityId::from_test_slot(unit, ordinal)
-}
-
-/// Creates a lifecycle-obligation identity for cross-crate semantic tests.
-pub fn lifecycle_obligation_id(unit: crate::BoundUnitId, ordinal: u32) -> LifecycleObligationId {
-    LifecycleObligationId::from_test_slot(unit, ordinal)
-}
 
 /// Appends a valid expression to a test bound tree.
 pub fn push_expression(tree: &mut BoundTreeBuilder, expression: BoundExpression) -> BoundExpressionId {

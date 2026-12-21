@@ -70,17 +70,6 @@ pub enum BoundExpression {
 }
 
 impl BoundExpression {
-    /// Returns the evaluated invocation result supplying this expression's binding pattern.
-    pub fn pattern_subject_site(&self, owner: BoundExpressionId) -> crate::BoundExecutionSite {
-        match self {
-            Self::For(_) | Self::Generator(_) => crate::BoundExecutionSite::Next(owner),
-            Self::Structured(operation) if operation.kind() == BoundStructuredExpressionKind::With => {
-                crate::BoundExecutionSite::ScopedEnter(owner)
-            }
-            _ => owner.into(),
-        }
-    }
-
     /// Whether evaluation constructs its result across internal control-flow paths.
     pub fn has_result_region(&self) -> bool {
         matches!(self, Self::Block(_) | Self::Match(_) | Self::For(_) | Self::Generator(_))
@@ -89,12 +78,6 @@ impl BoundExpression {
                 | BoundStructuredExpressionKind::Loop | BoundStructuredExpressionKind::With
                 | BoundStructuredExpressionKind::Catch | BoundStructuredExpressionKind::BooleanAllFold
                 | BoundStructuredExpressionKind::BooleanAnyFold))
-    }
-
-    /// Whether this expression builds an owned prefix before publishing its result.
-    pub fn accumulates_generator_result(&self) -> bool {
-        matches!(self, Self::Structured(expression) if matches!(expression.kind(),
-            BoundStructuredExpressionKind::ArrayGenerator | BoundStructuredExpressionKind::GeneralGenerator))
     }
 
     /// Returns this expression's stable machine-readable category name.

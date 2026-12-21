@@ -24,9 +24,8 @@ pub use application::{
     TraitApplicationData,
 };
 pub use captured::{
-    CapturedCallable, CapturedDeferredInvocation, CapturedFailureOutcome, CapturedReportPayload,
-    CapturedValueOperation, CapturedValueOutcome, CapturedValueTemplate, DependencyFailureKind, FailureOutcome,
-    NormalOutcome, StorageEffect, common_cell_changes,
+    CapturedCallable, CapturedFailureOutcome, CapturedReportPayload, CapturedValueOperation, CapturedValueOutcome,
+    CapturedValueTemplate, DependencyFailureKind, FailureOutcome, NormalOutcome, StorageEffect, common_cell_changes,
 };
 pub use constant::{
     ConstantBinaryOperation, ConstantProjection, ConstantProjectionKind, ConstantTermData, ConstantUnaryOperation,
@@ -36,7 +35,7 @@ pub use dependency::{
     DependencyBorrowRelation, DependencyCallInput, DependencyCallOutput, DependencyContractTemplateData,
     DependencyGuard, DependencyProjection, DependencyReferenceKind, DependencyReferenceProvenance,
     DependencyRequirement, DependencyRequirementKind, DependencyStoredValue, DependencyStoredValuePath,
-    DependencySubject, DependencySubjectRoot, GuardedDependencyRequirement, LifecycleObligationKind,
+    DependencySubject, DependencySubjectRoot, LifecycleObligationKind,
 };
 pub use error::{SemanticValueStoreCreateError, SemanticValueStoreError};
 pub use id::{

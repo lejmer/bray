@@ -66,15 +66,6 @@ impl ExecutionCondition {
         }
 
         match base.kind() {
-            K::CapturedValue { value, storage } => {
-                let mut updated = storage.as_ref().clone();
-
-                for (field, value) in fields.iter() {
-                    updated = updated.with_component(&[*field], value.inline_captured_storage());
-                }
-
-                Self::constructed(value.as_ref().clone(), fields).captured_value(updated)
-            }
             K::Constructed(base, previous) => {
                 // Compose existing immutable snapshots once. Later fields replace
                 // earlier contents while preserving untouched components.
@@ -122,10 +113,6 @@ impl ExecutionCondition {
                 }
             }
         }
-    }
-
-    pub(crate) fn owned_value(owner: Self, contents: Self) -> Self {
-        Self::observation(owner, contents, ObservationKind::Owned)
     }
 
     pub(crate) fn reference_value(owner: Self, contents: Self) -> Self {
@@ -178,21 +165,13 @@ impl ExecutionCondition {
     ) -> Self {
         let owner = owner.owner_identity();
 
-        if kind == ObservationKind::Owned && owner == &contents
-            || kind == ObservationKind::Reference
-                && matches!(owner.kind(), K::Borrowed(referent) if referent.as_ref() == &contents)
+        if kind == ObservationKind::Reference
+            && matches!(owner.kind(), K::Borrowed(referent) if referent.as_ref() == &contents)
         {
             return owner.clone();
         }
 
-        // A physical capture retains the underlying inline observation.
-        let observed = if kind == ObservationKind::Reference {
-            &contents
-        } else {
-            contents.value_inside_capture()
-        };
-
-        if matches!(observed.kind(), K::Observation { owner: current, kind: current_kind, .. } if current.as_ref() == owner && *current_kind == kind)
+        if matches!(contents.kind(), K::Observation { owner: current, kind: current_kind, .. } if current.as_ref() == owner && *current_kind == kind)
         {
             return contents;
         }
@@ -213,7 +192,6 @@ impl ExecutionCondition {
 
     pub(crate) fn observation_kind(&self) -> Option<ObservationKind> {
         match self.kind() {
-            K::CapturedValue { value, .. } => value.observation_kind(),
             K::Observation { kind, .. } => Some(*kind),
             _ => None,
         }
@@ -222,33 +200,12 @@ impl ExecutionCondition {
     /// Reached data does not own storage. The reference value retains its access capability.
     pub(crate) fn current_referent(&self) -> Option<&Self> {
         match self.kind() {
-            K::CapturedValue { value, .. } => value.current_referent(),
             K::Observation { contents, kind: ObservationKind::Reference, .. } => Some(contents),
             _ => None,
         }
     }
 
-    /// Read one stored loan layer, keeping any descriptor in its referent.
-    pub(crate) fn loan_contents(&self) -> Option<&Self> {
-        let mut value = self;
-
-        loop {
-            match value.kind() {
-                K::CapturedValue { value: contents, .. }
-                | K::Observation { contents, kind: ObservationKind::Scalar, .. } => value = contents,
-                K::Borrowed(contents) | K::Observation { contents, kind: ObservationKind::Reference, .. } => {
-                    return Some(contents);
-                }
-                _ => return None,
-            }
-        }
-    }
-
     pub(crate) fn is_reference(&self) -> bool {
-        if let K::CapturedValue { value, .. } = self.kind() {
-            return value.is_reference();
-        }
-
         matches!(self.kind(), K::Borrowed(_)) || self.current_referent().is_some()
     }
 
@@ -258,9 +215,7 @@ impl ExecutionCondition {
 
         loop {
             match value.kind() {
-                K::Borrowed(contents) | K::Observation { contents, .. } | K::CapturedValue { value: contents, .. } => {
-                    value = contents
-                }
+                K::Borrowed(contents) | K::Observation { contents, .. } => value = contents,
                 _ => return value,
             }
         }
@@ -268,33 +223,10 @@ impl ExecutionCondition {
 
     /// A scalar storage context and its current copied contents are distinct observations.
     pub(crate) fn storage_contents(&self) -> Option<(&Self, &Self)> {
-        match self.value_inside_capture().kind() {
+        match self.kind() {
             K::Observation { owner, contents, kind: ObservationKind::Scalar } => Some((owner, contents)),
             _ => None,
         }
-    }
-
-    pub(crate) fn value_inside_capture(&self) -> &Self {
-        match self.kind() {
-            K::CapturedValue { value, .. } => value,
-            _ => self,
-        }
-    }
-
-    /// Current inline data behind its owning or copy context, retaining captures and loan boundaries.
-    pub(in crate::execution_guarantees::condition) fn inline_contents(&self) -> &Self {
-        let mut value = self;
-
-        while let K::Observation {
-            contents,
-            kind: ObservationKind::Owned | ObservationKind::Scalar,
-            ..
-        } = value.kind()
-        {
-            value = contents;
-        }
-
-        value
     }
 
     /// The immutable value copied into a new context, retaining its physical capture.
@@ -311,7 +243,6 @@ impl ExecutionCondition {
     /// Observe the current reached value. Only checked ownership transitions may move it.
     pub(crate) fn into_referent(self) -> Self {
         match self.kind() {
-            K::CapturedValue { value, .. } if value.is_reference() => value.as_ref().clone().into_referent(),
             K::Borrowed(value)
             | K::Observation {
                 contents: value, kind: ObservationKind::Reference, ..
@@ -327,15 +258,6 @@ impl ExecutionCondition {
         }
 
         match self.kind() {
-            K::CapturedValue { value, storage } => {
-                let actual = value.as_ref().clone().argument_value(false);
-
-                if value.is_reference() {
-                    actual
-                } else {
-                    actual.captured_value(storage.clone())
-                }
-            }
             K::Borrowed(contents)
             | K::Observation {
                 contents,

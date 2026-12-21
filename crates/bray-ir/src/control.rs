@@ -643,17 +643,6 @@ impl MirTerminatorKind {
         }
     }
 
-    /// Returns whether a pattern requires an externally materialized value.
-    pub const fn requires_pattern_value_mapping(&self) -> bool {
-        matches!(
-            self,
-            Self::PatternBranch {
-                predicate: MirPatternPredicate::Literal(_) | MirPatternPredicate::Constant(_),
-                ..
-            }
-        )
-    }
-
     /// Returns whether control leaves the unit here, with a result, a panic or a cancellation.
     pub const fn leaves_unit(&self) -> bool {
         matches!(

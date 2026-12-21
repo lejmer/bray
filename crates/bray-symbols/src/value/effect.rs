@@ -246,11 +246,6 @@ impl<Effect> DependencyEffectOutcomes<Effect> {
         self.failure_transitions(kind).as_ref()
     }
 
-    /// Shares the resolved prefix with a consumer that keeps it through the failure edge.
-    pub fn shared_failure(&self, kind: DependencyFailureKind) -> Arc<[Effect]> {
-        Arc::clone(self.failure_transitions(kind))
-    }
-
     fn failure_transitions(&self, kind: DependencyFailureKind) -> &Arc<[Effect]> {
         self.failures[kind.index()]
             .as_ref()
@@ -320,14 +315,6 @@ impl<Type> DependencyMutationKind<Type> {
             Self::Dispose(ty) | Self::Cleanup(ty) | Self::DisposeCaptured { ty, .. } => Some(ty),
             _ => None,
         }
-    }
-
-    /// These transitions cannot install a new initialized value in the cell.
-    pub fn preserves_discharge(&self) -> bool {
-        matches!(
-            self,
-            Self::Atomic | Self::Escape | Self::Consume | Self::Discharge(_) | Self::Retire
-        )
     }
 
     /// Removes the layout claim of a mutation known only through its footprint.
@@ -461,39 +448,6 @@ pub struct DependencyEffectInvocation<
 impl<Subject: Clone, Projection, Type, Callable: Clone, Requirement: Clone>
     DependencyEffectInvocation<Subject, Projection, Type, Callable, Requirement>
 {
-    /// Re-expresses each input route. An input with a route that is no longer indirect loses
-    /// its binding, so the member's effects on that input remain possible on every input.
-    pub fn map_routes(
-        &self,
-        mut route: impl FnMut(
-            &DependencyStorageEffect<Subject, Projection, Type, Callable, Requirement>,
-        ) -> DependencyStorageEffect<Subject, Projection, Type, Callable, Requirement>,
-    ) -> DependencyStorageEffect<Subject, Projection, Type, Callable, Requirement> {
-        let inputs = self
-            .inputs
-            .iter()
-            .map(|(root, routes)| {
-                let mapped = routes.iter().map(&mut route).collect::<Vec<_>>();
-
-                let routes = if mapped
-                    .iter()
-                    .all(|route| matches!(route, DependencyStorageEffect::Indirect { .. }))
-                {
-                    mapped.into()
-                } else {
-                    Arc::from([])
-                };
-
-                (root.clone(), routes)
-            })
-            .collect();
-
-        DependencyStorageEffect::Invocation(Arc::new(Self {
-            callable: self.callable.clone(),
-            requirement: self.requirement.clone(),
-            inputs,
-        }))
-    }
 }
 
 impl<Subject, Projection, Type, Callable, Requirement>
@@ -711,28 +665,9 @@ impl<Subject, Projection, Type, Callable, Requirement>
         })
     }
 
-    /// Projection routes carried by the mutation and its ordered discharges.
-    pub fn projection_paths(&self) -> impl Iterator<Item = &[Projection]> {
-        self.routes().filter_map(|effect| match effect {
-            Self::Indirect { projections, .. } => Some(projections.as_ref()),
-            _ => None,
-        })
-    }
-
     /// Conservative effects when the callable can have an unknown captured environment.
     pub const fn opaque_call() -> [Self; 2] {
         [Self::Unknown, Self::Escape]
-    }
-
-    /// Conservative effects when all inputs are explicit and no captured environment exists.
-    pub const fn capture_free_call() -> [Self; 2] {
-        [Self::Ambient, Self::Escape]
-    }
-
-    /// The broad fallback for a callable without checked normal effect rows, including a callee
-    /// whose implementation is not yet selected.
-    pub const fn is_opaque_call_fallback(&self) -> bool {
-        matches!(self, Self::Unknown | Self::Ambient | Self::Escape | Self::Invocation(_))
     }
 
     /// Describes a transition whose particular storage target is unresolved.

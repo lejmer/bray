@@ -17,13 +17,6 @@ pub enum StorageScope {
     Iteration(BoundExpressionId),
     /// The independent cancellation and disposal of a displaced with result.
     ScopedResultReplacement(BoundExpressionId),
-    /// Cleanup of a produced transfer when a prior scope fails before delivery.
-    AbandonedTransfer {
-        /// Source operation that committed the value.
-        transfer: AnyBoundNodeId,
-        /// Actual result slot that owns the undelivered value.
-        value: StorageIdentityId,
-    },
 }
 
 impl StorageScope {
@@ -51,7 +44,6 @@ impl StorageScope {
             Self::Iteration(expression) | Self::ScopedResultReplacement(expression) => {
                 AnyBoundNodeId::Expression(expression)
             }
-            Self::AbandonedTransfer { transfer, .. } => transfer,
         }
     }
 

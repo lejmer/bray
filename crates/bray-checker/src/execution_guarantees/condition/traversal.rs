@@ -4,7 +4,6 @@ use std::ops::ControlFlow;
 use std::sync::Arc;
 
 use super::{ExecutionCondition, ExecutionConditionKind as K};
-use bray_bound_tree::StorageMutation;
 
 /// Physical sharing only, never semantic value or owner identity.
 #[derive(Clone, Copy)]
@@ -25,20 +24,6 @@ impl Hash for NodeIdentity<'_> {
 }
 
 /// Acyclic value graphs need remembered nodes only while another path is pending.
-/// One bit for the expression a mutation occurs at, or for its site when it
-/// has no expression. Every mutation a condition can depend on shares the bit
-/// of the term that names it.
-pub(super) fn mutation_bit(occurrence: bray_bound_tree::BoundExecutionSite) -> u64 {
-    let mut hash = std::hash::DefaultHasher::new();
-
-    match occurrence.expression() {
-        Some(expression) => (0_u8, expression).hash(&mut hash),
-        None => (1_u8, occurrence).hash(&mut hash),
-    }
-
-    1 << (hash.finish() % 64)
-}
-
 pub(super) fn visit_once<K: Eq + Hash>(visited: &mut HashSet<K>, node: K, has_pending: bool) -> bool {
     if has_pending {
         visited.insert(node)
@@ -51,22 +36,9 @@ impl ExecutionCondition {
     /// Rebuild one node from its mapped children, retaining the established constructors.
     pub(crate) fn map_children(&self, mut map: impl FnMut(&Self) -> Self) -> Self {
         match self.kind() {
-            K::CapturedValue { value, storage } => map(value).captured_value(storage.clone()),
-            K::StorageValue(operation, operands) => {
-                Self::storage_value(*operation, operands.iter().map(&mut map).collect())
-            }
-            K::ScalarValue(value) => self.map_wrapped_child(value, &mut map, K::ScalarValue),
-            K::PostState(mutation, value) => {
-                self.map_wrapped_child(value, &mut map, |value| K::PostState(*mutation, value))
-            }
             K::Discriminant(value) => map(value).discriminant(),
             K::Descriptor(kind, value) => map(value).descriptor(*kind),
             K::ValueAlias(left, right) => Self::value_alias(map(left), map(right)),
-            K::InitializedSnapshot(place, identity, extent) => Self::new(K::InitializedSnapshot(
-                place.clone(),
-                Arc::new(map(identity)),
-                Arc::new(map(extent)),
-            )),
             K::Call(callable, implementation, witnesses, operands, returned) => Self::call(
                 *callable,
                 *implementation,
@@ -100,8 +72,6 @@ impl ExecutionCondition {
             | K::Input(_)
             | K::Result
             | K::Expression(_)
-            | K::ScopedCapability(_)
-            | K::Joined(..)
             | K::JoinPath(_)
             | K::BodyValue(..)
             | K::BodyOwner(..)
@@ -192,16 +162,13 @@ impl super::ExecutionConditionKind {
 
     fn children(&self) -> impl Iterator<Item = &ExecutionCondition> {
         let (first, second, operands, fields) = match self {
-            K::ValueAlias(left, right)
-            | K::InitializedSnapshot(_, left, right)
-            | K::Element(left, right)
-            | K::Offset(left, right) => (Some(left.as_ref()), Some(right.as_ref()), &[][..], &[][..]),
+            K::ValueAlias(left, right) | K::Element(left, right) | K::Offset(left, right) => {
+                (Some(left.as_ref()), Some(right.as_ref()), &[][..], &[][..])
+            }
             K::Observation { owner, contents, .. } => (Some(owner.as_ref()), Some(contents.as_ref()), &[][..], &[][..]),
             K::Constructed(base, fields) => (Some(base.as_ref()), None, &[][..], fields.as_ref()),
-            K::ScalarValue(value)
-            | K::Discriminant(value)
+            K::Discriminant(value)
             | K::Descriptor(_, value)
-            | K::CapturedValue { value, .. }
             | K::Tagged(_, value)
             | K::VariantTest(_, value)
             | K::Projection(_, value)
@@ -210,19 +177,15 @@ impl super::ExecutionConditionKind {
             | K::Present(value)
             | K::Repeated(value)
             | K::Entry { condition: value, .. } => (Some(value.as_ref()), None, &[][..], &[][..]),
-            K::Operation(_, operands)
-            | K::StorageValue(_, operands)
-            | K::Predicate(_, _, operands)
-            | K::Call(_, _, _, operands, _) => (None, None, operands.as_ref(), &[][..]),
+            K::Operation(_, operands) | K::Predicate(_, _, operands) | K::Call(_, _, _, operands, _) => {
+                (None, None, operands.as_ref(), &[][..])
+            }
             K::Boolean(_)
             | K::Variant(_)
             | K::Literal(_)
             | K::Input(_)
             | K::Result
             | K::Expression(_)
-            | K::ScopedCapability(_)
-            | K::PostState(_, _)
-            | K::Joined(..)
             | K::JoinPath(_)
             | K::BodyValue(..)
             | K::BodyOwner(..)
@@ -247,11 +210,7 @@ impl super::ExecutionConditionKind {
 
         match self {
             K::Input(name) => (0_u8, &name.root).hash(&mut hash),
-            K::Joined(site, place) => (1_u8, site, &place.root).hash(&mut hash),
-            K::InitializedSnapshot(place, _, _) => (0_u8, &place.root).hash(&mut hash),
             K::Expression(expression) => (2_u8, expression).hash(&mut hash),
-            K::ScopedCapability(expression) => (3_u8, expression).hash(&mut hash),
-            K::PostState(mutation, _) => (4_u8, mutation).hash(&mut hash),
             K::Result => 5_u8.hash(&mut hash),
             K::JoinPath(path) => (6_u8, path).hash(&mut hash),
             K::BodyValue(name, _) => (8_u8, name).hash(&mut hash),
@@ -275,38 +234,7 @@ impl super::ExecutionConditionKind {
         Some(hash.finish())
     }
 
-    /// The bits of every mutation that `depends_on` can match at this node.
-    pub(super) fn mutation_bits(&self) -> u64 {
-        let pointee = |root: &crate::PlaceRoot| match root {
-            crate::PlaceRoot::Pointee { producer: Some(producer), .. } => mutation_bit(*producer),
-            _ => 0,
-        };
-
-        match self {
-            K::Expression(expression) | K::ScopedCapability(expression) => {
-                mutation_bit(StorageMutation::Operation((*expression).into()).occurrence())
-            }
-            // An installed assignment shares its expression with the operation it installs.
-            K::PostState(site, _) => mutation_bit(site.occurrence()),
-            K::Joined(site, place) => {
-                pointee(&place.root)
-                    | match site {
-                        super::ExecutionJoinSite::Publication(expression) => {
-                            mutation_bit(bray_bound_tree::BoundExecutionSite::Node((*expression).into()))
-                        }
-                        _ => 0,
-                    }
-            }
-            K::Input(name) => name.initial_root().map_or(0, pointee),
-            K::InitializedSnapshot(place, _, _) => pointee(&place.root),
-            _ => 0,
-        }
-    }
-
-    /// Metadata belongs to the complete representation, including immutable epoch origins.
-    /// Visits the operands, a post-state's origin and a deferred frame's
-    /// conditions until `visit` breaks. The frame's conditions form a large
-    /// iterator, so they are visited out of line to keep callers' frames small.
+    /// Visits the operands until `visit` breaks.
     pub(super) fn try_for_each_structural_child<'a>(
         &'a self,
         visit: &mut dyn FnMut(&'a ExecutionCondition) -> ControlFlow<()>,
@@ -315,9 +243,6 @@ impl super::ExecutionConditionKind {
             visit(child)?;
         }
 
-        match self {
-            K::PostState(_, origin) => visit(origin),
-            _ => ControlFlow::Continue(()),
-        }
+        ControlFlow::Continue(())
     }
 }

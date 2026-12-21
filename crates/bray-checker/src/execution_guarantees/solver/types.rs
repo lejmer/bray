@@ -10,7 +10,6 @@ use bray_symbols::{
 };
 use num_bigint::BigInt;
 
-use super::super::place::{PlaceRoot, ValueOrigin};
 use super::super::{ExecutionCondition, ExecutionConditionKind as K, ValueName};
 use super::range::Range;
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
@@ -490,16 +489,11 @@ impl ValueTypes {
 
     pub(crate) fn type_of(&self, value: &ExecutionCondition) -> Option<TypeId> {
         match value.kind() {
-            K::CapturedValue { value, .. } | K::ScalarValue(value) | K::PostState(_, value) => self.type_of(value),
             // A value with some parts replaced has the type of the value that it was.
             K::Constructed(base, _) => self.type_of(base),
             K::Result => self.result,
             K::Input(name) => self.named(name),
-            K::Joined(_, place) => self.named(&ValueName::initial(place)),
-            K::Projection(part, owner) => value
-                .selector_name()
-                .and_then(|name| self.names.get(&name).copied())
-                .or_else(|| self.part(self.type_of(owner)?, *part)),
+            K::Projection(part, owner) => self.part(self.type_of(owner)?, *part),
             K::Element(sequence, _) => self.part(self.type_of(sequence)?, StorageProjection::AnyElement),
             K::Call(_, _, _, _, returned) => returned.map(|returned| returned.ty),
             K::Expression(expression) => self.expressions.as_ref()?.expression(*expression).map(|result| result.ty()),
@@ -510,20 +504,12 @@ impl ValueTypes {
     }
 
     fn named(&self, name: &ValueName) -> Option<TypeId> {
-        self.names.get(name).copied().or_else(|| match &name.root {
-            _ if !name.projections.is_empty() => {
-                let root = ValueName {
-                    root: name.root.clone(),
-                    projections: Arc::default(),
-                };
+        self.names.get(name).copied().or_else(|| {
+            let (part, owner) = name.projections.split_last()?;
 
-                name.projections
-                    .iter()
-                    .try_fold(self.named(&root)?, |owner, part| self.part(owner, *part))
-            }
-            ValueOrigin::Initial(PlaceRoot::Pointee { ty, .. }) => Some(*ty),
-            ValueOrigin::FrameInput { source, .. } => self.type_of(source),
-            _ => None,
+            let owner = ValueName { root: name.root.clone(), projections: owner.into() };
+
+            self.part(self.named(&owner)?, *part)
         })
     }
 

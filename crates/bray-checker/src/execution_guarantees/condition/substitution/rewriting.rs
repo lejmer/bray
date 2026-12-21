@@ -36,10 +36,7 @@ impl ExecutionCondition {
 
         let rewritten = match self.kind() {
             // Immutable epoch origins and admitted entry facts are substitution boundaries.
-            K::ScalarValue(_)
-            | K::PostState(_, _)
-            | K::InitializedSnapshot(_, _, _)
-            | K::Entry { captured: true, .. } => self.clone(),
+            K::Entry { captured: true, .. } => self.clone(),
             K::Predicate(predicate, substitution, operands) => Self::predicate(
                 *predicate,
                 *substitution,
@@ -204,10 +201,6 @@ impl EqualityRewrite<'_> {
         };
 
         let value = match value.kind() {
-            K::CapturedValue { value, storage } => self.rewrite(value, role).captured_value(storage.clone()),
-            K::StorageValue(operation, operands) => {
-                ExecutionCondition::storage_value(*operation, rewrite_all(operands).into())
-            }
             K::Discriminant(value) => self.rewrite(value, role).discriminant(),
             K::Descriptor(kind, value) => self.owner(value).descriptor(*kind),
             K::ValueAlias(left, right) => {

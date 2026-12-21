@@ -15,10 +15,9 @@ use crate::diagnostic::{diagnostic_id, expression_category, expression_span};
 use crate::representation::type_representation;
 use crate::{CheckerOutcome, CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 
-use super::ExpressionTypeInput;
 use super::array::{append_inferred_bytes_diagnostics, check_repeated_array_copyability};
 use super::cardinality::{array_generator_diagnostic, unproven_array_generators};
-use super::session::{ExpressionTypeSession, SessionProgress};
+use super::session::ExpressionTypeSession;
 
 #[derive(Clone, Eq, Ord, PartialEq, PartialOrd)]
 struct DiagnosticConflict {
@@ -27,30 +26,17 @@ struct DiagnosticConflict {
     actual: DiagnosticType,
 }
 
+/// Checks the types of one unit without the selections that the full semantic check adds.
+#[cfg(test)]
 pub(crate) fn check_expression_types<C>(
     request: CheckerUnitView<'_, C>,
-    input: &ExpressionTypeInput,
+    input: &super::ExpressionTypeInput,
 ) -> CheckerOutcome<CheckedExpressionTypes, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let session = match prepare_expression_types(request, input) {
-        SessionProgress::Complete(session) => session,
-        SessionProgress::Cancelled => return CheckerOutcome::Cancelled,
-    };
-
-    finish_expression_types(request, session)
-}
-
-fn prepare_expression_types<'view, C>(
-    request: CheckerUnitView<'view, C>,
-    input: &ExpressionTypeInput,
-) -> SessionProgress<ExpressionTypeSession<'view, C>>
-where
-    C: CheckerRequestContext + ?Sized,
-{
     let Some(mut session) = ExpressionTypeSession::begin(request, input.operation_selections()).into_value() else {
-        return SessionProgress::Cancelled;
+        return CheckerOutcome::Cancelled;
     };
 
     session.apply_input(input);
@@ -59,19 +45,9 @@ where
         || session.apply_defaults().is_cancelled()
         || session.propagate().is_cancelled()
     {
-        return SessionProgress::Cancelled;
+        return CheckerOutcome::Cancelled;
     }
 
-    SessionProgress::Complete(session)
-}
-
-pub(crate) fn finish_expression_types<C>(
-    request: CheckerUnitView<'_, C>,
-    session: ExpressionTypeSession<'_, C>,
-) -> CheckerOutcome<CheckedExpressionTypes, C::UpstreamError>
-where
-    C: CheckerRequestContext + ?Sized,
-{
     finish_expression_types_with_deferred(request, session, &BTreeSet::new(), &[])
 }
 
@@ -287,8 +263,7 @@ mod tests {
         unselected_name_expression as unselected_name,
     };
     use crate::{
-        CheckerOutcome, CheckerUnitView, DefaultExpressionTypeChecker, ExpressionTypeChecker, ExpressionTypeEvidence,
-        ExpressionTypeExpectation, ExpressionTypeInput,
+        CheckerOutcome, CheckerUnitView, ExpressionTypeEvidence, ExpressionTypeExpectation, ExpressionTypeInput,
     };
 
     fn two_element_tuple_unit(
@@ -1721,7 +1696,7 @@ mod tests {
 
         let request = CheckerUnitView::new(&unit, &entry, &context);
 
-        DefaultExpressionTypeChecker.check_expression_types(request, &input);
+        super::check_expression_types(request, &input);
     }
 
     #[test]
@@ -1735,7 +1710,7 @@ mod tests {
 
         let request = CheckerUnitView::new(&unit, &entry, &context);
 
-        let outcome = DefaultExpressionTypeChecker.check_expression_types(request, &ExpressionTypeInput::new());
+        let outcome = super::check_expression_types(request, &ExpressionTypeInput::new());
 
         assert!(outcome.is_cancelled());
         assert_eq!(outcome.result(), None);
@@ -1752,7 +1727,7 @@ mod tests {
 
         let request = CheckerUnitView::new(&unit, &entry, &context);
 
-        let outcome = DefaultExpressionTypeChecker.check_expression_types(request, &ExpressionTypeInput::new());
+        let outcome = super::check_expression_types(request, &ExpressionTypeInput::new());
 
         assert_eq!(outcome, CheckerOutcome::Cancelled);
     }

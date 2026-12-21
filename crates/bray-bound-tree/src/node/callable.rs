@@ -81,7 +81,7 @@ mod tests {
 
         assert_eq!(
             body.kind(),
-            BoundCallableBodyKind::Error(crate::BoundErrorCallableBody::new(Some(block)))
+            BoundCallableBodyKind::Error(super::BoundErrorCallableBody::new(Some(block)))
         );
     }
 }

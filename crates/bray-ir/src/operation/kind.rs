@@ -368,13 +368,4 @@ impl MirOperationKind {
 
         true
     }
-
-    /// Returns whether specialization must supply a local outgoing-record requirement.
-    pub fn requires_outgoing_capacity(&self) -> bool {
-        match self {
-            Self::AdmitOutgoing { .. } | Self::DischargeOutgoing { .. } => true,
-            Self::Call(call) => call.is_cleanup(),
-            _ => false,
-        }
-    }
 }
