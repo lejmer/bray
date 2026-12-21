@@ -20,7 +20,7 @@ use super::dataflow::BodyLocation;
 use super::facts::BodyFacts;
 use super::known::{BodyInput, BodyPremises, CalleeBodies, ContractCall, ImpliedFacts, KnownFacts};
 use super::promises::{Breach, BrokenPromise, ExecutionPromise};
-use super::recursion::{CallSizes, InputSize, RecursiveCall, endless_call};
+use super::recursion::{CallSizes, CalledWith, InputChanges, InputSize, RecursiveCall, endless_call};
 use super::repeated::without_repeated_cleanups;
 use super::terms::{BodyTerms, absent};
 use super::types::BodyTypes;
@@ -639,6 +639,15 @@ impl<'body> Obligations<'body> {
         calls: &[RecursiveCall],
     ) -> Result<Vec<CallSizes>, SemanticValueStoreError> {
         self.premises.call_sizes(self.known()?, caller, sizes, calls)
+    }
+
+    /// Returns how what the body passes on at each of some locations compares to what the body gets itself, or
+    /// `None` for a location that control never gets to while the body promises to be `total`.
+    pub fn input_changes(
+        &self,
+        calls: &[(BodyLocation, CalledWith)],
+    ) -> Result<Vec<Option<InputChanges>>, SemanticValueStoreError> {
+        self.premises.input_changes(self.known()?, calls)
     }
 
     /// Returns one of some `returns` that may repeat forever, when no measure built from the `sizes` of the inputs gets

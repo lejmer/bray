@@ -23,3 +23,4 @@ pub(super) use fulfillment::{
 pub(super) use index::ImplementationHeader;
 pub(in crate::compilation) use index::ImplementationHeaderIndex;
 pub(super) use matching::{implementation_match_query_error, match_implementation_subject};
+pub(super) use requirements::ConstraintRequirement;

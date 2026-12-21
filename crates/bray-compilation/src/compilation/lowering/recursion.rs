@@ -2,4 +2,5 @@
 
 mod finite;
 mod group;
+mod passed;
 mod reached;

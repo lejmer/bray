@@ -10,8 +10,9 @@ use bray_ir::{
     MirAnonymousCallableReference, MirAsyncOperation, MirCallableSelection, MirEndAction, MirFrameInitializer,
     MirHelperReference, MirOperation, MirOperationKind, MirStorage, MirStorageKind, MirUnit, MirValue, MirValueEnd,
 };
+use bray_lowering::TypeFormPart;
 use bray_symbols::{
-    CallableInstanceData, CallableSymbolId, GenericOwnerId, GenericSubstitutionId, ImplementationInstanceId,
+    AnySymbolId, CallableInstanceData, ExactSymbolId, GenericOwnerId, GenericSubstitutionId, ImplementationInstanceId,
     ImplementationRequirementKey, ImplementationSelection, ImplementationSymbolId, SelfTypeContext,
     TraitCallableMemberSymbolId, TypeData, TypeId,
 };
@@ -19,26 +20,79 @@ use bray_symbols::{
 use super::super::super::Compilation;
 use super::super::reports::ReachedByEnd;
 use crate::compilation::implementation::{
-    implementation_callable_instance, implementation_fulfillments, implementation_instance_requirement,
-    matching_implementation_witness, witness_callable,
+    ConstraintRequirement, implementation_callable_instance, implementation_fulfillments,
+    implementation_instance_requirement, matching_implementation_witness, witness_callable,
 };
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// What an operation can run.
 #[derive(Default)]
 pub(super) struct Reached {
-    /// The bodies of this package, and what each one gets.
-    bodies: BTreeSet<(BoundUnitKey, Inputs)>,
-    /// The implementations whose members have been added.
+    /// The bodies of this package, also those that generic code could run because of what its constraints get.
+    bodies: BTreeSet<BoundUnitKey>,
+    pub(super) calls: Vec<ReachedCall>,
+    /// The implementations whose members have been added to the bodies.
     witnesses: HashSet<ImplementationInstanceId>,
     /// The types of the values whose ends have been added.
     ended: HashSet<(TypeId, Inputs)>,
 }
 
 impl Reached {
-    pub(super) fn into_bodies(self) -> impl Iterator<Item = (BoundUnitKey, Inputs)> {
-        self.bodies.into_iter()
+    pub(super) fn into_bodies(self) -> BTreeSet<BoundUnitKey> {
+        self.bodies
     }
+
+    fn add_body(&mut self, body: BoundUnitKey, inputs: Inputs) {
+        self.bodies.insert(body.clone());
+
+        self.calls.push(ReachedCall {
+            callee: Callee::Body(body),
+            inputs,
+            evidence: Vec::new(),
+        });
+    }
+}
+
+/// A call that an operation makes.
+#[derive(Clone)]
+pub(super) struct ReachedCall {
+    pub(super) callee: Callee,
+    pub(super) inputs: Inputs,
+    /// What each constraint of the called declaration gets.
+    pub(super) evidence: Vec<ConstraintEvidence>,
+}
+
+#[derive(Clone)]
+pub(super) enum Callee {
+    Body(BoundUnitKey),
+    /// A member of the trait that a constraint of the caller requires.
+    Member {
+        requirement: ImplementationRequirementKey,
+        member: TraitCallableMemberSymbolId,
+    },
+    /// Code that isn't in this package.
+    Unseen,
+}
+
+/// What a constraint gets where something uses the declaration that has it.
+#[derive(Clone)]
+pub(super) struct ConstraintEvidence {
+    /// What the constraint asks for, in terms of the declaration's own generic parameters.
+    pub(super) constraint: ImplementationRequirementKey,
+    pub(super) source: EvidenceSource,
+}
+
+#[derive(Clone)]
+pub(super) enum EvidenceSource {
+    /// A selected implementation, with what its own constraints get.
+    Implementation {
+        witness: ImplementationInstanceId,
+        evidence: Vec<ConstraintEvidence>,
+    },
+    /// An implementation that needs itself again for its own constraints.
+    Repeated,
+    /// What a constraint of the caller gets.
+    Constraint(ImplementationRequirementKey),
 }
 
 /// What a body gets that an operation runs.
@@ -50,8 +104,21 @@ pub(super) enum Inputs {
     Ended,
     /// Something inside of the value that ends.
     EndedPart,
+    /// Something inside of the operands, each in its own position.
+    OperandParts,
     /// Values that nothing is known about.
     Anything,
+}
+
+impl Inputs {
+    /// Returns what code gets that gets a part of these inputs.
+    pub(super) const fn part(self) -> Self {
+        match self {
+            Self::Operands | Self::OperandParts => Self::OperandParts,
+            Self::Ended | Self::EndedPart => Self::EndedPart,
+            Self::Anything => Self::Anything,
+        }
+    }
 }
 
 impl Compilation {
@@ -82,7 +149,7 @@ impl Compilation {
 
             match helper {
                 MirHelperReference::AnonymousCallable(MirAnonymousCallableReference::Bound(lambda)) => {
-                    reached.bodies.insert((lambda, Inputs::Anything));
+                    reached.add_body(lambda, Inputs::Anything);
                 }
                 MirHelperReference::DeclaredCallable(callable) => {
                     self.add_callable(callable.instance(), &[], Inputs::Anything, reached, cancellation)?;
@@ -96,7 +163,9 @@ impl Compilation {
                 MirHelperReference::DefaultValue(provider) => {
                     let default = self.declared_unit_key(provider.symbol(), BoundUnitKind::RuntimeDefault)?;
 
-                    reached.bodies.extend(default.map(|body| (body, Inputs::Anything)));
+                    if let Some(default) = default {
+                        reached.add_body(default, Inputs::Anything);
+                    }
                 }
                 _ => {}
             }
@@ -145,7 +214,9 @@ impl Compilation {
         if let MirStorageKind::Static(selected) | MirStorageKind::NativeStatic(selected) = storage.kind() {
             let initializer = self.static_initializer_key(selected.template().declaration())?;
 
-            reached.bodies.extend(initializer.map(|body| (body, Inputs::Anything)));
+            if let Some(initializer) = initializer {
+                reached.add_body(initializer, Inputs::Anything);
+            }
         }
 
         Ok(())
@@ -175,18 +246,14 @@ impl Compilation {
             self.add_end(part, &mut inside, cancellation)?;
         }
 
-        reached.bodies.extend(inside.into_bodies().map(|(body, inputs)| {
-            let is_part = inputs == Inputs::Ended;
+        reached.bodies.extend(inside.bodies);
 
-            (
-                body,
-                if is_part {
-                    Inputs::EndedPart
-                } else {
-                    inputs
-                },
-            )
-        }));
+        reached.calls.extend(
+            inside
+                .calls
+                .into_iter()
+                .map(|call| ReachedCall { inputs: call.inputs.part(), ..call }),
+        );
 
         Ok(())
     }
@@ -210,27 +277,76 @@ impl Compilation {
 
         let Some(witness) = matching_implementation_witness(&context, requirement, available)? else {
             // An implementation of the trait can keep both the default body that makes the call and the one it calls.
-            return if self.is_about_implementer(requirement)? {
-                self.add_callable(callable, available, inputs, reached, cancellation)
-            } else {
-                Ok(())
-            };
+            if self.is_about_implementer(requirement)? {
+                return self.add_callable(callable, available, inputs, reached, cancellation);
+            }
+
+            // Otherwise a constraint of the caller says that there is an implementation.
+            return self.add_dispatched(requirement, callable, available, inputs, reached, cancellation);
         };
+
+        self.add_member(witness, callable, available, inputs, reached, cancellation)
+    }
+
+    /// Adds a call of a member of a trait that a constraint of the caller requires.
+    fn add_dispatched(
+        &self,
+        requirement: ImplementationRequirementKey,
+        callable: CallableInstanceData,
+        available: &[ImplementationInstanceId],
+        inputs: Inputs,
+        reached: &mut Reached,
+        cancellation: &CancellationToken,
+    ) -> Result<(), FactQueryError> {
+        let member = TraitCallableMemberSymbolId::try_from_any(callable.definition().symbol())
+            .unwrap_or_else(|| panic!("a constraint has the members of its trait, not {callable:?}"));
+
+        let owner = GenericOwnerId::try_new(member.into()).expect("a member of a trait can be generic");
+
+        let evidence = self.evidence(
+            (owner, callable.substitution()),
+            available,
+            reached,
+            &mut Vec::new(),
+            cancellation,
+        )?;
+
+        reached.calls.push(ReachedCall {
+            callee: Callee::Member { requirement, member },
+            inputs,
+            evidence,
+        });
+
+        Ok(())
+    }
+
+    /// Adds what an implementation has for a member of its trait.
+    fn add_member(
+        &self,
+        witness: ImplementationInstanceId,
+        member: CallableInstanceData,
+        available: &[ImplementationInstanceId],
+        inputs: Inputs,
+        reached: &mut Reached,
+        cancellation: &CancellationToken,
+    ) -> Result<(), FactQueryError> {
+        let context = self.binding_context(cancellation)?;
+        let requirement = implementation_instance_requirement(&context, witness)?;
 
         let member = self
             .semantic_value_store()?
-            .intern_callable_instance(callable)
+            .intern_callable_instance(member)
             .map_err(FactQueryError::SemanticValueStore)?;
 
-        let selected = witness_callable(&context, member, requirement, witness)?;
-
-        let Some((callable, owner, _)) = selected else {
+        let Some((callable, owner, _)) = witness_callable(&context, member, requirement, witness)? else {
             return Ok(());
         };
 
         // A default body can call every member of the implementation.
         if matches!(owner, SelfTypeContext::Trait(_)) {
-            self.add_witness(witness, reached, cancellation)?;
+            for body in self.members_of(witness, cancellation)?.into_iter().filter_map(|(_, body)| body) {
+                reached.add_body(body, Inputs::Anything);
+            }
         }
 
         self.add_callable(callable, available, inputs, reached, cancellation)
@@ -244,7 +360,7 @@ impl Compilation {
         ))
     }
 
-    /// Adds a declaration, and the implementations that it gets for its constraints.
+    /// Adds a declaration, with what its constraints get.
     fn add_callable(
         &self,
         callable: CallableInstanceData,
@@ -253,91 +369,156 @@ impl Compilation {
         reached: &mut Reached,
         cancellation: &CancellationToken,
     ) -> Result<(), FactQueryError> {
-        let symbol = callable.definition().callable_symbol();
+        self.add_callable_of(callable, None, available, inputs, reached, cancellation)
+    }
 
-        self.add_body(symbol, inputs, reached)?;
+    /// Adds a declaration, with what its constraints get and those of the type that it belongs to.
+    fn add_callable_of(
+        &self,
+        callable: CallableInstanceData,
+        ty: Option<(GenericOwnerId, GenericSubstitutionId)>,
+        available: &[ImplementationInstanceId],
+        inputs: Inputs,
+        reached: &mut Reached,
+        cancellation: &CancellationToken,
+    ) -> Result<(), FactQueryError> {
+        let context = self.binding_context(cancellation)?;
 
-        let symbol = symbol.into_any();
+        // A built-in comparison of a type form only compares the parts of its operands.
+        if let Some(parts) = self.type_form_parts(&context, callable)? {
+            for TypeFormPart { member, requirement } in parts.value().iter().copied() {
+                match self.selected_witness(requirement, available, cancellation)? {
+                    Some(witness) => {
+                        self.add_member(witness, member, available, inputs.part(), reached, cancellation)?;
+                    }
+                    None => {
+                        self.add_dispatched(requirement, member, available, inputs.part(), reached, cancellation)?;
+                    }
+                }
+            }
+
+            return Ok(());
+        }
+
+        let symbol = callable.definition().callable_symbol().into_any();
+        let body = self.declared_unit_key(symbol, BoundUnitKind::CallableBody)?;
 
         // A member also uses what the constraints of its implementation require.
-        let implementation = self
-            .binding_context(cancellation)?
+        let implementation = context
             .symbols()
             .containing_symbol(symbol)
             .and_then(ImplementationSymbolId::try_from_any)
             .map(ImplementationSymbolId::into_any);
 
-        for owner in [Some(symbol), implementation].into_iter().flatten() {
-            if let Some(owner) = GenericOwnerId::try_new(owner) {
-                self.add_constraints(owner, callable.substitution(), available, reached, cancellation)?;
-            }
+        let owners = [Some(symbol), implementation]
+            .into_iter()
+            .flatten()
+            .filter_map(GenericOwnerId::try_new)
+            .map(|owner| (owner, callable.substitution()));
+
+        let mut evidence = Vec::new();
+
+        for owner in owners.chain(ty) {
+            evidence.extend(self.evidence(owner, available, reached, &mut Vec::new(), cancellation)?);
         }
 
-        Ok(())
-    }
+        reached.bodies.extend(body.clone());
 
-    fn add_body(
-        &self,
-        callable: CallableSymbolId,
-        inputs: Inputs,
-        reached: &mut Reached,
-    ) -> Result<(), FactQueryError> {
-        let body = self.declared_unit_key(callable.into_any(), BoundUnitKind::CallableBody)?;
-
-        reached.bodies.extend(body.map(|body| (body, inputs)));
+        reached.calls.push(ReachedCall {
+            callee: body.map_or(Callee::Unseen, Callee::Body),
+            inputs,
+            evidence,
+        });
 
         Ok(())
     }
 
-    /// Adds the members of the implementations that the constraints of a declaration need. The declaration can call them
-    /// with anything.
-    fn add_constraints(
+    /// Returns the implementation that a requirement needs, or `None` when that depends on what a constraint of the
+    /// caller gets.
+    fn selected_witness(
         &self,
-        owner: GenericOwnerId,
-        substitution: GenericSubstitutionId,
+        requirement: ImplementationRequirementKey,
         available: &[ImplementationInstanceId],
-        reached: &mut Reached,
         cancellation: &CancellationToken,
-    ) -> Result<(), FactQueryError> {
-        let requirements = self.constraint_requirements(owner, substitution, cancellation)?;
-
-        if requirements.value().is_empty() {
-            return Ok(());
-        }
-
+    ) -> Result<Option<ImplementationInstanceId>, FactQueryError> {
         let context = self.binding_context(cancellation)?;
 
-        for requirement in requirements.value() {
-            if let Some(witness) = matching_implementation_witness(&context, *requirement, available)? {
-                self.add_witness(witness, reached, cancellation)?;
-            } else if self.is_about_implementer(*requirement)? {
-                for member in self.trait_members(*requirement, cancellation)? {
-                    self.add_body(member.into(), Inputs::Anything, reached)?;
-                }
-            } else {
-                let selection = self.implementation_selection_result_with_cancellation(*requirement, cancellation)?;
-
-                // Otherwise it comes from a constraint of the caller, whose own callers select the implementation.
-                if let ImplementationSelection::Selected(witness) = selection.value() {
-                    self.add_witness(*witness, reached, cancellation)?;
-                }
-            }
+        if let Some(witness) = matching_implementation_witness(&context, requirement, available)? {
+            return Ok(Some(witness));
         }
 
-        Ok(())
+        let selection = self.implementation_selection_result_with_cancellation(requirement, cancellation)?;
+
+        Ok(match selection.value() {
+            ImplementationSelection::Selected(witness) => Some(*witness),
+            _ => None,
+        })
     }
 
-    /// Adds every member of an implementation, and of those that its own constraints need.
-    fn add_witness(
+    /// Returns what the constraints of a declaration get for some generic arguments, and adds the members of every
+    /// implementation among that to the bodies. `inside` has the implementations whose constraints lead here.
+    fn evidence(
         &self,
-        witness: ImplementationInstanceId,
+        (owner, substitution): (GenericOwnerId, GenericSubstitutionId),
+        available: &[ImplementationInstanceId],
         reached: &mut Reached,
+        inside: &mut Vec<ImplementationInstanceId>,
         cancellation: &CancellationToken,
-    ) -> Result<(), FactQueryError> {
-        if !reached.witnesses.insert(witness) {
-            return Ok(());
+    ) -> Result<Vec<ConstraintEvidence>, FactQueryError> {
+        let mut found = Vec::new();
+
+        for requirement in self.constraint_requirements(owner, substitution, cancellation)?.value() {
+            let ConstraintRequirement { constraint, required } = *requirement;
+
+            let source = match self.selected_witness(required, available, cancellation)? {
+                Some(witness) if inside.contains(&witness) => EvidenceSource::Repeated,
+                Some(witness) => {
+                    if reached.witnesses.insert(witness) {
+                        let members = self.members_of(witness, cancellation)?;
+
+                        reached.bodies.extend(members.into_iter().filter_map(|(_, body)| body));
+                    }
+
+                    let instance = self.semantic_value_store()?.implementation_instance_data(witness);
+                    let owner = GenericOwnerId::try_new(instance.definition().into_any());
+
+                    inside.push(witness);
+
+                    let evidence = match owner {
+                        Some(owner) => {
+                            self.evidence((owner, instance.substitution()), &[], reached, inside, cancellation)?
+                        }
+                        None => Vec::new(),
+                    };
+
+                    inside.pop();
+
+                    EvidenceSource::Implementation { witness, evidence }
+                }
+                None if self.is_about_implementer(required)? => {
+                    for member in self.trait_members(required, cancellation)? {
+                        if let Some(body) = self.declared_unit_key(member.into(), BoundUnitKind::CallableBody)? {
+                            reached.add_body(body, Inputs::Anything);
+                        }
+                    }
+
+                    continue;
+                }
+                None => EvidenceSource::Constraint(required),
+            };
+
+            found.push(ConstraintEvidence { constraint, source });
         }
 
+        Ok(found)
+    }
+
+    /// Returns the members of the trait that an implementation is for, each with its body when that is in this package.
+    pub(super) fn members_of(
+        &self,
+        witness: ImplementationInstanceId,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<(TraitCallableMemberSymbolId, Option<BoundUnitKey>)>, FactQueryError> {
         let context = self.binding_context(cancellation)?;
         let values = self.semantic_value_store()?;
         let instance = values.implementation_instance_data(witness);
@@ -345,27 +526,47 @@ impl Compilation {
         let requirement = implementation_instance_requirement(&context, witness)?;
         let application = values.trait_application_data(requirement.trait_application());
 
-        for member in self.trait_members(requirement, cancellation)? {
-            let selected = implementation_callable_instance(
-                &context,
-                fulfillments.callables,
-                member,
-                application.substitution(),
-                instance.substitution(),
-            )?;
+        self.trait_members(requirement, cancellation)?
+            .into_iter()
+            .map(|member| {
+                let selected = implementation_callable_instance(
+                    &context,
+                    fulfillments.callables,
+                    member,
+                    application.substitution(),
+                    instance.substitution(),
+                )?;
 
-            if let Some(selected) = selected {
-                self.add_body(selected.instance().definition().callable_symbol(), Inputs::Anything, reached)?;
-            }
-        }
+                let body = match selected {
+                    Some(selected) => {
+                        self.declared_unit_key(selected.instance().definition().symbol(), BoundUnitKind::CallableBody)?
+                    }
+                    None => None,
+                };
 
-        match GenericOwnerId::try_new(instance.definition().into_any()) {
-            Some(owner) => self.add_constraints(owner, instance.substitution(), &[], reached, cancellation),
-            None => Ok(()),
-        }
+                Ok((member, body))
+            })
+            .collect()
     }
 
-    fn trait_members(
+    /// Whether an implementation is a built-in comparison of a type form.
+    pub(super) fn compares_type_form(
+        &self,
+        witness: ImplementationInstanceId,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let context = self.binding_context(cancellation)?;
+        let instance = self.semantic_value_store()?.implementation_instance_data(witness);
+        let symbols = self.available_compiler_known_symbols();
+
+        Ok(implementation_fulfillments(&context, instance.definition())?
+            .callables
+            .iter()
+            .filter_map(|callable| symbols.symbol_implementation(AnySymbolId::from(*callable)))
+            .any(bray_compiler_known::ImplementationHook::is_type_form_comparison))
+    }
+
+    pub(super) fn trait_members(
         &self,
         requirement: ImplementationRequirementKey,
         cancellation: &CancellationToken,
@@ -412,24 +613,19 @@ impl Compilation {
                 continue;
             }
 
-            for callable in own.lifecycle {
-                self.add_callable(callable, &[], inputs, reached, cancellation)?;
-            }
-
-            // Its finalizer and its destructor can use what the constraints of the type require.
-            if let TypeData::Named { definition, substitution } = self.semantic_value_store()?.type_data(ty)
-                && let Some(owner) = GenericOwnerId::try_new((*definition).into_any())
-            {
-                self.add_constraints(owner, *substitution, &[], reached, cancellation)?;
-            }
-
-            let inside = if inputs == Inputs::Ended {
-                Inputs::EndedPart
-            } else {
-                inputs
+            // The finalizer and the destructor can use what the constraints of the type require.
+            let owner = match self.semantic_value_store()?.type_data(ty) {
+                TypeData::Named { definition, substitution } => {
+                    GenericOwnerId::try_new((*definition).into_any()).map(|owner| (owner, *substitution))
+                }
+                _ => None,
             };
 
-            pending.extend(own.contents.into_iter().map(|ty| (ty, ValueEnding::Whole, inside)));
+            for callable in own.lifecycle {
+                self.add_callable_of(callable, owner, &[], inputs, reached, cancellation)?;
+            }
+
+            pending.extend(own.contents.into_iter().map(|ty| (ty, ValueEnding::Whole, inputs.part())));
             pending.extend(own.results.into_iter().map(|ty| (ty, ValueEnding::Whole, Inputs::Anything)));
         }
 

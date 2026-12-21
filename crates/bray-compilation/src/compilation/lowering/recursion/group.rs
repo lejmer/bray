@@ -11,7 +11,8 @@ use bray_symbols::{ExecutionProperty, SemanticValueStore, TypeId};
 
 use super::super::super::Compilation;
 use super::super::clauses::source_span;
-use super::reached::{Inputs, Reached};
+use super::passed::Run;
+use super::reached::{Inputs, Reached, ReachedCall};
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// The bodies that promise to end normally, with the bodies that each one can run.
@@ -135,13 +136,9 @@ impl Compilation {
             self.add_operation(operation, &mut reached, cancellation)?;
         }
 
-        for storage in mir.storages() {
-            self.add_static(storage, &mut reached)?;
-        }
+        self.add_outside_operations(key, mir, &mut reached, cancellation)?;
 
-        self.add_relied_requirements(key, mir, &mut reached, cancellation)?;
-
-        Ok(Some(reached.into_bodies().map(|(body, _)| body).collect()))
+        Ok(Some(reached.into_bodies()))
     }
 
     /// Returns the error for bodies that call each other, when nothing shows that they end.
@@ -176,15 +173,15 @@ impl Compilation {
         let mut calls = Vec::new();
 
         for (caller, (key, unit)) in group.iter().zip(units).enumerate() {
-            let mut unseen = (0..group.len())
-                .filter(|callee| bodies[key].contains(&group[*callee]))
-                .collect::<BTreeSet<_>>();
-
             if let Some(unit) = unit {
-                calls.extend(self.compared_calls(unit, caller, (group, &sizes), &mut unseen, cancellation)?);
+                calls.extend(self.compared_calls(unit, caller, (group, &sizes), cancellation)?);
+            } else {
+                calls.extend(
+                    (0..group.len())
+                        .filter(|callee| bodies[key].contains(&group[*callee]))
+                        .map(|callee| CallSizes::unknown(caller, callee, None)),
+                );
             }
-
-            calls.extend(unseen.into_iter().map(|callee| CallSizes::unknown(caller, callee, None)));
         }
 
         let counts = sizes.iter().map(Vec::len).collect::<Vec<_>>();
@@ -223,17 +220,16 @@ impl Compilation {
             .and_then(RepresentationRole::integer_representation)
     }
 
-    /// Compares the sizes of the inputs in the calls of a body that stay inside of a group, and removes the bodies that it
-    /// calls there from `unseen`.
+    /// Compares the sizes of the inputs in the calls of a body that stay inside of a group.
     fn compared_calls(
         &self,
         unit: MirUnit,
         caller: usize,
         (group, sizes): (&[BoundUnitKey], &[Vec<InputSize>]),
-        unseen: &mut BTreeSet<usize>,
         cancellation: &CancellationToken,
     ) -> Result<Vec<CallSizes>, FactQueryError> {
         let key = &group[caller];
+        let outside = self.calls_outside_operations(key, &unit, cancellation)?;
 
         let (_, compared) = self.analyze_body(unit, &EndCalls::new(), key, None, cancellation, |analysis| {
             self.with_proofs(analysis, key, cancellation, |proofs| {
@@ -241,46 +237,74 @@ impl Compilation {
                     .planned_cleanup(key, analysis.mir, proofs, cancellation)?
                     .map(|(plan, _)| plan);
 
-                let calls = self.recursive_calls(analysis.mir, plan.as_ref(), group, cancellation)?;
+                let calls = self.calls_of(analysis.mir, plan.as_ref(), cancellation)?;
+                let all = calls.iter().map(|(_, call, _)| call).chain(&outside);
+                let passed = self.passed_inputs(all, cancellation)?;
 
-                for call in &calls {
-                    unseen.remove(&call.callee);
+                // The bodies of the group that a call runs, with how their inputs compare to those of the call.
+                let run_in_group = |call: &ReachedCall| {
+                    let run = self.run_by(call, &passed, cancellation)?.into_iter();
+
+                    Ok::<_, FactQueryError>(run.filter_map(|(run, changes)| match run {
+                        Run::Body(body) => Some((group.binary_search(&body).ok()?, changes)),
+                        Run::Member(..) => None,
+                    }))
+                };
+
+                let mut recursive = Vec::new();
+
+                for (location, call, with) in &calls {
+                    recursive.extend(run_in_group(call)?.map(|(callee, changes)| RecursiveCall {
+                        location: *location,
+                        callee,
+                        with: match changes {
+                            Some(changes) => CalledWith::Through { with: Box::new(with.clone()), changes },
+                            None => with.clone(),
+                        },
+                    }));
                 }
 
-                proofs
+                let mut compared = proofs
                     .obligations
-                    .call_sizes(caller, sizes, &calls)
-                    .map_err(FactQueryError::SemanticValueStore)
+                    .call_sizes(caller, sizes, &recursive)
+                    .map_err(FactQueryError::SemanticValueStore)?;
+
+                for call in &outside {
+                    let run = run_in_group(call)?;
+
+                    compared.extend(run.map(|(callee, _)| CallSizes::unknown(caller, callee, None)));
+                }
+
+                Ok(compared)
             })
         })?;
 
         Ok(compared)
     }
 
-    /// Returns the calls of a body that stay inside of a group.
-    fn recursive_calls(
+    /// Returns the calls that the operations and the planned ends of a body make, with what each one gets.
+    pub(super) fn calls_of(
         &self,
         mir: &MirUnit,
         plan: Option<&MirCleanupPlan>,
-        group: &[BoundUnitKey],
         cancellation: &CancellationToken,
-    ) -> Result<Vec<RecursiveCall>, FactQueryError> {
+    ) -> Result<Vec<(BodyLocation, ReachedCall, CalledWith)>, FactQueryError> {
         let mut calls = Vec::new();
 
         let mut add = |location, reached: Reached, ended: Option<&MirPlace>| {
-            calls.extend(reached.into_bodies().filter_map(|(body, inputs)| {
-                let callee = group.binary_search(&body).ok()?;
-
-                let with = match (inputs, ended) {
-                    (Inputs::Operands, _) => CalledWith::Operands,
+            calls.extend(reached.calls.into_iter().map(|call| {
+                let with = match (call.inputs, ended) {
+                    (Inputs::Operands | Inputs::OperandParts, _) => {
+                        CalledWith::Operands { inside: call.inputs == Inputs::OperandParts }
+                    }
                     (Inputs::Ended | Inputs::EndedPart, Some(place)) => CalledWith::Ended {
                         place: place.clone(),
-                        inside: inputs == Inputs::EndedPart,
+                        inside: call.inputs == Inputs::EndedPart,
                     },
                     _ => CalledWith::Anything,
                 };
 
-                Some(RecursiveCall { location, callee, with })
+                (location, call, with)
             }));
         };
 
@@ -308,5 +332,33 @@ impl Compilation {
         }
 
         Ok(calls)
+    }
+
+    /// Returns the calls that a body can lead to without an operation that makes them.
+    pub(super) fn calls_outside_operations(
+        &self,
+        key: &BoundUnitKey,
+        mir: &MirUnit,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<ReachedCall>, FactQueryError> {
+        let mut reached = Reached::default();
+
+        self.add_outside_operations(key, mir, &mut reached, cancellation)?;
+
+        Ok(reached.calls)
+    }
+
+    fn add_outside_operations(
+        &self,
+        key: &BoundUnitKey,
+        mir: &MirUnit,
+        reached: &mut Reached,
+        cancellation: &CancellationToken,
+    ) -> Result<(), FactQueryError> {
+        for storage in mir.storages() {
+            self.add_static(storage, reached)?;
+        }
+
+        self.add_relied_requirements(key, mir, reached, cancellation)
     }
 }

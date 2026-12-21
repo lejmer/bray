@@ -229,7 +229,10 @@ pub struct RecursiveCall {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CalledWith {
     /// The operands of the operation that makes the call.
-    Operands,
+    Operands {
+        /// Whether the called declaration gets something inside of each operand.
+        inside: bool,
+    },
     /// A value that ends. It is what the place holds, or something inside of that.
     Ended {
         /// The place whose value ends.
@@ -237,8 +240,115 @@ pub enum CalledWith {
         /// Whether the called declaration ends something inside of the value.
         inside: bool,
     },
+    /// What other code passes on that gets these inputs itself.
+    Through {
+        /// What the other code gets.
+        with: Box<CalledWith>,
+        /// How what it passes on compares to that.
+        changes: InputChanges,
+    },
     /// Nothing is known about the inputs.
     Anything,
+}
+
+impl CalledWith {
+    /// Whether the called code gets something inside of the values.
+    pub(in crate::body) const fn is_inside(&self) -> bool {
+        matches!(self, Self::Operands { inside: true } | Self::Ended { inside: true, .. })
+    }
+}
+
+/// How everything that each input of some code contains compares to what each input of other code contains, which leads to
+/// the first one.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct InputChanges(pub(in crate::body) Vec<Vec<SizeChange>>);
+
+impl InputChanges {
+    /// Returns inputs about which nothing is known.
+    pub const fn unknown() -> Self {
+        Self(Vec::new())
+    }
+
+    pub(in crate::body) fn change(&self, input: usize, before: usize) -> SizeChange {
+        self.0
+            .get(input)
+            .and_then(|changes| changes.get(before))
+            .copied()
+            .unwrap_or(SizeChange::Unknown)
+    }
+
+    /// Returns how these inputs compare to those that `earlier` compares the inputs before them to.
+    pub fn after(&self, earlier: &Self) -> Self {
+        let inputs = earlier.0.iter().map(Vec::len).max().unwrap_or(0);
+
+        Self(
+            self.0
+                .iter()
+                .map(|changes| (0..inputs).map(|before| earlier.best(changes, before)).collect())
+                .collect(),
+        )
+    }
+
+    /// Returns how an input compares to one that comes before these, given how it compares to each of these.
+    fn best(&self, changes: &[SizeChange], before: usize) -> SizeChange {
+        changes
+            .iter()
+            .enumerate()
+            .map(|(input, change)| change.then(self.change(input, before)))
+            .min()
+            .unwrap_or(SizeChange::Unknown)
+    }
+
+    /// Returns how each size of a callee compares to each size of its caller, as far as everything that the inputs contain
+    /// says it.
+    pub(in crate::body) fn of_sizes(&self, caller: &[InputSize], callee: &[InputSize]) -> Vec<Vec<SizeChange>> {
+        let position = |size: &InputSize| match size {
+            InputSize::Contents(input) => usize::try_from(*input).ok(),
+            InputSize::Amount(_) | InputSize::Distance { .. } => None,
+        };
+
+        let change = |size, before| match (position(size), position(before)) {
+            (Some(size), Some(before)) => self.change(size, before),
+            _ => SizeChange::Unknown,
+        };
+
+        callee
+            .iter()
+            .map(|size| caller.iter().map(|before| change(size, before)).collect())
+            .collect()
+    }
+
+    /// Returns what a part of each input gets.
+    pub fn inside(mut self) -> Self {
+        for change in self.0.iter_mut().flatten() {
+            if *change == SizeChange::NotLarger {
+                *change = SizeChange::Smaller;
+            }
+        }
+
+        self
+    }
+
+    /// Keeps the worst of two ways to pass inputs on. Returns whether that is worse than these.
+    pub fn join(&mut self, other: &Self) -> bool {
+        let mut is_worse = self.0.len() > other.0.len();
+
+        self.0.truncate(other.0.len());
+
+        for (changes, others) in self.0.iter_mut().zip(&other.0) {
+            is_worse |= changes.len() > others.len();
+            changes.truncate(others.len());
+
+            for (change, other) in changes.iter_mut().zip(others) {
+                if other > change {
+                    *change = *other;
+                    is_worse = true;
+                }
+            }
+        }
+
+        is_worse
+    }
 }
 
 /// How the sizes of a callee's inputs compare to those of its caller when the caller started.
