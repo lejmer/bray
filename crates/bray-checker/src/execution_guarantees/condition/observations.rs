@@ -244,6 +244,16 @@ impl ExecutionCondition {
         })
     }
 
+    /// Returns the conditions of which one has to hold for this one to hold.
+    pub(crate) fn disjuncts(&self) -> Vec<&Self> {
+        match self.kind() {
+            crate::ExecutionConditionKind::Operation(bray_bound_tree::BoundOperator::LogicalOr, operands) => {
+                operands.iter().flat_map(Self::disjuncts).collect()
+            }
+            _ => vec![self],
+        }
+    }
+
     fn push_observations<'a>(&'a self, pending: &mut Vec<&'a Self>) {
         match self.kind() {
             crate::ExecutionConditionKind::ValueAlias(left, right)
