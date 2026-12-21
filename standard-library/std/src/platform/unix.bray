@@ -30,7 +30,7 @@ trusted internal func working_directory_storage() -> std.memory.RawBuffer<u8>
     {
         let mut buffer: std.memory.RawBuffer<u8> = internal context_buffer(capacity);
 
-        let observed: (bool, usize) = internal read_working_directory(&buffer);
+        let observed: (bool, usize) = internal read_working_directory(&mut buffer);
 
         if observed.0
         {
@@ -329,14 +329,14 @@ trusted internal func read_descriptor_to_end(pos descriptor: i32) -> std.memory.
     return buffer;
 }
 
-trusted internal func read_working_directory(pos buffer: &std.memory.RawBuffer<u8>) -> (bool, usize)
+trusted internal func read_working_directory(pos buffer: &mut std.memory.RawBuffer<u8>) -> (bool, usize)
     ensures(
         result.1 <= buffer.capacity,
         trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer.address, count = result.1),
     )
     uses(raw_memory)
 {
-    let initialized: usize = std.memory.initialized_count<u8>(buffer);
+    let initialized: usize = std.memory.initialized_count<u8>(&buffer.*);
     let capacity: usize = buffer.capacity - initialized;
 
     if capacity == 0
@@ -374,7 +374,7 @@ trusted internal func read_context_buffer(
 
     let result: isize = trusted std.os.unix.read(
         descriptor,
-        destination = trusted std.memory.spare_pointer<u8>(&buffer.*),
+        destination = trusted std.memory.spare_pointer<u8>(buffer),
         length = available,
     );
 

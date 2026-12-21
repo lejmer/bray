@@ -644,7 +644,7 @@ scope StandardMemory at std.memory {
 
         surface {
             trusted func spare_pointer<T>(
-                pos buffer: &RawBuffer<T>,
+                pos buffer: &mut RawBuffer<T>,
             ) -> DataPointer<T>
                 ensures(
                     trusted core.memory.valid_write(
@@ -653,6 +653,8 @@ scope StandardMemory at std.memory {
                     ),
                     trusted core.memory.aligned_for<T>(pointer = result),
                 )
+                borrows(buffer.pointer.address[buffer.initialized..buffer.capacity])
+                writes()
                 uses(raw_memory);
         }
     }

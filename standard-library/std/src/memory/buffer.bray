@@ -141,12 +141,14 @@ extern trusted func initialized_slice_mut<T>(pos buffer: &mut RawBuffer<T>) -> &
     borrows(&mut buffer.pointer.address[0..buffer.initialized])
     uses(raw_memory);
 
-extern trusted func spare_pointer<T>(pos buffer: &RawBuffer<T>) -> DataPointer<T>
+extern trusted func spare_pointer<T>(pos buffer: &mut RawBuffer<T>) -> DataPointer<T>
     ensures(
         buffer.initialized <= buffer.capacity,
         trusted core.memory.valid_write<T>(pointer = result, count = buffer.capacity - buffer.initialized),
         trusted core.memory.aligned_for<T>(pointer = result),
     )
+    borrows(buffer.pointer.address[buffer.initialized..buffer.capacity])
+    writes()
     uses(raw_memory);
 
 extern trusted func set_initialized_count<T>(pos buffer: &mut RawBuffer<T>, count: usize) -> unit
@@ -297,7 +299,7 @@ trusted internal func fill_spare_bytes(pos buffer: &mut RawBuffer<u8>, value: u8
 {
     let initialized: usize = initialized_count<u8>(&buffer.*);
 
-    let destination: DataPointer<u8> = trusted spare_pointer<u8>(&buffer.*);
+    let destination: DataPointer<u8> = trusted spare_pointer<u8>(buffer);
 
     if count > buffer.capacity - initialized
     {
@@ -348,7 +350,7 @@ trusted internal func copy_spare_raw_bytes(
     uses(raw_memory, unchecked_init)
 {
     let initialized: usize = initialized_count<u8>(&buffer.*);
-    let destination: DataPointer<u8> = trusted spare_pointer<u8>(&buffer.*);
+    let destination: DataPointer<u8> = trusted spare_pointer<u8>(buffer);
 
     trusted copy_overlapping<u8>(source = source, destination = destination, count = count);
 

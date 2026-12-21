@@ -117,6 +117,8 @@ trusted func spare_pointer<T>(pos buffer: &mut RawBuffer<T>) -> DataPointer<T>
         trusted core.memory.valid_write(pointer = result, count = buffer.capacity - buffer.initialized),
         trusted core.memory.aligned_for<T>(pointer = result),
     )
+    borrows(buffer.pointer.address[buffer.initialized..buffer.capacity])
+    writes()
     uses(raw_memory);
 
 trusted func set_initialized_count<T>(pos buffer: &mut RawBuffer<T>, count: usize) -> unit
