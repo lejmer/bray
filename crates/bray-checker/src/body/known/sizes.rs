@@ -2,7 +2,7 @@
 
 use bray_bound_tree::BoundOperator;
 use bray_ir::MirOperand;
-use bray_symbols::SemanticValueStoreError;
+use bray_symbols::{SemanticValueStoreError, SizeChange};
 
 use super::cycles::{CalculatedFrom, Distances, is_part};
 use super::find::{BodyPremises, KnownFacts};
@@ -13,7 +13,7 @@ use crate::body::accesses::source;
 use crate::body::dataflow::BodyLocation;
 use crate::body::promises::PromisedEffect;
 use crate::body::recursion::{
-    CallSizes, CalledWith, InputChanges, InputNumber, InputPart, InputSize, NumberValue, RecursiveCall, SizeChange,
+    CallSizes, CalledWith, InputChanges, InputNumber, InputPart, InputSize, NumberValue, RecursiveCall,
 };
 use crate::body::terms::constant_term;
 use crate::execution_guarantees::Facts;

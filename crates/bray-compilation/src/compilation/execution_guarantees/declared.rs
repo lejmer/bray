@@ -41,7 +41,7 @@ impl Compilation {
 
                 domains.extend(self.holding_guarded_static_domains(callable, &owner, cancellation)?);
 
-                let contract = CallableExecutionContract { domains: domains.into() };
+                let contract = CallableExecutionContract { domains: domains.into(), constraint_calls: None };
 
                 self.semantic_value_store()?
                     .substitute_value(&contract, callable.substitution())
@@ -89,7 +89,16 @@ impl Compilation {
             diagnostics.add_range(domain_diagnostics);
 
             if !domains.is_empty() {
-                contracts.insert(symbol, CallableExecutionContract { domains: domains.into() });
+                let calls = CallableSymbolId::try_from_any(symbol)
+                    .map(|callable| self.constraint_calls(callable, cancellation))
+                    .transpose()?;
+
+                let contract = CallableExecutionContract {
+                    domains: domains.into(),
+                    constraint_calls: calls.flatten().map(Into::into),
+                };
+
+                contracts.insert(symbol, contract);
             }
         }
 

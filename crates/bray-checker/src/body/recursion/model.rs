@@ -8,7 +8,7 @@ use bray_ir::{
     MirBinaryOperator, MirOperand, MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirStorageId,
     MirStorageKind, MirUnit,
 };
-use bray_symbols::{ConstantValueId, SemanticValueStore, TypeData, TypeId};
+use bray_symbols::{ConstantValueId, SemanticValueStore, SizeChange, TypeData, TypeId};
 
 use crate::body::dataflow::BodyLocation;
 use crate::body::parts::component;
@@ -264,6 +264,16 @@ impl CalledWith {
 pub struct InputChanges(pub(in crate::body) Vec<Vec<SizeChange>>);
 
 impl InputChanges {
+    /// Returns the changes that an interface states.
+    pub fn new(changes: &[std::sync::Arc<[SizeChange]>]) -> Self {
+        Self(changes.iter().map(|changes| changes.to_vec()).collect())
+    }
+
+    /// Returns the changes as an interface states them.
+    pub fn stated(&self) -> std::sync::Arc<[std::sync::Arc<[SizeChange]>]> {
+        self.0.iter().map(|changes| changes.as_slice().into()).collect()
+    }
+
     /// Returns inputs about which nothing is known.
     pub const fn unknown() -> Self {
         Self(Vec::new())
@@ -383,25 +393,5 @@ impl CallSizes {
             .and_then(|changes| changes.get(caller))
             .copied()
             .unwrap_or(SizeChange::Unknown)
-    }
-}
-
-/// How one size compares to another one. The worst comes last.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(in crate::body) enum SizeChange {
-    Smaller,
-    NotLarger,
-    Unknown,
-}
-
-impl SizeChange {
-    /// Returns how the first size compares to the last one, when `self` compares it to one between them and `next`
-    /// compares that one to the last.
-    pub(super) const fn then(self, next: Self) -> Self {
-        match (self, next) {
-            (Self::Unknown, _) | (_, Self::Unknown) => Self::Unknown,
-            (Self::NotLarger, Self::NotLarger) => Self::NotLarger,
-            _ => Self::Smaller,
-        }
     }
 }

@@ -12,9 +12,9 @@ use bray_ir::{
 };
 use bray_lowering::TypeFormPart;
 use bray_symbols::{
-    AnySymbolId, CallableInstanceData, ExactSymbolId, GenericOwnerId, GenericSubstitutionId, ImplementationInstanceId,
-    ImplementationRequirementKey, ImplementationSelection, ImplementationSymbolId, SelfTypeContext,
-    TraitCallableMemberSymbolId, TypeData, TypeId,
+    AnySymbolId, CallableInstanceData, CallableSymbolId, ExactSymbolId, GenericOwnerId, GenericSubstitutionId,
+    ImplementationInstanceId, ImplementationRequirementKey, ImplementationSelection, ImplementationSymbolId,
+    SelfTypeContext, TraitCallableMemberSymbolId, TypeData, TypeId,
 };
 
 use super::super::super::Compilation;
@@ -48,7 +48,7 @@ impl Reached {
         self.bodies.insert(body.clone());
 
         self.calls.push(ReachedCall {
-            callee: Callee::Body(body),
+            callee: Callee::Code(Code::Body(body)),
             inputs,
             evidence: Vec::new(),
         });
@@ -66,14 +66,30 @@ pub(super) struct ReachedCall {
 
 #[derive(Clone)]
 pub(super) enum Callee {
-    Body(BoundUnitKey),
+    Code(Code),
     /// A member of the trait that a constraint of the caller requires.
     Member {
         requirement: ImplementationRequirementKey,
         member: TraitCallableMemberSymbolId,
     },
-    /// Code that isn't in this package.
-    Unseen,
+}
+
+/// The code of a declaration.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(super) enum Code {
+    /// A body of this package.
+    Body(BoundUnitKey),
+    /// What another package or the language itself has for a callable. Only its interface says something about it.
+    Unseen(CallableSymbolId),
+}
+
+impl Code {
+    pub(super) const fn body(&self) -> Option<&BoundUnitKey> {
+        match self {
+            Self::Body(body) => Some(body),
+            Self::Unseen(_) => None,
+        }
+    }
 }
 
 /// What a constraint gets where something uses the declaration that has it.
@@ -346,8 +362,10 @@ impl Compilation {
 
         // A default body can call every member of the implementation.
         if matches!(owner, SelfTypeContext::Trait(_)) {
-            for body in self.members_of(witness, cancellation)?.into_iter().filter_map(|(_, body)| body) {
-                reached.add_body(body, Inputs::Anything);
+            for (_, code) in self.members_of(witness, cancellation)? {
+                if let Some(Code::Body(body)) = code {
+                    reached.add_body(body, Inputs::Anything);
+                }
             }
         }
 
@@ -402,8 +420,8 @@ impl Compilation {
             return Ok(());
         }
 
-        let symbol = callable.definition().callable_symbol().into_any();
-        let body = self.declared_unit_key(symbol, BoundUnitKind::CallableBody)?;
+        let code = self.code_of(callable.definition().callable_symbol())?;
+        let symbol = callable.definition().symbol();
 
         // A member also uses what the constraints of its implementation require.
         let implementation = context
@@ -424,13 +442,9 @@ impl Compilation {
             evidence.extend(self.evidence(owner, available, reached, &mut Vec::new(), cancellation)?);
         }
 
-        reached.bodies.extend(body.clone());
+        reached.bodies.extend(code.body().cloned());
 
-        reached.calls.push(ReachedCall {
-            callee: body.map_or(Callee::Unseen, Callee::Body),
-            inputs,
-            evidence,
-        });
+        reached.calls.push(ReachedCall { callee: Callee::Code(code), inputs, evidence });
 
         Ok(())
     }
@@ -478,7 +492,9 @@ impl Compilation {
                     if reached.witnesses.insert(witness) {
                         let members = self.members_of(witness, cancellation)?;
 
-                        reached.bodies.extend(members.into_iter().filter_map(|(_, body)| body));
+                        let codes = members.iter().filter_map(|(_, code)| code.as_ref());
+
+                        reached.bodies.extend(codes.filter_map(Code::body).cloned());
                     }
 
                     let instance = self.semantic_value_store()?.implementation_instance_data(witness);
@@ -515,12 +531,20 @@ impl Compilation {
         Ok(found)
     }
 
-    /// Returns the members of the trait that an implementation is for, each with its body when that is in this package.
+    /// Returns the code of a callable.
+    pub(super) fn code_of(&self, callable: CallableSymbolId) -> Result<Code, FactQueryError> {
+        let body = self.declared_unit_key(callable.into_any(), BoundUnitKind::CallableBody)?;
+
+        Ok(body.map_or(Code::Unseen(callable), Code::Body))
+    }
+
+    /// Returns the members of the trait that an implementation is for, each with the code that the implementation has for
+    /// it.
     pub(super) fn members_of(
         &self,
         witness: ImplementationInstanceId,
         cancellation: &CancellationToken,
-    ) -> Result<Vec<(TraitCallableMemberSymbolId, Option<BoundUnitKey>)>, FactQueryError> {
+    ) -> Result<Vec<(TraitCallableMemberSymbolId, Option<Code>)>, FactQueryError> {
         let context = self.binding_context(cancellation)?;
         let values = self.semantic_value_store()?;
         let instance = values.implementation_instance_data(witness);
@@ -539,14 +563,11 @@ impl Compilation {
                     instance.substitution(),
                 )?;
 
-                let body = match selected {
-                    Some(selected) => {
-                        self.declared_unit_key(selected.instance().definition().symbol(), BoundUnitKind::CallableBody)?
-                    }
-                    None => None,
-                };
+                let code = selected
+                    .map(|selected| self.code_of(selected.instance().definition().callable_symbol()))
+                    .transpose()?;
 
-                Ok((member, body))
+                Ok((member, code))
             })
             .collect()
     }

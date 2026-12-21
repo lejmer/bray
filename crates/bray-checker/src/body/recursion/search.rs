@@ -4,8 +4,9 @@ use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_base::strongly_connected_components;
+use bray_symbols::SizeChange;
 
-use super::model::{CallSizes, SizeChange};
+use super::model::CallSizes;
 
 /// Returns a call that can repeat forever as far as the sizes show, if there is one. `sizes` has how many sizes the
 /// inputs of each declaration have.
@@ -225,8 +226,8 @@ fn join(entry: Entry<'_, (bool, usize), Vec<SizeChange>>, incoming: Vec<SizeChan
 
 #[cfg(test)]
 mod tests {
-    use super::super::model::SizeChange::{NotLarger as Same, Smaller as Less, Unknown as Any};
     use super::{CallSizes, SizeChange, endless_call};
+    use bray_symbols::SizeChange::{NotLarger as Same, Smaller as Less, Unknown as Any};
 
     fn call(caller: usize, callee: usize, changes: &[&[SizeChange]]) -> CallSizes {
         CallSizes {

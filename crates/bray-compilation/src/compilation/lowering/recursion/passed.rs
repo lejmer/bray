@@ -7,21 +7,26 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
+use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_checker::body::{BodyLocation, CalledWith, InputChanges};
 use bray_lowering::EndCalls;
-use bray_symbols::{ImplementationRequirementKey, TraitCallableMemberSymbolId};
+use bray_symbols::{
+    CallableContractsQuery, CallableSymbolId, CheckedConstraintKind, ConstraintCall, GenericConstraintsQuery,
+    GenericOwnerId, ImplementationRequirementKey, SymbolQueryRequest, TraitCallableMemberSymbolId,
+};
 
 use super::super::super::Compilation;
-use super::reached::{Callee, ConstraintEvidence, EvidenceSource, ReachedCall};
+use super::reached::{Callee, Code, ConstraintEvidence, EvidenceSource, ReachedCall};
+use crate::compilation::binder::binding_query_error;
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// The calls of members that constraints require, with how the inputs of each call compare to those of the generic code.
 type MemberCalls = BTreeMap<(ImplementationRequirementKey, TraitCallableMemberSymbolId), InputChanges>;
 
-/// What the generic bodies that some calls lead to pass on. A body that isn't here can pass on anything.
+/// What the generic code that some calls lead to passes on. Code that isn't here can pass on anything.
 #[derive(Default)]
-pub(super) struct PassedInputs(BTreeMap<BoundUnitKey, MemberCalls>);
+pub(super) struct PassedInputs(BTreeMap<Code, MemberCalls>);
 
 /// What a call through generic code can run.
 pub(super) enum Run {
@@ -44,17 +49,16 @@ impl Compilation {
         let mut run = Vec::new();
 
         let calls = match &call.callee {
-            Callee::Body(body) => {
-                run.push((Run::Body(body.clone()), None));
+            Callee::Code(code) => {
+                run.extend(code.body().map(|body| (Run::Body(body.clone()), None)));
 
-                passed.0.get(body)
+                passed.0.get(code)
             }
             Callee::Member { requirement, member } => {
                 run.push((Run::Member(*requirement, *member), None));
 
                 None
             }
-            Callee::Unseen => None,
         };
 
         self.add_run_through(&call.evidence, calls, None, passed, &mut run, cancellation)?;
@@ -103,7 +107,7 @@ impl Compilation {
                 EvidenceSource::Implementation { witness, evidence } => {
                     let is_type_form = self.compares_type_form(*witness, cancellation)?;
 
-                    for (member, body) in self.members_of(*witness, cancellation)? {
+                    for (member, code) in self.members_of(*witness, cancellation)? {
                         let Some(changes) = changes_of(member) else {
                             continue;
                         };
@@ -122,9 +126,10 @@ impl Compilation {
                             continue;
                         }
 
-                        let calls = body.as_ref().and_then(|body| passed.0.get(body));
+                        let calls = code.as_ref().and_then(|code| passed.0.get(code));
+                        let body = code.as_ref().and_then(Code::body);
 
-                        run.extend(body.clone().map(|body| (Run::Body(body), Some(changes.clone()))));
+                        run.extend(body.map(|body| (Run::Body(body.clone()), Some(changes.clone()))));
 
                         self.add_run_through(evidence, calls, Some(&changes), passed, run, cancellation)?;
                     }
@@ -135,7 +140,7 @@ impl Compilation {
         Ok(())
     }
 
-    /// Finds what the generic bodies pass on that some calls lead to.
+    /// Finds what the generic code passes on that some calls lead to.
     pub(super) fn passed_inputs<'calls>(
         &self,
         calls: impl IntoIterator<Item = &'calls ReachedCall>,
@@ -144,41 +149,114 @@ impl Compilation {
         let mut pending = BTreeSet::new();
 
         for call in calls {
-            self.add_generic_bodies(call, &mut pending, cancellation)?;
+            self.add_generic_code(call, &mut pending, cancellation)?;
         }
 
+        self.passed_by(pending, cancellation)
+    }
+
+    /// Returns the calls that the body of a declaration makes through its constraints, or `None` when it can make any or
+    /// has no constraints.
+    pub(in crate::compilation) fn constraint_calls(
+        &self,
+        callable: CallableSymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<Vec<ConstraintCall>>, FactQueryError> {
+        if !self.requires_implementations(callable, cancellation)? {
+            return Ok(None);
+        }
+
+        let code = self.code_of(callable)?;
+        let mut passed = self.passed_by(BTreeSet::from([code.clone()]), cancellation)?;
+
+        Ok(passed.0.remove(&code).map(|calls| {
+            calls
+                .into_iter()
+                .map(|((constraint, member), changes)| ConstraintCall { constraint, member, inputs: changes.stated() })
+                .collect()
+        }))
+    }
+
+    /// Whether a constraint of a callable, or of the declaration that it belongs to, requires an implementation.
+    fn requires_implementations(
+        &self,
+        callable: CallableSymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let context = self.binding_context(cancellation)?;
+        let symbol = callable.into_any();
+
+        for owner in [
+            Some(symbol),
+            context.containing_symbol(symbol).map_err(binding_query_error)?,
+        ] {
+            let Some(owner) = owner.and_then(GenericOwnerId::try_new) else {
+                continue;
+            };
+
+            let constraints = context
+                .resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(owner))
+                .map_err(binding_query_error)?;
+
+            let mut constraints = constraints.value().constraints().iter();
+
+            if constraints
+                .any(|constraint| matches!(constraint.kind(), CheckedConstraintKind::TraitSatisfaction { .. }))
+            {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
+    }
+
+    /// Finds what some generic code passes on.
+    fn passed_by(
+        &self,
+        mut pending: BTreeSet<Code>,
+        cancellation: &CancellationToken,
+    ) -> Result<PassedInputs, FactQueryError> {
         let mut seen = pending.clone();
         let mut bodies = BTreeMap::new();
+        let mut passed = PassedInputs::default();
 
         while !pending.is_empty() {
-            let keys = std::mem::take(&mut pending).into_iter().collect::<Vec<_>>();
+            let codes = std::mem::take(&mut pending).into_iter().collect::<Vec<_>>();
 
-            let calls = self.state.fact_runtime.map_indexed(keys.len(), |body| {
+            let calls = self.state.fact_runtime.map_indexed(codes.len(), |code| {
                 cancellation.check()?;
 
-                self.compared_inputs(&keys[body], cancellation)
+                Ok::<_, FactQueryError>(match &codes[code] {
+                    Code::Body(body) => (self.compared_inputs(body, cancellation)?, None),
+                    Code::Unseen(callable) => (None, self.imported_constraint_calls(*callable, cancellation)?),
+                })
             })?;
 
-            for (key, calls) in keys.into_iter().zip(calls) {
-                let Some(calls) = calls? else {
+            for (code, calls) in codes.into_iter().zip(calls) {
+                let (calls, imported) = calls?;
+
+                if let Some(imported) = imported {
+                    passed.0.insert(code.clone(), imported);
+                }
+
+                let Some(calls) = calls else {
                     continue;
                 };
 
                 let mut found = BTreeSet::new();
 
                 for (call, _) in &calls {
-                    self.add_generic_bodies(call, &mut found, cancellation)?;
+                    self.add_generic_code(call, &mut found, cancellation)?;
                 }
 
-                pending.extend(found.into_iter().filter(|body| seen.insert(body.clone())));
-                bodies.insert(key, calls);
+                pending.extend(found.into_iter().filter(|code| seen.insert(code.clone())));
+                passed.0.insert(code.clone(), MemberCalls::new());
+                bodies.insert(code, calls);
             }
         }
 
         // What a body passes on through another one can only get worse from round to round, and there are few ways to be
         // worse, so the rounds end.
-        let mut passed = PassedInputs(bodies.keys().map(|body| (body.clone(), MemberCalls::new())).collect());
-
         loop {
             let mut changed = false;
 
@@ -214,17 +292,17 @@ impl Compilation {
         }
     }
 
-    /// Adds the bodies in this package that a call gives implementations for their constraints.
-    fn add_generic_bodies(
+    /// Adds the code that a call gives implementations for its constraints.
+    fn add_generic_code(
         &self,
         call: &ReachedCall,
-        found: &mut BTreeSet<BoundUnitKey>,
+        found: &mut BTreeSet<Code>,
         cancellation: &CancellationToken,
     ) -> Result<(), FactQueryError> {
-        if let Callee::Body(body) = &call.callee
+        if let Callee::Code(code) = &call.callee
             && !call.evidence.is_empty()
         {
-            found.insert(body.clone());
+            found.insert(code.clone());
         }
 
         let mut pending = call.evidence.iter().collect::<Vec<_>>();
@@ -235,12 +313,43 @@ impl Compilation {
             {
                 let members = self.members_of(*witness, cancellation)?;
 
-                found.extend(members.into_iter().filter_map(|(_, body)| body));
+                found.extend(members.into_iter().filter_map(|(_, code)| code));
                 pending.extend(evidence);
             }
         }
 
         Ok(())
+    }
+
+    /// Returns the calls that a declaration of another package makes through its constraints, as its interface states
+    /// them.
+    fn imported_constraint_calls(
+        &self,
+        callable: CallableSymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<MemberCalls>, FactQueryError> {
+        let context = self.binding_context(cancellation)?;
+
+        let address = context
+            .imported_semantic_address(callable.into_any())
+            .map_err(binding_query_error)?;
+
+        if address.is_none() {
+            return Ok(None);
+        }
+
+        let contract = context
+            .resolve_symbol_query(SymbolQueryRequest::<CallableContractsQuery>::new(callable))
+            .map_err(binding_query_error)?;
+
+        let calls = contract.value().execution_contract().constraint_calls.as_deref();
+
+        Ok(calls.map(|calls| {
+            calls
+                .iter()
+                .map(|call| ((call.constraint, call.member), InputChanges::new(&call.inputs)))
+                .collect()
+        }))
     }
 
     /// Returns the calls of a body with how their inputs compare to those of the body, or `None` when the body doesn't
