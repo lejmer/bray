@@ -3,6 +3,7 @@ use bray_symbols::BorrowKind;
 
 use super::super::dense::{DenseRows, DenseSet};
 use super::places::{Holder, Loan, LoanId, Loans};
+use super::rows::Part;
 
 /// The loans that one value may hold.
 #[derive(Clone)]
@@ -30,6 +31,47 @@ impl Held {
     pub(super) fn add(&mut self, other: &Self) {
         self.own.union_with(&other.own);
         self.inside.union_with(&other.inside);
+    }
+}
+
+/// The loans that one value may hold, and where in the value they are as far as the body tells.
+#[derive(Clone)]
+pub(super) struct HeldValue {
+    /// The loans that may be anywhere in the value.
+    pub(super) anywhere: Held,
+    /// The loans that parts of the value hold besides those.
+    pub(super) parts: Vec<(Part, Self)>,
+}
+
+impl HeldValue {
+    pub(super) fn nothing(loans: &Loans<'_>) -> Self {
+        Held::nothing(loans).into()
+    }
+
+    pub(super) fn add(&mut self, other: &Self) {
+        self.anywhere.add(&other.anywhere);
+
+        for (part, held) in &other.parts {
+            match self.parts.iter_mut().find(|(own, _)| own == part) {
+                Some((_, own)) => own.add(held),
+                None => self.parts.push((*part, held.clone())),
+            }
+        }
+    }
+
+    /// Returns everything that the value may hold.
+    pub(super) fn flat(mut self) -> Held {
+        for (_, part) in std::mem::take(&mut self.parts) {
+            self.anywhere.add(&part.flat());
+        }
+
+        self.anywhere
+    }
+}
+
+impl From<Held> for HeldValue {
+    fn from(anywhere: Held) -> Self {
+        Self { anywhere, parts: Vec::new() }
     }
 }
 
@@ -63,9 +105,11 @@ pub struct LoanState {
 
 impl LoanState {
     pub(super) fn empty(loans: &Loans<'_>) -> Self {
+        let (rows, inside) = loans.rows.counts();
+
         Self {
-            own: DenseRows::empty(loans.holders.len(), loans.len()),
-            inside: DenseRows::empty(loans.inside_rows.iter().flatten().count(), loans.len()),
+            own: DenseRows::empty(rows, loans.len()),
+            inside: DenseRows::empty(inside, loans.len()),
             stored_outside: DenseSet::empty(loans.len()),
         }
     }
@@ -83,7 +127,7 @@ impl LoanState {
                 held.inside.insert(*inside);
             }
 
-            state.set_row(loans, loans.storage_row(*storage), &held);
+            state.set_value(loans, loans.rows.storage(*storage), &held.into());
         }
 
         state
@@ -112,46 +156,69 @@ impl LoanState {
     }
 
     fn may_hold(&self, loans: &Loans<'_>, row: usize, loan: LoanId) -> bool {
-        self.own.contains(row, loan) || loans.inside_rows[row].is_some_and(|row| self.inside.contains(row, loan))
+        self.own.contains(row, loan) || loans.rows.inside(row).is_some_and(|row| self.inside.contains(row, loan))
     }
 
-    pub(super) fn add_row_to(&self, loans: &Loans<'_>, row: Option<usize>, into: &mut Held) {
-        let Some(row) = row else {
-            return;
-        };
-
+    fn add_row_to(&self, loans: &Loans<'_>, row: usize, into: &mut Held) {
         self.own.add_row_to(row, &mut into.own);
 
-        if let Some(row) = loans.inside_rows[row] {
+        if let Some(row) = loans.rows.inside(row) {
             self.inside.add_row_to(row, &mut into.inside);
         }
     }
 
-    fn add_to_row(&mut self, loans: &Loans<'_>, row: Option<usize>, held: &Held) {
-        let Some(row) = row else {
-            return;
-        };
-
-        let (own, inside) = loans.takes_named[row];
+    fn add_to_row(&mut self, loans: &Loans<'_>, row: usize, held: &Held) {
+        let (own, inside) = loans.rows.takes_named(row);
 
         self.own.add_to_row(row, &loans.taken_in(&held.own, own));
 
-        if let Some(row) = loans.inside_rows[row] {
+        if let Some(row) = loans.rows.inside(row) {
             self.inside.add_to_row(row, &loans.taken_in(&held.inside, inside));
         }
     }
 
-    pub(super) fn set_row(&mut self, loans: &Loans<'_>, row: Option<usize>, held: &Held) {
+    /// Returns what the value or the part in a row may hold, without what may be anywhere in the values around it.
+    pub(super) fn value(&self, loans: &Loans<'_>, row: usize) -> HeldValue {
+        let mut anywhere = Held::nothing(loans);
+
+        self.add_row_to(loans, row, &mut anywhere);
+
+        let parts = loans
+            .rows
+            .parts(row)
+            .iter()
+            .map(|(part, row)| (*part, self.value(loans, *row)))
+            .collect();
+
+        HeldValue { anywhere, parts }
+    }
+
+    /// Replaces what a value or a part may hold.
+    pub(super) fn set_value(&mut self, loans: &Loans<'_>, row: Option<usize>, value: &HeldValue) {
         let Some(row) = row else {
             return;
         };
 
-        let (own, inside) = loans.takes_named[row];
+        for row in loans.rows.with_parts(row) {
+            self.own.clear_row(row);
 
-        self.own.set_row(row, &loans.taken_in(&held.own, own));
+            if let Some(row) = loans.rows.inside(row) {
+                self.inside.clear_row(row);
+            }
+        }
 
-        if let Some(row) = loans.inside_rows[row] {
-            self.inside.set_row(row, &loans.taken_in(&held.inside, inside));
+        self.add_value(loans, row, value);
+    }
+
+    fn add_value(&mut self, loans: &Loans<'_>, row: usize, value: &HeldValue) {
+        self.add_to_row(loans, row, &value.anywhere);
+
+        for (part, held) in &value.parts {
+            match loans.rows.parts(row).iter().find(|(own, _)| own == part) {
+                Some((_, row)) => self.add_value(loans, *row, held),
+                // Nothing in the body reads the part on its own.
+                None => self.add_to_row(loans, row, &held.clone().flat()),
+            }
         }
     }
 
@@ -162,10 +229,10 @@ impl LoanState {
         is_live: impl Fn(Holder) -> bool,
         into: &mut DenseSet<LoanId>,
     ) {
-        for (row, _) in loans.holders.iter().enumerate().filter(|(_, holder)| is_live(**holder)) {
+        for (row, _) in loans.rows.holders().filter(|(_, holder)| is_live(*holder)) {
             self.own.add_row_to(row, into);
 
-            if let Some(row) = loans.inside_rows[row] {
+            if let Some(row) = loans.rows.inside(row) {
                 self.inside.add_row_to(row, into);
             }
         }
@@ -185,18 +252,18 @@ impl LoanState {
         seen.insert(loan);
 
         while let Some(loan) = pending.pop() {
-            for (row, holder) in loans.holders.iter().enumerate() {
-                if !self.may_hold(loans, row, loan) {
+            for (row, holder) in loans.rows.holders() {
+                if !self.may_hold(loans, row, loan) || holders.contains(&holder) {
                     continue;
                 }
 
-                holders.push(*holder);
+                holders.push(holder);
 
                 let Holder::Storage(storage) = holder else {
                     continue;
                 };
 
-                for around in loans.borrowing(*storage) {
+                for around in loans.borrowing(storage) {
                     if loans.loan(*around).carries_borrows() && !seen.contains(*around) {
                         seen.insert(*around);
                         pending.push(*around);
@@ -209,11 +276,39 @@ impl LoanState {
     }
 
     pub(super) fn storage(&self, loans: &Loans<'_>, storage: MirStorageId) -> Held {
-        let mut held = Held::nothing(loans);
+        self.place(loans, storage, &[]).flat()
+    }
 
-        self.add_row_to(loans, loans.storage_row(storage), &mut held);
+    /// Returns what the value in a place may hold, as far as the storage of the place tells.
+    pub(super) fn place(&self, loans: &Loans<'_>, storage: MirStorageId, projections: &[MirProjection]) -> HeldValue {
+        let Some(place) = loans.rows.place(storage, projections) else {
+            return HeldValue::nothing(loans);
+        };
 
-        held
+        let mut value = self.value(loans, place.row);
+
+        if !place.is_exact {
+            value = value.flat().into();
+        }
+
+        for row in place.around {
+            self.add_row_to(loans, row, &mut value.anywhere);
+        }
+
+        value
+    }
+
+    /// Returns what the first reference on the way to a place may hold, or what the place itself may when no reference
+    /// leads to it.
+    pub(super) fn reference(&self, loans: &Loans<'_>, storage: MirStorageId, projections: &[MirProjection]) -> Held {
+        self.place(loans, storage, before_reference(projections)).flat()
+    }
+
+    /// Returns what the storage that a loan borrows may hold, or what the first reference on the way to it may.
+    pub(super) fn borrowed(&self, loans: &Loans<'_>, loan: LoanId) -> Held {
+        let place = loans.loan(loan).place();
+
+        self.reference(loans, place.storage(), place.projections())
     }
 
     /// Adds the loans a storage may hold to `into`.
@@ -269,8 +364,7 @@ impl LoanState {
         let mut pending = seen.iter().collect::<Vec<_>>();
 
         while let Some(loan) = pending.pop() {
-            let place = loans.loan(loan).place();
-            let around = self.storage(loans, place.storage());
+            let around = self.borrowed(loans, loan);
 
             if loans.leaves_out_pointer(loan) {
                 reached.union_with(&around.inside);
@@ -316,8 +410,11 @@ impl LoanState {
     pub(in crate::body) fn referent_loans(&self, loans: &Loans<'_>, loan: LoanId, into: &mut DenseSet<LoanId>) {
         let place = loans.loan(loan).place();
 
+        let held = self.borrowed(loans, loan);
+
         into.clear();
-        self.add_storage_loans(loans, place.storage(), into);
+        into.union_with(&held.own);
+        into.union_with(&held.inside);
         loans.narrow_to_part(place.storage(), place.projections(), into);
     }
 
@@ -436,7 +533,7 @@ impl LoanState {
                             self.stored_outside.union_with(&loans.taken_in(&held, target.takes_named()));
                         }
 
-                        stored.push((target.place().storage(), target.is_behind_reference(), loan));
+                        stored.push((*written, loan));
                     }
                 }
             }
@@ -445,26 +542,32 @@ impl LoanState {
         stored.sort_unstable();
         stored.dedup();
 
-        for (target, is_behind, loan) in stored {
+        for (target, loan) in stored {
             let mut held = DenseSet::empty(loans.len());
 
             held.insert(loan);
 
-            self.hold_in_place(loans, target, is_behind, &Held::anywhere(held));
+            self.hold_in_borrowed(loans, target, &Held::anywhere(held));
         }
     }
 
-    /// Records a write of `written` behind a reference in a storage, after that many references.
-    pub(super) fn write_behind(&mut self, loans: &Loans<'_>, storage: MirStorageId, references: usize, written: &Held) {
-        let held = self.storage(loans, storage);
+    /// Records a write of `written` into a place behind a reference.
+    pub(super) fn write_behind(
+        &mut self,
+        loans: &Loans<'_>,
+        storage: MirStorageId,
+        projections: &[MirProjection],
+        written: &Held,
+    ) {
+        let held = self.reference(loans, storage, projections);
         let mut reached = held.own;
 
-        if references > 1 {
+        if reference_depth(projections) > 1 {
             reached.union_with(&held.inside);
             self.close_over_referents(loans, &mut reached);
         }
 
-        self.hold_in_place(loans, storage, true, written);
+        self.hold_in_place(loans, storage, projections, true, written);
 
         for loan in reached.iter() {
             let target = loans.loan(loan);
@@ -478,12 +581,32 @@ impl LoanState {
                     .union_with(&loans.taken_in(&written.own, target.takes_named()));
             }
 
-            self.hold_in_place(loans, target.place().storage(), target.is_behind_reference(), written);
+            self.hold_in_borrowed(loans, loan, written);
         }
     }
 
-    /// Adds `held` to what a storage holds, or to what the references in the storage lead to.
-    pub(super) fn hold_in_place(&mut self, loans: &Loans<'_>, storage: MirStorageId, is_behind: bool, held: &Held) {
+    /// Adds `held` to what the storage that a loan borrows holds.
+    fn hold_in_borrowed(&mut self, loans: &Loans<'_>, loan: LoanId, held: &Held) {
+        let loan = loans.loan(loan);
+        let place = loan.place();
+
+        self.hold_in_place(loans, place.storage(), place.projections(), loan.is_behind_reference(), held);
+    }
+
+    /// Adds `held` to what a place holds, or to what the first reference on the way to it leads to when the place
+    /// `is_behind` one.
+    pub(super) fn hold_in_place(
+        &mut self,
+        loans: &Loans<'_>,
+        storage: MirStorageId,
+        projections: &[MirProjection],
+        is_behind: bool,
+        held: &Held,
+    ) {
+        let Some(place) = loans.rows.place(storage, before_reference(projections)) else {
+            return;
+        };
+
         if is_behind {
             let mut inside = held.inside.clone();
 
@@ -491,9 +614,31 @@ impl LoanState {
 
             let held = Held { own: DenseSet::empty(loans.len()), inside };
 
-            self.add_to_row(loans, loans.storage_row(storage), &held);
+            self.add_to_row(loans, place.row, &held);
         } else {
-            self.add_to_row(loans, loans.storage_row(storage), held);
+            self.add_to_row(loans, place.row, held);
+        }
+    }
+
+    /// Records that a place that no reference leads to holds `value` now. A place that the body can't tell from the
+    /// places next to it, such as an element of an array, may still hold what it did.
+    pub(super) fn write_place(
+        &mut self,
+        loans: &Loans<'_>,
+        storage: MirStorageId,
+        projections: &[MirProjection],
+        value: &HeldValue,
+    ) {
+        let Some(place) = loans.rows.place(storage, projections) else {
+            return;
+        };
+
+        if projections.is_empty() {
+            self.replace(loans, storage, value);
+        } else if place.is_exact {
+            self.set_value(loans, Some(place.row), value);
+        } else {
+            self.add_to_row(loans, place.row, &value.clone().flat());
         }
     }
 
@@ -501,8 +646,8 @@ impl LoanState {
     ///
     /// Loans through the old value's reference borrow from storage the new value no longer reaches, so they end. A
     /// value that still borrows from that storage also holds the loan the reference came from.
-    pub(super) fn replace(&mut self, loans: &Loans<'_>, storage: MirStorageId, value: &Held) {
-        self.set_row(loans, loans.storage_row(storage), value);
+    fn replace(&mut self, loans: &Loans<'_>, storage: MirStorageId, value: &HeldValue) {
+        self.set_value(loans, loans.rows.storage(storage), value);
 
         for loan in loans.borrowing(storage) {
             if loans.loan(*loan).is_behind_reference() {
@@ -516,6 +661,15 @@ impl LoanState {
 /// Returns whether projections step through a reference.
 pub(in crate::body) fn is_behind_reference(projections: &[MirProjection]) -> bool {
     reference_depth(projections) > 0
+}
+
+/// Returns the projections up to the first one that steps through a reference.
+fn before_reference(projections: &[MirProjection]) -> &[MirProjection] {
+    let reference = projections
+        .iter()
+        .position(|projection| matches!(projection.kind(), MirProjectionKind::Dereference));
+
+    &projections[..reference.unwrap_or(projections.len())]
 }
 
 /// Returns how many references projections step through.

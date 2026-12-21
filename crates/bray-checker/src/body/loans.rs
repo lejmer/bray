@@ -2,6 +2,7 @@ mod analysis;
 mod declared;
 mod parts;
 mod places;
+mod rows;
 mod state;
 
 pub use analysis::{BodyLoans, LoanAnalysis};

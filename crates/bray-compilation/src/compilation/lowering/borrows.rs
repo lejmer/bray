@@ -731,7 +731,7 @@ fn accessed_types(mir: &MirUnit) -> BTreeSet<TypeId> {
     }
 
     let mut visit = |_, projections: &[MirProjection], _| {
-        types.extend(projections.last().map(MirProjection::result_type));
+        types.extend(projections.iter().map(MirProjection::result_type));
     };
 
     for operation in mir.operations() {

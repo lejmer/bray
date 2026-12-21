@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use bray_bound_tree::{CheckedMemoryOperationKind, StorageProjection};
 use bray_ir::{
-    MirAsyncOperation, MirBlockId, MirCall, MirCallTarget, MirFrameComposition, MirFrameInitializer,
+    ConversionTarget, MirAsyncOperation, MirBlockId, MirCall, MirCallTarget, MirFrameComposition, MirFrameInitializer,
     MirMemoryOperation, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect,
     MirProjection, MirProjectionKind, MirStorageId, MirSuccessor, MirTerminatorKind, MirUnit,
 };
@@ -16,7 +16,8 @@ use super::super::paths::MovePaths;
 use super::super::writes::WriteSet;
 use super::declared::{BorrowRules, InputBorrows, StoredBorrows};
 use super::places::{LoanId, Loans};
-use super::state::{HandedOver, Held, LoanState, is_behind_reference, reference_depth};
+use super::rows::built_parts;
+use super::state::{HandedOver, Held, HeldValue, LoanState, is_behind_reference, reference_depth};
 
 /// The loans of one body and what may hold each of them, at every point of the body.
 pub struct BodyLoans<'body> {
@@ -77,29 +78,29 @@ impl<'body> LoanAnalysis<'body> {
     }
 
     /// Returns the loans that a copy of a place may hold.
-    fn copy(&self, state: &LoanState, storage: MirStorageId, projections: &[MirProjection]) -> Held {
-        let held = state.storage(self.loans, storage);
-
+    fn copy(&self, state: &LoanState, storage: MirStorageId, projections: &[MirProjection]) -> HeldValue {
         let Some(dereference) =
             (projections.iter()).position(|projection| matches!(projection.kind(), MirProjectionKind::Dereference))
         else {
-            return held;
+            return state.place(self.loans, storage, projections);
         };
 
+        let held = state.reference(self.loans, storage, projections);
+
         self.copy_from_borrowed(state, &held, &projections[dereference..])
-            .unwrap_or_else(|| Held::anywhere(state.reached_through(self.loans, &held)))
+            .unwrap_or_else(|| Held::anywhere(state.reached_through(self.loans, &held)).into())
     }
 
     /// Returns the loans that a copy of a place behind a reference may hold, when the reference can lead only to places
-    /// that the body borrowed itself. `held` is what the storage of the reference holds, and `projections` start at the
+    /// that the body borrowed itself. `held` is what the reference holds, and `projections` start at the
     /// dereference. A value that the body reads there holds only what the borrowed place holds, not the borrow of it.
-    fn copy_from_borrowed(&self, state: &LoanState, held: &Held, projections: &[MirProjection]) -> Option<Held> {
+    fn copy_from_borrowed(&self, state: &LoanState, held: &Held, projections: &[MirProjection]) -> Option<HeldValue> {
         let (dereference, rest) = projections.split_first().expect("the projections start at a dereference");
 
         // A reference that holds no loan of the body may lead anywhere.
         held.own.iter().next()?;
 
-        let mut copied = self.nothing();
+        let mut copied = HeldValue::nothing(self.loans);
 
         for loan in held.own.iter() {
             let loan = self.loans.loan(loan);
@@ -120,21 +121,33 @@ impl<'body> LoanAnalysis<'body> {
         Some(copied)
     }
 
-    /// Adds the loans an operand's value may hold.
-    fn add_operand(&self, state: &LoanState, operand: &MirOperand, into: &mut Held) {
+    /// Returns the loans that an operand's value may hold.
+    fn operand_value(&self, state: &LoanState, operand: &MirOperand) -> HeldValue {
         match operand {
-            MirOperand::Value(value) => state.add_row_to(self.loans, self.loans.value_row(*value), into),
+            MirOperand::Value(value) => self
+                .loans
+                .rows
+                .value(*value)
+                .map_or_else(|| HeldValue::nothing(self.loans), |row| state.value(self.loans, row)),
             // A value that can't contain a borrow leaves the borrows around it behind.
             MirOperand::Copy(place) | MirOperand::Move(place)
                 if self.loans.can_hold(place.storage(), place.projections()) =>
             {
                 let (storage, projections) = self.paths.named(place.storage(), place.projections());
 
-                into.add(&self.copy(state, storage, &projections));
+                self.copy(state, storage, &projections)
             }
-            MirOperand::Copy(_) | MirOperand::Move(_) => {}
-            MirOperand::Constant { .. } | MirOperand::ConstantTerm { .. } | MirOperand::Immediate { .. } => {}
+            MirOperand::Copy(_)
+            | MirOperand::Move(_)
+            | MirOperand::Constant { .. }
+            | MirOperand::ConstantTerm { .. }
+            | MirOperand::Immediate { .. } => HeldValue::nothing(self.loans),
         }
+    }
+
+    /// Adds the loans an operand's value may hold.
+    fn add_operand(&self, state: &LoanState, operand: &MirOperand, into: &mut Held) {
+        into.add(&self.operand_value(state, operand).flat());
     }
 
     /// Returns the loans that the value of an operand may hold itself.
@@ -242,6 +255,29 @@ impl<'body> LoanAnalysis<'body> {
         held
     }
 
+    /// Returns the loans that the result of an operation that only moves or combines values may hold.
+    fn combined(&self, state: &LoanState, operation: &MirOperationKind) -> HeldValue {
+        match operation {
+            MirOperationKind::Store { value, .. } => return self.operand_value(state, value),
+            MirOperationKind::Convert { operand, conversion } if *conversion.target() == ConversionTarget::Identity => {
+                return self.operand_value(state, operand);
+            }
+            _ => {}
+        }
+
+        let Some(parts) = built_parts(operation) else {
+            return self.operands(state, operation).into();
+        };
+
+        HeldValue {
+            anywhere: self.nothing(),
+            parts: parts
+                .into_iter()
+                .map(|(part, operand)| (part, self.operand_value(state, operand)))
+                .collect(),
+        }
+    }
+
     /// Returns the loans that a new borrow of a place may hold.
     fn borrow(&self, state: &LoanState, place: &MirPlace, created: Option<LoanId>) -> Held {
         let (storage, projections) = self.paths.named(place.storage(), place.projections());
@@ -254,19 +290,19 @@ impl<'body> LoanAnalysis<'body> {
             // A shared reference is copied freely, so nothing on the way to it limits what lies behind it.
             let (before, after) = projections.split_at(reference);
 
-            held = self.copy(state, storage, before);
+            held = self.copy(state, storage, before).flat();
 
             if reference_depth(after) > 1 {
                 held.add(&Held::anywhere(state.reached_through(self.loans, &held)));
             }
         } else if is_behind_reference(&projections) {
-            held = state.storage(self.loans, storage);
+            held = state.reference(self.loans, storage, &projections);
 
             if reference_depth(&projections) > 1 {
                 held.add(&Held::anywhere(state.reached_through(self.loans, &held)));
             }
         } else if created.is_none() && self.loans.can_hold(place.storage(), place.projections()) {
-            held = state.storage(self.loans, storage);
+            held = state.place(self.loans, storage, &projections).flat();
         }
 
         self.loans.narrow_to_part(storage, &projections, &mut held.own);
@@ -578,35 +614,22 @@ impl<'body> LoanAnalysis<'body> {
         let mut behind = DenseSet::empty(self.loans.len());
 
         for loan in held.own.iter() {
-            let loan = self.loans.loan(loan);
-
-            if loan.is_behind_reference() {
+            if self.loans.loan(loan).is_behind_reference() {
                 return None;
             }
 
-            let target = state.storage(self.loans, loan.place().storage());
+            let target = state.borrowed(self.loans, loan);
 
-            behind.union_with(&state.reached_through(self.loans, &Held { own: target.own, inside: target.inside }));
+            behind.union_with(&state.reached_through(self.loans, &target));
         }
 
         Some(behind)
     }
 
-    /// Records a write of `written` into a place.
-    fn write(&self, state: &mut LoanState, storage: MirStorageId, projections: &[MirProjection], written: &Held) {
-        if is_behind_reference(projections) {
-            state.write_behind(self.loans, storage, reference_depth(projections), written);
-        } else if projections.is_empty() {
-            state.replace(self.loans, storage, written);
-        } else {
-            state.hold_in_place(self.loans, storage, false, written);
-        }
-    }
-
     fn apply_effects(
         &self,
         state: &mut LoanState,
-        written: &Held,
+        written: &HeldValue,
         visit: impl FnOnce(&mut dyn FnMut(MirStorageId, &[MirProjection], MirPlaceEffect)),
     ) {
         visit(&mut |storage, projections, effect| {
@@ -616,10 +639,14 @@ impl<'body> LoanAnalysis<'body> {
 
             match effect {
                 MirPlaceEffect::Initialize | MirPlaceEffect::Assign if can_hold => {
-                    self.write(state, storage, &projections, written);
+                    if is_behind_reference(&projections) {
+                        state.write_behind(self.loans, storage, &projections, &written.clone().flat());
+                    } else {
+                        state.write_place(self.loans, storage, &projections, written);
+                    }
                 }
-                MirPlaceEffect::Move | MirPlaceEffect::End if projections.is_empty() => {
-                    state.replace(self.loans, storage, &self.nothing());
+                MirPlaceEffect::Move | MirPlaceEffect::End if !is_behind_reference(&projections) => {
+                    state.write_place(self.loans, storage, &projections, &HeldValue::nothing(self.loans));
                 }
                 MirPlaceEffect::Initialize
                 | MirPlaceEffect::Assign
@@ -659,15 +686,15 @@ impl ForwardAnalysis for LoanAnalysis<'_> {
             MirOperationKind::Borrow { place, .. } => {
                 let result = operation.result().expect("a borrow produces its borrow value");
 
-                self.borrow(state, place, self.loans.created_by(result))
+                self.borrow(state, place, self.loans.created_by(result)).into()
             }
-            kind @ MirOperationKind::Call(call) => self.call(state, id, kind, call, false),
+            kind @ MirOperationKind::Call(call) => self.call(state, id, kind, call, false).into(),
             kind @ MirOperationKind::Async(MirAsyncOperation::CreateFrame {
                 initializer: MirFrameInitializer::Callable(call),
                 ..
-            }) => self.call(state, id, kind, call, true),
-            kind @ MirOperationKind::Memory(memory) => self.memory(state, id, kind, memory),
-            operation => self.operands(state, operation),
+            }) => self.call(state, id, kind, call, true).into(),
+            kind @ MirOperationKind::Memory(memory) => self.memory(state, id, kind, memory).into(),
+            operation => self.combined(state, operation),
         };
 
         self.apply_effects(state, &incoming, |visit| operation.kind().for_each_place_effect(visit));
@@ -678,13 +705,13 @@ impl ForwardAnalysis for LoanAnalysis<'_> {
             ..
         }) = operation.kind()
         {
-            let completion = Held::anywhere(incoming.inside.clone());
+            let completion = Held::anywhere(incoming.clone().flat().inside);
 
-            state.hold_in_place(self.loans, *storage, false, &completion);
+            state.hold_in_place(self.loans, *storage, &[], false, &completion);
         }
 
         if let Some(result) = operation.result() {
-            state.set_row(self.loans, self.loans.value_row(result), &incoming);
+            state.set_value(self.loans, self.loans.rows.value(result), &incoming);
         }
     }
 
@@ -699,19 +726,15 @@ impl ForwardAnalysis for LoanAnalysis<'_> {
         let arguments = successor
             .arguments()
             .iter()
-            .map(|argument| {
-                let mut held = self.nothing();
-
-                self.add_operand(state, argument, &mut held);
-
-                held
-            })
+            .map(|argument| self.operand_value(state, argument))
             .collect::<Vec<_>>();
 
-        self.apply_effects(state, &self.nothing(), |visit| successor.for_each_place_effect(visit));
+        self.apply_effects(state, &HeldValue::nothing(self.loans), |visit| {
+            successor.for_each_place_effect(visit)
+        });
 
         for (parameter, held) in target.parameters().iter().zip(arguments) {
-            state.set_row(self.loans, self.loans.value_row(*parameter), &held);
+            state.set_value(self.loans, self.loans.rows.value(*parameter), &held);
         }
     }
 

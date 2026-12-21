@@ -6,13 +6,13 @@ use bray_ir::{
     MirStorageKind, MirUnit, MirValueId,
 };
 use bray_symbols::{BorrowKind, SemanticValueStore, TypeData, TypeId};
-use hashbrown::{HashMap, HashSet};
+use hashbrown::HashMap;
 
 use super::super::dense::{DenseIndex, DenseSet};
 use super::super::facts::BodyFacts;
-use super::super::terms::value_id;
 use super::declared::{BorrowRules, InputBorrows, SharedChanges, StoredBorrows};
 use super::parts::{CallPart, Parts};
+use super::rows::Rows;
 use super::state::{is_behind_reference, reference_depth};
 
 /// One loan of a body.
@@ -127,14 +127,8 @@ pub struct Loans<'body> {
     /// What each input holds when the body starts, itself and inside.
     pub(super) inputs: Box<[(MirStorageId, LoanId, Option<LoanId>)]>,
     borrowed: HashMap<MirStorageId, Box<[LoanId]>>,
-    pub(super) holders: Box<[Holder]>,
-    /// The row of what is inside each holder, for a holder whose references can lead to further borrows.
-    pub(super) inside_rows: Box<[Option<usize>]>,
-    /// Whether each holder itself, and what is inside it, can take in a borrow that the body can name.
-    pub(super) takes_named: Box<[(bool, bool)]>,
-    /// The position in `holders` of each storage and value that can hold a borrow.
-    storage_rows: Box<[Option<usize>]>,
-    value_rows: Box<[Option<usize>]>,
+    /// The storages and values that can hold borrows, and their parts.
+    pub(super) rows: Rows,
 }
 
 impl<'body> Loans<'body> {
@@ -147,20 +141,7 @@ impl<'body> Loans<'body> {
         rules: BorrowRules<'body>,
     ) -> Self {
         let BorrowRules { carries_borrows, names_borrows, .. } = rules;
-        let addresses = |storage| unit.storage(storage).is_some_and(|storage| storage.addresses().is_some());
-
-        let pointers = unit
-            .operations()
-            .iter()
-            .filter_map(|operation| match operation.kind() {
-                MirOperationKind::Store { destination, value: MirOperand::Value(value), .. }
-                    if destination.projections().is_empty() && addresses(destination.storage()) =>
-                {
-                    Some(*value)
-                }
-                _ => None,
-            })
-            .collect::<HashSet<_>>();
+        let pointers = unit.address_values();
 
         let mut loans = Vec::new();
         let mut created = HashMap::new();
@@ -302,38 +283,7 @@ impl<'body> Loans<'body> {
             loan
         });
 
-        let mut holders = Vec::new();
-        let mut inside_rows = Vec::new();
-        let mut takes_named = Vec::new();
-        let mut inside = 0..;
-
-        let mut row = |holder, ty, holds: bool| {
-            (holds && carries_borrows(ty)).then(|| {
-                let (leads_further, inside_takes_named) = match values.type_data(ty) {
-                    TypeData::Borrow { target, .. } => (carries_borrows(*target), names_borrows(*target)),
-                    _ => (true, names_borrows(ty)),
-                };
-
-                holders.push(holder);
-                takes_named.push((names_borrows(ty), inside_takes_named));
-                inside_rows.push(leads_further.then(|| inside.next().expect("rows are unlimited")));
-
-                holders.len() - 1
-            })
-        };
-
-        let storage_rows = unit
-            .storages_with_ids()
-            .map(|(id, storage)| row(Holder::Storage(id), storage.ty(), storage.addresses().is_none()))
-            .collect();
-
-        let value_rows = unit
-            .values()
-            .iter()
-            .enumerate()
-            .map(|(index, value)| row(Holder::Value(value_id(unit.unit(), index)), value.ty(), true))
-            .collect();
-
+        let rows = Rows::new(unit, values, &rules);
         let mut came_in = DenseSet::empty(loans.len());
 
         for (index, loan) in loans.iter().enumerate() {
@@ -372,11 +322,7 @@ impl<'body> Loans<'body> {
                 .into_iter()
                 .map(|(storage, loans)| (storage, loans.into_boxed_slice()))
                 .collect(),
-            holders: holders.into_boxed_slice(),
-            inside_rows: inside_rows.into_boxed_slice(),
-            takes_named: takes_named.into_boxed_slice(),
-            storage_rows,
-            value_rows,
+            rows,
         }
     }
 
@@ -753,14 +699,6 @@ impl<'body> Loans<'body> {
 
         self.carries_borrows(ty)
     }
-
-    pub(super) fn storage_row(&self, storage: MirStorageId) -> Option<usize> {
-        self.storage_rows[slot(storage.slot())]
-    }
-
-    pub(super) fn value_row(&self, value: MirValueId) -> Option<usize> {
-        self.value_rows[slot(value.slot())]
-    }
 }
 
 pub(super) fn is_shared_reference(values: &SemanticValueStore, projection: &MirProjection) -> bool {
@@ -769,8 +707,4 @@ pub(super) fn is_shared_reference(values: &SemanticValueStore, projection: &MirP
             values.type_data(projection.source_type()),
             TypeData::Borrow { kind: BorrowKind::Shared, .. }
         )
-}
-
-fn slot(slot: u32) -> usize {
-    usize::try_from(slot).expect("MIR slots fit in usize")
 }
