@@ -15,7 +15,7 @@ fn production_retained_exit_execution_contracts_are_verified() {
         "grow",
         "insert_attachment",
         "enter_attachment_locked",
-        "take_attachment_exit",
+        "select_attachment_exit",
         "publish_attachment_cleanup",
         "store_attachment_cleanup",
         "release_attachment_exit",
@@ -117,8 +117,7 @@ fn production_exit_completion_validates_its_producer_and_total_retirement() {
 
     for name in [
         "request_attachment_exit",
-        "take_attachment_exit",
-        "select_attachment_slot",
+        "select_attachment_exit",
         "finish_attachment",
     ] {
         let key = source_function_body_key(&compilation, name);

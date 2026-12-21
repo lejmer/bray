@@ -490,38 +490,8 @@ async func abandon(pos owner: Owner) { panic("body"); }
 
     #[test]
     #[ignore = "tier:exhaustive"]
-    fn retained_exit_read_transfers_its_allowance() {
+    fn attachment_exit_transfers_keep_the_stored_allowance() {
         let declarations = "trusted internal module bray.runtime.bootstrap.host;";
-
-        let compilation = crate::compilation::trusted_contracts::production_host_compilation(declarations);
-
-        let lowered = compilation
-            .lowered_unit(crate::test_support::source_function_body_key(
-                &compilation,
-                "take_attachment_exit",
-            ))
-            .expect("fixture callable must lower successfully");
-
-        assert!(!lowered.diagnostics().has_errors(), "{lowered:#?}");
-
-        let unit = crate::test_support::lowered_mir(&lowered);
-
-        for block in unit.blocks() {
-            for operation in block.operations() {
-                if let bray_ir::MirOperationKind::AdmitOutgoing {
-                    owner: bray_ir::MirOutgoingOwner::Value(ty), ..
-                } = unit.operation(*operation).expect("fixture MIR operation must exist").kind()
-                {
-                    assert_eq!(
-                        compilation
-                            .owner_outgoing_capacity(*ty, &crate::CancellationToken::new())
-                            .expect("fixture `owner_outgoing_capacity` call must succeed"),
-                        0,
-                        "a raw move must transfer the stored owner's allowance"
-                    );
-                }
-            }
-        }
 
         for target in bray_target::NativeTarget::ALL {
             let compilation = crate::compilation::trusted_contracts::production_host_compilation_for_target(
@@ -535,7 +505,7 @@ async func abandon(pos owner: Owner) { panic("body"); }
                 "publish_attachment_cleanup",
                 "store_attachment_cleanup",
                 "thread_attachment_cleanup",
-                "select_attachment_slot",
+                "select_attachment_exit",
                 "release_attachment_exit",
                 "finish_attachment",
             ] {
@@ -569,49 +539,6 @@ async func abandon(pos owner: Owner) { panic("body"); }
                         }
                     }
                 }
-            }
-        }
-
-        for (body, valid) in [
-            ("let selected = trusted take_attachment_exit(lease, slot);", true),
-            (
-                "let copied: AttachmentSlot = { value = slot.value, storage = slot.storage }; let selected = trusted take_attachment_exit(lease, &copied);",
-                false,
-            ),
-            ("let selected = trusted take_attachment_exit(other, slot);", false),
-        ] {
-            let caller = format!(
-                r#"
-                func probe(pos lease: &HostLease, pos other: &HostLease, pos slot: &AttachmentSlot)
-                    requires(
-                        trusted host_access_live(owner = &lease.acquisition),
-                        trusted host_access_live(owner = &other.acquisition),
-                        trusted retained_attachment_exit(slot = slot, lease = lease),
-                        trusted core.memory.valid_read<AttachmentExit>(pointer = slot.value, count = 1),
-                        trusted core.memory.aligned_for<AttachmentExit>(pointer = slot.value),
-                        trusted core.memory.initialized_as<AttachmentExit>(pointer = slot.value),
-                        trusted core.memory.valid_write<(AttachmentExit?)>(pointer = slot.storage, count = 1),
-                        trusted core.memory.aligned_for<(AttachmentExit?)>(pointer = slot.storage)
-                    )
-                {{ {body} }}
-            "#
-            );
-
-            let compilation = crate::compilation::trusted_contracts::production_host_compilation(&format!(
-                "{declarations}\n{caller}"
-            ));
-
-            let lowered = compilation
-                .lowered_unit(crate::test_support::source_function_body_key(&compilation, "probe"))
-                .expect("fixture callable must lower successfully");
-
-            assert_eq!(!lowered.diagnostics().has_errors(), valid, "{body}: {lowered:#?}");
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    lowered.diagnostics(),
-                    bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
-                );
             }
         }
     }

@@ -56,6 +56,18 @@ trusted internal func thread_attachment_cleanup(pos pointer: FunctionPointer<Att
     return trusted publish_attachment_cleanup(trusted prepare_attachment_cleanup(callback));
 }
 
+internal struct AttachmentSlot
+{
+    storage: DataPointer<(AttachmentExit?)>;
+}
+
+internal struct AttachmentSelection
+{
+    slot: AttachmentSlot;
+    pending: bool;
+    status: u32;
+}
+
 trusted internal predicate vacant_attachment_exit(slot: &AttachmentSlot, lease: &HostLease);
 
 trusted internal predicate prepared_attachment_exit(owner: &AttachmentExit, slot: &AttachmentSlot, lease: &HostLease);

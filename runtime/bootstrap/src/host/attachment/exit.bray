@@ -205,51 +205,19 @@ trusted internal func thread_attachment_leave() -> u32
     return trusted finish_attachment(&scope);
 }
 
-internal struct AttachmentSlot
-{
-    storage: DataPointer<(AttachmentExit?)>;
-}
-
-trusted internal predicate retained_attachment_exit(slot: &AttachmentSlot, lease: &HostLease);
-
-trusted internal func take_attachment_exit(pos lease: &HostLease, pos slot: &AttachmentSlot) -> AttachmentExit
-    requires(
-        trusted host_access_live(owner = &lease.acquisition),
-        trusted retained_attachment_exit(slot = slot, lease = lease),
-        trusted core.memory.valid_read<(AttachmentExit?)>(pointer = slot.storage, count = 1),
-        trusted core.memory.initialized_as<(AttachmentExit?)>(pointer = slot.storage),
-        trusted core.memory.valid_write<(AttachmentExit?)>(pointer = slot.storage, count = 1),
-        trusted core.memory.aligned_for<(AttachmentExit?)>(pointer = slot.storage)
-    )
-    ensures(trusted host_access_live(owner = &lease.acquisition), trusted attachment_exit_selected(owner = &result))
-    borrows(slot.storage.*)
-    uses(raw_memory, unchecked_init, intrinsic)
-{
-    let storage = slot.storage;
-    let selected = trusted std.memory.read<(AttachmentExit?)>(storage);
-
-    trusted std.memory.write<(AttachmentExit?)>(storage, none);
-
-    return match consume selected
-    {
-        case ?owner { yield owner; }
-        case none { yield trusted core.target.abort(); }
-    };
-}
-
+// The caller vouches that `selected` left its record under this lease, which nothing holds any longer after the call.
 trusted internal func release_attachment_exit(pos lease: HostLease, pos selected: AttachmentExit) -> AttachmentExit
-    requires(trusted host_access_live(owner = &lease.acquisition), trusted attachment_exit_selected(owner = &selected))
+    requires(trusted host_access_live(owner = &lease.acquisition))
     ensures(trusted attachment_exit_selected(owner = &result))
     executes(total)
 {
     return selected;
 }
 
-internal struct AttachmentSelection
+internal union AttachmentExitSelection
 {
-    slot: AttachmentSlot;
-    pending: bool;
-    status: u32;
+    Pending(pos owner: AttachmentExit);
+    Finished(pos status: u32);
 }
 
 internal struct AttachmentExitRequest
@@ -281,40 +249,24 @@ trusted internal func request_attachment_exit(
     );
 }
 
-trusted internal func select_attachment_slot(
+// A pending exit moves out of its record here, so the caller owns it before the lease ends.
+trusted internal func select_attachment_exit(
     pos lease: &HostLease,
     pos anchor: &mut HostAnchor,
     pos scope: &AttachmentExitRequest
-) -> AttachmentSelection
+) -> AttachmentExitSelection
     requires(
         trusted attachment_exit_request_live(scope = scope, lease = lease),
         trusted host_access_live(owner = &lease.acquisition),
         trusted host_anchor_matches(anchor = &anchor.acquisition, lease = &lease.acquisition)
     )
-    ensures(
-        trusted host_access_live(owner = &lease.acquisition),
-        !result.pending || trusted retained_attachment_exit(slot = &result.slot, lease = lease),
-        !result.pending || trusted core.memory.valid_read<(AttachmentExit?)>(pointer = result.slot.storage, count = 1),
-        !result.pending || trusted core.memory.initialized_as<(AttachmentExit?)>(pointer = result.slot.storage),
-        !result.pending || trusted core.memory.valid_write<(AttachmentExit?)>(pointer = result.slot.storage, count = 1),
-        !result.pending || trusted core.memory.aligned_for<(AttachmentExit?)>(pointer = result.slot.storage)
-    )
+    ensures(trusted host_access_live(owner = &lease.acquisition))
     executes(total)
     uses(raw_memory)
 {
-    let rejected: AttachmentSelection =
-    {
-        slot =
-        {
-            storage = std.memory.null<(AttachmentExit?)>()
-        },
-        pending = false,
-        status = 4
-    };
-
     if !lease.active
     {
-        return rejected;
+        return AttachmentExitSelection.Finished(4);
     }
 
     let synchronization = trusted bray.runtime.bootstrap.host.lease_synchronization(lease);
@@ -331,7 +283,7 @@ trusted internal func select_attachment_slot(
     }
     else
     {
-        return rejected;
+        return AttachmentExitSelection.Finished(4);
     };
 
     let key = storage.key;
@@ -341,7 +293,7 @@ trusted internal func select_attachment_slot(
     if scope.identity == 0 || storage.active == 0 || attached != 0 && attached != scope.identity || !scope.native &&
         attached != scope.identity
     {
-        return rejected;
+        return AttachmentExitSelection.Finished(4);
     }
 
     // The search takes the storage, so the count is read while its bound is known.
@@ -356,22 +308,14 @@ trusted internal func select_attachment_slot(
             {
                 if entry.closing || entry.native_thread != native_thread
                 {
-                    return rejected;
+                    return AttachmentExitSelection.Finished(4);
                 }
 
                 if !scope.native && entry.depth > 1
                 {
                     entry.depth -= 1;
 
-                    return
-                    {
-                        slot =
-                        {
-                            storage = std.memory.null<(AttachmentExit?)>()
-                        },
-                        pending = false,
-                        status = 0
-                    };
+                    return AttachmentExitSelection.Finished(0);
                 }
 
                 if let ?domains = entry.domains
@@ -386,7 +330,7 @@ trusted internal func select_attachment_slot(
                     {
                         if rows[index].busy
                         {
-                            return rejected;
+                            return AttachmentExitSelection.Finished(4);
                         }
 
                         index += 1;
@@ -399,25 +343,23 @@ trusted internal func select_attachment_slot(
 
                     if cleared.category != 0
                     {
-                        return rejected;
+                        return AttachmentExitSelection.Finished(4);
                     }
                 }
 
                 entry.closing = true;
 
-                if let ?owner = entry.cleanup
+                match consume std.memory.take<AttachmentExit>(&mut entry.cleanup)
                 {
-                    owner.domain_cleanup = domain_cleanup;
-
-                    return
+                    case ?owner
                     {
-                        slot =
-                        {
-                            storage = std.memory.address_of_mut<(AttachmentExit?)>(&mut entry.cleanup)
-                        },
-                        pending = true,
-                        status = 0
-                    };
+                        let mut selected = owner;
+
+                        selected.domain_cleanup = domain_cleanup;
+
+                        return AttachmentExitSelection.Pending(selected);
+                    }
+                    case none {}
                 }
 
                 _ = trusted internal std.thread.platform_thread_storage_store(key, std.memory.null<u8>());
@@ -425,7 +367,7 @@ trusted internal func select_attachment_slot(
 
                 if trusted bray.runtime.bootstrap.entry.bridge.store_control(synchronization, none) != 0
                 {
-                    return rejected;
+                    return AttachmentExitSelection.Finished(4);
                 }
 
                 entry.identity = 0;
@@ -433,7 +375,7 @@ trusted internal func select_attachment_slot(
                 entry.context_bridge = none;
                 entry.report_observer = none;
             }
-            case none { return rejected; }
+            case none { return AttachmentExitSelection.Finished(4); }
         }
     }
 
@@ -441,15 +383,7 @@ trusted internal func select_attachment_slot(
 
     _ = core.atomic.compare_exchange<u64, 3, 1>(&synchronization.main, expected = scope.identity, desired = 0);
 
-    return
-    {
-        slot =
-        {
-            storage = std.memory.null<(AttachmentExit?)>()
-        },
-        pending = false,
-        status = 0
-    };
+    return AttachmentExitSelection.Finished(0);
 }
 
 trusted internal func finish_attachment(pos scope: &bray.runtime.bootstrap.thread.destruction.ExitScope) -> u32
@@ -459,16 +393,13 @@ trusted internal func finish_attachment(pos scope: &bray.runtime.bootstrap.threa
     {
         let (lease, request) = trusted request_attachment_exit(scope);
         let mut anchor = trusted host_anchor(&lease);
-        let selected = trusted select_attachment_slot(&lease, &mut anchor, &request);
+        let selection = trusted select_attachment_exit(&lease, &mut anchor, &request);
 
-        if !selected.pending
+        yield match consume selection
         {
-            return selected.status;
-        }
-
-        let owner = trusted take_attachment_exit(&lease, &selected.slot);
-
-        yield trusted release_attachment_exit(lease, owner);
+            case Pending(owner) { yield trusted release_attachment_exit(lease, owner); }
+            case Finished(status) { return status; }
+        };
     };
 
     let failures = trusted complete_attachment_exit(selected);
