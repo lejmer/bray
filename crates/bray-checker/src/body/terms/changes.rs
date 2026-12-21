@@ -8,13 +8,14 @@ use bray_symbols::BorrowKind;
 
 use super::analysis::TermAnalysis;
 use super::reach::{changes, stops_the_body};
+use super::renaming::Route;
 use super::solved::{BodyTerms, TermsAt};
 use crate::ExecutionCondition;
 use crate::body::dataflow::BodyLocation;
 use crate::body::dense::DenseIndex;
 use crate::body::liveness::LivenessState;
 use crate::body::loans::{Holder, LoanAnalysis, LoanId, is_behind_reference};
-use crate::body::parts::{component, with_part};
+use crate::body::parts::with_step;
 
 /// A borrow that goes through a reference, and what holds it.
 enum Through {
@@ -30,6 +31,7 @@ pub(in crate::body) struct WrittenPlace {
     pub(in crate::body) projections: Box<[MirProjection]>,
     /// What the write leaves there, when the body knows it.
     pub(in crate::body) stored: Option<ExecutionCondition>,
+    pub(super) route: Route,
 }
 
 impl WrittenPlace {
@@ -84,6 +86,7 @@ impl BodyTerms<'_> {
                         storage,
                         projections: projections.into(),
                         stored: None,
+                        route: Route::Borrowed,
                     });
                 }
             }
@@ -195,14 +198,19 @@ impl TermsAt<'_> {
         let paths = analysis.facts.move_paths();
         let mut written = Vec::new();
 
-        let mut add = |storage, projections: &[MirProjection], stored| {
+        let mut add = |storage, projections: &[MirProjection], stored, route| {
             let (storage, projections) = paths.named(storage, projections);
 
             if analysis.behind_raw_pointer(&projections) {
                 return;
             }
 
-            written.push(WrittenPlace { storage, projections: projections.into(), stored });
+            written.push(WrittenPlace {
+                storage,
+                projections: projections.into(),
+                stored,
+                route,
+            });
         };
 
         let contents = |term| analysis.contents(self.state, term);
@@ -218,12 +226,12 @@ impl TermsAt<'_> {
                     };
 
                     if writes(effect) {
-                        add(storage, projections, stored);
+                        add(storage, projections, stored, Route::Direct);
                     }
                 });
 
                 if let Some((place, stored)) = analysis.raw_write(self.state, operation) {
-                    add(place.storage(), place.projections(), contents(stored));
+                    add(place.storage(), place.projections(), contents(stored), Route::Direct);
                 }
 
                 analysis.reach().changes_exposed(id)
@@ -238,7 +246,7 @@ impl TermsAt<'_> {
 
                 terminator.for_each_place_effect(|storage, projections, effect| {
                     if writes(effect) {
-                        add(storage, projections, None);
+                        add(storage, projections, None, Route::Direct);
                     }
                 });
 
@@ -250,13 +258,13 @@ impl TermsAt<'_> {
             if !written.is_settled {
                 let place = written.place(&analysis.body.loans);
 
-                add(place.storage(), place.projections(), None);
+                add(place.storage(), place.projections(), None, Route::Borrowed);
             }
         }
 
         if others_write {
             for place in analysis.reach().exposed(location) {
-                add(place.storage(), place.projections(), None);
+                add(place.storage(), place.projections(), None, Route::Borrowed);
             }
         }
 
@@ -266,18 +274,19 @@ impl TermsAt<'_> {
     /// Returns how many of the projections of a written place terms follow. The rest of the way changes something that
     /// only the whole before it names.
     pub(in crate::body) fn followed(&self, written: &WrittenPlace) -> usize {
-        self.analysis.followed(self.state, written.storage, &written.projections)
+        self.analysis
+            .followed(self.state, written.storage, &written.projections, written.route)
     }
 
     /// Returns what a value holds after a write to a part of it, where `before` is the number of projections that lead
     /// to the value.
     pub(in crate::body) fn with_written(&self, written: &WrittenPlace, before: usize) -> ExecutionCondition {
-        let mut parts = Vec::new();
+        let mut steps = Vec::new();
         let mut is_named = true;
 
         for projection in &written.projections[before..] {
-            match component(projection.kind()) {
-                Some(part) => parts.push(part),
+            match self.analysis.step(self.state, projection, written.route) {
+                Some(step) => steps.push(step),
                 // The term of a reference stands for what it reaches.
                 None if *projection.kind() == MirProjectionKind::Dereference => {}
                 None => {
@@ -294,7 +303,7 @@ impl TermsAt<'_> {
             .filter(|_| is_named)
             .unwrap_or_else(ExecutionCondition::unknown);
 
-        with_part(&self.place(&written.before(self, before)), &parts, stored)
+        with_step(&self.place(&written.before(self, before)), &steps, stored)
     }
 }
 

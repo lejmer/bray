@@ -491,6 +491,7 @@ impl ValueTypes {
         match value.kind() {
             // A value with some parts replaced has the type of the value that it was.
             K::Constructed(base, _) => self.type_of(base),
+            K::Updated { sequence, .. } => self.type_of(sequence),
             K::Result => self.result,
             K::Input(name) => self.named(name),
             K::Projection(part, owner) => self.part(self.type_of(owner)?, *part),

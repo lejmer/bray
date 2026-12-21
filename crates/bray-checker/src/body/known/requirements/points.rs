@@ -69,6 +69,11 @@ impl<'find, 'body> ValuePoints<'find, 'body> {
         let mut dropped = Vec::new();
 
         for (id, storage) in premises.unit.storages_with_ids() {
+            // A pointer that lowering makes to reach a place stands for the place, and holds nothing of its own.
+            if storage.addresses().is_some() {
+                continue;
+            }
+
             let is_whole = held.as_ref().is_some_and(|held| held.contains(&id));
 
             // The terms of owners know that a storage whose scope ended holds no value, although it stays initialized.

@@ -367,11 +367,12 @@ impl Graph {
     }
 }
 
-/// Whether two calls or operations differ at most in their operands.
+/// Whether two calls or operations differ at most in their operands, or two elements of one sequence in their index.
 pub(super) fn is_same_call(left: &ExecutionCondition, right: &ExecutionCondition) -> bool {
     match (left.kind(), right.kind()) {
         (K::Predicate(left, ..), K::Predicate(right, ..)) => left == right,
         (K::Call(left, ..), K::Call(right, ..)) => left == right,
+        (K::Element(left, _), K::Element(right, _)) => left == right,
         (K::Operation(left, _), K::Operation(right, _)) => {
             left == right
                 && super::super::types::is_arithmetic(*left)

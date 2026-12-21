@@ -81,6 +81,16 @@ impl ConditionNode {
             | (C::Offset(left, right), C::Offset(other_left, other_right)) => {
                 child(left, other_left).then_with(|| child(right, other_right))
             }
+            (
+                C::Updated { sequence, index, element },
+                C::Updated {
+                    sequence: other_sequence,
+                    index: other_index,
+                    element: other_element,
+                },
+            ) => child(sequence, other_sequence)
+                .then_with(|| child(index, other_index))
+                .then_with(|| child(element, other_element)),
             (C::Operation(operator, operands), C::Operation(other_operator, other_operands)) => operator
                 .cmp(other_operator)
                 .then_with(|| compare_operands(operands, other_operands, child)),
@@ -134,6 +144,7 @@ impl ConditionNode {
                 | C::Call(..)
                 | C::Projection(..)
                 | C::Element(..)
+                | C::Updated { .. }
                 | C::Repeated(_)
                 | C::Offset(..)
                 | C::Entry { .. },

@@ -129,6 +129,19 @@ fn requirements_can_be_false_between_uses_of_the_whole_value() {
 }
 
 #[test]
+fn requirements_can_be_false_between_the_rounds_of_a_loop() {
+    assert_unproven(
+        &[
+            "func ended(pos range: &mut Span, pos times: u32) { let mut index: u32 = 0; while index < times { range.end = index; range.start = index; index += 1; } }",
+            "func ended_late(pos range: &mut Span, pos times: u32) { let mut index: u32 = 0; range.start = 5; while index < times { range.start = 9; index += 1; } range.end = 10; }",
+            "func never_ended(pos range: &mut Span, pos times: u32) { let mut index: u32 = 0; range.start = 5; while index < times { range.start = 9; index += 1; } }",
+            "func ended_low(pos range: &mut Span, pos times: u32) { let mut index: u32 = 0; while index < times { range.start = 9; index += 1; } range.end = 8; }",
+        ],
+        &[3, 4],
+    );
+}
+
+#[test]
 fn a_local_value_is_checked_where_the_body_uses_it_whole() {
     assert_unproven(
         &[

@@ -60,6 +60,10 @@ impl NamePoint {
                 }
             }
             ExecutionConditionKind::Present(held) => self.collect(held, found),
+            ExecutionConditionKind::Updated { sequence, element, .. } => {
+                self.collect(sequence, found);
+                self.collect(element, found);
+            }
             _ => add(term, &Arc::default()),
         }
     }

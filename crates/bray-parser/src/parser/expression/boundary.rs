@@ -17,6 +17,7 @@ impl Parser {
     /// In an expression, `<` starts a generic argument list only when its matching `>` is followed by a token in
     /// `GENERIC_ARGUMENT_LIST_FOLLOWERS`. Otherwise it is less-than, so `a < b && c >> 1 > 0` is a comparison. A `>`
     /// that recovery reaches only by skipping tokens doesn't match, so `a < b, trusted f<T>(c)` compares `a` with `b`.
+    /// Neither does the `>` of `>=`, so `a < b, c >= d` holds two comparisons.
     pub(in crate::parser::expression) fn generic_argument_list_follower(&mut self) -> Option<SyntaxKind> {
         if !self.at(SyntaxKind::LessToken) {
             return None;
@@ -26,8 +27,14 @@ impl Parser {
 
         self.scan_ahead(|scan| {
             let list = scan.parse_generic_argument_list();
-            let closed = !list.greater_token().is_missing() && list.skipped_syntax().next().is_none();
-            let kind = scan.peek().kind();
+            let next = scan.peek();
+            let kind = next.kind();
+
+            let ends_in_comparison =
+                kind == SyntaxKind::EqualsToken && next.range().start() == list.greater_token().range().end();
+
+            let closed =
+                !list.greater_token().is_missing() && list.skipped_syntax().next().is_none() && !ends_in_comparison;
 
             if closed && GENERIC_ARGUMENT_LIST_FOLLOWERS.contains(&kind) {
                 follower = Some(kind);

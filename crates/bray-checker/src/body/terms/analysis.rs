@@ -1,32 +1,28 @@
 use std::cell::OnceCell;
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
 use bray_bound_tree::{BoundOperator, ConversionTarget, PatternOperation, StorageProjection};
 use bray_ir::{
-    MirBlockId, MirCall, MirCallTarget, MirCleanupPhase, MirEdge, MirImmediateValue, MirNullableQuery,
-    MirNullableQueryKind, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect,
-    MirPredicateReference, MirProjection, MirProjectionKind, MirStorageId, MirStorageKind, MirSuccessor,
-    MirTerminatorKind, MirUnit, MirUnitKey, MirValueId,
+    MirBlockId, MirCall, MirCallTarget, MirCleanupPhase, MirEdge, MirNullableQuery, MirNullableQueryKind, MirOperand,
+    MirOperation, MirOperationId, MirOperationKind, MirPlaceEffect, MirPredicateReference, MirProjection, MirStorageId,
+    MirStorageKind, MirSuccessor, MirTerminatorKind, MirUnit, MirUnitKey, MirValueId,
 };
-use bray_symbols::{ConstantTermId, ConstantValueData, ConstantValueKind, SemanticValueStore, TypeData, TypeId};
+use bray_symbols::{ConstantTermId, SemanticValueStore, TypeId};
 
-use super::borrowing::Followed;
-use super::names::{BodyValueName, absent, body_value, constant_term, slot, value_id};
+use super::names::{BodyValueName, absent, body_value, slot, value_id};
 use super::reach::{Reach, changes, stops_the_body};
+use crate::ExecutionCondition;
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis};
 use crate::body::dense::DenseIndex;
 use crate::body::facts::BodyFacts;
 use crate::body::initialization::starts_initialized;
 use crate::body::loans::{BodyLoans, is_behind_reference};
 use crate::body::operators::{binary_operator, unary_operator};
-use crate::body::parts::{
-    component, element_of, overlay, part_of, pattern_component, step_component, with_elements, with_part,
-};
+use crate::body::parts::{overlay, part_of, pattern_component, step_component, with_elements, with_part};
 use crate::body::paths::{MovePathId, PathReach};
 use crate::execution_guarantees::{decode_condition, is_arithmetic};
-use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// What a predicate helper evaluates, over the arguments of its call.
 #[derive(Clone, Debug)]
@@ -81,6 +77,8 @@ pub struct TermAnalysis<'body> {
     pub(super) body: &'body BodyLoans<'body>,
     /// The storages that hold a reference through which the body borrows a place again.
     pub(super) reborrowed: Rc<HashSet<MovePathId>>,
+    /// What each index of a sequence contains, for the terms that tell owners apart.
+    pub(super) indices: Rc<HashMap<MirOperand, ExecutionCondition>>,
     /// Found when the solver first needs it, because most bodies need no terms.
     reach: Rc<OnceCell<Reach>>,
 }
@@ -116,78 +114,22 @@ impl<'body> TermAnalysis<'body> {
             conditions,
             body,
             reborrowed: Rc::new(reborrowed),
+            indices: Rc::default(),
             reach: Rc::default(),
         }
     }
 
-    /// Returns the analysis of the same body whose terms tell owners apart.
-    pub(super) fn of_owners(&self) -> Self {
-        Self { reading: Reading::Owners, ..self.clone() }
+    /// Returns the analysis of the same body whose terms tell owners apart, given what each index contains.
+    pub(super) fn of_owners(&self, indices: HashMap<MirOperand, ExecutionCondition>) -> Self {
+        Self {
+            reading: Reading::Owners,
+            indices: Rc::new(indices),
+            ..self.clone()
+        }
     }
 
     pub(super) fn reach(&self) -> &Reach {
         self.reach.get_or_init(|| Reach::new(self.unit, self.facts, self.body))
-    }
-
-    /// Returns the term of an operand in a state.
-    pub fn operand(&self, state: &TermState, operand: &MirOperand) -> ExecutionCondition {
-        match operand {
-            MirOperand::Value(value) => state.values[slot(value.slot())]
-                .clone()
-                .unwrap_or_else(|| self.opaque_value(*value)),
-            MirOperand::Copy(place) => self
-                .place(state, place)
-                .map_or_else(ExecutionCondition::unknown, |term| self.copied(term, place.ty())),
-            MirOperand::Move(place) => self.place(state, place).unwrap_or_else(ExecutionCondition::unknown),
-            _ if self.reading == Reading::Owners => ExecutionCondition::unknown(),
-            MirOperand::Constant { value, .. } => constant_term(self.constants, *value),
-            MirOperand::Immediate { value: MirImmediateValue::Boolean(value), .. } => {
-                ExecutionCondition::boolean(*value)
-            }
-            MirOperand::Immediate { value: MirImmediateValue::NullableAbsent, ty } => ExecutionCondition::new(
-                ExecutionConditionKind::Literal(ConstantValueData::new(*ty, ConstantValueKind::NullableAbsent).into()),
-            ),
-            // A condition names a constant that depends on generic parameters in the same way.
-            MirOperand::ConstantTerm { term, .. } => {
-                decode_condition(self.constants, *term, &[]).expect("a checked constant belongs to this semantic store")
-            }
-            MirOperand::Immediate { .. } => ExecutionCondition::unknown(),
-        }
-    }
-
-    /// Returns what a place holds, when terms can name it. The term of a reference stands for what it reaches. The body
-    /// need not name the place itself, as when a part of a value ends with the rest of it.
-    pub(super) fn place(&self, state: &TermState, place: &MirPlace) -> Option<ExecutionCondition> {
-        self.place_through(state, place, &mut Followed::new())
-    }
-
-    pub(super) fn place_through(
-        &self,
-        state: &TermState,
-        place: &MirPlace,
-        followed: &mut Followed,
-    ) -> Option<ExecutionCondition> {
-        let paths = self.facts.move_paths();
-
-        let (storage, projections) = paths.named(place.storage(), place.projections());
-
-        projections
-            .iter()
-            .try_fold(self.part(state, paths.root(storage), &[]), |held, projection| {
-                match projection.kind() {
-                    // A raw pointer says nothing about what it addresses.
-                    MirProjectionKind::Dereference => {
-                        matches!(self.constants.type_data(projection.source_type()), TypeData::Borrow { .. })
-                            .then(|| self.follow(state, held, followed))
-                    }
-                    MirProjectionKind::Index(index) => {
-                        let held = self.without_inner_borrows(state, held);
-
-                        Some(element_of(&held, self.operand(state, index)))
-                    }
-                    projection => Some(part_of(&held, component(projection)?)),
-                }
-            })
     }
 
     pub(super) fn opaque_value(&self, value: MirValueId) -> ExecutionCondition {
@@ -607,6 +549,10 @@ impl<'body> TermAnalysis<'body> {
                     self.store(state, location, *path, stored.filter(|_| replaces));
                 }
 
+                continue;
+            }
+
+            if self.write_element(state, location, storage, &projections, stored.filter(|_| replaces)) {
                 continue;
             }
 

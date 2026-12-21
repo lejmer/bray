@@ -8,13 +8,14 @@ use bray_symbols::{AnySymbolId, ConstantValueData, ConstantValueKind, SemanticVa
 
 use super::super::find::{BodyPremises, Fact};
 use super::super::paths::not;
-use super::super::promises::compare;
+use super::super::promises::{compare, integer};
 use crate::body::callees::visit_parts;
 use crate::body::dataflow::{BackwardResults, ForwardResults};
 use crate::body::dense::DenseIndex;
 use crate::body::initialization::{InitializationState, starts_initialized};
 use crate::body::liveness::LivenessState;
-use crate::body::terms::{BodyValueName, NamePoint, NamedValue, value_name};
+use crate::body::parts::{ElementChoice, TermStep};
+use crate::body::terms::{BodyValueName, NamePoint, NamedValue, indices_by_location, value_name};
 use crate::execution_guarantees::decode_condition;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
@@ -24,6 +25,8 @@ pub(in crate::body) struct ImpliedFacts {
     /// What holds because each condition names values and calls.
     conditions: RefCell<HashMap<ExecutionCondition, Rc<[Fact]>>>,
     named: RefCell<HashMap<NamePoint, Rc<[NamedValue]>>>,
+    /// Whether the body names an element of a sequence by an index that isn't a constant.
+    has_indices: OnceCell<bool>,
     /// Where the references in the body's storage may still be used.
     pub(super) live: OnceCell<BackwardResults<LivenessState>>,
     /// Which storage of the body may hold a value, at the entry of each block.
@@ -31,10 +34,10 @@ pub(in crate::body) struct ImpliedFacts {
 }
 
 impl BodyPremises<'_> {
-    /// Returns what holds because a condition names calls to `const` functions, and values whose types require
-    /// something.
+    /// Returns what holds because a condition names calls to `const` functions, values whose types require something, and
+    /// elements of a sequence that the body changed.
     pub(in crate::body::known) fn implied_by(&self, condition: &ExecutionCondition) -> Rc<[Fact]> {
-        if self.clauses.types.is_empty() {
+        if self.clauses.types.is_empty() && !self.has_indices() {
             return self.callees.named_by(condition);
         }
 
@@ -56,14 +59,18 @@ impl BodyPremises<'_> {
                         return;
                     }
 
-                    let Some((declaration, required)) = self.required_of(value, &declarations) else {
-                        return;
+                    let (declaration, required) = match self.required_of(value, &declarations) {
+                        Some((declaration, required)) => (Some(declaration), required),
+                        None => match self.chosen(value) {
+                            Some(chosen) => (None, chosen),
+                            None => return,
+                        },
                     };
 
                     seen.insert(value.clone());
 
                     for condition in required {
-                        let declarations = declarations.iter().copied().chain([declaration]).collect::<Vec<_>>();
+                        let declarations = declarations.iter().copied().chain(declaration).collect::<Vec<_>>();
 
                         pending.push((condition.clone(), declarations));
                         found.push((condition, true));
@@ -82,6 +89,51 @@ impl BodyPremises<'_> {
             .insert(condition.clone(), Rc::clone(&found));
 
         found
+    }
+
+    /// Whether a place in the body has an index that isn't a constant.
+    fn has_indices(&self) -> bool {
+        *self
+            .implied
+            .has_indices
+            .get_or_init(|| !indices_by_location(self.unit, self.facts).is_empty())
+    }
+
+    /// Returns what a part of a sequence is by which of the elements that the body changed it lies in, or `None` when a
+    /// value is no such part.
+    fn chosen(&self, value: &ExecutionCondition) -> Option<Vec<ExecutionCondition>> {
+        let choice = ElementChoice::of(value)?;
+        let mut same = Vec::new();
+        let mut found = Vec::new();
+
+        for (changed, term) in &choice.changed {
+            let is_same = self.same_element(&choice.element, changed)?;
+
+            found.push(or(
+                vec![not(is_same.clone())],
+                ExecutionCondition::value_alias(value.clone(), term.clone()),
+            ));
+
+            same.push(is_same);
+        }
+
+        found.push(or(same, ExecutionCondition::value_alias(value.clone(), choice.other)));
+        found.retain(|condition| !condition.contains_unknown());
+
+        Some(found)
+    }
+
+    /// Returns the condition that two steps lead to the same element of a sequence, when a proof can name it.
+    fn same_element(&self, left: &TermStep, right: &TermStep) -> Option<ExecutionCondition> {
+        let index = |step: &TermStep, other: &TermStep| match (step, other) {
+            (TermStep::Element(index), _) => Some(index.clone()),
+            (TermStep::Part(StorageProjection::ElementFromStart(position)), TermStep::Element(other)) => {
+                Some(integer(self.groups.types().type_of(other)?, position.raw().into()))
+            }
+            _ => None,
+        };
+
+        Some(compare(BoundOperator::Equal, index(left, right)?, index(right, left)?))
     }
 
     /// Returns what holds for a part of a condition because it names a value whose type requires something, with the

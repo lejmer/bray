@@ -182,14 +182,53 @@ impl ExecutionCondition {
             return Self::unknown();
         }
 
-        if let K::Literal(value) = index.computed_value().kind()
-            && let Some(position) =
-                crate::execution_guarantees::solver::literal_integer(value).and_then(|value| u32::try_from(value).ok())
-        {
-            return self.project(StorageProjection::ElementFromStart(bray_symbols::SymbolOrdinal::new(position)));
+        match self.kind() {
+            K::Updated { index: updated, element, .. } if **updated == index => return element.as_ref().clone(),
+            K::Constructed(_, fields) => {
+                let elements = fields.iter().find(|(field, _)| *field == StorageProjection::AnyElement);
+
+                if let Some((_, elements)) = elements {
+                    return elements.clone().element(index);
+                }
+            }
+            _ => {}
         }
 
-        Self::new(K::Element(Arc::new(self), Arc::new(index)))
+        match index.constant_position() {
+            Some(position) => self.project(position),
+            None => Self::new(K::Element(Arc::new(self), Arc::new(index))),
+        }
+    }
+
+    /// Returns the element that an index selects, when the index is a constant.
+    pub(crate) fn constant_position(&self) -> Option<bray_bound_tree::StorageProjection> {
+        let K::Literal(value) = self.computed_value().kind() else {
+            return None;
+        };
+
+        let position = crate::execution_guarantees::solver::literal_integer(value)?;
+
+        Some(bray_bound_tree::StorageProjection::ElementFromStart(
+            bray_symbols::SymbolOrdinal::new(u32::try_from(position).ok()?),
+        ))
+    }
+
+    /// Returns the elements of a sequence once the one at an index is another value.
+    pub(crate) fn updated(self, index: Self, element: Self) -> Self {
+        if self.is_unknown() || index.is_unknown() {
+            return Self::unknown();
+        }
+
+        let sequence = match self.kind() {
+            K::Updated { sequence, index: updated, .. } if **updated == index => Arc::clone(sequence),
+            _ => Arc::new(self),
+        };
+
+        Self::new(K::Updated {
+            sequence,
+            index: Arc::new(index),
+            element: Arc::new(element),
+        })
     }
 
     /// Returns the raw pointer `count` elements after this one.

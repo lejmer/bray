@@ -258,6 +258,9 @@ impl ExecutionCondition {
         match self.kind() {
             crate::ExecutionConditionKind::ValueAlias(left, right)
             | crate::ExecutionConditionKind::Element(left, right) => pending.extend([left.as_ref(), right.as_ref()]),
+            crate::ExecutionConditionKind::Updated { sequence, index, element } => {
+                pending.extend([sequence.as_ref(), index.as_ref(), element.as_ref()]);
+            }
             crate::ExecutionConditionKind::Operation(_, operands)
             | crate::ExecutionConditionKind::Predicate(_, _, operands)
             | crate::ExecutionConditionKind::Call(_, _, _, operands, _) => {
@@ -362,6 +365,11 @@ impl ExecutionCondition {
                 | crate::ExecutionConditionKind::Element(left, right) => {
                     pending.extend([(left.as_ref(), live), (right.as_ref(), live)])
                 }
+                crate::ExecutionConditionKind::Updated { sequence, index, element } => pending.extend([
+                    (sequence.as_ref(), live),
+                    (index.as_ref(), live),
+                    (element.as_ref(), live),
+                ]),
                 crate::ExecutionConditionKind::Borrowed(value) => pending.push((value, true)),
                 crate::ExecutionConditionKind::Entry { condition, captured: false } => pending.push((condition, true)),
                 crate::ExecutionConditionKind::Operation(_, operands)

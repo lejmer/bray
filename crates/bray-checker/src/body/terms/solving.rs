@@ -10,7 +10,7 @@ use crate::ExecutionCondition;
 use crate::body::dataflow::{ForwardAnalysis, ForwardResults, leave_block};
 use crate::body::dense::DenseIndex;
 use crate::body::facts::block_index;
-use crate::body::parts::{overlay, part_of, step_component, with_elements, with_part};
+use crate::body::parts::{ELEMENTS, overlay, part_of, step_component, with_part};
 use crate::body::paths::MovePathId;
 
 /// What a loop changes between its start and the paths back to it.
@@ -24,9 +24,8 @@ struct Changes {
 /// What a loop changes about a path.
 #[derive(Clone, Eq, PartialEq)]
 enum Changed {
-    /// The elements of a slice, which stays the same slice.
-    Elements,
-    /// Parts that the body doesn't name, each by the steps that lead to it. The rest of the value stays the same.
+    /// Parts that the body doesn't name, each by the steps that lead to it. The rest of the value stays the same, so a
+    /// slice with other elements is still the same slice.
     Parts(BTreeSet<Vec<StorageProjection>>),
     Whole,
 }
@@ -35,11 +34,11 @@ impl Changed {
     /// Returns what a loop changes about a path that it changes in both ways, when that is more than `self`.
     fn grown(&self, other: Self) -> Option<Self> {
         match (self, other) {
-            (Self::Whole, _) | (Self::Elements, Self::Elements) => None,
+            (Self::Whole, _) => None,
             (Self::Parts(known), Self::Parts(other)) => {
                 (!other.is_subset(known)).then(|| Self::Parts(known.union(&other).cloned().collect()))
             }
-            _ => Some(Self::Whole),
+            (Self::Parts(_), Self::Whole) => Some(Self::Whole),
         }
     }
 }
@@ -157,7 +156,7 @@ impl TermAnalysis<'_> {
         }
 
         if self.reaches_slice(path) {
-            found.push((path, Changed::Elements));
+            found.push((path, Changed::Parts(BTreeSet::from([vec![ELEMENTS]]))));
 
             return;
         }
@@ -171,7 +170,7 @@ impl TermAnalysis<'_> {
             .collect::<BTreeMap<_, _>>();
 
         let mut changed = Vec::new();
-        let mut unnamed = Some(BTreeSet::new());
+        let mut unnamed = BTreeSet::new();
 
         for part in parts
             .iter()
@@ -188,18 +187,12 @@ impl TermAnalysis<'_> {
             // Only a part that the body names can have a name of its own. Another part takes its name from the whole.
             match children.get(&part) {
                 Some(child) => self.find_changes(*child, &term, &incoming, &mut changed),
-                None => {
-                    unnamed = unnamed.and_then(|mut unnamed| {
-                        changed_parts(&mut vec![part], &term, &incoming, &mut unnamed).then_some(unnamed)
-                    })
-                }
+                None => changed_parts(&mut vec![part], &term, &incoming, &mut unnamed),
             }
         }
 
-        match unnamed {
-            None => found.push((path, Changed::Whole)),
-            Some(unnamed) if unnamed.is_empty() => {}
-            Some(unnamed) => found.push((path, Changed::Parts(unnamed))),
+        if !unnamed.is_empty() {
+            found.push((path, Changed::Parts(unnamed)));
         }
 
         found.extend(changed);
@@ -223,7 +216,6 @@ impl TermAnalysis<'_> {
 
             let term = match changed {
                 Changed::Whole => name,
-                Changed::Elements => with_elements(&self.part(state, root, &parts), name),
                 Changed::Parts(changed) => changed.iter().fold(self.part(state, root, &parts), |term, steps| {
                     let part = steps.iter().fold(name.clone(), |term, step| part_of(&term, *step));
 
@@ -248,24 +240,24 @@ impl TermAnalysis<'_> {
 }
 
 /// Adds the parts of a part that the body doesn't name that differ between two terms of it, each by the steps from the
-/// named value, which `steps` has for the part. Returns whether terms can name each changed part apart from the rest. A
-/// slice's elements change together, and so does a value that the loop replaces whole.
+/// named value, which `steps` has for the part. The elements of a sequence that change at an index all change, and so
+/// does everything in a value that the loop replaces whole.
 fn changed_parts(
     steps: &mut Vec<StorageProjection>,
     term: &ExecutionCondition,
     incoming: &ExecutionCondition,
     found: &mut BTreeSet<Vec<StorageProjection>>,
-) -> bool {
+) {
     if term == incoming {
-        return true;
+        return;
     }
 
     let ((base, parts), (incoming_base, incoming_parts)) = (overlay(term), overlay(incoming));
 
-    if base != incoming_base || (parts.is_empty() && incoming_parts.is_empty()) {
+    if steps.last() == Some(&ELEMENTS) || base != incoming_base || (parts.is_empty() && incoming_parts.is_empty()) {
         found.insert(steps.clone());
 
-        return true;
+        return;
     }
 
     for part in parts
@@ -274,20 +266,10 @@ fn changed_parts(
         .map(|(part, _)| *part)
         .collect::<BTreeSet<_>>()
     {
-        if part == StorageProjection::AnyElement {
-            return false;
-        }
-
         steps.push(part);
 
-        let named = changed_parts(steps, &part_of(term, part), &part_of(incoming, part), found);
+        changed_parts(steps, &part_of(term, part), &part_of(incoming, part), found);
 
         steps.pop();
-
-        if !named {
-            return false;
-        }
     }
-
-    true
 }
