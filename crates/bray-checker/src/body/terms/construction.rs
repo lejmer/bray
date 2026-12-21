@@ -183,11 +183,11 @@ impl TermAnalysis<'_> {
     }
 
     /// Returns the term of a method of a trait view, which comes with the address of the viewed value. That address stands
-    /// for the view, so the receiver of the call does too.
+    /// for the view, so the receiver of the call does too. It stays a borrow, because the call can change the value.
     pub(super) fn view_method(&self, state: &TermState, view: &MirOperand, result: MirValueId) -> ExecutionCondition {
         let receiver = StorageProjection::TupleElement(SymbolOrdinal::new(1));
 
-        self.with_parts(state, self.opaque_value(result), [(receiver, view)])
+        ExecutionCondition::constructed(self.opaque_value(result), Arc::new([(receiver, self.operand(state, view))]))
     }
 
     /// Returns the term of a new repeated array, whose elements are all what its one operand holds.

@@ -1133,6 +1133,40 @@ fn a_borrow_of_what_a_view_shows_is_the_same_view() {
 }
 
 #[test]
+fn a_view_calls_a_method_whose_clauses_use_self_but_do_not_name_its_type() {
+    let source = "trusted module app;
+        trusted predicate live<T>(value: &T);
+        const func fits<T>(pos value: &T) -> bool executes(pure, total) { return true; }
+        trait Surface {
+            const func size() -> usize executes(pure, total);
+            mut func fill() requires(self.size() == 0) ensures(self.size() > 1);
+            func part() -> &usize borrows(self);
+            func ends() when(self.size() > 1) { executes(total) };
+            func trusts() requires(trusted live<Self>(value = &self));
+            func names() requires(fits<Self>(&self));
+        }
+        func unproven(pos value: &mut view Surface) { value.fill(); }
+        func proven(pos value: &mut view Surface) executes(total) requires(value.size() > 1) { value.ends(); }
+        func generic<T>(pos value: &T) executes(total) with(T: Surface) requires(value.size() > 1) { value.ends(); }
+        func filled(pos value: &mut view Surface) requires(value.size() == 0) {
+            value.fill();
+            proven(value);
+            _ = value.part();
+        }
+        func trusting(pos value: &view Surface) { value.trusts(); }
+        func naming(pos value: &view Surface) { value.names(); }";
+
+    assert_eq!(
+        errors_by_function(source),
+        [
+            ("unproven", DiagnosticKind::CheckingRequirementNotProven),
+            ("trusting", DiagnosticKind::CheckingNoApplicableCandidate),
+            ("naming", DiagnosticKind::CheckingNoApplicableCandidate)
+        ]
+    );
+}
+
+#[test]
 fn a_default_body_uses_self_as_a_value_that_implements_the_trait() {
     let source = "module app;
         trait Encoder<const N: usize> {

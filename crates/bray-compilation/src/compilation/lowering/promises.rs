@@ -15,9 +15,9 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticBag, DiagnosticExecutionProofFailure, DiagnosticId, DiagnosticKind, DiagnosticLabel,
     DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
-use bray_ir::{MirCallTarget, MirCleanupPlan, MirCleanupReport, MirOperationKind, MirUnit};
+use bray_ir::{MirCleanupPlan, MirCleanupReport, MirOperationId, MirOperationKind, MirUnit};
 use bray_source::SourceSpan;
-use bray_symbols::{CallFacts, CallableConstness, CallableInstanceData, ConstantTermId, ExecutionProperty};
+use bray_symbols::{CallFacts, CallableConstness, ConstantTermId, ExecutionProperty};
 
 use super::super::Compilation;
 use super::clauses::source_span;
@@ -360,21 +360,20 @@ impl Compilation {
         })
     }
 
-    /// Returns what the declarations that a body calls promise in some domains only.
+    /// Returns what the declarations that a body calls promise in some domains only, for each call.
     fn called_promises(
         &self,
         mir: &MirUnit,
         cancellation: &CancellationToken,
     ) -> Result<CalledPromises, FactQueryError> {
-        let mut seen = BTreeSet::new();
         let mut promised = CalledPromises::new();
 
-        for operation in mir.operations() {
+        for (id, operation) in mir.operations_with_ids() {
             let MirOperationKind::Call(call) = operation.kind() else {
                 continue;
             };
 
-            let (MirCallTarget::Direct(callee), Some(behaviors)) = (call.target(), call.phase_behaviors()) else {
+            let Some(behaviors) = call.phase_behaviors() else {
                 continue;
             };
 
@@ -383,23 +382,30 @@ impl Compilation {
             if [ExecutionProperty::Pure, ExecutionProperty::Total]
                 .iter()
                 .all(|property| unconditional.contains(property))
-                || !seen.insert(callee.instance())
             {
                 continue;
             }
 
-            let contract = self.declared_execution_contract(callee.instance(), cancellation)?;
+            let Some(callee) = self.called_declaration(mir, call, cancellation)? else {
+                continue;
+            };
+
+            let contract = self.declared_execution_contract(callee.instance, cancellation)?;
 
             for domain in contract.domains.iter() {
                 let kept = ExecutionProperty::ALL
                     .into_iter()
-                    .filter(|property| domain.properties.iter().any(|declared| declared.implies(*property)));
+                    .filter(|property| domain.properties.iter().any(|declared| declared.implies(*property)))
+                    .collect::<Vec<_>>();
+
+                if kept.is_empty() {
+                    continue;
+                }
+
+                let entry = callee.for_its_receiver(self.semantic_value_store()?, &domain.entry)?;
 
                 for property in kept {
-                    promised
-                        .entry((callee.instance(), property))
-                        .or_default()
-                        .push(Arc::clone(&domain.entry));
+                    promised.entry((id, property)).or_default().push(Arc::clone(&entry));
                 }
             }
         }
@@ -442,7 +448,7 @@ impl Compilation {
 }
 
 /// The entry conditions of the domains in which a callee promises a property.
-type CalledPromises = BTreeMap<(CallableInstanceData, ExecutionProperty), PromisedEntries>;
+type CalledPromises = BTreeMap<(MirOperationId, ExecutionProperty), PromisedEntries>;
 
 /// Returns the error for a body that can change storage that its declaration doesn't name.
 fn exceeded_write_set(limit: SourceSpan, failure: &ExecutionVerificationFailure<SourceSpan>) -> Diagnostic {
