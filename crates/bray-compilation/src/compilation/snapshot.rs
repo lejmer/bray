@@ -359,6 +359,10 @@ fn reuse_mapped_cells(
     reuse!(symbolic_constant_terms, |key| {
         CompilationFactKey::SymbolicConstantTerm(key.clone())
     });
+
+    reuse!(embedded_constant_values, |key| {
+        CompilationFactKey::EmbeddedConstantValue(key.clone())
+    });
 }
 
 fn reuse_indexed_cells<T>(

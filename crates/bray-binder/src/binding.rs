@@ -23,6 +23,7 @@ pub use directive::{bind_callable_type_directives, bind_directive_template, malf
 pub use error::BindingError;
 pub(crate) use error::BindingResult;
 pub(crate) use expression::ExpressionBinder;
+pub(crate) use name::symbol_name;
 pub use type_expression::{
     AccessPathClauses, CallableTypeQualifiers, ClauseBound, ClauseName, ClausePath, ClauseStep, TypeExpressionBinder,
     TypeExpressionImports, TypeExpressionScope, TypeParameterBinding, bind_access_path_clauses, bind_callable_abi,

@@ -176,6 +176,7 @@ pub(in crate::compilation) struct CompilationState {
     pub(in crate::compilation) declared_units:
         FactCell<Result<crate::compilation::unit::DeclaredUnitIndex, FactQueryError>>,
     pub(in crate::compilation) symbolic_constant_terms: UnitQueryCache<ConstantTermId>,
+    pub(in crate::compilation) embedded_constant_values: UnitQueryCache<bray_checker::EvaluatedConstantCall>,
     pub(in crate::compilation) embedded_constant_expectations:
         Mutex<BTreeMap<ConstantExpressionOccurrenceKey, ConstantExpressionExpectedType>>,
     pub(in crate::compilation) constant_instances:

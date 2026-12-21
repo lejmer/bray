@@ -563,7 +563,7 @@ func return_literal() -> i32?
 }
 
 #[test]
-fn annotated_nullable_local_constant_initializers_retain_nullable_storage() {
+fn annotated_nullable_local_constants_lower_to_nullable_values() {
     let compilation = compilation(
         r#"module app;
 
@@ -590,19 +590,17 @@ func main() -> i32?
 
     let mir = lowered_mir(&lowered);
 
-    let Some(MirTerminatorKind::Return { value: Some(MirOperand::Copy(place)) }) =
+    let Some(MirTerminatorKind::Return { value: Some(MirOperand::Constant { ty, .. }) }) =
         mir.blocks().last().map(|block| block.terminator().kind())
     else {
-        panic!("nullable local constant must lower through typed storage: {mir:#?}");
+        panic!("a nullable local constant must lower to its value: {mir:#?}");
     };
 
     let values = compilation
         .semantic_value_store()
         .unwrap_or_else(|error| panic!("semantic values must be available: {error:?}"));
 
-    let ty = values.type_data(place.ty());
-
-    assert!(matches!(ty, TypeData::Nullable(_)));
+    assert!(matches!(values.type_data(*ty), TypeData::Nullable(_)));
 }
 
 #[test]

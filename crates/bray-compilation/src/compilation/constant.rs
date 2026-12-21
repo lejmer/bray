@@ -1,3 +1,4 @@
+mod block;
 mod call;
 mod contract;
 mod definition;

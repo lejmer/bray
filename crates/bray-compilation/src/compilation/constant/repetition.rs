@@ -1,9 +1,6 @@
-use std::collections::{BTreeMap, BTreeSet};
-
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundBlockItem, BoundExpression, BoundExpressionId, BoundReferenceTarget,
-    BoundStructuredExpressionKind, BoundUnit, BoundUnitKey, BoundWalkControl, BoundWalkEvent, BoundWalkOutcome,
-    CheckedExpressionSemantics, walk_bound_unit_view,
+    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, BoundUnit, BoundUnitKey,
+    BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, CheckedExpressionSemantics, walk_bound_unit_view,
 };
 use bray_checker::semantic_unit_context;
 use bray_checker::{
@@ -11,7 +8,7 @@ use bray_checker::{
     DefaultPatternChecker, PatternCheckInput, PatternChecker,
 };
 use bray_diagnostics::DiagnosticBag;
-use bray_symbols::{AnyLocalSymbolId, ConstantTermId};
+use bray_symbols::ConstantTermId;
 
 use super::CompilationConstantCallResolver;
 use crate::compilation::Compilation;
@@ -58,46 +55,16 @@ impl Compilation {
         let request = CheckerUnitView::new(bound, &semantic_context, &context);
         let resolver = CompilationConstantCallResolver::new(self, cancellation);
 
-        let initializers = bound
-            .tree()
-            .blocks()
-            .flat_map(|(_, block)| block.items())
-            .filter_map(|item| {
-                let BoundBlockItem::LocalConstant(local) = item else {
-                    return None;
-                };
-
-                Some((AnyLocalSymbolId::from(local.symbol()?), local.initializer()))
-            })
-            .collect::<BTreeMap<_, _>>();
-
-        let mut pending = repetitions.iter().map(|(_, count)| *count).collect::<Vec<_>>();
-
-        let mut required = BTreeSet::new();
         let mut has_patterns = false;
 
-        while let Some(root) = pending.pop() {
-            cancellation.check()?;
-
-            let outcome = walk_bound_unit_view(bound.view(), root, |event| {
+        for (_, count) in &repetitions {
+            let outcome = walk_bound_unit_view(bound.view(), *count, |event| {
                 has_patterns |= matches!(event, BoundWalkEvent::Enter(AnyBoundNodeId::Pattern(_)));
-
-                if let BoundWalkEvent::Enter(AnyBoundNodeId::Expression(id)) = event
-                    && let Some(BoundExpression::Name(name)) = bound.view().expression(id)
-                    && let BoundReferenceTarget::Local(local @ AnyLocalSymbolId::Constant(_)) = name.target()
-                    && required.insert(local)
-                {
-                    pending.push(*initializers.get(&local).expect("local constant retains its initializer"));
-                }
 
                 BoundWalkControl::Continue
             });
 
-            assert_eq!(
-                outcome,
-                BoundWalkOutcome::Completed,
-                "bound count dependencies form a complete tree"
-            );
+            assert_eq!(outcome, BoundWalkOutcome::Completed, "a bound count forms a complete tree");
         }
 
         let mut diagnostics = DiagnosticBag::new();
@@ -133,29 +100,6 @@ impl Compilation {
             input = input.with_patterns(patterns);
         }
 
-        // Local identities follow declaration order. Binding excludes forward local references.
-        for local in required {
-            let initializer = initializers[&local];
-
-            if semantics.types().expression(initializer).is_none_or(|ty| ty.is_recovered()) {
-                continue;
-            }
-
-            input = input.with_root(initializer).with_references(self.symbolic_references(
-                bound,
-                semantics.selections(),
-                initializer,
-            )?);
-
-            let result = checker_result(DefaultConstantChecker.check_constant_term(request, &input))?;
-
-            if !result.diagnostics().has_errors() {
-                input = input.with_local_terms([(local, *result.value())]);
-            }
-
-            diagnostics.extend(result.diagnostics().iter().cloned());
-        }
-
         let mut lengths = Vec::new();
 
         for (expression, count) in repetitions {
@@ -169,6 +113,7 @@ impl Compilation {
                 bound,
                 semantics.selections(),
                 count,
+                cancellation,
             )?);
 
             let result = checker_result(DefaultConstantChecker.check_constant_term(request, &input))?;
@@ -182,7 +127,16 @@ impl Compilation {
                 continue;
             }
 
-            let normalized = context.normalize_array_length(term)?;
+            let source = request.source(
+                bound
+                    .view()
+                    .expression(count)
+                    .expect("a bound count forms a complete tree")
+                    .origin()
+                    .source_anchor(),
+            );
+
+            let normalized = context.normalize_array_length(term, Some(source.span()))?;
 
             if !normalized.diagnostics().has_errors() {
                 lengths.push((expression, *normalized.value()));

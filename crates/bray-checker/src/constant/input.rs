@@ -4,7 +4,7 @@ use bray_bound_tree::{
     BoundExpressionId, CheckedExpressionSemantics, CheckedExpressionTypes, CheckedPatterns, CheckedSemanticSelections,
 };
 use bray_source::SourceSpan;
-use bray_symbols::{AnyLocalSymbolId, ConstantTermId, ConstantValueId};
+use bray_symbols::{ConstantTermId, ConstantValueId};
 
 use super::{ConstantCallResolver, ConstantEvaluationLimits, EvaluatedConstantCall};
 
@@ -40,7 +40,6 @@ pub struct ConstantEvaluationInput<'input, Upstream = std::convert::Infallible> 
     patterns: Option<&'input CheckedPatterns>,
     root: Option<BoundExpressionId>,
     references: BTreeMap<BoundExpressionId, ConstantReferenceResolution>,
-    local_terms: BTreeMap<AnyLocalSymbolId, ConstantTermId>,
     call_resolver: Option<&'input dyn ConstantCallResolver<UpstreamError = Upstream>>,
     destination: ConstantDestination,
     retain_nested_term_types: bool,
@@ -72,7 +71,6 @@ impl<'input, Upstream> ConstantEvaluationInput<'input, Upstream> {
             patterns: None,
             root: None,
             references: BTreeMap::new(),
-            local_terms: BTreeMap::new(),
             call_resolver: None,
             destination: ConstantDestination::General,
             retain_nested_term_types: false,
@@ -135,21 +133,6 @@ impl<'input, Upstream> ConstantEvaluationInput<'input, Upstream> {
         self
     }
 
-    /// Supplies closed or symbolic values for local constants visible at the selected root.
-    /// Repeated local identities must have the same term.
-    pub fn with_local_terms(mut self, terms: impl IntoIterator<Item = (AnyLocalSymbolId, ConstantTermId)>) -> Self {
-        for (local, term) in terms {
-            let previous = self.local_terms.insert(local, term);
-
-            assert!(
-                previous.is_none_or(|previous| previous == term),
-                "local constant {local:?} must have one symbolic term"
-            );
-        }
-
-        self
-    }
-
     /// Uses explicit deterministic resource limits for this evaluation.
     pub const fn with_limits(mut self, limits: ConstantEvaluationLimits) -> Self {
         self.limits = limits;
@@ -178,10 +161,6 @@ impl<'input, Upstream> ConstantEvaluationInput<'input, Upstream> {
     /// Returns the caller-resolved dependency for one constant reference occurrence.
     pub fn reference(&self, expression: BoundExpressionId) -> Option<ConstantReferenceResolution> {
         self.references.get(&expression).cloned()
-    }
-
-    pub(crate) fn local_term(&self, local: AnyLocalSymbolId) -> Option<ConstantTermId> {
-        self.local_terms.get(&local).copied()
     }
 
     pub(crate) const fn call_resolver(&self) -> Option<&dyn ConstantCallResolver<UpstreamError = Upstream>> {

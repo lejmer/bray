@@ -11,9 +11,9 @@ use bray_syntax::{
 
 use super::BindingResult;
 use super::name::{is_bytes_type_path, name_is_available, symbol_name};
-use crate::BindingQueryContext;
 use crate::binder::{Binder, ControlTarget, ControlTargetKind, PatternBindingMode};
 use crate::lookup::PathBindingContext;
+use crate::{BinderDependency, BindingQueryContext};
 
 pub(crate) trait BlockBindingOperations<C>
 where
@@ -202,9 +202,11 @@ where
             .bind_type_expression(self, scope, Some(&syntax.type_expression()))?
             .unwrap_or_else(|| BoundTypeReference::new(SyntaxAnchor::from_node(&syntax.type_expression()), None));
 
-        let initializer = operations.bind_expression(self, scope, syntax.expression().as_ref())?;
-
         let anchor = SyntaxAnchor::from_node(syntax);
+        let initializer = self.unit().key().block_constant(anchor);
+
+        self.record_dependency(BinderDependency::Unit(initializer));
+
         let token = syntax.identifier_token();
         let context = operations.path_context(self, scope)?;
 
@@ -233,7 +235,6 @@ where
             self.source_origin(syntax),
             symbol,
             declared_type,
-            initializer,
             syntax.is_recovered(),
         ))
     }
@@ -249,9 +250,7 @@ where
                 || binder.expression_is_recovered(binding.initializer())
                 || binder.pattern_is_recovered(binding.pattern())
         }
-        BoundBlockItem::LocalConstant(constant) => {
-            constant.is_recovered() || binder.expression_is_recovered(constant.initializer())
-        }
+        BoundBlockItem::LocalConstant(constant) => constant.is_recovered(),
         BoundBlockItem::Expression(expression) => binder.expression_is_recovered(*expression),
     }
 }
@@ -305,9 +304,10 @@ mod tests {
         assert!(matches!(block.items()[1], BoundBlockItem::LocalConstant(_)));
         assert!(matches!(block.items()[2], BoundBlockItem::Expression(_)));
 
-        assert_eq!(operations.visible_names, vec![(0, 0), (1, 0), (1, 1)]);
+        // The initializer of the constant is bound in a unit of its own.
+        assert_eq!(operations.visible_names, vec![(0, 0), (1, 1)]);
 
-        assert_eq!(operations.control_targets, vec![ControlTargetKind::Block; 3]);
+        assert_eq!(operations.control_targets, vec![ControlTargetKind::Block; 2]);
 
         let Some(scope) = result
             .unit()

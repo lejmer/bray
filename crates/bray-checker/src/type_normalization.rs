@@ -2,8 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    CallableParameterData, CallableSignature, CallableTypeData, GenericArgument, GenericSubstitutionData,
-    GenericSubstitutionId, TraitApplicationData, TraitApplicationId, TypeData, TypeId,
+    CallableParameterData, CallableSignature, CallableTypeData, ConstantTermData, ConstantTermId, ConstantValueKind,
+    GenericArgument, GenericSubstitutionData, GenericSubstitutionId, TraitApplicationData, TraitApplicationId,
+    TypeData, TypeId,
 };
 
 use crate::{CheckerQueryError, CheckerRequestContext};
@@ -73,6 +74,18 @@ where
             equalities: representatives,
             normalized: BTreeMap::new(),
             active: BTreeSet::new(),
+        }
+    }
+
+    /// Returns whether a term is the error value of a constant whose failure was reported where it is written.
+    fn is_failed_constant(&self, term: ConstantTermId) -> bool {
+        let values = self.request.semantic_values();
+
+        match values.constant_term_data(term) {
+            ConstantTermData::Value(value) => {
+                matches!(values.constant_value_data(*value).kind(), ConstantValueKind::Error)
+            }
+            _ => false,
         }
     }
 
@@ -252,8 +265,8 @@ where
                 let element = self.normalize_type(*element)?;
 
                 let length = self.normalize_term(*length)?;
-                let length = self.request.normalize_array_length(length)?;
-                let recovered = length.diagnostics().has_errors();
+                let length = self.request.normalize_array_length(length, None)?;
+                let recovered = length.diagnostics().has_errors() || self.is_failed_constant(*length.value());
 
                 self.diagnostics.extend(length.diagnostics().iter().cloned());
 

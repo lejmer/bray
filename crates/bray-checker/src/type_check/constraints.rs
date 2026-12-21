@@ -394,10 +394,7 @@ where
 
                     push_expected_initializer(&mut expectations, binding.initializer(), expected);
                 }
-                BoundBlockItem::LocalConstant(constant) => {
-                    push_expected_initializer(&mut expectations, constant.initializer(), constant.declared_type().ty());
-                }
-                BoundBlockItem::Expression(_) => {}
+                BoundBlockItem::LocalConstant(_) | BoundBlockItem::Expression(_) => {}
             }
         }
     }

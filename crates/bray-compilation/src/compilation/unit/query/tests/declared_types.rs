@@ -87,11 +87,13 @@ fn declared_value_type_templates_publish_lazy_source_evidence_and_constraints() 
         Err(error) => panic!("bound callable must remain available: {error:?}"),
     };
 
-    let [nested] = bound.value().nested_units() else {
-        panic!("test callable must retain one anonymous callable");
-    };
-
-    let nested = nested.clone();
+    let nested = bound
+        .value()
+        .nested_units()
+        .iter()
+        .find(|nested| nested.kind() == bray_bound_tree::BoundUnitKind::AnonymousCallable)
+        .expect("the test callable has an anonymous callable")
+        .clone();
 
     let nested_templates = match compilation.declared_value_type_templates(nested.clone()) {
         Ok(analysis) => analysis,
@@ -305,7 +307,8 @@ fn has_value_kind(analysis: &DeclaredValueTypeTemplates, kind: SymbolKind) -> bo
         DeclaredValueTypeTerm::Value(BoundReferenceTarget::Surface(symbol)) => symbol.kind() == kind,
         DeclaredValueTypeTerm::Expression(_)
         | DeclaredValueTypeTerm::Pattern(_)
-        | DeclaredValueTypeTerm::BoxStoragePolicy(_) => false,
+        | DeclaredValueTypeTerm::BoxStoragePolicy(_)
+        | DeclaredValueTypeTerm::ConstantResult => false,
     })
 }
 

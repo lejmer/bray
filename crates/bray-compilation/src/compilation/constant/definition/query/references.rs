@@ -4,7 +4,7 @@ use bray_bound_tree::{AnyBoundNodeId, BoundExpressionId, BoundReferenceTarget, B
 use bray_checker::{ConstantEvaluationLimits, ConstantReferenceResolution};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    AnyConstantDefinitionId, AnySymbolId, ConstantInstanceKey, ConstantTermData, ConstantValueId,
+    AnyConstantDefinitionId, AnyLocalSymbolId, AnySymbolId, ConstantInstanceKey, ConstantTermData, ConstantValueId,
     GenericSubstitutionId, TypeId,
 };
 
@@ -21,6 +21,7 @@ impl Compilation {
         bound: &BoundUnit,
         selections: &CheckedSemanticSelections,
         root: impl Into<AnyBoundNodeId>,
+        cancellation: &CancellationToken,
     ) -> Result<Vec<(BoundExpressionId, ConstantReferenceResolution)>, FactQueryError> {
         let values = self.semantic_value_store()?;
 
@@ -43,6 +44,9 @@ impl Compilation {
 
                     Ok(ConstantReferenceResolution::Term(term))
                 }
+                BoundReferenceTarget::Local(AnyLocalSymbolId::Constant(constant)) => self
+                    .block_constant_term(bound, constant, cancellation)
+                    .map(ConstantReferenceResolution::Term),
                 BoundReferenceTarget::Local(_) => Ok(ConstantReferenceResolution::Invalid),
             }
         })
@@ -180,11 +184,11 @@ impl Compilation {
                     }),
                 BoundReferenceTarget::Surface(AnySymbolId::GenericConstParameter(parameter)) => {
                     let Some(substitution) = &substitution else {
-                        return Err(SemanticQueryFailure::contract(
-                            SemanticQueryContext::Expression { unit: unit.clone(), expression },
-                            SemanticQueryViolation::Missing(SemanticDataKind::GenericSubstitution),
-                        )
-                        .into());
+                        // A closed expression can still name a parameter where the evaluation never arrives.
+                        return values
+                            .intern_constant_term(ConstantTermData::Parameter(parameter))
+                            .map(ConstantReferenceResolution::Term)
+                            .map_err(FactQueryError::SemanticValueStore);
                     };
 
                     let Some(bray_symbols::GenericArgument::Constant(term)) =
@@ -270,6 +274,17 @@ impl Compilation {
                         Err(error) => Err(error),
                     }
                 }
+                BoundReferenceTarget::Local(AnyLocalSymbolId::Constant(constant)) => match context.substitution {
+                    Some(substitution) => self.instantiated_block_constant_reference(
+                        bound,
+                        constant,
+                        substitution,
+                        context.contextual_self,
+                        cancellation,
+                        &mut dependency_diagnostics,
+                    ),
+                    None => self.block_constant_reference(bound, constant, cancellation, &mut dependency_diagnostics),
+                },
                 BoundReferenceTarget::Local(_) => Err(SemanticQueryFailure::contract(
                     SemanticQueryContext::Expression { unit: unit.clone(), expression },
                     SemanticQueryViolation::Unsupported(SemanticDataKind::ConstantDefinition),

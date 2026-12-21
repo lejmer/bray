@@ -329,6 +329,11 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
 
             "symbolic_constant_term"
         }
+        Fact::EmbeddedConstantValue(unit) => {
+            push_bound_unit_key(fields, unit);
+
+            "embedded_constant_value"
+        }
         Fact::DeclarationChunk(source) => {
             fields.push(count_field("source", u64::from(source.raw())));
 

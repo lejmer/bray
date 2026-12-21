@@ -15,6 +15,8 @@ pub enum DeclaredValueTypeTerm {
     Pattern(BoundPatternId),
     /// One local or compilation-wide value identity.
     Value(BoundReferenceTarget),
+    /// The value that a constant expression without a symbol of its own gives.
+    ConstantResult,
 }
 
 /// A source-declared type template attached to one semantic subject.

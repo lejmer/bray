@@ -155,7 +155,7 @@ impl<'binding> DeclaredValueTypeBinding<'binding> {
 
         match expression {
             BoundExpression::Name(name) => {
-                self.bind_surface_reference_type(name.target())?;
+                self.bind_reference_type(name.target())?;
 
                 self.add_constraint(
                     DeclaredValueTypeConstraintKind::DefinitionUse,
@@ -228,17 +228,9 @@ impl<'binding> DeclaredValueTypeBinding<'binding> {
                 }
                 BoundBlockItem::LocalConstant(constant) => {
                     let template = self.bind_type_anchor(constant.declared_type().syntax())?;
-                    let initializer = DeclaredValueTypeTerm::Expression(constant.initializer());
 
-                    match constant.symbol() {
-                        Some(symbol) => {
-                            let value = local_value(symbol.into());
-
-                            self.add_evidence(value, template);
-
-                            self.add_constraint(DeclaredValueTypeConstraintKind::Initializer, initializer, value);
-                        }
-                        None => self.add_evidence(initializer, template),
+                    if let Some(symbol) = constant.symbol() {
+                        self.add_evidence(local_value(symbol.into()), template);
                     }
                 }
                 BoundBlockItem::Expression(_) => {}

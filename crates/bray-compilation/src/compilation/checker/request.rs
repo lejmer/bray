@@ -284,17 +284,16 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         &self,
         occurrence: bray_symbols::ConstantExpressionOccurrence,
     ) -> CheckerQueryResult<DiagnosticResult<bray_symbols::ConstantTermId>> {
-        // The checker request contract returns an owned result across the crate boundary.
         self.binding_context
             .compilation()
-            .embedded_constant_term_with_cancellation(occurrence, self.binding_context.cancellation())
-            .map(|result| (*result).clone())
+            .valued_embedded_constant_term(occurrence, self.binding_context.cancellation())
             .map_err(checker_query_error)
     }
 
     fn normalize_array_length(
         &self,
         term: bray_symbols::ConstantTermId,
+        span: Option<bray_source::SourceSpan>,
     ) -> CheckerQueryResult<DiagnosticResult<bray_symbols::ConstantTermId>> {
         let values = self.semantic_values();
 
@@ -318,7 +317,7 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         let result_type =
             bray_checker::representation_type_for_context(self, bray_compiler_known::RepresentationRole::ScalarUsize);
 
-        let evaluated = checker_result(bray_checker::evaluate_constant_term(self, term, result_type, &resolver, None))
+        let evaluated = checker_result(bray_checker::evaluate_constant_term(self, term, result_type, &resolver, span))
             .map_err(checker_query_error)?;
 
         Ok(evaluated.map(|evaluated| {

@@ -173,6 +173,19 @@ impl Compilation {
             let symbol = match node {
                 bray_bound_tree::BoundExpression::Name(name) => match name.target() {
                     bray_bound_tree::BoundReferenceTarget::Surface(symbol) => symbol,
+                    target @ bray_bound_tree::BoundReferenceTarget::Local(bray_symbols::AnyLocalSymbolId::Constant(
+                        constant,
+                    )) => {
+                        let resolution = self.block_constant_reference(bound, constant, cancellation, diagnostics)?;
+
+                        if let Some(value) = evaluated(resolution) {
+                            let key = bray_checker::ExecutionPlace::from(target);
+
+                            each(ConstantPlace { key: key.clone(), constant: key }, Some(value));
+                        }
+
+                        continue;
+                    }
                     _ => continue,
                 },
                 _ => continue,

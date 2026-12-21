@@ -342,9 +342,11 @@ pub trait CheckerRequestContext: Sync {
     ) -> CheckerQueryResult<DiagnosticResult<bray_symbols::ConstantTermId>, Self::UpstreamError>;
 
     /// Normalizes a closed array extent while retaining unresolved generic terms.
+    /// Errors point at `span`, the place that writes the extent, when the caller knows it.
     fn normalize_array_length(
         &self,
         term: bray_symbols::ConstantTermId,
+        span: Option<bray_source::SourceSpan>,
     ) -> CheckerQueryResult<DiagnosticResult<bray_symbols::ConstantTermId>, Self::UpstreamError>;
 
     /// Materializes a closed generic constant in its instantiated declared type.

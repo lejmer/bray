@@ -32,6 +32,7 @@ pub(crate) const fn profile_query_kind(key: &CompilationFactKey) -> ProfileQuery
         CompilationFactKey::ExpressionSemantics(_) => ProfileQueryKind::ExpressionSemantics,
         CompilationFactKey::ProvisionalExpressionSemantics(_) => ProfileQueryKind::ProvisionalExpressionSemantics,
         CompilationFactKey::SymbolicConstantTerm(_) => ProfileQueryKind::SymbolicConstantTerm,
+        CompilationFactKey::EmbeddedConstantValue(_) => ProfileQueryKind::EmbeddedConstantValue,
         CompilationFactKey::DeclarationChunk(_) => ProfileQueryKind::DeclarationChunk,
         CompilationFactKey::DeclarationTable => ProfileQueryKind::DeclarationTable,
         CompilationFactKey::ProductSourceGraph => ProfileQueryKind::ProductSourceGraph,

@@ -357,7 +357,9 @@ fn directive_integer_argument(
         ConstantExpressionExpectedType::Resolved(usize_type?),
     );
 
-    let value = compilation.embedded_constant_value_with_cancellation(occurrence, cancellation)?;
+    let key = compilation.embedded_constant_key(occurrence)?;
+    let value = compilation.embedded_constant_evaluation(key, cancellation)?;
+    let value = value.result();
 
     diagnostics.add_range(value.diagnostics().iter().cloned());
 
@@ -365,7 +367,7 @@ fn directive_integer_argument(
         return Ok(None);
     }
 
-    let data = compilation.semantic_value_store()?.constant_value_data(*value.value());
+    let data = compilation.semantic_value_store()?.constant_value_data(value.value().value());
 
     let bray_symbols::ConstantValueKind::Integer(value) = data.kind() else {
         return Ok(None);
@@ -430,7 +432,9 @@ fn directive_string_argument(
         ConstantExpressionExpectedType::Resolved(string_type?),
     );
 
-    let value = compilation.embedded_constant_value_with_cancellation(occurrence, cancellation)?;
+    let key = compilation.embedded_constant_key(occurrence)?;
+    let value = compilation.embedded_constant_evaluation(key, cancellation)?;
+    let value = value.result();
 
     diagnostics.add_range(value.diagnostics().iter().cloned());
 
@@ -438,7 +442,7 @@ fn directive_string_argument(
         return Ok(DirectiveStringValue::Recovered);
     }
 
-    let data = compilation.semantic_value_store()?.constant_value_data(*value.value());
+    let data = compilation.semantic_value_store()?.constant_value_data(value.value().value());
 
     let bray_symbols::ConstantValueKind::String(value) = data.kind() else {
         return Ok(DirectiveStringValue::Recovered);
