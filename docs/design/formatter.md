@@ -1,8 +1,8 @@
 # Source formatter design
 
-`bray-formatter` owns deterministic source layout over the parser's lossless syntax. The [Bray style
-guide](../contributing/bray-style-guide.md) owns the formatting conventions. Project selection and command-line policy
-belong to the tools that call the formatter.
+`bray-formatter` owns deterministic source layout over the parser's lossless syntax. Its golden tests define each layout
+rule. The [Bray style guide](../contributing/bray-style-guide.md) covers the choices that need a writer's judgment.
+Project selection and command-line policy belong to the tools that call the formatter.
 
 ## Syntax-preserving layout
 

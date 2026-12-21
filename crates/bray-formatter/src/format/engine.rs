@@ -18,8 +18,8 @@ use super::line_ending;
 use super::model::{FormatTextError, FormattedSource, SourceSyntaxErrors};
 use super::rewrite::simplify_nested_conditionals;
 use super::syntax::{
-    braced_body_is_empty, compact_match_arm_body_is_empty, is_close_delimiter, is_declaration_clause_keyword,
-    is_open_delimiter,
+    braced_body_is_empty, compact_match_arm_body_is_empty, ends_with_documentation_comment, is_close_delimiter,
+    is_declaration_clause_keyword, is_open_delimiter, required_token_text, required_trivia_text,
 };
 use super::writer::FormatWriter;
 use crate::{FormatterConfiguration, FormatterDecision, FormatterRule};
@@ -703,7 +703,15 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         }
 
         if saw_comment {
-            self.apply_trivia_line_breaks(line_breaks);
+            // A Braydoc comment stays next to the declaration it documents.
+            let documents_next = ends_with_documentation_comment(trivia)
+                && self.configuration.is_enabled(FormatterRule::CommentPlacement);
+
+            self.apply_trivia_line_breaks(if documents_next {
+                line_breaks.min(1)
+            } else {
+                line_breaks
+            });
         }
     }
 
@@ -778,20 +786,6 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
                 .filter(|kind| **kind == SyntaxKind::BlockExpression)
                 .count()
                 == 1
-    }
-}
-
-fn required_token_text<'source>(token: &SyntaxToken, source_text: &'source str) -> &'source str {
-    match token.text(source_text) {
-        Some(text) => text,
-        None => panic!("syntax token range must be covered by its source snapshot"),
-    }
-}
-
-fn required_trivia_text<'source>(trivia: &SyntaxTrivia, source_text: &'source str) -> &'source str {
-    match trivia.text(source_text) {
-        Some(text) => text,
-        None => panic!("syntax trivia range must be covered by its source snapshot"),
     }
 }
 

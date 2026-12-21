@@ -115,11 +115,7 @@ func match_result(pos value: bool) -> bool
     match value
     {
         case true { return false; }
-
-        case false
-        {
-            return true;
-        }
+        case false { return true; }
     };
 }
 

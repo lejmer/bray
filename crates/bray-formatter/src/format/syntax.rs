@@ -78,3 +78,30 @@ pub(super) const fn is_close_delimiter(kind: SyntaxKind) -> bool {
         SyntaxKind::CloseParenToken | SyntaxKind::CloseBracketToken | SyntaxKind::GreaterToken
     )
 }
+
+pub(super) fn required_token_text<'source>(token: &SyntaxToken, source_text: &'source str) -> &'source str {
+    match token.text(source_text) {
+        Some(text) => text,
+        None => panic!("syntax token range must be covered by its source snapshot"),
+    }
+}
+
+pub(super) fn required_trivia_text<'source>(trivia: &SyntaxTrivia, source_text: &'source str) -> &'source str {
+    match trivia.text(source_text) {
+        Some(text) => text,
+        None => panic!("syntax trivia range must be covered by its source snapshot"),
+    }
+}
+
+/// Whether the last comment in a run of trivia is a Braydoc comment.
+pub(super) fn ends_with_documentation_comment(trivia: &[SyntaxTrivia]) -> bool {
+    trivia
+        .iter()
+        .rfind(|item| item.kind() != SyntaxKind::WhitespaceTrivia)
+        .is_some_and(|item| {
+            matches!(
+                item.kind(),
+                SyntaxKind::DocumentationLineCommentTrivia | SyntaxKind::DocumentationBlockCommentTrivia
+            )
+        })
+}
