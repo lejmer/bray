@@ -19,9 +19,7 @@ fn fixed_array_generators_report_divergent_yield_cardinality() {
         }
         "#;
 
-    assert_generator_problem(source, "[each", |problem| {
-        matches!(problem, Problem::YieldCountNotExact { .. })
-    });
+    assert_generator_problem(source, "[each", |problem| matches!(problem, Problem::YieldCountNotExact { .. }));
 
     assert_goal_state_diagnostic_kind(
         compilation(source).check_diagnostics(),
