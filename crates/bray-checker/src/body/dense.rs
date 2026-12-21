@@ -142,9 +142,9 @@ impl<I: DenseIndex> DenseRows<I> {
         union_words(self.row_mut(row), &added.words);
     }
 
-    /// Replaces the set of a row.
-    pub(super) fn set_row(&mut self, row: usize, set: &DenseSet<I>) {
-        self.row_mut(row).copy_from_slice(&set.words);
+    /// Removes every member of a row.
+    pub(super) fn clear_row(&mut self, row: usize) {
+        self.row_mut(row).fill(0);
     }
 
     /// Removes `item` from every row.

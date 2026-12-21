@@ -4421,10 +4421,12 @@ fn copied_opaque_pointee_fields_do_not_retain_the_reading_loan() {
     let escaping = Some(bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency);
 
     let envelope = r#"
+                let pin = number;
+
                 let mut envelope: std.loan_fixture.Envelope =
                 {
                     owner = guard,
-                    pin = pin
+                    pin = &pin
                 };
     "#;
 
@@ -4538,7 +4540,7 @@ fn copied_opaque_pointee_fields_do_not_retain_the_reading_loan() {
             using std.memory;
             using std.loan_fixture;
 
-            trusted func caller(pos mut guard: std.loan_fixture.Guard, pos pin: &u32) -> {result}
+            trusted func caller(pos mut guard: std.loan_fixture.Guard, pos number: u32) -> {result}
                 requires(trusted std.loan_fixture.active(&guard.acquisition))
             {{
                 {setup}
