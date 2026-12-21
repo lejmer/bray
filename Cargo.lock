@@ -2297,9 +2297,12 @@ dependencies = [
 name = "xtask"
 version = "0.0.0"
 dependencies = [
+ "bray-declarations",
  "bray-formatter",
  "bray-llvm-toolchain",
+ "bray-parser",
  "bray-source",
+ "bray-syntax",
  "bray-target",
  "prose-style",
  "regex-lite",

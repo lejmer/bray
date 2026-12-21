@@ -1,0 +1,276 @@
+module std.path;
+
+using std.bytes;
+using std.collection;
+
+internal func separator_value() -> u32
+{
+    if native_unit_bytes() == 2
+    {
+        return 92;
+    }
+
+    return 47;
+}
+
+internal func is_separator(pos value: u32) -> bool
+{
+    if value == 47
+    {
+        return true;
+    }
+
+    return native_unit_bytes() == 2 && value == 92;
+}
+
+internal func path_replaces_base(pos bytes: &[u8]) -> bool
+{
+    if native_unit_bytes() == 1
+    {
+        return path_has_root(bytes);
+    }
+
+    return path_prefix_length(bytes) > 0;
+}
+
+internal func path_is_anchored(pos bytes: &[u8]) -> bool
+{
+    if native_unit_bytes() == 1
+    {
+        return path_has_root(bytes);
+    }
+
+    let prefix_length: usize = path_prefix_length(bytes);
+
+    return path_has_root(bytes) && (prefix_length == 0 || prefix_length > 2 * native_unit_bytes() || is_separator(
+        native_unit(bytes, index = prefix_length)
+    ));
+}
+
+internal func path_has_root(pos bytes: &[u8]) -> bool
+{
+    let length: usize = bytes.length();
+    let width: usize = native_unit_bytes();
+
+    if length < width
+    {
+        return false;
+    }
+
+    if width == 1
+    {
+        return is_separator(native_unit(bytes, index = 0));
+    }
+
+    let prefix_length: usize = path_prefix_length(bytes);
+
+    if prefix_length > 2 * width
+    {
+        return true;
+    }
+
+    return prefix_length < length && is_separator(native_unit(bytes, index = prefix_length));
+}
+
+internal func path_prefix_length(pos bytes: &[u8]) -> usize
+{
+    let length: usize = bytes.length();
+    let width: usize = native_unit_bytes();
+
+    if width != 2
+    {
+        return 0;
+    }
+
+    if length >= 2 * width && is_ascii_letter(native_unit(bytes, index = 0)) && native_unit(bytes, index = width) == 58
+    {
+        return 2 * width;
+    }
+
+    if length < 2 * width || !is_separator(native_unit(bytes, index = 0)) || !is_separator(
+        native_unit(bytes, index = width)
+    )
+    {
+        return 0;
+    }
+
+    if length >= 4 * width && (native_unit(bytes, index = 2 * width) == 63 || native_unit(bytes, index = 2 * width) ==
+        46) && is_separator(native_unit(bytes, index = 3 * width))
+    {
+        let namespace_start: usize = 4 * width;
+
+        if native_unit(bytes, index = 2 * width) == 63 && native_ascii_sequence_equals(
+            bytes,
+            start = namespace_start,
+            text0 = 85,
+            text1 = 78,
+            text2 = 67,
+        ) && length > namespace_start + 3 * width && is_separator(
+            native_unit(bytes, index = namespace_start + 3 * width)
+        )
+        {
+            return network_prefix_length(bytes, start = namespace_start + 4 * width);
+        }
+
+        if length >= namespace_start + 2 * width && is_ascii_letter(native_unit(bytes, index = namespace_start)) &&
+            native_unit(bytes, index = namespace_start + width) == 58
+        {
+            return namespace_start + 2 * width;
+        }
+
+        return component_prefix_length(bytes, start = namespace_start);
+    }
+
+    return network_prefix_length(bytes, start = 2 * width);
+}
+
+internal func network_prefix_length(pos bytes: &[u8], start: usize) -> usize
+{
+    let length: usize = bytes.length();
+    let server_end: usize = segment_end(bytes, start = start);
+
+    if server_end >= length
+    {
+        return server_end;
+    }
+
+    let share_start: usize = skip_separators(bytes, start = server_end);
+
+    return segment_end(bytes, start = share_start);
+}
+
+internal func component_prefix_length(pos bytes: &[u8], start: usize) -> usize
+{
+    return segment_end(bytes, start = start);
+}
+
+internal func native_ascii_sequence_equals(pos bytes: &[u8], start: usize, text0: u32, text1: u32, text2: u32) -> bool
+{
+    let width: usize = native_unit_bytes();
+
+    if bytes.length() < start + 3 * width
+    {
+        return false;
+    }
+
+    return ascii_upper(native_unit(bytes, index = start)) == text0 && ascii_upper(
+        native_unit(bytes, index = start + width)
+    ) == text1 && ascii_upper(native_unit(bytes, index = start + 2 * width)) == text2;
+}
+
+internal func ascii_upper(pos value: u32) -> u32
+{
+    if value >= 97 && value <= 122
+    {
+        return value - 32;
+    }
+
+    return value;
+}
+
+internal func is_ascii_letter(pos value: u32) -> bool
+{
+    let upper: u32 = ascii_upper(value);
+
+    return upper >= 65 && upper <= 90;
+}
+
+internal func join_requires_separator(pos bytes: &[u8]) -> bool
+{
+    let length: usize = bytes.length();
+
+    if length == 0 || ends_with_separator(bytes)
+    {
+        return false;
+    }
+
+    return native_unit_bytes() != 2 || path_prefix_length(bytes) != length || length != 2 * native_unit_bytes();
+}
+
+internal func ends_with_separator(pos bytes: &[u8]) -> bool
+{
+    let length: usize = bytes.length();
+    let width: usize = native_unit_bytes();
+
+    return length >= width && is_separator(native_unit(bytes, index = length - width));
+}
+
+internal func skip_separators(pos bytes: &[u8], start: usize) -> usize
+{
+    let width: usize = native_unit_bytes();
+    let mut index: usize = start;
+
+    while index < bytes.length() && is_separator(native_unit(bytes, index = index))
+    {
+        index += width;
+    }
+
+    return index;
+}
+
+internal func segment_end(pos bytes: &[u8], start: usize) -> usize
+{
+    let width: usize = native_unit_bytes();
+    let mut index: usize = start;
+
+    while index < bytes.length() && !is_separator(native_unit(bytes, index = index))
+    {
+        index += width;
+    }
+
+    return index;
+}
+
+internal func segment_is_dot(pos bytes: &[u8], start: usize, end: usize) -> bool
+{
+    return end - start == native_unit_bytes() && native_unit(bytes, index = start) == 46;
+}
+
+internal func segment_is_dot_dot(pos bytes: &[u8], start: usize, end: usize) -> bool
+{
+    let width: usize = native_unit_bytes();
+
+    return end - start == 2 * width && native_unit(bytes, index = start) == 46 && native_unit(
+        bytes,
+        index = start + width
+    ) == 46;
+}
+
+internal func append_segment(
+    pos output: &mut std.bytes.Buffer,
+    pos source: &[u8],
+    current_length: usize,
+    start: usize,
+    end: usize,
+) -> Result<usize, PathError>
+{
+    let mut next_length: usize = current_length;
+
+    if join_requires_separator(output.as_slice())
+    {
+        try append_native_unit(&mut output.*, separator_value());
+        next_length += native_unit_bytes();
+    }
+
+    try append_bytes(&mut output.*, &source[start..end]);
+
+    return Ok(next_length + end - start);
+}
+
+internal func empty_segment_starts() -> Result<std.collection.List<usize>, PathError>
+{
+    match trusted std.collection.List<usize>(capacity = 0)
+    {
+        case Ok(list) { return Ok(list); }
+        case Error(_) { return Error(PathError.MemoryLayout); }
+    }
+}
+
+internal func push_segment_start(pos starts: &mut std.collection.List<usize>, value: usize) -> Result<unit, PathError>
+{
+    match trusted std.collection.push<usize>(&mut starts.*, value = value)
+    {
+        case Ok(_) { return Ok(unit); }
+        case Error(_) { return Error(PathError.MemoryLayout); }
+    }
+}

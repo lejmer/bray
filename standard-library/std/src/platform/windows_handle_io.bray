@@ -1,0 +1,179 @@
+@target(target.identity.SYSTEM == "windows")
+trusted internal module std.platform;
+
+using core.memory;
+using std.memory;
+using std.numeric;
+using std.os.windows;
+
+trusted internal func handle_read(
+    pos handle: u64,
+    standard_stream: u32 = 0,
+    destination: DataPointer<u8>,
+    length: u64,
+    transferred: DataPointer<u64>,
+) -> PlatformStatus
+    requires(
+        length == 0 || trusted core.memory.valid_write<u8>(pointer = destination, count = length as usize),
+        trusted core.memory.valid_write<u64>(pointer = transferred, count = 1),
+        trusted core.memory.aligned_for<u64>(pointer = transferred),
+    )
+    ensures(trusted core.memory.initialized_as<u64>(pointer = transferred))
+    uses(raw_memory, unchecked_init)
+{
+    let observed: (PlatformStatus, u64) = trusted internal prepare_handle_read(
+        handle,
+        standard_stream = standard_stream,
+        destination = destination,
+        length = length,
+        transferred = transferred,
+    );
+
+    trusted std.memory.write<u64>(transferred, value = observed.1);
+
+    return observed.0;
+}
+
+trusted internal func prepare_handle_read(
+    pos handle: u64,
+    standard_stream: u32 = 0,
+    destination: DataPointer<u8>,
+    length: u64,
+    transferred: DataPointer<u64>,
+) -> (PlatformStatus, u64)
+    requires(
+        length == 0 || trusted core.memory.valid_write<u8>(pointer = destination, count = length as usize),
+        trusted core.memory.valid_write<u64>(pointer = transferred, count = 1),
+        trusted core.memory.aligned_for<u64>(pointer = transferred),
+    )
+    ensures(
+        trusted core.memory.valid_write<u64>(pointer = transferred, count = 1),
+        trusted core.memory.aligned_for<u64>(pointer = transferred),
+    )
+    uses(foreign_call)
+{
+    if length == 0
+    {
+        return (internal success_status(), 0);
+    }
+
+    let native_handle: DataPointer<u8> = if standard_stream == 0
+    {
+        yield trusted internal handle_pointer(handle);
+    }
+    else
+    {
+        yield trusted std.os.windows.get_standard_handle(standard_stream);
+    };
+
+    let mut count: u32 = 0;
+
+    let succeeded: i32 = trusted std.os.windows.read_file(
+        native_handle,
+        destination = destination,
+        length = internal handle_request_length(length),
+        transferred = std.memory.address_of_mut<u32>(&mut count),
+        overlapped = std.memory.null<u8>(),
+    );
+
+    return (trusted internal handle_transfer_status(succeeded), count as u64);
+}
+
+trusted internal func handle_write(
+    pos handle: u64,
+    standard_stream: u32 = 0,
+    source: DataPointer<u8>,
+    length: u64,
+    transferred: DataPointer<u64>,
+) -> PlatformStatus
+    requires(
+        length == 0 || trusted core.memory.valid_read<u8>(pointer = source, count = length as usize),
+        length == 0 || trusted core.memory.initialized_range_as<u8>(pointer = source, count = length as usize),
+        trusted core.memory.valid_write<u64>(pointer = transferred, count = 1),
+        trusted core.memory.aligned_for<u64>(pointer = transferred),
+    )
+    ensures(trusted core.memory.initialized_as<u64>(pointer = transferred))
+    uses(raw_memory, unchecked_init)
+{
+    let observed: (PlatformStatus, u64) = trusted internal prepare_handle_write(
+        handle,
+        standard_stream = standard_stream,
+        source = source,
+        length = length,
+        transferred = transferred,
+    );
+
+    trusted std.memory.write<u64>(transferred, value = observed.1);
+
+    return observed.0;
+}
+
+trusted internal func prepare_handle_write(
+    pos handle: u64,
+    standard_stream: u32 = 0,
+    source: DataPointer<u8>,
+    length: u64,
+    transferred: DataPointer<u64>,
+) -> (PlatformStatus, u64)
+    requires(
+        length == 0 || trusted core.memory.valid_read<u8>(pointer = source, count = length as usize),
+        length == 0 || trusted core.memory.initialized_range_as<u8>(pointer = source, count = length as usize),
+        trusted core.memory.valid_write<u64>(pointer = transferred, count = 1),
+        trusted core.memory.aligned_for<u64>(pointer = transferred),
+    )
+    ensures(
+        trusted core.memory.valid_write<u64>(pointer = transferred, count = 1),
+        trusted core.memory.aligned_for<u64>(pointer = transferred),
+    )
+    uses(foreign_call)
+{
+    if length == 0
+    {
+        return (internal success_status(), 0);
+    }
+
+    let native_handle: DataPointer<u8> = if standard_stream == 0
+    {
+        yield trusted internal handle_pointer(handle);
+    }
+    else
+    {
+        yield trusted std.os.windows.get_standard_handle(standard_stream);
+    };
+
+    let mut count: u32 = 0;
+
+    let succeeded: i32 = trusted std.os.windows.write_file(
+        native_handle,
+        source = source,
+        length = internal handle_request_length(length),
+        transferred = std.memory.address_of_mut<u32>(&mut count),
+        overlapped = std.memory.null<u8>(),
+    );
+
+    return (trusted internal handle_transfer_status(succeeded), count as u64);
+}
+
+internal func handle_request_length(pos length: u64) -> u32
+    executes(pure, total)
+{
+    if length > std.numeric.U32_MAX as u64
+    {
+        return std.numeric.U32_MAX;
+    }
+    else
+    {
+        return std.numeric.truncate_to<u32>(length);
+    }
+}
+
+trusted internal func handle_transfer_status(pos succeeded: i32) -> PlatformStatus
+{
+    // ReadFile can report a transferred prefix on failure, including message-pipe ERROR_MORE_DATA.
+    if succeeded == 0
+    {
+        return trusted internal windows_error_status();
+    }
+
+    return internal success_status();
+}

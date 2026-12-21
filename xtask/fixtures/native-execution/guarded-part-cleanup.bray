@@ -251,12 +251,12 @@ func observe_borrowed_box(pos pair: &box[InlineStorage<Pair>] Pair) -> i32
     }
 }
 
-func indexed<const Count: usize>(pos values: [Guard; Count], pos index: usize)
+func indexed<const COUNT: usize>(pos values: [Guard; COUNT], pos index: usize)
 {
     take(values[index]);
 }
 
-func indexed_return<const Count: usize>(pos values: [Guard; Count], pos index: usize) -> Guard
+func indexed_return<const COUNT: usize>(pos values: [Guard; COUNT], pos index: usize) -> Guard
 {
     return values[index + 0];
 }
