@@ -535,6 +535,9 @@ impl DiagnosticKind {
             Self::DeclarationDuplicateLifecycleSlot => {
                 Self::quality_source(&[], related_components!(&[], DiagnosticRelatedLocationKind::FirstDeclaration))
             }
+            Self::DeclarationConditionalEnd => {
+                Self::quality_source(&[], note_components!(&[], [DiagnosticNoteKind::MoveConditionToType]))
+            }
             Self::DeclarationDuplicateModifier
             | Self::DeclarationIncompatibleModifiers
             | Self::DeclarationInvalidModifier
@@ -715,6 +718,9 @@ impl DiagnosticKind {
                 &[ReferencedName, ActualType],
                 note_components!(&[ReferencedName, ActualType], DiagnosticNoteKind::MeetMemberImplementation),
             ),
+            Self::CheckingGrowingType => {
+                Self::quality_source(&[], note_components!(&[], [DiagnosticNoteKind::ContainSameOrSmallerTypes]))
+            }
             Self::CheckingEndlessType => Self::quality_source(
                 &[ActualType],
                 note_components!(&[ActualType], [DiagnosticNoteKind::ContainSameOrSmallerTypes]),

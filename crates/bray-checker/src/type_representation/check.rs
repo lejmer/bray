@@ -14,6 +14,7 @@ use bray_symbols::{
 
 use crate::{CheckerOutcome, CheckerQueryError, CheckerQueryResult};
 
+use super::growth::growing_members;
 use super::model::{DeclaredStorageMember, DeclaredTypeDefinition, DeclaredUnionVariant, TypeRepresentationContext};
 
 use super::representation::{
@@ -25,7 +26,8 @@ use super::representation::{
 /// How many types that hold each other inline share one stack.
 const TYPES_PER_STACK: usize = 64;
 
-type RepresentationQueryResult<C, T> = CheckerQueryResult<T, <C as TypeRepresentationContext>::UpstreamError>;
+pub(super) type RepresentationQueryResult<C, T> =
+    CheckerQueryResult<T, <C as TypeRepresentationContext>::UpstreamError>;
 
 /// Derives one source-level named type representation contract.
 pub fn check_declared_type_representation<C>(
@@ -172,6 +174,14 @@ where
         for cycle in &owned_cycles {
             self.add_recursive_representation_diagnostic(definition.span(), cycle);
             recovered = true;
+        }
+
+        // A type inside this one reports its own members when its own representation is checked.
+        if definition.is_generic() && self.active.len() == 1 && !recovered {
+            for span in growing_members(self.context, definition)? {
+                self.add_growing_type_diagnostic(span);
+                recovered = true;
+            }
         }
 
         let layout = self.check_layout(definition, &member_representation, &mut recovered)?;
@@ -662,6 +672,17 @@ where
             ))
             .with_arg(DiagnosticArg::stored_type_problem(problem))
             .with_note(DiagnosticNote::new(DiagnosticNoteKind::StoredTypeRequiresIndirection)),
+        );
+    }
+
+    fn add_growing_type_diagnostic(&mut self, span: SourceSpan) {
+        let id = u32::try_from(self.diagnostics.len()).unwrap_or(u32::MAX);
+
+        self.diagnostics.add(
+            Diagnostic::new(DiagnosticId::new(id), DiagnosticKind::CheckingGrowingType, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::GrowingType, span))
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::ContainSameOrSmallerTypes)),
         );
     }
 

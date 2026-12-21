@@ -116,6 +116,6 @@ pub use type_check::{ExpressionTypeEvidence, ExpressionTypeExpectation, Expressi
 pub use type_normalization::{TypeNormalizer, normalize_callable_signature, normalize_type_valued_members};
 pub use type_representation::{
     DeclaredStorageMember, DeclaredStorageMemberIdentity, DeclaredTypeDefinition, DeclaredUnionVariant,
-    RepresentationIntegerType, TypeRepresentationContext, check_declared_type_representation,
+    RepresentationIntegerType, StoredParts, TypeRepresentationContext, check_declared_type_representation,
 };
 pub use unit::{CheckerUnitRoot, CheckerUnitView};

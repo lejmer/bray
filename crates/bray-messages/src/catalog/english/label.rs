@@ -275,6 +275,9 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         }
         DiagnosticLabelKind::UnsupportedTargetRequirement => MessageTemplate::new(UNSUPPORTED_TARGET_REQUIREMENT),
         DiagnosticLabelKind::RecursiveCondition => MessageTemplate::new(RECURSIVE_CONDITION),
+        DiagnosticLabelKind::GrowingType => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this part contains a larger version of the type",
+        )]),
         DiagnosticLabelKind::EndlessType => MessageTemplate::new(ENDLESS_TYPE),
         DiagnosticLabelKind::CompilerCapacityExceeded => MessageTemplate::new(COMPILER_CAPACITY_EXCEEDED),
         DiagnosticLabelKind::MemoryOperationFailure => MessageTemplate::new(MEMORY_OPERATION_FAILURE),

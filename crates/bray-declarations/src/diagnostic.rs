@@ -721,6 +721,54 @@ mod tests {
     }
 
     #[test]
+    fn table_validation_reports_conditional_ends() {
+        for member in ["destruct", "async finalize"] {
+            let source_text = format!(
+                "module app;\nstruct Owner<T> {{ value: T; }}\nimpl Owner<T> with(T: Copyable) {{ {member}() {{}} }}\n",
+            );
+
+            let sources = source_store([source_text.as_str()]);
+            let chunk = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 0)));
+            let result = merge_declaration_chunks([&chunk]);
+
+            bray_testing::assert_goal_state_diagnostic_kind(
+                result.diagnostics(),
+                DiagnosticKind::DeclarationConditionalEnd,
+            );
+
+            let [diagnostic] = result.diagnostics().iter().collect::<Vec<_>>()[..] else {
+                panic!("expected one conditional end: {:?}", result.diagnostics());
+            };
+
+            assert_eq!(
+                diagnostic.notes()[0].kind(),
+                bray_diagnostics::DiagnosticNoteKind::MoveConditionToType
+            );
+
+            let clause = diagnostic.related_locations()[0].span().range().start().bytes();
+            let written = source_text.find("with(").expect("the source has a with clause");
+
+            assert_eq!(usize::try_from(clause), Ok(written), "{diagnostic:?}");
+        }
+    }
+
+    /// The end of a value belongs to its type, so conditions there and on other members are fine.
+    #[test]
+    fn table_validation_accepts_unconditional_ends() {
+        let sources = source_store([concat!(
+            "module app;\n",
+            "struct Owner<T> with(T: Copyable) { value: T; destruct() {} }\n",
+            "impl Owner<T> { finalize() {} }\n",
+            "impl Owner<T> with(T: Copyable) { func value() -> T { return self.value; } }\n",
+        )]);
+
+        let chunk = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 0)));
+        let result = merge_declaration_chunks([&chunk]);
+
+        assert!(result.diagnostics().is_empty(), "{:?}", result.diagnostics());
+    }
+
+    #[test]
     fn table_validation_reports_contextual_declaration_form_errors() {
         let sources = source_store([concat!(
             "module app;\n",

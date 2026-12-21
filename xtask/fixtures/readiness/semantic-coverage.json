@@ -313,9 +313,13 @@
     },
     {
       "name": "bounded-growth",
-      "production": [{ "path": "crates/bray-symbols/src/value/walk.rs", "item": "TypeWalk" }],
+      "production": [
+        { "path": "crates/bray-checker/src/type_representation/growth.rs", "item": "growing_members" },
+        { "path": "crates/bray-symbols/src/value/walk.rs", "item": "TypeWalk" }
+      ],
       "tests": [
-        "values_of_endless_types_are_reported",
+        "growing_types_are_reported_once_with_a_way_out",
+        "values_of_types_that_grow_in_a_constant_are_reported",
         "growing_integer_operations_observe_the_exact_integer_resource_limit",
         "recursive_generic_cleanup_needs_no_analysis_limit"
       ]

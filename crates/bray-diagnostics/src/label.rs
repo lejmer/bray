@@ -155,6 +155,8 @@ pub enum DiagnosticLabelKind {
     CompilerCapacityExceeded,
     /// A condition that depends on itself.
     RecursiveCondition,
+    /// The part of a type that contains a larger version of the type.
+    GrowingType,
     /// Code that uses a value of a type whose parts never end.
     EndlessType,
     /// The implementation that declares a member does not apply.
@@ -325,6 +327,7 @@ impl DiagnosticLabelKind {
             Self::UnsupportedTargetRequirement => "unsupported_target_requirement",
             Self::CompilerCapacityExceeded => "compiler_capacity_exceeded",
             Self::RecursiveCondition => "recursive_condition",
+            Self::GrowingType => "growing_type",
             Self::EndlessType => "endless_type",
             Self::InapplicableMember => "inapplicable_member",
             Self::MemoryOperationFailure => "memory_operation_failure",

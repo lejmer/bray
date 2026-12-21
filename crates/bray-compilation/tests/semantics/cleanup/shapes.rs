@@ -1,47 +1,6 @@
 use crate::test_support::compilation;
 use bray_diagnostics::{DiagnosticKind, DiagnosticLabelKind, DiagnosticNoteKind};
 
-#[test]
-fn values_of_endless_types_are_reported() {
-    for consume in ["", "discard<Node<i32>>(node);"] {
-        let application = compilation(&format!(
-            r#"
-            module app;
-
-            struct Node<T>
-            {{
-                next: (box Node<(T,)>)?;
-            }}
-
-            func discard<T>(pos value: T) with(disposable<T>()) {{}}
-
-            func main()
-            {{
-                let node: Node<i32> =
-                {{
-                    next = none
-                }};
-
-                {consume}
-            }}
-            "#,
-        ));
-
-        let diagnostics = application.check_diagnostics();
-
-        let endless = diagnostics
-            .iter()
-            .find(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingEndlessType)
-            .unwrap_or_else(|| panic!("a value of an endless type must be reported: {diagnostics:?}"));
-
-        assert!(endless.primary_span().is_some());
-
-        assert_eq!(endless.labels()[0].kind(), DiagnosticLabelKind::EndlessType);
-
-        assert_eq!(endless.notes()[0].kind(), DiagnosticNoteKind::ContainSameOrSmallerTypes);
-    }
-}
-
 /// A chain of types that all differ ends, however long it is, also when the same generic types hold its links.
 #[test]
 fn values_of_deeply_nested_types_have_no_depth_limit() {
@@ -77,32 +36,45 @@ fn inline_representations_have_no_depth_limit() {
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
+/// Constants aren't followed where a type is declared, so a type that only grows in a constant is reported at its uses.
 #[test]
-fn growing_cleanup_shapes_follow_represented_owners() {
-    for owner in ["Result<(box Node<(T,)>,), i32>", "Uninit<box Node<(T,)>>"] {
+fn values_of_types_that_grow_in_a_constant_are_reported() {
+    for consume in ["", "discard<Node<0>>(node);"] {
         let application = compilation(&format!(
             r#"
             module app;
 
-            struct Node<T>
+            struct Node<const N: usize>
             {{
-                next: {owner}?;
+                next: (box Node<N + 1>)?;
             }}
+
+            func discard<T>(pos value: T) with(disposable<T>()) {{}}
 
             func main()
             {{
-                let node: Node<i32> =
+                let node: Node<0> =
                 {{
                     next = none
                 }};
+
+                {consume}
             }}
             "#,
         ));
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            application.check_diagnostics(),
-            DiagnosticKind::CheckingEndlessType,
-        );
+        let diagnostics = application.check_diagnostics();
+
+        let endless = diagnostics
+            .iter()
+            .find(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingEndlessType)
+            .unwrap_or_else(|| panic!("a value of an endless type must be reported: {diagnostics:?}"));
+
+        assert!(endless.primary_span().is_some());
+
+        assert_eq!(endless.labels()[0].kind(), DiagnosticLabelKind::EndlessType);
+
+        assert_eq!(endless.notes()[0].kind(), DiagnosticNoteKind::ContainSameOrSmallerTypes);
     }
 }
 

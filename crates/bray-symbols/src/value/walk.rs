@@ -12,8 +12,12 @@ const ENDLESS_REPETITIONS: usize = 256;
 /// Visits a type and the types of its parts, each once and before the types of its own parts.
 ///
 /// The caller says which parts a visited type has. The walk keeps its own list of what is left, so the call stack doesn't
-/// limit how deep types nest. A type can also contain a larger version of itself at every level, such as a struct
-/// `Node<T>` that owns a `Node<(T,)>`. The walk notices that and ends.
+/// limit how deep types nest.
+///
+/// A type can also contain a larger version of itself at every level, and the walk notices that and ends. Most such types,
+/// such as a struct `Node<T>` that owns a `Node<(T,)>`, are already rejected where they are declared. The declaration
+/// doesn't show it when only a constant grows, as in `Node<N + 1>`, or when a trait implementation selects the type of a
+/// part.
 pub struct TypeWalk<'values> {
     values: &'values SemanticValueStore,
     visited: HashSet<TypeId>,

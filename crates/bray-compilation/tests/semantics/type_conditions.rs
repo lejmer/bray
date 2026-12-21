@@ -344,14 +344,9 @@ fn a_null_address_meets_the_requirement_of_each_pointer_type() {
 }
 
 #[test]
-fn a_type_whose_parts_grow_without_end_does_not_meet_a_condition() {
+fn a_type_whose_parts_grow_without_end_is_reported_where_it_is_declared() {
     let declarations = "struct Node<T> { value: T; next: (box Node<(T,)>)?; }
         func check(pos node: Node<u32>) { send(node); }";
 
-    let errors = errors(declarations);
-
-    assert!(
-        errors.contains(&(DiagnosticKind::CheckingTypeConditionNotSatisfied, 2)),
-        "{errors:?}"
-    );
+    assert_eq!(errors(declarations), [(DiagnosticKind::CheckingGrowingType, 1)]);
 }

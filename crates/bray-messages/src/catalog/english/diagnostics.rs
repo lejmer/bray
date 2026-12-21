@@ -2408,6 +2408,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ConstantExpressionMustBeEvaluable
         | DiagnosticNoteKind::ConstantDefaultMustBeEvaluable
         | DiagnosticNoteKind::ConstantEvaluationMustFitLimits
+        | DiagnosticNoteKind::MoveConditionToType
         | DiagnosticNoteKind::ContainSameOrSmallerTypes
         | DiagnosticNoteKind::TypeLayoutDirectiveForms
         | DiagnosticNoteKind::UnionTagDirectiveForms
@@ -2603,6 +2604,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::DeclarationInvalidDirectiveTarget => MessageTemplate::new(DECLARATION_INVALID_DIRECTIVE_TARGET),
         DiagnosticKind::DeclarationInvalidParameterOrder => MessageTemplate::new(DECLARATION_INVALID_PARAMETER_ORDER),
         DiagnosticKind::DeclarationInvalidMemberPlacement => MessageTemplate::new(DECLARATION_INVALID_MEMBER_PLACEMENT),
+        DiagnosticKind::DeclarationConditionalEnd => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "an implementation with a `with` clause can't declare `destruct` or `finalize`",
+        )]),
         DiagnosticKind::DeclarationDuplicateLifecycleSlot => MessageTemplate::new(DECLARATION_DUPLICATE_LIFECYCLE_SLOT),
         DiagnosticKind::BindingUnresolvedName => MessageTemplate::new(BINDING_UNRESOLVED_NAME),
         DiagnosticKind::BindingAmbiguousName => MessageTemplate::new(BINDING_AMBIGUOUS_NAME),
@@ -2741,6 +2745,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Text(" isn't available for "),
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
         ]),
+        DiagnosticKind::CheckingGrowingType => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this type contains ever larger versions of itself",
+        )]),
         DiagnosticKind::CheckingEndlessType => MessageTemplate::new(&[
             MessageTemplatePart::Text("the parts of "),
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
@@ -3329,6 +3336,9 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::ShareProductStatic
         | DiagnosticNoteKind::FixStaticSelfReferenceArguments
         | DiagnosticNoteKind::MeetStaticConstraints => static_note_template(kind),
+        DiagnosticNoteKind::MoveConditionToType => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "state the condition on the type, or move `destruct` and `finalize` to an implementation without a `with` clause",
+        )]),
         DiagnosticNoteKind::ContainSameOrSmallerTypes => MessageTemplate::new(NOTE_CONTAIN_SAME_OR_SMALLER_TYPES),
         DiagnosticNoteKind::TypeLayoutDirectiveForms => MessageTemplate::new(NOTE_TYPE_LAYOUT_DIRECTIVE_FORMS),
         DiagnosticNoteKind::UnionTagDirectiveForms => MessageTemplate::new(NOTE_UNION_TAG_DIRECTIVE_FORMS),

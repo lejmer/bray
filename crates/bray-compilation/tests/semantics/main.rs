@@ -46,6 +46,7 @@ mod finite_iteration;
 mod generic_cleanup;
 mod generic_recovery;
 mod generic_selection;
+mod growing_types;
 mod immutable_fields;
 mod indexing;
 mod isolated_postconditions;

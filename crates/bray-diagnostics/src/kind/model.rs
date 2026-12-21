@@ -219,6 +219,8 @@ define_diagnostic_kinds! {
     DeclarationInvalidMemberPlacement,
     /// One declaration container repeats a lifecycle slot.
     DeclarationDuplicateLifecycleSlot,
+    /// An implementation with a `with` clause declares how values of the type end.
+    DeclarationConditionalEnd,
     /// A package interface does not start with the required magic bytes.
     InterfaceInvalidMagic,
     /// A package interface uses a wire-format revision this compiler does not implement.
@@ -469,7 +471,9 @@ define_diagnostic_kinds! {
     CheckingRecursiveTypeRepresentation,
     /// A predicate or contract condition depends on itself.
     CheckingRecursiveCondition,
-    /// The parts of a type never end, because they contain ever larger versions of a type.
+    /// A type contains ever larger versions of itself.
+    CheckingGrowingType,
+    /// Code uses a value of a type whose parts never end.
     CheckingEndlessType,
     /// A type is used with a member of an implementation that does not apply to it.
     CheckingInapplicableMember,
@@ -884,6 +888,7 @@ impl DiagnosticKind {
             Self::DeclarationInvalidDirectiveTarget => 4012,
             Self::DeclarationInvalidParameterOrder => 4013,
             Self::DeclarationIncompatibleDirectives => 4014,
+            Self::DeclarationConditionalEnd => 4015,
             Self::InterfaceInvalidMagic => 5001,
             Self::InterfaceUnsupportedFormatRevision => 5002,
             Self::InterfaceUnsupportedLanguageRevision => 5003,
@@ -1010,6 +1015,7 @@ impl DiagnosticKind {
             Self::CheckingInvalidStoredType => 7028,
             Self::CheckingRecursiveTypeRepresentation => 7029,
             Self::CheckingRecursiveCondition => 7143,
+            Self::CheckingGrowingType => 7178,
             Self::CheckingEndlessType => 7132,
             Self::CheckingInvalidLayoutDirective => 7030,
             Self::CheckingInvalidCopyContract => 7031,
@@ -1269,6 +1275,7 @@ impl DiagnosticKind {
             Self::DeclarationDuplicateDirective => "declaration_duplicate_directive",
             Self::DeclarationInvalidMemberPlacement => "declaration_invalid_member_placement",
             Self::DeclarationDuplicateLifecycleSlot => "declaration_duplicate_lifecycle_slot",
+            Self::DeclarationConditionalEnd => "declaration_conditional_end",
             Self::DeclarationInvalidModifier => "declaration_invalid_modifier",
             Self::DeclarationInvalidDirectiveTarget => "declaration_invalid_directive_target",
             Self::DeclarationInvalidParameterOrder => "declaration_invalid_parameter_order",
@@ -1398,6 +1405,7 @@ impl DiagnosticKind {
             Self::CheckingInvalidStoredType => "checking_invalid_stored_type",
             Self::CheckingRecursiveTypeRepresentation => "checking_recursive_type_representation",
             Self::CheckingRecursiveCondition => "checking_recursive_condition",
+            Self::CheckingGrowingType => "checking_growing_type",
             Self::CheckingEndlessType => "checking_endless_type",
             Self::CheckingInapplicableMember => "checking_inapplicable_member",
             Self::CheckingInvalidLayoutDirective => "checking_invalid_layout_directive",
