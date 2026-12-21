@@ -184,12 +184,12 @@ const fn is_own(kind: &MirStorageKind) -> bool {
 }
 
 impl BodyPremises<'_> {
-    /// Whether some type in the body requires conditions of a domain of its values.
-    pub(in crate::body) fn requires_of_values(&self, domain: PredicateDomain) -> bool {
+    /// Whether some type in the body requires ordinary conditions of its values that the body may have to prove.
+    pub(in crate::body::known) fn requires_ordinary_of_values(&self) -> bool {
         self.clauses
             .types
             .values()
-            .any(|requirement| !requirement.of(domain).is_empty())
+            .any(|requirement| !requirement.of(PredicateDomain::Value).is_empty())
     }
 
     /// Whether the type of a value requires conditions of a domain of it.

@@ -6,7 +6,7 @@ use bray_ir::{
 };
 use bray_symbols::{
     BorrowKind, CallableParameterData, CallableParameterMode, CallableParameterName, CallablePosition,
-    CallableTypeData, SymbolOrdinal, TypeData,
+    CallableTypeData, ReceiverMode, SymbolOrdinal, TypeData,
 };
 
 use crate::lowering::{LoweringError, block::LoweredExpression, lowerer::Lowerer};
@@ -127,10 +127,15 @@ impl Lowerer<'_> {
             panic!("view call retains its checked table slot")
         };
 
-        // This internal pointer carries the address only. Source authority remains on the checked receiver.
-        let byte = self.representation_type(RepresentationRole::ScalarU8)?;
+        let kind = match selection.receiver().expect("a view call has a receiver").mode() {
+            ReceiverMode::Shared => BorrowKind::Shared,
+            ReceiverMode::Mutable => BorrowKind::Mutable,
+            mode => panic!("a method of a view borrows its receiver, actual mode: {mode:?}"),
+        };
 
-        let pointer = values.intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: byte })?;
+        // This internal pointer says where the value is and whether the method may change it, but not what its type is.
+        let byte = self.representation_type(RepresentationRole::ScalarU8)?;
+        let pointer = values.intern_type(TypeData::Borrow { kind, target: byte })?;
 
         let callable = values.type_data(self.expression_type(callee));
 
@@ -169,7 +174,7 @@ impl Lowerer<'_> {
                 let receiver =
                     self.materialize_synthetic_place(current, Self::retained_source(source), receiver, pointer)?;
 
-                (MirOperand::Copy(function), MirOperand::Copy(receiver))
+                (MirOperand::Copy(function), MirOperand::Move(receiver))
             } else {
                 (function, receiver)
             };
@@ -224,7 +229,7 @@ impl Lowerer<'_> {
             MirOperationKind::PatternProjection {
                 subject: pair,
                 projection: PatternProjection::TupleElement(SymbolOrdinal::new(1)),
-                operation: PatternOperation::Copy,
+                operation: PatternOperation::Consume,
             },
             pointer,
         )?;

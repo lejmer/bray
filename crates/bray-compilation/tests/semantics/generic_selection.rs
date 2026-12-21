@@ -574,3 +574,35 @@ fn an_implementation_that_needs_a_constant_condition_applies_where_the_caller_st
         )]
     );
 }
+
+#[test]
+fn a_constraint_on_a_type_built_from_a_parameter_gives_its_values_the_members_of_the_trait() {
+    let source = |constraint: &str| {
+        format!(
+            "module app;
+            trait Size {{ func size() -> u32; }}
+            trait Holder {{ type Item; func item() -> &Item; }}
+            struct Wrap<T> {{ value: T; }}
+            func wrapped<T>(pos value: &Wrap<T>) -> u32 {constraint} {{ return value.size(); }}
+            func projected<T>(pos value: &T) -> u32 with(T: Holder, T(Holder).Item: Size) {{ return value.item().size(); }}"
+        )
+    };
+
+    let constrained = compilation(&source("with(Wrap<T>: Size)"));
+
+    assert!(
+        constrained.check_diagnostics().is_empty(),
+        "{:?}",
+        constrained.check_diagnostics()
+    );
+
+    let missing = compilation(&source(""));
+    let errors = missing.check_diagnostics();
+
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.kind() == DiagnosticKind::CheckingNoApplicableCandidate),
+        "{errors:?}"
+    );
+}

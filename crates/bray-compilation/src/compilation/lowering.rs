@@ -10,6 +10,7 @@ mod elaboration;
 mod end_calls;
 mod ended;
 mod guarded;
+mod implementations;
 mod kept_fields;
 mod packed_borrows;
 mod promises;
@@ -20,6 +21,7 @@ mod recursion;
 mod reports;
 mod requirements;
 mod terminal;
+mod trait_requirements;
 mod trusted_types;
 mod visible;
 

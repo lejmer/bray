@@ -32,13 +32,14 @@ where
 
 /// Returns the types among these that have a copy contract in the supplied static context.
 pub(crate) fn copyable_types<C>(
-    request: CheckerUnitView<'_, C>,
+    context: &C,
+    semantic_context: &SemanticUnitContext,
     types: impl IntoIterator<Item = TypeId>,
 ) -> CheckerQueryResult<BTreeSet<TypeId>, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let mut resolver = CopyabilityResolver::new(request);
+    let mut resolver = CopyabilityResolver::for_context(context, semantic_context);
 
     for ty in types {
         resolver.resolve(ty)?;

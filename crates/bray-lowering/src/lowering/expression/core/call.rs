@@ -278,11 +278,13 @@ pub(in crate::lowering::expression) fn operation_contract(selection: &SelectedCa
     Some(contract.with_constant(constant_call(selection)))
 }
 
-/// Returns which `const` function a call selected, if it selected one.
+/// Returns which `const` function a call selected, if it selected one. A call through a trait view selects the function of
+/// the trait.
 fn constant_call(selection: &SelectedCall) -> Option<MirConstantCall> {
-    (selection.constness() == CallableConstness::Constant)
-        .then(|| selection.resolution().declaration_source())
-        .flatten()
+    selection
+        .resolution()
+        .known_declaration()
+        .filter(|_| selection.constness() == CallableConstness::Constant)
         .map(|callable| {
             MirConstantCall::new(
                 callable,

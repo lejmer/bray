@@ -228,9 +228,8 @@ impl Compilation {
                     ConstantCallee::Constant(constant) => self.declared_constant(*constant, cancellation).map(Some),
                 })?;
 
-            let types = self.check_unit(key, cancellation, |request| {
-                BodyTypes::new(request, mir, &clauses, predicates.values(), &callees, BTreeSet::new())
-            })?;
+            let context = self.checker_context_for(key, cancellation)?;
+            let types = BodyTypes::new(&context, mir, &clauses, predicates.values(), &callees, BTreeSet::new())?;
 
             reads_pointer_width = types.reads_pointer_width();
 
@@ -238,7 +237,7 @@ impl Compilation {
             let has_evidence = key.kind() != BoundUnitKind::CallableBody && gets_trusted_evidence(mir, &callees);
 
             let types = if has_evidence {
-                self.with_trusted_types(types, analysis, &clauses, &callees, key, cancellation)?
+                self.with_trusted_types(types, analysis, &clauses, &callees, cancellation)?
             } else {
                 types
             };
@@ -401,7 +400,6 @@ impl Compilation {
         &self,
         analysis: &BodyAnalysis<'_>,
         clauses: &BodyClauses<'_>,
-        key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<KnownCallees, FactQueryError> {
         let constants = self.semantic_value_store()?;
@@ -416,9 +414,9 @@ impl Compilation {
         let constraints = if called.is_empty() && analysis.defaults.is_empty() && statics.is_empty() {
             Vec::new()
         } else {
-            self.check_unit(key, cancellation, |request| {
-                bray_checker::active_constraint_evidence(request, &mut DiagnosticBag::new())
-            })?
+            let context = self.checker_context_for(analysis.context.key(), cancellation)?;
+
+            bray_checker::active_constraint_evidence(&context, analysis.context, &mut DiagnosticBag::new())?
         };
 
         let defaults = analysis.defaults.clone();

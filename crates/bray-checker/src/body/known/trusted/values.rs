@@ -24,7 +24,7 @@ impl TrustedConditions<'_, '_> {
     pub(super) fn add_input_requirements(&mut self, owners: &BodyTerms<'_>) -> Result<(), SemanticValueStoreError> {
         let premises = self.premises;
 
-        if !premises.requires_of_values(PredicateDomain::Trusted) {
+        if !premises.clauses.require_trusted_of_values() {
             return Ok(());
         }
 
@@ -73,8 +73,8 @@ impl TrustedConditions<'_, '_> {
 
             let (current, owner) = ([follow(value)], [follow(owner)]);
 
-            for condition in self.premises.clauses.types[&ty].trusted.iter().flatten() {
-                for part in self.parts_of(*condition, (&current, None), (&owner, None))? {
+            for condition in self.premises.clauses.types[&ty].known_trusted() {
+                for part in self.parts_of(condition, (&current, None), (&owner, None))? {
                     let by_type = if self.claims_ownership(&part.0) {
                         ByType::Ownership
                     } else {
@@ -112,7 +112,7 @@ impl TrustedConditions<'_, '_> {
         let premises = self.premises;
         let mut found = Vec::new();
 
-        if !premises.requires_of_values(PredicateDomain::Trusted) {
+        if !premises.clauses.require_trusted_of_values() {
             return Ok(found);
         }
 
@@ -199,7 +199,7 @@ impl TrustedConditions<'_, '_> {
 
         self.assumed.clear();
 
-        if !premises.requires_of_values(PredicateDomain::Trusted) {
+        if !premises.clauses.require_trusted_of_values() {
             return Ok(());
         }
 
@@ -243,8 +243,8 @@ impl TrustedConditions<'_, '_> {
                     continue;
                 }
 
-                for condition in requirement.trusted.iter().flatten() {
-                    let parts = self.parts_of(*condition, (&held, None), (&held, None))?;
+                for condition in requirement.known_trusted() {
+                    let parts = self.parts_of(condition, (&held, None), (&held, None))?;
 
                     assumed.extend(
                         parts
@@ -296,7 +296,7 @@ impl TrustedConditions<'_, '_> {
         let required = premises.groups.types().type_of(term).and_then(|ty| {
             let requirement = premises.clauses.types.get(&premises.constants.unborrowed_type(ty))?;
 
-            (!requirement.trusted.is_empty()).then_some(())
+            requirement.known_trusted().next()
         });
 
         required.is_some() && premises.relies_on(&term.without_owners())
@@ -309,7 +309,7 @@ impl BodyPremises<'_> {
     pub(super) fn required_parts(&self, ty: TypeId) -> Vec<(Vec<StorageProjection>, TypeId)> {
         let mut found = Vec::new();
 
-        if self.requires_of_values(PredicateDomain::Trusted) {
+        if self.clauses.require_trusted_of_values() {
             self.add_required_parts(ty, &mut Vec::new(), &mut Vec::new(), &mut found);
         }
 
@@ -332,7 +332,7 @@ impl BodyPremises<'_> {
             .clauses
             .types
             .get(&ty)
-            .is_some_and(|requirement| !requirement.trusted.is_empty())
+            .is_some_and(|requirement| requirement.known_trusted().next().is_some())
         {
             found.push((path.clone(), ty));
         }

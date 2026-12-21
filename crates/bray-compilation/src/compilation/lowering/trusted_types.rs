@@ -1,7 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use bray_binder::SymbolQueryProvider;
-use bray_bound_tree::BoundUnitKey;
 use bray_checker::body::{BodyClauses, BodyTypes, KnownCallees, PredicateCondition, trusted_predicates};
 use bray_ir::{MirPredicateReference, MirUnit};
 use bray_symbols::{PredicateInstanceData, PredicateSignatureTemplateQuery, SymbolQueryRequest, TypeId};
@@ -53,7 +52,6 @@ impl Compilation {
         analysis: &BodyAnalysis<'_>,
         clauses: &BodyClauses<'_>,
         callees: &KnownCallees,
-        key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<BodyTypes, FactQueryError> {
         let pointer_free = self.types_without(types.described(), TypeContents::raw_pointers())?;
@@ -65,9 +63,13 @@ impl Compilation {
         let parameters =
             self.trusted_predicate_parameters(analysis.mir, clauses, analysis.predicates, callees, cancellation)?;
 
-        self.check_unit(key, cancellation, |request| {
-            types.with_trusted(request, (pointer_free, unchanged_through_shared), parameters)
-        })
+        let context = self.checker_context_for(analysis.context.key(), cancellation)?;
+
+        Ok(types.with_trusted(
+            (&context, analysis.context),
+            (pointer_free, unchanged_through_shared),
+            parameters,
+        )?)
     }
 
     /// Returns those of some types that can't contain what a search looks for.

@@ -168,6 +168,7 @@ impl<'body> TermAnalysis<'body> {
             },
             MirOperationKind::Construct(construction) => self.constructed(state, construction, result),
             MirOperationKind::Aggregate(aggregate) => self.aggregate(state, aggregate, result),
+            MirOperationKind::TraitViewMethod { operand, .. } => Some(self.view_method(state, operand, result)),
             MirOperationKind::Borrow { place, .. } => self.borrow(state, id, place, result),
             MirOperationKind::PatternProjection {
                 subject,

@@ -16,9 +16,7 @@ use bray_source::{SourceSpan, TextRange, TextSize};
 use bray_symbols::{AnySymbolId, CallableInstanceData, ConstantTermId, PredicateDomain, TypeId};
 use bray_syntax::SyntaxKind;
 
-use super::obligations::{
-    MissingProof, Postcondition, TransferredWitness, UnprovenPostcondition, UnprovenRequirement, UnprovenValue,
-};
+use super::obligations::{MissingProof, Postcondition, TransferredWitness, UnprovenPostcondition, UnprovenRequirement};
 use crate::diagnostic::{expression_category, expression_snippet, expression_span};
 use crate::portable_condition::{body_condition, condition_over, portable_condition};
 use crate::type_check::{array_generator_diagnostic, iteration_problem, source_length_problem};
@@ -229,63 +227,6 @@ pub fn missing_proof_diagnostics<C: CheckerRequestContext + ?Sized>(
                 DiagnosticNoteKind::ArrayGeneratorMustNotBreak,
             ),
         };
-
-        diagnostics.add(diagnostic);
-    }
-
-    Ok(diagnostics)
-}
-
-/// Creates the errors for what the types of values require and the body that creates or changes them doesn't establish.
-pub fn unproven_value_diagnostics<C: CheckerRequestContext + ?Sized>(
-    request: CheckerUnitView<'_, C>,
-    unproven: &[UnprovenValue],
-) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
-    let mut diagnostics = DiagnosticBag::new();
-    let value = [Some(DiagnosticName::keyword(SyntaxKind::SelfValueKeyword))];
-
-    for UnprovenValue { source, declaration, condition, trusted } in unproven {
-        let source = source.expect("only a body that has source creates or changes values");
-        let span = request.source(source).span();
-
-        let condition = condition
-            .map(|condition| portable_condition(request.context(), condition, &value))
-            .transpose()?
-            .unwrap_or(DiagnosticCondition::Unknown);
-
-        let obligation = DiagnosticContractObligation {
-            kind: DiagnosticContractObligationKind::TypeRequirement,
-            required: condition.clone(),
-            actual: condition,
-        };
-
-        let (kind, note) = if *trusted {
-            (
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-                DiagnosticNoteKind::TrustedObligationEvidenceRequired,
-            )
-        } else {
-            (
-                DiagnosticKind::CheckingRequirementNotProven,
-                DiagnosticNoteKind::RequirementEvidenceRequired,
-            )
-        };
-
-        let mut diagnostic = Diagnostic::new(DiagnosticId::from_index(diagnostics.len()), kind, SeverityKind::Error)
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnestablishedCondition, span))
-            .with_note(DiagnosticNote::new(note))
-            .with_arg(DiagnosticArg::contract_obligation(obligation))
-            .with_arg(DiagnosticArg::execution_proof_failure(
-                DiagnosticExecutionProofFailure::Unproven,
-            ));
-
-        if let Some(anchor) = request.symbols().declaration_syntax_anchor(*declaration) {
-            diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
-                DiagnosticRelatedLocationKind::RequirementOrigin,
-                request.source_syntax(anchor).span(),
-            ));
-        }
 
         diagnostics.add(diagnostic);
     }

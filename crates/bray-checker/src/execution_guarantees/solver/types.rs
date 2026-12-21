@@ -12,7 +12,7 @@ use num_bigint::BigInt;
 
 use super::super::{ExecutionCondition, ExecutionConditionKind as K, ValueName};
 use super::range::Range;
-use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
+use crate::{CheckerQueryError, CheckerRequestContext};
 
 /// A type whose values the proof rules know something about.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -166,7 +166,7 @@ impl ValueTypes {
     /// Adds types with everything that these components can select from them. Returns all of these types.
     pub(crate) fn add_parts<C: CheckerRequestContext + ?Sized>(
         &mut self,
-        request: CheckerUnitView<'_, C>,
+        context: &C,
         types: BTreeSet<TypeId>,
         parts: impl IntoIterator<Item = StorageProjection>,
     ) -> Result<BTreeSet<TypeId>, CheckerQueryError<C::UpstreamError>> {
@@ -175,12 +175,11 @@ impl ValueTypes {
         for part in parts.into_iter().map(any_element).collect::<BTreeSet<_>>() {
             let owner = match part {
                 StorageProjection::ProductField(field) => {
-                    request.context().struct_field(field)?.map(|field| field.containing_symbol())
+                    context.struct_field(field)?.map(|field| field.containing_symbol())
                 }
-                StorageProjection::ActiveUnionPayloadField { variant, .. } => request
-                    .context()
-                    .union_variant(variant)?
-                    .map(|variant| variant.containing_symbol()),
+                StorageProjection::ActiveUnionPayloadField { variant, .. } => {
+                    context.union_variant(variant)?.map(|variant| variant.containing_symbol())
+                }
                 StorageProjection::SliceRange { .. } => continue,
                 _ => None,
             };
@@ -196,21 +195,21 @@ impl ValueTypes {
                 continue;
             }
 
-            let pointer_bits = request.selected_target().machine().pointer_width_bits().get();
+            let pointer_bits = context.selected_target().machine().pointer_width_bits().get();
 
-            if let Some(scalar) = crate::representation::type_representation(request, ty)
+            if let Some(scalar) = crate::representation::type_representation_for_context(context, ty)
                 .and_then(|representation| ScalarType::of(representation, pointer_bits))
             {
                 self.scalars.insert(ty, scalar);
             }
 
-            let owner = match request
+            let owner = match context
                 .semantic_values()
-                .type_data(request.semantic_values().unborrowed_type(ty))
+                .type_data(context.semantic_values().unborrowed_type(ty))
             {
                 TypeData::Named { definition, .. } => {
                     if let NamedTypeSymbolId::Union(union) = definition {
-                        self.add_variants(request, *union)?;
+                        self.add_variants(context, *union)?;
                     }
 
                     Some(Some(definition.into_any()))
@@ -219,10 +218,10 @@ impl ValueTypes {
             };
 
             for part in owner.iter().chain([&None]).filter_map(|owner| fields.get(owner)).flatten() {
-                let part_type = crate::storage::projected_storage_type(request, ty, *part)?.into_parts().0;
+                let part_type = crate::storage::projected_storage_type(context, ty, *part)?.into_parts().0;
 
                 if let Some(declared) = part_type {
-                    let part_type = request.semantic_values().unborrowed_type(declared);
+                    let part_type = context.semantic_values().unborrowed_type(declared);
 
                     if part_type != declared {
                         self.references.insert((ty, *part));
@@ -239,10 +238,10 @@ impl ValueTypes {
 
     fn add_variants<C: CheckerRequestContext + ?Sized>(
         &mut self,
-        request: CheckerUnitView<'_, C>,
+        context: &C,
         union: UnionSymbolId,
     ) -> Result<(), CheckerQueryError<C::UpstreamError>> {
-        let union = request.union(union)?.expect("a checked union type retains its declaration");
+        let union = context.union(union)?.expect("a checked union type retains its declaration");
         let variants = Arc::<[_]>::from(union.variants());
 
         self.variants
@@ -252,10 +251,10 @@ impl ValueTypes {
     }
 
     /// Adds the language's own predicates about raw memory and device memory.
-    pub(crate) fn add_memory_predicates<C: CheckerRequestContext + ?Sized>(&mut self, request: CheckerUnitView<'_, C>) {
+    pub(crate) fn add_memory_predicates<C: CheckerRequestContext + ?Sized>(&mut self, context: &C) {
         use Dependence::{Contents, Memory, Nothing};
 
-        let known = request.context().available_compiler_known_symbols();
+        let known = context.available_compiler_known_symbols();
 
         let predicates = [
             ("AlignedFor", Nothing),
@@ -343,12 +342,12 @@ impl ValueTypes {
     /// Lets the size limit apply to the values of a body that has slices or data pointers of these types.
     pub(crate) fn add_sizes<C: CheckerRequestContext + ?Sized>(
         &mut self,
-        request: CheckerUnitView<'_, C>,
+        context: &C,
         types: &BTreeSet<TypeId>,
         length: Option<CallableInstanceData>,
     ) -> Result<(), CheckerQueryError<C::UpstreamError>> {
-        let values = request.semantic_values();
-        let known = request.context().available_compiler_known_symbols();
+        let values = context.semantic_values();
+        let known = context.available_compiler_known_symbols();
 
         let predicate = |name| {
             known
@@ -359,7 +358,9 @@ impl ValueTypes {
         let pointees = types
             .iter()
             .filter_map(|ty| {
-                if crate::representation::type_representation(request, *ty) != Some(RepresentationRole::RawPointer) {
+                if crate::representation::type_representation_for_context(context, *ty)
+                    != Some(RepresentationRole::RawPointer)
+                {
                     return None;
                 }
 
@@ -379,11 +380,9 @@ impl ValueTypes {
             return Ok(());
         }
 
-        let stride = request
-            .context()
-            .recognized_standard_library_callable(ImplementationHook::MemoryStrideOf)?;
+        let stride = context.recognized_standard_library_callable(ImplementationHook::MemoryStrideOf)?;
 
-        let usize = crate::representation::representation_type(request, RepresentationRole::ScalarUsize);
+        let usize = crate::representation::representation_type_for_context(context, RepresentationRole::ScalarUsize);
 
         let strides = pointees
             .into_iter()
@@ -417,7 +416,7 @@ impl ValueTypes {
             })
             .collect();
 
-        let limit = request.selected_target().machine().size_limit();
+        let limit = context.selected_target().machine().size_limit();
 
         let literal = ConstantValueData::new(
             usize,

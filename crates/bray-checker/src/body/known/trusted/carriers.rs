@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use bray_bound_tree::StorageProjection;
 use bray_ir::MirBlockId;
-use bray_symbols::{PredicateDomain, TypeData};
+use bray_symbols::TypeData;
 
 use super::model::{Carrier, HeldValue, HeldValues, TrustedConditions};
 use crate::body::dataflow::{BodyLocation, solve_backward};
@@ -234,7 +234,7 @@ impl TrustedConditions<'_, '_> {
     pub(super) fn find_held(&mut self, owners: &BodyTerms<'_>) {
         // What a type requires of a value holds only while the body has the value.
         if self.evidence.iter().all(|evidence| evidence.carriers.is_empty())
-            && !self.premises.requires_of_values(PredicateDomain::Trusted)
+            && !self.premises.clauses.require_trusted_of_values()
         {
             return;
         }

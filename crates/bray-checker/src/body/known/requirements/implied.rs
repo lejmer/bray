@@ -158,11 +158,14 @@ impl BodyPremises<'_> {
         let known_parts = self.known_parts(value, name)?;
         let missing = self.missing(value)?;
 
-        let required = self
-            .requirements(value, ty)
-            .expect("checked conditions belong to this semantic store")
-            .iter()
-            .flat_map(|condition| self.held(condition))
+        let required = requirement
+            .known()
+            .flat_map(|condition| {
+                let condition = decode_condition(self.constants, condition, std::slice::from_ref(value))
+                    .expect("checked conditions belong to this semantic store");
+
+                self.held(&condition).collect::<Vec<_>>()
+            })
             .map(|(condition, _)| or(missing.clone(), condition))
             .chain(known_parts)
             .collect();

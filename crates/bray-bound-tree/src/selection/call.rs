@@ -140,6 +140,8 @@ pub struct SelectedCall {
     arguments: Arc<[SelectedArgument]>,
     witnesses: Arc<[SelectedImplementationWitness]>,
     dispatch_implementation: Option<bray_symbols::ImplementationInstanceId>,
+    /// The trait view as the subject that implements its trait, for a call through one.
+    view_requirement: Option<bray_symbols::ImplementationRequirementKey>,
 }
 
 impl SelectedCall {
@@ -182,6 +184,7 @@ impl SelectedCall {
             receiver,
             arguments: shared_slice(arguments),
             dispatch_implementation: None,
+            view_requirement: None,
             witnesses: sorted_unique_shared_slice(witnesses),
         }
     }
@@ -317,6 +320,10 @@ impl SelectedCall {
     }
 
     fn set_member_dispatch(&mut self, member: Option<&crate::MemberTarget>) {
+        self.view_requirement = member
+            .and_then(crate::MemberTarget::trait_view_dispatch)
+            .map(|dispatch| dispatch.requirement);
+
         self.dispatch_implementation = match member.map(crate::MemberTarget::witnesses).unwrap_or(&[]) {
             [] => None,
             [witness] => Some(witness.witness()),
@@ -334,6 +341,7 @@ impl SelectedCall {
         self.dispatch_implementation
             .map(bray_symbols::CallImplementation::Selected)
             .or_else(|| self.resolution.trait_dispatch().map(bray_symbols::CallImplementation::Required))
+            .or_else(|| self.view_requirement.map(bray_symbols::CallImplementation::Required))
     }
 
     /// Returns exact implementation requirements and witnesses in canonical order.

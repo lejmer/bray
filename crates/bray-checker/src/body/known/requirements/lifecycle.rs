@@ -2,11 +2,12 @@ use std::cell::RefCell;
 
 use bray_bound_tree::BoundUnitKind;
 use bray_ir::MirUnitKey;
-use bray_symbols::{ConstantTermId, PredicateDomain, SemanticValueStoreError, SymbolKind};
+use bray_symbols::{ConstantTermId, SemanticValueStoreError, SymbolKind};
 
 use super::super::find::BodyPremises;
 use crate::ExecutionCondition;
 use crate::body::known::inputs::BodyInput;
+use crate::body::values::TypeRequirement;
 use crate::execution_guarantees::{Facts, OwnerInputs, TrustedArguments, decode_condition, decode_trusted};
 
 impl BodyPremises<'_> {
@@ -35,7 +36,7 @@ impl BodyPremises<'_> {
 
         // Only what types require with a trusted part can be the evidence for a trusted condition, and such evidence speaks
         // of owners.
-        let has_evidence = self.requires_of_values(PredicateDomain::Trusted);
+        let has_evidence = self.clauses.require_trusted_of_values();
 
         let owned = if has_evidence && read.iter().any(ExecutionCondition::contains_trusted) {
             let owners = BodyInput::of(self.unit, &self.terms.of_owners(), &self.clauses);
@@ -122,11 +123,8 @@ impl BodyPremises<'_> {
             .type_of(term)
             .and_then(|ty| self.clauses.types.get(&self.constants.unborrowed_type(ty)));
 
-        for condition in required
-            .into_iter()
-            .flat_map(|requirement| requirement.trusted.iter().flatten())
-        {
-            let condition = decode(*condition, &[term.without_owners()], std::slice::from_ref(term))?;
+        for condition in required.into_iter().flat_map(TypeRequirement::known_trusted) {
+            let condition = decode(condition, &[term.without_owners()], std::slice::from_ref(term))?;
 
             self.add(facts, &(condition, true));
         }

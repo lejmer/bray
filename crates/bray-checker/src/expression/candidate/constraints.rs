@@ -248,7 +248,12 @@ where
         let subject = normalizer.normalize_type(subject)?;
 
         if premises.is_none() {
-            let active = active_generic_constraints(request, diagnostics, &mut normalizer)?;
+            let active = active_generic_constraints(
+                request.context(),
+                request.semantic_context(),
+                diagnostics,
+                &mut normalizer,
+            )?;
 
             premises = Some(condition_premises(request.context(), &active));
         }
@@ -309,7 +314,7 @@ where
         + ?Sized,
 {
     constraint_outcome(request.context(), obligation, diagnostics, |normalizer, diagnostics| {
-        active_generic_constraints(request, diagnostics, normalizer)
+        active_generic_constraints(request.context(), request.semantic_context(), diagnostics, normalizer)
     })
 }
 
@@ -508,7 +513,8 @@ where
 
 /// Returns the normalized constraints of the caller's generic scopes.
 pub fn active_constraint_evidence<C>(
-    request: CheckerUnitView<'_, C>,
+    context: &C,
+    semantic_context: &crate::SemanticUnitContext,
     diagnostics: &mut DiagnosticBag,
 ) -> CheckerQueryResult<Vec<CheckedConstraintKind>, C::UpstreamError>
 where
@@ -517,14 +523,15 @@ where
         + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
         + ?Sized,
 {
-    let mut normalizer = crate::TypeNormalizer::new(request.context(), None);
-    let active = active_generic_constraints(request, diagnostics, &mut normalizer)?;
+    let mut normalizer = crate::TypeNormalizer::new(context, None);
+    let active = active_generic_constraints(context, semantic_context, diagnostics, &mut normalizer)?;
 
     Ok(active.into_iter().collect())
 }
 
 fn active_generic_constraints<C>(
-    request: CheckerUnitView<'_, C>,
+    context: &C,
+    semantic_context: &crate::SemanticUnitContext,
     diagnostics: &mut DiagnosticBag,
     normalizer: &mut crate::TypeNormalizer<'_, C>,
 ) -> CheckerQueryResult<BTreeSet<CheckedConstraintKind>, C::UpstreamError>
@@ -534,15 +541,15 @@ where
         + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
         + ?Sized,
 {
-    let Some(owner) = request.symbols().symbol_for_key(request.unit().key().declared_owner()) else {
+    let Some(owner) = context.symbols().symbol_for_key(semantic_context.key().declared_owner()) else {
         panic!("bound generic context retains its declaration identity");
     };
 
-    let mut active = surrounding_constraints(request.context(), owner, diagnostics, normalizer, |owner| {
-        request.context().generic_constraint_scope(request.semantic_context(), owner)
+    let mut active = surrounding_constraints(context, owner, diagnostics, normalizer, |owner| {
+        context.generic_constraint_scope(semantic_context, owner)
     })?;
 
-    for constraint in request.context().static_guard_constraints(request.semantic_context())? {
+    for constraint in context.static_guard_constraints(semantic_context)? {
         active.insert(normalizer.normalize_constraint(constraint)?.kind());
     }
 
@@ -642,9 +649,10 @@ where
     let mut selections = Vec::new();
     let mut normalizer = crate::TypeNormalizer::new(request.context(), None);
 
-    let evidence = active_generic_constraints(request, diagnostics, &mut normalizer)?
-        .into_iter()
-        .collect::<Vec<_>>();
+    let evidence =
+        active_generic_constraints(request.context(), request.semantic_context(), diagnostics, &mut normalizer)?
+            .into_iter()
+            .collect::<Vec<_>>();
 
     for constraint in constraints.value().constraints() {
         let CheckedConstraintKind::TraitSatisfaction { subject, application } = constraint.kind() else {

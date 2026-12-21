@@ -1,4 +1,4 @@
-use bray_bound_tree::BoundUnitIdentity;
+use bray_bound_tree::{BoundUnitIdentity, BoundUnitKey};
 use bray_mir_construction::MirConstructionCapability;
 use bray_runtime_interface::ExecutableHostContract;
 use bray_symbols::TypeId;
@@ -249,6 +249,23 @@ impl MirUnitBuilder {
             MirSourceOrigin::Source(source),
             target,
             kind,
+        )
+    }
+
+    /// Starts MIR construction for the body of a declaration that is checked as if it had one.
+    pub fn for_declaration(
+        _capability: MirConstructionCapability,
+        key: BoundUnitKey,
+        target: MirTargetContract,
+    ) -> Self {
+        let source = MirSourceOrigin::Source(key.source());
+
+        Self::empty(
+            MirUnitKey::Bound(key),
+            MirUnitId::new(0),
+            source,
+            target,
+            MirUnitKind::Synchronous,
         )
     }
 

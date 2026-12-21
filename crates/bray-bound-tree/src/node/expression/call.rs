@@ -264,6 +264,15 @@ impl BoundResolvedCall {
         }
     }
 
+    /// Returns the declaration that the call is known to run: the exact named implementation, or the trait's function for
+    /// a call through a trait view whose implementation isn't known.
+    pub fn known_declaration(&self) -> Option<CallableInstanceData> {
+        self.declaration_source().or(match self.target {
+            BoundCallableTarget::TraitView { member, .. } => Some(member),
+            _ => None,
+        })
+    }
+
     /// Returns this call with dispatch supplied by one surrounding generic constraint.
     pub const fn with_trait_dispatch(mut self, dispatch: bray_symbols::ImplementationRequirementKey) -> Self {
         self.trait_dispatch = Some(dispatch);

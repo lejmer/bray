@@ -3,7 +3,7 @@ use std::sync::Arc;
 use bray_bound_tree::{BoundReferenceTarget, BoundUnit, BoundUnitKey, CheckedExpressionTypes};
 use bray_checker::ConstantReferenceResolution;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_ir::{MirOperand, MirTargetContract, MirUnit};
+use bray_ir::{MirOperand, MirUnit};
 use bray_lowering::{CompileTimeUnit, LoweredUnit, LoweringError, LoweringInput, executable_unit_kind, lower_unit};
 use bray_symbols::{AnyLocalSymbolId, AnySymbolId, ConstantTermData, StaticInstanceTemplateId};
 
@@ -222,13 +222,7 @@ impl Compilation {
 
         cancellation.check()?;
 
-        let selected_target = self.selected_target().target();
-
-        let target = MirTargetContract::new(
-            // MIR owns the immutable target profile independently of compilation state.
-            selected_target.profile().clone(),
-            selected_target.runtime_abi(),
-        );
+        let target = self.mir_target();
 
         let unit_kind = executable_unit_kind(unit.result().value(), &target);
 

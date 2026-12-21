@@ -65,7 +65,7 @@ impl BlockPass<'_, '_> {
         location: BodyLocation,
         terms: &TermsAt<'_>,
     ) -> Result<(), SemanticValueStoreError> {
-        if !self.premises.requires_of_values(PredicateDomain::Value) {
+        if !self.premises.requires_ordinary_of_values() {
             return Ok(());
         }
 
@@ -118,7 +118,7 @@ impl BodyPremises<'_> {
         known: &mut KnownFacts,
         block: MirBlockId,
     ) -> Result<(), SemanticValueStoreError> {
-        if !self.requires_of_values(PredicateDomain::Value) {
+        if !self.requires_ordinary_of_values() {
             return Ok(());
         }
 

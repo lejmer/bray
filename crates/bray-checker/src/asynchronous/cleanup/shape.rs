@@ -580,7 +580,7 @@ where
         template: &TypeExpressionTemplate,
         substitution: bray_symbols::GenericSubstitutionId,
     ) -> Result<Option<TypeId>, CheckerQueryError<C::UpstreamError>> {
-        let checked = crate::constant::checked_substituted_type(self.request, template, substitution)?;
+        let checked = crate::constant::checked_substituted_type(self.request.context(), template, substitution)?;
 
         let (ty, diagnostics) = checked.into_parts();
 

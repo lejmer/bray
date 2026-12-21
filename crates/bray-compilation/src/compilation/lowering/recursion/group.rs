@@ -139,6 +139,8 @@ impl Compilation {
             self.add_static(storage, &mut reached)?;
         }
 
+        self.add_relied_requirements(key, mir, &mut reached, cancellation)?;
+
         Ok(Some(reached.into_bodies().map(|(body, _)| body).collect()))
     }
 

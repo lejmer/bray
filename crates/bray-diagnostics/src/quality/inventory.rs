@@ -1043,7 +1043,13 @@ impl DiagnosticKind {
             ),
             Self::CheckingTrustedObligationNotProven => Self::quality_source(
                 &[ContractObligation],
-                note_components!(&[ContractObligation], DiagnosticNoteKind::TrustedObligationEvidenceRequired),
+                note_components!(
+                    &[ContractObligation],
+                    [
+                        DiagnosticNoteKind::TrustedObligationEvidenceRequired,
+                        DiagnosticNoteKind::RequireConditionOfSubjectType,
+                    ]
+                ),
             ),
             Self::CheckingRequirementNotProven => Self::quality_source(
                 &[ContractObligation],
@@ -1053,6 +1059,7 @@ impl DiagnosticKind {
                         DiagnosticNoteKind::RequirementEvidenceRequired,
                         DiagnosticNoteKind::CompileTimeRequirementEvidenceRequired,
                         DiagnosticNoteKind::LifecycleRequirementFromType,
+                        DiagnosticNoteKind::RequireConditionOfSubjectType,
                     ]
                 ),
             ),

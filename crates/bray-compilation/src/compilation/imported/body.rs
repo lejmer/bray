@@ -304,9 +304,7 @@ impl super::super::Compilation {
             ))
             .unwrap_or_else(|| panic!("imported publication invariant MissingResolvedSymbol: {:?}", symbol_address));
 
-        let selected_target = self.selected_target().target();
-
-        let target = bray_ir::MirTargetContract::new(selected_target.profile().clone(), selected_target.runtime_abi());
+        let target = self.mir_target();
 
         let template = match bray_package_interface::decode_executable_template(
             &template,

@@ -10,7 +10,7 @@ use super::parts::{pattern_component, typed_component};
 use super::terms::{PredicateCondition, created_parts};
 use crate::execution_guarantees::{ExecutionCallResult, ValueTypes, sequence_length};
 use crate::storage::copyable_types;
-use crate::{CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
+use crate::{CheckerQueryResult, CheckerRequestContext, SemanticUnitContext};
 
 /// What the types of a body's values say about the values. By default, nothing.
 #[derive(Clone, Debug, Default)]
@@ -43,15 +43,15 @@ impl BodyTypes {
     /// about the `const` functions that those call. `shared_changes` are the parts that writes through shared borrows can
     /// change, which the body doesn't name itself.
     pub fn new<'a, C: CheckerRequestContext + ?Sized>(
-        request: CheckerUnitView<'_, C>,
+        context: &C,
         unit: &MirUnit,
         own: &BodyClauses<'_>,
         predicates: impl IntoIterator<Item = &'a PredicateCondition>,
         callees: &KnownCallees,
         shared_changes: BTreeSet<StorageProjection>,
     ) -> CheckerQueryResult<Self, C::UpstreamError> {
-        let values = request.semantic_values();
-        let length = sequence_length(request);
+        let values = context.semantic_values();
+        let length = sequence_length(context);
 
         let mut types = unit
             .storages()
@@ -140,11 +140,11 @@ impl BodyTypes {
             ..ValueTypes::default()
         };
 
-        let known = result.add_parts(request, names.keys().copied().collect(), parts)?;
+        let known = result.add_parts(context, names.keys().copied().collect(), parts)?;
 
-        result.add_sizes(request, &known, length.map(|(length, _)| length))?;
+        result.add_sizes(context, &known, length.map(|(length, _)| length))?;
 
-        result.add_memory_predicates(request);
+        result.add_memory_predicates(context);
         described.extend(&known);
 
         for ((owner, part), ty) in result.parts.clone() {
@@ -171,11 +171,11 @@ impl BodyTypes {
     /// change through a shared borrow, and the types of the parameters of each trusted predicate.
     pub fn with_trusted<C: CheckerRequestContext + ?Sized>(
         self,
-        request: CheckerUnitView<'_, C>,
+        (context, semantic_context): (&C, &SemanticUnitContext),
         (pointer_free, unchanged_through_shared): (BTreeSet<TypeId>, BTreeSet<TypeId>),
         parameters: BTreeMap<PredicateInstanceData, Vec<TypeId>>,
     ) -> CheckerQueryResult<Self, C::UpstreamError> {
-        let values = request.semantic_values();
+        let values = context.semantic_values();
 
         let types = self
             .described
@@ -183,7 +183,7 @@ impl BodyTypes {
             .map(|ty| values.unborrowed_type(*ty))
             .chain(parameters.values().flatten().copied());
 
-        let copyable = copyable_types(request, types)?;
+        let copyable = copyable_types(context, semantic_context, types)?;
 
         let is_owned = |ty: &TypeId| matches!(values.type_data(*ty), TypeData::Borrow { .. }) || !copyable.contains(ty);
 

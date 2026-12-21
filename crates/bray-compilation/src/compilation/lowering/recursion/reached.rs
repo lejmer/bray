@@ -5,9 +5,10 @@ use std::collections::{BTreeSet, HashSet};
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_checker::body::ValueEnding;
+use bray_checker::semantic_unit_context;
 use bray_ir::{
     MirAnonymousCallableReference, MirAsyncOperation, MirCallableSelection, MirEndAction, MirFrameInitializer,
-    MirHelperReference, MirOperation, MirOperationKind, MirStorage, MirStorageKind, MirValueEnd,
+    MirHelperReference, MirOperation, MirOperationKind, MirStorage, MirStorageKind, MirUnit, MirValue, MirValueEnd,
 };
 use bray_symbols::{
     CallableInstanceData, CallableSymbolId, GenericOwnerId, GenericSubstitutionId, ImplementationInstanceId,
@@ -98,6 +99,40 @@ impl Compilation {
                     reached.bodies.extend(default.map(|body| (body, Inputs::Anything)));
                 }
                 _ => {}
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Adds what the requirements of the traits call that a body relies on.
+    pub(super) fn add_relied_requirements(
+        &self,
+        key: &BoundUnitKey,
+        mir: &MirUnit,
+        reached: &mut Reached,
+        cancellation: &CancellationToken,
+    ) -> Result<(), FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
+        let context = semantic_unit_context(self.symbol_graph()?, bound.result().value());
+        let mut traits = self.requiring_traits(&context, cancellation)?;
+
+        let types = mir
+            .storages()
+            .iter()
+            .map(MirStorage::ty)
+            .chain(mir.values().iter().map(MirValue::ty))
+            .map(|ty| values.unborrowed_type(ty))
+            .collect::<BTreeSet<_>>();
+
+        for ty in types {
+            traits.extend(self.viewed_requiring_traits(ty, key, cancellation)?);
+        }
+
+        for implemented in traits {
+            for callable in self.requirement_calls(implemented, cancellation)? {
+                self.add_callable(callable, &[], Inputs::Anything, reached, cancellation)?;
             }
         }
 

@@ -220,6 +220,8 @@ pub enum DiagnosticNoteKind {
     ExecutionRequirementEvidenceRequired,
     /// Require of a type's own finalizer or destructor only what the type requires of every value.
     LifecycleRequirementFromType,
+    /// A type must itself require what a trait that it implements requires.
+    RequireConditionOfSubjectType,
     /// Supply constant values that establish the selected callable requirements.
     ConstantCallArgumentsMustSatisfyRequirements,
     /// Names the asserted condition that a constant call falsified.
@@ -423,6 +425,7 @@ impl DiagnosticNoteKind {
             Self::CompileTimeRequirementEvidenceRequired => "compile_time_requirement_evidence_required",
             Self::ExecutionRequirementEvidenceRequired => "execution_requirement_evidence_required",
             Self::LifecycleRequirementFromType => "lifecycle_requirement_from_type",
+            Self::RequireConditionOfSubjectType => "require_condition_of_subject_type",
             Self::ConstantCallArgumentsMustSatisfyRequirements => "constant_call_arguments_must_satisfy_requirements",
             Self::TrustedWitnessTransferRequired => "trusted_witness_transfer_required",
             Self::FalseAssertedCondition => "false_asserted_condition",

@@ -1,3 +1,5 @@
+use bray_diagnostics::DiagnosticKind;
+
 use crate::test_support::compilation;
 
 #[test]
@@ -1022,4 +1024,27 @@ fn borrowed_trait_view_default_keeps_what_its_expression_keeps() {
             );
         }
     }
+}
+
+#[test]
+fn a_contract_about_a_view_holds_until_a_method_can_change_the_value() {
+    let compilation = compilation(
+        "module app;
+        trait Counter {
+            const func size() -> usize executes(pure, total);
+            func look();
+            mut func shrink();
+        }
+        func need(pos value: usize) requires(value > 0) {}
+        func whole(pos value: &view Counter) requires(value.size() > 0) { need(value.size()); }
+        func forwarded(pos value: &view Counter) requires(value.size() > 0) { whole(value); }
+        func looked(pos value: &mut view Counter) requires(value.size() > 0) { value.look(); need(value.size()); }
+        func shrunk(pos value: &mut view Counter) requires(value.size() > 0) { value.shrink(); need(value.size()); }
+        func other(pos left: &view Counter, pos right: &view Counter) requires(left.size() > 0) { need(right.size()); }",
+    );
+
+    let source = compilation.check_diagnostics();
+    let kinds = source.iter().map(|diagnostic| diagnostic.kind()).collect::<Vec<_>>();
+
+    assert_eq!(kinds, [DiagnosticKind::CheckingRequirementNotProven; 2], "{source:?}");
 }

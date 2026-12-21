@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
-use bray_bound_tree::StoragePlan;
+use bray_bound_tree::{BoundNodeOrigin, BoundUnitKey, StoragePlan};
 use bray_ir::{
-    MirBlockId, MirCapacityError, MirCleanupPlan, MirCleanupReport, MirCleanupScalars, MirOperationId, MirPlace,
-    MirSourceAnchor, MirUnit, MirUnitBuilder,
+    MirBlockId, MirBlockKind, MirCapacityError, MirCleanupPlan, MirCleanupReport, MirCleanupScalars, MirOperationId,
+    MirPlace, MirSourceAnchor, MirTargetContract, MirTerminatorKind, MirUnit, MirUnitBuilder,
 };
 use bray_mir_construction::MirConstructionCapability;
 use bray_symbols::{BorrowKind, SemanticValueStore, TypeData, TypeId};
@@ -11,6 +11,21 @@ use bray_symbols::{BorrowKind, SemanticValueStore, TypeData, TypeId};
 use super::LoweringError;
 use super::end_calls::{EndCallWriter, EndCalls, owned_target};
 use super::owned::reach_owned_target;
+
+/// Creates a body that does nothing, for a check of what holds for the inputs of a declaration without a body.
+///
+/// # Errors
+///
+/// Returns an error when the body does not fit its identity spaces.
+pub fn lower_empty_body(key: &BoundUnitKey, target: MirTargetContract) -> Result<MirUnit, MirCapacityError> {
+    let source = MirSourceAnchor::source(BoundNodeOrigin::source(key.source()));
+    let mut builder = MirUnitBuilder::for_declaration(MirConstructionCapability::obtain(), key.clone(), target);
+    let entry = builder.push_block(source.clone(), MirBlockKind::Ordinary)?;
+
+    builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None });
+
+    Ok(builder.finish(entry))
+}
 
 /// Replaces what calls of a lowered body promise, for a check of the body that relies on stronger contracts.
 pub fn record_call_behaviors(

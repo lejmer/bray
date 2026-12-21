@@ -141,7 +141,7 @@ where
         self.semantic_context
     }
 
-    pub(crate) const fn context(self) -> &'view C {
+    pub const fn context(self) -> &'view C {
         self.context
     }
 
@@ -297,29 +297,6 @@ where
         subject: bray_symbols::NamedTypeSymbolId,
     ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<bray_symbols::TypeLifecycle>, C::UpstreamError> {
         self.context.declared_type_lifecycle(subject)
-    }
-
-    /// Checks every source constant expression embedded in one type template.
-    pub(crate) fn checked_constant_terms(
-        self,
-        template: &bray_symbols::TypeExpressionTemplate,
-    ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<crate::CheckedConstantTerms>, C::UpstreamError> {
-        let mut terms = BTreeMap::new();
-        let mut diagnostics = bray_diagnostics::DiagnosticBag::new();
-
-        for occurrence in template.constant_expressions() {
-            let result = self.checked_constant_expression(occurrence)?;
-
-            // The aggregate result owns diagnostics after this dependency result drops.
-            diagnostics.add_range(result.diagnostics().clone());
-            terms.insert(occurrence.key(), *result.value());
-        }
-
-        let checked = crate::CheckedConstantTerms::try_from_terms(terms).unwrap_or_else(|error| {
-            panic!("checked_constant_terms must satisfy its checked construction contract: {error:?}")
-        });
-
-        Ok(bray_diagnostics::DiagnosticResult::new(checked, diagnostics))
     }
 
     /// Resolves a bound source anchor without exposing its source snapshot.

@@ -1,9 +1,7 @@
 use crate::lowering::LoweringError;
 use crate::lowering::block::LoweredExpression;
 use crate::lowering::lowerer::Lowerer;
-use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, SelectedReceiver, StorageAccessPurpose,
-};
+use bray_bound_tree::{BoundExpression, BoundExpressionId, SelectedReceiver, StorageAccessPurpose};
 use bray_ir::{MirBlockId, MirOperand, MirOperationKind, MirPlace, MirProjectionKind, MirSourceAnchor};
 use bray_symbols::{BorrowKind, ConstantValueKind, ReceiverMode, TypeData, TypeId};
 
@@ -107,7 +105,13 @@ impl Lowerer<'_> {
         reborrow: Option<BorrowKind>,
         current: MirBlockId,
     ) -> Result<LoweredExpression, LoweringError> {
-        let Some(kind) = reborrow else {
+        let written = match self.input.unit().view().expression(expression) {
+            Some(BoundExpression::Structured(borrow)) => borrow.borrow_kind(),
+            _ => None,
+        };
+
+        // An argument that is written as a borrow already makes a new one.
+        let Some(kind) = reborrow.filter(|kind| written != Some(*kind)) else {
             return self.lower_expression(expression, current);
         };
 
@@ -119,14 +123,6 @@ impl Lowerer<'_> {
         };
 
         let source = self.expression_source(expression);
-
-        if let Some(BoundExpression::Structured(borrow)) = self.input.unit().view().expression(expression)
-            && borrow.kind() == BoundStructuredExpressionKind::Borrow
-            && let [operand] = borrow.operands()
-            && let Some(value) = self.static_string_literal_borrow(*operand, kind, result_type)
-        {
-            return Ok(LoweredExpression::continuing(current, Some(value), source));
-        }
 
         self.lower_storage_borrow(expression, expression, current, kind, *target, result_type, source)
     }

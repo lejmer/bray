@@ -404,6 +404,24 @@ pub fn called_constants<'a>(
     Ok(callees)
 }
 
+/// Returns the `const` functions and constants that a condition over one value calls or names.
+pub fn condition_callees(
+    values: &SemanticValueStore,
+    condition: ConstantTermId,
+) -> Result<BTreeSet<ConstantCallee>, SemanticValueStoreError> {
+    let mut callees = BTreeSet::new();
+
+    visit_calls(
+        values,
+        &crate::execution_condition_from_type_term(values, condition, 1)?,
+        &mut |_, callee| {
+            callees.insert(callee);
+        },
+    );
+
+    Ok(callees)
+}
+
 /// Returns the trusted predicates that the body's declaration and its calls speak of, and those that evidence in the
 /// values from `callees` speaks of.
 pub fn trusted_predicates<'a>(
@@ -474,9 +492,9 @@ pub(super) fn conditions_read<'a>(
     let required = own
         .types
         .values()
-        .flat_map(|requirement| requirement.conditions.iter().chain(&requirement.trusted));
+        .flat_map(|requirement| requirement.known().chain(requirement.known_trusted()));
 
-    conditions.extend(required.filter_map(|condition| Some(((*condition)?, 1))));
+    conditions.extend(required.map(|condition| (condition, 1)));
 
     conditions.extend(
         predicates
