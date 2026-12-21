@@ -1,8 +1,9 @@
 use std::collections::BTreeSet;
 
-use bray_ir::{MirBlockId, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId, MirTerminatorKind, MirUnit};
+use bray_ir::{MirBlockId, MirPlaceEffect, MirProjection, MirStorageId, MirTerminatorKind, MirUnit};
 use bray_symbols::BorrowKind;
 
+use super::apart::{Overlap, overlap_by_shape};
 use super::dataflow::{BackwardResults, BodyLocation, ForwardAnalysis, ForwardResults, solve_backward};
 use super::facts::BodyFacts;
 use super::liveness::{LivenessAnalysis, LivenessState};
@@ -30,6 +31,37 @@ pub(super) struct LoanConflicts {
     pub(super) accesses: Vec<LoanConflict>,
     /// The loans that are still active when control leaves the scope of the storage that they borrow.
     pub(super) outliving: BTreeSet<LoanId>,
+    /// Which storage and values the body may still read, when something in the body needed to know.
+    live: Option<BackwardResults<LivenessState>>,
+}
+
+impl LoanConflicts {
+    /// Returns whether something that may hold a loan can still be used after a block starts.
+    pub(super) fn is_in_use_at_start(
+        &self,
+        loans: &Loans<'_>,
+        held: &ForwardResults<LoanState>,
+        loan: LoanId,
+        block: MirBlockId,
+    ) -> bool {
+        let live = self
+            .live
+            .as_ref()
+            .expect("a body with a conflict knows what it may still read")
+            .entry(block);
+
+        held.entry(block)
+            .holders(loans, loan)
+            .iter()
+            .any(|holder| is_live(live, holder))
+    }
+}
+
+fn is_live(state: &LivenessState, holder: &Holder) -> bool {
+    match holder {
+        Holder::Storage(storage) => state.is_storage_live(*storage),
+        Holder::Value(value) => state.is_value_live(*value),
+    }
 }
 
 /// Something that a loan forbids if it is active at a point.
@@ -97,6 +129,7 @@ pub(super) fn loan_conflicts(
 
     // A loop that borrows its own storage would report both the end of the storage and the write that starts it again.
     conflicts.accesses.retain(|access| !conflicts.outliving.contains(&access.loan));
+    conflicts.live = Some(live);
 
     conflicts
 }
@@ -241,10 +274,7 @@ fn active(
 
     let mut decide = |point, state: &LivenessState| {
         for (index, _) in suspects.iter().enumerate().filter(|(_, suspect)| suspect.point == point) {
-            active[index] = holders[index].iter().any(|holder| match holder {
-                Holder::Storage(storage) => state.is_storage_live(*storage),
-                Holder::Value(value) => state.is_value_live(*value),
-            });
+            active[index] = holders[index].iter().any(|holder| is_live(state, holder));
         }
     };
 
@@ -289,7 +319,8 @@ pub(super) const fn reads(effect: MirPlaceEffect) -> bool {
 fn forbids(loan: &Loan, projections: &[MirProjection], effect: MirPlaceEffect) -> bool {
     let borrowed = loan.place().projections();
 
-    if !may_overlap(borrowed, projections) {
+    // What the program knows about the positions of elements is looked at where the access is rejected.
+    if overlap_by_shape(borrowed, projections) == Overlap::Apart {
         return false;
     }
 
@@ -308,33 +339,6 @@ fn forbids(loan: &Loan, projections: &[MirProjection], effect: MirPlaceEffect) -
         BorrowKind::Mutable => true,
         BorrowKind::Shared => !matches!(effect, MirPlaceEffect::Read | MirPlaceEffect::Borrow(BorrowKind::Shared)),
     }
-}
-
-/// Returns whether two places of the same storage may reach overlapping storage.
-///
-/// Places overlap unless they step into provably different parts at some projection. Element positions from different
-/// ends and indexes are never proven apart here.
-fn may_overlap(first: &[MirProjection], second: &[MirProjection]) -> bool {
-    for (first, second) in first.iter().zip(second) {
-        match (first.kind(), second.kind()) {
-            (first, second) if first == second => {}
-            (MirProjectionKind::Field(first), MirProjectionKind::Field(second)) if first != second => return false,
-            (MirProjectionKind::TupleField(first), MirProjectionKind::TupleField(second))
-            | (MirProjectionKind::ElementFromStart(first), MirProjectionKind::ElementFromStart(second))
-            | (MirProjectionKind::ElementFromEnd(first), MirProjectionKind::ElementFromEnd(second))
-                if first != second =>
-            {
-                return false;
-            }
-            (
-                MirProjectionKind::ActiveUnionPayloadField { variant: first_variant, field: first },
-                MirProjectionKind::ActiveUnionPayloadField { variant: second_variant, field: second },
-            ) if first_variant == second_variant && first != second => return false,
-            _ => return true,
-        }
-    }
-
-    true
 }
 
 #[cfg(test)]

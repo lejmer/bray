@@ -72,7 +72,7 @@ pub fn rejected_access_diagnostics<C: CheckerRequestContext + ?Sized>(
                 DiagnosticRelatedLocationKind::MoveOrigin,
                 origins,
             ),
-            AccessRejection::Borrowed(origins) => (
+            AccessRejection::Borrowed { origins, .. } => (
                 DiagnosticKind::CheckingConflictingBorrow,
                 DiagnosticRelatedLocationKind::BorrowOrigin,
                 origins,
@@ -85,6 +85,10 @@ pub fn rejected_access_diagnostics<C: CheckerRequestContext + ?Sized>(
         };
 
         let mut diagnostic = storage_access_diagnostic(request, storage, kind, *access, effect_purpose(*effect))?;
+
+        if let AccessRejection::Borrowed { unknown_elements: true, .. } = reason {
+            diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::ShowElementsDiffer));
+        }
 
         let mut spans = origins
             .iter()

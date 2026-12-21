@@ -4,11 +4,11 @@ use std::sync::Arc;
 use bray_bound_tree::{BoundUnitKey, StoragePlan};
 use bray_checker::body::{
     BodyFacts, BodyLoans, BodyOwnership, BodyTerms, BodyTypes, BorrowRules, Obligations, PredicateCondition,
-    UnprovenClauses, accesses_union_payload, calls_with_requirements, calls_with_trusted_guarantees,
-    calls_with_trusted_requirements, changed_inputs, changed_types, escaping_borrows, evaluates_trusted,
-    gets_trusted_evidence, has_raw_accesses, incomplete_ends, limits_writes, missing_proof_diagnostics,
-    mutually_borrowing_owners, raw_accesses, rejected_accesses, transfers_values, unproven_requirement_diagnostics,
-    unproven_value_diagnostics, witness_transfer_diagnostics,
+    UnprovenClauses, calls_with_requirements, calls_with_trusted_guarantees, calls_with_trusted_requirements,
+    changed_inputs, changed_types, escaping_borrows, evaluates_trusted, gets_trusted_evidence, has_raw_accesses,
+    incomplete_ends, limits_writes, missing_proof_diagnostics, mutually_borrowing_owners, raw_accesses,
+    rejected_accesses, transfers_values, unproven_requirement_diagnostics, unproven_value_diagnostics,
+    witness_transfer_diagnostics,
 };
 use bray_checker::{
     CheckerQueryResult, CheckerUnitView, escaping_borrow_diagnostics, incomplete_end_diagnostics,
@@ -285,11 +285,12 @@ impl Compilation {
 
         let own_clauses = self.own_clauses(key, loans.declared_writes(), analysis.guard, cancellation)?;
         let has_postconditions = own_clauses.has_postconditions;
+        let ownership = BodyOwnership::new(mir, facts, loans);
 
         // Only postconditions, execution promises, the requirements of calls, the completion of finalizers, asserted
-        // checks, what must hold at the end of some blocks, union payloads, trusted evidence about the values that end
-        // and copies and partial moves of values that the body's trusted requirements speak of need proofs, so other
-        // bodies skip their clauses.
+        // checks, what must hold at the end of some blocks, union payloads, borrows of elements, trusted evidence about
+        // the values that end and copies and partial moves of values that the body's trusted requirements speak of need
+        // proofs, so other bodies skip their clauses.
         let needs_proofs = required
             || own_clauses.needs_proofs()
             || (transfers_values(mir)
@@ -300,7 +301,7 @@ impl Compilation {
             || !ended.finalizers.is_empty()
             || !mir.asserted_checks().is_empty()
             || !mir.required_proofs().is_empty()
-            || accesses_union_payload(mir)
+            || ownership.needs_proofs()
             || calls_with_requirements(mir, compile_time)
             || calls_with_trusted_requirements(mir)
             || calls_with_trusted_guarantees(mir)
@@ -385,7 +386,7 @@ impl Compilation {
             compile_time,
             ended: &ended,
             reads_pointer_width: types.reads_pointer_width(),
-            ownership: &BodyOwnership::new(mir, facts, loans),
+            ownership: &ownership,
             obligations: &Obligations::new(mir, facts, terms, constants, clauses, types, &callees),
         })
     }

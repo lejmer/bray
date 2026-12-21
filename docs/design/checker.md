@@ -179,7 +179,9 @@ by height without widening.
 
 Loans are location-sensitive. A loan stays active until its last use on each path, as the [borrow
 rules](../language/ownership-and-borrowing/borrow-rules.md) define, and an access conflicts only with loans active at
-its location. Loans follow the places they borrow, and the overlap facts decide which loans an access can reach.
+its location. Loans follow the places they borrow, and the overlap facts decide which loans an access can reach. Two
+elements or ranges of one sequence are apart when the known conditions prove it where the access happens. The positions
+of the borrowed elements keep the values that they had when the loan was made.
 
 A field, a tuple element and the value of a nullable have their own loans, so code that takes out one part keeps only
 what that part may hold. A loan that comes from a call may lie anywhere in the call's result. The elements of an array

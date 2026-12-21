@@ -1,0 +1,293 @@
+use std::convert::Infallible;
+
+use bray_bound_tree::BoundOperator;
+use bray_ir::{MirOperand, MirOperationId, MirProjection, MirProjectionKind};
+use bray_symbols::SemanticValueStoreError;
+use num_bigint::BigInt;
+
+use super::accesses::BodyOwnership;
+use super::conflicts::LoanConflict;
+use super::dataflow::BodyLocation;
+use super::known::{compare, integer};
+use super::loans::LoanId;
+use super::obligations::Obligations;
+use super::terms::BodyValueName;
+use crate::{ExecutionCondition, ExecutionConditionKind};
+
+/// Whether two places of the same storage may reach the same memory.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Overlap {
+    /// The places never overlap.
+    Apart,
+    /// The places select elements of one sequence, and nothing says whether they are the same ones.
+    UnknownElements,
+    /// The places overlap, or nothing about their elements could show that they don't.
+    Meeting,
+}
+
+/// How the elements relate that two places select from the same sequence.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Elements {
+    /// No element is in both.
+    Apart,
+    /// Both are the same elements, so the rest of the places decides. For two single elements, it is enough that a
+    /// difference in the rest keeps the places apart.
+    Same,
+    /// Nothing says how they relate.
+    Unknown,
+    /// Some element is in both.
+    Meeting,
+}
+
+/// Returns whether two places of the same storage may overlap. `relate` compares what they select from a sequence.
+fn overlap<E>(
+    first: &[MirProjection],
+    second: &[MirProjection],
+    mut relate: impl FnMut(&MirProjectionKind, &MirProjectionKind) -> Result<Elements, E>,
+) -> Result<Overlap, E> {
+    for (first, second) in first.iter().zip(second) {
+        let (first, second) = (first.kind(), second.kind());
+
+        if selects_elements(first) && selects_elements(second) {
+            match relate(first, second)? {
+                Elements::Apart => return Ok(Overlap::Apart),
+                Elements::Same => continue,
+                Elements::Unknown => return Ok(Overlap::UnknownElements),
+                Elements::Meeting => return Ok(Overlap::Meeting),
+            }
+        }
+
+        match (first, second) {
+            (first, second) if first == second => {}
+            (MirProjectionKind::Field(_), MirProjectionKind::Field(_))
+            | (MirProjectionKind::TupleField(_), MirProjectionKind::TupleField(_)) => return Ok(Overlap::Apart),
+            (
+                MirProjectionKind::ActiveUnionPayloadField { variant: first, .. },
+                MirProjectionKind::ActiveUnionPayloadField { variant: second, .. },
+            ) if first == second => return Ok(Overlap::Apart),
+            _ => return Ok(Overlap::Meeting),
+        }
+    }
+
+    Ok(Overlap::Meeting)
+}
+
+/// Compares what two places select from a sequence without looking at any value.
+///
+/// An index that both places name may have changed between them. That doesn't matter for a single element, because two
+/// different elements are apart as well. The elements of two ranges only compare when the ranges start at the same one.
+fn relate_by_shape(first: &MirProjectionKind, second: &MirProjectionKind) -> Elements {
+    match (first, second) {
+        (MirProjectionKind::Slice { .. }, _) | (_, MirProjectionKind::Slice { .. }) => Elements::Unknown,
+        (first, second) if first == second => Elements::Same,
+        (MirProjectionKind::ElementFromStart(_), MirProjectionKind::ElementFromStart(_))
+        | (MirProjectionKind::ElementFromEnd(_), MirProjectionKind::ElementFromEnd(_)) => Elements::Apart,
+        _ => Elements::Unknown,
+    }
+}
+
+/// Returns whether two places of the same storage may overlap, without looking at any value.
+pub(super) fn overlap_by_shape(first: &[MirProjection], second: &[MirProjection]) -> Overlap {
+    let Ok::<_, Infallible>(overlap) = overlap(first, second, |first, second| Ok(relate_by_shape(first, second)));
+
+    overlap
+}
+
+/// Returns whether the place of an access that conflicts with a loan may overlap what the loan borrows, given what is
+/// known where the access happens.
+pub(super) fn conflict_overlap(
+    ownership: &BodyOwnership<'_>,
+    obligations: &Obligations<'_>,
+    borrow: MirOperationId,
+    conflict: &LoanConflict,
+) -> Result<Overlap, SemanticValueStoreError> {
+    let paths = ownership.facts.move_paths();
+
+    let (_, accessed) = paths.named(conflict.storage, &conflict.projections);
+
+    let borrowed = ownership.loans.loans.loan(conflict.loan).place().projections();
+
+    let proof = ElementProof {
+        ownership,
+        obligations,
+        loan: conflict.loan,
+        borrow: BodyLocation::Operation(borrow),
+        access: conflict.location,
+    };
+
+    overlap(borrowed, &accessed, |borrowed, accessed| {
+        match relate_by_shape(borrowed, accessed) {
+            Elements::Unknown => proof.relate(borrowed, accessed),
+            known => Ok(known),
+        }
+    })
+}
+
+fn selects_elements(kind: &MirProjectionKind) -> bool {
+    matches!(
+        kind,
+        MirProjectionKind::Index(_)
+            | MirProjectionKind::ElementFromStart(_)
+            | MirProjectionKind::ElementFromEnd(_)
+            | MirProjectionKind::Slice { .. }
+    )
+}
+
+/// What a place selects from a sequence. A range without a start or an end reaches to that side of the sequence.
+enum Selected {
+    One(ExecutionCondition),
+    Range {
+        start: Option<ExecutionCondition>,
+        end: Option<ExecutionCondition>,
+    },
+}
+
+/// Proves how the elements of a loan relate to those of an access.
+struct ElementProof<'proof> {
+    ownership: &'proof BodyOwnership<'proof>,
+    obligations: &'proof Obligations<'proof>,
+    loan: LoanId,
+    borrow: BodyLocation,
+    access: BodyLocation,
+}
+
+impl ElementProof<'_> {
+    fn relate(
+        &self,
+        borrowed: &MirProjectionKind,
+        accessed: &MirProjectionKind,
+    ) -> Result<Elements, SemanticValueStoreError> {
+        let borrowed = self.selected(borrowed, self.borrow);
+        let accessed = self.selected(accessed, self.access);
+
+        let (Some(borrowed), Some(accessed)) = (borrowed, accessed) else {
+            return Ok(Elements::Unknown);
+        };
+
+        // A name in the loan's terms may stand for another value by now.
+        if !borrowed.terms().all(|term| self.still_stands(term)) {
+            return Ok(Elements::Unknown);
+        }
+
+        let apart = match (&borrowed, &accessed) {
+            (Selected::One(first), Selected::One(second)) => {
+                vec![compare(
+                    BoundOperator::NotEqual,
+                    first.clone(),
+                    second.clone(),
+                )]
+            }
+            (Selected::One(one), Selected::Range { start, end })
+            | (Selected::Range { start, end }, Selected::One(one)) => [
+                start
+                    .as_ref()
+                    .map(|start| compare(BoundOperator::Less, one.clone(), start.clone())),
+                end.as_ref()
+                    .map(|end| compare(BoundOperator::LessEqual, end.clone(), one.clone())),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+            (
+                Selected::Range { start: first_start, end: first_end },
+                Selected::Range { start: second_start, end: second_end },
+            ) => [(first_end, second_start), (second_end, first_start)]
+                .into_iter()
+                .filter_map(|(end, start)| Some(compare(BoundOperator::LessEqual, end.clone()?, start.clone()?)))
+                .collect::<Vec<_>>(),
+        };
+
+        for goal in &apart {
+            if self.holds(goal)? {
+                return Ok(Elements::Apart);
+            }
+        }
+
+        if self.are_same(&borrowed, &accessed)? {
+            return Ok(Elements::Same);
+        }
+
+        let is_certain = apart
+            .iter()
+            .all(|goal| matches!(goal.kind(), ExecutionConditionKind::Boolean(false)));
+
+        Ok(if is_certain {
+            Elements::Meeting
+        } else {
+            Elements::Unknown
+        })
+    }
+
+    fn are_same(&self, first: &Selected, second: &Selected) -> Result<bool, SemanticValueStoreError> {
+        let equal = |first: &Option<ExecutionCondition>, second: &Option<ExecutionCondition>| match (first, second) {
+            (None, None) => Ok(true),
+            (Some(first), Some(second)) => self.holds(&compare(BoundOperator::Equal, first.clone(), second.clone())),
+            _ => Ok(false),
+        };
+
+        match (first, second) {
+            (Selected::One(first), Selected::One(second)) => {
+                self.holds(&compare(BoundOperator::Equal, first.clone(), second.clone()))
+            }
+            (
+                Selected::Range { start: first_start, end: first_end },
+                Selected::Range { start: second_start, end: second_end },
+            ) => Ok(equal(first_start, second_start)? && equal(first_end, second_end)?),
+            _ => Ok(false),
+        }
+    }
+
+    fn holds(&self, goal: &ExecutionCondition) -> Result<bool, SemanticValueStoreError> {
+        Ok(!goal.contains_unknown() && self.obligations.holds(self.access, goal)?)
+    }
+
+    /// Returns what a step selects, with the values that its positions have at a location.
+    fn selected(&self, kind: &MirProjectionKind, location: BodyLocation) -> Option<Selected> {
+        let premises = &self.obligations.premises;
+        let term = |operand: &MirOperand| premises.terms.operand_at(location, operand);
+
+        match kind {
+            MirProjectionKind::Index(index) => Some(Selected::One(term(index))),
+            MirProjectionKind::ElementFromStart(index) => {
+                let (_, length) = premises.length?;
+
+                Some(Selected::One(integer(length.ty, BigInt::from(*index))))
+            }
+            MirProjectionKind::Slice { start, end } => Some(Selected::Range {
+                start: start.as_ref().map(term),
+                end: end.as_ref().map(term),
+            }),
+            _ => None,
+        }
+    }
+
+    /// Returns whether a term still says what it said when the loan was made.
+    ///
+    /// A name gets a new value when the block that defines it runs again. The term is still right when the loan can't
+    /// be in use there.
+    fn still_stands(&self, term: &ExecutionCondition) -> bool {
+        match term.kind() {
+            ExecutionConditionKind::BodyValue(BodyValueName::Inside { .. }, _)
+            | ExecutionConditionKind::JoinPath(_)
+            | ExecutionConditionKind::Unknown => false,
+            ExecutionConditionKind::BodyValue(name, _) => self
+                .obligations
+                .premises
+                .terms
+                .definition(*name)
+                .is_none_or(|block| !self.ownership.is_in_use_at_start(self.loan, block)),
+            _ => term.children().all(|child| self.still_stands(child)),
+        }
+    }
+}
+
+impl Selected {
+    fn terms(&self) -> impl Iterator<Item = &ExecutionCondition> {
+        let (first, second) = match self {
+            Self::One(one) => (Some(one), None),
+            Self::Range { start, end } => (start.as_ref(), end.as_ref()),
+        };
+
+        first.into_iter().chain(second)
+    }
+}

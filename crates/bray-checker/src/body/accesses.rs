@@ -7,10 +7,11 @@ use bray_ir::{
 };
 use bray_symbols::{SemanticValueStoreError, UnionVariantSymbolId};
 
+use super::apart::{Overlap, conflict_overlap, overlap_by_shape};
 use super::conflicts::{LoanConflicts, loan_conflicts};
 use super::dataflow::BodyLocation;
 use super::facts::BodyFacts;
-use super::loans::{BodyLoans, LoanOrigin};
+use super::loans::{BodyLoans, LoanId, LoanOrigin};
 use super::moves::{Move, missing_values};
 use super::obligations::Obligations;
 
@@ -34,6 +35,26 @@ impl<'body> BodyOwnership<'body> {
             conflicts: loan_conflicts(unit, facts, &loans.loans, &loans.held, &|_| true),
         }
     }
+
+    /// Whether an access is only valid with a proof: one into the payload of a union, or one that conflicts with a
+    /// borrow unless they reach different elements.
+    pub fn needs_proofs(&self) -> bool {
+        let reaches_borrowed_elements = self.conflicts.accesses.iter().any(|conflict| {
+            let (_, accessed) = self.facts.move_paths().named(conflict.storage, &conflict.projections);
+
+            let borrowed = self.loans.loans.loan(conflict.loan).place().projections();
+
+            overlap_by_shape(borrowed, &accessed) == Overlap::UnknownElements
+        });
+
+        reaches_borrowed_elements || accesses_union_payload(self.unit)
+    }
+
+    /// Returns whether something that may hold a loan can still be used after a block starts.
+    pub(super) fn is_in_use_at_start(&self, loan: LoanId, block: MirBlockId) -> bool {
+        self.conflicts
+            .is_in_use_at_start(&self.loans.loans, &self.loans.held, loan, block)
+    }
 }
 
 /// An access of the program that its body doesn't allow.
@@ -52,8 +73,13 @@ pub struct RejectedAccess {
 pub enum AccessRejection {
     /// The value was moved away by these accesses.
     Moved(Box<[RejectionOrigin]>),
-    /// These borrows are still in use.
-    Borrowed(Box<[RejectionOrigin]>),
+    /// Borrows are still in use.
+    Borrowed {
+        /// Where the borrows were made.
+        origins: Box<[RejectionOrigin]>,
+        /// Whether the access is only rejected because nothing shows that it selects other elements than the borrows.
+        unknown_elements: bool,
+    },
     /// The union may hold another variant than the one that the access reaches into.
     InactivePayload,
 }
@@ -103,7 +129,7 @@ pub fn rejected_accesses(
         });
     }
 
-    let mut borrowed = BTreeMap::<_, (MirPlaceEffect, Vec<MirOperationId>)>::new();
+    let mut borrowed = BTreeMap::<_, (MirPlaceEffect, Vec<MirOperationId>, bool)>::new();
 
     for conflict in &conflicts.accesses {
         let LoanOrigin::Borrow(borrow) = loans.loan(conflict.loan).origin() else {
@@ -114,15 +140,21 @@ pub fn rejected_accesses(
         };
 
         if let Some(access) = planned_access(unit, conflict.location, conflict.storage, &conflict.projections) {
-            borrowed
-                .entry(access)
-                .or_insert_with(|| (conflict.effect, Vec::new()))
-                .1
-                .push(borrow);
+            let overlap = conflict_overlap(ownership, obligations, borrow, conflict)?;
+
+            if overlap == Overlap::Apart {
+                continue;
+            }
+
+            let (_, borrows, unknown_elements) =
+                borrowed.entry(access).or_insert_with(|| (conflict.effect, Vec::new(), true));
+
+            borrows.push(borrow);
+            *unknown_elements &= overlap == Overlap::UnknownElements;
         }
     }
 
-    for (access, (effect, mut borrows)) in borrowed {
+    for (access, (effect, mut borrows, unknown_elements)) in borrowed {
         borrows.sort_unstable();
         borrows.dedup();
 
@@ -134,7 +166,7 @@ pub fn rejected_accesses(
         rejected.entry(access).or_insert_with(|| RejectedAccess {
             access,
             effect,
-            reason: AccessRejection::Borrowed(origins),
+            reason: AccessRejection::Borrowed { origins, unknown_elements },
         });
     }
 
@@ -142,7 +174,7 @@ pub fn rejected_accesses(
 }
 
 /// Returns whether the program reaches into the payload of a union, which needs a proof of the active variant.
-pub fn accesses_union_payload(unit: &MirUnit) -> bool {
+fn accesses_union_payload(unit: &MirUnit) -> bool {
     unit.blocks_with_ids()
         .flat_map(|(block, _)| locations(unit, block))
         .any(|location| {
