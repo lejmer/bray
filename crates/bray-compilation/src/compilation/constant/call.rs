@@ -213,7 +213,8 @@ impl ConstantCallResolver for CompilationConstantCallResolver<'_> {
             request.limits(),
         )
         .with_implementation_witnesses(witnesses)
-        .with_observation(request.is_observation());
+        .with_observation(request.is_observation())
+        .with_checked_caller(request.has_checked_caller());
 
         match self.compilation.constant_call_with_cancellation(&request, self.cancellation) {
             Ok(result) => match result.value() {
@@ -479,7 +480,8 @@ impl Compilation {
             request.limits(),
         )
         .with_implementation_witnesses(request.implementation_witnesses())
-        .with_observation(request.is_observation());
+        .with_observation(request.is_observation())
+        .with_checked_caller(request.has_checked_caller());
 
         let cell = self.state.constant_calls.cell(key.clone())?;
 
@@ -556,7 +558,8 @@ impl Compilation {
             key.limits(),
         )
         .with_implementation_witnesses(key.implementation_witnesses().iter().copied())
-        .with_observation(key.is_observation());
+        .with_observation(key.is_observation())
+        .with_checked_caller(key.has_checked_caller());
 
         let evaluated = checker_result(evaluate_constant_call(
             &context,

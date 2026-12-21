@@ -399,7 +399,7 @@ fn a_buffer_keeps_its_requirement_when_the_body_writes_an_element_after_another_
 
                 self.length += 1;
 
-                _ = std.memory.uninit_write<T>(slot, trusted pending.take());
+                slot.* = trusted internal std.memory.store_without_cleanup<T>(trusted pending.take());
             }
         }
         trusted func store<T>(pos ring: &mut Ring<T>, pos value: T) uses(raw_memory)
@@ -416,7 +416,7 @@ fn a_buffer_keeps_its_requirement_when_the_body_writes_an_element_after_another_
 
             ring.length += 1;
 
-            _ = std.memory.uninit_write<T>(slot, value);
+            slot.* = trusted internal std.memory.store_without_cleanup<T>(value);
         }
         "#;
 

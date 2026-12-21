@@ -152,20 +152,20 @@ fn writes_through_a_returned_field_borrow_are_accepted() {
 #[test]
 fn protected_payload_values_accept_input_borrows_and_reject_local_escape() {
     let application = compilation(
-        r#"
+        &[r#"
         trusted module app;
 
         using core.memory;
         trusted func identity(pos value: &bool) -> &bool uses(unchecked_init) {
-            let storage = core.memory.uninit_from<&bool>(value);
+            let storage = trusted kept<&bool>(value);
             return trusted core.memory.assume_initialized<&bool>(storage);
         }
         trusted func bad() -> &bool uses(unchecked_init) {
             let value = true;
-            let storage = core.memory.uninit_from<&bool>(&value);
+            let storage = trusted kept<&bool>(&value);
             return trusted core.memory.assume_initialized<&bool>(storage);
         }
-    "#,
+    "#, crate::test_support::CLEANUP_TAKEOVER_SOURCE].concat(),
     );
 
     let checked = crate::test_support::source_function_lowering(&application, "identity");

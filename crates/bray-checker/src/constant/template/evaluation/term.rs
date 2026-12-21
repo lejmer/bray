@@ -117,7 +117,7 @@ where
 
     pub(super) fn evaluate_requirements(
         &mut self,
-        target: &crate::ConstantCallTarget,
+        request: &ConstantCallRequest,
         requirements: &[bray_symbols::PredicateSemanticSummary],
     ) -> Result<bool, TemplateEvaluationFailure> {
         if requirements.is_empty() {
@@ -137,7 +137,7 @@ where
             let established = if requirement.domain() == bray_symbols::PredicateDomain::Value {
                 let template = self
                     .resolver
-                    .requirement_template(target, index)
+                    .requirement_template(request.target(), index)
                     .map_err(|error| self.record_query_failure(error))?;
 
                 self.diagnostics.add_range(template.diagnostics().iter().cloned());
@@ -184,6 +184,8 @@ where
                         panic!("checked constant requirement produces a Boolean, got {value:?}")
                     }
                 }
+            } else if request.has_checked_caller() {
+                true
             } else if let Some(term) = requirement.condition() {
                 self.budget.try_charge_step().map_err(TemplateEvaluationFailure::Diagnostic)?;
 

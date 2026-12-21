@@ -510,11 +510,11 @@ fn protected_nullable_results_carry_only_their_live_owner_witness() {
         trusted func marked(pos owner: Owner) -> Envelope
         {
             trusted mark(&owner);
-            return { payload = core.memory.uninit_from<(Owner?)>(owner) };
+            return { payload = trusted kept<(Owner?)>(owner) };
         }
         trusted func unmarked(pos owner: Owner) -> Envelope
         {
-            return { payload = core.memory.uninit_from<(Owner?)>(owner) };
+            return { payload = trusted kept<(Owner?)>(owner) };
         }
         trusted func caller_marked(pos owner: Owner)
             uses(unchecked_init)
@@ -562,7 +562,7 @@ fn protected_nullable_results_carry_only_their_live_owner_witness() {
         }
     "#;
 
-    let application = compilation(source);
+    let application = compilation(&[source, crate::test_support::CLEANUP_TAKEOVER_SOURCE].concat());
 
     for (name, valid) in [("caller_unmarked", false), ("caller_move_unmarked", false)] {
         let checked = crate::test_support::source_function_lowering(&application, name);

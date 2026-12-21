@@ -40,7 +40,7 @@ internal static STORAGE: Uninit<ReportDomain> =
         }
     );
 
-    yield core.memory.uninit_from<ReportDomain>(
+    yield internal std.memory.store_without_cleanup<ReportDomain>(
         {
             pool =
             {

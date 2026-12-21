@@ -1,6 +1,7 @@
 use bray_testing::assert_goal_state_diagnostic_kind;
 
-use crate::test_support::compilation;
+use crate::support::fixtures::source_errors;
+use crate::test_support::{CLEANUP_TAKEOVER_SOURCE, compilation};
 use bray_diagnostics::{DiagnosticKind, DiagnosticRelatedLocationKind, SeverityKind};
 
 const DECLARATIONS: &str = r#"
@@ -1388,4 +1389,70 @@ struct Holder
 "#,
         &[],
     );
+}
+
+#[test]
+fn storing_a_value_without_cleanup_needs_evidence_that_something_else_ends_it() {
+    let unproven = [DiagnosticKind::CheckingTrustedObligationNotProven];
+
+    for (code, expected) in [
+        ("func lose(pos value: Held) { _ = core.memory.uninit_from<Held>(value); }", &unproven[..]),
+        (
+            "func lose(pos storage: &mut Uninit<Held>, pos value: Held) { _ = core.memory.uninit_write<Held>(storage, value); }",
+            &unproven,
+        ),
+        ("static Stored: Uninit<Held> = core.memory.uninit_from<Held>({ number = 3 });", &unproven),
+        ("trusted func keep(pos value: Held) -> Uninit<Held> { return trusted kept<Held>(value); }", &[]),
+        ("static Stored: Uninit<Held> = trusted kept<Held>({ number = 3 });", &[]),
+    ] {
+        let source = format!(
+            "trusted module app;\nusing core.memory;\n{CLEANUP_TAKEOVER_SOURCE}\nstruct Held {{ number: u32; destruct() {{}} }}\n{code}\n"
+        );
+
+        let reported = source_errors(&source).into_iter().map(|(kind, _)| kind).collect::<Vec<_>>();
+
+        assert_eq!(reported, expected, "{code}");
+    }
+}
+
+#[test]
+fn a_constant_uses_the_trusted_evidence_of_the_functions_that_it_calls() {
+    for (code, expected) in [
+        ("const VALUE: u32 = trusted vouched(3);", &[][..]),
+        (
+            "const VALUE: u32 = trusted wrap(3);",
+            &[DiagnosticKind::CheckingConstantCallRequirementNotProven],
+        ),
+    ] {
+        let source = format!(
+            "
+            trusted module app;
+
+            trusted predicate known(value: u32);
+
+            trusted const func know(pos value: u32)
+                ensures(trusted known(value = value))
+                executes(pure, total) {{}}
+
+            trusted const func wrap(pos value: u32) -> u32
+                requires(trusted known(value = value))
+            {{
+                return value;
+            }}
+
+            trusted const func vouched(pos value: u32) -> u32
+            {{
+                trusted know(value);
+
+                return trusted wrap(value);
+            }}
+
+            {code}
+            "
+        );
+
+        let reported = source_errors(&source).into_iter().map(|(kind, _)| kind).collect::<Vec<_>>();
+
+        assert_eq!(reported, expected, "{code}");
+    }
 }

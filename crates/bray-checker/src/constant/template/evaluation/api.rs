@@ -52,7 +52,7 @@ where
             evaluator.evaluate_generic_inputs()?;
         }
 
-        if !evaluator.evaluate_requirements(request.target(), requirements)? {
+        if !evaluator.evaluate_requirements(request, requirements)? {
             return Ok(Some(recovery_value(context.semantic_values(), request.result_type())));
         }
 

@@ -2089,7 +2089,6 @@ fn protected_initializers_in_runtime_requirements_reach_native_operations() {
 
     for (storage, initializer) in [
         ("Uninit<u8>", "core.memory.uninit<u8>()"),
-        ("Uninit<u8>", "core.memory.uninit_from<u8>(1)"),
         ("core.atomic.Atomic<u64>", "core.atomic.initialize<u64>(1)"),
     ] {
         let provider = compilation(&format!(
@@ -2159,7 +2158,6 @@ fn protected_initializers_in_runtime_requirements_reach_native_operations() {
                 .any(|operation| matches!(
                     (initializer, operation),
                     ("core.memory.uninit<u8>()", Memory::UninitNew { .. })
-                        | ("core.memory.uninit_from<u8>(1)", Memory::UninitFrom { .. })
                         | ("core.atomic.initialize<u64>(1)", Memory::AtomicInitialize { .. })
                 )),
             "the runtime predicate must use {initializer}"

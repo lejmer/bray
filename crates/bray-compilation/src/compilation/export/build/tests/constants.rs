@@ -15,18 +15,18 @@ use super::fixtures::{compilation, execution_consumer, export, implementation_de
 #[test]
 fn initialized_protected_storage_round_trips_through_an_interface() {
     let provider = compilation(
-        r#"
-        module api;
+        &[r#"
+        trusted module api;
 
         using core.memory;
         struct State { count: u64; ready: bool; }
-        static STATE: Uninit<State> = core.memory.uninit_from<State>({ count = 23, ready = true });
-        const func protect<T>(pos value: T) -> Uninit<T>
+        static STATE: Uninit<State> = trusted kept<State>({ count = 23, ready = true });
+        trusted const func protect<T>(pos value: T) -> Uninit<T>
             ensures(trusted core.memory.uninit_initialized<T>(storage = &result))
         {
-            return core.memory.uninit_from<T>(value);
+            return trusted kept<T>(value);
         }
-    "#,
+    "#, crate::test_support::CLEANUP_TAKEOVER_SOURCE].concat(),
     );
 
     assert!(provider.check_diagnostics().is_empty(), "{:?}", provider.check_diagnostics());
@@ -41,7 +41,7 @@ fn initialized_protected_storage_round_trips_through_an_interface() {
 
         trusted func main() -> u32 uses(unchecked_init)
         {
-            let mut storage = example.package.api.protect<u32>(42);
+            let mut storage = trusted example.package.api.protect<u32>(42);
             _ = core.memory.uninit_pointer<example.package.api.State>(&example.package.api.STATE);
             return trusted core.memory.move_initialized<u32>(&mut storage);
         }

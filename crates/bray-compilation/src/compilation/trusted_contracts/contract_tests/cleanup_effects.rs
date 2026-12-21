@@ -1,3 +1,4 @@
+use crate::test_support::CLEANUP_TAKEOVER_SOURCE;
 use super::fixtures::{assert_lowers_without_errors, production_sync_compilation};
 use crate::test_support::{compilation, source_function_body_key};
 use bray_diagnostics::DiagnosticKind;
@@ -115,6 +116,7 @@ fn initialized_moves_require_the_cleanup_write_on_every_path() {
             trusted module app;
 
             using core.memory;
+{CLEANUP_TAKEOVER_SOURCE}
 
             struct Writer
             {{
@@ -123,7 +125,10 @@ fn initialized_moves_require_the_cleanup_write_on_every_path() {
                 trusted destruct()
                     ensures(trusted core.memory.uninit_initialized<u32>(storage = &self.slot.*))
                 {{
-                    core.memory.uninit_write<u32>(self.slot, 42);
+                    let value: u32 = 42;
+
+                    trusted take_over<u32>(&value);
+                    core.memory.uninit_write<u32>(self.slot, value);
                 }}
             }}
 

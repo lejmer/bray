@@ -209,8 +209,8 @@ fn initialized_protected_statics_preserve_scalar_and_product_representations() {
         }
 
         static COUNTER: Uninit<core.atomic.Atomic<u64>> =
-            core.memory.uninit_from<core.atomic.Atomic<u64>>(core.atomic.initialize<u64>(17));
-        static STATE: Uninit<State> = core.memory.uninit_from<State>({ count = 23, ready = true });
+            trusted kept<core.atomic.Atomic<u64>>(core.atomic.initialize<u64>(17));
+        static STATE: Uninit<State> = trusted kept<State>({ count = 23, ready = true });
 
         func main() -> i32
         {
@@ -226,7 +226,7 @@ fn initialized_protected_statics_preserve_scalar_and_product_representations() {
         }
     "#;
 
-    let (backend, plan) = runtime_native_plan(source);
+    let (backend, plan) = runtime_native_plan(&[source, crate::test_support::CLEANUP_TAKEOVER_SOURCE].concat());
 
     assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
 }

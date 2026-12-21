@@ -436,3 +436,21 @@ pub(crate) fn type_representation(compilation: &Compilation, ty: bray_symbols::T
             .symbol_representation(*definition),
     }
 }
+
+/// Trusted functions that state who ends a value kept in storage without cleanup. A fixture appends them to a trusted
+/// module that uses `core.memory`.
+#[allow(dead_code, reason = "each including test target uses its own subset of the shared fixtures")]
+pub(crate) const CLEANUP_TAKEOVER_SOURCE: &str = r"
+trusted const func take_over<T>(pos value: &T)
+    ensures(trusted core.memory.cleanup_taken_over<T>(value = value))
+    executes(pure, total) {}
+
+trusted const func kept<T>(pos value: T) -> Uninit<T>
+    ensures(trusted core.memory.uninit_initialized<T>(storage = &result))
+    executes(pure, total)
+{
+    trusted take_over<T>(&value);
+
+    return core.memory.uninit_from<T>(value);
+}
+";

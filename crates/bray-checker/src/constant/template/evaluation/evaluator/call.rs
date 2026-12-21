@@ -207,7 +207,8 @@ where
 
         let request = request
             .with_implementation_witnesses(witnesses)
-            .with_observation(state_inputs.is_some());
+            .with_observation(state_inputs.is_some())
+            .with_checked_caller(self.template().kind().is_body());
 
         self.resolve_call_outputs(&request, result_type, Some((owner, state_inputs.unwrap_or(&[]))))
     }

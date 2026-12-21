@@ -418,7 +418,7 @@ struct State
     items: Resource?;
 }
 
-internal static STATE: Uninit<State> = core.memory.uninit_from<State>({ items = none });
+internal static STATE: Uninit<State> = trusted kept<State>({ items = none });
 
 @abi(c)
 trusted internal func initialize() -> u32
@@ -440,7 +440,7 @@ trusted internal func initialize() -> u32
         .expect("runtime source binding must validate");
 
     let (backend, plan) =
-        runtime_native_plan_with_source_roles(&[source], ProductKind::Library, SelectedTarget::baseline(), [binding]);
+        runtime_native_plan_with_source_roles(&[&[source, crate::test_support::CLEANUP_TAKEOVER_SOURCE].concat()], ProductKind::Library, SelectedTarget::baseline(), [binding]);
 
     let accessor = plan
         .mappings()

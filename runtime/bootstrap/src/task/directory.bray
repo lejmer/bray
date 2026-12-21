@@ -35,12 +35,12 @@ internal func empty_slot(pos index: usize, pos generation: u32, pos next: usize)
     {
         index = index,
         runtime = 0,
-        arena_owner = core.memory.uninit_from<(ArenaReference?)>(none),
+        arena_owner = internal std.memory.store_without_cleanup<(ArenaReference?)>(none),
         generation = generation,
         next = next,
         control = none,
         cancellation = core.atomic.initialize<usize>(0),
-        execution_owner = core.memory.uninit_from<(bray.runtime.bootstrap.execution.Reference?)>(none),
+        execution_owner = internal std.memory.store_without_cleanup<(bray.runtime.bootstrap.execution.Reference?)>(none),
         terminal_waiters = no_wait_link(),
         retirement_waiters = no_wait_link(),
         registration = none

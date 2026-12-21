@@ -15,7 +15,7 @@ pub(crate) use compilations::{
 };
 pub(crate) use facts::{FactEvaluationLog, FactTestGate};
 pub(crate) use fixtures::{
-    AWAIT_IN_SYNCHRONOUS_CALLABLE_SOURCE, NULL_POINTER_SOURCE, assert_expression_representation, compilation,
+    AWAIT_IN_SYNCHRONOUS_CALLABLE_SOURCE, CLEANUP_TAKEOVER_SOURCE, NULL_POINTER_SOURCE, assert_expression_representation, compilation,
     compilation_with_options, compilation_with_sources_and_options, compilation_with_sources_and_worker_budget,
     compilation_with_sources_product_and_worker_budget, compilation_with_target_operations, diagnostic_at_call,
     diagnostic_kinds, lowered_mir, only_call_selection, package_identity, pattern_compilation,

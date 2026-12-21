@@ -215,9 +215,9 @@ internal func admit_locked(
 
         let storage_owner: ArenaReference? = trusted retain_arena(directory);
 
-        slot.arena_owner = core.memory.uninit_from<(ArenaReference?)>(storage_owner);
+        slot.arena_owner = internal std.memory.store_without_cleanup<(ArenaReference?)>(storage_owner);
 
-        slot.control = core.memory.uninit_from<std.sync.SpinLock<Control>>(
+        slot.control = internal std.memory.store_without_cleanup<std.sync.SpinLock<Control>>(
             trusted std.sync.SpinLock<Control>(prepare(failure_records))
         );
 

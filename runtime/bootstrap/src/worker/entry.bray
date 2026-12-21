@@ -86,7 +86,7 @@ trusted internal func run_entry(pos context: DataPointer<u8>)
         {
             marker = ScopeMarker {},
             worker = worker,
-            execution = core.memory.uninit_from<(bray.runtime.bootstrap.host.ExecutionOwner?)>(none),
+            execution = internal std.memory.store_without_cleanup<(bray.runtime.bootstrap.host.ExecutionOwner?)>(none),
             attachment = attachment.identity,
             native_thread = internal std.thread.current_platform_identity()
         };

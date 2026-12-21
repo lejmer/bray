@@ -1,3 +1,4 @@
+use crate::test_support::CLEANUP_TAKEOVER_SOURCE;
 use crate::test_support::compilation;
 
 #[test]
@@ -12,11 +13,12 @@ fn initialized_protected_storage_transfers_and_consumes_its_witness() {
                 trusted module app;
 
                 using core.memory;
+{CLEANUP_TAKEOVER_SOURCE}
 
                 trusted func probe() -> u32
                     uses(unchecked_init)
                 {{
-                    let mut storage = core.memory.uninit_from<u32>(42);
+                    let mut storage = trusted kept<u32>(42);
                     {intervening}
                     return trusted core.memory.move_initialized<u32>(&mut storage);
                 }}
@@ -72,11 +74,14 @@ fn returned_terminal_storage_keeps_initialization_with_its_owner() {
             trusted module app;
 
             using core.memory;
+{CLEANUP_TAKEOVER_SOURCE}
             trusted func produce() -> (u32, Uninit<u32>)
                 ensures(result.0 != 1 || trusted core.memory.uninit_initialized<u32>(storage = &result.1))
             {{
                 let mut storage: Uninit<u32> = core.memory.uninit<u32>();
-                _ = core.memory.uninit_write<u32>(&mut storage, 7);
+                let value: u32 = 7;
+                trusted take_over<u32>(&value);
+                _ = core.memory.uninit_write<u32>(&mut storage, value);
                 return (1, storage);
             }}
             trusted func consume_terminal() -> u32
@@ -184,6 +189,7 @@ fn conditional_initialization_guarantees_reach_borrowed_fields() {
             trusted module app;
 
             using core.memory;
+{CLEANUP_TAKEOVER_SOURCE}
             struct Slots
             {{
                 mut value: Uninit<u8>;
@@ -196,7 +202,9 @@ fn conditional_initialization_guarantees_reach_borrowed_fields() {
                 {{
                     return 0;
                 }}
-                _ = core.memory.uninit_write<u8>(&mut storage.value, 42);
+                let value: u8 = 42;
+                trusted take_over<u8>(&value);
+                _ = core.memory.uninit_write<u8>(&mut storage.value, value);
                 return 1;
             }}
 

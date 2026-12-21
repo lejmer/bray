@@ -1,4 +1,4 @@
-use crate::test_support::compilation;
+use crate::test_support::{CLEANUP_TAKEOVER_SOURCE, compilation};
 use bray_diagnostics::{DiagnosticKind, DiagnosticNoteKind, SeverityKind};
 
 /// Returns each error of a source, with the hints that it gives.
@@ -217,8 +217,9 @@ fn a_static_without_an_initializer_reports_only_the_missing_initializer() {
 
 #[test]
 fn a_static_can_start_its_initializer_with_a_trust_boundary() {
-    assert_eq!(
-        errors("static Stored: Uninit<u32> = trusted core.memory.uninit_from<u32>(3);"),
-        []
+    let source = format!(
+        "trusted module app;\nusing core.memory;\n{CLEANUP_TAKEOVER_SOURCE}\nstatic Stored: Uninit<u32> = trusted kept<u32>(3);\n"
     );
+
+    bray_testing::assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), None, &source);
 }

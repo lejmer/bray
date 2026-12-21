@@ -3,6 +3,7 @@ trusted module std.sync;
 using core.atomic;
 using core.memory;
 using std.memory;
+using internal std.memory;
 using std.run;
 using internal std.sync.mutex;
 using internal std.sync.spin_lock;
@@ -20,7 +21,7 @@ struct ConditionVariable
         return
         {
             instance = std.sync.condition.Marker {},
-            storage = std.memory.uninit_from<SpinLock<std.sync.condition.Queue>>(
+            storage = internal std.memory.store_without_cleanup<SpinLock<std.sync.condition.Queue>>(
                 SpinLock<std.sync.condition.Queue>(
                     {
                         head = core.atomic.initialize<core.memory.SharedPointer<std.sync.condition.Waiter>>(

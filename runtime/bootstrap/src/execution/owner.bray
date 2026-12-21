@@ -22,10 +22,10 @@ trusted internal func origin_context(pos attachment: bray.runtime.bootstrap.host
     return
     {
         allocation = none,
-        binding = core.memory.uninit_from<(Binding?)>(none),
-        attachment = core.memory.uninit_from<(bray.runtime.bootstrap.host.attachment.Owner?)>(acquired),
-        previous = core.memory.uninit_from<(bray.runtime.bootstrap.host.ExecutionOwner?)>(none),
-        provider = core.memory.uninit_from<(NativeProviderScope?)>(none),
+        binding = internal std.memory.store_without_cleanup<(Binding?)>(none),
+        attachment = internal std.memory.store_without_cleanup<(bray.runtime.bootstrap.host.attachment.Owner?)>(acquired),
+        previous = internal std.memory.store_without_cleanup<(bray.runtime.bootstrap.host.ExecutionOwner?)>(none),
+        provider = internal std.memory.store_without_cleanup<(NativeProviderScope?)>(none),
         phase = core.atomic.initialize<u32>(1),
         views = core.atomic.initialize<usize>(0),
         thread = thread,

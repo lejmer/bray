@@ -2384,8 +2384,8 @@ fn imported_checked_edges_preserve_the_selected_conditional_property() {
 
 #[test]
 fn checked_total_calls_support_imported_static_termination() {
-    let declarations = r"
-        module api;
+    let declarations = [r"
+        trusted module api;
 
         using core.memory;
 
@@ -2408,9 +2408,9 @@ fn checked_total_calls_support_imported_static_termination() {
                 7,
             );
         }
-    ";
+    ", crate::test_support::CLEANUP_TAKEOVER_SOURCE].concat();
 
-    let provider = compilation(declarations);
+    let provider = compilation(&declarations);
 
     assert!(
         !provider.check_diagnostics().has_errors(),
@@ -2426,7 +2426,7 @@ fn checked_total_calls_support_imported_static_termination() {
         {{
             let value = prepared();
 
-            yield core.memory.uninit_from<Owner>(
+            yield trusted kept<Owner>(
                 {{
                     marker = value.0,
                     value = value.1,
@@ -2450,7 +2450,7 @@ fn checked_total_calls_support_imported_static_termination() {
         {
             let value = example.package.api.prepared();
 
-            yield core.memory.uninit_from<example.package.api.Owner>(
+            yield trusted example.package.api.kept<example.package.api.Owner>(
                 {
                     marker = value.0,
                     value = value.1,

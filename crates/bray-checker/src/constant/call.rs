@@ -131,6 +131,7 @@ pub struct ConstantCallRequest {
     result_type: TypeId,
     limits: ConstantEvaluationLimits,
     observation: bool,
+    checked_caller: bool,
 }
 
 impl ConstantCallRequest {
@@ -150,7 +151,21 @@ impl ConstantCallRequest {
             result_type,
             limits,
             observation: false,
+            checked_caller: false,
         }
+    }
+
+    /// States whether the call stands in a body that the flow checker checks. Such a body establishes the trusted
+    /// requirements of its calls itself, and the evaluation has no evidence for them.
+    pub fn with_checked_caller(mut self, checked_caller: bool) -> Self {
+        self.checked_caller = checked_caller;
+
+        self
+    }
+
+    /// Whether the call stands in a body that the flow checker checks.
+    pub const fn has_checked_caller(&self) -> bool {
+        self.checked_caller
     }
 
     /// Selects the checked internal observation domain instead of the source const surface.

@@ -1,3 +1,4 @@
+use crate::test_support::CLEANUP_TAKEOVER_SOURCE;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -163,7 +164,7 @@ fn disposing_a_nested_buffer_invalidates_only_its_backing() {
             (false, "observe_marker(owner);", Some("dispose(packet)")),
         ] {
             let payload = if initialized {
-                r#"std.memory.uninit_from<std.cleanup_fixture.Layer>(
+                r#"trusted kept<std.cleanup_fixture.Layer>(
                             {
                                 buffers = storage,
                             }
@@ -179,6 +180,7 @@ fn disposing_a_nested_buffer_invalidates_only_its_backing() {
                 using core.memory;
                 using std.memory;
                 using std.cleanup_fixture;
+{CLEANUP_TAKEOVER_SOURCE}
 
                 trusted func caller(
                     pos storage: std.memory.RawBuffer<std.cleanup_fixture.Row>,
@@ -1630,8 +1632,8 @@ trusted internal func observe_cursor() {{ BODY _ = internal native_text_cursor_e
             &windows_platform,
             [
                 "{ let arguments: LocalAllocation = internal native_arguments(); if arguments.count > 0 { _ = trusted internal native_argument(&arguments, index = 0); } }; let owner: EnvironmentBlock = internal native_environment();",
-                "let original = internal native_environment(); let owner: EnvironmentBlock = { identity = original.identity, pointer = original.pointer, current = std.memory.uninit_from<DataPointer<u16>>(std.memory.null<u16>()) };",
-                "let owner: EnvironmentBlock = { identity = NativeTextOwner {}, pointer = std.memory.null<u16>(), current = std.memory.uninit_from<DataPointer<u16>>(std.memory.null<u16>()) };",
+                "let original = internal native_environment(); let owner: EnvironmentBlock = { identity = original.identity, pointer = original.pointer, current = trusted internal std.memory.store_without_cleanup<DataPointer<u16>>(std.memory.null<u16>()) };",
+                "let owner: EnvironmentBlock = { identity = NativeTextOwner {}, pointer = std.memory.null<u16>(), current = trusted internal std.memory.store_without_cleanup<DataPointer<u16>>(std.memory.null<u16>()) };",
             ],
         ),
     ] {

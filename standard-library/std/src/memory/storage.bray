@@ -5,7 +5,23 @@ using core.memory;
 extern const func uninit<T>() -> Uninit<T>;
 
 extern const func uninit_from<T>(pos value: T) -> Uninit<T>
+    requires(trusted core.memory.cleanup_taken_over<T>(value = &value))
     ensures(trusted core.memory.uninit_initialized<T>(storage = &result));
+
+/// Keeps a value in storage that doesn't end it.
+/// The caller ends the value or moves it out again, unless the storage lasts as long as the program.
+trusted internal const func store_without_cleanup<T>(pos value: T) -> Uninit<T>
+    ensures(trusted core.memory.uninit_initialized<T>(storage = &result))
+    executes(pure, total)
+{
+    let take_over = trusted const lambda(pos value: &T)
+        ensures(trusted core.memory.cleanup_taken_over<T>(value = value))
+        executes(pure, total) {};
+
+    take_over(&value);
+
+    return uninit_from<T>(value);
+}
 
 extern func uninit_pointer<T>(pos storage: &Uninit<T>) -> DataPointer<T>
     executes(pure, total);
@@ -14,6 +30,7 @@ extern func uninit_pointer_mut<T>(pos storage: &mut Uninit<T>) -> DataPointer<T>
     executes(pure, total);
 
 extern func uninit_write<T>(pos storage: &mut Uninit<T>, pos value: T) -> &mut T
+    requires(trusted core.memory.cleanup_taken_over<T>(value = &value))
     ensures(trusted core.memory.uninit_initialized<T>(storage = &storage.*));
 
 extern trusted func assume_initialized<T>(pos mut storage: Uninit<T>) -> T
@@ -65,7 +82,7 @@ struct Output<T>
 trusted internal func write_out<T>(pos mut storage: Uninit<T>, pos value: T) -> T
     uses(unchecked_init)
 {
-    _ = uninit_write<T>(&mut storage, value);
+    storage = internal store_without_cleanup<T>(value);
 
     return trusted assume_initialized<T>(storage);
 }
@@ -75,6 +92,7 @@ struct InPlace<T>
     internal storage: &mut Uninit<T>;
 
     mut func write(pos value: T) -> &mut T
+        requires(trusted core.memory.cleanup_taken_over<T>(value = &value))
     {
         return uninit_write<T>(self.storage, value);
     }

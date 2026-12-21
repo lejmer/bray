@@ -35,6 +35,20 @@ pub enum CheckedTemplateKind {
 }
 
 impl CheckedTemplateKind {
+    /// Returns whether the flow checker checks the code of this template.
+    pub const fn is_body(self) -> bool {
+        match self {
+            Self::RuntimeDefault
+            | Self::ProductStaticInitializer
+            | Self::ThreadLocalStaticInitializer
+            | Self::ConstantCallableBody => true,
+            Self::ConstantDefinition
+            | Self::PredicateDefinition
+            | Self::GenericConstraint
+            | Self::CallableContract => false,
+        }
+    }
+
     /// Returns whether this template category can be owned by the supplied declaration kind.
     pub const fn accepts_owner(self, owner: SymbolKind) -> bool {
         match self {

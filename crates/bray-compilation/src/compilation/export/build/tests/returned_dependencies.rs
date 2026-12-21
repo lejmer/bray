@@ -2811,11 +2811,13 @@ fn indexed_protected_writes_preserve_siblings_without_initializing_other_element
         trusted func put<T>(pos storage: &mut [Uninit<T>; 2], pos index: usize, pos value: T)
             requires(index < 2)
         {
+            trusted take_over<T>(&value);
+
             _ = core.memory.uninit_write<T>(&mut storage[index], value);
         }
     "#;
 
-    let provider = compilation(api);
+    let provider = compilation(&[api, crate::test_support::CLEANUP_TAKEOVER_SOURCE].concat());
 
     assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
@@ -2874,7 +2876,8 @@ fn indexed_protected_writes_preserve_siblings_without_initializing_other_element
 
 #[test]
 fn exclusive_inputs_preserve_guarantees_through_protected_storage_writes() {
-    let api = r#"
+    let api = [
+        r#"
         trusted module api;
         using core.memory;
 
@@ -2887,11 +2890,18 @@ fn exclusive_inputs_preserve_guarantees_through_protected_storage_writes() {
             requires(independent.value)
             ensures(independent.value)
         {
-            _ = core.memory.uninit_write<u8>(storage, 0);
-        }
-    "#;
+            let value: u8 = 0;
 
-    let provider = compilation(api);
+            trusted take_over<u8>(&value);
+
+            _ = core.memory.uninit_write<u8>(storage, value);
+        }
+    "#,
+        crate::test_support::CLEANUP_TAKEOVER_SOURCE,
+    ]
+    .concat();
+
+    let provider = compilation(&api);
     let diagnostics = provider.check_diagnostics();
 
     assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
@@ -2918,7 +2928,7 @@ fn exclusive_inputs_preserve_guarantees_through_protected_storage_writes() {
         "#
         );
 
-        let consumer = imported_or_source_consumer(&provider, api, &source, imported);
+        let consumer = imported_or_source_consumer(&provider, &api, &source, imported);
 
         let diagnostics = consumer.check_diagnostics();
 
