@@ -34,6 +34,7 @@ use super::clauses::OwnClauses;
 use super::declared_inputs::{Callee, called_value, raw_pointer_target};
 use super::ended::{EndedTypes, may_need_cleanup};
 use super::guarded::StaticGuardScope;
+use super::receiver::is_cleanup_body;
 use crate::compilation::checker::CompilationCheckerContext;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -289,10 +290,11 @@ impl Compilation {
 
         // Only postconditions, execution promises, the requirements of calls, the completion of finalizers, asserted
         // checks, what must hold at the end of some blocks, union payloads, borrows of elements, trusted evidence about
-        // the values that end and copies and partial moves of values that the body's trusted requirements speak of need
-        // proofs, so other bodies skip their clauses.
+        // the values that end, copies and partial moves of values that the body's trusted requirements speak of and what a
+        // finalizer or a destructor requires need proofs, so other bodies skip their clauses.
         let needs_proofs = required
             || own_clauses.needs_proofs()
+            || (is_cleanup_body(key) && !own_clauses.requires.is_empty())
             || (transfers_values(mir)
                 && own_clauses
                     .as_body_clauses(compile_time)

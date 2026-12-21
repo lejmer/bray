@@ -318,6 +318,31 @@ fn a_destructor_requires_only_trusted_conditions_that_the_type_requires() {
 }
 
 #[test]
+fn a_destructor_or_finalizer_without_anything_else_to_prove_still_proves_what_it_requires() {
+    let declarations = "struct Trusted {
+            marker: Marker;
+            trusted destruct() requires(trusted live(&self.marker)) {}
+        }
+        struct Ordinary {
+            size: u32;
+            destruct() requires(self.size > 0) {}
+        }
+        struct Finalized {
+            size: u32;
+            finalize() requires(self.size > 0) {}
+        }";
+
+    assert_eq!(
+        trusted_errors(&format!("{OWNER}\n{declarations}")),
+        [
+            (DiagnosticKind::CheckingRequirementNotProven, 13),
+            (DiagnosticKind::CheckingRequirementNotProven, 17),
+            (DiagnosticKind::CheckingRequirementNotProven, 21),
+        ]
+    );
+}
+
+#[test]
 fn a_requirement_can_speak_about_the_type_alone() {
     let declarations = "struct Table<const N: usize> requires(N > 0) { mut values: [u32; N]; }
         func positive<const N: usize>() requires(N > 0) {}

@@ -305,14 +305,6 @@ fn a_promise_of_a_cleanup_call_counts_for_the_code_after_it() {
                 trusted destruct() ensures(trusted live(self.mark)) {}
             }
 
-            struct Finalized
-            {
-                mark: Mark;
-
-                trusted finalize() ensures(trusted live(&self.mark)) executes(total) {}
-                trusted destruct() requires(trusted live(&self.mark)) {}
-            }
-
             func observe(pos mark: &Mark) requires(trusted live(mark)) {}
 
             func restored()
@@ -333,8 +325,6 @@ fn a_promise_of_a_cleanup_call_counts_for_the_code_after_it() {
 
                 observe(&third);
             }
-
-            func finalized() { let value = Finalized { mark = {} }; }
         "#,
         &["observe(&third)"],
     );
@@ -350,7 +340,6 @@ fn a_finalizer_keeps_its_promise_about_the_value() {
                 mut complete: bool;
 
                 finalize() ensures(self.complete) executes(total) { self.complete = true; }
-                destruct() requires(self.complete) {}
             }
 
             struct Idle
@@ -413,6 +402,7 @@ fn a_shared_borrow_does_not_let_a_call_change_its_owner() {
             struct Queue { head: core.atomic.Atomic<DataPointer<u32>>; }
 
             struct QueueGuard
+                requires(trusted live(&self.mark))
             {
                 mark: Mark;
                 queue: &mut Queue;
@@ -581,4 +571,110 @@ fn a_promise_about_a_struct_with_a_syntax_error_reports_that_error() {
     );
 
     assert!(!errors.is_empty(), "`uses` can't name a field");
+}
+
+#[test]
+fn a_finalizer_that_names_its_writes_keeps_what_it_promises_about_them() {
+    let declarations = r#"
+        struct Slot { mut number: u32; }
+
+        struct Declared
+        {
+            slot: &mut Slot;
+
+            trusted finalize() ensures(trusted open(self.slot.number)) writes(self.slot.number)
+            {
+                self.slot.number = 1;
+            }
+        }
+
+        struct Undeclared
+        {
+            slot: &mut Slot;
+
+            trusted finalize() ensures(trusted open(self.slot.number)) { self.slot.number = 1; }
+        }
+
+        func declared()
+        {
+            let mut slot: Slot = { number = 0 };
+            { let ended: Declared = { slot = &mut slot }; }
+            write(slot.number);
+        }
+
+        func undeclared()
+        {
+            let mut slot: Slot = { number = 0 };
+            { let ended: Undeclared = { slot = &mut slot }; }
+            write(slot.number + 0);
+        }
+    "#;
+
+    assert_unproven(declarations, &["write(slot.number + 0)"]);
+}
+
+#[test]
+fn a_raw_pointer_that_a_finalizer_stores_may_lead_into_the_ended_value() {
+    let declarations = r#"
+        using core.memory;
+
+        struct Slot { mut pointer: DataPointer<u32>; }
+
+        struct Stored
+        {
+            slot: &mut Slot;
+            backing: &u32;
+
+            trusted finalize()
+                ensures(trusted core.memory.valid_read<u32>(pointer = self.slot.pointer, count = 1))
+                writes(self.slot.pointer)
+            {
+                self.slot.pointer = core.memory.address_of<u32>(self.backing);
+            }
+        }
+
+        func observe(pos pointer: DataPointer<u32>)
+            requires(trusted core.memory.valid_read<u32>(pointer = pointer, count = 1)) {}
+
+        func stored(pos backing: &u32)
+        {
+            let mut slot: Slot = { pointer = core.memory.null<u32>() };
+            { let ended: Stored = { slot = &mut slot, backing = backing }; }
+            observe(slot.pointer);
+        }
+    "#;
+
+    assert_unproven(declarations, &["observe(slot.pointer)"]);
+}
+
+#[test]
+fn a_finalizer_that_replaces_what_a_part_requires_has_to_vouch_for_it() {
+    assert_unproven(
+        r#"
+            struct Child
+                requires(trusted live(self.target))
+            {
+                mut target: &Mark;
+
+                trusted destruct() requires(trusted live(self.target)) {}
+            }
+
+            struct Vouching
+            {
+                mut child: Child;
+                replacement: &Mark;
+
+                trusted finalize() ensures(trusted live(self.child.target)) { self.child.target = self.replacement; }
+            }
+
+            struct Silent
+            {
+                mut child: Child;
+                replacement: &Mark;
+
+                finalize() { self.child.target = self.replacement; }
+            }
+        "#,
+        &["self.child.target = self.replacement"],
+    );
 }

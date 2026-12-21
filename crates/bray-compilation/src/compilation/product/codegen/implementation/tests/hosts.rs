@@ -728,6 +728,7 @@ fn generic_completed_results_retain_concrete_cleanup_lanes() {
         module app;
 
         struct Guard
+            requires(main_thread_execution())
         {
             destruct()
                 requires(main_thread_execution())
@@ -1038,6 +1039,7 @@ fn task_observation_retains_concrete_cleanup_lanes_without_executing_them_at_con
         module app;
 
         struct Guard
+            requires(main_thread_execution())
         {
             destruct()
                 requires(main_thread_execution())
