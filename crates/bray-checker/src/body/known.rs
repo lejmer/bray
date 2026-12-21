@@ -23,5 +23,6 @@ pub(super) use established::Established;
 pub(super) use find::{BodyPremises, KnownFacts};
 pub(super) use inputs::BodyInput;
 pub(super) use operations::ContractCall;
+pub(super) use promises::{compare, integer};
 pub(super) use requirements::ImpliedFacts;
 pub(super) use sizes::gaps;

@@ -231,7 +231,7 @@ impl DiagnosticYieldCardinality {
 /// Exact reason a fixed-array generator's result length cannot be proven.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticArrayGeneratorCardinalityProblem {
-    /// The selected iteration protocol does not expose an exact source count.
+    /// The source is no range, so its number of elements isn't known.
     SourceCountUnavailable {
         /// Checked iteration-source type.
         source: crate::DiagnosticType,
@@ -240,14 +240,19 @@ pub enum DiagnosticArrayGeneratorCardinalityProblem {
         /// Required result-array length.
         required: DiagnosticArrayLength,
     },
-    /// The exact iteration count differs from the result-array length.
-    SourceLengthMismatch {
-        /// Checked iteration-source type.
-        source: crate::DiagnosticType,
+    /// The range has another number of elements than the result array.
+    RangeLengthMismatch {
         /// Checked yielded element type.
         element: crate::DiagnosticType,
-        /// Exact selected iteration count.
-        source_length: DiagnosticArrayLength,
+        /// Number of elements in the range.
+        range_length: DiagnosticArrayLength,
+        /// Required result-array length.
+        required: DiagnosticArrayLength,
+    },
+    /// Nothing known about the range proves that it has as many elements as the result array.
+    RangeLengthNotProven {
+        /// Checked yielded element type.
+        element: crate::DiagnosticType,
         /// Required result-array length.
         required: DiagnosticArrayLength,
     },
@@ -255,8 +260,6 @@ pub enum DiagnosticArrayGeneratorCardinalityProblem {
     YieldCountNotExact {
         /// Checked yielded element type.
         element: crate::DiagnosticType,
-        /// Selected iteration count when the protocol makes it statically known.
-        source_length: DiagnosticArrayLength,
         /// Required result-array length.
         required: DiagnosticArrayLength,
         /// Counts possible on continuing paths.
@@ -269,7 +272,8 @@ impl DiagnosticArrayGeneratorCardinalityProblem {
     pub const fn category(&self) -> &'static str {
         match self {
             Self::SourceCountUnavailable { .. } => "source_count_unavailable",
-            Self::SourceLengthMismatch { .. } => "source_length_mismatch",
+            Self::RangeLengthMismatch { .. } => "range_length_mismatch",
+            Self::RangeLengthNotProven { .. } => "range_length_not_proven",
             Self::YieldCountNotExact { .. } => "yield_count_not_exact",
         }
     }

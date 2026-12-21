@@ -260,32 +260,28 @@ fn format_available_types(types: &[bray_diagnostics::DiagnosticType], relation: 
 pub(super) fn format_english_array_generator_problem(problem: &DiagnosticArrayGeneratorCardinalityProblem) -> String {
     match problem {
         DiagnosticArrayGeneratorCardinalityProblem::SourceCountUnavailable { source, element, required } => format!(
-            "fixed-array generator of {} from {} requires {}, but the source iteration count is not statically known",
+            "fixed-array generator of {} from {} requires {}, but only a range has a known number of elements",
             format_english_type(element),
             format_english_type(source),
             format_english_array_length(*required),
         ),
-        DiagnosticArrayGeneratorCardinalityProblem::SourceLengthMismatch {
-            source,
-            element,
-            source_length,
-            required,
-        } => format!(
-            "fixed-array generator of {} from {} selects {} but requires {}",
+        DiagnosticArrayGeneratorCardinalityProblem::RangeLengthMismatch { element, range_length, required } => format!(
+            "fixed-array generator of {} requires {}, but the range has {}",
             format_english_type(element),
-            format_english_type(source),
-            format_english_array_length(*source_length),
+            format_english_array_length(*required),
+            format_english_array_length(*range_length),
+        ),
+        DiagnosticArrayGeneratorCardinalityProblem::RangeLengthNotProven { element, required } => format!(
+            "fixed-array generator of {} requires {}, but the range is not known to have that many",
+            format_english_type(element),
             format_english_array_length(*required),
         ),
-        DiagnosticArrayGeneratorCardinalityProblem::YieldCountNotExact { element, source_length, required, actual } => {
-            format!(
-                "fixed-array generator of {} over {} can yield {} per iteration but requires a result of {}",
-                format_english_type(element),
-                format_english_array_length(*source_length),
-                format_english_yield_cardinality(*actual),
-                format_english_array_length(*required),
-            )
-        }
+        DiagnosticArrayGeneratorCardinalityProblem::YieldCountNotExact { element, required, actual } => format!(
+            "fixed-array generator of {} can yield {} per iteration but requires a result of {}",
+            format_english_type(element),
+            format_english_yield_cardinality(*actual),
+            format_english_array_length(*required),
+        ),
     }
 }
 

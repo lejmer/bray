@@ -50,7 +50,7 @@ pub use dataflow::{
 };
 pub use dense::{DenseIndex, DenseSet};
 pub use diagnostic::{
-    call_obligation, changed_input_diagnostic, reached_unreachable_diagnostics, unfollowed_requirement_diagnostics,
+    call_obligation, changed_input_diagnostic, missing_proof_diagnostics, unfollowed_requirement_diagnostics,
     unproven_postcondition_diagnostics, unproven_requirement_diagnostics, unproven_value_diagnostics,
     witness_transfer_diagnostics,
 };
@@ -65,7 +65,7 @@ pub use loans::{
 };
 pub use moves::{IncompleteEnd, incomplete_ends};
 pub use obligations::{
-    BodyClauses, CompletionClauses, FinalizerPromise, Obligations, Postcondition, UnprovenClauses,
+    BodyClauses, CompletionClauses, FinalizerPromise, MissingProof, Obligations, Postcondition, UnprovenClauses,
     UnprovenPostcondition, UnprovenRequirement, UnprovenValue, calls_with_requirements, calls_with_trusted_guarantees,
     calls_with_trusted_requirements, gets_trusted_evidence, transfers_values,
 };

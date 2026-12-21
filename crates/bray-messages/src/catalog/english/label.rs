@@ -251,6 +251,9 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::PanicArguments => MessageTemplate::new(&[MessageTemplatePart::Text("panic arguments")]),
         DiagnosticLabelKind::DirectiveArgument => MessageTemplate::new(DIRECTIVE_ARGUMENT),
         DiagnosticLabelKind::ModuleExport => MessageTemplate::new(MODULE_EXPORT),
+        DiagnosticLabelKind::MisalignedPackedBorrow => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this borrows a part of a packed value",
+        )]),
         DiagnosticLabelKind::IncompatibleExpressionType => MessageTemplate::new(INCOMPATIBLE_EXPRESSION_TYPE),
         DiagnosticLabelKind::SelectionFailure => MessageTemplate::new(SELECTION_FAILURE),
         DiagnosticLabelKind::TraitFulfillment => MessageTemplate::new(TRAIT_FULFILLMENT),

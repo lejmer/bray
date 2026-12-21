@@ -1,12 +1,13 @@
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use bray_bound_tree::BoundUnitKey;
 use bray_symbols::{AnySymbolId, CallableDefinitionId, ProductIdentity};
 
 use crate::{
-    MirBlock, MirBlockId, MirCleanupPhase, MirFrameDescriptor, MirHelperReference, MirOperation, MirOperationId,
-    MirScopeEnd, MirSourceOrigin, MirStorage, MirStorageId, MirTargetContract, MirTerminator, MirTerminatorKind,
-    MirUnitId, MirUnitKind, MirValue, MirValueId,
+    MirBlock, MirBlockId, MirCleanupPhase, MirFrameDescriptor, MirHelperReference, MirOperand, MirOperation,
+    MirOperationId, MirOperationKind, MirScopeEnd, MirSourceOrigin, MirStorage, MirStorageId, MirTargetContract,
+    MirTerminator, MirTerminatorKind, MirUnitId, MirUnitKind, MirValue, MirValueId,
 };
 
 /// Stable role of one generated lifecycle definition.
@@ -235,7 +236,7 @@ pub struct MirUnit {
     /// How control leaves at each cleanup candidate, in the order of the candidates.
     pub(super) cleanup_exits: Arc<[crate::MirCleanupExit]>,
     pub(super) asserted_checks: Arc<[MirBlockId]>,
-    pub(super) required_unreachable: Arc<[(MirBlockId, crate::MirOmission)]>,
+    pub(super) required_proofs: Arc<[(MirBlockId, crate::MirRequiredProof)]>,
     pub(super) scope_ends: Arc<[MirScopeEnd]>,
     pub(super) entry: MirBlockId,
     pub(super) blocks: Arc<[MirBlock]>,
@@ -316,10 +317,10 @@ impl MirUnit {
         &self.asserted_checks
     }
 
-    /// Returns the blocks that the body check has to prove control never reaches, in block order, with what each stands
-    /// in for. Only a body that the body check has not accepted yet has any.
-    pub fn required_unreachable(&self) -> &[(MirBlockId, crate::MirOmission)] {
-        &self.required_unreachable
+    /// Returns what the body check has to prove at the end of some blocks, in block order. Only a body that the body
+    /// check has not accepted yet has any.
+    pub fn required_proofs(&self) -> &[(MirBlockId, crate::MirRequiredProof)] {
+        &self.required_proofs
     }
 
     /// Returns the points of a block where control leaves a lexical scope, in the order in which they are reached.
@@ -381,7 +382,7 @@ impl MirUnit {
         }
 
         self.asserted_checks = Arc::from([]);
-        self.required_unreachable = Arc::from([]);
+        self.required_proofs = Arc::from([]);
         self.scope_ends = Arc::from([]);
 
         self
@@ -496,6 +497,25 @@ impl MirUnit {
 
             (MirOperationId::from_slot(self.unit, slot), operation)
         })
+    }
+
+    /// Returns the values of the pointers that lowering makes to reach places. The borrows that compute them aren't
+    /// borrows of the program.
+    pub fn address_values(&self) -> HashSet<MirValueId> {
+        self.operations
+            .iter()
+            .filter_map(|operation| match operation.kind() {
+                MirOperationKind::Store { destination, value: MirOperand::Value(value), .. }
+                    if destination.projections().is_empty()
+                        && self
+                            .storage(destination.storage())
+                            .is_some_and(|storage| storage.addresses().is_some()) =>
+                {
+                    Some(*value)
+                }
+                _ => None,
+            })
+            .collect()
     }
 
     /// Returns storage allocations in deterministic construction order.

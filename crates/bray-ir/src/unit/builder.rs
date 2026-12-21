@@ -34,7 +34,7 @@ pub struct MirUnitBuilder {
     cleanup_continuation: Option<crate::MirCleanupContinuation>,
     cleanup_candidates: Vec<(MirOperationId, crate::MirCleanupExit)>,
     asserted_checks: Vec<MirBlockId>,
-    required_unreachable: Vec<(MirBlockId, crate::MirOmission)>,
+    required_proofs: Vec<(MirBlockId, crate::MirRequiredProof)>,
     scope_ends: Vec<MirScopeEnd>,
     blocks: Vec<MirBlockBuilder>,
     operations: Vec<MirOperation>,
@@ -67,7 +67,7 @@ impl MirUnitBuilder {
             cleanup_continuation: None,
             cleanup_candidates: Vec::new(),
             asserted_checks: Vec::new(),
-            required_unreachable: Vec::new(),
+            required_proofs: Vec::new(),
             scope_ends: Vec::new(),
             blocks: Vec::new(),
             operations: Vec::new(),
@@ -100,7 +100,7 @@ impl MirUnitBuilder {
 
         // Expansion owns the node tables while immutable paths and descriptors remain shared.
         builder.cleanup_continuation = unit.cleanup_continuation().cloned();
-        builder.required_unreachable = unit.required_unreachable().to_vec();
+        builder.required_proofs = unit.required_proofs().to_vec();
         builder.storages = unit.storages().to_vec();
         builder.values = unit.values().to_vec();
         builder.operations = unit.operations().to_vec();
@@ -623,20 +623,16 @@ impl MirUnitBuilder {
         self.asserted_checks.push(block);
     }
 
-    /// Marks a block that the body check must prove control never reaches, because it stands in for what source leaves
-    /// out. It ends in `Unreachable`.
-    pub fn mark_required_unreachable(&mut self, block: MirBlockId, omission: crate::MirOmission) {
+    /// Makes the body check prove something at the end of a block.
+    pub fn require_proof(&mut self, block: MirBlockId, proof: crate::MirRequiredProof) {
         let index = self.block_index(block);
 
         assert!(
-            self.blocks[index]
-                .terminator
-                .as_ref()
-                .is_some_and(|terminator| matches!(terminator.kind(), MirTerminatorKind::Unreachable)),
-            "a block that must be unreachable ends in `Unreachable`"
+            self.blocks[index].terminator.is_some(),
+            "what a body has to prove at the end of {block:?} depends on how the block ends"
         );
 
-        self.required_unreachable.push((block, omission));
+        self.required_proofs.push((block, proof));
     }
 
     /// Returns how many operations a block has so far.
@@ -700,10 +696,10 @@ impl MirUnitBuilder {
 
                 self.asserted_checks.into()
             },
-            required_unreachable: {
-                self.required_unreachable.sort_unstable_by_key(|(block, _)| *block);
+            required_proofs: {
+                self.required_proofs.sort_unstable_by_key(|(block, _)| *block);
 
-                self.required_unreachable.into()
+                self.required_proofs.into()
             },
             scope_ends: self.scope_ends.into(),
             entry,

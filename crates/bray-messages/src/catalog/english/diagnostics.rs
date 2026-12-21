@@ -2250,7 +2250,7 @@ const NOTE_PROPAGATION_BOUNDARY_MUST_MATCH: &[MessageTemplatePart] = &[MessageTe
 )];
 
 const NOTE_ARRAY_GENERATOR_MUST_YIELD_ONCE_PER_ELEMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "use a source with an exact count and yield exactly once on every continuing iteration path",
+    "yield exactly once on every path through the generator body",
 )];
 
 const NOTE_CALLBACK_STATE_REQUIREMENTS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2399,6 +2399,9 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::SelectionMustBeDisambiguated
         | DiagnosticNoteKind::PropagationBoundaryMustMatch
         | DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement
+        | DiagnosticNoteKind::ArrayGeneratorNeedsRange
+        | DiagnosticNoteKind::CopyPackedValueBeforeBorrow
+        | DiagnosticNoteKind::ArrayGeneratorRangeMustMatchLength
         | DiagnosticNoteKind::CallbackStateRequirements
         | DiagnosticNoteKind::RefutablePatternRequiresConditionalContext
         | DiagnosticNoteKind::PatternTestMustNotBind
@@ -2648,6 +2651,11 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Text("`all` and `any` need a cursor that implements `FiniteIterator`, but "),
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
             MessageTemplatePart::Text(" doesn't"),
+        ]),
+        DiagnosticKind::CheckingMisalignedPackedBorrow => MessageTemplate::new(&[
+            MessageTemplatePart::Text("cannot borrow this "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+            MessageTemplatePart::Text(", because its packed layout does not guarantee the alignment of the type"),
         ]),
         DiagnosticKind::CheckingRefinementImplemented => MessageTemplate::new(&[MessageTemplatePart::Text(
             "a trait refinement can't be implemented",
@@ -3311,9 +3319,12 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         }
         DiagnosticNoteKind::SelectionMustBeDisambiguated => MessageTemplate::new(NOTE_SELECTION_MUST_BE_DISAMBIGUATED),
         DiagnosticNoteKind::PropagationBoundaryMustMatch => MessageTemplate::new(NOTE_PROPAGATION_BOUNDARY_MUST_MATCH),
-        DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement => {
-            MessageTemplate::new(NOTE_ARRAY_GENERATOR_MUST_YIELD_ONCE_PER_ELEMENT)
-        }
+        DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement
+        | DiagnosticNoteKind::ArrayGeneratorNeedsRange
+        | DiagnosticNoteKind::ArrayGeneratorRangeMustMatchLength => array_generator_note_template(kind),
+        DiagnosticNoteKind::CopyPackedValueBeforeBorrow => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Copy the value to a local variable and borrow that variable. To change the original, assign the variable back afterwards.",
+        )]),
         DiagnosticNoteKind::CallbackStateRequirements => MessageTemplate::new(NOTE_CALLBACK_STATE_REQUIREMENTS),
         DiagnosticNoteKind::RefutablePatternRequiresConditionalContext => {
             MessageTemplate::new(NOTE_REFUTABLE_PATTERN_REQUIRES_CONDITIONAL_CONTEXT)
@@ -3471,6 +3482,22 @@ const fn lexical_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::UnicodeEscapeMustBeScalar => MessageTemplate::new(NOTE_UNICODE_ESCAPE_MUST_BE_SCALAR),
         DiagnosticNoteKind::BlockCommentNeedsTerminator => MessageTemplate::new(NOTE_BLOCK_COMMENT_NEEDS_TERMINATOR),
         _ => panic!("only a note about source text has a template here"),
+    }
+}
+
+/// Returns the notes about array generators.
+const fn array_generator_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
+    match kind {
+        DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement => {
+            MessageTemplate::new(NOTE_ARRAY_GENERATOR_MUST_YIELD_ONCE_PER_ELEMENT)
+        }
+        DiagnosticNoteKind::ArrayGeneratorNeedsRange => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Iterate over a range with as many elements as the array, and read the source by index.",
+        )]),
+        DiagnosticNoteKind::ArrayGeneratorRangeMustMatchLength => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Use a range with as many elements as the array, or establish the number before the generator, for example with `assert(count == N)` for the range `0..count` and an array of length `N`.",
+        )]),
+        _ => panic!("only a note about array generators has a template here"),
     }
 }
 

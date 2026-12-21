@@ -2,18 +2,74 @@ use bray_bound_tree::{
     BoundBlockId, BoundBlockItem, BoundControlTransferKind, BoundExpression, BoundExpressionId,
     BoundStructuredExpressionKind, CheckedExpressionTypes, SelectedIterationSource,
 };
+use bray_compiler_known::ImplementationHook;
 use bray_diagnostics::{
-    DiagnosticArrayGeneratorCardinalityProblem, DiagnosticArrayLength, DiagnosticType, DiagnosticYieldCardinality,
+    Diagnostic, DiagnosticArg, DiagnosticArrayGeneratorCardinalityProblem, DiagnosticArrayLength, DiagnosticId,
+    DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticType,
+    DiagnosticYieldCardinality, SeverityKind,
 };
-use bray_symbols::{ConstantTermId, TypeData};
+use bray_source::SourceSpan;
+use bray_symbols::{ConstantTermId, TypeData, TypeId};
 
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 
 pub(super) struct UnprovenArrayGenerator {
     pub(super) expression: BoundExpressionId,
     pub(super) problem: DiagnosticArrayGeneratorCardinalityProblem,
+    /// What to do about it.
+    pub(super) note: DiagnosticNoteKind,
 }
 
+/// Creates the error for an array generator that isn't known to fill its array.
+pub(crate) fn array_generator_diagnostic(
+    id: DiagnosticId,
+    span: SourceSpan,
+    problem: DiagnosticArrayGeneratorCardinalityProblem,
+    note: DiagnosticNoteKind,
+) -> Diagnostic {
+    Diagnostic::new(
+        id,
+        DiagnosticKind::CheckingArrayGeneratorCardinalityNotProvable,
+        SeverityKind::Error,
+    )
+    .with_primary_span(span)
+    .with_label(DiagnosticLabel::primary(
+        DiagnosticLabelKind::UnprovenArrayGeneratorCardinality,
+        span,
+    ))
+    .with_arg(DiagnosticArg::array_generator_cardinality_problem(problem))
+    .with_note(DiagnosticNote::new(note))
+}
+
+/// Describes an array generator over a range that isn't known to have as many elements as the array. `elements` is how
+/// many the range has, when that is known.
+pub(crate) fn range_length_problem<C>(
+    request: CheckerUnitView<'_, C>,
+    array: TypeId,
+    elements: Option<u64>,
+) -> Result<DiagnosticArrayGeneratorCardinalityProblem, CheckerQueryError<C::UpstreamError>>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let TypeData::Array { element, length } = request.semantic_values().type_data(array) else {
+        panic!("an array generator makes an array, not {array:?}");
+    };
+
+    let element = diagnostic_type(request, *element)?;
+    let required = diagnostic_array_length(request, *length);
+
+    Ok(match elements {
+        Some(elements) => DiagnosticArrayGeneratorCardinalityProblem::RangeLengthMismatch {
+            element,
+            range_length: DiagnosticArrayLength::Exact(elements),
+            required,
+        },
+        None => DiagnosticArrayGeneratorCardinalityProblem::RangeLengthNotProven { element, required },
+    })
+}
+
+/// Finds the array generators whose body doesn't yield exactly once for each element, or whose source has no known
+/// number of elements. Whether a range has as many elements as the array is decided on the lowered body.
 pub(super) fn unproven_array_generators<C>(
     request: CheckerUnitView<'_, C>,
     types: &CheckedExpressionTypes,
@@ -39,9 +95,13 @@ where
             continue;
         }
 
-        if let Some(problem) = array_generator_problem(request, types, iteration_sources, expression_id, expression)? {
-            unproven.push(UnprovenArrayGenerator { expression: expression_id, problem });
-        }
+        unproven.extend(array_generator_problem(
+            request,
+            types,
+            iteration_sources,
+            expression_id,
+            expression,
+        )?);
     }
 
     Ok(unproven)
@@ -53,7 +113,7 @@ fn array_generator_problem<C>(
     iteration_sources: &[SelectedIterationSource],
     expression_id: BoundExpressionId,
     expression: &bray_bound_tree::BoundStructuredExpression,
-) -> Result<Option<DiagnosticArrayGeneratorCardinalityProblem>, CheckerQueryError<C::UpstreamError>>
+) -> Result<Option<UnprovenArrayGenerator>, CheckerQueryError<C::UpstreamError>>
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -88,52 +148,44 @@ where
         );
     };
 
-    let source = diagnostic_type(request, selection.source_type())?;
-    let element = diagnostic_type(request, *element)?;
-    let required = diagnostic_array_length(request, *result_length);
-
     let target = expression.origin().source_anchor().syntax();
     let summary = block_summary(request, iteration.body(), target);
 
     if let Some(actual) = summary.cardinality_problem() {
-        let source_length = selection
-            .exact_count()
-            .map(|length| diagnostic_array_length(request, length))
-            .unwrap_or(DiagnosticArrayLength::Symbolic);
-
-        return Ok(Some(DiagnosticArrayGeneratorCardinalityProblem::YieldCountNotExact {
-            element,
-            source_length,
-            required,
-            actual,
+        return Ok(Some(UnprovenArrayGenerator {
+            expression: expression_id,
+            problem: DiagnosticArrayGeneratorCardinalityProblem::YieldCountNotExact {
+                element: diagnostic_type(request, *element)?,
+                required: diagnostic_array_length(request, *result_length),
+                actual,
+            },
+            note: DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement,
         }));
     }
 
-    let Some(source_length) = selection.exact_count() else {
-        return Ok(Some(DiagnosticArrayGeneratorCardinalityProblem::SourceCountUnavailable {
-            source,
-            element,
-            required,
-        }));
-    };
+    // Only the built-in implementations of a range can't be replaced by a cursor that gives another number of elements.
+    let iterate = request
+        .available_compiler_known_symbols()
+        .symbol_implementation(selection.iterate().definition().symbol());
 
-    let diagnostic_source_length = diagnostic_array_length(request, source_length);
-
-    if source_length != *result_length {
-        return Ok(Some(DiagnosticArrayGeneratorCardinalityProblem::SourceLengthMismatch {
-            source,
-            element,
-            source_length: diagnostic_source_length,
-            required,
-        }));
+    if let Some(ImplementationHook::RangeSharedIterate | ImplementationHook::RangeMoveIterate) = iterate {
+        return Ok(None);
     }
 
-    Ok(None)
+    Ok(Some(UnprovenArrayGenerator {
+        expression: iteration.source(),
+        problem: DiagnosticArrayGeneratorCardinalityProblem::SourceCountUnavailable {
+            source: diagnostic_type(request, selection.source_type())?,
+            element: diagnostic_type(request, *element)?,
+            required: diagnostic_array_length(request, *result_length),
+        },
+        note: DiagnosticNoteKind::ArrayGeneratorNeedsRange,
+    }))
 }
 
 fn diagnostic_type<C>(
     request: CheckerUnitView<'_, C>,
-    ty: bray_symbols::TypeId,
+    ty: TypeId,
 ) -> Result<DiagnosticType, CheckerQueryError<C::UpstreamError>>
 where
     C: CheckerRequestContext + ?Sized,

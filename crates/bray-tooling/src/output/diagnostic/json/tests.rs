@@ -988,7 +988,6 @@ fn json_output_preserves_propagation_and_array_cardinality_causes() {
         .with_arg(DiagnosticArg::array_generator_cardinality_problem(
             DiagnosticArrayGeneratorCardinalityProblem::YieldCountNotExact {
                 element: DiagnosticType::Boolean,
-                source_length: DiagnosticArrayLength::Symbolic,
                 required: DiagnosticArrayLength::Exact(2),
                 actual: DiagnosticYieldCardinality::Multiple,
             },
@@ -1027,7 +1026,7 @@ fn json_output_preserves_propagation_and_array_cardinality_causes() {
     assert_eq!(values[3]["args"][0]["value"]["value"]["reason"], "yield_count_not_exact");
 
     assert_eq!(
-        values[3]["args"][0]["value"]["value"]["context"][3]["value"],
+        values[3]["args"][0]["value"]["value"]["context"][2]["value"],
         serde_json::json!({ "kind": "text", "value": "multiple" })
     );
 }

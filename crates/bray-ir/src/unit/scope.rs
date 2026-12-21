@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use bray_symbols::TypeId;
+
 use crate::{MirBlockId, MirStorageId};
 
 /// A point of a body where control leaves a lexical scope, so nothing may reach the storage of that scope anymore.
@@ -36,14 +38,22 @@ impl MirScopeEnd {
     }
 }
 
-/// What source leaves out because control must never need it. The body check proves that control never reaches the
-/// block that stands in for it.
+/// What the body check has to prove at the end of a block.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub enum MirOmission {
-    /// The else body of a conditional that produces a value.
-    ElseBody,
-    /// The result at the end of a callable body that has to return one.
-    Result,
+pub enum MirRequiredProof {
+    /// Control never reaches the block, which stands in for the missing else body of a conditional that produces a
+    /// value.
+    NoElseBody,
+    /// Control never reaches the block, which stands in for the missing result at the end of a callable body that has to
+    /// return one.
+    NoResult,
+    /// The range that an array generator iterates over has as many elements as the array.
+    RangeFillsArray {
+        /// The storage that holds the range.
+        range: MirStorageId,
+        /// The type of the array.
+        array: TypeId,
+    },
 }
 
 /// How control leaves the scopes whose owners a cleanup candidate ends.

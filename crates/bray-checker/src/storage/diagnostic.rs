@@ -289,6 +289,47 @@ pub fn kept_value_diagnostics<C: CheckerRequestContext + ?Sized>(
     Ok(diagnostics)
 }
 
+/// A borrow of a part of a packed value whose place isn't aligned for its type.
+pub struct MisalignedBorrow<'unit> {
+    /// Where the body borrows.
+    pub source: &'unit bray_ir::MirSourceAnchor,
+    /// The type of the borrowed part.
+    pub ty: bray_symbols::TypeId,
+}
+
+/// Reports the borrows of packed fields and payload components that aren't aligned for their types.
+pub fn misaligned_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    misaligned: &[MisalignedBorrow<'_>],
+) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
+    let mut diagnostics = DiagnosticBag::new();
+
+    for borrow in misaligned {
+        let bray_ir::MirSourceAnchor::Source(source) = borrow.source else {
+            panic!("only source borrows a part of a packed value, not {:?}", borrow.source);
+        };
+
+        let span = request.source(source.source_anchor()).span();
+
+        diagnostics.add(
+            Diagnostic::new(
+                DiagnosticId::from_index(diagnostics.len()),
+                DiagnosticKind::CheckingMisalignedPackedBorrow,
+                SeverityKind::Error,
+            )
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::MisalignedPackedBorrow, span))
+            .with_arg(DiagnosticArg::actual_type(crate::diagnostic::diagnostic_type(
+                request.context(),
+                borrow.ty,
+            )?))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::CopyPackedValueBeforeBorrow)),
+        );
+    }
+
+    Ok(diagnostics)
+}
+
 /// Reports the values that end on a successful exit although their end can return an error that no code receives or, in
 /// a synchronous body, has to wait. Each value comes with whether its end only has to wait.
 pub fn unfinished_end_diagnostics<C: CheckerRequestContext + ?Sized>(

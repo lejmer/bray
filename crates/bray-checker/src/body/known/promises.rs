@@ -553,7 +553,7 @@ fn all_of(mut conditions: Vec<ExecutionCondition>) -> ExecutionCondition {
     }
 }
 
-pub(super) fn compare(
+pub(in crate::body) fn compare(
     operator: BoundOperator,
     left: ExecutionCondition,
     right: ExecutionCondition,
@@ -562,7 +562,7 @@ pub(super) fn compare(
 }
 
 /// Returns an integer as a condition names it.
-pub(super) fn integer(ty: TypeId, value: BigInt) -> ExecutionCondition {
+pub(in crate::body) fn integer(ty: TypeId, value: BigInt) -> ExecutionCondition {
     let value = ConstantValueKind::Integer(crate::constant::from_big_integer(value));
 
     ExecutionCondition::new(ExecutionConditionKind::Literal(ConstantValueData::new(ty, value).into()))

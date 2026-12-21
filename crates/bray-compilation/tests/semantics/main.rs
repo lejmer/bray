@@ -52,6 +52,7 @@ mod memory_operations;
 mod nullable_and_union_patterns;
 mod operators;
 mod overloads;
+mod packed_borrows;
 mod pattern_conditions;
 mod pattern_coverage;
 mod pattern_lowering;

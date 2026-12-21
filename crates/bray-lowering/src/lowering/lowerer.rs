@@ -1,12 +1,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use bray_bound_tree::{BoundCallableBodyKind, BoundNodeOrigin, BoundUnitRoot, StorageIdentity, StorageIdentityId};
+use bray_bound_tree::{
+    BoundCallableBodyKind, BoundExpressionId, BoundNodeOrigin, BoundUnitRoot, StorageIdentity, StorageIdentityId,
+};
 use bray_declarations::SyntaxAnchor;
 use bray_ir::{
     MirBlockId, MirBlockKind, MirFrameDescriptor, MirFrameState, MirFrameStateId, MirOperand, MirPlace,
     MirSourceAnchor, MirStorageId, MirTerminatorKind, MirUnit, MirUnitBuilder,
 };
 use bray_runtime_interface::ProtectedFrameAbiVersions;
+use bray_symbols::TypeId;
 
 use super::LoweringError;
 use crate::LoweringInput;
@@ -16,8 +19,8 @@ pub(super) enum YieldTarget {
     Result {
         syntax: SyntaxAnchor,
         block: MirBlockId,
-        result_type: bray_symbols::TypeId,
-        success_type: Option<bray_symbols::TypeId>,
+        result_type: TypeId,
+        success_type: Option<TypeId>,
         scope_depth: usize,
     },
     GeneratorObservation {
@@ -25,9 +28,11 @@ pub(super) enum YieldTarget {
         folds: [MirPlace; 2],
     },
     Generator {
+        /// The iteration that fills the generator.
+        region: BoundExpressionId,
         syntax: SyntaxAnchor,
         destination: MirPlace,
-        element_type: bray_symbols::TypeId,
+        element_type: TypeId,
         array_count: Option<MirPlace>,
     },
 }
@@ -39,19 +44,28 @@ impl YieldTarget {
             | Self::GeneratorObservation { syntax, .. } => *syntax,
         }
     }
+
+    /// Returns the type of what a generator produces, when an iteration is the one that fills it. An iteration inside
+    /// that one has nothing to fill.
+    pub(super) fn filled_by(&self, iteration: BoundExpressionId) -> Option<TypeId> {
+        match self {
+            Self::Generator { region, destination, .. } if *region == iteration => Some(destination.ty()),
+            Self::Generator { .. } | Self::GeneratorObservation { .. } | Self::Result { .. } => None,
+        }
+    }
 }
 
 pub(super) struct LoopTarget {
     pub(super) syntax: SyntaxAnchor,
     pub(super) continue_block: MirBlockId,
     pub(super) break_block: MirBlockId,
-    pub(super) result_type: bray_symbols::TypeId,
+    pub(super) result_type: TypeId,
     pub(super) scope_depth: usize,
 }
 
 pub(super) struct CatchTarget {
     pub(super) block: MirBlockId,
-    pub(super) report_type: bray_symbols::TypeId,
+    pub(super) report_type: TypeId,
     pub(super) scope_depth: usize,
 }
 
@@ -94,8 +108,7 @@ pub(super) struct Lowerer<'unit> {
     pub(super) consumed_receiver: Option<StorageIdentityId>,
     pub(super) abnormal_cleanup_machine: Option<super::cleanup::AbnormalCleanupMachine>,
     pub(super) terminal_state_blocks: std::collections::HashMap<super::cleanup::TerminalState, MirBlockId>,
-    pub(super) cleanup_transfer_places:
-        std::collections::HashMap<(bray_ir::MirStorageKind, bray_symbols::TypeId), bray_ir::MirPlace>,
+    pub(super) cleanup_transfer_places: std::collections::HashMap<(bray_ir::MirStorageKind, TypeId), bray_ir::MirPlace>,
 }
 
 /// Lowers one complete checked semantic unit into validated backend-independent MIR.
@@ -179,7 +192,7 @@ impl<'unit> Lowerer<'unit> {
     }
 
     /// Returns the type that the body returns, which is the trait member's `T?` where the declaration says `T`.
-    pub(super) fn returned_result_type(&self) -> Result<Option<bray_symbols::TypeId>, LoweringError> {
+    pub(super) fn returned_result_type(&self) -> Result<Option<TypeId>, LoweringError> {
         let result = self.input.expression_types().callable_result_type();
 
         match result {
@@ -267,7 +280,7 @@ impl<'unit> Lowerer<'unit> {
                     .set_terminator(block, completion.source, MirTerminatorKind::Unreachable);
 
                 if required_result && reachable {
-                    self.builder.mark_required_unreachable(block, bray_ir::MirOmission::Result);
+                    self.builder.require_proof(block, bray_ir::MirRequiredProof::NoResult);
                 }
             } else if self.input.unit_kind().protected_frame().is_some() {
                 let result_type = self.input.expression_types().callable_result_type().unwrap_or_else(|| {
@@ -415,7 +428,7 @@ mod tests {
         CallableAbi, CallableConstness, CallableDefinitionId, CallableDependencyContracts, CallableInstanceData,
         CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId, CallablePhaseBehaviors, CallableTrust,
         CallableTypeData, ConstantValueData, ConstantValueKind, FunctionSymbolId, GenericOwnerId,
-        GenericSubstitutionData, IntegerConstant, SemanticValueStore, SymbolId, TypeData,
+        GenericSubstitutionData, IntegerConstant, SemanticValueStore, SymbolId, TypeData, TypeId,
     };
     use bray_testing::{test_bound_unit, test_mir_target};
 
@@ -949,7 +962,7 @@ mod tests {
     #[test]
     fn lowering_replaces_every_checked_memory_family_with_explicit_mir() {
         type Kind = CheckedMemoryOperationKind;
-        type MemoryCase = (usize, fn(bray_symbols::TypeId) -> Kind);
+        type MemoryCase = (usize, fn(TypeId) -> Kind);
 
         let cases: [MemoryCase; 19] = [
             (1, |ty| Kind::Address { kind: MemoryAddressKind::Shared, pointee: ty }),
@@ -1174,15 +1187,11 @@ mod tests {
         }
     }
 
-    fn selected_call_fixture(unit_id: u32, include_default: bool) -> (LoweringFixture, bray_symbols::TypeId) {
+    fn selected_call_fixture(unit_id: u32, include_default: bool) -> (LoweringFixture, TypeId) {
         call_fixture(unit_id, 1, include_default)
     }
 
-    fn call_fixture(
-        unit_id: u32,
-        argument_count: usize,
-        include_default: bool,
-    ) -> (LoweringFixture, bray_symbols::TypeId) {
+    fn call_fixture(unit_id: u32, argument_count: usize, include_default: bool) -> (LoweringFixture, TypeId) {
         let values = SemanticValueStore::try_new()
             .unwrap_or_else(|error| panic!("test semantic values must initialize: {error:?}"));
 
@@ -1751,11 +1760,7 @@ mod tests {
         storage.finish()
     }
 
-    fn constant_value(
-        values: &SemanticValueStore,
-        ty: bray_symbols::TypeId,
-        value: u64,
-    ) -> bray_symbols::ConstantValueId {
+    fn constant_value(values: &SemanticValueStore, ty: TypeId, value: u64) -> bray_symbols::ConstantValueId {
         values
             .intern_constant_value(ConstantValueData::new(
                 ty,
