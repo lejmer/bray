@@ -13,17 +13,6 @@ pub struct ExecutionVerificationFailure<Source> {
     pub condition: Option<std::sync::Arc<bray_diagnostics::DiagnosticContractObligation>>,
 }
 
-impl<Source> ExecutionVerificationFailure<Source> {
-    /// Changes the source representation without discarding the proof's diagnostic context.
-    pub fn map_source<T>(self, map: impl FnOnce(Source) -> T) -> ExecutionVerificationFailure<T> {
-        ExecutionVerificationFailure {
-            source: map(self.source),
-            cause: self.cause,
-            condition: self.condition,
-        }
-    }
-}
-
 /// A declaration creates an obligation without certifying its implementation.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct DeclaredExecutionProperty {
@@ -71,11 +60,6 @@ impl ExecutionDeclaration {
             .iter()
             .find(|domain| domain.guards.is_empty())
             .map_or(&[], |domain| domain.properties.as_slice())
-    }
-
-    /// Whether invocations need an entry-precondition proof beyond this unconditional certificate.
-    pub const fn has_requirements(&self) -> bool {
-        !self.requirements.is_empty()
     }
 
     /// Returns the exact execution clauses covered by these obligations.

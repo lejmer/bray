@@ -10,8 +10,6 @@ use super::traversal::{NodeIdentity, visit_once};
 /// How a current observation relates to the storage or value that retains it.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum ExecutionObservationKind {
-    /// Current contents belong to this complete owned value.
-    Owned,
     /// Current reached data is observed through a retained reference value.
     Reference,
     /// Copied scalar data is observed at an independently identified storage place.
@@ -25,15 +23,6 @@ pub enum ExecutionDescriptorKind {
     Reference,
     /// Read the current value before selecting its descriptor.
     Value,
-}
-
-/// The control-flow boundary that joins observations of current storage.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum ExecutionJoinSite {
-    /// A CFG block with converging predecessors.
-    Block(bray_bound_tree::BoundUnitId, u32),
-    /// A publication that joins possible outcomes of the same expression.
-    Publication(bray_bound_tree::BoundExpressionId),
 }
 
 /// The type that a call returns.
@@ -86,8 +75,6 @@ pub enum ExecutionConditionKind {
     Result,
     /// The value produced by one runtime expression, without inventing its contents.
     Expression(bray_bound_tree::BoundExpressionId),
-    /// The capability produced by successful entry at one actual with occurrence.
-    ScopedCapability(bray_bound_tree::BoundExpressionId),
     /// The present branch of a nullable value, retaining its contained owner.
     Present(Arc<ExecutionCondition>),
     /// An aggregate snapshot with checked component values over its immutable base.
@@ -96,16 +83,6 @@ pub enum ExecutionConditionKind {
         Arc<ExecutionCondition>,
         Arc<[(bray_bound_tree::StorageProjection, ExecutionCondition)]>,
     ),
-    /// A checked whole-value storage operation over actual captured operands.
-    StorageValue(
-        bray_symbols::CapturedValueOperation<bray_bound_tree::StorageProjection>,
-        ExecutionOperands,
-    ),
-    /// One evaluated value and the inline physical information captured with it.
-    CapturedValue {
-        value: Arc<ExecutionCondition>,
-        storage: Arc<bray_bound_tree::StorageCapturedValue>,
-    },
     /// Current data retains its identity independently of its observation role.
     /// Reference contents never transfer ownership of the reached storage.
     Observation {
@@ -113,27 +90,13 @@ pub enum ExecutionConditionKind {
         contents: Arc<ExecutionCondition>,
         kind: ExecutionObservationKind,
     },
-    /// Fresh contents of one value identity after a checked mutation.
-    /// The identity carries no previous contents or new guarantee.
-    PostState(bray_bound_tree::StorageMutation, Arc<ExecutionCondition>),
-    /// The current value of storage where control-flow predecessors meet.
-    Joined(ExecutionJoinSite, crate::execution_guarantees::ExecutionPlace),
     /// Whether the numbered join was reached from its incoming side rather than from the side it already held.
     /// Each join along one execution takes a new number, so a fact that holds on only one side survives the join
     /// as "this side implies the fact".
     JoinPath(u32),
-    /// A produced opaque scalar datum with an immutable execution identity and no owner authority.
-    ScalarValue(Arc<ExecutionCondition>),
     /// A proof-only correspondence between the same immutable data observations.
     /// This is not numeric equality and carries no ownership or trusted evidence.
     ValueAlias(Arc<ExecutionCondition>, Arc<ExecutionCondition>),
-    /// Immutable initialized-state observation at an ownership join. The value
-    /// identity distinguishes incarnations without becoming access authority.
-    InitializedSnapshot(
-        crate::execution_guarantees::ExecutionPlace,
-        Arc<ExecutionCondition>,
-        Arc<ExecutionCondition>,
-    ),
     /// A selected built-in operation on other known values.
     Operation(BoundOperator, ExecutionOperands),
     /// A checked predicate application, compared by declaration and selected arguments.
@@ -183,26 +146,16 @@ pub struct ExecutionCondition(pub(super) Arc<ConditionNode>);
 pub(in crate::execution_guarantees) struct ConditionNode {
     pub(super) kind: ExecutionConditionKind,
     pub(super) hash: u64,
-    contains_storage: bool,
-    contains_redundant_reference_context: bool,
     may_observe_live_value: bool,
-    prefix_starts_empty: bool,
     // Each identified value or storage root sets one bit. A subterm can equal
     // another condition only if this node's bits include all of that condition's bits.
     roots: u64,
-    // Each storage mutation that can invalidate a subterm sets one bit. A
-    // mutation whose bit is absent cannot invalidate this condition.
-    mutations: u64,
     // The highest join path number that this condition names, or zero.
     join_path: u32,
     depth: u32,
-    // The two caches below are memos of the fields above. Hashing, equality and
-    // ordering must never read them, because conditions are map and set keys and
+    // The cache below is a memo of the fields above. Hashing, equality and
+    // ordering must never read it, because conditions are map and set keys and
     // `clippy.toml` exempts this type from `mutable_key_type` on that basis.
-    //
-    // A stripped value is a rebuilt descendant tree, so retaining it here cannot
-    // form a cycle. None records that stripping leaves this node unchanged.
-    without_storage: OnceLock<Option<ExecutionCondition>>,
     values: OnceLock<Box<[u64]>>,
     // Only a published canonical node owns an interner entry.
     interned: bool,
@@ -231,19 +184,7 @@ impl ConditionNode {
         let hash = super::hashing::structural_hash(&kind);
         let may_observe_live_value = kind.may_observe_live_value();
 
-        let mut contains_storage = matches!(kind, ExecutionConditionKind::CapturedValue { .. });
-
-        let mut contains_redundant_reference_context = match &kind {
-            ExecutionConditionKind::Observation {
-                owner,
-                contents,
-                kind: super::ExecutionObservationKind::Reference,
-            } => ExecutionCondition::redundant_reference_contents(owner, contents).is_some(),
-            _ => false,
-        };
-
         let mut roots = kind.root_bit();
-        let mut mutations = kind.mutation_bits();
 
         let mut join_path = match &kind {
             ExecutionConditionKind::JoinPath(path) => *path,
@@ -254,36 +195,20 @@ impl ConditionNode {
 
         // One pass keeps node construction to a single child iterator.
         let _ = kind.try_for_each_structural_child(&mut |child| {
-            contains_storage |= child.contains_storage();
-            contains_redundant_reference_context |= child.contains_redundant_reference_context();
             roots |= child.0.roots;
-            mutations |= child.0.mutations;
             join_path = join_path.max(child.0.join_path);
             depth = depth.max(child.0.depth + 1);
 
             std::ops::ControlFlow::Continue(())
         });
 
-        let prefix_starts_empty = match &kind {
-            ExecutionConditionKind::StorageValue(bray_symbols::CapturedValueOperation::EmptyPrefix, _) => true,
-            ExecutionConditionKind::StorageValue(bray_symbols::CapturedValueOperation::Append, operands) => {
-                operands[0].prefix_starts_empty()
-            }
-            _ => false,
-        };
-
         Self {
             kind,
             hash,
-            contains_storage,
-            contains_redundant_reference_context,
             may_observe_live_value,
-            prefix_starts_empty,
             roots,
-            mutations,
             join_path,
             depth,
-            without_storage: OnceLock::new(),
             values: OnceLock::new(),
             interned: false,
         }
@@ -306,22 +231,9 @@ impl ConditionNode {
         self.interned = true;
     }
 
-    /// Whether this node and a node with canonical children have equal fields,
-    /// identical children and the same storage records.
-    ///
-    /// Captured storage compares by contents, but state
-    /// transitions map each record by identity, so equal records stay distinct.
+    /// Whether this node and a node with canonical children have equal fields and identical children.
     pub(super) fn same_node(&self, other: &Self) -> bool {
-        let same_records = match (&self.kind, &other.kind) {
-            (
-                ExecutionConditionKind::CapturedValue { storage, .. },
-                ExecutionConditionKind::CapturedValue { storage: other, .. },
-            ) => Arc::ptr_eq(storage, other),
-            _ => true,
-        };
-
-        same_records
-            && self.shallow_cmp(other).is_eq()
+        self.shallow_cmp(other).is_eq()
             && self
                 .cmp_parts(other, &mut |left, right| {
                     if Arc::ptr_eq(&left.0, &right.0) {
@@ -372,33 +284,8 @@ impl ExecutionCondition {
         })
     }
 
-    /// The memoized result of a pure rewrite of this node into a value without its own root.
-    pub(super) fn without_storage_memo(&self, rewrite: impl FnOnce(&Self) -> Self) -> Self {
-        self.0
-            .without_storage
-            .get_or_init(|| {
-                let rewritten = rewrite(self);
-
-                (!Arc::ptr_eq(&rewritten.0, &self.0)).then_some(rewritten)
-            })
-            .clone()
-            .unwrap_or_else(|| self.clone())
-    }
-
-    pub(super) fn contains_storage(&self) -> bool {
-        self.0.contains_storage
-    }
-
-    pub(super) fn contains_redundant_reference_context(&self) -> bool {
-        self.0.contains_redundant_reference_context
-    }
     pub(super) fn may_observe_live_value(&self) -> bool {
         self.0.may_observe_live_value
-    }
-
-    /// The prefix was built from an empty buffer, so it covers all initialized elements.
-    pub(crate) fn prefix_starts_empty(&self) -> bool {
-        self.computed_value().0.prefix_starts_empty
     }
 
     /// Returns a shared Boolean condition.
@@ -454,7 +341,6 @@ impl ExecutionCondition {
             match condition.kind() {
                 ExecutionConditionKind::Unknown => return true,
                 ExecutionConditionKind::Trusted(value)
-                | ExecutionConditionKind::CapturedValue { value, .. }
                 | ExecutionConditionKind::Borrowed(value)
                 | ExecutionConditionKind::Discriminant(value)
                 | ExecutionConditionKind::Descriptor(_, value)
@@ -490,11 +376,9 @@ impl ExecutionCondition {
             }
             ExecutionConditionKind::Trusted(_) => true,
             ExecutionConditionKind::Operation(_, operands)
-            | ExecutionConditionKind::StorageValue(_, operands)
             | ExecutionConditionKind::Predicate(_, _, operands)
             | ExecutionConditionKind::Call(_, _, _, operands, _) => operands.contains_trusted(),
             ExecutionConditionKind::Tagged(_, value)
-            | ExecutionConditionKind::CapturedValue { value, .. }
             | ExecutionConditionKind::VariantTest(_, value)
             | ExecutionConditionKind::Discriminant(value)
             | ExecutionConditionKind::Descriptor(_, value)
@@ -519,12 +403,7 @@ impl ExecutionCondition {
             | ExecutionConditionKind::Input(_)
             | ExecutionConditionKind::Result
             | ExecutionConditionKind::Expression(_)
-            | ExecutionConditionKind::ScopedCapability(_)
-            | ExecutionConditionKind::PostState(_, _)
-            | ExecutionConditionKind::Joined(..)
             | ExecutionConditionKind::JoinPath(_)
-            | ExecutionConditionKind::ScalarValue(_)
-            | ExecutionConditionKind::InitializedSnapshot(_, _, _)
             | ExecutionConditionKind::BodyValue(..)
             | ExecutionConditionKind::BodyOwner(..)
             | ExecutionConditionKind::Unknown => false,
@@ -551,12 +430,10 @@ impl ExecutionCondition {
                 left.contains_unknown_in(seen, true) || right.contains_unknown_in(seen, pending)
             }
             ExecutionConditionKind::Operation(_, operands) => operands.contains_unknown(),
-            ExecutionConditionKind::StorageValue(_, operands) => operands.contains_unknown(),
             ExecutionConditionKind::Observation { owner, contents: value, .. } => {
                 owner.contains_unknown_in(seen, true) || value.contains_unknown_in(seen, pending)
             }
             ExecutionConditionKind::Trusted(value)
-            | ExecutionConditionKind::CapturedValue { value, .. }
             | ExecutionConditionKind::Borrowed(value)
             | ExecutionConditionKind::Discriminant(value)
             | ExecutionConditionKind::Descriptor(_, value)
@@ -614,15 +491,6 @@ mod tests {
 
         assert!(tagged.contains_trusted());
         assert!(!tagged.contains_unknown(), "tagged payloads are opaque to unknown detection");
-
-        let scalar = C::new(K::ScalarValue(Arc::new(qualified.clone())));
-
-        assert!(
-            !scalar.contains_trusted(),
-            "scalar observations do not carry qualified authority"
-        );
-
-        assert!(!scalar.contains_unknown());
 
         let later = C::new(K::Operation(LogicalOr, vec![shared, qualified].into()));
 

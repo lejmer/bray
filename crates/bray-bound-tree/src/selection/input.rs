@@ -2,10 +2,10 @@ use bray_symbols::DefaultValueProvider;
 use bray_symbols::{DependencySubjectRoot, SymbolOrdinal, TypeId};
 
 use super::{
-    ConstructionTarget, SelectedArgument, SelectedConstructionInput, SelectedConversion, SelectedOperation,
-    SelectedReceiver, SemanticSelection,
+    SelectedArgument, SelectedConstructionInput, SelectedConversion, SelectedOperation, SelectedReceiver,
+    SemanticSelection,
 };
-use crate::{BoundExecutionSite, BoundExpressionId, BoundReferenceTarget, ConversionTarget, StorageProjection};
+use crate::{BoundExecutionSite, BoundExpressionId, BoundReferenceTarget};
 
 /// One evaluated invocation input, borrowing its existing checked selection.
 #[derive(Clone, Copy, Debug)]
@@ -58,16 +58,6 @@ impl<'a> SelectedInput<'a> {
         match self {
             Self::Argument(SelectedArgument::Explicit { conversion, .. })
             | Self::Construction(SelectedConstructionInput::Explicit { conversion, .. }) => Some(conversion),
-            _ => None,
-        }
-    }
-
-    /// The destination of an evaluated operand that needs no call or data conversion.
-    pub fn inline_materialization_path(self) -> Option<&'static [StorageProjection]> {
-        match self.conversion().map(SelectedConversion::target) {
-            None if self.expression().is_some() => Some(&[]),
-            Some(ConversionTarget::Identity | ConversionTarget::CallableContract) => Some(&[]),
-            Some(ConversionTarget::NullablePresent) => Some(&[StorageProjection::NullableValue]),
             _ => None,
         }
     }
@@ -133,54 +123,6 @@ impl SemanticSelection {
         }
     }
 
-    /// Returns borrowed formal referents in receiver-first order for one actual invocation.
-    pub fn invocation_reference_inputs(
-        &self,
-        site: BoundExecutionSite,
-        values: &bray_symbols::SemanticValueStore,
-    ) -> Vec<(SymbolOrdinal, DependencySubjectRoot, TypeId)> {
-        if let Self::Iteration(iteration) = self {
-            let ty = match site {
-                BoundExecutionSite::Next(_) => iteration.cursor_type(),
-                BoundExecutionSite::Iterate(_) if iteration.mode() == crate::IterationSourceMode::Mutable => {
-                    iteration.source_type()
-                }
-                _ => return Vec::new(),
-            };
-
-            return vec![(
-                SymbolOrdinal::new(0),
-                DependencySubjectRoot::Receiver,
-                values.unborrowed_type(ty),
-            )];
-        }
-
-        if !matches!(site, BoundExecutionSite::Node(_)) {
-            return Vec::new();
-        }
-
-        let mut inputs = self
-            .inputs()
-            .filter_map(|input| {
-                let ty = values.type_data(input.ty(values));
-
-                let bray_symbols::TypeData::Borrow { target, .. } = ty else {
-                    return None;
-                };
-
-                Some((
-                    self.input_ordinal(input.root()).expect("selected input has its formal ordinal"),
-                    input.root(),
-                    *target,
-                ))
-            })
-            .collect::<Vec<_>>();
-
-        inputs.sort_unstable_by_key(|(ordinal, _, _)| *ordinal);
-
-        inputs
-    }
-
     /// Returns a formal input's receiver-first ordinal.
     pub fn input_ordinal(&self, root: DependencySubjectRoot) -> Option<SymbolOrdinal> {
         match self {
@@ -204,72 +146,6 @@ impl SemanticSelection {
         self.inputs().find(|input| self.input_ordinal(input.root()) == Some(ordinal))
     }
 
-    /// Returns a formal input's receiver-first ordinal for this invocation phase.
-    pub fn invocation_input_ordinal(
-        &self,
-        occurrence: BoundExecutionSite,
-        root: DependencySubjectRoot,
-    ) -> Option<SymbolOrdinal> {
-        if let BoundExecutionSite::CallInput { ordinal, .. } = occurrence {
-            let input = self.input(ordinal).expect("input occurrence retains its selected input");
-
-            return if matches!(input.default_provider(), Some(DefaultValueProvider::CallableParameter(_))) {
-                self.input_ordinal(root).filter(|previous| *previous < ordinal)
-            } else {
-                (root == DependencySubjectRoot::Receiver && input.expression().is_some())
-                    .then_some(SymbolOrdinal::new(0))
-            };
-        }
-
-        match (self, occurrence, root) {
-            (
-                Self::Iteration(_),
-                BoundExecutionSite::Iterate(_) | BoundExecutionSite::Next(_),
-                DependencySubjectRoot::Receiver,
-            )
-            | (Self::ScopedUse(_), BoundExecutionSite::ScopedEnter(_), DependencySubjectRoot::Receiver) => {
-                Some(SymbolOrdinal::new(0))
-            }
-            (Self::ScopedUse(_), BoundExecutionSite::ScopedExit(_), DependencySubjectRoot::Parameter(ordinal))
-                if ordinal.raw() == 0 =>
-            {
-                Some(ordinal)
-            }
-            (Self::Iteration(_) | Self::ScopedUse(_), _, _) => None,
-            _ => self.input_ordinal(root),
-        }
-    }
-
-    /// Returns the formal root at a receiver-first ordinal for this invocation phase.
-    pub fn invocation_input_root(
-        &self,
-        occurrence: BoundExecutionSite,
-        ordinal: SymbolOrdinal,
-    ) -> Option<DependencySubjectRoot> {
-        if let BoundExecutionSite::CallInput { ordinal: evaluated, .. } = occurrence {
-            let input = self.input(evaluated).expect("input occurrence retains its selected input");
-
-            return if matches!(input.default_provider(), Some(DefaultValueProvider::CallableParameter(_))) {
-                (ordinal < evaluated)
-                    .then(|| self.input(ordinal).map(SelectedInput::root))
-                    .flatten()
-            } else {
-                (ordinal.raw() == 0 && input.expression().is_some()).then_some(DependencySubjectRoot::Receiver)
-            };
-        }
-
-        match (self, occurrence) {
-            (Self::Iteration(_), BoundExecutionSite::Iterate(_) | BoundExecutionSite::Next(_))
-            | (Self::ScopedUse(_), BoundExecutionSite::ScopedEnter(_)) => {
-                (ordinal.raw() == 0).then_some(DependencySubjectRoot::Receiver)
-            }
-            (Self::ScopedUse(_), BoundExecutionSite::ScopedExit(_)) => {
-                (ordinal.raw() == 0).then_some(DependencySubjectRoot::Parameter(ordinal))
-            }
-            _ => self.input(ordinal).map(SelectedInput::root),
-        }
-    }
-
     /// Returns the value-producing occurrence supplying a formal input.
     pub fn input_site(&self, expression: BoundExpressionId, root: DependencySubjectRoot) -> Option<BoundExecutionSite> {
         if let Self::Call(call) = self {
@@ -283,65 +159,6 @@ impl SemanticSelection {
             Some(BoundExecutionSite::CallInput { expression, ordinal })
         } else {
             input.expression().map(Into::into)
-        }
-    }
-
-    /// Resolves an operation's formal input to the value already evaluated for it.
-    /// Callable defaults see only earlier parameters. Field defaults see no siblings.
-    pub fn invocation_input_site(
-        &self,
-        occurrence: BoundExecutionSite,
-        root: DependencySubjectRoot,
-    ) -> Option<BoundExecutionSite> {
-        match (self, occurrence, root) {
-            (Self::Iteration(iteration), BoundExecutionSite::Iterate(_), DependencySubjectRoot::Receiver) => {
-                Some(iteration.source().into())
-            }
-            (Self::Iteration(_), BoundExecutionSite::Next(expression), DependencySubjectRoot::Receiver) => {
-                Some(BoundExecutionSite::Iterate(expression))
-            }
-            (Self::ScopedUse(scoped), BoundExecutionSite::ScopedEnter(_), DependencySubjectRoot::Receiver) => {
-                Some(scoped.initializer().into())
-            }
-            (
-                Self::ScopedUse(_),
-                BoundExecutionSite::ScopedExit(expression),
-                DependencySubjectRoot::Parameter(ordinal),
-            ) if ordinal.raw() == 0 => Some(BoundExecutionSite::ScopedEnter(expression)),
-            _ => match occurrence {
-                BoundExecutionSite::Node(crate::AnyBoundNodeId::Expression(expression)) => {
-                    self.input_site(expression, root)
-                }
-                BoundExecutionSite::CallInput { expression, ordinal } => {
-                    let input = self.input(ordinal).expect("input occurrence retains its selected input");
-
-                    if matches!(input.default_provider(), Some(DefaultValueProvider::CallableParameter(_))) {
-                        let previous = self.input_ordinal(root)?;
-
-                        (previous < ordinal).then(|| self.input_site(expression, root)).flatten()
-                    } else if root == DependencySubjectRoot::Receiver {
-                        input.expression().map(Into::into)
-                    } else {
-                        None
-                    }
-                }
-                _ => None,
-            },
-        }
-    }
-
-    /// Returns the selected callable substitution for callable-owned defaults.
-    pub fn input_instance(&self) -> Option<bray_symbols::CallableInstanceData> {
-        match self {
-            Self::Call(call) => match call.target() {
-                crate::BoundCallableTarget::TraitView { member, .. } => Some(member),
-                _ => call.resolution().declaration_source(),
-            },
-            Self::Operation(SelectedOperation::Construction(construction)) => match construction.target() {
-                ConstructionTarget::TypeForm { callable, .. } => Some(callable),
-                _ => None,
-            },
-            _ => None,
         }
     }
 }

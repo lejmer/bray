@@ -1,7 +1,4 @@
-use std::collections::BTreeMap;
 use std::sync::Arc;
-
-use bray_symbols::AnyLocalSymbolId;
 
 use crate::{
     BoundBlock, BoundBlockId, BoundBlockItem, BoundCallableBody, BoundCallableBodyId, BoundCallableBodyKind,
@@ -90,31 +87,6 @@ impl BoundTree {
                 .callable_bodies
                 .iter()
                 .any(|body| matches!(body.kind(), BoundCallableBodyKind::Error(_)))
-    }
-
-    /// Returns the initializer of each local binding and named local constant.
-    pub fn local_initializers(&self) -> BTreeMap<AnyLocalSymbolId, BoundExpressionId> {
-        let mut initializers = BTreeMap::new();
-
-        for block in self.blocks.iter() {
-            for item in block.items() {
-                match item {
-                    BoundBlockItem::LocalBinding(binding) => {
-                        for symbol in binding.bindings() {
-                            initializers.insert((*symbol).into(), binding.initializer());
-                        }
-                    }
-                    BoundBlockItem::LocalConstant(constant) => {
-                        if let Some(symbol) = constant.symbol() {
-                            initializers.insert(symbol.into(), constant.initializer());
-                        }
-                    }
-                    BoundBlockItem::Expression(_) => {}
-                }
-            }
-        }
-
-        initializers
     }
 
     /// Returns each binding pattern and the expression supplying its subject.

@@ -24,7 +24,7 @@ mod pattern;
 mod portable_condition;
 mod predicate;
 mod representation;
-pub use representation::{integer_conversion_representations, representation_type_for_context};
+pub use representation::representation_type_for_context;
 mod selection;
 mod semantic_context;
 mod service;
@@ -41,42 +41,37 @@ mod type_normalization;
 mod type_representation;
 mod unit;
 
-pub use trusted_contracts::{
-    PredicateConditionInput, TrustedAddressSubject, TrustedCallContract, TrustedContractInputs, TrustedRequiredWitness,
-    TrustedWitnessSubject,
-};
-
+pub use trusted_contracts::PredicateConditionInput;
 #[cfg(test)]
 mod test_support;
 
 pub use asynchronous::plan_storage_cleanup;
 pub use atomic::atomic_target_representation;
 pub use constant::{
-    ArrayLengthError, CheckedConstantTerms, CheckedConstantTermsBuildError, ConstantCallContract, ConstantCallRequest,
+    CheckedConstantTerms, CheckedConstantTermsBuildError, ConstantCallContract, ConstantCallRequest,
     ConstantCallResolution, ConstantCallResolver, ConstantCallTarget, ConstantContractEntry, ConstantEvaluationInput,
-    ConstantEvaluationLimits, ConstantEvaluationUsage, ConstantLiteralError, ConstantMemoryLayout,
-    ConstantReferenceResolution, ConstantSpelling, ConstantTemplateResolver, EvaluatedConstant, EvaluatedConstantCall,
-    check_array_length, check_constant_literal, constant_eligibility_diagnostic, contract_argument_names,
-    evaluate_constant_call, evaluate_constant_definition_template, evaluate_constant_intrinsic,
-    evaluate_constant_layout_intrinsic, evaluate_constant_term, evaluate_generic_constraint_template,
-    evaluate_static_initializer_template, fold_machine_integer_binary, fold_machine_integer_truncate,
-    fold_machine_integer_unary, normalize_integer_literal, resolve_callable_signature_template,
+    ConstantEvaluationLimits, ConstantEvaluationUsage, ConstantMemoryLayout, ConstantReferenceResolution,
+    ConstantSpelling, ConstantTemplateResolver, EvaluatedConstantCall, constant_eligibility_diagnostic,
+    contract_argument_names, evaluate_constant_call, evaluate_constant_definition_template,
+    evaluate_constant_intrinsic, evaluate_constant_layout_intrinsic, evaluate_constant_term,
+    evaluate_generic_constraint_template, evaluate_static_initializer_template, fold_machine_integer_binary,
+    fold_machine_integer_truncate, fold_machine_integer_unary, resolve_callable_signature_template,
     resolve_trait_application_template, resolve_type_expression_template,
 };
+pub(crate) use constant::{ConstantLiteralError, EvaluatedConstant};
 pub use context::{
     CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource,
     GenericConstraintScope, ImplementationHookResolution,
 };
 pub use diagnostic::{declaration_path, diagnostic_borrow_kind, diagnostic_type};
 pub use execution_guarantees::{
-    ComponentPath, DeclaredExecutionProperty, ExecutionCallResult, ExecutionClauseId, ExecutionCondition,
-    ExecutionConditionKind, ExecutionDeclaration, ExecutionDomain, ExecutionJoinSite, ExecutionObligation,
-    ExecutionOperands, ExecutionPlace, ExecutionProperty, ExecutionVerificationFailure, PlaceRoot, PredicateEntry,
-    ValueName, ValueOrigin, declared_execution_properties, execution_condition_follows, execution_condition_from_term,
+    ExecutionClauseId, ExecutionCondition, ExecutionConditionKind, ExecutionDeclaration, ExecutionObligation,
+    ExecutionPlace, ExecutionProperty, ExecutionVerificationFailure, PredicateEntry, ValueName, ValueOrigin,
+    declared_execution_properties, execution_condition_follows, execution_condition_from_term,
     execution_condition_from_type_term, execution_condition_is_implied, execution_condition_term,
-    map_execution_condition_references, predicate_conditions_with_inputs, remap_execution_condition_inputs,
-    substitute_execution_condition,
+    predicate_conditions_with_inputs, remap_execution_condition_inputs,
 };
+pub(crate) use execution_guarantees::{PlaceRoot, substitute_execution_condition};
 pub use expression::{
     NestedCallableEvidence, active_constraint_evidence, call_result, check_generic_arguments,
     declared_constraint_outcome, generic_constraint_outcome,
@@ -88,34 +83,31 @@ pub use lifecycle::{
 };
 pub use outcome::CheckerOutcome;
 pub use pattern::{GuardConstantEvidence, PatternCheckInput, PatternConstantEvidence, PatternSubjectType};
+pub(crate) use selection::{CallableCandidate, CallableCandidateState, CallableSelectionRequest, ReceiverSelection};
 pub use selection::{
-    CallableCandidate, CallableCandidateState, CallableSelectionRequest, CandidateSelection,
-    CompilerKnownOperationEvidence, ConstructionInputSurface, ImplementationSelectionEvidence,
+    CandidateSelection, CompilerKnownOperationEvidence, ConstructionInputSurface, ImplementationSelectionEvidence,
     IterationSourceCandidate, IterationSourceSelectionRequest, OperationCandidate, OperationCandidateState,
-    OperationSelectionRequest, ReceiverCapability, ReceiverSelection, SelectionCandidateKey,
-    SelectionCandidateSignature, SelectionFailure, SelectionFailureCandidate, SelectionInaccessibility,
-    built_in_conversion_plan, built_in_conversion_plan_for_context, built_in_operator_supported,
-    callable_contract_conversion_is_valid, compiler_known_operation_role, composite_conversion_children,
-    integer_input_limits, integer_operator_requirements, is_built_in_conversion,
+    OperationSelectionRequest, ReceiverCapability, SelectionFailure, built_in_conversion_plan,
+    built_in_conversion_plan_for_context, built_in_operator_supported, callable_contract_conversion_is_valid,
+    compiler_known_operation_role, composite_conversion_children, integer_input_limits, integer_operator_requirements,
+    is_built_in_conversion,
 };
-pub use semantic_context::{
-    AnonymousCallableContext, ContractClauseContext, DeclaredUnitContext, SemanticUnitContext, semantic_unit_context,
-};
+pub use semantic_context::{DeclaredUnitContext, SemanticUnitContext, semantic_unit_context};
 pub use service::{
     BodyBehaviorCollector, ConstantChecker, ConstantEvaluator, DefaultBodyBehaviorCollector, DefaultConstantChecker,
-    DefaultConstantEvaluator, DefaultExpressionSemanticChecker, DefaultExpressionTypeChecker,
-    DefaultMemoryOperationChecker, DefaultPatternChecker, DefaultSemanticSelector, DefaultStoragePlanner,
-    DefaultTargetValidityChecker, ExpressionSemanticChecker, ExpressionTypeChecker, MemoryOperationChecker,
-    PatternChecker, SemanticSelector, StoragePlanner, TargetValidityChecker,
+    DefaultConstantEvaluator, DefaultExpressionSemanticChecker, DefaultMemoryOperationChecker, DefaultPatternChecker,
+    DefaultSemanticSelector, DefaultStoragePlanner, DefaultTargetValidityChecker, ExpressionSemanticChecker,
+    MemoryOperationChecker, PatternChecker, SemanticSelector, StoragePlanner, TargetValidityChecker,
 };
 pub use target::{
-    TargetAbiValue, TargetAggregateAbi, TargetCallableAbiRequirement, TargetLayoutRequirement, TargetLayoutUse,
-    TargetValidity, TargetValidityContext, TargetValidityRequest, TargetValidityRequirement,
+    TargetAbiValue, TargetAggregateAbi, TargetCallableAbiRequirement, TargetValidity, TargetValidityContext,
+    TargetValidityRequest, TargetValidityRequirement,
 };
 pub use type_check::{ExpressionTypeEvidence, ExpressionTypeExpectation, ExpressionTypeInput};
 pub use type_normalization::{TypeNormalizer, normalize_callable_signature, normalize_type_valued_members};
 pub use type_representation::{
-    DeclaredStorageMember, DeclaredStorageMemberIdentity, DeclaredTypeDefinition, DeclaredUnionVariant,
-    RepresentationIntegerType, StoredParts, TypeRepresentationContext, check_declared_type_representation,
+    DeclaredStorageMember, DeclaredTypeDefinition, DeclaredUnionVariant, RepresentationIntegerType, StoredParts,
+    TypeRepresentationContext, check_declared_type_representation,
 };
-pub use unit::{CheckerUnitRoot, CheckerUnitView};
+pub(crate) use unit::CheckerUnitRoot;
+pub use unit::CheckerUnitView;

@@ -250,14 +250,6 @@ impl<I: SemanticIds> DependencyCallInput<I> {
 }
 
 impl<I: SemanticIds> DependencyRequirement<I> {
-    /// Drops an input subject where no actual value is available, keeping its type obligation.
-    pub fn without_input(self) -> Self {
-        match self {
-            Self::SynchronousInputCleanup { ty, .. } => Self::SynchronousCleanup(ty),
-            requirement => requirement,
-        }
-    }
-
     /// Retains report dependencies until specialization can discharge trivial captures.
     pub fn cleanup_dependencies(ty: I::Ty, requirements: impl IntoIterator<Item = Self>) -> Self {
         Self::CleanupDependencies {

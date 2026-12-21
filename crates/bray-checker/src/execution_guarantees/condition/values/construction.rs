@@ -54,40 +54,6 @@ impl ExecutionCondition {
         }
     }
 
-    /// Retains the predicate's checked subject, or the value containing its marker or address field.
-    /// Enclosing aggregates do not replace an independently typed child owner.
-    pub fn witness_carrier(&self, containing_value: bool) -> Self {
-        let subject = self.clone().into_referent();
-
-        if !containing_value {
-            return subject;
-        }
-
-        match subject.kind() {
-            K::Input(name)
-                if name.projections.last().is_some_and(|projection| {
-                    matches!(
-                        projection,
-                        bray_bound_tree::StorageProjection::ProductField(_)
-                            | bray_bound_tree::StorageProjection::ActiveUnionPayloadField { .. }
-                    )
-                }) =>
-            {
-                let mut owner = name.clone();
-
-                owner.projections = owner.projections[..owner.projections.len() - 1].into();
-
-                ExecutionCondition::new(K::Input(owner))
-            }
-            K::Projection(
-                bray_bound_tree::StorageProjection::ProductField(_)
-                | bray_bound_tree::StorageProjection::ActiveUnionPayloadField { .. },
-                parent,
-            ) => parent.as_ref().clone(),
-            _ => subject,
-        }
-    }
-
     pub(crate) fn call(
         callable: bray_symbols::CallableInstanceData,
         implementation: Option<bray_symbols::CallImplementation>,
@@ -98,7 +64,7 @@ impl ExecutionCondition {
         for argument in &mut arguments {
             // Const calls compute from current values, independently of the
             // loan that supplies them. Flow values retain that loan separately.
-            *argument = argument.computed_value().without_captured_storage();
+            *argument = argument.computed_value().clone();
 
             if argument.contains_unknown() {
                 return ExecutionCondition::unknown();

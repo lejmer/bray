@@ -22,10 +22,8 @@ pub use operation::{
     SelectedCompoundAssignment, SelectedConstruction, SelectedConstructionInput, SelectedConversion, SelectedOperation,
     SelectionKind,
 };
-pub use predicate::{SelectedPredicateApplication, SelectedPredicateArgument};
+pub use predicate::SelectedPredicateApplication;
 pub use propagation::{SelectedPropagation, SelectedPropagationBoundary};
 pub use scoped_use::SelectedScopedUse;
-pub use table::{
-    CheckedSemanticSelections, SemanticSelection, SemanticSelectionEntry, SemanticSelectionTableBuildError,
-};
+pub use table::{CheckedSemanticSelections, SemanticSelection, SemanticSelectionEntry};
 pub use template::{CallableDeclarationTemplate, CallableParameterDefaultTemplate};

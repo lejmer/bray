@@ -17,10 +17,10 @@ fn a_shared_snapshot_reached_again_through_a_loan_still_observes_live_storage() 
             ValueName::argument(SymbolOrdinal::new(1)),
         ))),
         contents: Arc::clone(&referent),
-        kind: super::ExecutionObservationKind::Owned,
+        kind: super::ExecutionObservationKind::Scalar,
     });
 
-    // The owned contents are inspected first. The same node is live through the other edge.
+    // The copied contents are inspected first. The same node is live through the other edge.
     let condition = ExecutionCondition::new(crate::ExecutionConditionKind::Operation(
         bray_bound_tree::BoundOperator::LogicalAnd,
         vec![
@@ -109,18 +109,15 @@ fn projecting_a_stored_reference_preserves_its_independent_referent() {
         assert_eq!(container.clone().project(physical), selected);
         assert_eq!(container.project(logical), selected);
 
-        assert_eq!(
-            selected.ownership_identity().map(|(kind, _)| kind),
-            Some(crate::execution_guarantees::ExecutionObservationKind::Reference)
-        );
+        assert_eq!(selected.ownership_identity().map(|(is_borrowed, _)| is_borrowed), Some(true));
     }
 
     let owned = ExecutionCondition::constructed(input(0), Arc::from([(physical, input(1))]));
     let view = ExecutionCondition::reference_value(input(0).borrowed(), owned);
 
     assert_eq!(
-        view.project(logical).ownership_identity().map(|(kind, _)| kind),
-        Some(crate::execution_guarantees::ExecutionObservationKind::Reference)
+        view.project(logical).ownership_identity().map(|(is_borrowed, _)| is_borrowed),
+        Some(true)
     );
 
     let scalar = ExecutionCondition::scalar_observation(input(3), input(1));
@@ -223,44 +220,6 @@ fn arithmetic_and_const_calls_read_the_same_current_scalar_value() {
 }
 
 #[test]
-fn changed_contents_do_not_reuse_unlisted_components_from_carrier_identity() {
-    let identity =
-        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
-
-    let contents = ExecutionCondition::result();
-    let first = StorageProjection::TupleElement(SymbolOrdinal::new(0));
-
-    let marker =
-        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(1))));
-
-    let value = ExecutionCondition::owned_value(
-        identity.clone(),
-        ExecutionCondition::constructed(
-            contents.clone(),
-            [(
-                bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(1)),
-                marker.clone(),
-            )]
-            .into(),
-        ),
-    );
-
-    assert_eq!(value.owner_identity(), &identity);
-
-    assert_eq!(value.clone().project(first), contents.clone().project(first));
-
-    assert_eq!(
-        value.clone().project(StorageProjection::TupleElement(SymbolOrdinal::new(1))),
-        marker
-    );
-
-    assert_eq!(
-        value.project(StorageProjection::NullableValue).project(first),
-        contents.project(StorageProjection::NullableValue).project(first)
-    );
-}
-
-#[test]
 fn partial_aggregate_snapshots_keep_unlisted_component_identity() {
     let root =
         ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
@@ -295,37 +254,6 @@ fn qualified_unknown_conditions_cannot_be_assumed_or_proven() {
 
         assert_eq!(condition.prove(&facts), None);
     }
-}
-
-#[test]
-fn predicate_observations_read_nested_reference_context_without_changing_carriers() {
-    let input = |ordinal| {
-        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(
-            ordinal,
-        ))))
-    };
-
-    let owner = input(0);
-    let data = ExecutionCondition::boolean(true);
-
-    let nested = |contents| {
-        ExecutionCondition::constructed(
-            input(2),
-            [(
-                bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(0)),
-                ExecutionCondition::reference_value(owner.clone(), contents),
-            )]
-            .into(),
-        )
-    };
-
-    let direct = nested(data.clone());
-    let same = nested(ExecutionCondition::owned_value(owner.clone(), data.clone()));
-    let different = nested(ExecutionCondition::owned_value(input(1), data));
-
-    assert_ne!(direct, same);
-    assert_eq!(direct.predicate_observation(), same.predicate_observation());
-    assert_ne!(direct.predicate_observation(), different.predicate_observation());
 }
 
 #[test]
@@ -365,36 +293,12 @@ fn boolean_proofs_keep_decisive_operands_without_equating_unknowns() {
     let known =
         ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
 
-    let (unit, expressions) = crate::test_support::integer_expression_unit(bray_bound_tree::BoundUnitId::new(0), 2);
-
-    let mut storage = bray_bound_tree::StoragePlanBuilder::new(unit.unit(), unit.key().kind());
-
-    let captured = expressions
-        .iter()
-        .map(|expression| {
-            let slot = storage
-                .push_identity(bray_bound_tree::StorageIdentity::Temporary(*expression))
-                .expect("captured Boolean value retains its planned coordinates");
-
-            known.clone().captured_value(bray_bound_tree::StorageCapturedValue::new(
-                bray_bound_tree::StorageTarget::storage(bray_bound_tree::StoragePath::root(slot)),
-                Default::default(),
-            ))
-        })
-        .collect::<Vec<_>>();
-
     for truth in [false, true] {
         let mut facts = BTreeSet::new();
 
-        captured[0].clone().assume(truth, &mut facts);
+        known.clone().assume(truth, &mut facts);
 
-        for value in [&known, &captured[0], &captured[1]] {
-            assert_eq!(
-                value.prove(&facts),
-                Some(truth),
-                "physical capture coordinates do not change the same Boolean data"
-            );
-        }
+        assert_eq!(known.prove(&facts), Some(truth));
     }
 
     for (operator, truth) in [

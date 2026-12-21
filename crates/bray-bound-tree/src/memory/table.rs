@@ -52,49 +52,6 @@ pub enum CheckedMemoryOperationsBuildError {
     DuplicateExpression,
 }
 
-/// Flow-sensitive outcome of one compiler-provided memory operation.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum MemoryOperationStatus {
-    /// Control flow cannot reach the operation.
-    Unreachable,
-    /// The operation's obligations and memory-state transition are valid.
-    Valid,
-    /// Recovery prevents a complete decision.
-    Recovered,
-    /// No live trusted evidence source acknowledges the operation's caller obligations.
-    MissingTrustedEvidence,
-    /// The operation reaches an allocation invalidated by deallocation.
-    InvalidatedAllocation,
-    /// The operation reads raw storage without an initialized value of the required type.
-    UninitializedRawStorage,
-    /// Deallocation would discard live initialized values or dependent obligations.
-    OutstandingObligations,
-}
-
-/// One durable flow decision for a compiler-provided memory operation.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct MemoryOperationDecision {
-    expression: BoundExpressionId,
-    status: MemoryOperationStatus,
-}
-
-impl MemoryOperationDecision {
-    /// Creates one source-correlated memory-flow decision.
-    pub const fn new(expression: BoundExpressionId, status: MemoryOperationStatus) -> Self {
-        Self { expression, status }
-    }
-
-    /// Returns the checked operation occurrence.
-    pub const fn expression(self) -> BoundExpressionId {
-        self.expression
-    }
-
-    /// Returns the flow-sensitive outcome.
-    pub const fn status(self) -> MemoryOperationStatus {
-        self.status
-    }
-}
-
 /// Compiler-provided memory operations selected within one checked bound unit.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct CheckedMemoryOperations {

@@ -213,9 +213,6 @@ impl<'a> ConditionEncoder<'a> {
         let values = self.values;
 
         let data = match condition.kind() {
-            K::CapturedValue { value, .. } => {
-                return self.encode(value);
-            }
             K::Boolean(value) => ConstantTermData::Value(values.intern_constant_value(ConstantValueData::new(
                 self.boolean_type,
                 ConstantValueKind::Boolean(*value),
@@ -412,18 +409,12 @@ impl<'a> ConditionEncoder<'a> {
             | K::Offset(_, _)
             | K::Repeated(_)
             | K::JoinPath(_)
-            | K::StorageValue(_, _)
             | K::Tagged(_, _)
             | K::Variant(_)
             | K::Constructed(_, _)
             | K::Observation { .. }
             | K::Expression(_)
-            | K::ScopedCapability(_)
-            | K::PostState(_, _)
-            | K::InitializedSnapshot(_, _, _)
-            | K::Joined(..)
-            | K::Discriminant(_)
-            | K::ScalarValue(_) => return Ok(None),
+            | K::Discriminant(_) => return Ok(None),
         };
 
         values.intern_constant_term(data).map(Some)

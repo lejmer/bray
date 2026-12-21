@@ -1,8 +1,5 @@
 macro_rules! define_unit_scoped_id {
     ($name:ident, $description:literal) => {
-        $crate::identity::define_unit_scoped_id!($name, $description, #[cfg(test)] pub(crate) fn from_slot);
-    };
-    ($name:ident, $description:literal, $(#[$constructor_attr:meta])* $visibility:vis fn $constructor:ident) => {
         #[doc = $description]
         #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
         pub struct $name {
@@ -22,8 +19,9 @@ macro_rules! define_unit_scoped_id {
             }
 
             /// Identifies the unit-local slot.
-            $(#[$constructor_attr])*
-            $visibility const fn $constructor(unit: crate::BoundUnitId, slot: u32) -> Self {
+            #[cfg(test)]
+            #[allow(dead_code, reason = "not every identity has tests that name a slot")]
+            pub(crate) const fn from_slot(unit: crate::BoundUnitId, slot: u32) -> Self {
                 Self { unit, slot }
             }
         }

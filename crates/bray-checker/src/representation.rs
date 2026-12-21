@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
-    AvailableCompilerKnownSymbols, GenericArgument, GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData,
-    NamedTypeSymbolId, SemanticValueStore, StructSymbolId, SymbolProvider, TypeData, TypeId, UnionSymbolId,
+    GenericArgument, GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData, NamedTypeSymbolId,
+    SemanticValueStore, StructSymbolId, SymbolProvider, TypeData, TypeId, UnionSymbolId,
 };
 use num_bigint::BigInt;
 
@@ -240,22 +240,6 @@ where
     request
         .available_compiler_known_symbols()
         .type_representation(request.semantic_values(), ty)
-}
-
-/// Returns both representations only for a conversion between built-in integer scalars.
-pub fn integer_conversion_representations(
-    values: &SemanticValueStore,
-    available: &AvailableCompilerKnownSymbols,
-    source: TypeId,
-    target: TypeId,
-) -> Option<(
-    bray_compiler_known::IntegerRepresentation,
-    bray_compiler_known::IntegerRepresentation,
-)> {
-    Some((
-        available.type_representation(values, source)?.integer_representation()?,
-        available.type_representation(values, target)?.integer_representation()?,
-    ))
 }
 
 pub(crate) fn representation_type<C>(request: CheckerUnitView<'_, C>, role: RepresentationRole) -> TypeId

@@ -1,22 +1,12 @@
 use std::collections::BTreeMap;
 
 use bray_bound_tree::{
-    BoundBlockId, BoundExpressionId, CheckedExpressionSemantics, CheckedExpressionTypes, CheckedPatterns,
-    CheckedSemanticSelections,
+    BoundExpressionId, CheckedExpressionSemantics, CheckedExpressionTypes, CheckedPatterns, CheckedSemanticSelections,
 };
 use bray_source::SourceSpan;
-use bray_symbols::{AnyLocalSymbolId, ConstantTermId, ConstantValueId, TypeId};
+use bray_symbols::{AnyLocalSymbolId, ConstantTermId, ConstantValueId};
 
 use super::{ConstantCallResolver, ConstantEvaluationLimits, EvaluatedConstantCall};
-
-/// The exact root evaluated by one constant request.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub(crate) enum ConstantEvaluationRoot {
-    /// One expression and all semantic children it demands.
-    Expression(BoundExpressionId),
-    /// One callable or control-flow block.
-    Block(BoundBlockId),
-}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ConstantDestination {
@@ -48,8 +38,7 @@ pub struct ConstantEvaluationInput<'input, Upstream = std::convert::Infallible> 
     expression_types: &'input CheckedExpressionTypes,
     semantic_selections: &'input CheckedSemanticSelections,
     patterns: Option<&'input CheckedPatterns>,
-    root: Option<ConstantEvaluationRoot>,
-    result_type: Option<TypeId>,
+    root: Option<BoundExpressionId>,
     references: BTreeMap<BoundExpressionId, ConstantReferenceResolution>,
     local_terms: BTreeMap<AnyLocalSymbolId, ConstantTermId>,
     call_resolver: Option<&'input dyn ConstantCallResolver<UpstreamError = Upstream>>,
@@ -82,7 +71,6 @@ impl<'input, Upstream> ConstantEvaluationInput<'input, Upstream> {
             semantic_selections,
             patterns: None,
             root: None,
-            result_type: None,
             references: BTreeMap::new(),
             local_terms: BTreeMap::new(),
             call_resolver: None,
@@ -94,15 +82,7 @@ impl<'input, Upstream> ConstantEvaluationInput<'input, Upstream> {
 
     /// Selects one expression inside the checked unit as the evaluation root.
     pub const fn with_root(mut self, root: BoundExpressionId) -> Self {
-        self.root = Some(ConstantEvaluationRoot::Expression(root));
-
-        self
-    }
-
-    /// Selects one block inside the checked unit as the evaluation root.
-    pub const fn with_block_root(mut self, root: BoundBlockId, result_type: TypeId) -> Self {
-        self.root = Some(ConstantEvaluationRoot::Block(root));
-        self.result_type = Some(result_type);
+        self.root = Some(root);
 
         self
     }
@@ -127,20 +107,6 @@ impl<'input, Upstream> ConstantEvaluationInput<'input, Upstream> {
     /// Requires every produced value to be freely materializable.
     pub const fn for_definition(mut self) -> Self {
         self.destination = ConstantDestination::Definition;
-
-        self
-    }
-
-    /// Selects owned static initialization and permits shared static addresses.
-    pub const fn for_static_initializer(mut self) -> Self {
-        self.destination = ConstantDestination::StaticInitializer;
-
-        self
-    }
-
-    /// Retains exact checked types around nested open terms for durable evaluation templates.
-    pub const fn with_nested_term_types(mut self) -> Self {
-        self.retain_nested_term_types = true;
 
         self
     }
@@ -201,12 +167,8 @@ impl<'input, Upstream> ConstantEvaluationInput<'input, Upstream> {
         self.semantic_selections
     }
 
-    pub(crate) const fn root(&self) -> Option<ConstantEvaluationRoot> {
+    pub(crate) const fn root(&self) -> Option<BoundExpressionId> {
         self.root
-    }
-
-    pub(crate) const fn result_type(&self) -> Option<TypeId> {
-        self.result_type
     }
 
     pub(crate) const fn patterns(&self) -> Option<&CheckedPatterns> {

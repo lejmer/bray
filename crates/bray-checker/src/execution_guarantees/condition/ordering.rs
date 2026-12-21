@@ -1,5 +1,4 @@
 use std::cmp::Ordering;
-use std::sync::Arc;
 
 use super::model::{ConditionNode, ExecutionCondition, ExecutionConditionKind};
 
@@ -13,15 +12,6 @@ fn compare_operands(
         .map(|(left, right)| child(left, right))
         .find(|order| !order.is_eq())
         .unwrap_or_else(|| left.len().cmp(&right.len()))
-}
-
-/// Orders shared records by contents, ending at identity first.
-fn same_or_cmp<T: Ord>(left: &Arc<T>, right: &Arc<T>) -> Ordering {
-    if Arc::ptr_eq(left, right) {
-        Ordering::Equal
-    } else {
-        left.cmp(right)
-    }
 }
 
 impl ConditionNode {
@@ -50,7 +40,7 @@ impl ConditionNode {
             (C::Variant(a), C::Variant(b)) => a.cmp(b),
             (C::Literal(a), C::Literal(b)) => a.cmp(b),
             (C::Input(a), C::Input(b)) => a.cmp(b),
-            (C::Expression(a), C::Expression(b)) | (C::ScopedCapability(a), C::ScopedCapability(b)) => a.cmp(b),
+            (C::Expression(a), C::Expression(b)) => a.cmp(b),
             (C::Result, C::Result) | (C::Unknown, C::Unknown) => Ordering::Equal,
             (C::BodyValue(a, a_type), C::BodyValue(b, b_type)) | (C::BodyOwner(a, a_type), C::BodyOwner(b, b_type)) => {
                 a.cmp(b).then_with(|| a_type.cmp(b_type))
@@ -61,7 +51,6 @@ impl ConditionNode {
             (C::Discriminant(a), C::Discriminant(b))
             | (C::Present(a), C::Present(b))
             | (C::Repeated(a), C::Repeated(b))
-            | (C::ScalarValue(a), C::ScalarValue(b))
             | (C::Trusted(a), C::Trusted(b))
             | (C::Borrowed(a), C::Borrowed(b)) => child(a, b),
             (C::Descriptor(kind, a), C::Descriptor(other_kind, b)) => kind.cmp(other_kind).then_with(|| child(a, b)),
@@ -86,31 +75,12 @@ impl ConditionNode {
             ) => child(owner, other_owner)
                 .then_with(|| child(contents, other_contents))
                 .then_with(|| kind.cmp(other_kind)),
-            (C::StorageValue(operation, operands), C::StorageValue(other_operation, other_operands)) => operation
-                .cmp(other_operation)
-                .then_with(|| compare_operands(operands, other_operands, child)),
-            (C::CapturedValue { value, storage }, C::CapturedValue { value: other_value, storage: other_storage }) => {
-                child(value, other_value).then_with(|| same_or_cmp(storage, other_storage))
-            }
-            (C::PostState(mutation, owner), C::PostState(other_mutation, other_owner)) => {
-                mutation.cmp(other_mutation).then_with(|| child(owner, other_owner))
-            }
-            (C::Joined(site, place), C::Joined(other_site, other_place)) => {
-                (site, place).cmp(&(other_site, other_place))
-            }
             (C::JoinPath(a), C::JoinPath(b)) => a.cmp(b),
             (C::ValueAlias(left, right), C::ValueAlias(other_left, other_right))
             | (C::Element(left, right), C::Element(other_left, other_right))
             | (C::Offset(left, right), C::Offset(other_left, other_right)) => {
                 child(left, other_left).then_with(|| child(right, other_right))
             }
-            (
-                C::InitializedSnapshot(place, join, value),
-                C::InitializedSnapshot(other_place, other_join, other_value),
-            ) => place
-                .cmp(other_place)
-                .then_with(|| child(join, other_join))
-                .then_with(|| child(value, other_value)),
             (C::Operation(operator, operands), C::Operation(other_operator, other_operands)) => operator
                 .cmp(other_operator)
                 .then_with(|| compare_operands(operands, other_operands, child)),
@@ -144,7 +114,6 @@ impl ConditionNode {
                 | C::Literal(_)
                 | C::Input(_)
                 | C::Expression(_)
-                | C::ScopedCapability(_)
                 | C::Result
                 | C::BodyValue(..)
                 | C::BodyOwner(..)
@@ -153,17 +122,13 @@ impl ConditionNode {
                 | C::VariantTest(..)
                 | C::Discriminant(_)
                 | C::Present(_)
-                | C::ScalarValue(_)
                 | C::Trusted(_)
                 | C::Borrowed(_)
                 | C::Descriptor(..)
                 | C::Constructed(..)
                 | C::Observation { .. }
-                | C::PostState(..)
-                | C::Joined(..)
                 | C::JoinPath(_)
                 | C::ValueAlias(..)
-                | C::InitializedSnapshot(..)
                 | C::Operation(..)
                 | C::Predicate(..)
                 | C::Call(..)
@@ -171,9 +136,7 @@ impl ConditionNode {
                 | C::Element(..)
                 | C::Repeated(_)
                 | C::Offset(..)
-                | C::Entry { .. }
-                | C::StorageValue(..)
-                | C::CapturedValue { .. },
+                | C::Entry { .. },
                 _,
             ) => self
                 .kind
@@ -291,7 +254,7 @@ mod tests {
 
     #[test]
     fn ordering_is_total_and_agrees_with_structural_equality() {
-        use crate::execution_guarantees::ExecutionObservationKind::{Owned, Reference};
+        use crate::execution_guarantees::ExecutionObservationKind::{Reference, Scalar};
         use bray_bound_tree::BoundOperator::LogicalAnd;
 
         let mut shared = C::boolean(false);
@@ -321,7 +284,7 @@ mod tests {
                     C::new(K::Observation {
                         owner: Arc::clone(&value),
                         contents: Arc::clone(&other),
-                        kind: Owned,
+                        kind: Scalar,
                     }),
                     C::new(K::Observation {
                         owner: Arc::clone(&other),

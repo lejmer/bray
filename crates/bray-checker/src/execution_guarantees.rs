@@ -10,13 +10,12 @@ mod solver;
 
 pub use bray_symbols::ExecutionProperty;
 pub use condition::{
-    ExecutionCallResult, ExecutionCondition, ExecutionConditionKind, ExecutionDescriptorKind, ExecutionJoinSite,
-    ExecutionObservationKind, ExecutionOperands,
+    ExecutionCallResult, ExecutionCondition, ExecutionConditionKind, ExecutionDescriptorKind, ExecutionObservationKind,
 };
 pub use declaration::declared_execution_properties;
 pub use implication::{
-    execution_condition_follows, execution_condition_is_implied, map_execution_condition_references,
-    remap_execution_condition_inputs, substitute_execution_condition,
+    execution_condition_follows, execution_condition_is_implied, remap_execution_condition_inputs,
+    substitute_execution_condition,
 };
 pub use model::{
     DeclaredExecutionProperty, ExecutionDeclaration, ExecutionDomain, ExecutionObligation, ExecutionVerificationFailure,
@@ -24,7 +23,7 @@ pub use model::{
 pub(crate) use normalize::{PatternMeaning, array_length, sequence_length};
 pub use normalize::{PredicateEntry, predicate_conditions_with_inputs};
 pub(crate) use place::ExecutionValues;
-pub use place::{ComponentPath, ExecutionPlace, PlaceRoot, ValueName, ValueOrigin};
+pub use place::{ExecutionPlace, PlaceRoot, ValueName, ValueOrigin};
 
 pub(crate) use portable::{
     ConditionEncoder, OwnerInputs, TrustedArguments, before_call, decode as decode_condition, decode_body_facts,

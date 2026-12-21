@@ -160,21 +160,6 @@ impl SelectedOperation {
         }
     }
 
-    /// Returns whether this built-in operation is only defined for some of its operands' values, in machine or exact
-    /// arithmetic.
-    pub const fn has_restricted_domain(&self, machine_arithmetic: bool) -> bool {
-        match self {
-            Self::Operator { target, .. } | Self::CompoundAssignment(SelectedCompoundAssignment { target, .. }) => {
-                matches!(target, OperatorTarget::BuiltIn(operator) if operator.builtin_may_panic(machine_arithmetic))
-            }
-            Self::Index { target, .. } => matches!(
-                target,
-                IndexTarget::ArrayElement | IndexTarget::SliceElement | IndexTarget::ArraySlice | IndexTarget::Slice
-            ),
-            _ => false,
-        }
-    }
-
     /// Returns whether this operation can panic directly or through a selected implementation, in machine or exact
     /// arithmetic.
     pub fn may_propagate_synchronous_panic(&self, expression: &BoundExpression, machine_arithmetic: bool) -> bool {

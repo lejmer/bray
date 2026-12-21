@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    BoundBlockId, BoundExpression, BoundExpressionId, BoundOperator, BoundStructuredExpressionKind, SelectedOperation,
+    BoundExpression, BoundExpressionId, BoundOperator, BoundStructuredExpressionKind, SelectedOperation,
     SemanticSelection,
 };
 use bray_compiler_known::{IntegerRepresentation, NumericRepresentationKind};
@@ -12,7 +12,7 @@ use bray_symbols::{
 };
 
 use crate::constant::diagnostic::ConstantDiagnostic;
-use crate::constant::input::{ConstantDestination, ConstantEvaluationRoot};
+use crate::constant::input::ConstantDestination;
 use crate::constant::integer::integer_to_usize;
 use crate::constant::limits::EvaluationBudget;
 use crate::constant::literal::{check_byte_string_literal, normalize_integer_literal, parse_literal};
@@ -141,29 +141,14 @@ where
     }
 
     let root = match (input.root(), request.root()) {
-        (Some(ConstantEvaluationRoot::Expression(root)), _) if request.view().expression(root).is_some() => {
-            ConstantEvaluationRoot::Expression(root)
-        }
-        (Some(ConstantEvaluationRoot::Expression(expression)), _) => {
-            panic!(
-                "The requested expression root is absent from the unit. in evaluate_checked, expression: {:?}",
-                expression
-            );
-        }
-        (Some(ConstantEvaluationRoot::Block(root)), _) if request.view().block(root).is_some() => {
-            ConstantEvaluationRoot::Block(root)
-        }
-        (Some(ConstantEvaluationRoot::Block(block)), _) => {
-            panic!(
-                "The requested block root is absent from the unit. in evaluate_checked, block: {:?}",
-                block
-            );
-        }
-        (None, CheckerUnitRoot::Expression(root)) => ConstantEvaluationRoot::Expression(root),
-        _ => {
-            panic!("constant evaluation requires an expression root or an explicit block root");
-        }
+        (Some(root), _) | (None, CheckerUnitRoot::Expression(root)) => root,
+        (None, _) => panic!("constant evaluation requires an expression root"),
     };
+
+    assert!(
+        request.view().expression(root).is_some(),
+        "The requested expression root is absent from the unit. in evaluate_checked, expression: {root:?}"
+    );
 
     assert_unit_inputs(
         request,
@@ -185,49 +170,27 @@ where
 
     let mut evaluator = Evaluator::new(request, input, retain_target_literals);
 
-    let result_type = match root {
-        ConstantEvaluationRoot::Expression(expression) => input
-            .expression_types()
-            .expression(expression)
-            .map(|result| result.ty())
-            .unwrap_or_else(|| {
-                panic!("evaluate_checked requires checked expression type or node, expression: {expression:?}")
-            }),
-        ConstantEvaluationRoot::Block(_) => input
-            .result_type()
-            .unwrap_or_else(|| panic!("evaluate_checked requires constant block result type, root: {root:?}")),
-    };
+    let result_type = input
+        .expression_types()
+        .expression(root)
+        .map(|result| result.ty())
+        .unwrap_or_else(|| panic!("evaluate_checked requires checked expression type or node, expression: {root:?}"));
 
-    let evaluated = match root {
-        ConstantEvaluationRoot::Expression(expression) => {
-            evaluator.evaluate_flow(expression).map(|flow| (flow, Some(expression)))
+    let evaluated = match evaluator.evaluate_flow(root) {
+        Ok(EvaluationFlow::Value(term)) => Ok(term),
+        Ok(EvaluationFlow::Return(_) | EvaluationFlow::Propagate(_) | EvaluationFlow::Yield { .. }) => {
+            Err(EvaluationFailure::invalid_expression(root))
         }
-        ConstantEvaluationRoot::Block(block) => evaluator
-            .evaluate_block(block, result_type)
-            .map(|flow| (flow, block_diagnostic_anchor(request, block))),
-    };
-
-    let evaluated = match evaluated {
-        Ok((EvaluationFlow::Return(_) | EvaluationFlow::Propagate(_), Some(expression)))
-            if matches!(root, ConstantEvaluationRoot::Expression(_)) =>
-        {
-            Err(EvaluationFailure::invalid_expression(expression))
-        }
-        Ok((EvaluationFlow::Yield { .. }, Some(expression))) => Err(EvaluationFailure::invalid_expression(expression)),
-        Ok((EvaluationFlow::Yield { .. }, None)) => {
-            panic!("constant yield from {root:?} must retain its source expression");
-        }
-        evaluated => evaluated,
+        Err(failure) => Err(failure),
     };
 
     match evaluated {
-        Ok((
-            EvaluationFlow::Value(term) | EvaluationFlow::Return(term) | EvaluationFlow::Propagate(term),
-            diagnostic_anchor,
-        )) => Ok(EvaluationState { evaluator, diagnostic_anchor, result_type, term }),
-        Ok((EvaluationFlow::Yield { .. }, _)) => {
-            panic!("constant yield from {root:?} must be handled before result publication")
-        }
+        Ok(term) => Ok(EvaluationState {
+            evaluator,
+            diagnostic_anchor: Some(root),
+            result_type,
+            term,
+        }),
         Err(EvaluationFailure::Cancelled) => Err(EvaluationAbort::Cancelled),
         Err(EvaluationFailure::Upstream) => Err(EvaluationAbort::Upstream(evaluator.take_upstream_failure())),
         Err(EvaluationFailure::Propagate(term)) => {
@@ -300,17 +263,6 @@ where
             .map(|result| result.ty())
             .unwrap_or_else(|| panic!("constant diagnostic expression {expression:?} must retain its checked type")))
     })
-}
-
-fn block_diagnostic_anchor<C>(request: CheckerUnitView<'_, C>, block: BoundBlockId) -> Option<BoundExpressionId>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    request
-        .view()
-        .block(block)
-        .and_then(|block| block.items().first())
-        .and_then(bray_bound_tree::BoundBlockItem::expression)
 }
 
 struct EvaluationState<'view, 'input, 'types, C>
@@ -819,8 +771,8 @@ mod tests {
         CheckerOutcome, CheckerQueryResult, CheckerUnitView, ConstantCallRequest, ConstantCallResolution,
         ConstantCallResolver, ConstantChecker, ConstantEvaluationInput, ConstantEvaluationLimits,
         ConstantEvaluationUsage, ConstantEvaluator, ConstantReferenceResolution, DeclaredUnitContext,
-        DefaultConstantChecker, DefaultConstantEvaluator, DefaultExpressionTypeChecker, EvaluatedConstantCall,
-        ExpressionTypeChecker, ExpressionTypeExpectation, ExpressionTypeInput, SemanticUnitContext,
+        DefaultConstantChecker, DefaultConstantEvaluator, EvaluatedConstantCall, ExpressionTypeExpectation,
+        ExpressionTypeInput, SemanticUnitContext,
     };
 
     #[test]
@@ -2543,7 +2495,7 @@ mod tests {
 
         let request = CheckerUnitView::new(unit, &entry, context);
 
-        let outcome = DefaultExpressionTypeChecker.check_expression_types(request, &input);
+        let outcome = crate::type_check::check_expression_types(request, &input);
 
         let Some(result) = outcome.into_result() else {
             panic!("constant expression typing must complete");

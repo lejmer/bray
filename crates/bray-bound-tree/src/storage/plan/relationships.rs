@@ -101,35 +101,6 @@ impl StoragePlan {
         left.owns_slot() || right.owns_slot()
     }
 
-    /// Compares an evaluated access with a separately resolved physical path.
-    pub fn relationship_to_path(&self, access: StorageAccessId, path: &StoragePath) -> StorageRelationship {
-        let Some(resolved) = self.resolved_access(access) else {
-            return StorageRelationship::Error;
-        };
-
-        if resolved.logical.root == path.root {
-            return StorageProjection::relationship(&resolved.logical.projections, &path.projections);
-        }
-
-        // An unresolved source alias retains its conservative overlap set. This
-        // relationship does not establish a physical target or initialization.
-        if let Some(source) = path.access_id(self) {
-            return self.relationship(access, source);
-        }
-
-        let mut relationships = resolved.paths.iter().map(|candidate| self.path_relationship(candidate, path));
-
-        let Some(first) = relationships.next() else {
-            return StorageRelationship::Error;
-        };
-
-        if relationships.all(|relationship| relationship == first) {
-            first
-        } else {
-            StorageRelationship::PotentiallyOverlapping
-        }
-    }
-
     /// Compares physical paths, retaining possible overlap between external roots.
     pub fn path_relationship(&self, left: &StoragePath, right: &StoragePath) -> StorageRelationship {
         if left.root != right.root {

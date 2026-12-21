@@ -1,8 +1,8 @@
-use bray_codegen::{CodegenMappings, CodegenOptions, CodegenTarget, CodegenUnit};
+use bray_codegen::CodegenUnit;
 use bray_diagnostics::DiagnosticBag;
 use bray_emitter::{
-    ArtifactContribution, ArtifactKind, ArtifactProducer, BackendContributionSet, EmissionBackend, EmissionOutcome,
-    EmissionPlan, EmissionPlanner, EmissionRequest, EmissionStatus, LinkStaging, OutputSinkResolver, ProductLinkInputs,
+    ArtifactContribution, ArtifactKind, ArtifactProducer, BackendContributionSet, EmissionOutcome, EmissionPlan,
+    EmissionPlanner, EmissionRequest, EmissionStatus, LinkStaging, OutputSinkResolver, ProductLinkInputs,
     PublicationValidator, construct_link_plan,
 };
 use bray_linker::Linker;
@@ -20,7 +20,7 @@ use crate::fact::{CancellationToken, FactQueryError};
 #[derive(Clone, Copy)]
 pub struct ProductEmissionInputs<'operation> {
     target_outputs: &'operation TargetOutputDescription,
-    generation: ProductGenerationInputs<'operation>,
+    native: Option<&'operation NativeProductPlan>,
     linking: Option<ProductLinkingInputs<'operation>>,
     test_catalog: Option<&'operation [u8]>,
     sink_resolver: Option<&'operation dyn OutputSinkResolver>,
@@ -32,7 +32,7 @@ impl<'operation> ProductEmissionInputs<'operation> {
     pub const fn new(target_outputs: &'operation TargetOutputDescription) -> Self {
         Self {
             target_outputs,
-            generation: ProductGenerationInputs::None,
+            native: None,
             linking: None,
             test_catalog: None,
             sink_resolver: None,
@@ -47,26 +47,13 @@ impl<'operation> ProductEmissionInputs<'operation> {
         self
     }
 
-    /// Supplies selected backend, validated mappings, target, and generation policy.
-    pub const fn with_codegen(
-        mut self,
-        backend: &'operation EmissionBackend,
-        mappings: &'operation [CodegenMappings],
-        target: &'operation CodegenTarget,
-        options: &'operation CodegenOptions,
-    ) -> Self {
-        self.generation = ProductGenerationInputs::Custom(ProductCodegenInputs { backend, mappings, target, options });
-
-        self
-    }
-
     /// Supplies compilation-owned native product inputs and the linker invocation boundary.
     pub const fn with_native_product(
         mut self,
         inputs: &'operation NativeProductPlan,
         linker: &'operation Linker,
     ) -> Self {
-        self.generation = ProductGenerationInputs::Native(inputs);
+        self.native = Some(inputs);
 
         self.linking = match inputs.link() {
             Some(inputs) => Some(ProductLinkingInputs { linker, inputs }),
@@ -78,7 +65,7 @@ impl<'operation> ProductEmissionInputs<'operation> {
 
     /// Supplies compilation-owned native code generation without final linking.
     pub const fn with_native_codegen(mut self, inputs: &'operation NativeProductPlan) -> Self {
-        self.generation = ProductGenerationInputs::Native(inputs);
+        self.native = Some(inputs);
         self.linking = None;
 
         self
@@ -104,43 +91,6 @@ impl<'operation> ProductEmissionInputs<'operation> {
 
         self
     }
-}
-
-#[derive(Clone, Copy)]
-enum ProductGenerationInputs<'operation> {
-    None,
-    Custom(ProductCodegenInputs<'operation>),
-    Native(&'operation NativeProductPlan),
-}
-
-impl<'operation> ProductGenerationInputs<'operation> {
-    fn codegen(self) -> Option<ProductCodegenInputs<'operation>> {
-        match self {
-            Self::None => None,
-            Self::Custom(codegen) => Some(codegen),
-            Self::Native(inputs) => Some(ProductCodegenInputs {
-                backend: inputs.backend(),
-                mappings: inputs.mappings(),
-                target: inputs.target(),
-                options: inputs.options(),
-            }),
-        }
-    }
-
-    const fn native(self) -> Option<&'operation NativeProductPlan> {
-        match self {
-            Self::Native(inputs) => Some(inputs),
-            Self::None | Self::Custom(_) => None,
-        }
-    }
-}
-
-#[derive(Clone, Copy)]
-struct ProductCodegenInputs<'operation> {
-    backend: &'operation EmissionBackend,
-    mappings: &'operation [CodegenMappings],
-    target: &'operation CodegenTarget,
-    options: &'operation CodegenOptions,
 }
 
 #[derive(Clone, Copy)]
@@ -233,7 +183,7 @@ impl Compilation {
         // The immutable plan owns the selected target and backend inputs past this operation input.
         let planner = EmissionPlanner::new(
             inputs.target_outputs.clone(),
-            inputs.generation.codegen().map(|codegen| codegen.backend.clone()),
+            inputs.native.map(|native| native.backend().clone()),
             package_interface,
         );
 
@@ -252,7 +202,7 @@ impl Compilation {
             .transpose()
             .map_err(|kind| ProductEmissionError::new(kind, planning_diagnostics.clone(), &product, &target))?;
 
-        let units = match inputs.generation.native() {
+        let units = match inputs.native {
             Some(native) => native.units().to_vec(),
             None => self
                 .codegen_units_for_plan(plan.backend_requests(), plan.request().executable_host(), cancellation)
@@ -290,7 +240,7 @@ impl Compilation {
                 package_implementation,
                 test_catalog,
                 inputs.linking,
-                inputs.generation.native(),
+                inputs.native,
                 inputs.sink_resolver,
                 inputs.publication_validation,
                 cancellation,
@@ -434,16 +384,15 @@ impl Compilation {
 
         // The planner receives its backend only from this same codegen configuration.
         let codegen = inputs
-            .generation
-            .codegen()
+            .native
             .unwrap_or_else(|| panic!("backend emission plans must retain codegen configuration"));
 
         let result = self.emission_backend_contributions_with_cancellation(
             plan,
             units,
-            codegen.mappings,
-            codegen.target,
-            codegen.options,
+            codegen.mappings(),
+            codegen.target(),
+            codegen.options(),
             cancellation,
         )?;
 

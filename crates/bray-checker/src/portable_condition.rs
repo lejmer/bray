@@ -77,28 +77,19 @@ fn condition<C: CheckerRequestContext + ?Sized>(
     *budget = remaining;
 
     Ok(match value.kind() {
-        crate::ExecutionConditionKind::CapturedValue { value, .. } => condition(scope, value, budget)?,
-        crate::ExecutionConditionKind::StorageValue(_, operands) => match operands.first() {
-            Some(source) => condition(scope, source, budget)?,
-            None => Condition::Unknown,
-        },
         crate::ExecutionConditionKind::Boolean(value) => Condition::Boolean(*value),
         crate::ExecutionConditionKind::Literal(value) => literal(scope, value.kind(), budget)?,
         crate::ExecutionConditionKind::Input(value) => named_value(scope, value, budget)?,
-        crate::ExecutionConditionKind::Joined(_, value) => named_value(scope, &ValueName::initial(value), budget)?,
         crate::ExecutionConditionKind::Result => Condition::Result,
         crate::ExecutionConditionKind::JoinPath(_) => Condition::Unknown,
-        crate::ExecutionConditionKind::Expression(_) | crate::ExecutionConditionKind::ScopedCapability(_) => {
+        crate::ExecutionConditionKind::Expression(_) => {
             panic!("a portable condition reads only callable arguments and the result: {value:?}")
         }
         crate::ExecutionConditionKind::Present(value) => Condition::Present(Box::new(condition(scope, value, budget)?)),
         crate::ExecutionConditionKind::Constructed(base, _)
-        | crate::ExecutionConditionKind::ScalarValue(base)
-        | crate::ExecutionConditionKind::PostState(_, base)
         | crate::ExecutionConditionKind::Trusted(base)
         | crate::ExecutionConditionKind::Borrowed(base)
-        | crate::ExecutionConditionKind::Entry { condition: base, .. }
-        | crate::ExecutionConditionKind::InitializedSnapshot(_, base, _) => condition(scope, base, budget)?,
+        | crate::ExecutionConditionKind::Entry { condition: base, .. } => condition(scope, base, budget)?,
         crate::ExecutionConditionKind::Observation { owner, .. } => condition(scope, owner, budget)?,
         crate::ExecutionConditionKind::Predicate(predicate, substitution, arguments) => {
             application(scope, predicate.into_any(), *substitution, arguments, budget)?
@@ -232,16 +223,13 @@ fn named_value<C: CheckerRequestContext + ?Sized>(
             }
         }
         ValueOrigin::Argument(ordinal) => scope.argument(ordinal.raw()),
-        ValueOrigin::FrameInput { source, .. } => condition(scope, source, budget)?,
         ValueOrigin::Initial(PlaceRoot::Constant(term)) => term_value(scope, *term, budget)?,
         ValueOrigin::Initial(PlaceRoot::Static(selection)) => {
             Condition::Named(declaration_path(scope.context(), selection.template().declaration().into())?)
         }
-        ValueOrigin::Initial(PlaceRoot::Binding(BoundReferenceTarget::Local(_)) | PlaceRoot::Storage(_))
-        | ValueOrigin::Initial(PlaceRoot::Pointee { producer: Some(_), .. }) => {
+        ValueOrigin::Initial(PlaceRoot::Binding(BoundReferenceTarget::Local(_)) | PlaceRoot::Storage(_)) => {
             panic!("a portable condition reads only callable arguments and the result: {value:?}")
         }
-        ValueOrigin::Initial(PlaceRoot::Pointee { producer: None, .. }) => Condition::Unknown,
     };
 
     for projection in value.projections.iter().copied() {

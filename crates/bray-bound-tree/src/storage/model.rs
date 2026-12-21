@@ -15,12 +15,6 @@ define_unit_scoped_id!(
     "Identifies one exact or symbolic storage origin in a checked semantic unit."
 );
 
-#[cfg(any(test, feature = "test-support"))]
-impl StorageIdentityId {
-    pub(crate) const fn from_test_slot(unit: crate::BoundUnitId, slot: u32) -> Self {
-        Self { unit, slot }
-    }
-}
 define_unit_scoped_id!(
     StorageAccessId,
     "Identifies one evaluated storage-access occurrence in a checked semantic unit."
@@ -170,13 +164,6 @@ impl StorageIdentity {
                 )
             }
         }
-    }
-
-    /// Whether this identity is a compiler-owned string literal with permanent backing storage.
-    pub fn has_permanent_literal_storage(&self, view: crate::BoundUnitView<'_>) -> bool {
-        matches!(self, Self::Temporary(expression)
-            if matches!(view.expression(*expression), Some(crate::BoundExpression::Literal(literal))
-                if literal.kind() == crate::BoundLiteralKind::String))
     }
 
     /// Returns this storage identity's stable machine-readable category.
@@ -547,11 +534,6 @@ pub enum StorageRelationship {
 }
 
 impl BoundUnitId {
-    /// Returns a storage identity only when it belongs to this unit.
-    pub fn checked_storage_identity(self, id: StorageIdentityId) -> Option<StorageIdentityId> {
-        (id.unit() == self).then_some(id)
-    }
-
     /// Returns a storage-access occurrence only when it belongs to this unit.
     pub fn checked_storage_access(self, id: StorageAccessId) -> Option<StorageAccessId> {
         (id.unit() == self).then_some(id)
@@ -559,11 +541,6 @@ impl BoundUnitId {
 
     /// Returns a storage alternative only when it belongs to this unit.
     pub fn checked_storage_alternative(self, id: StorageAlternativeId) -> Option<StorageAlternativeId> {
-        (id.unit() == self).then_some(id)
-    }
-
-    /// Returns a borrow capability only when it belongs to this unit.
-    pub fn checked_borrow_capability(self, id: BorrowCapabilityId) -> Option<BorrowCapabilityId> {
         (id.unit() == self).then_some(id)
     }
 }

@@ -33,10 +33,6 @@ pub(crate) trait ExecutionValues<Root = PlaceRoot> {
     /// Declaration normalization may introduce an unbound formal once. An
     /// execution-state reader must not recover an entry after losing its value.
     fn formal_input(&self, place: &ExecutionPlace) -> Option<super::ExecutionCondition> {
-        if place.is_pointee() {
-            return None;
-        }
-
         Some(super::ExecutionCondition::new(super::ExecutionConditionKind::Input(
             ValueName::initial(place),
         )))
@@ -73,15 +69,6 @@ pub enum PlaceRoot {
     Static(Arc<bray_symbols::StaticReferenceSelection>),
     /// Storage without a declared name.
     Storage(bray_bound_tree::StorageIdentityId),
-    /// Storage reached through a reference or pointer.
-    Pointee {
-        /// The reached storage.
-        target: bray_bound_tree::StorageTarget,
-        /// The type that this access reads.
-        ty: bray_symbols::TypeId,
-        /// The operation that produced the reached storage, when known.
-        producer: Option<bray_bound_tree::BoundExecutionSite>,
-    },
 }
 
 /// Where a value came from.
@@ -91,15 +78,6 @@ pub enum ValueOrigin {
     Initial(PlaceRoot),
     /// A call's argument, by position with the receiver first.
     Argument(bray_symbols::SymbolOrdinal),
-    /// An input that an async frame captured.
-    FrameInput {
-        /// The value that contains the frame.
-        holder: Arc<ValueName>,
-        /// The position of the captured argument.
-        argument: bray_symbols::SymbolOrdinal,
-        /// The captured value.
-        source: Arc<super::ExecutionCondition>,
-    },
 }
 
 impl<Root> From<Root> for ComponentPath<Root> {
@@ -137,7 +115,7 @@ impl ValueName {
     pub(crate) const fn initial_root(&self) -> Option<&PlaceRoot> {
         match &self.root {
             ValueOrigin::Initial(root) => Some(root),
-            ValueOrigin::Argument(_) | ValueOrigin::FrameInput { .. } => None,
+            ValueOrigin::Argument(_) => None,
         }
     }
 
@@ -208,16 +186,12 @@ impl PlaceRoot {
     const fn reference(&self) -> Option<BoundReferenceTarget> {
         match self {
             Self::Binding(reference) => Some(*reference),
-            Self::Constant(_) | Self::Static(_) | Self::Storage(_) | Self::Pointee { .. } => None,
+            Self::Constant(_) | Self::Static(_) | Self::Storage(_) => None,
         }
     }
 }
 
 impl ExecutionPlace {
-    pub(crate) fn is_pointee(&self) -> bool {
-        matches!(self.root, PlaceRoot::Pointee { .. })
-    }
-
     /// Identifies one associated constant application, including its generic arguments.
     pub fn constant_reference(term: bray_symbols::ConstantTermId) -> Self {
         PlaceRoot::Constant(term).into()

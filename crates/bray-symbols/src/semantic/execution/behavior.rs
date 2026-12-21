@@ -187,13 +187,6 @@ impl<I: SemanticIds> CallablePhaseBehavior<I> {
     pub const fn may_unwind(&self) -> bool {
         self.may_unwind
     }
-
-    /// Returns this phase behavior with a replacement portable dependency template.
-    pub fn with_dependency_contract(mut self, dependency_contract: I::DependencyContract) -> Self {
-        self.dependency_contract = dependency_contract;
-
-        self
-    }
 }
 
 /// Caller-visible behavior split across callable invocation and deferred execution.
@@ -345,21 +338,6 @@ impl<I: SemanticIds> CallablePhaseBehaviors<I> {
                 deferred.dependency_contract(),
             ),
             None => CallableDependencyContracts::synchronous(self.invocation().dependency_contract()),
-        }
-    }
-
-    /// Replaces both phase dependency templates when the execution shape matches.
-    pub fn try_with_dependency_contracts(&self, dependencies: CallableDependencyContracts<I>) -> Option<Self> {
-        // The updated value owns its Arc-backed phase snapshots independently of `self`.
-        match (self.deferred_execution(), dependencies.deferred_execution()) {
-            (Some(deferred), Some(dependency)) => Some(Self::asynchronous(
-                self.invocation().clone().with_dependency_contract(dependencies.invocation()),
-                deferred.clone().with_dependency_contract(dependency),
-            )),
-            (None, None) => Some(Self::synchronous(
-                self.invocation().clone().with_dependency_contract(dependencies.invocation()),
-            )),
-            (Some(_), None) | (None, Some(_)) => None,
         }
     }
 }
