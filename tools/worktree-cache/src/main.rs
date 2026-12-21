@@ -7,6 +7,8 @@
 //! checkout. Registry crates compile outside any checkout at the same path everywhere and use the
 //! default server.
 
+#![expect(clippy::print_stderr, reason = "the wrapper reports on the standard error of the `rustc` that it replaces")]
+
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};

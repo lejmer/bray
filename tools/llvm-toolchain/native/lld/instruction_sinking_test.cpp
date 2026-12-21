@@ -30,8 +30,7 @@ void require(bool condition, const char* message)
     }
 }
 
-std::string fixture(unsigned count, const std::string& attributes, Barrier barrier, bool canonical,
-                    unsigned prefix = 1)
+std::string fixture(unsigned count, const std::string& attributes, Barrier barrier, bool canonical, unsigned prefix = 1)
 {
     const unsigned split = count / 2;
     const unsigned blocks = count - prefix + 1;
@@ -73,8 +72,7 @@ std::string fixture(unsigned count, const std::string& attributes, Barrier barri
             const std::string argument = call == 0 ? "%seed" : "%v" + std::to_string(call - 1);
 
             source += "  %v" + std::to_string(call) + " = call i32 @step(i32 " + argument;
-            source += ", ptr noalias " +
-                      std::string(canonical && block == blocks ? "nonnull " : "") + "%context)\n";
+            source += ", ptr noalias " + std::string(canonical && block == blocks ? "nonnull " : "") + "%context)\n";
         }
 
         if (block == split && barrier != Barrier::None && (canonical || barrier == Barrier::After))
@@ -171,13 +169,12 @@ void checkChain(unsigned count, const std::string& attributes, Barrier barrier, 
 
     if (actualIR != expectedIR)
     {
-        const auto mismatch =
-            std::mismatch(actualIR.begin(), actualIR.end(), expectedIR.begin(), expectedIR.end());
+        const auto mismatch = std::mismatch(actualIR.begin(), actualIR.end(), expectedIR.begin(), expectedIR.end());
 
         const auto offset = mismatch.first - actualIR.begin();
 
-        llvm::errs() << "fixture: " << attributes << " count=" << count
-                     << " barrier=" << static_cast<unsigned>(barrier) << '\n';
+        llvm::errs() << "fixture: " << attributes << " count=" << count << " barrier=" << static_cast<unsigned>(barrier)
+                     << '\n';
         llvm::errs() << "actual: " << actualIR.substr(offset, 160) << '\n';
         llvm::errs() << "expected: " << expectedIR.substr(offset, 160) << '\n';
     }
@@ -201,19 +198,13 @@ void checkDeadLocalWriter()
     constexpr unsigned count = 1000;
     std::string source = fixture(count, "nounwind willreturn memory(read)", Barrier::None, false);
 
-    source.insert(
-        0,
-        "declare i32 @writer(i32, ptr captures(none)) nounwind willreturn memory(argmem: write)\n"
-    );
+    source.insert(0, "declare i32 @writer(i32, ptr captures(none)) nounwind willreturn memory(argmem: write)\n");
 
     source.insert(source.find("block0:\n") + 8, "  %local = alloca i32, align 4\n");
 
     const std::string original = "call i32 @step(i32 %seed, ptr noalias %context)";
 
-    source.replace(
-        source.find(original), original.size(),
-        "call i32 @writer(i32 %seed, ptr %local)"
-    );
+    source.replace(source.find(original), original.size(), "call i32 @writer(i32 %seed, ptr %local)");
 
     llvm::LLVMContext context;
 
@@ -222,10 +213,7 @@ void checkDeadLocalWriter()
     auto module = optimize(source, context);
     const auto moves = NumSunkInst.getValue();
 
-    require(
-        moves != 0 && moves <= count * 2,
-        "dead-local producer chains must perform linear work"
-    );
+    require(moves != 0 && moves <= count * 2, "dead-local producer chains must perform linear work");
 
     for (const llvm::BasicBlock& block : *module->getFunction("chain"))
     {
@@ -233,10 +221,7 @@ void checkDeadLocalWriter()
         {
             if (llvm::isa<llvm::CallBase>(instruction))
             {
-                require(
-                    block.getName() == "block1000",
-                    "dead-local writers must follow their consumers"
-                );
+                require(block.getName() == "block1000", "dead-local writers must follow their consumers");
             }
         }
     }
@@ -268,8 +253,7 @@ void checkSinkAnchors(unsigned uses, bool assumption, bool successor)
 
     source.replace(source.find(original), original.size(), consumer);
 
-    const std::string anchor =
-        "  call void @llvm.assume(i1 true) [\"dereferenceable\"(ptr %pointer, i64 4)]\n";
+    const std::string anchor = "  call void @llvm.assume(i1 true) [\"dereferenceable\"(ptr %pointer, i64 4)]\n";
 
     if (successor)
     {
@@ -285,9 +269,8 @@ void checkSinkAnchors(unsigned uses, bool assumption, bool successor)
 
     llvm::LLVMContext context;
     auto module = optimize(source, context);
-    const std::string destination = assumption
-                                        ? (successor ? "block1" : "block0")
-                                        : (uses <= MaxSinkNumUsers + 1 ? "block8" : "block0");
+    const std::string destination =
+        assumption ? (successor ? "block1" : "block0") : (uses <= MaxSinkNumUsers + 1 ? "block8" : "block0");
     unsigned pointers = 0;
     unsigned assumes = 0;
 
@@ -300,20 +283,20 @@ void checkSinkAnchors(unsigned uses, bool assumption, bool successor)
                 if (function && function->getName() == "makeptr")
                 {
                     ++pointers;
-                    require(block.getName() == destination,
-                            "sinking must preserve assume anchors and the existing use limit");
+                    require(
+                        block.getName() == destination,
+                        "sinking must preserve assume anchors and the existing use limit"
+                    );
                 }
                 if (call->getIntrinsicID() == llvm::Intrinsic::assume)
                 {
                     ++assumes;
-                    require(block.getName() == destination,
-                            "dereferenceable assumes must remain anchored");
+                    require(block.getName() == destination, "dereferenceable assumes must remain anchored");
                 }
             }
 
     require(pointers == 1, "anchor fixture must retain its unknown pointer producer");
-    require(assumes == static_cast<unsigned>(assumption),
-            "dereferenceable assumes must be preserved");
+    require(assumes == static_cast<unsigned>(assumption), "dereferenceable assumes must be preserved");
 }
 } // namespace
 
@@ -342,11 +325,9 @@ int main()
 
     NumSunkInst = 0;
 
-    auto counted =
-        optimize(fixture(32, "nounwind willreturn memory(read)", Barrier::None, false), context);
+    auto counted = optimize(fixture(32, "nounwind willreturn memory(read)", Barrier::None, false), context);
 
-    require(NumSunkInst.getValue() == 32 * 33 / 2,
-            "explicit visit counters must retain individual sinking");
+    require(NumSunkInst.getValue() == 32 * 33 / 2, "explicit visit counters must retain individual sinking");
 
     llvm::outs() << "instruction sinking tests passed\n";
 }

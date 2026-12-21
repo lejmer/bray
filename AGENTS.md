@@ -70,15 +70,13 @@ Optimize for the maintainability of the whole system, not just completion of the
 7. Preserve the agreement across context changes. Keep a short task record with the behavioral requirements, baseline, design hypothesis, expected removals, growth constraints and reasons to reconsider. Re-read it after compaction. Do not silently revise these commitments to match the implementation. For cross-cutting semantic repairs, satisfy the [contract gate](.agents/skills/work-on-bray-issues/SKILL.md#close-the-contract-before-changing-it) from the active worktree before editing or validating.
 8. Evaluate correctness and structural improvement separately. Passing tests, satisfying acceptance criteria and completing review are necessary. Also assess whether the resulting system has fewer unnecessary concepts and whether its remaining complexity is justified.
 
-Review blank lines only for semantic paragraph structure: separate statements when their purpose changes, and keep statements together when they form one conceptual group. Mechanically decidable blank-line enforcement belongs to the automated style command rather than manual agent review.
+Review blank lines only for semantic paragraph structure: separate statements when their purpose changes, and keep statements together when they form one conceptual group. The style command fixes the mechanical part.
 
 ## Refactoring modules
 
-When splitting a module into a directory of child namespaces, keep the original module file as a thin root. It should contain only module declarations and reexports. Move implementation details into the submodules.
+When splitting a Rust module, move its implementation into submodules named for their own responsibilities. The style command requires the original file to become a thin root.
 
 A directory that only organizes source files within the same logical namespace does not require an empty root file. Bray split contributions keep their explicit module declarations in each implementation file.
-
-Apply the same rule at every level you touch. If a nested module is split into its own submodules, give that nested module the same thin-root shape.
 
 ## Crates
 
@@ -88,15 +86,15 @@ If the task involves writing code, read and follow [crates.md](docs/contributing
 
 Bray uses Cargo as the build system.
 
-Project-specific automation belongs in `xtask/`. Shell and PowerShell scripts in `scripts/` must stay thin wrappers around Cargo or `cargo xtask` commands.
+Project-specific automation belongs in `xtask/`.
 
 Before building in a worktree, read and follow [docs/contributing/AGENTS.md](docs/contributing/AGENTS.md). It describes how worktrees share compiled crates.
 
-Do not add a second build system, task runner, or command DSL unless explicitly requested. Prefer extending `xtask` over adding Makefiles, Justfiles, cargo-make tasks, Bazel files, or ad hoc scripts.
+Do not add a task runner, command DSL or ad hoc script unless explicitly requested. Extend `xtask` instead.
 
 `cargo test` must continue to work. Additional test runners such as `cargo-nextest` may be used for faster local and CI runs, but they must not be the only way to run the test suite.
 
-When a change touches Rust source, run `cargo xtask style` once, just before the final commit. Do not run it after each edit. It applies deterministic fixes and runs all structural checks described in [coding-conventions.md](docs/contributing/coding-conventions.md). It also formats Rust source with rustfmt and formats Bray source. Do not substitute the non-mutating `cargo xtask style check` in the agent workflow. CI also runs `cargo xtask style check --deny-warnings` on pull requests as a backstop, so a style warning fails CI as well as an error. A style failure in CI means this local step was skipped, and it costs a CI rerun.
+When a change touches Rust source, run `cargo xtask style` once, just before the final commit. Do not run it after each edit. It applies deterministic fixes and runs all structural checks described in [coding-conventions.md](docs/contributing/coding-conventions.md). It also formats Rust, C, C++ and Bray source. Do not substitute the non-mutating `cargo xtask style check` in the agent workflow. CI also runs `cargo xtask style check --deny-warnings` on pull requests as a backstop, so a style warning fails CI as well as an error. A style failure in CI means this local step was skipped, and it costs a CI rerun.
 
 A change must not add a style warning or a clippy finding, and must not grow a module that already has a size warning. A finding that already exists is not a reason to leave it.
 

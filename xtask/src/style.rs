@@ -27,6 +27,7 @@ pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
         })?;
 
         crate::progress::run("Checking Cargo manifests", || crate::manifests::check_feature_comments(&root))?;
+        crate::progress::run("Checking for other build systems", || crate::build_systems::check(&root))?;
 
         if check_only {
             crate::progress::run("Checking Rust formatting", || rustfmt(&root, true))?;
@@ -35,6 +36,8 @@ pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
             crate::progress::run("Checking the generated TextMate grammar", || {
                 crate::editor::grammar::check(&root)
             })?;
+
+            crate::progress::run("Checking C formatting", || crate::c_format::run(&root, true))?;
 
             crate::source_format::check_workspace(&root)
         } else {
@@ -46,6 +49,8 @@ pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
             })?;
 
             crate::progress::run("Generating the TextMate grammar", || crate::editor::grammar::write(&root))?;
+
+            crate::progress::run("Formatting C sources", || crate::c_format::run(&root, false))?;
 
             crate::source_format::write_workspace(&root)
         }

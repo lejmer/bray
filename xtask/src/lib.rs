@@ -1,7 +1,14 @@
 #![forbid(unsafe_code)]
+#![expect(
+    clippy::print_stderr,
+    clippy::print_stdout,
+    reason = "repository tasks report to the terminal of the contributor"
+)]
 
 //! Repository tasks that do not link the Bray compiler, and helpers shared with `xtask-compiler`.
 
+mod build_systems;
+mod c_format;
 pub mod command;
 mod editor;
 mod formatter_reference;

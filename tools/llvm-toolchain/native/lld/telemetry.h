@@ -19,10 +19,7 @@ void definition_sizes(
 
 void configure_telemetry(llvm::lto::Config& config);
 
-llvm::Expected<llvm::FileCache> telemetry_cache(
-    const llvm::Twine& directory,
-    llvm::AddBufferFn add_buffer
-);
+llvm::Expected<llvm::FileCache> telemetry_cache(const llvm::Twine& directory, llvm::AddBufferFn add_buffer);
 
 bool finish_telemetry();
 

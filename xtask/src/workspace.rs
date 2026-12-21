@@ -110,6 +110,34 @@ pub fn cargo_manifests(root: &Path) -> Result<Vec<PathBuf>, String> {
         .collect())
 }
 
+/// Returns the paths, relative to `root`, of the files that Git tracks and of the new files that it does not ignore.
+pub fn files(root: &Path) -> Result<Vec<PathBuf>, String> {
+    let output = std::process::Command::new("git")
+        .args([
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+        ])
+        .current_dir(root)
+        .output()
+        .map_err(|error| format!("could not start git: {error}"))?;
+
+    if !output.status.success() {
+        return Err(format!("git ls-files failed: {}", String::from_utf8_lossy(&output.stderr)));
+    }
+
+    let paths = String::from_utf8(output.stdout).map_err(|error| format!("a path is not valid UTF-8: {error}"))?;
+
+    // Git also lists a tracked file that the working tree has deleted.
+    Ok(paths
+        .split_terminator('\0')
+        .map(PathBuf::from)
+        .filter(|path| root.join(path).is_file())
+        .collect())
+}
+
 /// Appends every Rust source file beneath `directory` to `files`.
 pub fn collect_rust_files(directory: &Path, files: &mut Vec<PathBuf>) -> Result<(), String> {
     let entries =

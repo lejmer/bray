@@ -193,12 +193,7 @@ Status bray_platform_path_metadata(Path path, Metadata* output)
     return success();
 }
 
-Status bray_platform_file_read(
-    uint64_t handle,
-    uint8_t* destination,
-    uint64_t length,
-    uint64_t* transferred
-)
+Status bray_platform_file_read(uint64_t handle, uint8_t* destination, uint64_t length, uint64_t* transferred)
 {
     if (handle != 0x1111 || !transferred || (length && !destination))
         return invalid();
@@ -211,12 +206,7 @@ Status bray_platform_file_read(
     return success();
 }
 
-Status bray_platform_file_write(
-    uint64_t handle,
-    const uint8_t* source,
-    uint64_t length,
-    uint64_t* transferred
-)
+Status bray_platform_file_write(uint64_t handle, const uint8_t* source, uint64_t length, uint64_t* transferred)
 {
     if (handle != 0x1111 || !transferred || (length && !source))
         return invalid();
@@ -245,16 +235,15 @@ Status bray_platform_file_seek(uint64_t handle, uint64_t offset, uint32_t origin
 
 Status bray_platform_directory_open(Path path, uint64_t* opened)
 {
-    if (
-        !terminated_path(path) || !opened ||
-        (path.address[0] != 'v' && path.address[0] != 'd' &&
-         path.address[0] != 'm' && path.address[0] != 'e')
-    )
+    if (!terminated_path(path) ||
+        !opened ||
+        (path.address[0] != 'v' && path.address[0] != 'd' && path.address[0] != 'm' && path.address[0] != 'e'))
         return invalid();
 
-    *opened = path.address[0] == 'd' ? 0x4444 :
-        path.address[0] == 'm' ? 0x5555 :
-        path.address[0] == 'e' ? 0x6666 : 0x3333;
+    *opened = path.address[0] == 'd' ? 0x4444
+        : path.address[0] == 'm'     ? 0x5555
+        : path.address[0] == 'e'     ? 0x6666
+                                     : 0x3333;
     directory_phase = 0;
     directory_close_attempts = 0;
 
@@ -409,10 +398,22 @@ void output_reset(uint32_t fail_write, uint32_t fail_flush)
     output_fail_flush = fail_flush;
 }
 
-uint32_t output_write_count(void) { return output_writes; }
-uint32_t output_flush_count(void) { return output_flushes; }
-uint32_t output_byte_count(void) { return output_length; }
-uint8_t output_byte(uint32_t index) { return output_bytes[index]; }
+uint32_t output_write_count(void)
+{
+    return output_writes;
+}
+uint32_t output_flush_count(void)
+{
+    return output_flushes;
+}
+uint32_t output_byte_count(void)
+{
+    return output_length;
+}
+uint8_t output_byte(uint32_t index)
+{
+    return output_bytes[index];
+}
 
 Status bray_platform_standard_output_write(const uint8_t* source, uint64_t length, uint64_t* transferred)
 {

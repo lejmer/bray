@@ -36,7 +36,8 @@ static atomic_flag allocation_lock = ATOMIC_FLAG_INIT;
 static void lock_allocations(void)
 {
     while (atomic_flag_test_and_set_explicit(&allocation_lock, memory_order_acquire))
-    {}
+    {
+    }
 }
 
 static void unlock_allocations(void)
@@ -99,11 +100,9 @@ void bray_allocation_probe_observe_cleanup(void)
 
 static void verify_shutdown_without_allocation(void)
 {
-    if (
-        !atomic_load(&reject_allocations) ||
+    if (!atomic_load(&reject_allocations) ||
         atomic_load(&allocation_attempts) != shutdown_allocation_attempts ||
-        atomic_load(&live_allocations) != 0
-    )
+        atomic_load(&live_allocations) != 0)
         abort();
 }
 
@@ -130,10 +129,8 @@ static void* allocate_report_memory(size_t bytes, size_t alignment)
     if (alignment == 0 || (alignment & (alignment - 1)) != 0)
         abort();
 
-    if (
-        alignment - 1 > SIZE_MAX - sizeof(ReportAllocation) ||
-        bytes > SIZE_MAX - sizeof(ReportAllocation) - (alignment - 1)
-    )
+    if (alignment - 1 > SIZE_MAX - sizeof(ReportAllocation) ||
+        bytes > SIZE_MAX - sizeof(ReportAllocation) - (alignment - 1))
         return NULL;
 
     ReportAllocation* allocation = malloc(sizeof(*allocation) + alignment - 1 + bytes);

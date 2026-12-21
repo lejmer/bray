@@ -12,12 +12,7 @@ bool digit(char value)
     return value >= '0' && value <= '9';
 }
 
-bool unsigned_field(
-    const std::string& text,
-    std::size_t& cursor,
-    std::size_t digits,
-    std::uint32_t& value
-)
+bool unsigned_field(const std::string& text, std::size_t& cursor, std::size_t digits, std::uint32_t& value)
 {
     if (text.size() - cursor < digits)
         return false;
@@ -68,8 +63,7 @@ bool parse_date(const std::string& text, std::size_t& cursor, BrayTemporalDateTi
     std::uint32_t year = 0;
     std::size_t year_cursor = year_start;
 
-    if (
-        (year_digits != 4 && year_digits != 6) ||
+    if ((year_digits != 4 && year_digits != 6) ||
         (sign == '+' && year_digits != 6) ||
         (sign == '\0' && year_digits != 4) ||
         !unsigned_field(text, year_cursor, year_digits, year) ||
@@ -80,25 +74,21 @@ bool parse_date(const std::string& text, std::size_t& cursor, BrayTemporalDateTi
         !unsigned_field(text, cursor, 2, value.day) ||
         year > maximum_year ||
         (year_digits == 6 && year <= 9999) ||
-        (sign == '-' && year == 0)
-    )
+        (sign == '-' && year == 0))
         return false;
 
-    value.year = sign == '-' ? -static_cast<std::int32_t>(year) :
-        static_cast<std::int32_t>(year);
+    value.year = sign == '-' ? -static_cast<std::int32_t>(year) : static_cast<std::int32_t>(year);
 
     return true;
 }
 
 bool parse_time(const std::string& text, std::size_t& cursor, BrayTemporalDateTime& value)
 {
-    if (
-        !unsigned_field(text, cursor, 2, value.hour) ||
+    if (!unsigned_field(text, cursor, 2, value.hour) ||
         !character(text, cursor, ':') ||
         !unsigned_field(text, cursor, 2, value.minute) ||
         !character(text, cursor, ':') ||
-        !unsigned_field(text, cursor, 2, value.second)
-    )
+        !unsigned_field(text, cursor, 2, value.second))
         return false;
 
     value.nanosecond = 0;
@@ -110,8 +100,7 @@ bool parse_time(const std::string& text, std::size_t& cursor, BrayTemporalDateTi
 
         while (cursor != text.size() && digit(text[cursor]) && digits != 9)
         {
-            value.nanosecond = value.nanosecond * 10 +
-                static_cast<std::uint32_t>(text[cursor] - '0');
+            value.nanosecond = value.nanosecond * 10 + static_cast<std::uint32_t>(text[cursor] - '0');
             ++cursor;
             ++digits;
         }
@@ -145,15 +134,15 @@ std::string format_date(BrayTemporalDateTime value)
     const auto magnitude = year < 0 ? -year : year;
     const auto expanded = magnitude > 9999;
 
-    return (year < 0 ? "-" : expanded ? "+" : "") +
-        padded(magnitude, expanded ? 6 : 4) + "-" + padded(value.month, 2) + "-" +
-        padded(value.day, 2);
+    return (year < 0       ? "-"
+                : expanded ? "+"
+                           : "") +
+        padded(magnitude, expanded ? 6 : 4) + "-" + padded(value.month, 2) + "-" + padded(value.day, 2);
 }
 
 std::string format_time(BrayTemporalDateTime value)
 {
-    auto result = padded(value.hour, 2) + ":" + padded(value.minute, 2) + ":" +
-        padded(value.second, 2);
+    auto result = padded(value.hour, 2) + ":" + padded(value.minute, 2) + ":" + padded(value.second, 2);
 
     if (value.nanosecond != 0)
     {
@@ -178,13 +167,11 @@ extern "C" std::uint32_t bray_temporal_parse(
     std::uint64_t* invalid_offset
 )
 {
-    if (
-        value == nullptr ||
+    if (value == nullptr ||
         invalid_offset == nullptr ||
         (length != 0 && text == nullptr) ||
         length > std::numeric_limits<std::size_t>::max() ||
-        kind > 3
-    )
+        kind > 3)
         return invalid_value;
 
     try
@@ -192,8 +179,7 @@ extern "C" std::uint32_t bray_temporal_parse(
         const auto source = text_value(text, length);
         std::size_t cursor = 0;
         BrayTemporalValue parsed{};
-        bool valid = kind == 1 ? parse_time(source, cursor, parsed.local) :
-            parse_date(source, cursor, parsed.local);
+        bool valid = kind == 1 ? parse_time(source, cursor, parsed.local) : parse_date(source, cursor, parsed.local);
 
         if (valid && (kind == 2 || kind == 3))
             valid = character(source, cursor, 'T') && parse_time(source, cursor, parsed.local);
@@ -210,10 +196,7 @@ extern "C" std::uint32_t bray_temporal_parse(
             {
                 const bool negative = cursor != source.size() && source[cursor] == '-';
 
-                if (
-                    cursor == source.size() ||
-                    (source[cursor] != '+' && source[cursor] != '-')
-                )
+                if (cursor == source.size() || (source[cursor] != '+' && source[cursor] != '-'))
                 {
                     valid = false;
                 }
@@ -226,7 +209,8 @@ extern "C" std::uint32_t bray_temporal_parse(
                     valid = unsigned_field(source, cursor, 2, hour) &&
                         character(source, cursor, ':') &&
                         unsigned_field(source, cursor, 2, minute) &&
-                        hour <= 23 && minute <= 59;
+                        hour <= 23 &&
+                        minute <= 59;
                     offset = static_cast<std::int32_t>(hour * 3600 + minute * 60);
 
                     if (negative)
@@ -241,8 +225,7 @@ extern "C" std::uint32_t bray_temporal_parse(
                 try
                 {
                     const auto instant = date::sys_time<std::chrono::nanoseconds>{
-                        local_time(parsed.local).time_since_epoch() -
-                        std::chrono::seconds{offset}
+                        local_time(parsed.local).time_since_epoch() - std::chrono::seconds{offset}
                     };
 
                     timestamp_parts(instant, parsed.timestamp_seconds, parsed.local.nanosecond);
@@ -259,9 +242,7 @@ extern "C" std::uint32_t bray_temporal_parse(
             try
             {
                 if (kind == 0)
-                    static_cast<void>(
-                        checked_date(parsed.local.year, parsed.local.month, parsed.local.day)
-                    );
+                    static_cast<void>(checked_date(parsed.local.year, parsed.local.month, parsed.local.day));
                 else if (kind == 1)
                 {
                     parsed.local.year = 1970;
@@ -341,12 +322,11 @@ extern "C" std::uint32_t bray_temporal_format(
             }
             else
             {
-                const auto magnitude = value.offset_seconds < 0 ?
-                    -static_cast<std::int64_t>(value.offset_seconds) : value.offset_seconds;
+                const auto magnitude =
+                    value.offset_seconds < 0 ? -static_cast<std::int64_t>(value.offset_seconds) : value.offset_seconds;
 
                 result += value.offset_seconds < 0 ? "-" : "+";
-                result += padded(magnitude / 3600, 2) + ":" +
-                    padded(magnitude % 3600 / 60, 2);
+                result += padded(magnitude / 3600, 2) + ":" + padded(magnitude % 3600 / 60, 2);
             }
         }
 

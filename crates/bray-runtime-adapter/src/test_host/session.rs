@@ -372,6 +372,7 @@ impl NativeTestSession {
         NativeRuntimeStatus::SUCCESS
     }
 
+    #[expect(clippy::print_stderr, reason = "the runner reports what a failed test host wrote on standard error")]
     fn read() -> Self {
         let command = match read_host_command(&mut io::stdin().lock()) {
             Ok(command) => command,
@@ -533,6 +534,7 @@ impl CommandCancellation {
         }
     }
 
+    #[expect(clippy::print_stderr, reason = "the runner reports what a failed test host wrote on standard error")]
     fn listen(cancellation: Arc<Self>) {
         std::thread::spawn(move || {
             let mut input = io::stdin().lock();

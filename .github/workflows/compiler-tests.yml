@@ -55,7 +55,7 @@ jobs:
     env:
       CARGO_INCREMENTAL: '0'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install
       # A cache of its own, because the other jobs' caches hold the whole workspace and take
@@ -65,6 +65,10 @@ jobs:
         with:
           cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/develop' }}
+      # The job has no LLVM installation, so it installs only the clang-format of the same version.
+      - name: Install the pinned clang-format
+        shell: bash
+        run: pipx install "clang-format==$(jq -r .version toolchains/llvm.json)"
       # Warnings such as module-too-large fail here too, although they do not fail the local check.
       - name: Check source style
         run: cargo xtask style check --deny-warnings
@@ -83,7 +87,7 @@ jobs:
     env:
       CARGO_INCREMENTAL: '0'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install
       - name: Restore compiled Rust dependencies
@@ -107,7 +111,7 @@ jobs:
     env:
       CARGO_INCREMENTAL: '0'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install
       - name: Restore compiled Rust dependencies
@@ -115,7 +119,7 @@ jobs:
         with:
           cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/develop' }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Package the VS Code extension

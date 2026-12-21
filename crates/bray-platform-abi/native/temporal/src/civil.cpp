@@ -2,11 +2,7 @@
 
 using namespace bray::temporal;
 
-extern "C" std::uint32_t bray_temporal_date_validate(
-    std::int32_t year,
-    std::uint32_t month,
-    std::uint32_t day
-)
+extern "C" std::uint32_t bray_temporal_date_validate(std::int32_t year, std::uint32_t month, std::uint32_t day)
 {
     try
     {
@@ -43,8 +39,7 @@ extern "C" std::uint32_t bray_temporal_date_add(
     {
         const auto original = checked_date(value.year, value.month, value.day);
         const auto month_index = static_cast<std::int64_t>(value.year) * 12 +
-            static_cast<std::int64_t>(value.month - 1) +
-            static_cast<std::int64_t>(years) * 12 + months;
+            static_cast<std::int64_t>(value.month - 1) + static_cast<std::int64_t>(years) * 12 + months;
         auto shifted_year = month_index / 12;
         auto shifted_month = month_index % 12;
 
@@ -65,20 +60,14 @@ extern "C" std::uint32_t bray_temporal_date_add(
             if (adjustment == 0)
                 return invalid_value;
 
-            date = date::year_month_day{
-                date::sys_days{date.year() / date.month() / date::last}
-            };
+            date = date::year_month_day{date::sys_days{date.year() / date.month() / date::last}};
         }
 
-        const auto day_number = static_cast<std::int64_t>(
-            date::sys_days{date}.time_since_epoch().count()
-        ) + days;
-        const auto minimum_day = date::sys_days{
-            date::year{minimum_year} / date::January / date::day{1}
-        }.time_since_epoch().count();
-        const auto maximum_day = date::sys_days{
-            date::year{maximum_year} / date::December / date::day{31}
-        }.time_since_epoch().count();
+        const auto day_number = static_cast<std::int64_t>(date::sys_days{date}.time_since_epoch().count()) + days;
+        const auto minimum_day =
+            date::sys_days{date::year{minimum_year} / date::January / date::day{1}}.time_since_epoch().count();
+        const auto maximum_day =
+            date::sys_days{date::year{maximum_year} / date::December / date::day{31}}.time_since_epoch().count();
 
         if (day_number < minimum_day || day_number > maximum_day)
             return out_of_range;

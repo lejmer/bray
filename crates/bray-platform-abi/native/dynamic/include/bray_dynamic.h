@@ -22,7 +22,6 @@ struct BrayPlatformStatus
 };
 
 #include "bray_dynamic_contract.h"
-
 }
 
 #endif

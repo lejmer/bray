@@ -143,6 +143,11 @@ fn toolchain_directory() -> Result<PathBuf, ToolchainError> {
     Ok(root.join("target").join(TOOLCHAIN_DIRECTORY))
 }
 
+/// Returns the LLVM version that this repository uses.
+pub fn pinned_version() -> String {
+    manifest().expect("the embedded toolchain manifest must be valid").version
+}
+
 /// Returns a tool path inside the provisioned LLVM installation.
 pub fn tool_path(root: &Path, name: &str) -> PathBuf {
     let configured = std::env::var_os(BRAY_LLVM_PREFIX).or_else(|| std::env::var_os(LLVM_SYS_PREFIX));

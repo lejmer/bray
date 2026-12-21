@@ -13,11 +13,7 @@ extern uint32_t bray_runtime_provider_domain_access(provider_domain*);
 provider_domain provider_host_domain;
 
 const provider_callbacks provider_host_callbacks =
-{
-    provider_host_retain,
-    provider_host_release,
-    provider_host_references
-};
+    {provider_host_retain, provider_host_release, provider_host_references};
 
 #if defined(_WIN32)
 // Windows binds each image's CRT imports directly instead of interposing the
@@ -27,18 +23,15 @@ const provider_callbacks provider_host_callbacks =
 static void bind_allocation_probe(HMODULE library)
 {
     uint8_t* base = (uint8_t*)library;
-    const IMAGE_NT_HEADERS* headers =
-        (const IMAGE_NT_HEADERS*)(base + ((const IMAGE_DOS_HEADER*)base)->e_lfanew);
+    const IMAGE_NT_HEADERS* headers = (const IMAGE_NT_HEADERS*)(base + ((const IMAGE_DOS_HEADER*)base)->e_lfanew);
     IMAGE_DATA_DIRECTORY imports = headers->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
 
     if (imports.Size == 0)
         return;
 
-    for (
-        const IMAGE_IMPORT_DESCRIPTOR* module = (const IMAGE_IMPORT_DESCRIPTOR*)(base + imports.VirtualAddress);
-        module->Name != 0;
-        module += 1
-    )
+    for (const IMAGE_IMPORT_DESCRIPTOR* module = (const IMAGE_IMPORT_DESCRIPTOR*)(base + imports.VirtualAddress);
+         module->Name != 0;
+         module += 1)
     {
         const IMAGE_THUNK_DATA* names = (const IMAGE_THUNK_DATA*)(base + module->OriginalFirstThunk);
         IMAGE_THUNK_DATA* addresses = (IMAGE_THUNK_DATA*)(base + module->FirstThunk);

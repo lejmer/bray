@@ -45,11 +45,7 @@ struct BrayTemporalValue
     std::uint32_t reserved;
 };
 
-std::uint32_t bray_temporal_date_validate(
-    std::int32_t year,
-    std::uint32_t month,
-    std::uint32_t day
-);
+std::uint32_t bray_temporal_date_validate(std::int32_t year, std::uint32_t month, std::uint32_t day);
 
 std::uint32_t bray_temporal_date_add(
     BrayTemporalDateTime value,
@@ -60,11 +56,7 @@ std::uint32_t bray_temporal_date_add(
     BrayTemporalDateTime* result
 );
 
-std::uint32_t bray_temporal_zone_load(
-    const std::uint8_t* name,
-    std::uint64_t length,
-    std::uint64_t* handle
-);
+std::uint32_t bray_temporal_zone_load(const std::uint8_t* name, std::uint64_t length, std::uint64_t* handle);
 
 std::uint32_t bray_temporal_zone_local(std::uint64_t* handle);
 std::uint32_t bray_temporal_zone_retain(std::uint64_t handle);
@@ -110,7 +102,6 @@ std::uint32_t bray_temporal_format(
     std::uint64_t capacity,
     std::uint64_t* written_or_required
 );
-
 }
 
 #endif

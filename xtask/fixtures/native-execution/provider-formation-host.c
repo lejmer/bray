@@ -24,10 +24,7 @@ extern uint32_t bray_runtime_structured_shutdown(void);
 
 static void verify_rejected_bindings(const product_host_descriptor* descriptor, provider_host_owner* owner)
 {
-    provider_binding binding =
-    {
-        1, 1, &provider_host_domain, {(uintptr_t)owner, &provider_host_callbacks}, NULL, 0
-    };
+    provider_binding binding = {1, 1, &provider_host_domain, {(uintptr_t)owner, &provider_host_callbacks}, NULL, 0};
     provider_observation rejected = {0};
 
     binding.services = 0;
@@ -65,8 +62,9 @@ static void form_until_published(formation_context* context)
 {
     for (unsigned attempt = 0; attempt < 10000; attempt += 1)
     {
-        assert(context->descriptor->provider->form(
-            (uintptr_t)context->descriptor, context->binding, &context->result) == 0);
+        assert(
+            context->descriptor->provider->form((uintptr_t)context->descriptor, context->binding, &context->result) == 0
+        );
 
         if (context->result.observation.status == 0)
         {
@@ -97,10 +95,7 @@ static void* formation_thread(void* value)
 
 static provider_handle concurrent_formation(const product_host_descriptor* descriptor, provider_host_owner* owner)
 {
-    provider_binding binding =
-    {
-        1, 1, &provider_host_domain, {(uintptr_t)owner, &provider_host_callbacks}, NULL, 0
-    };
+    provider_binding binding = {1, 1, &provider_host_domain, {(uintptr_t)owner, &provider_host_callbacks}, NULL, 0};
     formation_context contexts[4] = {0};
 
 #if defined(_WIN32)
@@ -157,9 +152,7 @@ static void verify_two_loads(const char* first_path, const char* second_path)
 
     provider_handle first_handle = concurrent_formation(first, &first_owner);
     provider_binding second_binding =
-    {
-        1, 1, &provider_host_domain, {(uintptr_t)&second_owner, &provider_host_callbacks}, &first_handle, 1
-    };
+        {1, 1, &provider_host_domain, {(uintptr_t)&second_owner, &provider_host_callbacks}, &first_handle, 1};
     provider_observation second_formed = {0};
 
     assert(second->provider->form((uintptr_t)second, &second_binding, &second_formed) == 0);
@@ -167,9 +160,7 @@ static void verify_two_loads(const char* first_path, const char* second_path)
 
     // A new edge cannot rebind an existing activation into a dynamic cycle.
     provider_binding cycle =
-    {
-        1, 1, &provider_host_domain, {(uintptr_t)&first_owner, &provider_host_callbacks}, &second_formed.handle, 1
-    };
+        {1, 1, &provider_host_domain, {(uintptr_t)&first_owner, &provider_host_callbacks}, &second_formed.handle, 1};
     provider_observation rejected = {0};
 
     assert(first->provider->form((uintptr_t)first, &cycle, &rejected) == 0);
@@ -179,9 +170,7 @@ static void verify_two_loads(const char* first_path, const char* second_path)
     // A copied descriptor cannot reuse another live activation slot.
     product_host_descriptor alias = *first;
     provider_binding alias_binding =
-    {
-        1, 1, &provider_host_domain, {(uintptr_t)&first_owner, &provider_host_callbacks}, NULL, 0
-    };
+        {1, 1, &provider_host_domain, {(uintptr_t)&first_owner, &provider_host_callbacks}, NULL, 0};
 
     assert(first->provider->form((uintptr_t)&alias, &alias_binding, &rejected) == 0);
     assert(rejected.observation.status == 3);
@@ -227,14 +216,22 @@ static void fake_admission(uint32_t operation, void* outcome)
     }
 }
 
-static void fake_prepare(void) {}
+static void fake_prepare(void)
+{
+}
 static void fake_finalize(void* outcome)
 {
     (void)outcome;
     finalized += 1;
 }
-static void fake_detach(void) { detached += 1; }
-static uintptr_t fake_access(void) { return 0; }
+static void fake_detach(void)
+{
+    detached += 1;
+}
+static uintptr_t fake_access(void)
+{
+    return 0;
+}
 
 static static_identity fake_dependency(size_t ordinal)
 {
@@ -308,10 +305,7 @@ static void verify_failed_formation_and_retirement_race(const char* path)
     descriptor.activation = &activation;
 
     provider_host_owner owner = {library, ATOMIC_VAR_INIT(1), (uintptr_t)&descriptor, 0, NULL};
-    provider_binding binding =
-    {
-        1, 1, &provider_host_domain, {(uintptr_t)&owner, &provider_host_callbacks}, NULL, 0
-    };
+    provider_binding binding = {1, 1, &provider_host_domain, {(uintptr_t)&owner, &provider_host_callbacks}, NULL, 0};
     provider_observation failed = {0};
 
     assert(descriptor.provider->form((uintptr_t)&descriptor, &binding, &failed) == 0);
@@ -389,10 +383,7 @@ static void verify_bound_domain_export(const char* path)
     assert(descriptor != NULL && domain != NULL);
 
     provider_host_owner owner = {library, ATOMIC_VAR_INIT(1), (uintptr_t)descriptor, 0, NULL};
-    provider_binding binding =
-    {
-        1, 1, &provider_host_domain, {(uintptr_t)&owner, &provider_host_callbacks}, NULL, 0
-    };
+    provider_binding binding = {1, 1, &provider_host_domain, {(uintptr_t)&owner, &provider_host_callbacks}, NULL, 0};
     provider_observation formed = {0};
 
     assert(descriptor->provider->form((uintptr_t)descriptor, &binding, &formed) == 0);
@@ -403,14 +394,16 @@ static void verify_bound_domain_export(const char* path)
 
     assert(domain(&exported) == 0);
     assert(bray_allocation_probe_end(before) == 0);
-    assert(exported.host == provider_host_domain.host &&
+    assert(
+        exported.host == provider_host_domain.host &&
         exported.synchronization == provider_host_domain.synchronization &&
         exported.pool == provider_host_domain.pool &&
         exported.callbacks == provider_host_domain.callbacks &&
         exported.consumer == provider_host_domain.consumer &&
         exported.control == provider_host_domain.control &&
         exported.retire == provider_host_domain.retire &&
-        exported.notify == provider_host_domain.notify);
+        exported.notify == provider_host_domain.notify
+    );
 
     provider_observation closing = {0};
 

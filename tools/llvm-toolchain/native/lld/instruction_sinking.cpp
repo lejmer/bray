@@ -9,8 +9,7 @@ static bool isIgnoredSinkUser(User* User)
 
     auto* Intrinsic = cast<IntrinsicInst>(User);
 
-    return Intrinsic->getIntrinsicID() != Intrinsic::assume ||
-           !Intrinsic->getOperandBundle("dereferenceable");
+    return Intrinsic->getIntrinsicID() != Intrinsic::assume || !Intrinsic->getOperandBundle("dereferenceable");
 }
 
 static Instruction* getSingleSinkUser(Instruction* I)
@@ -157,8 +156,7 @@ static bool canSinkInstruction(Instruction* I, BasicBlock* DestBlock, TargetLibr
         if (DestBlock->getUniquePredecessor() != I->getParent())
             return false;
 
-        for (BasicBlock::iterator Scan = std::next(I->getIterator()), E = I->getParent()->end();
-             Scan != E; ++Scan)
+        for (BasicBlock::iterator Scan = std::next(I->getIterator()), E = I->getParent()->end(); Scan != E; ++Scan)
         {
             ++NumSinkMemoryChecks;
 
@@ -213,11 +211,9 @@ bool InstCombinerImpl::tryToSinkInstruction(Instruction* I, BasicBlock* DestBloc
 
             auto NextBlock = getOptionalSinkBlockForInst(User, DT);
 
-            if (
-                !NextBlock ||
+            if (!NextBlock ||
                 (*NextBlock)->getUniquePredecessor() != DestBlock ||
-                !canSinkInstruction(User, *NextBlock, TLI)
-            )
+                !canSinkInstruction(User, *NextBlock, TLI))
                 break;
 
             if (LastWrite(DestBlock) != nullptr)
@@ -261,16 +257,13 @@ bool InstCombinerImpl::tryToSinkInstruction(Instruction* I, BasicBlock* DestBloc
                 if (!isSinkableInstruction(Candidate, CheckDest, TLI))
                     continue;
 
-                if (Candidate->mayReadFromMemory() &&
-                    !Candidate->hasMetadata(LLVMContext::MD_invariant_load))
+                if (Candidate->mayReadFromMemory() && !Candidate->hasMetadata(LLVMContext::MD_invariant_load))
                 {
                     Instruction* Write = LastWrite(Source);
 
-                    if (
-                        LaterWrites ||
+                    if (LaterWrites ||
                         (Write && Candidate->comesBefore(Write)) ||
-                        (Source != FirstBlock && LastWrite(FirstBlock))
-                    )
+                        (Source != FirstBlock && LastWrite(FirstBlock)))
                         continue;
                 }
 
@@ -326,12 +319,10 @@ bool InstCombinerImpl::tryToSinkInstruction(Instruction* I, BasicBlock* DestBloc
             {
                 auto* Candidate = dyn_cast<Instruction>(Operand);
 
-                if (
-                    Candidate &&
+                if (Candidate &&
                     !Members.contains(Candidate) &&
                     Candidate->getParent() == Node->getParent() &&
-                    isSinkableInstruction(Candidate, DestBlock, TLI)
-                )
+                    isSinkableInstruction(Candidate, DestBlock, TLI))
                     Blocked = true;
             }
         }
@@ -363,7 +354,8 @@ bool InstCombinerImpl::tryToSinkInstruction(Instruction* I, BasicBlock* DestBloc
                     return true;
                 }
                 return false;
-            });
+            }
+        );
 
         /// FIXME: We could remove droppable uses that are not dominated by
         /// the new position.
@@ -383,13 +375,7 @@ bool InstCombinerImpl::tryToSinkInstruction(Instruction* I, BasicBlock* DestBloc
         findDbgUsers(I, DbgVariableRecords);
 
         if (!DbgVariableRecords.empty())
-            tryToSinkInstructionDbgVariableRecords(
-                I,
-                InsertPos,
-                SrcBlock,
-                DestBlock,
-                DbgVariableRecords
-            );
+            tryToSinkInstructionDbgVariableRecords(I, InsertPos, SrcBlock, DestBlock, DbgVariableRecords);
 
         // PS: there are numerous flaws with this behaviour, not least that right now
         // assignments can be re-ordered past other assignments to the same variable

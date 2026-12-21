@@ -93,12 +93,7 @@ BRAY_EXPORT BrayForeignRecord bray_foreign_transform_record(BrayForeignRecord va
 
 BRAY_EXPORT int32_t bray_foreign_validate_record(BrayForeignRecord value)
 {
-    return (
-        value.narrow == 5 &&
-        value.unsigned_narrow == 7 &&
-        value.signed_value == 41 &&
-        value.wide == 100
-    );
+    return (value.narrow == 5 && value.unsigned_narrow == 7 && value.signed_value == 41 && value.wide == 100);
 }
 
 BRAY_EXPORT uint64_t bray_foreign_record_size(void)
@@ -210,11 +205,17 @@ BRAY_EXPORT BrayLargeRecord bray_foreign_large_record(BrayLargeRecord value)
     return (BrayLargeRecord){4, 5, 6};
 }
 
-BRAY_EXPORT BrayForeignRecord bray_foreign_combined_record(
-    BrayForeignRecord first, BrayLargeRecord second, uint64_t tail)
+BRAY_EXPORT BrayForeignRecord
+bray_foreign_combined_record(BrayForeignRecord first, BrayLargeRecord second, uint64_t tail)
 {
-    if (first.narrow != 5 || first.unsigned_narrow != 7 || first.signed_value != 41 || first.wide != 100 ||
-        second.first != 4 || second.second != 5 || second.third != 6 || tail != 7)
+    if (first.narrow != 5 ||
+        first.unsigned_narrow != 7 ||
+        first.signed_value != 41 ||
+        first.wide != 100 ||
+        second.first != 4 ||
+        second.second != 5 ||
+        second.third != 6 ||
+        tail != 7)
         return (BrayForeignRecord){0, 0, 0, 0};
 
     first.wide += second.first + second.second + second.third + tail;
@@ -222,31 +223,66 @@ BRAY_EXPORT BrayForeignRecord bray_foreign_combined_record(
 }
 
 BRAY_EXPORT int32_t bray_foreign_integer_pressure(
-    uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e,
-    BrayForeignRecord value, uint64_t tail)
+    uint64_t a,
+    uint64_t b,
+    uint64_t c,
+    uint64_t d,
+    uint64_t e,
+    BrayForeignRecord value,
+    uint64_t tail
+)
 {
-    return a == 1 && b == 2 && c == 3 && d == 4 && e == 5 && tail == 6 &&
-        bray_foreign_validate_record(value);
+    return a == 1 && b == 2 && c == 3 && d == 4 && e == 5 && tail == 6 && bray_foreign_validate_record(value);
 }
 
 BRAY_EXPORT int32_t bray_foreign_mixed_pressure(
-    uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f,
-    BrayMixedRecord value, double tail)
+    uint64_t a,
+    uint64_t b,
+    uint64_t c,
+    uint64_t d,
+    uint64_t e,
+    uint64_t f,
+    BrayMixedRecord value,
+    double tail
+)
 {
-    return a == 1 && b == 2 && c == 3 && d == 4 && e == 5 && f == 6 && tail == 8.0 &&
-        value.integer == 41 && value.real == 2.5;
+    return a == 1 &&
+        b == 2 &&
+        c == 3 &&
+        d == 4 &&
+        e == 5 &&
+        f == 6 &&
+        tail == 8.0 &&
+        value.integer == 41 &&
+        value.real == 2.5;
 }
 
 BRAY_EXPORT int32_t bray_foreign_vector_pressure(
-    double a, double b, double c, double d, double e, double f, double g,
-    BrayDoublePair value, double tail)
+    double a,
+    double b,
+    double c,
+    double d,
+    double e,
+    double f,
+    double g,
+    BrayDoublePair value,
+    double tail
+)
 {
-    return a == 1 && b == 2 && c == 3 && d == 4 && e == 5 && f == 6 && g == 7 &&
-        tail == 8 && value.first == 10 && value.second == 20;
+    return a == 1 &&
+        b == 2 &&
+        c == 3 &&
+        d == 4 &&
+        e == 5 &&
+        f == 6 &&
+        g == 7 &&
+        tail == 8 &&
+        value.first == 10 &&
+        value.second == 20;
 }
 
-BRAY_EXPORT BrayLargeRecord bray_foreign_result_pressure(
-    uint64_t a, uint64_t b, uint64_t c, uint64_t d, BrayForeignRecord value, uint64_t tail)
+BRAY_EXPORT BrayLargeRecord
+bray_foreign_result_pressure(uint64_t a, uint64_t b, uint64_t c, uint64_t d, BrayForeignRecord value, uint64_t tail)
 {
     if (a != 1 || b != 2 || c != 3 || d != 4 || !bray_foreign_validate_record(value))
         return (BrayLargeRecord){0, 0, 0};
@@ -283,7 +319,8 @@ BRAY_EXPORT int32_t bray_foreign_large_record_callback(BrayLargeRecord (*callbac
 }
 
 BRAY_EXPORT int32_t bray_foreign_result_pressure_callback(
-    BrayLargeRecord (*callback)(uint64_t, uint64_t, uint64_t, uint64_t, BrayForeignRecord, uint64_t))
+    BrayLargeRecord (*callback)(uint64_t, uint64_t, uint64_t, uint64_t, BrayForeignRecord, uint64_t)
+)
 {
     BrayLargeRecord result = callback(1, 2, 3, 4, (BrayForeignRecord){5, 7, 41, 100}, 5);
 
@@ -342,16 +379,14 @@ BRAY_EXPORT int32_t bray_foreign_resource_release(uint64_t handle, bool fail)
 
     uint64_t current = atomic_load_explicit(&live_resources, memory_order_relaxed);
 
-    while (
-        current != 0 &&
-        !atomic_compare_exchange_weak_explicit(
-            &live_resources,
-            &current,
-            current - 1,
-            memory_order_relaxed,
-            memory_order_relaxed
-        )
-    )
+    while (current != 0 &&
+           !atomic_compare_exchange_weak_explicit(
+               &live_resources,
+               &current,
+               current - 1,
+               memory_order_relaxed,
+               memory_order_relaxed
+           ))
     {
     }
 
@@ -363,11 +398,7 @@ BRAY_EXPORT uint64_t bray_foreign_resource_live_count(void)
     return atomic_load_explicit(&live_resources, memory_order_relaxed);
 }
 
-BRAY_EXPORT int32_t bray_foreign_invoke(
-    BrayForeignCallback callback,
-    void* context,
-    int32_t value
-)
+BRAY_EXPORT int32_t bray_foreign_invoke(BrayForeignCallback callback, void* context, int32_t value)
 {
     if (callback == NULL)
         return -100;
@@ -375,11 +406,7 @@ BRAY_EXPORT int32_t bray_foreign_invoke(
     return callback(context, value);
 }
 
-BRAY_EXPORT int32_t bray_foreign_invoke_reentrant(
-    BrayForeignCallback callback,
-    void* context,
-    int32_t value
-)
+BRAY_EXPORT int32_t bray_foreign_invoke_reentrant(BrayForeignCallback callback, void* context, int32_t value)
 {
     if (callback == NULL)
         return -100;
@@ -415,11 +442,7 @@ static void* invoke_callback_thread(void* raw_invocation)
 }
 #endif
 
-BRAY_EXPORT int32_t bray_foreign_invoke_on_thread(
-    BrayForeignCallback callback,
-    void* context,
-    int32_t value
-)
+BRAY_EXPORT int32_t bray_foreign_invoke_on_thread(BrayForeignCallback callback, void* context, int32_t value)
 {
     CallbackInvocation invocation = {callback, context, value, -100};
 
@@ -444,12 +467,8 @@ BRAY_EXPORT int32_t bray_foreign_invoke_on_thread(
     return invocation.result;
 }
 
-BRAY_EXPORT int32_t bray_foreign_invoke_concurrently(
-    BrayForeignCallback callback,
-    void* context,
-    int32_t first_value,
-    int32_t second_value
-)
+BRAY_EXPORT int32_t
+bray_foreign_invoke_concurrently(BrayForeignCallback callback, void* context, int32_t first_value, int32_t second_value)
 {
     CallbackInvocation first = {callback, context, first_value, -100};
     CallbackInvocation second = {callback, context, second_value, -100};

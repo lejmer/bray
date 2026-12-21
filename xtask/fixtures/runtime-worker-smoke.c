@@ -1,7 +1,14 @@
 static atomic_uint worker_create_attempts;
 
 #if defined(_WIN32)
-typedef HANDLE (WINAPI *CreateThreadFunction)(LPSECURITY_ATTRIBUTES, SIZE_T, LPTHREAD_START_ROUTINE, LPVOID, DWORD, LPDWORD);
+typedef HANDLE(WINAPI* CreateThreadFunction)(
+    LPSECURITY_ATTRIBUTES,
+    SIZE_T,
+    LPTHREAD_START_ROUTINE,
+    LPVOID,
+    DWORD,
+    LPDWORD
+);
 
 static HANDLE WINAPI counted_create_thread(
     LPSECURITY_ATTRIBUTES security,
@@ -14,7 +21,8 @@ static HANDLE WINAPI counted_create_thread(
 {
     atomic_fetch_add(&worker_create_attempts, 1);
 
-    CreateThreadFunction create = (CreateThreadFunction)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "CreateThread");
+    CreateThreadFunction create =
+        (CreateThreadFunction)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "CreateThread");
 
     if (create == NULL)
         abort();
@@ -75,12 +83,7 @@ static atomic_bool worker_ordering_failure;
 static _Thread_local uint64_t worker_attachment;
 static _Thread_local pthread_t worker_native_thread;
 
-int __wrap_pthread_create(
-    pthread_t* thread,
-    const pthread_attr_t* attributes,
-    void* (*entry)(void*),
-    void* context
-)
+int __wrap_pthread_create(pthread_t* thread, const pthread_attr_t* attributes, void* (*entry)(void*), void* context)
 {
     atomic_fetch_add(&worker_create_attempts, 1);
 
@@ -101,13 +104,11 @@ int __wrap_pthread_join(pthread_t thread, void** result)
 
 static uint32_t worker_smoke_cleanup(uint64_t identity)
 {
-    if (
-        identity == 0 ||
+    if (identity == 0 ||
         identity != worker_attachment ||
         !pthread_equal(worker_native_thread, pthread_self()) ||
         bray_runtime_current_native_thread_identity() != 0 ||
-        atomic_load(&worker_unbound) != 0
-    )
+        atomic_load(&worker_unbound) != 0)
         atomic_store(&worker_ordering_failure, 1);
 
     atomic_fetch_add(&worker_cleanups, 1);
@@ -135,10 +136,7 @@ static uint32_t worker_smoke_callback(
             atomic_fetch_add(&worker_retains, 1);
             break;
         case 1:
-            if (
-                atomic_load(&worker_releases) + 1 == atomic_load(&worker_retains) &&
-                atomic_load(&worker_cleanups) != 1
-            )
+            if (atomic_load(&worker_releases) + 1 == atomic_load(&worker_retains) && atomic_load(&worker_cleanups) != 1)
                 atomic_store(&worker_ordering_failure, 1);
 
             atomic_fetch_add(&worker_releases, 1);
@@ -147,10 +145,7 @@ static uint32_t worker_smoke_callback(
             worker_attachment = bray_runtime_current_native_thread_identity();
             worker_native_thread = pthread_self();
 
-            if (
-                worker_attachment == 0 ||
-                bray_runtime_thread_attachment_cleanup(worker_smoke_cleanup) != 0
-            )
+            if (worker_attachment == 0 || bray_runtime_thread_attachment_cleanup(worker_smoke_cleanup) != 0)
                 abort();
 
             atomic_fetch_add(&worker_bound, 1);
@@ -189,12 +184,10 @@ static int check_worker_runtime(void)
     unsigned joined = atomic_load(&worker_joins);
     unsigned live = atomic_load(&live_allocations);
 
-    if (
-        bray_runtime_initialization() != 0 ||
+    if (bray_runtime_initialization() != 0 ||
         bray_runtime_scheduler_creation(5, 0, 4, &scheduler) != 0 ||
         bray_runtime_worker_creation(&scheduler, &callback, &workers) != 0 ||
-        atomic_load(&worker_create_attempts) != created
-    )
+        atomic_load(&worker_create_attempts) != created)
         return 248;
 
     bray_runtime_scheduler_destruction(&scheduler);
@@ -213,13 +206,11 @@ static int check_worker_runtime(void)
     // rolls back without closing the pool, so the blocked worker continues later.
     atomic_store(&reject_worker_creation, 1);
 
-    if (
-        bray_runtime_worker_demand(&workers, 1, &failure) == 0 ||
+    if (bray_runtime_worker_demand(&workers, 1, &failure) == 0 ||
         failure.stage != 2 ||
         failure.category == 0 ||
         failure.native_code != EAGAIN ||
-        bray_runtime_worker_demand(&workers, 2, &failure) != 0
-    )
+        bray_runtime_worker_demand(&workers, 2, &failure) != 0)
         return 249;
 
     if (bray_runtime_worker_demand(&workers, 0, &failure) != 0 || failure.stage != 0)
@@ -233,8 +224,7 @@ static int check_worker_runtime(void)
     uint32_t shutdown = shutdown_product();
     atomic_store(&reject_allocations, 0);
 
-    if (
-        shutdown != 0 ||
+    if (shutdown != 0 ||
         atomic_load(&worker_ordering_failure) ||
         atomic_load(&worker_create_attempts) != created + 2 ||
         atomic_load(&worker_joins) != joined + 1 ||
@@ -245,8 +235,7 @@ static int check_worker_runtime(void)
         atomic_load(&worker_cleanups) != 1 ||
         atomic_load(&worker_completions) != 1 ||
         atomic_load(&allocation_attempts) != attempts ||
-        atomic_load(&live_allocations) != live
-    )
+        atomic_load(&live_allocations) != live)
         return 250;
 
     fprintf(stdout, "worker rollback: created=1 rejected=1 joined=1 cleanup=1 shutdown_allocations=0\n");
