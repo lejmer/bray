@@ -706,6 +706,7 @@ mod tests {
             ("low < high && high > 0;", SyntaxKind::AmpersandAmpersandToken),
             ("a < b || c > d + 1;", SyntaxKind::PipePipeToken),
             ("left < right + 1 && right > other;", SyntaxKind::AmpersandAmpersandToken),
+            ("a < b && c >= d;", SyntaxKind::AmpersandAmpersandToken),
         ] {
             let sources = source_store([text]);
             let mut parser = Parser::new(source(&sources, 0));
@@ -730,6 +731,22 @@ mod tests {
 
             assert_eq!(count_generic_argument_lists(&expression), 1, "{text}");
             assert!(diagnostics.is_empty(), "{text}: {diagnostics:?}");
+        }
+    }
+
+    #[test]
+    fn a_later_greater_or_equal_comparison_does_not_close_a_generic_argument_list() {
+        for text in [
+            "f(a < b, c >= d);",
+            "f(a < b(), c, d >= e);",
+            "f(a < b, c < d >>= e);",
+        ] {
+            let sources = source_store([text]);
+            let mut parser = Parser::new(source(&sources, 0));
+            let mut boundary = |parser: &mut Parser| parser.at(SyntaxKind::SemicolonToken);
+            let expression = parser.parse_expression_until(&mut boundary);
+
+            assert_eq!(count_generic_argument_lists(&expression), 0, "{text}");
         }
     }
 
