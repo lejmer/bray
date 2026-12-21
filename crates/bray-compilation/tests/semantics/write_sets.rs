@@ -1,4 +1,5 @@
 use bray_diagnostics::{DiagnosticKind, DiagnosticLabelKind, SeverityKind};
+use bray_testing::assert_goal_state_diagnostic_kind;
 
 use super::call_requirements::unproven_calls;
 use super::execution_promises::assert_broken;
@@ -489,4 +490,54 @@ fn a_call_that_changes_what_a_stored_borrow_reaches_keeps_the_borrow() {
         ),
         ["one(other.value)", "one(cell.value)"],
     );
+}
+
+#[test]
+fn code_that_gets_a_returned_raw_pointer_changes_only_what_the_pointer_borrows() {
+    for (clause, valid) in [
+        ("borrows(buffer.pointer[buffer.count..buffer.capacity])", true),
+        ("borrows(buffer.pointer)", true),
+        ("borrows(buffer)", false),
+        ("", false),
+    ] {
+        let application = compilation(&format!(
+            r#"
+                trusted module app;
+
+                using core.memory;
+
+                struct Buffer
+                    requires(self.count <= self.capacity)
+                {{
+                    pointer: DataPointer<u8>;
+                    mut capacity: usize;
+                    mut count: usize;
+                }}
+
+                extern trusted func spare(pos buffer: &mut Buffer) -> DataPointer<u8>
+                    {clause}
+                    writes()
+                    uses(raw_memory);
+
+                extern trusted func fill(pos destination: DataPointer<u8>) uses(raw_memory);
+
+                trusted func run(pos buffer: &mut Buffer)
+                    requires(buffer.capacity == 8)
+                    ensures(buffer.capacity == 8)
+                    uses(raw_memory)
+                {{
+                    let destination = trusted spare(buffer);
+                    trusted fill(destination);
+                }}
+            "#
+        ));
+
+        let diagnostics = application.check_diagnostics();
+
+        if valid {
+            assert!(!diagnostics.has_errors(), "{clause}: {diagnostics:#?}");
+        } else {
+            assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingPostconditionNotProven);
+        }
+    }
 }

@@ -87,8 +87,8 @@ impl WriteSet {
         }
     }
 
-    /// Visits the operands of an operation that lead the code it runs to what that code may change. An input of a call
-    /// with a listed write set comes with its position.
+    /// Visits the operands of an operation that lead the code it runs to what that code may change. An input of a
+    /// callable with a listed write set comes with its position.
     pub(in crate::body) fn for_each_operand(
         &self,
         operation: &MirOperationKind,
@@ -101,6 +101,14 @@ impl WriteSet {
 
                     if self.includes(position) {
                         visit(argument.value(), Some(position));
+                    }
+                }
+            }
+            // An operation that replaces a call takes its inputs in the order of the declaration.
+            MirOperationKind::Memory(memory) if self.is_listed() => {
+                for (operand, position) in memory.operands().iter().zip(0..) {
+                    if self.includes(position) {
+                        visit(operand, Some(position));
                     }
                 }
             }

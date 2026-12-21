@@ -4,7 +4,7 @@ use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_ir::{
     MirAsyncOperation, MirBlockId, MirCall, MirCallTarget, MirCleanupPhase, MirOperand, MirOperation, MirOperationId,
     MirOperationKind, MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorage, MirStorageId,
-    MirStorageKind, MirTerminatorKind, MirUnit,
+    MirStorageKind, MirTerminatorKind, MirUnit, MirValueId,
 };
 use bray_symbols::{
     AnySymbolId, BorrowKind, CallableConstness, CallablePhaseBehaviors, ExecutionProperty, SemanticValueStore,
@@ -184,7 +184,8 @@ impl Reach {
 
                 let given = match location {
                     BodyLocation::Operation(id) => {
-                        let operation = unit.operation(id).expect("a block lists operations of its body").kind();
+                        let changing = unit.operation(id).expect("a block lists operations of its body");
+                        let operation = changing.kind();
                         let writes = others.get(&id);
 
                         settled = settled_receiver(unit, loans, operation);
@@ -229,9 +230,12 @@ impl Reach {
                             given
                         };
 
-                        if hands_out_pointer(unit, loans, id) {
+                        if let Some(pointer) = handed_out_pointer(unit, loans, id) {
+                            let after = analysis.after(state, id, changing);
+                            let held = analysis.operand(&after, &MirOperand::Value(pointer));
+
                             // Nothing may write through a pointer that comes from a shared borrow.
-                            for loan in state.writable(loans, &given_to(&WriteSet::anything()).all(), false) {
+                            for loan in after.writable(loans, &held, false) {
                                 pointers.push((id, pointed_into(unit, loans.loan(loan).place())));
                             }
                         }
@@ -504,6 +508,8 @@ fn other_code(
     futures: &HashMap<MirStorageId, EndChanges>,
     operation: &MirOperationKind,
 ) -> WriteSet {
+    let declared_writes = || (loans.rules.declared)(operation).and_then(|declared| declared.writes.clone());
+
     let changes_anything = match operation {
         MirOperationKind::Call(call) => match call.target() {
             // A predicate only observes.
@@ -512,9 +518,7 @@ fn other_code(
             MirCallTarget::Runtime(runtime) if runtime.is_cleanup_shield() => false,
             _ if call.phase_behaviors().is_some_and(is_pure) => false,
             _ => {
-                let declared = (loans.rules.declared)(operation).and_then(|declared| declared.writes.clone());
-
-                return match declared {
+                return match declared_writes() {
                     Some(writes) => writes,
                     // Without a clause, a `const` function may change what its parameters and its receiver reach.
                     None if calls_constant(unit, loans.values(), call) => WriteSet::mutable_inputs(),
@@ -526,10 +530,16 @@ fn other_code(
             changes_at_end(loans, futures, operation) == Some(EndChanges::Anything)
         }
         MirOperationKind::Memory(memory) => {
-            !only_observes(memory.kind())
+            let changes = !only_observes(memory.kind())
                 && !memory
                     .contract()
-                    .is_some_and(|contract| contract.constant().is_some() || is_pure(contract.behaviors()))
+                    .is_some_and(|contract| contract.constant().is_some() || is_pure(contract.behaviors()));
+
+            if changes && let Some(writes) = declared_writes() {
+                return writes;
+            }
+
+            changes
         }
         MirOperationKind::Async(operation) => runs_other_code(operation),
         MirOperationKind::Host(_)
@@ -619,12 +629,11 @@ fn is_pure(behaviors: &CallablePhaseBehaviors) -> bool {
     behaviors.body().promises(ExecutionProperty::Pure)
 }
 
-/// Whether the result of an operation is a raw pointer, which may reach what the operation got.
-fn hands_out_pointer(unit: &MirUnit, loans: &Loans<'_>, operation: MirOperationId) -> bool {
+/// Returns the result of an operation when it is a raw pointer. It may reach what its loans borrow.
+fn handed_out_pointer(unit: &MirUnit, loans: &Loans<'_>, operation: MirOperationId) -> Option<MirValueId> {
     unit.operation(operation)
         .and_then(MirOperation::result)
-        .and_then(|result| unit.value(result))
-        .is_some_and(|result| loans.is_raw_pointer(result.ty()))
+        .filter(|result| unit.value(*result).is_some_and(|value| loans.is_raw_pointer(value.ty())))
 }
 
 /// Whether a memory operation changes nothing.
