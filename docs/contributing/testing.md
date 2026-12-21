@@ -221,12 +221,9 @@ evaluations. These checks are independent of CPU speed and system load.
 
 For compiler phase timings and query reuse counters, see [Compiler profiling](profiling.md).
 
-A reference run on 2026-10-29 with a four-CPU Linux quota completed 1,911 fast tests in 57.89 seconds. All 277 slow
-tests passed in the four-shard CI arrangement in a further 8 minutes 44 seconds, covering all 2,188 compiled tests
-without missing or duplicated identities. This is about ten minutes for complete execution across the tiers. A single
-`--tier all` run completed the same 2,188 tests in 8 minutes 8 seconds. The first optimized test-profile build took
-7 minutes 7 seconds with dependencies already available. Build time is reported separately from the timing targets and
-operational timeout.
+On 2026-12-21 the fast tier of the `compilation` package set completed 2,944 tests in 121 seconds on the four-CPU Linux
+CI runner. The batches together took about 440 seconds of test time, so four workers can't finish them much sooner. Build
+time is reported separately from the timing targets and operational timeout.
 
 ## Compiler test targets
 
