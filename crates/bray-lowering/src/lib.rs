@@ -43,6 +43,6 @@ pub use realization::{
 pub use result::{CompileTimeUnit, LoweredUnit};
 pub use synthetic::{
     DestructionBody, HeapStorageLoweringInput, HeapStorageMethod, SyntheticLoweringContext, SyntheticLoweringError,
-    TypeFormPart, expand_lifecycle_continuations, lower_generator_callable, lower_heap_storage, lower_lifecycle,
+    TypeFormPart, expand_lifecycle_continuations, lower_heap_storage, lower_iteration_callable, lower_lifecycle,
     lower_numeric_callable, lower_type_form_comparison,
 };

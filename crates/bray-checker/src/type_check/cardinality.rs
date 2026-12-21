@@ -41,9 +41,9 @@ pub(crate) fn array_generator_diagnostic(
     .with_note(DiagnosticNote::new(note))
 }
 
-/// Describes an array generator over a range that isn't known to have as many elements as the array. `elements` is how
-/// many the range has, when that is known.
-pub(crate) fn range_length_problem<C>(
+/// Describes an array generator over a source that isn't known to have as many elements as the array. `elements` is how
+/// many the source has, when that is known.
+pub(crate) fn source_length_problem<C>(
     request: CheckerUnitView<'_, C>,
     array: TypeId,
     elements: Option<u64>,
@@ -59,17 +59,17 @@ where
     let required = diagnostic_array_length(request, *length);
 
     Ok(match elements {
-        Some(elements) => DiagnosticArrayGeneratorCardinalityProblem::RangeLengthMismatch {
+        Some(elements) => DiagnosticArrayGeneratorCardinalityProblem::SourceLengthMismatch {
             element,
-            range_length: DiagnosticArrayLength::Exact(elements),
+            source_length: DiagnosticArrayLength::Exact(elements),
             required,
         },
-        None => DiagnosticArrayGeneratorCardinalityProblem::RangeLengthNotProven { element, required },
+        None => DiagnosticArrayGeneratorCardinalityProblem::SourceLengthNotProven { element, required },
     })
 }
 
 /// Finds the array generators whose body doesn't yield exactly once for each element, or whose source has no known
-/// number of elements. Whether a range has as many elements as the array is decided on the lowered body.
+/// number of elements. Whether a source has as many elements as the array is decided on the lowered body.
 pub(super) fn unproven_array_generators<C>(
     request: CheckerUnitView<'_, C>,
     types: &CheckedExpressionTypes,
@@ -163,12 +163,19 @@ where
         }));
     }
 
-    // Only the built-in implementations of a range can't be replaced by a cursor that gives another number of elements.
+    // Only the built-in implementations of ranges, arrays and slices can't be replaced by a cursor that gives another
+    // number of elements.
     let iterate = request
         .available_compiler_known_symbols()
         .symbol_implementation(selection.iterate().definition().symbol());
 
-    if let Some(ImplementationHook::RangeSharedIterate | ImplementationHook::RangeMoveIterate) = iterate {
+    if let Some(
+        ImplementationHook::RangeSharedIterate
+        | ImplementationHook::RangeMoveIterate
+        | ImplementationHook::SequenceIterate
+        | ImplementationHook::ArrayMoveIterate,
+    ) = iterate
+    {
         return Ok(None);
     }
 
@@ -179,7 +186,7 @@ where
             element: diagnostic_type(request, *element)?,
             required: diagnostic_array_length(request, *result_length),
         },
-        note: DiagnosticNoteKind::ArrayGeneratorNeedsRange,
+        note: DiagnosticNoteKind::ArrayGeneratorNeedsCountedSource,
     }))
 }
 

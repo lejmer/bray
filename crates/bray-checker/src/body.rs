@@ -14,6 +14,7 @@ mod diagnostic;
 mod elaboration;
 mod escapes;
 mod facts;
+mod filled_arrays;
 mod initialization;
 mod known;
 mod liveness;

@@ -79,7 +79,7 @@ impl Compilation {
                         || hook.hook().is_scalar_operator()
                         || hook.hook().is_string_comparison()
                         || hook.hook().is_type_form_comparison()
-                        || hook.hook().is_generator_iteration())
+                        || hook.hook().is_cursor_operation())
             })
             .map(|hook| hook.hook()))
     }
@@ -122,8 +122,8 @@ impl Compilation {
             }
         };
 
-        if hook.is_generator_iteration() {
-            return bray_lowering::lower_generator_callable(
+        if hook.is_cursor_operation() {
+            return bray_lowering::lower_iteration_callable(
                 self.semantic_value_store()?,
                 self.available_compiler_known_symbols(),
                 unit,

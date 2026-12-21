@@ -13,9 +13,10 @@ use super::fixtures::{
     ASYNC_ERROR_FIXTURE, ASYNC_I32_FIXTURE, ASYNC_TASK_PANIC_SHUTDOWN_FIXTURE, ASYNC_TASKS_FIXTURE, ASYNC_UNIT_FIXTURE,
     ATOMIC_FIXTURE, CALL_REBORROWS_FIXTURE, ENTRY_RESULT_FIXTURE, GUARDED_PART_CLEANUP_FIXTURE,
     GUARDED_ROOT_CLEANUP_FIXTURE, HEAP_STORAGE_FIXTURE, MEMORY_FIXTURE, MEMORY_LAYOUT_FIXTURE,
-    PATTERN_CONDITIONS_FIXTURE, PRODUCT_NAME, RANGE_FIXTURE, STANDARD_MEMORY_SOURCE, STANDARD_POINTER_SOURCE,
-    STANDARD_RUN_SOURCE, STANDARD_TASK_SOURCE, STANDARD_TESTING_SOURCE, STANDARD_TEXT_FIXTURE, STARTUP_FIXTURE,
-    SYNC_CATCH_PROPAGATION_FIXTURE, SYNC_PANIC_FIXTURE, TEXT_CURSOR_FIXTURE, VALUE_REPLACEMENT_FIXTURE,
+    PATTERN_CONDITIONS_FIXTURE, PRODUCT_NAME, RANGE_FIXTURE, SEQUENCE_ITERATION_FIXTURE, STANDARD_MEMORY_SOURCE,
+    STANDARD_POINTER_SOURCE, STANDARD_RUN_SOURCE, STANDARD_TASK_SOURCE, STANDARD_TESTING_SOURCE, STANDARD_TEXT_FIXTURE,
+    STARTUP_FIXTURE, SYNC_CATCH_PROPAGATION_FIXTURE, SYNC_PANIC_FIXTURE, TEXT_CURSOR_FIXTURE,
+    VALUE_REPLACEMENT_FIXTURE,
 };
 use super::hello::audit_standard_hello_world;
 use super::libraries::audit_native_libraries;
@@ -69,6 +70,8 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
     xtask::progress::run("Checking native startup", || audit_startup(native))?;
 
     xtask::progress::run("Checking half-open range execution", || audit_half_open_ranges(native))?;
+
+    xtask::progress::run("Checking array and slice iteration", || audit_sequence_iteration(native))?;
 
     xtask::progress::run("Checking nullable state queries", || audit_nullable_state_queries(native))?;
 
@@ -240,6 +243,17 @@ fn audit_startup(native: NativeAuditTarget<'_>) -> Result<(), String> {
 
 fn audit_half_open_ranges(native: NativeAuditTarget<'_>) -> Result<(), String> {
     audit_repeatable_fixture(native, "bray-native-range-", RANGE_FIXTURE, 0, "half-open ranges", &[])
+}
+
+fn audit_sequence_iteration(native: NativeAuditTarget<'_>) -> Result<(), String> {
+    audit_repeatable_fixture(
+        native,
+        "bray-native-sequence-",
+        SEQUENCE_ITERATION_FIXTURE,
+        0,
+        "array and slice iteration",
+        &[],
+    )
 }
 
 fn audit_entry_result(native: NativeAuditTarget<'_>) -> Result<(), String> {

@@ -450,7 +450,7 @@ fn renderer_localizes_propagation_and_array_cardinality_causes() {
 
     assert_eq!(
         renderer.render(&unavailable_count).message(),
-        "fixed-array generator of bool from app.Items requires 2 elements, but only a range has a known number of elements"
+        "fixed-array generator of bool from app.Items requires 2 elements, but only a range, an array and a slice have a known number of elements"
     );
 
     assert_eq!(

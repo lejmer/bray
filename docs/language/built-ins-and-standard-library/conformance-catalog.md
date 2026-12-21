@@ -166,6 +166,17 @@ For each target-available integer scalar type `T`, Bray provides exact implement
 Their associated types, cursor behavior, order, finiteness, and cardinality follow the
 [range-expression contract](../expressions/range-expressions.md).
 
+For each type `T` and each length `N`, Bray provides exact implementations for:
+
+- `&[T; N](Iterable)`,
+- `&mut [T; N](Iterable)`,
+- `[T; N](Iterable)`,
+- `&[T](Iterable)`,
+- `&mut [T](Iterable)`.
+
+Their associated types, cursor behavior, order, finiteness, and cardinality follow
+[array and slice iteration](../types/type-forms.md#array-and-slice-iteration).
+
 Bray provides the `Equatable` and `Comparable` implementations for scalar types, `string`, and type forms, the
 arithmetic operator implementations for numeric types, and the `CheckedConvertTo` implementations between integer types,
 that [built-in implementations](built-in-trait-implementations.md#built-in-implementations) lists.

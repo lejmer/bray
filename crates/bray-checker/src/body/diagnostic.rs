@@ -21,7 +21,7 @@ use super::obligations::{
 };
 use crate::diagnostic::{expression_category, expression_snippet, expression_span};
 use crate::portable_condition::{body_condition, condition_over, portable_condition};
-use crate::type_check::{array_generator_diagnostic, range_length_problem};
+use crate::type_check::{array_generator_diagnostic, source_length_problem};
 use crate::{CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
 /// Returns the requirement of the call at `source` as the callee states it, and the part `missing` of it that the call
@@ -210,11 +210,11 @@ pub fn missing_proof_diagnostics<C: CheckerRequestContext + ?Sized>(
                     .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::CallableResultRequired, span))
                     .with_note(DiagnosticNote::new(DiagnosticNoteKind::ReturnRequiredResult))
             }
-            MirRequiredProof::RangeFillsArray { array, .. } => {
-                let problem = range_length_problem(request, *array, *elements)?;
+            MirRequiredProof::RangeFillsArray { array, .. } | MirRequiredProof::ElementsFillArray { array, .. } => {
+                let problem = source_length_problem(request, *array, *elements)?;
                 let span = expression_span(request, iterated_expression(request, *source));
 
-                array_generator_diagnostic(id, span, problem, DiagnosticNoteKind::ArrayGeneratorRangeMustMatchLength)
+                array_generator_diagnostic(id, span, problem, DiagnosticNoteKind::ArrayGeneratorSourceMustMatchLength)
             }
         };
 

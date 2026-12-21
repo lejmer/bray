@@ -52,8 +52,8 @@ fn fixed_array_generators_report_how_many_elements_a_literal_range_has() {
         assert_generator_problem(&literal_range_generator(range, length), range, |problem| {
             matches!(
                 problem,
-                Problem::RangeLengthMismatch {
-                    range_length: DiagnosticArrayLength::Exact(actual),
+                Problem::SourceLengthMismatch {
+                    source_length: DiagnosticArrayLength::Exact(actual),
                     required: DiagnosticArrayLength::Exact(required),
                     ..
                 } if *actual == elements && *required == length
@@ -185,7 +185,7 @@ fn fixed_array_generators_reject_ranges_whose_count_is_not_known() {
         assert_generator_problem(source, range, |problem| {
             matches!(
                 problem,
-                Problem::RangeLengthNotProven { .. } | Problem::RangeLengthMismatch { .. }
+                Problem::SourceLengthNotProven { .. } | Problem::SourceLengthMismatch { .. }
             )
         });
     }
@@ -242,7 +242,9 @@ fn fixed_array_generators_reject_cursors_that_can_give_any_number_of_elements() 
             }
         }
 
-        impl ArrayIterable = &[i32; 2](Iterable)
+        struct Items {}
+
+        impl ItemsIterable = &Items(Iterable)
         {
             type Element = i32;
             type Cursor = Repeat;
@@ -253,12 +255,12 @@ fn fixed_array_generators_reject_cursors_that_can_give_any_number_of_elements() 
             }
         }
 
-        func build(pos values: [i32; 2]) -> [i32; 2]
+        func build(pos items: Items) -> [i32; 2]
         {
-            return [each value in values { yield value; }];
+            return [each item in items { yield item; }];
         }
         "#,
-        "values",
+        "items",
         |problem| matches!(problem, Problem::SourceCountUnavailable { .. }),
     );
 }

@@ -258,12 +258,12 @@ pub(in crate::output::diagnostic::json) fn array_generator_problem_json(
             problem_type("element", element),
             problem_array_length("required", *required),
         ],
-        Problem::RangeLengthMismatch { element, range_length, required } => vec![
+        Problem::SourceLengthMismatch { element, source_length, required } => vec![
             problem_type("element", element),
-            problem_array_length("range_length", *range_length),
+            problem_array_length("source_length", *source_length),
             problem_array_length("required", *required),
         ],
-        Problem::RangeLengthNotProven { element, required } => vec![
+        Problem::SourceLengthNotProven { element, required } => vec![
             problem_type("element", element),
             problem_array_length("required", *required),
         ],

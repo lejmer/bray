@@ -41,24 +41,26 @@ nearest enclosing array generator region.
 A fixed-size array generator must yield exactly one element per iteration and exactly `N` total elements, where `N` is
 the resulting array length. That length may be zero when the source has zero iterations.
 
-Only a range has a known count, which is `max(end - start, 0)`, as
-[range cardinality](range-expressions.md#cardinality) defines. The number of elements that any other source produces
-depends on its cursor, and the [`Iterator`](../types/implementations.md#iteration-traits) contract doesn't state that
-number.
+Ranges, arrays and slices have a known count. For a range it is `max(end - start, 0)`, as
+[range cardinality](range-expressions.md#cardinality) defines. For an array or a slice it is what `length()` returns, as
+[array and slice iteration](../types/type-forms.md#array-and-slice-iteration) defines. The number of elements that any
+other source produces depends on its cursor, and the [`Iterator`](../types/implementations.md#iteration-traits) contract
+doesn't state that number.
 
 The expression is valid only when [contract
 reasoning](../contracts-and-trust/contract-reasoning.md#required-evidence-and-proof-limits) establishes that the
 source's count is `N`. This holds for `0..4` in an array of length `4`, for `0..N` in an array of length `N`, and for a
-runtime range `0..n` after `assert(n == N)`. A source with no known count is rejected.
+runtime range `0..n` after `assert(n == N)`. It holds for every array of length `N`, and for a slice `values` after
+`assert(values.length() == N)`. A source with no known count is rejected.
 
-An array is such a source too. To build an array from the elements of another one, iterate over the indexes:
+An array can therefore be built from the elements of another one:
 
 ```bray
 let doubled: [i32; 4] =
 [
-    each index in 0..4
+    each value in values
     {
-        yield values[index] * 2;
+        yield value.* * 2;
     }
 ];
 ```

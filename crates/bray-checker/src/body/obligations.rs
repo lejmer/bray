@@ -6,31 +6,27 @@ use bray_bound_tree::{BoundOperator, BoundSourceAnchor, PatternOperation};
 use bray_diagnostics::DiagnosticWitnessTransferKind;
 use bray_ir::{
     MirAggregateKind, MirBlockId, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirProjectionKind,
-    MirRequiredProof, MirStorageId, MirTerminatorKind, MirUnit, MirValueId,
+    MirRequiredProof, MirTerminatorKind, MirUnit, MirValueId,
 };
 use bray_symbols::{
     AnySymbolId, CallFacts, CallableExecutionContract, CallableInstanceData, ConstantTermId, ExecutionProperty,
     PredicateDefinitionSymbolId, PredicateDomain, PredicateSemanticSummary, SemanticValueStore,
     SemanticValueStoreError, TypeData, TypeId, UnionVariantSymbolId,
 };
-use num_bigint::BigInt;
 
 use super::accesses::source;
 use super::callees::{KnownCallees, promised_facts};
 use super::dataflow::BodyLocation;
 use super::facts::BodyFacts;
 use super::known::gaps;
-use super::known::{BodyInput, BodyPremises, CalleeBodies, ContractCall, ImpliedFacts, KnownFacts, compare, integer};
-use super::parts::part_of;
+use super::known::{BodyInput, BodyPremises, CalleeBodies, ContractCall, ImpliedFacts, KnownFacts};
 use super::promises::{Breach, BrokenPromise, ExecutionPromise};
 use super::recursion::{CallSizes, InputSize, RecursiveCall, endless_call};
 use super::repeated::without_repeated_cleanups;
-use super::terms::{BodyTerms, RANGE_BOUNDS, absent};
+use super::terms::{BodyTerms, absent};
 use super::types::BodyTypes;
 use super::values::TypeRequirements;
-use crate::execution_guarantees::{
-    ConditionEncoder, FactGroups, Facts, decode_condition, literal_integer, only_type_argument,
-};
+use crate::execution_guarantees::{ConditionEncoder, FactGroups, Facts, decode_condition};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// What the declaration or the lambda of a body states about it.
@@ -580,79 +576,27 @@ impl<'body> Obligations<'body> {
 
             let location = BodyLocation::Terminator(*block);
 
-            let (goal, elements) = match *required {
+            let (goal, elements) = match required {
                 // Facts that contradict each other prove `false`, and only there control never goes.
                 MirRequiredProof::NoElseBody | MirRequiredProof::NoResult => (ExecutionCondition::boolean(false), None),
                 MirRequiredProof::RangeFillsArray { range, array } => {
-                    let bounds = self.range_bounds(location, range);
-
-                    (self.range_fills_array(range, &bounds, array)?, exact_elements(&bounds))
+                    self.premises.range_fills_array(location, *range, *array)?
+                }
+                MirRequiredProof::ElementsFillArray { count, array } => {
+                    self.premises.elements_fill_array(location, count, *array)?
                 }
             };
 
             if !self.holds(location, &goal)? {
                 missing.push(MissingProof {
                     source: source(self.premises.unit, location).expect("only source requires a proof"),
-                    required: *required,
+                    required: required.clone(),
                     elements,
                 });
             }
         }
 
         Ok(missing)
-    }
-
-    /// Returns what the start and the end of a stored range are at a location.
-    fn range_bounds(&self, location: BodyLocation, range: MirStorageId) -> [ExecutionCondition; 2] {
-        let place = MirPlace::new(range, [], self.storage_type(range));
-        let held = self.premises.terms.operand_at(location, &MirOperand::Copy(place));
-
-        RANGE_BOUNDS.map(|bound| part_of(&held, bound))
-    }
-
-    fn storage_type(&self, storage: MirStorageId) -> TypeId {
-        let storage = self.premises.unit.storage(storage);
-
-        storage.expect("a storage belongs to its body").ty()
-    }
-
-    /// Returns the condition that a stored range between two bounds has as many elements as an array: `end - start` when
-    /// the start isn't after the end, and none otherwise.
-    fn range_fills_array(
-        &self,
-        range: MirStorageId,
-        [start, end]: &[ExecutionCondition; 2],
-        array: TypeId,
-    ) -> Result<ExecutionCondition, SemanticValueStoreError> {
-        let TypeData::Array { length, .. } = self.premises.constants.type_data(array) else {
-            panic!("an array generator makes an array, not {array:?}");
-        };
-
-        let TypeData::Named { substitution, .. } = self.premises.constants.type_data(self.storage_type(range)) else {
-            panic!("an array generator iterates over a range, not {range:?}");
-        };
-
-        let bound =
-            only_type_argument(self.premises.constants, *substitution).expect("a range has one type for its bounds");
-
-        let length = decode_condition(self.premises.constants, *length, &[])?;
-        let elements = ExecutionCondition::operation(BoundOperator::Subtract, vec![end.clone(), start.clone()]);
-
-        let all = |conditions| ExecutionCondition::operation(BoundOperator::LogicalAnd, conditions);
-
-        Ok(ExecutionCondition::operation(
-            BoundOperator::LogicalOr,
-            vec![
-                all(vec![
-                    compare(BoundOperator::LessEqual, start.clone(), end.clone()),
-                    compare(BoundOperator::Equal, elements, length.clone()),
-                ]),
-                all(vec![
-                    compare(BoundOperator::Greater, start.clone(), end.clone()),
-                    compare(BoundOperator::Equal, length, integer(bound, BigInt::ZERO)),
-                ]),
-            ],
-        ))
     }
 
     /// Returns the execution promises that the body doesn't keep, given what could break them.
@@ -779,16 +723,6 @@ impl<'body> Obligations<'body> {
 
         Ok(false)
     }
-}
-
-/// Returns how many elements a range has, when both of its bounds are literals.
-fn exact_elements(bounds: &[ExecutionCondition; 2]) -> Option<u64> {
-    let [start, end] = bounds.each_ref().map(|bound| match bound.kind() {
-        ExecutionConditionKind::Literal(value) => literal_integer(value),
-        _ => None,
-    });
-
-    (end? - start?).max(BigInt::ZERO).try_into().ok()
 }
 
 #[cfg(test)]

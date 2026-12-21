@@ -85,7 +85,8 @@ behavior come from the selected `Iterable` implementation, the selected `Iterato
 established for the source expression.
 
 The built-in [`Range<T>`](range-expressions.md) type provides shared and consuming finite iteration with exact
-cardinality when its bounds are known.
+cardinality when its bounds are known. [Arrays and slices](../types/type-forms.md#array-and-slice-iteration) provide
+finite iteration over their elements in index order, with a cardinality equal to their length.
 
 ## Navigation
 

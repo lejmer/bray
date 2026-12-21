@@ -2,7 +2,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::unit::local_id_remap::{MirLocalIdMapping, remap_operand_ids};
 use crate::unit::reconstruction::rebuild_unit;
-use crate::{MirBlock, MirBlockId, MirCapacityError, MirOperand, MirStorageId, MirTerminatorKind, MirUnit, MirValueId};
+use crate::{
+    MirBlock, MirBlockId, MirCapacityError, MirOperand, MirRequiredProof, MirStorageId, MirTerminatorKind, MirUnit,
+    MirValueId,
+};
 
 /// Joins each block that only continues at another one with that block, when nothing else reaches it.
 ///
@@ -182,7 +185,15 @@ impl<'unit> Merge<'unit> {
                     .required_proofs()
                     .iter()
                     .find(|(block, _)| run.contains(block))
-                    .map(|(_, proof)| (self.blocks[&run[0]], *proof))
+                    .map(|(_, proof)| {
+                        let mut proof = proof.clone();
+
+                        if let MirRequiredProof::ElementsFillArray { count, .. } = &mut proof {
+                            self.remap_operand(count);
+                        }
+
+                        (self.blocks[&run[0]], proof)
+                    })
             })
             .collect();
 

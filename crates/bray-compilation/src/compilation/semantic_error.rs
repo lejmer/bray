@@ -192,11 +192,6 @@ pub(crate) enum SemanticQueryViolation {
         actual: SymbolKind,
     },
     UnexpectedConstantValueKind(bray_symbols::ConstantValueKind),
-    UnexpectedSymbolOrigin(bray_symbols::SymbolOrigin),
-    GenericParameterKindMismatch {
-        expected: bray_compiler_known::CatalogGenericParameterKind,
-        actual: bray_compiler_known::CatalogGenericParameterKind,
-    },
     DuplicateSymbol(AnySymbolId),
     SymbolKindMismatch {
         expected: SymbolKind,

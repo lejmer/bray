@@ -18,4 +18,230 @@ scope Ambient at ambient {
 
         surface { const func is_empty() -> bool executes(pure, total) {} }
     }
+
+    declaration SequenceSharedCursor {
+        surface { internal struct SequenceSharedCursor<T> {} }
+    }
+
+    declaration SequenceSharedCursorValues {
+        owner SequenceSharedCursor;
+
+        surface { internal values: &[T]; }
+    }
+
+    declaration SequenceSharedCursorIndex {
+        owner SequenceSharedCursor;
+
+        surface { internal mut index: usize; }
+    }
+
+    declaration SequenceSharedCursorIteratorImplementation {
+        surface { impl SequenceSharedCursorIterator = SequenceSharedCursor<T>(Iterator) {} }
+    }
+
+    declaration SequenceSharedCursorIteratorElement {
+        owner SequenceSharedCursorIteratorImplementation;
+
+        surface { type Element = &T; }
+    }
+
+    declaration SequenceSharedCursorIteratorNext {
+        owner SequenceSharedCursorIteratorImplementation;
+        implementation SequenceNext;
+
+        surface { const mut func next() -> (&T)? borrows(self) executes(confined, total) {} }
+    }
+
+    declaration SequenceSharedCursorFiniteImplementation {
+        surface { impl SequenceSharedCursorFinite = SequenceSharedCursor<T>(FiniteIterator) {} }
+    }
+
+    declaration SequenceMutableCursor {
+        surface { internal struct SequenceMutableCursor<T> {} }
+    }
+
+    declaration SequenceMutableCursorValues {
+        owner SequenceMutableCursor;
+
+        surface { internal mut values: &mut [T]; }
+    }
+
+    declaration SequenceMutableCursorIndex {
+        owner SequenceMutableCursor;
+
+        surface { internal mut index: usize; }
+    }
+
+    declaration SequenceMutableCursorIteratorImplementation {
+        surface { impl SequenceMutableCursorIterator = SequenceMutableCursor<T>(Iterator) {} }
+    }
+
+    declaration SequenceMutableCursorIteratorElement {
+        owner SequenceMutableCursorIteratorImplementation;
+
+        surface { type Element = &mut T; }
+    }
+
+    declaration SequenceMutableCursorIteratorNext {
+        owner SequenceMutableCursorIteratorImplementation;
+        implementation SequenceNext;
+
+        surface { mut func next() -> (&mut T)? borrows(&mut self) executes(confined, total) {} }
+    }
+
+    declaration SequenceMutableCursorFiniteImplementation {
+        surface { impl SequenceMutableCursorFinite = SequenceMutableCursor<T>(FiniteIterator) {} }
+    }
+
+    declaration ArrayMoveCursor {
+        surface { internal struct ArrayMoveCursor<T, const N: usize> {} }
+    }
+
+    declaration ArrayMoveCursorValues {
+        owner ArrayMoveCursor;
+
+        surface { internal mut values: [T?; N]; }
+    }
+
+    declaration ArrayMoveCursorIndex {
+        owner ArrayMoveCursor;
+
+        surface { internal mut index: usize; }
+    }
+
+    declaration ArrayMoveCursorIteratorImplementation {
+        surface { impl ArrayMoveCursorIterator = ArrayMoveCursor<T, N>(Iterator) {} }
+    }
+
+    declaration ArrayMoveCursorIteratorElement {
+        owner ArrayMoveCursorIteratorImplementation;
+
+        surface { type Element = T; }
+    }
+
+    declaration ArrayMoveCursorIteratorNext {
+        owner ArrayMoveCursorIteratorImplementation;
+        implementation ArrayMoveNext;
+
+        surface { const mut func next() -> T? borrows(self) executes(confined, total) {} }
+    }
+
+    declaration ArrayMoveCursorFiniteImplementation {
+        surface { impl ArrayMoveCursorFinite = ArrayMoveCursor<T, N>(FiniteIterator) {} }
+    }
+
+    declaration ArraySharedIterableImplementation {
+        surface { impl ArraySharedIterable = &[T; N](Iterable) {} }
+    }
+
+    declaration ArraySharedIterableElement {
+        owner ArraySharedIterableImplementation;
+
+        surface { type Element = &T; }
+    }
+
+    declaration ArraySharedIterableCursor {
+        owner ArraySharedIterableImplementation;
+
+        surface { type Cursor = SequenceSharedCursor<T>; }
+    }
+
+    declaration ArraySharedIterableIterate {
+        owner ArraySharedIterableImplementation;
+        implementation SequenceIterate;
+
+        surface { const consume func iterate() -> SequenceSharedCursor<T> executes(pure, total) {} }
+    }
+
+    declaration ArrayMutableIterableImplementation {
+        surface { impl ArrayMutableIterable = &mut [T; N](Iterable) {} }
+    }
+
+    declaration ArrayMutableIterableElement {
+        owner ArrayMutableIterableImplementation;
+
+        surface { type Element = &mut T; }
+    }
+
+    declaration ArrayMutableIterableCursor {
+        owner ArrayMutableIterableImplementation;
+
+        surface { type Cursor = SequenceMutableCursor<T>; }
+    }
+
+    declaration ArrayMutableIterableIterate {
+        owner ArrayMutableIterableImplementation;
+        implementation SequenceIterate;
+
+        surface { consume func iterate() -> SequenceMutableCursor<T> executes(pure, total) {} }
+    }
+
+    declaration ArrayMoveIterableImplementation {
+        surface { impl ArrayMoveIterable = [T; N](Iterable) {} }
+    }
+
+    declaration ArrayMoveIterableElement {
+        owner ArrayMoveIterableImplementation;
+
+        surface { type Element = T; }
+    }
+
+    declaration ArrayMoveIterableCursor {
+        owner ArrayMoveIterableImplementation;
+
+        surface { type Cursor = ArrayMoveCursor<T, N>; }
+    }
+
+    declaration ArrayMoveIterableIterate {
+        owner ArrayMoveIterableImplementation;
+        implementation ArrayMoveIterate;
+
+        surface { const consume func iterate() -> ArrayMoveCursor<T, N> executes(pure, total) {} }
+    }
+
+    declaration SliceSharedIterableImplementation {
+        surface { impl SliceSharedIterable = &[T](Iterable) {} }
+    }
+
+    declaration SliceSharedIterableElement {
+        owner SliceSharedIterableImplementation;
+
+        surface { type Element = &T; }
+    }
+
+    declaration SliceSharedIterableCursor {
+        owner SliceSharedIterableImplementation;
+
+        surface { type Cursor = SequenceSharedCursor<T>; }
+    }
+
+    declaration SliceSharedIterableIterate {
+        owner SliceSharedIterableImplementation;
+        implementation SequenceIterate;
+
+        surface { const consume func iterate() -> SequenceSharedCursor<T> executes(pure, total) {} }
+    }
+
+    declaration SliceMutableIterableImplementation {
+        surface { impl SliceMutableIterable = &mut [T](Iterable) {} }
+    }
+
+    declaration SliceMutableIterableElement {
+        owner SliceMutableIterableImplementation;
+
+        surface { type Element = &mut T; }
+    }
+
+    declaration SliceMutableIterableCursor {
+        owner SliceMutableIterableImplementation;
+
+        surface { type Cursor = SequenceMutableCursor<T>; }
+    }
+
+    declaration SliceMutableIterableIterate {
+        owner SliceMutableIterableImplementation;
+        implementation SequenceIterate;
+
+        surface { consume func iterate() -> SequenceMutableCursor<T> executes(pure, total) {} }
+    }
 }

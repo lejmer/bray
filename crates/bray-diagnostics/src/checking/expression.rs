@@ -231,7 +231,7 @@ impl DiagnosticYieldCardinality {
 /// Exact reason a fixed-array generator's result length cannot be proven.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticArrayGeneratorCardinalityProblem {
-    /// The source is no range, so its number of elements isn't known.
+    /// The source is no range, array or slice, so its number of elements isn't known.
     SourceCountUnavailable {
         /// Checked iteration-source type.
         source: crate::DiagnosticType,
@@ -240,17 +240,17 @@ pub enum DiagnosticArrayGeneratorCardinalityProblem {
         /// Required result-array length.
         required: DiagnosticArrayLength,
     },
-    /// The range has another number of elements than the result array.
-    RangeLengthMismatch {
+    /// The source has another number of elements than the result array.
+    SourceLengthMismatch {
         /// Checked yielded element type.
         element: crate::DiagnosticType,
-        /// Number of elements in the range.
-        range_length: DiagnosticArrayLength,
+        /// Number of elements in the source.
+        source_length: DiagnosticArrayLength,
         /// Required result-array length.
         required: DiagnosticArrayLength,
     },
-    /// Nothing known about the range proves that it has as many elements as the result array.
-    RangeLengthNotProven {
+    /// Nothing known about the source proves that it has as many elements as the result array.
+    SourceLengthNotProven {
         /// Checked yielded element type.
         element: crate::DiagnosticType,
         /// Required result-array length.
@@ -272,8 +272,8 @@ impl DiagnosticArrayGeneratorCardinalityProblem {
     pub const fn category(&self) -> &'static str {
         match self {
             Self::SourceCountUnavailable { .. } => "source_count_unavailable",
-            Self::RangeLengthMismatch { .. } => "range_length_mismatch",
-            Self::RangeLengthNotProven { .. } => "range_length_not_proven",
+            Self::SourceLengthMismatch { .. } => "source_length_mismatch",
+            Self::SourceLengthNotProven { .. } => "source_length_not_proven",
             Self::YieldCountNotExact { .. } => "yield_count_not_exact",
         }
     }
