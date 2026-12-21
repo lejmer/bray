@@ -18,7 +18,9 @@ use bray_symbols::{
 };
 
 use super::super::super::Compilation;
+use super::super::super::operation::trait_declaration;
 use super::super::reports::ReachedByEnd;
+use crate::compilation::binder::binding_query_error;
 use crate::compilation::implementation::{
     ConstraintRequirement, implementation_callable_instance, implementation_fulfillments,
     implementation_instance_requirement, matching_implementation_witness, witness_callable,
@@ -405,8 +407,8 @@ impl Compilation {
 
         // A member also uses what the constraints of its implementation require.
         let implementation = context
-            .symbols()
             .containing_symbol(symbol)
+            .map_err(binding_query_error)?
             .and_then(ImplementationSymbolId::try_from_any)
             .map(ImplementationSymbolId::into_any);
 
@@ -578,10 +580,7 @@ impl Compilation {
 
         let context = self.binding_context(cancellation)?;
 
-        Ok(context
-            .symbols()
-            .trait_symbol(definition)
-            .map_or_else(Vec::new, |symbol| symbol.callable_members().to_vec()))
+        Ok(trait_declaration(&context, definition)?.callable_members().to_vec())
     }
 
     /// Adds what the end of a value runs, with the ends of everything that ends with it.
