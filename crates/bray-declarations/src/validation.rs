@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_syntax::SyntaxKind;
@@ -63,6 +63,7 @@ pub(crate) fn declaration_form_diagnostics(
     }
 
     diagnostics.extend(lifecycle_slot_diagnostics(table));
+    diagnostics.extend(conditional_end_diagnostics(table));
     diagnostics.extend(parameter_order_diagnostics(table));
 
     diagnostics
@@ -466,6 +467,57 @@ fn lifecycle_slot_diagnostics(table: &DeclarationTable) -> Vec<PendingDiagnostic
             } else {
                 first_by_slot.insert(slot, declaration);
             }
+        }
+    }
+
+    diagnostics
+}
+
+/// Reports a destructor or finalizer in an implementation with a `with` clause. All values of a type end the same way,
+/// so only the type itself can have the condition.
+fn conditional_end_diagnostics(table: &DeclarationTable) -> Vec<PendingDiagnostic> {
+    let mut diagnostics = Vec::new();
+
+    let implementations = table
+        .declarations()
+        .iter()
+        .filter(|declaration| declaration.kind() == DeclarationKind::InherentImplementation);
+
+    for implementation in implementations {
+        let (Some(container), Some(clause)) =
+            (implementation.child_container(), implementation.surface().constraints().first())
+        else {
+            continue;
+        };
+
+        let container = table.container(container).expect("a declaration owns an existing container");
+
+        for member in container.declarations().iter().map(|member| declaration(table, *member)) {
+            if member.is_recovered()
+                || !matches!(
+                    member.kind(),
+                    DeclarationKind::FinalizerMember | DeclarationKind::DestructorMember
+                )
+            {
+                continue;
+            }
+
+            let span = declaration_span(member);
+
+            let diagnostic = Diagnostic::new(
+                DiagnosticId::new(span.start().bytes()),
+                DiagnosticKind::DeclarationConditionalEnd,
+                SeverityKind::Error,
+            )
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidDeclaration, span))
+            .with_related_location(DiagnosticRelatedLocation::new(
+                DiagnosticRelatedLocationKind::RequirementOrigin,
+                SourceSpan::new(clause.source_id(), clause.range()),
+            ))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::MoveConditionToType));
+
+            diagnostics.push(PendingDiagnostic::new(span, diagnostic));
         }
     }
 

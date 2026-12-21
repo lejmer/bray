@@ -532,6 +532,10 @@ where
 
         self.diagnostics.add_range(lifecycle.diagnostics().clone());
 
+        if shape.recovered {
+            return Ok(shape);
+        }
+
         for member in representation.value().storage().member_types() {
             if let Some(ty) = self.member_type(member, substitution)? {
                 inputs.push(CleanupShapeInput::Contents(ty));

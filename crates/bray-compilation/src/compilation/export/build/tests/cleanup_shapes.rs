@@ -3,14 +3,14 @@ use bray_diagnostics::DiagnosticKind;
 use super::fixtures::{compilation, execution_consumer};
 
 #[test]
-fn imported_growing_cleanup_shapes_report_the_analysis_limit() {
+fn values_of_imported_types_that_grow_in_a_constant_are_reported() {
     let provider = compilation(
         r#"
         module api;
 
-        struct Node<T>
+        struct Node<const N: usize>
         {
-            next: Result<(box Node<(T,)>,), i32>?;
+            next: (box Node<N + 1>)?;
         }
 
         func discard<T>(pos value: T) with(disposable<T>()) {}
@@ -19,7 +19,7 @@ fn imported_growing_cleanup_shapes_report_the_analysis_limit() {
 
     for consume in [
         "",
-        "example.package.api.discard<example.package.api.Node<i32>>(node);",
+        "example.package.api.discard<example.package.api.Node<0>>(node);",
     ] {
         let consumer = execution_consumer(
             &provider,
@@ -31,7 +31,7 @@ fn imported_growing_cleanup_shapes_report_the_analysis_limit() {
 
                 func main()
                 {{
-                    let node: example.package.api.Node<i32> =
+                    let node: example.package.api.Node<0> =
                     {{
                         next = none
                     }};
@@ -49,8 +49,65 @@ fn imported_growing_cleanup_shapes_report_the_analysis_limit() {
     }
 }
 
+/// A type can grow through a type of another package, whose own fields say that it contains its argument.
 #[test]
-fn growing_raw_buffer_cleanup_shapes_are_reported() {
+fn types_that_grow_through_imported_types_are_reported() {
+    let provider = compilation(
+        r#"
+        module api;
+
+        struct Holder<T>
+        {
+            value: box T;
+        }
+
+        struct Pointer<T>
+        {
+            target: DataPointer<T>;
+        }
+
+        union Tree<T>
+        {
+            Leaf(value: T);
+            Branch(left: box Tree<T>, right: box Tree<T>);
+        }
+        "#,
+    );
+
+    for (field, growing) in [
+        ("Holder<Node<(T,)>>", true),
+        ("Tree<Node<(T,)>>", true),
+        ("Holder<Node<T>>", false),
+        ("Pointer<Node<(T,)>>", false),
+    ] {
+        let consumer = execution_consumer(
+            &provider,
+            &format!(
+                r#"
+                module app;
+
+                using example.package.api;
+
+                struct Node<T>
+                {{
+                    next: (example.package.api.{field})?;
+                }}
+                "#,
+            ),
+        );
+
+        let diagnostics = consumer.check_diagnostics();
+
+        if growing {
+            bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingGrowingType);
+        } else {
+            assert!(diagnostics.is_empty(), "{field}: {diagnostics:?}");
+        }
+    }
+}
+
+#[test]
+fn types_that_grow_through_raw_buffers_are_reported() {
     let source = r#"
         module app;
 
@@ -75,6 +132,6 @@ fn growing_raw_buffer_cleanup_shapes_are_reported() {
 
     bray_testing::assert_goal_state_diagnostic_kind(
         application.check_diagnostics(),
-        DiagnosticKind::CheckingEndlessType,
+        DiagnosticKind::CheckingGrowingType,
     );
 }

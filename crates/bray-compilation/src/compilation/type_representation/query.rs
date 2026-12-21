@@ -3,7 +3,7 @@ use std::sync::Arc;
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_checker::{
     CheckerOutcome, CheckerSource, DeclaredStorageMember, DeclaredTypeDefinition, DeclaredUnionVariant,
-    RepresentationIntegerType, TypeRepresentationContext, check_declared_type_representation,
+    RepresentationIntegerType, StoredParts, TypeRepresentationContext, check_declared_type_representation,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_declarations::SyntaxAnchor;
@@ -11,15 +11,18 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_package_interface::{ImportedSemanticRecord, InterfaceSemanticRecordKind};
 use bray_symbols::{
     ConstantExpressionExpectedType, ConstantExpressionOccurrence, ConstantExpressionOccurrenceKey,
-    DeclarationExpressionTemplate, DeclaredTypeRepresentation, IntegerConstant, NamedTypeSymbolId,
-    StructFieldTypeQuery, StructSymbolId, SymbolProvider, SymbolQueryRequest, TypeId, UnionPayloadFieldTypeQuery,
+    DeclarationExpressionTemplate, DeclaredTypeRepresentation, GenericParameterSymbolId, IntegerConstant,
+    NamedTypeSymbolId, StructFieldTypeQuery, StructSymbolId, SymbolProvider, SymbolQueryRequest, TypeData,
+    TypeExpressionTemplate, TypeId, UnionPayloadFieldTypeQuery,
 };
 use bray_syntax::StructDeclarationSyntax;
 
 use super::super::Compilation;
 use super::super::binder::{self, CompilationBindingContext};
 use super::super::checker::checker_query_error;
-use super::super::substitution::named_type;
+use super::super::memory_fields::MemoryField;
+use super::super::standard_library::recognized_declaration;
+use super::super::substitution::{named_type, open_named_type};
 use super::support::{integer_role, symbol_span};
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::fact::{
@@ -238,6 +241,76 @@ struct CompilationTypeRepresentationContext<'compilation> {
     available_compiler_known_symbols: &'compilation bray_symbols::AvailableCompilerKnownSymbols,
 }
 
+impl CompilationTypeRepresentationContext<'_> {
+    /// Returns the generic parameters of a named type, in declaration order.
+    fn parameters(
+        &self,
+        context: &CompilationBindingContext<'_>,
+        subject: NamedTypeSymbolId,
+    ) -> Result<Vec<GenericParameterSymbolId>, FactQueryError> {
+        let ty = open_named_type(context, subject)?;
+
+        let TypeData::Named { substitution, .. } = self.semantic_values.type_data(ty) else {
+            panic!("the open form of {subject:?} must be a named type");
+        };
+
+        Ok(self
+            .semantic_values
+            .generic_substitution_data(*substitution)
+            .bindings()
+            .iter()
+            .map(|binding| binding.parameter())
+            .collect())
+    }
+
+    /// Returns the types of the fields that a source declaration gives a named type.
+    fn member_types(
+        &self,
+        context: &CompilationBindingContext<'_>,
+        subject: NamedTypeSymbolId,
+    ) -> Result<Vec<TypeExpressionTemplate>, FactQueryError> {
+        let missing =
+            |symbol| symbol_contract_failure(symbol, SemanticQueryViolation::Missing(SemanticDataKind::Symbol));
+
+        let mut types = Vec::new();
+
+        match subject {
+            NamedTypeSymbolId::Struct(id) => {
+                let structure = SymbolProvider::<StructSymbolId>::symbol(context.symbols(), id)
+                    .ok_or_else(|| missing(id.into()))?;
+
+                for field in structure.fields() {
+                    let ty = context
+                        .resolve_symbol_query(SymbolQueryRequest::<StructFieldTypeQuery>::new(*field))
+                        .map_err(binder::binding_query_error)?;
+
+                    types.push(ty.value().clone());
+                }
+            }
+            NamedTypeSymbolId::Union(id) => {
+                let union = context.symbols().union(id).ok_or_else(|| missing(id.into()))?;
+
+                for variant in union.variants() {
+                    let variant = context
+                        .symbols()
+                        .union_variant(*variant)
+                        .ok_or_else(|| missing((*variant).into()))?;
+
+                    for field in variant.payload_fields() {
+                        let ty = context
+                            .resolve_symbol_query(SymbolQueryRequest::<UnionPayloadFieldTypeQuery>::new(*field))
+                            .map_err(binder::binding_query_error)?;
+
+                        types.push(ty.value().clone());
+                    }
+                }
+            }
+        }
+
+        Ok(types)
+    }
+}
+
 impl TypeRepresentationContext for CompilationTypeRepresentationContext<'_> {
     type UpstreamError = FactQueryError;
 
@@ -256,6 +329,31 @@ impl TypeRepresentationContext for CompilationTypeRepresentationContext<'_> {
         self.compilation
             .declared_type_definition(subject, self.cancellation)
             .map_err(checker_query_error)
+    }
+
+    fn stored_parts(&self, subject: NamedTypeSymbolId) -> CheckerQueryResult<StoredParts> {
+        if let Some(field) = self.compilation.memory_field_kind(subject) {
+            return Ok(StoredParts::Arguments { held: field != MemoryField::SharedPointer });
+        }
+
+        let context = self
+            .compilation
+            .binding_context(self.cancellation)
+            .map_err(checker_query_error)?;
+
+        if recognized_declaration(&context, subject.into_any(), "StandardRawBuffer").map_err(checker_query_error)? {
+            return Ok(StoredParts::Arguments { held: true });
+        }
+
+        let types = match self.imported_type_representation(subject)?.value() {
+            Some(imported) => imported.storage().member_types().cloned().collect(),
+            None => self.member_types(&context, subject).map_err(checker_query_error)?,
+        };
+
+        Ok(StoredParts::Members {
+            parameters: self.parameters(&context, subject).map_err(checker_query_error)?,
+            types,
+        })
     }
 
     fn imported_type_representation(

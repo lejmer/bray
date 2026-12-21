@@ -21,19 +21,15 @@ pub(super) enum MemoryField {
 }
 
 impl Compilation {
-    /// Returns which memory field type an application of a named type is, with the type of its content.
-    pub(super) fn memory_field(
-        &self,
-        definition: NamedTypeSymbolId,
-        substitution: GenericSubstitutionId,
-    ) -> Result<Option<(MemoryField, TypeId)>, FactQueryError> {
+    /// Returns which memory field type a named type is.
+    pub(super) fn memory_field_kind(&self, definition: NamedTypeSymbolId) -> Option<MemoryField> {
         let NamedTypeSymbolId::Struct(definition) = definition else {
-            return Ok(None);
+            return None;
         };
 
         let available = self.available_compiler_known_symbols();
 
-        let field = [
+        [
             (MemoryField::OwnedPointer, "OwnedPointer"),
             (MemoryField::SharedPointer, "SharedPointer"),
             (MemoryField::SharedOwner, "SharedOwner"),
@@ -44,9 +40,16 @@ impl Compilation {
             let key = CompilerKnownDeclarationKey::try_new(name).expect("a memory field type has a catalog key");
 
             (available.declaration_symbol::<StructSymbolId>(&key) == Some(definition)).then_some(field)
-        });
+        })
+    }
 
-        let Some(field) = field else {
+    /// Returns which memory field type an application of a named type is, with the type of its content.
+    pub(super) fn memory_field(
+        &self,
+        definition: NamedTypeSymbolId,
+        substitution: GenericSubstitutionId,
+    ) -> Result<Option<(MemoryField, TypeId)>, FactQueryError> {
+        let Some(field) = self.memory_field_kind(definition) else {
             return Ok(None);
         };
 

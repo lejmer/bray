@@ -112,6 +112,8 @@ pub enum DiagnosticNoteKind {
     ConstantDefaultMustBeEvaluable,
     /// Constant-evaluation resource-limit recovery guidance.
     ConstantEvaluationMustFitLimits,
+    /// Move the condition for a type's end from the implementation to the type.
+    MoveConditionToType,
     /// Recovery guidance for a type that contains ever larger versions of a type.
     ContainSameOrSmallerTypes,
     /// Accepted type-layout directive forms and constraints.
@@ -356,6 +358,7 @@ impl DiagnosticNoteKind {
             Self::ConstantExpressionMustBeEvaluable => "constant_expression_must_be_evaluable",
             Self::ConstantDefaultMustBeEvaluable => "constant_default_must_be_evaluable",
             Self::ConstantEvaluationMustFitLimits => "constant_evaluation_must_fit_limits",
+            Self::MoveConditionToType => "move_condition_to_type",
             Self::ContainSameOrSmallerTypes => "contain_same_or_smaller_types",
             Self::TypeLayoutDirectiveForms => "type_layout_directive_forms",
             Self::UnionTagDirectiveForms => "union_tag_directive_forms",

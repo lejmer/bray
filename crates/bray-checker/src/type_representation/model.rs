@@ -6,9 +6,9 @@ use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticResult;
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AvailableCompilerKnownSymbols, DeclarationExpressionTemplate, DirectiveSurface, IntegerConstant, NamedTypeSymbolId,
-    SemanticValueStore, StructFieldSymbolId, TypeExpressionTemplate, TypeId, UnionPayloadFieldSymbolId,
-    UnionVariantSymbolId,
+    AvailableCompilerKnownSymbols, DeclarationExpressionTemplate, DirectiveSurface, GenericParameterSymbolId,
+    IntegerConstant, NamedTypeSymbolId, SemanticValueStore, StructFieldSymbolId, TypeExpressionTemplate, TypeId,
+    UnionPayloadFieldSymbolId, UnionVariantSymbolId,
 };
 
 /// The exact declaration represented by one storage member.
@@ -284,6 +284,23 @@ impl DeclaredTypeDefinition {
     }
 }
 
+/// How the values of a named type contain values of other types.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum StoredParts {
+    /// A built-in type, or a type that reaches its content through raw memory. Its members don't say what it contains.
+    Arguments {
+        /// Whether it contains values of its type arguments.
+        held: bool,
+    },
+    /// A type that contains what its fields contain.
+    Members {
+        /// The generic parameters of the type.
+        parameters: Vec<GenericParameterSymbolId>,
+        /// The types of the fields.
+        types: Vec<TypeExpressionTemplate>,
+    },
+}
+
 /// Dependencies used while checking declared type representation contracts.
 pub trait TypeRepresentationContext: Sync {
     /// Exact failures owned by the coordinating query layer.
@@ -300,6 +317,9 @@ pub trait TypeRepresentationContext: Sync {
         &self,
         subject: NamedTypeSymbolId,
     ) -> CheckerQueryResult<DiagnosticResult<DeclaredTypeDefinition>, Self::UpstreamError>;
+
+    /// Returns how the values of a named type without a built-in representation contain values of other types.
+    fn stored_parts(&self, subject: NamedTypeSymbolId) -> CheckerQueryResult<StoredParts, Self::UpstreamError>;
 
     /// Returns an imported representation contract when the subject is dependency-owned.
     fn imported_type_representation(
