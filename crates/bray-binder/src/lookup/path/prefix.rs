@@ -284,7 +284,7 @@ fn module_name_lookup(
     }
 }
 
-pub(super) fn path_references(path: &PathSyntax) -> Option<Vec<NameReference>> {
+pub(crate) fn path_references(path: &PathSyntax) -> Option<Vec<NameReference>> {
     if path.is_recovered() {
         return None;
     }

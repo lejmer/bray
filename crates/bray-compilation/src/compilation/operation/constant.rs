@@ -107,8 +107,6 @@ impl Compilation {
             .selected_implementation()
             .expect("selected trait constant retains its implementation");
 
-        let implementation = values.implementation_instance_data(witness);
-
         let Some(target) = self.resolve_constant_member(
             context,
             instance.definition().into_any(),
@@ -119,15 +117,13 @@ impl Compilation {
             return Ok(None);
         };
 
-        let self_context = match instance.definition() {
-            AnyConstantDefinitionId::TraitMember(_) => {
-                bray_symbols::SelfTypeContext::Trait(application_data.definition())
-            }
-            _ => bray_symbols::SelfTypeContext::Implementation(implementation.definition()),
-        };
-
+        // A default of the trait can still name its `Self`.
         let ty = values
-            .substitute_contextual_self(target.result_type(), self_context, subject)
+            .substitute_contextual_self(
+                target.result_type(),
+                bray_symbols::SelfTypeContext::Trait(application_data.definition()),
+                subject,
+            )
             .map_err(FactQueryError::SemanticValueStore)?;
 
         let ty = bray_checker::normalize_type_valued_members(

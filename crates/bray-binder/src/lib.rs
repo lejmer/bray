@@ -32,8 +32,8 @@ pub use lookup::{
     using_scope_contains,
 };
 pub use query::{
-    BindingQueryContext, BindingQueryError, BindingQueryResult, BindingSymbolQueryEvaluator, SymbolQueryErrorProvider,
-    SymbolQueryProvider,
+    BindingQueryContext, BindingQueryError, BindingQueryResult, BindingSymbolQueryEvaluator, InherentTypeMemberLookup,
+    SymbolQueryErrorProvider, SymbolQueryProvider,
 };
 pub use result::BoundUnitComputation;
 pub use surface::{BoundTrustedCapability, PredicateClauseBindingContext, bind_trusted_capability_clause};

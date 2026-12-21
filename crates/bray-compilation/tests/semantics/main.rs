@@ -90,6 +90,8 @@ mod trait_views;
 mod trusted_calls;
 mod trusted_conditions;
 mod type_conditions;
+mod type_members;
 mod type_requirements;
 mod unfinished_values;
 mod write_sets;
+mod written_types;

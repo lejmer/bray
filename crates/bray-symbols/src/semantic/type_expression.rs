@@ -6,8 +6,8 @@ use bray_declarations::SyntaxAnchor;
 use crate::{
     AnySymbolId, BorrowKind, CallableAbi, CallableConstness, CallableDependencyContracts, CallableExecution,
     CallableParameterMode, CallableParameterName, CallablePhaseBehaviors, CallablePosition, CallableTrust,
-    GenericArgument, GenericConstParameterSymbolId, GenericParameterSymbolId, NamedTypeSymbolId, TraitSymbolId,
-    TraitTypeMemberSymbolId, TypeId,
+    GenericArgument, GenericConstParameterSymbolId, GenericParameterSymbolId, GenericSubstitutionId,
+    InherentTypeMemberSymbolId, NamedTypeSymbolId, TraitSymbolId, TraitTypeMemberSymbolId, TypeId,
 };
 
 /// Stable identity for one source constant expression embedded in a type expression.
@@ -133,7 +133,7 @@ impl TraitApplicationTemplate {
     pub fn constant_expressions(&self) -> Vec<ConstantExpressionOccurrence> {
         let mut occurrences = Vec::new();
 
-        push_argument_constants(&self.arguments, &mut occurrences);
+        visit_arguments(&self.arguments, &mut |part| part.add_constant(&mut occurrences));
 
         occurrences
     }
@@ -310,6 +310,15 @@ pub enum TypeExpressionTemplate {
         /// Generic arguments in parameter order.
         arguments: Arc<[GenericArgumentTemplate]>,
     },
+    /// A type member of an inherent implementation is its declared type for the written subject.
+    InherentTypeMember {
+        /// The exact type member declaration.
+        member: InherentTypeMemberSymbolId,
+        /// The generic arguments that the written subject gives the member's implementation.
+        implementation: GenericSubstitutionId,
+        /// The declared type after generic substitution.
+        ty: TypeId,
+    },
     /// A type-valued member projection retains its applied trait and exact member.
     TypeValuedMemberProjection {
         subject: Arc<TypeExpressionTemplate>,
@@ -352,6 +361,7 @@ impl TypeExpressionTemplate {
             Self::Resolved(_) => "resolved",
             Self::Named { .. } => "named",
             Self::CallableContract { .. } => "callable_contract",
+            Self::InherentTypeMember { .. } => "inherent_type_member",
             Self::TypeValuedMemberProjection { .. } => "type_valued_member_projection",
             Self::Tuple(_) => "tuple",
             Self::Array { .. } => "array",
@@ -371,6 +381,7 @@ impl TypeExpressionTemplate {
             Self::Resolved(ty) => Some(*ty),
             Self::Named { .. }
             | Self::CallableContract { .. }
+            | Self::InherentTypeMember { .. }
             | Self::TypeValuedMemberProjection { .. }
             | Self::Tuple(_)
             | Self::Array { .. }
@@ -388,64 +399,80 @@ impl TypeExpressionTemplate {
     pub fn constant_expressions(&self) -> Vec<ConstantExpressionOccurrence> {
         let mut occurrences = Vec::new();
 
-        self.push_constant_expressions(&mut occurrences);
+        self.visit(&mut |part| part.add_constant(&mut occurrences));
 
         occurrences
     }
 
-    fn push_constant_expressions(&self, occurrences: &mut Vec<ConstantExpressionOccurrence>) {
+    /// Visits this template and every template and constant expression inside it, in deterministic template order.
+    pub fn visit(&self, visitor: &mut impl FnMut(TypeExpressionTemplatePart<'_>)) {
+        visitor(TypeExpressionTemplatePart::Type(self));
+
         match self {
-            Self::Resolved(_) => {}
-            Self::Named { arguments, .. } => {
-                push_argument_constants(arguments, occurrences);
-            }
+            Self::Resolved(_) | Self::InherentTypeMember { .. } => {}
+            Self::Named { arguments, .. } => visit_arguments(arguments, visitor),
             Self::CallableContract { target, arguments, .. } => {
-                target.push_constant_expressions(occurrences);
-                push_argument_constants(arguments, occurrences);
+                target.visit(visitor);
+                visit_arguments(arguments, visitor);
             }
             Self::TypeValuedMemberProjection { subject, application, .. } => {
-                subject.push_constant_expressions(occurrences);
-                push_argument_constants(application.arguments(), occurrences);
+                subject.visit(visitor);
+                visit_arguments(application.arguments(), visitor);
             }
             Self::Tuple(elements) => {
                 for element in elements.iter() {
-                    element.push_constant_expressions(occurrences);
+                    element.visit(visitor);
                 }
             }
             Self::Array { element, length } => {
-                element.push_constant_expressions(occurrences);
-                occurrences.push(*length);
+                element.visit(visitor);
+                visitor(TypeExpressionTemplatePart::Constant(*length));
             }
-            Self::FlexibleArray(element) | Self::Slice(element) | Self::Nullable(element) => {
-                element.push_constant_expressions(occurrences);
-            }
-            Self::Borrow { target, .. } => {
-                target.push_constant_expressions(occurrences);
-            }
-            Self::TraitView(application) => {
-                push_argument_constants(application.arguments(), occurrences);
-            }
+            Self::FlexibleArray(part)
+            | Self::Slice(part)
+            | Self::Nullable(part)
+            | Self::Borrow { target: part, .. } => part.visit(visitor),
+            Self::TraitView(application) => visit_arguments(application.arguments(), visitor),
             Self::OwnedIndirection { storage, target } => {
-                storage.push_constant_expressions(occurrences);
-                target.push_constant_expressions(occurrences);
+                storage.visit(visitor);
+                target.visit(visitor);
             }
             Self::Callable(callable) => {
                 for parameter in callable.parameters() {
-                    parameter.ty().push_constant_expressions(occurrences);
+                    parameter.ty().visit(visitor);
                 }
 
-                callable.result().push_constant_expressions(occurrences);
+                callable.result().visit(visitor);
             }
         }
     }
 }
 
-fn push_argument_constants(arguments: &[GenericArgumentTemplate], occurrences: &mut Vec<ConstantExpressionOccurrence>) {
+/// One part that a walk over a type expression template visits.
+#[derive(Clone, Copy, Debug)]
+pub enum TypeExpressionTemplatePart<'template> {
+    /// The template itself, or a type inside it.
+    Type(&'template TypeExpressionTemplate),
+    /// A constant expression, such as an array length.
+    Constant(ConstantExpressionOccurrence),
+}
+
+impl TypeExpressionTemplatePart<'_> {
+    fn add_constant(self, occurrences: &mut Vec<ConstantExpressionOccurrence>) {
+        if let Self::Constant(occurrence) = self {
+            occurrences.push(occurrence);
+        }
+    }
+}
+
+fn visit_arguments(arguments: &[GenericArgumentTemplate], visitor: &mut impl FnMut(TypeExpressionTemplatePart<'_>)) {
     for argument in arguments {
         match argument {
             GenericArgumentTemplate::Resolved(_) => {}
-            GenericArgumentTemplate::Type(ty) => ty.push_constant_expressions(occurrences),
-            GenericArgumentTemplate::Constant(occurrence) => occurrences.push(*occurrence),
+            GenericArgumentTemplate::Type(ty) => ty.visit(visitor),
+            GenericArgumentTemplate::Constant(occurrence) => {
+                visitor(TypeExpressionTemplatePart::Constant(*occurrence));
+            }
         }
     }
 }

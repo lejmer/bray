@@ -157,6 +157,8 @@ pub enum DiagnosticLabelKind {
     RecursiveCondition,
     /// Code that uses a value of a type whose parts never end.
     EndlessType,
+    /// The implementation that declares a member does not apply.
+    InapplicableMember,
     /// Label for the source expression whose memory operation fails.
     MemoryOperationFailure,
     /// Label for the source part of a target-control call that breaks the operation's contract.
@@ -324,6 +326,7 @@ impl DiagnosticLabelKind {
             Self::CompilerCapacityExceeded => "compiler_capacity_exceeded",
             Self::RecursiveCondition => "recursive_condition",
             Self::EndlessType => "endless_type",
+            Self::InapplicableMember => "inapplicable_member",
             Self::MemoryOperationFailure => "memory_operation_failure",
             Self::TargetControlContractBreak => "target_control_contract_break",
             Self::UnestablishedCondition => "unestablished_condition",

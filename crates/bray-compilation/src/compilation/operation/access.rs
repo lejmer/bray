@@ -6,6 +6,8 @@ mod member;
 mod selected;
 mod subject;
 mod target;
+mod type_member;
 
 pub(super) use constrained::is_constrained;
 pub(in crate::compilation) use target::target_selection_error;
+pub(in crate::compilation) use type_member::inapplicable_member_diagnostic;

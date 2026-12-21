@@ -193,9 +193,9 @@ An irrefutable pattern can unpack the capability:
 ```bray
 func read_snapshot(pos store: &Store) -> Snapshot
 {
-    return with (view, version): (&StoreView, Version) = store
+    return with (stored, version): (&StoreView, Version) = store
     {
-        yield Snapshot.from_view(view, version = version);
+        yield Snapshot.from_view(stored, version = version);
     };
 }
 ```

@@ -299,6 +299,8 @@ pub enum DiagnosticNoteKind {
     ChangeFieldTypeOrStateCondition,
     ImplementForSatisfyingTypes,
     MeetTypeConstraints,
+    /// How to use a member of a constrained implementation.
+    MeetMemberImplementation,
     SeparateOverlappingImplementations,
     GroupImplementationOverloads,
     ListMatchingImplementations,
@@ -453,6 +455,7 @@ impl DiagnosticNoteKind {
             Self::ChangeFieldTypeOrStateCondition => "change_field_type_or_state_condition",
             Self::ImplementForSatisfyingTypes => "implement_for_satisfying_types",
             Self::MeetTypeConstraints => "meet_type_constraints",
+            Self::MeetMemberImplementation => "meet_member_implementation",
             Self::SeparateOverlappingImplementations => "separate_overlapping_implementations",
             Self::GroupImplementationOverloads => "group_implementation_overloads",
             Self::ListMatchingImplementations => "list_matching_implementations",

@@ -256,6 +256,11 @@ mod tests {
                 "while ready { continue; } else { break; }",
             ),
             (
+                "for Point { x, y } in points { yield x; }",
+                "for Point { x, y } in points { yield x; }",
+            ),
+            ("for { x, y } in points { yield x; }", "for { x, y } in points { yield x; }"),
+            (
                 "for item in mut items { yield item; } else { yield none; }",
                 "for item in mut items { yield item; } else { yield none; }",
             ),

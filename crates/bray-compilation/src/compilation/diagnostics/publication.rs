@@ -404,6 +404,17 @@ impl Compilation {
             );
         }
 
+        for declaration in self
+            .product_source_graph()?
+            .declarations()
+            .declarations()
+            .iter()
+            .filter_map(|declaration| symbols.symbol_for_declaration(declaration.id()))
+        {
+            diagnostics.push(self.declared_type_diagnostics(declaration, cancellation)?);
+            diagnostics.push(self.constraint_type_diagnostics(declaration, cancellation)?);
+        }
+
         for declaration in symbols
             .statics()
             .iter()

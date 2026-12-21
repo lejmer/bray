@@ -107,6 +107,7 @@ pub use template::{
 pub use type_expression::{
     CallableParameterTypeTemplate, CallableTypeTemplate, ConstantExpressionExpectedType, ConstantExpressionOccurrence,
     ConstantExpressionOccurrenceKey, GenericArgumentTemplate, TraitApplicationTemplate, TypeExpressionTemplate,
+    TypeExpressionTemplatePart,
 };
 pub use type_surface::{
     TypeAssociatedImplementation, TypeAssociatedLifecycleMember, TypeAssociatedLifecycleSlot, TypeAssociatedMember,

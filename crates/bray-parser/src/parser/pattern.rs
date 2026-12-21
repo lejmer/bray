@@ -314,6 +314,9 @@ impl Parser {
                         | SyntaxKind::CloseParenToken
                         | SyntaxKind::CloseBracketToken
                         | SyntaxKind::CommaToken
+                        | SyntaxKind::InKeyword
+                        | SyntaxKind::ColonToken
+                        | SyntaxKind::EqualsToken
                 )
         })
     }

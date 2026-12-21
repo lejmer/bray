@@ -146,6 +146,11 @@ impl Parser {
                 continue;
             }
 
+            if self.at(SyntaxKind::DotToken) {
+                expression = self.parse_inherent_type_member_operation(expression);
+                continue;
+            }
+
             break;
         }
 
@@ -168,6 +173,17 @@ impl Parser {
 
         builder.push_type_expression(expression);
         builder.push_question_token(self.expect(SyntaxKind::QuestionToken));
+
+        builder.build()
+    }
+
+    fn parse_inherent_type_member_operation(&mut self, expression: TypeExpressionSyntax) -> TypeExpressionSyntax {
+        let start = expression.full_range().start();
+        let mut builder = TypeExpressionSyntax::builder(self.syntax_source(), start);
+
+        builder.push_type_expression(expression);
+        builder.push_dot_token(self.expect(SyntaxKind::DotToken));
+        builder.push_identifier_token(self.parse_identifier());
 
         builder.build()
     }
@@ -590,6 +606,28 @@ mod tests {
                 question_count
             );
 
+            assert!(diagnostics.is_empty(), "{source_text}: {diagnostics:?}");
+        }
+    }
+
+    #[test]
+    fn parser_parses_inherent_type_members() {
+        for source_text in [
+            "Buffer<u8>.Cursor",
+            "Self.Cursor",
+            "Buffer<Buffer<u8>.Cursor>",
+            "Buffer<u8>.Cursor(Iterator).Element",
+            "&mut Buffer<u8>.Cursor?",
+        ] {
+            let sources = source_store([source_text]);
+            let mut parser = Parser::new(source(&sources, 0));
+
+            let expression =
+                parser.parse_type_expression_until(&mut |parser: &mut Parser| parser.at(SyntaxKind::EndOfFileToken));
+
+            let diagnostics = parser.finish();
+
+            assert_eq!(expression.full_text(), source_text);
             assert!(diagnostics.is_empty(), "{source_text}: {diagnostics:?}");
         }
     }

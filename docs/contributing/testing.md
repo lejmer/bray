@@ -28,8 +28,7 @@ an implementation, such as `brayc`, HIR, MIR, LLVM, rustc or a workspace crate.
 The use-bray-language reference checks require specification links to use absolute
 `https://github.com/lejmer/bray/blob/develop/docs/language/` URLs, and each reference to end with a `**Remember:**`
 line. Every `bray` code block must parse and already be formatted. A block without a source module declaration is
-checked after one. An example that uses syntax the specification defines but the parser does not accept yet is listed
-in `AWAITING_PARSER_SUPPORT`, and the check fails once the parser accepts it.
+checked after one.
 
 [The reference coverage fixture](../../xtask/tests/documentation/fixtures/reference-coverage.md) maps every syntax
 grammar nonterminal to the reference whose domain covers it and to an excerpt of one of that reference's examples. The

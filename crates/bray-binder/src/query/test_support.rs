@@ -134,6 +134,15 @@ impl BindingQueryContext for TestContext<'_> {
         Err(BindingQueryError::DependencyUnavailable)
     }
 
+    fn inherent_type_member(
+        &self,
+        _: &TypeExpressionTemplate,
+        _: &str,
+        _: bray_source::SourceSpan,
+    ) -> BindingQueryResult<Option<crate::InherentTypeMemberLookup>> {
+        Err(BindingQueryError::DependencyUnavailable)
+    }
+
     fn module_surface(
         &self,
         _module: ModuleSymbolId,

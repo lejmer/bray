@@ -78,7 +78,9 @@ pub fn resolve_type_expression_template(
     constants: &CheckedConstantTerms,
 ) -> Option<TypeId> {
     let data = match template {
-        TypeExpressionTemplate::Resolved(ty) => return Some(*ty),
+        TypeExpressionTemplate::Resolved(ty) | TypeExpressionTemplate::InherentTypeMember { ty, .. } => {
+            return Some(*ty);
+        }
         TypeExpressionTemplate::Named { definition, parameters, arguments } => {
             let Some(owner) = GenericOwnerId::try_new(definition.into_any()) else {
                 panic!(

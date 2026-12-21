@@ -1,9 +1,11 @@
 use std::sync::Arc;
 
+use bray_diagnostics::DiagnosticNameKind;
 use bray_symbols::{MemberLookupResult, TypeData, TypeExpressionTemplate};
-use bray_syntax::TypeExpressionSyntax;
+use bray_syntax::{SourceSyntaxNode, TypeExpressionSyntax};
 
-use super::core::TypeExpressionBinder;
+use super::core::{TypeExpressionBinder, token_text};
+use crate::lookup::{NameReference, lookup_diagnostic};
 use crate::{BindingError, BindingQueryError, BindingQueryResult};
 
 impl<Upstream> TypeExpressionBinder<'_, Upstream> {
@@ -52,6 +54,53 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         }
 
         Ok(TypeExpressionTemplate::TypeValuedMemberProjection { subject: Arc::new(subject), application, member })
+    }
+
+    /// Binds a type member that is reached through its type, such as `Buffer<u8>.Cursor`.
+    pub(super) fn bind_inherent_type_member(
+        &mut self,
+        syntax: &TypeExpressionSyntax,
+    ) -> BindingQueryResult<TypeExpressionTemplate, Upstream> {
+        let subject = self.bind_only_nested_type(syntax)?;
+
+        let Some(token) = syntax.identifier_token() else {
+            return self.error_type_template();
+        };
+
+        let Some(name) = token_text(syntax.source(), &token) else {
+            return self.error_type_template();
+        };
+
+        // The subject's own error says what is wrong.
+        if let Some(subject) = subject.resolved_type()
+            && matches!(self.semantic_values.type_data(subject), TypeData::Error)
+        {
+            return self.error_type_template();
+        }
+
+        let reference = NameReference::new(name, syntax.source(), token.range());
+
+        let Some(member) = self.imports.inherent_type_member(&subject, name, reference.span())? else {
+            self.diagnostics.add(super::diagnostic::cyclic_type_definition_diagnostic(
+                syntax.source(),
+                token.range(),
+            ));
+
+            return self.error_type_template();
+        };
+
+        let (member, diagnostics) = member.into_parts();
+
+        self.diagnostics.add_range(diagnostics);
+
+        if let Some(diagnostic) = lookup_diagnostic(&reference, DiagnosticNameKind::Type, &member) {
+            self.diagnostics.add(diagnostic);
+        }
+
+        match member {
+            MemberLookupResult::Found(member) => Ok(member),
+            _ => self.error_type_template(),
+        }
     }
 
     pub(super) fn bind_box_type(

@@ -1,10 +1,11 @@
 use std::collections::BTreeSet;
 
-use bray_diagnostics::{DiagnosticBag, DiagnosticNoteKind};
+use bray_compiler_known::CompilerKnownDeclarationKey;
+use bray_diagnostics::{DiagnosticBag, DiagnosticNoteKind, DiagnosticResult};
 use bray_symbols::{
-    CheckedConstraintKind, GenericConstraintObligationKey, GenericConstraintsQuery, GenericOwnerId,
-    GenericTypeConstraintsQuery, ImplementationRequirementKey, ImplementationSelection, ProofOutcome,
-    SymbolQueryRequest, TypeCondition, TypeId,
+    AnySymbolId, CheckedConstraintKind, GenericConstraintObligationKey, GenericConstraintsQuery, GenericOwnerId,
+    GenericSubstitutionId, GenericTypeConstraintsQuery, ImplementationRequirementKey, ImplementationSelection,
+    ProofOutcome, SelfTypeContext, SymbolQueryRequest, TraitSymbolId, TypeCondition, TypeId,
 };
 
 use crate::{
@@ -31,8 +32,53 @@ where
     let substitution = request.semantic_values().generic_substitution_data(substitution_id);
 
     let obligation = GenericConstraintObligationKey::new(substitution.owner(), substitution_id);
+    let outcome = generic_constraint_outcome(request, obligation, diagnostics)?;
 
-    generic_constraint_outcome(request, obligation, diagnostics)
+    if outcome != ProofOutcome::Proven {
+        return Ok(outcome);
+    }
+
+    constructor_implementation_outcome(request, candidate, substitution_id, diagnostics)
+}
+
+/// Proves the constraints of the implementation that declares a constructor. Every other member is found on its type,
+/// where its implementation was already checked.
+fn constructor_implementation_outcome<C>(
+    request: CheckerUnitView<'_, C>,
+    candidate: &CallableCandidate,
+    substitution: GenericSubstitutionId,
+    diagnostics: &mut DiagnosticBag,
+) -> CheckerQueryResult<ProofOutcome, C::UpstreamError>
+where
+    C: CheckerRequestContext
+        + CheckerSemanticQueryProvider<GenericConstraintsQuery>
+        + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
+        + ?Sized,
+{
+    let bray_bound_tree::BoundCallableTarget::Declaration(instance) = candidate.resolution().target() else {
+        return Ok(ProofOutcome::Proven);
+    };
+
+    let constructor = instance.definition().symbol();
+
+    if !matches!(constructor, AnySymbolId::Constructor(_)) {
+        return Ok(ProofOutcome::Proven);
+    }
+
+    let Some(SelfTypeContext::Implementation(implementation)) =
+        request.context().enclosing_self_type_context(constructor)?
+    else {
+        return Ok(ProofOutcome::Proven);
+    };
+
+    let owner = GenericOwnerId::try_new(implementation.into_any()).expect("an implementation is a generic owner");
+
+    let substitution = request
+        .semantic_values()
+        .inherit_generic_substitution(substitution, owner)
+        .expect("a constructor's arguments include those of its implementation");
+
+    generic_constraint_outcome(request, GenericConstraintObligationKey::new(owner, substitution), diagnostics)
 }
 
 /// Keeps a candidate whose constraints hold, with the implementations they select. A candidate whose constraints are
@@ -204,7 +250,7 @@ where
         if premises.is_none() {
             let active = active_generic_constraints(request, diagnostics, &mut normalizer)?;
 
-            premises = Some(condition_premises(request, &active)?);
+            premises = Some(condition_premises(request.context(), &active));
         }
 
         let premises = premises.as_deref().expect("the premises were just found");
@@ -221,24 +267,25 @@ where
     Ok(None)
 }
 
-/// Returns the type conditions that some active constraints state, with copyable types as disposable.
-fn condition_premises<C>(
-    request: CheckerUnitView<'_, C>,
-    active: &BTreeSet<CheckedConstraintKind>,
-) -> CheckerQueryResult<Vec<(TypeCondition, TypeId)>, C::UpstreamError>
+/// Returns the type conditions that some constraints state, with copyable types as disposable.
+fn condition_premises<C>(context: &C, constraints: &BTreeSet<CheckedConstraintKind>) -> Vec<(TypeCondition, TypeId)>
 where
     C: CheckerRequestContext + ?Sized,
 {
+    let copyable = CompilerKnownDeclarationKey::try_new("Copyable").and_then(|key| {
+        context
+            .available_compiler_known_symbols()
+            .declaration_symbol::<TraitSymbolId>(&key)
+    });
+
     let mut premises = Vec::new();
 
-    for constraint in active.iter().copied() {
-        match constraint {
+    for constraint in constraints {
+        match *constraint {
             CheckedConstraintKind::Condition { condition, subject } => premises.push((condition, subject)),
             // A copyable type declares no finalizer or destructor, so it can end anywhere.
-            CheckedConstraintKind::TraitSatisfaction { subject, .. }
-                if request
-                    .context()
-                    .statically_establishes_copyability(request.semantic_context(), subject)? =>
+            CheckedConstraintKind::TraitSatisfaction { subject, application }
+                if Some(context.semantic_values().trait_application_data(application).definition()) == copyable =>
             {
                 premises.push((TypeCondition::Disposable, subject));
             }
@@ -246,10 +293,10 @@ where
         }
     }
 
-    Ok(premises)
+    premises
 }
 
-/// Checks static obligations using established lexical premises and cached instance evaluation.
+/// Proves the constraints of a generic declaration where a unit uses it.
 pub fn generic_constraint_outcome<C>(
     request: CheckerUnitView<'_, C>,
     obligation: GenericConstraintObligationKey,
@@ -261,21 +308,66 @@ where
         + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
         + ?Sized,
 {
-    if active_constraints_prove(request, obligation, diagnostics)? {
+    constraint_outcome(request.context(), obligation, diagnostics, |normalizer, diagnostics| {
+        active_generic_constraints(request, diagnostics, normalizer)
+    })
+}
+
+/// Proves the constraints of a generic declaration where another declaration uses it, such as in its signature.
+pub fn declared_constraint_outcome<C>(
+    context: &C,
+    declaration: AnySymbolId,
+    obligation: GenericConstraintObligationKey,
+    diagnostics: &mut DiagnosticBag,
+) -> CheckerQueryResult<ProofOutcome, C::UpstreamError>
+where
+    C: CheckerRequestContext
+        + CheckerSemanticQueryProvider<GenericConstraintsQuery>
+        + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
+        + ?Sized,
+{
+    constraint_outcome(context, obligation, diagnostics, |normalizer, diagnostics| {
+        surrounding_constraints(context, declaration, diagnostics, normalizer, |_| {
+            Ok(DiagnosticResult::without_diagnostics(crate::GenericConstraintScope::Complete))
+        })
+    })
+}
+
+/// Proves constraints from what the surrounding declarations state, and otherwise from the arguments themselves.
+fn constraint_outcome<'context, C>(
+    context: &'context C,
+    obligation: GenericConstraintObligationKey,
+    diagnostics: &mut DiagnosticBag,
+    surrounding: impl FnOnce(
+        &mut crate::TypeNormalizer<'context, C>,
+        &mut DiagnosticBag,
+    ) -> CheckerQueryResult<BTreeSet<CheckedConstraintKind>, C::UpstreamError>,
+) -> CheckerQueryResult<ProofOutcome, C::UpstreamError>
+where
+    C: CheckerRequestContext
+        + CheckerSemanticQueryProvider<GenericConstraintsQuery>
+        + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
+        + ?Sized,
+{
+    if surrounding_constraints_prove(context, obligation, diagnostics, surrounding)? {
         return Ok(ProofOutcome::Proven);
     }
 
-    let result = request.generic_constraints(obligation)?;
+    let result = context.generic_constraints(obligation)?;
 
     diagnostics.extend(result.diagnostics().iter().cloned());
 
     Ok(*result.value())
 }
 
-fn active_constraints_prove<C>(
-    request: CheckerUnitView<'_, C>,
+fn surrounding_constraints_prove<'context, C>(
+    context: &'context C,
     obligation: GenericConstraintObligationKey,
     diagnostics: &mut DiagnosticBag,
+    surrounding: impl FnOnce(
+        &mut crate::TypeNormalizer<'context, C>,
+        &mut DiagnosticBag,
+    ) -> CheckerQueryResult<BTreeSet<CheckedConstraintKind>, C::UpstreamError>,
 ) -> CheckerQueryResult<bool, C::UpstreamError>
 where
     C: CheckerRequestContext
@@ -284,7 +376,7 @@ where
         + ?Sized,
 {
     let required =
-        request.resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(obligation.owner()))?;
+        context.resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(obligation.owner()))?;
 
     if required.diagnostics().has_errors() {
         diagnostics.extend(required.diagnostics().iter().cloned());
@@ -296,8 +388,8 @@ where
         return Ok(true);
     }
 
-    let mut normalizer = crate::TypeNormalizer::new(request.context(), None);
-    let active = active_generic_constraints(request, diagnostics, &mut normalizer)?;
+    let mut normalizer = crate::TypeNormalizer::new(context, None);
+    let active = surrounding(&mut normalizer, diagnostics)?;
     let evidence = active.iter().copied().collect::<Vec<_>>();
 
     for constraint in required.value().constraints() {
@@ -308,7 +400,7 @@ where
                     return Ok(false);
                 };
 
-                let condition = request
+                let condition = context
                     .semantic_values()
                     .substitute_constant_term(condition, obligation.substitution())
                     .expect("checked generic predicate substitution belongs to its semantic store");
@@ -333,7 +425,7 @@ where
                 return Ok(false);
             }
             CheckedConstraintKind::TypeEquality { left, right } => {
-                let values = request.semantic_values();
+                let values = context.semantic_values();
 
                 let left = values
                     .substitute_type(left, obligation.substitution())
@@ -354,7 +446,7 @@ where
                 continue;
             }
             CheckedConstraintKind::Condition { condition, subject } => {
-                let subject = request
+                let subject = context
                     .semantic_values()
                     .substitute_type(subject, obligation.substitution())
                     .expect("checked condition substitution is valid");
@@ -363,9 +455,9 @@ where
 
                 diagnostics.extend(normalizer.take_diagnostics());
 
-                let premises = condition_premises(request, &active)?;
+                let premises = condition_premises(context, &active);
 
-                if !request.context().type_condition_holds(condition, subject, &premises)? {
+                if !context.type_condition_holds(condition, subject, &premises)? {
                     return Ok(false);
                 }
 
@@ -373,18 +465,18 @@ where
             }
         };
 
-        let subject = request
+        let subject = context
             .semantic_values()
             .substitute_type(subject, obligation.substitution())
             .unwrap_or_else(|error| {
-                panic!("active_constraints_prove must satisfy its checked construction contract: {error:?}")
+                panic!("surrounding_constraints_prove must satisfy its checked construction contract: {error:?}")
             });
 
-        let application = request
+        let application = context
             .semantic_values()
             .substitute_trait_application(application, obligation.substitution())
             .unwrap_or_else(|error| {
-                panic!("active_constraints_prove must satisfy its checked construction contract: {error:?}")
+                panic!("surrounding_constraints_prove must satisfy its checked construction contract: {error:?}")
             });
 
         let subject = normalizer.normalize_type(subject)?;
@@ -396,13 +488,13 @@ where
             continue;
         }
 
-        if crate::is_built_in_conversion(request.context(), subject, application)? {
+        if crate::is_built_in_conversion(context, subject, application)? {
             continue;
         }
 
         let requirement = ImplementationRequirementKey::new(subject, application);
 
-        let selection = request.implementation_selection_with_constraint_evidence(requirement, &evidence)?;
+        let selection = context.implementation_selection_with_constraint_evidence(requirement, &evidence)?;
 
         diagnostics.extend(selection.diagnostics().iter().cloned());
 
@@ -442,23 +534,49 @@ where
         + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
         + ?Sized,
 {
-    let mut active = BTreeSet::new();
-
-    let Some(mut owner) = request.symbols().symbol_for_key(request.unit().key().declared_owner()) else {
+    let Some(owner) = request.symbols().symbol_for_key(request.unit().key().declared_owner()) else {
         panic!("bound generic context retains its declaration identity");
     };
 
+    let mut active = surrounding_constraints(request.context(), owner, diagnostics, normalizer, |owner| {
+        request.context().generic_constraint_scope(request.semantic_context(), owner)
+    })?;
+
+    for constraint in request.context().static_guard_constraints(request.semantic_context())? {
+        active.insert(normalizer.normalize_constraint(constraint)?.kind());
+    }
+
+    diagnostics.extend(normalizer.take_diagnostics());
+
+    Ok(active)
+}
+
+/// Returns the normalized constraints of a declaration and of the declarations around it, as far as `scope` lets the
+/// caller rely on them.
+fn surrounding_constraints<C>(
+    context: &C,
+    mut owner: AnySymbolId,
+    diagnostics: &mut DiagnosticBag,
+    normalizer: &mut crate::TypeNormalizer<'_, C>,
+    scope: impl Fn(GenericOwnerId) -> CheckerQueryResult<DiagnosticResult<crate::GenericConstraintScope>, C::UpstreamError>,
+) -> CheckerQueryResult<BTreeSet<CheckedConstraintKind>, C::UpstreamError>
+where
+    C: CheckerRequestContext
+        + CheckerSemanticQueryProvider<GenericConstraintsQuery>
+        + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
+        + ?Sized,
+{
+    let mut active = BTreeSet::new();
+
     loop {
         if let Some(generic_owner) = GenericOwnerId::try_new(owner) {
-            let scope = request
-                .context()
-                .generic_constraint_scope(request.semantic_context(), generic_owner)?;
+            let scope = scope(generic_owner)?;
 
             diagnostics.extend(scope.diagnostics().iter().cloned());
 
             let constraints = match scope.value() {
                 crate::GenericConstraintScope::Unavailable => {
-                    let Some(container) = request.symbols().containing_symbol(owner) else {
+                    let Some(container) = context.symbols().containing_symbol(owner) else {
                         break;
                     };
 
@@ -466,11 +584,11 @@ where
                     continue;
                 }
                 crate::GenericConstraintScope::TypeHeader => {
-                    request
+                    context
                         .resolve_symbol_query(SymbolQueryRequest::<GenericTypeConstraintsQuery>::new(generic_owner))?
                 }
                 crate::GenericConstraintScope::Complete => {
-                    request.resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(generic_owner))?
+                    context.resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(generic_owner))?
                 }
             };
 
@@ -485,18 +603,12 @@ where
             }
         }
 
-        let Some(container) = request.symbols().containing_symbol(owner) else {
+        let Some(container) = context.symbols().containing_symbol(owner) else {
             break;
         };
 
         owner = container;
     }
-
-    for constraint in request.context().static_guard_constraints(request.semantic_context())? {
-        active.insert(normalizer.normalize_constraint(constraint)?.kind());
-    }
-
-    diagnostics.extend(normalizer.take_diagnostics());
 
     Ok(active)
 }

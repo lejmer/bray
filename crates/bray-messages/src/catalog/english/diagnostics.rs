@@ -2188,6 +2188,9 @@ const NOTE_IMPLEMENT_FOR_SATISFYING_TYPES: &[MessageTemplatePart] = &[MessageTem
 const NOTE_MEET_TYPE_CONSTRAINTS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Use type arguments that meet the `with(...)` clause of the type, or state the same constraints in the `with(...)` clause of this declaration.",
 )];
+const NOTE_MEET_MEMBER_IMPLEMENTATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Use a type that matches the subject and the `with(...)` clause of the implementation that declares the member.",
+)];
 const NOTE_SEPARATE_OVERLAPPING_IMPLEMENTATIONS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Remove one of the two implementations, or make them apply to different types.",
 )];
@@ -2353,6 +2356,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ChangeFieldTypeOrStateCondition
         | DiagnosticNoteKind::ImplementForSatisfyingTypes
         | DiagnosticNoteKind::MeetTypeConstraints
+        | DiagnosticNoteKind::MeetMemberImplementation
         | DiagnosticNoteKind::SeparateOverlappingImplementations
         | DiagnosticNoteKind::GroupImplementationOverloads
         | DiagnosticNoteKind::ListMatchingImplementations
@@ -2725,6 +2729,12 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Text("a condition of "),
             MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
             MessageTemplatePart::Text(" depends on itself"),
+        ]),
+        DiagnosticKind::CheckingInapplicableMember => MessageTemplate::new(&[
+            MessageTemplatePart::Text("member "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+            MessageTemplatePart::Text(" isn't available for "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
         ]),
         DiagnosticKind::CheckingEndlessType => MessageTemplate::new(&[
             MessageTemplatePart::Text("the parts of "),
@@ -3326,31 +3336,13 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             "use an element-list array or an array generator to construct each non-copyable element separately",
         )]),
         DiagnosticNoteKind::CopyContractRequirements => MessageTemplate::new(NOTE_COPY_CONTRACT_REQUIREMENTS),
-        DiagnosticNoteKind::ExecutionRequirementEvidenceRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "expose the execution condition in the enclosing callable's requirements, or prove a value branch that satisfies the condition",
-        )]),
-        DiagnosticNoteKind::TrustedObligationEvidenceRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "establish the condition with a live trusted producer, or expose the matching requirement in the enclosing declaration",
-        )]),
-        DiagnosticNoteKind::LifecycleRequirementFromType => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "A finalizer or destructor can require only what its type requires of every value, so that a value can end wherever it exists. State this condition in the `requires(...)` of the type, or remove it.",
-        )]),
-        DiagnosticNoteKind::RequirementEvidenceRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "establish the condition first, for example with a branch or an assertion, or require it in the enclosing declaration",
-        )]),
-        DiagnosticNoteKind::CompileTimeRequirementEvidenceRequired => {
-            MessageTemplate::new(&[MessageTemplatePart::Text(
-                "this body is evaluated at compile time, so it can't check a requirement, even an asserted one. Establish the condition first, for example with a branch, or require it in the enclosing declaration",
-            )])
-        }
-        DiagnosticNoteKind::TrustedWitnessTransferRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "borrow the value, or move its complete owner together with its dependencies",
-        )]),
-        DiagnosticNoteKind::FalseAssertedCondition => MessageTemplate::new(&[
-            MessageTemplatePart::Text("the asserted condition "),
-            MessageTemplatePart::Arg(DiagnosticArgName::AssertedCondition),
-            MessageTemplatePart::Text(" is false"),
-        ]),
+        DiagnosticNoteKind::ExecutionRequirementEvidenceRequired
+        | DiagnosticNoteKind::TrustedObligationEvidenceRequired
+        | DiagnosticNoteKind::LifecycleRequirementFromType
+        | DiagnosticNoteKind::RequirementEvidenceRequired
+        | DiagnosticNoteKind::CompileTimeRequirementEvidenceRequired
+        | DiagnosticNoteKind::TrustedWitnessTransferRequired
+        | DiagnosticNoteKind::FalseAssertedCondition => requirement_note_template(kind),
         DiagnosticNoteKind::StoredTypeRequiresIndirection => {
             MessageTemplate::new(NOTE_STORED_TYPE_REQUIRES_INDIRECTION)
         }
@@ -3469,6 +3461,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         }
         DiagnosticNoteKind::ImplementForSatisfyingTypes => MessageTemplate::new(NOTE_IMPLEMENT_FOR_SATISFYING_TYPES),
         DiagnosticNoteKind::MeetTypeConstraints => MessageTemplate::new(NOTE_MEET_TYPE_CONSTRAINTS),
+        DiagnosticNoteKind::MeetMemberImplementation => MessageTemplate::new(NOTE_MEET_MEMBER_IMPLEMENTATION),
         DiagnosticNoteKind::SeparateOverlappingImplementations => {
             MessageTemplate::new(NOTE_SEPARATE_OVERLAPPING_IMPLEMENTATIONS)
         }
@@ -3527,6 +3520,38 @@ const fn array_generator_note_template(kind: DiagnosticNoteKind) -> MessageTempl
             "Use a range with as many elements as the array, or establish the number before the generator, for example with `assert(count == N)` for the range `0..count` and an array of length `N`.",
         )]),
         _ => panic!("only a note about array generators has a template here"),
+    }
+}
+
+/// Returns the notes about requirements that are not established.
+const fn requirement_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
+    match kind {
+        DiagnosticNoteKind::ExecutionRequirementEvidenceRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "expose the execution condition in the enclosing callable's requirements, or prove a value branch that satisfies the condition",
+        )]),
+        DiagnosticNoteKind::TrustedObligationEvidenceRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "establish the condition with a live trusted producer, or expose the matching requirement in the enclosing declaration",
+        )]),
+        DiagnosticNoteKind::LifecycleRequirementFromType => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "A finalizer or destructor can require only what its type requires of every value, so that a value can end wherever it exists. State this condition in the `requires(...)` of the type, or remove it.",
+        )]),
+        DiagnosticNoteKind::RequirementEvidenceRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "establish the condition first, for example with a branch or an assertion, or require it in the enclosing declaration",
+        )]),
+        DiagnosticNoteKind::CompileTimeRequirementEvidenceRequired => {
+            MessageTemplate::new(&[MessageTemplatePart::Text(
+                "this body is evaluated at compile time, so it can't check a requirement, even an asserted one. Establish the condition first, for example with a branch, or require it in the enclosing declaration",
+            )])
+        }
+        DiagnosticNoteKind::TrustedWitnessTransferRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "borrow the value, or move its complete owner together with its dependencies",
+        )]),
+        DiagnosticNoteKind::FalseAssertedCondition => MessageTemplate::new(&[
+            MessageTemplatePart::Text("the asserted condition "),
+            MessageTemplatePart::Arg(DiagnosticArgName::AssertedCondition),
+            MessageTemplatePart::Text(" is false"),
+        ]),
+        _ => panic!("only a note about requirements has a template here"),
     }
 }
 

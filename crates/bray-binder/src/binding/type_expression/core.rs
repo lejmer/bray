@@ -5,6 +5,7 @@ use bray_base::Cancellation;
 use bray_compiler_known::RepresentationRole;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
+use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, BorrowKind, ConstantTermData, GenericArgument, GenericOwnerId, GenericParameterSymbolId,
     GenericSubstitutionData, GenericTypeParameterSymbolId, ImportedSymbolSkeleton, ModuleSymbolId, SelfTypeContext,
@@ -14,7 +15,10 @@ use bray_symbols::{
 use bray_syntax::{ImplementationSubjectSyntax, PathSyntax, SyntaxToken, TraitApplicationSyntax, TypeExpressionSyntax};
 
 use super::contract::TypeExpressionScope;
-use crate::{BindingError, BindingQueryContext, BindingQueryError, BindingQueryResult, ImportedPathRoot};
+use crate::{
+    BindingError, BindingQueryContext, BindingQueryError, BindingQueryResult, ImportedPathRoot,
+    InherentTypeMemberLookup,
+};
 
 /// Supplies source dependencies and demand-loaded semantic paths for type binding.
 pub trait TypeExpressionImports<Upstream = std::convert::Infallible> {
@@ -57,6 +61,17 @@ pub trait TypeExpressionImports<Upstream = std::convert::Infallible> {
         &self,
         definition: AnySymbolId,
     ) -> BindingQueryResult<Option<Arc<DiagnosticResult<TypeExpressionTemplate>>>, Upstream>;
+
+    /// Finds the type member `name` that an inherent implementation declares for a written type.
+    ///
+    /// `reference` is what the diagnostics of a member that doesn't apply to the type point to. Returns `None` when
+    /// the member's type is still being bound by a request that reached this reference, so it depends on itself.
+    fn inherent_type_member(
+        &self,
+        subject: &TypeExpressionTemplate,
+        name: &str,
+        reference: SourceSpan,
+    ) -> BindingQueryResult<Option<InherentTypeMemberLookup>, Upstream>;
 }
 
 impl<T> TypeExpressionImports<T::UpstreamError> for T
@@ -102,6 +117,15 @@ where
         definition: AnySymbolId,
     ) -> BindingQueryResult<Option<Arc<DiagnosticResult<TypeExpressionTemplate>>>, T::UpstreamError> {
         BindingQueryContext::type_definition_value(self, definition)
+    }
+
+    fn inherent_type_member(
+        &self,
+        subject: &TypeExpressionTemplate,
+        name: &str,
+        reference: SourceSpan,
+    ) -> BindingQueryResult<Option<InherentTypeMemberLookup>, T::UpstreamError> {
+        BindingQueryContext::inherent_type_member(self, subject, name, reference)
     }
 }
 
@@ -268,7 +292,11 @@ impl<'binding_context, Upstream> TypeExpressionBinder<'binding_context, Upstream
         }
 
         if syntax.dot_token().is_some() {
-            return self.bind_type_valued_member_projection(syntax);
+            return if syntax.trait_applications().next().is_some() {
+                self.bind_type_valued_member_projection(syntax)
+            } else {
+                self.bind_inherent_type_member(syntax)
+            };
         }
 
         if syntax.generic_argument_lists().next().is_some() {

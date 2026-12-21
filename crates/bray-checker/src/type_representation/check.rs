@@ -284,7 +284,9 @@ where
         origin: Option<SourceSpan>,
     ) -> RepresentationQueryResult<C, MemberRepresentation> {
         match template {
-            TypeExpressionTemplate::Resolved(ty) => self.check_type(*ty, origin),
+            TypeExpressionTemplate::Resolved(ty) | TypeExpressionTemplate::InherentTypeMember { ty, .. } => {
+                self.check_type(*ty, origin)
+            }
             TypeExpressionTemplate::Named { definition, parameters, arguments } => {
                 self.check_named_template(*definition, parameters, arguments, origin)
             }

@@ -177,8 +177,8 @@ pub use semantic::{
     TraitRequirementConformance, TraitRequirementResolution, TraitTypeFulfillmentValueQuery,
     TrustedCapabilityRequirement, TypeAssociatedImplementation, TypeAssociatedLifecycleMember,
     TypeAssociatedLifecycleSlot, TypeAssociatedMember, TypeAssociatedMemberOrigin, TypeAssociatedSurface,
-    TypeAssociatedSurfaceBuildError, TypeCondition, TypeExpressionTemplate, TypeLifecycle, UnevaluatedDefaultTemplate,
-    UnionPayloadDefaultSurface, UnionPayloadDefaultValue, UnionPayloadFieldDefaultQuery,
+    TypeAssociatedSurfaceBuildError, TypeCondition, TypeExpressionTemplate, TypeExpressionTemplatePart, TypeLifecycle,
+    UnevaluatedDefaultTemplate, UnionPayloadDefaultSurface, UnionPayloadDefaultValue, UnionPayloadFieldDefaultQuery,
     UnionPayloadFieldDefaultTemplateQuery, UnionPayloadFieldTypeQuery,
 };
 pub use surface_kind::catalog_declaration_symbol_kind;

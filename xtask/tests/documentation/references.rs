@@ -9,79 +9,30 @@ const REFERENCES: &str = ".agents/skills/use-bray-language/references";
 /// Installed copies of the skill live outside this repository, so specification links name the published pages.
 const SPECIFICATION_URL: &str = "https://github.com/lejmer/bray/blob/develop/docs/language/";
 
-/// An example that uses syntax the specification defines but the parser does not accept yet.
-struct AwaitingParserSupport {
-    reference: &'static str,
-    /// Text that identifies the example's code block.
-    example: &'static str,
-    syntax: &'static str,
-}
-
-/// Remove an entry when the parser accepts its example. BRA-788 tracks the missing parser support.
-const AWAITING_PARSER_SUPPORT: [AwaitingParserSupport; 3] = [
-    AwaitingParserSupport {
-        reference: "lifecycle.md",
-        example: "with (view, version): (&StoreView, Version) = store",
-        syntax: "a type annotation on a `with` expression pattern",
-    },
-    AwaitingParserSupport {
-        reference: "patterns.md",
-        example: "for Point { x, y } in shared_points",
-        syntax: "a product pattern in a `for` expression",
-    },
-    AwaitingParserSupport {
-        reference: "types.md",
-        example: "cursor: Sequence<u8>.Cursor",
-        syntax: "an inherent type-valued member after generic arguments",
-    },
-];
-
 #[test]
 fn reference_examples_parse_and_are_formatted() {
     let configuration = FormatterConfiguration::default();
-    let mut matched_pending = [false; AWAITING_PARSER_SUPPORT.len()];
     let mut failures = Vec::new();
 
     for reference in references() {
-        let name = reference.rsplit('/').next().expect("a reference path has a file name");
-
         for example in bray_examples(&read(&reference)) {
-            let pending = AWAITING_PARSER_SUPPORT
-                .iter()
-                .position(|pending| pending.reference == name && example.code.contains(pending.example));
-
             let source = source_unit(&example.code);
-            let result = format_text(&source, &configuration);
 
-            match (pending, result) {
-                (Some(index), Err(_)) => matched_pending[index] = true,
-                (Some(index), Ok(_)) => failures.push(format!(
-                    "{reference}:{}: the parser now accepts {}, so remove its entry from AWAITING_PARSER_SUPPORT",
-                    example.line, AWAITING_PARSER_SUPPORT[index].syntax
-                )),
-                (None, Err(error)) => {
+            match format_text(&source, &configuration) {
+                Err(error) => {
                     failures.push(format!(
                         "{reference}:{}: the example does not parse: {}",
                         example.line,
                         first_error(&source, error)
                     ));
                 }
-                (None, Ok(formatted)) if formatted.text() != source => failures.push(format!(
+                Ok(formatted) if formatted.text() != source => failures.push(format!(
                     "{reference}:{}: the example is not formatted. The formatter writes:\n{}",
                     example.line,
                     formatted.text().strip_prefix(EXAMPLE_MODULE).unwrap_or(formatted.text())
                 )),
-                (None, Ok(_)) => {}
+                Ok(_) => {}
             }
-        }
-    }
-
-    for (pending, matched) in AWAITING_PARSER_SUPPORT.iter().zip(matched_pending) {
-        if !matched {
-            failures.push(format!(
-                "{REFERENCES}/{}: no example contains `{}` and fails to parse, so remove its entry from AWAITING_PARSER_SUPPORT",
-                pending.reference, pending.example
-            ));
         }
     }
 

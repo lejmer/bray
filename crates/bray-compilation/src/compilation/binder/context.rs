@@ -2,11 +2,12 @@ use crate::compilation::binder::BindingQueryResult;
 use std::sync::Arc;
 
 use bray_binder::{
-    BindingError, BindingQueryContext, BindingQueryError, ImportedPathRoot, NameAccess, SymbolQueryProvider,
-    bind_owner_surface_path, bind_surface_path_with_member_lookup,
+    BindingError, BindingQueryContext, BindingQueryError, ImportedPathRoot, InherentTypeMemberLookup, NameAccess,
+    SymbolQueryProvider, bind_owner_surface_path, bind_surface_path_with_member_lookup,
 };
 use bray_declarations::DeclarationTable;
 use bray_diagnostics::DiagnosticResult;
+use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, CallableContractTypeQuery, CallableParameterDefaultProviderSymbolId, CallableParameterSymbol,
     CallableParameterSymbolId, FunctionSymbol, FunctionSymbolId, ImportedSemanticAddress, ImportedSymbolSkeleton,
@@ -400,6 +401,19 @@ impl BindingQueryContext for CompilationBindingContext<'_> {
             Ok(value) => Ok(Some(value)),
             Err(BindingQueryError::Upstream(FactQueryError::Cycle(_))) => Ok(None),
             Err(error) => Err(error),
+        }
+    }
+
+    fn inherent_type_member(
+        &self,
+        subject: &TypeExpressionTemplate,
+        name: &str,
+        reference: SourceSpan,
+    ) -> BindingQueryResult<Option<InherentTypeMemberLookup>> {
+        match self.compilation.inherent_type_member(self, subject, name, reference) {
+            Ok(member) => Ok(Some(member)),
+            Err(FactQueryError::Cycle(_)) => Ok(None),
+            Err(error) => Err(super::symbol::binder_error(error)),
         }
     }
 

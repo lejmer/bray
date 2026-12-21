@@ -276,14 +276,6 @@ where
         self.context.checked_constant_expression(occurrence)
     }
 
-    /// Proves static constraints for one exact generic declaration instance.
-    pub(crate) fn generic_constraints(
-        self,
-        obligation: bray_symbols::GenericConstraintObligationKey,
-    ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<bray_symbols::ProofOutcome>, C::UpstreamError> {
-        self.context.generic_constraints(obligation)
-    }
-
     pub(crate) fn implementation_selection_with_constraint_evidence(
         self,
         requirement: bray_symbols::ImplementationRequirementKey,

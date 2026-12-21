@@ -711,6 +711,10 @@ impl DiagnosticKind {
                 &[DeclarationName],
                 note_components!(&[DeclarationName], DiagnosticNoteKind::StateConditionWithoutCycle),
             ),
+            Self::CheckingInapplicableMember => Self::quality_source(
+                &[ReferencedName, ActualType],
+                note_components!(&[ReferencedName, ActualType], DiagnosticNoteKind::MeetMemberImplementation),
+            ),
             Self::CheckingEndlessType => Self::quality_source(
                 &[ActualType],
                 note_components!(&[ActualType], [DiagnosticNoteKind::ContainSameOrSmallerTypes]),

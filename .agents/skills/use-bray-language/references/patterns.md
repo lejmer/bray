@@ -261,11 +261,10 @@ func context_patterns(
 
     for point in move owned_points
     {
-        consume(point);
+        archive(point);
     }
 
-    let coordinates =
-    [
+    let coordinates = [
         each Point { x, y } in shared_points
         {
             yield (x, y);
