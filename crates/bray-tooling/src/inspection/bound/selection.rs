@@ -378,14 +378,12 @@ fn callable_target(
             symbol: InspectionSymbolIdentity::from_symbol(symbols, instance.definition().into_any()),
         }),
         BoundCallableTarget::Anonymous(callable) => Ok(local_target(callable.into(), locals)),
-        BoundCallableTarget::TraitView { member, slot, defaults, ty, .. } => {
-            Ok(InspectionSelectionTarget::TraitViewCall {
-                member: callable_identity(symbols, member),
-                slot: slot.raw(),
-                defaults: defaults.raw(),
-                r#type: InspectionType::from_type(semantic_values, symbols, ty)?,
-            })
-        }
+        BoundCallableTarget::TraitView { member, slot, defaults, ty } => Ok(InspectionSelectionTarget::TraitViewCall {
+            member: callable_identity(symbols, member),
+            slot: slot.raw(),
+            defaults: defaults.raw(),
+            r#type: InspectionType::from_type(semantic_values, symbols, ty)?,
+        }),
         BoundCallableTarget::Indirect(ty) => indirect_target(semantic_values, symbols, ty),
     }
 }

@@ -118,7 +118,9 @@ impl Compilation {
 
         if matches!(
             data,
-            TypeData::TypeParameter(_) | TypeData::ContextualSelf(SelfTypeContext::Trait(_))
+            TypeData::TypeParameter(_)
+                | TypeData::ContextualSelf(SelfTypeContext::Trait(_))
+                | TypeData::TypeValuedMemberProjection { .. }
         ) {
             let previous_diagnostics = diagnostics.len();
 
@@ -172,16 +174,33 @@ impl Compilation {
             MemberLookupResult::Found(member) => member,
             MemberLookupResult::NotFound => {
                 let previous_diagnostics = diagnostics.len();
+                let mut unavailable = DiagnosticBag::new();
 
-                let resolution = self.resolve_participating_trait_member_operation(
+                let mut resolution = self.resolve_participating_trait_member_operation(
                     site,
                     semantics,
                     receiver,
                     raw_receiver_type,
                     receiver_type,
                     name,
-                    diagnostics,
+                    &mut unavailable,
                 )?;
+
+                // A constraint can say that the type implements a trait where no implementation is known.
+                if resolution.is_none() {
+                    resolution = self.resolve_constrained_member_operation(
+                        site,
+                        semantics,
+                        receiver,
+                        receiver_type,
+                        name,
+                        diagnostics,
+                    )?;
+                }
+
+                if resolution.is_none() || !unavailable.has_errors() {
+                    diagnostics.add_range(unavailable);
+                }
 
                 if resolution.is_none() && diagnostics.len() == previous_diagnostics {
                     diagnostics.add(super::super::query::member_selection_diagnostic(
