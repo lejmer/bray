@@ -232,14 +232,6 @@ fn unmarked_trusted_predicates(
             }
 
             let predicate = match semantics.selections().expression(expression) {
-                // An execution requirement such as `main_thread_execution()` is a condition of its own kind.
-                Some(SemanticSelection::Call(call))
-                    if call
-                        .implementation_hook()
-                        .is_some_and(bray_compiler_known::ImplementationHook::is_execution_requirement) =>
-                {
-                    None
-                }
                 Some(SemanticSelection::Call(call)) => match call.target() {
                     bray_bound_tree::BoundCallableTarget::Predicate(predicate) => Some(predicate),
                     _ => None,

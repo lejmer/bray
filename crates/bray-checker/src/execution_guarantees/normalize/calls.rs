@@ -310,13 +310,18 @@ fn predicate_condition(
     predicate: bray_symbols::PredicateInstanceData,
     arguments: Vec<ExecutionCondition>,
 ) -> ExecutionCondition {
-    if let Some(term) = predicates
-        .and_then(|predicates| predicates.get(&predicate))
-        .and_then(|predicate| predicate.condition())
-    {
+    let declared = predicates.and_then(|predicates| predicates.get(&predicate));
+
+    if let Some(term) = declared.and_then(|declared| declared.condition()) {
         return crate::execution_guarantees::portable::decode_references(values, term, &arguments)
             .expect("checked predicate terms belong to this semantic value store");
     }
 
-    ExecutionCondition::predicate(predicate.definition(), predicate.substitution(), arguments)
+    let condition = ExecutionCondition::predicate(predicate.definition(), predicate.substitution(), arguments);
+
+    if declared.is_some_and(|declared| declared.domain() == bray_symbols::PredicateDomain::Trusted) {
+        ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(condition)))
+    } else {
+        condition
+    }
 }

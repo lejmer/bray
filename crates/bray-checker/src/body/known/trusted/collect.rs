@@ -422,6 +422,8 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             }
         }
 
+        parts.extend(self.tested_conditions(premises.operation(call.operation), &after, owned)?);
+
         let mut found = parts.into_iter().filter_map(|part| self.add_evidence(part)).collect::<Vec<_>>();
 
         found.extend(self.add_required_evidence(required));
@@ -649,8 +651,8 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
 }
 
 impl BodyPremises<'_> {
-    /// Whether an operation is a call that requires or promises a trusted condition, or gives a default value that one
-    /// holds for.
+    /// Whether an operation is a call that requires, promises or evaluates a trusted condition, or gives a default value
+    /// that one holds for.
     fn has_trusted_part(&self, id: MirOperationId, operation: &MirOperation) -> bool {
         let Some(call) = ContractCall::of(operation) else {
             return self.callees.default_value(id).is_some_and(|facts| !facts.evidence().is_empty());
@@ -676,7 +678,9 @@ impl BodyPremises<'_> {
         let promises =
             call.behaviors.body().predicate_guarantees().iter().any(is_trusted) || (call.completes && gives_required);
 
-        requires || promises
+        let evaluates = self.tested_predicate(operation).is_some();
+
+        requires || promises || evaluates
     }
 }
 

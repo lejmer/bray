@@ -15,4 +15,5 @@ mod model;
 mod parts;
 mod proof;
 mod result;
+mod tested;
 mod values;
