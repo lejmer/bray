@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
 
+use bray_binder::BindingQueryContext;
 use bray_bound_tree::{
     BoundAssignmentExpression, BoundAssignmentOperator, BoundExpressionId, BoundReferenceTarget, CheckedTemplateNodeId,
     CheckedTemplateOperation, OperatorTarget, SelectedOperation, SemanticSelection, StorageBinding,
     StorageBindingTarget, StorageIdentityId,
 };
-use bray_binder::BindingQueryContext;
 use bray_symbols::{BorrowKind, TypeData, TypeId};
 
 use super::build::SourceTemplateBuilder;
@@ -91,10 +91,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             _ => values.intern_type(TypeData::Borrow { kind: BorrowKind::Mutable, target })?,
         };
 
-        Ok(self.push_node(
-            CheckedTemplateOperation::Borrow { kind: BorrowKind::Mutable, operand },
-            ty,
-        ))
+        Ok(self.push_node(CheckedTemplateOperation::Borrow { kind: BorrowKind::Mutable, operand }, ty))
     }
 
     pub(super) fn state_root(&mut self, root: StorageIdentityId) -> Result<CheckedTemplateNodeId, FactQueryError> {
@@ -211,6 +208,26 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 _ => None,
             })
             .collect()
+    }
+
+    /// Returns the states that the owners changed since `checkpoint` had there.
+    pub(super) fn states_at(&self, checkpoint: usize) -> BTreeMap<StorageIdentityId, CheckedTemplateNodeId> {
+        let mut introduced = std::collections::BTreeSet::new();
+        let mut states = BTreeMap::new();
+
+        for change in &self.state_changes[checkpoint..] {
+            match change {
+                StateChange::Introduced(root) => {
+                    introduced.insert(*root);
+                }
+                StateChange::Assigned(root, previous) if !introduced.contains(root) => {
+                    states.entry(*root).or_insert(*previous);
+                }
+                StateChange::Assigned(..) => {}
+            }
+        }
+
+        states
     }
 
     pub(super) fn assign_state(&mut self, target: StorageIdentityId, value: CheckedTemplateNodeId) {

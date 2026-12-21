@@ -2,9 +2,10 @@ use crate::fact::FactQueryError;
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundStructuredExpressionKind, CheckedTemplateInput,
-    CheckedTemplateNode, CheckedTemplateNodeId, CheckedTemplateOperation, SelectedOperation, SemanticSelection,
+    CheckedTemplateKind, CheckedTemplateNode, CheckedTemplateNodeId, CheckedTemplateOperation, SelectedOperation,
+    SemanticSelection,
 };
-use bray_symbols::{ConstantBinaryOperation, TypeId};
+use bray_symbols::{ConstantBinaryOperation, TypeData, TypeId};
 
 use super::context::{SourceTemplateBuilder, incomplete, index};
 use crate::compilation::template::control::TemplatePath;
@@ -212,6 +213,12 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
             return Ok(CheckedTemplateOperation::Constant { term, usage: Default::default() });
         }
 
+        if self.kind == CheckedTemplateKind::ConstantCallableBody
+            && matches!(self.context.semantic_values().type_data(ty), TypeData::Callable(_))
+        {
+            return Ok(self.callable_value(expression_id));
+        }
+
         match expression {
             BoundExpression::Literal(_) => self.literal(expression_id),
             BoundExpression::Name(reference) => self.reference(expression_id, reference.target(), ty),
@@ -246,9 +253,16 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
 
                 Ok(CheckedTemplateOperation::Convert { value, target: ty })
             }
-            BoundExpression::For(iteration) => self.for_loop(expression_id, iteration, ty),
+            BoundExpression::For(iteration) => {
+                self.iteration_loop(expression_id, iteration.pattern(), iteration.body(), iteration.else_body(), ty)
+            }
             BoundExpression::Generator(iteration) => {
-                self.iteration_loop(expression_id, iteration.pattern(), iteration.body(), ty)
+                self.iteration_loop(expression_id, iteration.pattern(), iteration.body(), None, ty)
+            }
+            BoundExpression::ControlTransfer(transfer) => {
+                self.control_transfer(transfer)?;
+
+                Ok(CheckedTemplateOperation::Unreachable)
             }
             BoundExpression::Match(matched) => self.match_value(expression_id, matched, ty),
             BoundExpression::Assignment(assignment) => self.assignment(expression_id, assignment, ty),
@@ -269,6 +283,9 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                     self.boolean_fold(expression_id, expression, ty)
                 }
                 BoundStructuredExpressionKind::While => self.while_loop(expression, ty),
+                BoundStructuredExpressionKind::Catch => self.catch(expression, ty),
+                BoundStructuredExpressionKind::Loop => self.endless_loop(expression, ty),
+                BoundStructuredExpressionKind::ArrayGenerator => self.array_generator(expression_id, expression, ty),
                 BoundStructuredExpressionKind::Conditional => self.conditional(expression, ty),
                 BoundStructuredExpressionKind::NullablePropagation
                 | BoundStructuredExpressionKind::ResultPropagation => self.propagation(expression_id, expression),
@@ -343,6 +360,17 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                         .ok_or_else(|| incomplete("missing_trust_boundary_operation"))?;
 
                     Ok(operation)
+                }
+                BoundStructuredExpressionKind::Assertion => {
+                    let [condition, ..] = expression.operands() else {
+                        panic!("checked assertion retains its condition");
+                    };
+
+                    // The body check proved the condition, as it proves that no panic runs.
+                    let before = self.expression(*condition)?;
+                    let value = self.unit_node(ty);
+
+                    Ok(CheckedTemplateOperation::Sequence { before, value })
                 }
                 BoundStructuredExpressionKind::Panic => {
                     // A templated body is total for valid inputs, so the body check proved that no panic runs.

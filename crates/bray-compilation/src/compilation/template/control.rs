@@ -16,18 +16,27 @@ pub(super) enum TemplatePath {
     Unreachable,
 }
 
-pub(super) struct TemplateBoundary {
-    checkpoint: usize,
-    pub(super) exits: Vec<TemplateExit>,
+/// The region that an exit leaves.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(super) enum ExitTarget {
+    /// The callable, or a block with a value.
+    Boundary(bray_bound_tree::SelectedPropagationBoundary),
+    /// The nearest loop.
+    Break,
+    /// The current iteration of the nearest loop.
+    Continue,
 }
 
-impl TemplateBoundary {
-    pub(super) fn new(checkpoint: usize) -> Self {
-        Self { checkpoint, exits: Vec::new() }
-    }
+/// Where a region starts in the state changes and the recorded exits, with the type of its value.
+#[derive(Clone, Copy)]
+pub(super) struct RegionStart {
+    pub(super) ty: TypeId,
+    pub(super) checkpoint: usize,
+    pub(super) exits: usize,
 }
 
 pub(super) struct TemplateExit {
+    pub(super) target: ExitTarget,
     path: TemplatePath,
     pub(super) value: CheckedTemplateNodeId,
     updates: std::collections::BTreeMap<bray_bound_tree::StorageIdentityId, CheckedTemplateNodeId>,
@@ -48,7 +57,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         id
     }
 
-    fn sequence(&mut self, value: CheckedTemplateNodeId) -> CheckedTemplateNodeId {
+    pub(super) fn sequence(&mut self, value: CheckedTemplateNodeId) -> CheckedTemplateNodeId {
         let Some(before) = self.evaluation else {
             return value;
         };
@@ -85,51 +94,74 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         }
     }
 
-    pub(super) fn record_exit(
-        &mut self,
-        boundary: bray_bound_tree::SelectedPropagationBoundary,
-        value: CheckedTemplateNodeId,
-        ty: TypeId,
-    ) {
+    /// Starts a region that exits can leave. It returns the enclosing region with the same target.
+    pub(super) fn open_region(&mut self, target: ExitTarget, ty: TypeId) -> Option<RegionStart> {
+        let start = RegionStart {
+            ty,
+            checkpoint: self.state_changes.len(),
+            exits: self.exits.len(),
+        };
+
+        self.regions.insert(target, start)
+    }
+
+    pub(super) fn record_exit(&mut self, target: ExitTarget, value: CheckedTemplateNodeId) {
+        let RegionStart { ty, checkpoint: region, .. } =
+            *self.regions.get(&target).expect("source exit has its owning region");
+
         let value = self.converted(value, ty);
         let value = self.sequence(value);
 
-        let checkpoint = self
-            .exits
-            .get(&boundary)
-            .expect("source exit has its owning boundary")
-            .checkpoint;
-
+        // An exit that leaves a loop first gives its state to the loop, which passes it on.
+        let checkpoint = self.loops.last().map_or(region, |scope| scope.checkpoint.max(region));
         let updates = self.retained_updates(checkpoint);
 
-        self.exits
-            .get_mut(&boundary)
-            .expect("source exit has its owning boundary")
-            .exits
-            .push(TemplateExit { path: self.path, value, updates });
+        self.exits.push(TemplateExit { target, path: self.path, value, updates });
 
         self.path = TemplatePath::Unreachable;
     }
 
     pub(super) fn finish_exit(
         &mut self,
-        boundary: bray_bound_tree::SelectedPropagationBoundary,
+        target: ExitTarget,
+        value: CheckedTemplateNodeId,
+    ) -> Result<CheckedTemplateNodeId, FactQueryError> {
+        let start = self.regions.remove(&target).expect("completed region has its start");
+
+        let (exits, outer) = self
+            .exits
+            .drain(start.exits..)
+            .partition::<Vec<_>, _>(|exit| exit.target == target);
+
+        self.exits.extend(outer);
+
+        self.select_exit(exits, start.checkpoint, value, start.ty)
+    }
+
+    /// Chooses between the exits of a region and its normal end, for the value and for the state of each owner.
+    pub(super) fn select_exit(
+        &mut self,
+        exits: Vec<TemplateExit>,
+        checkpoint: usize,
         mut value: CheckedTemplateNodeId,
         ty: TypeId,
     ) -> Result<CheckedTemplateNodeId, FactQueryError> {
-        let boundary = self.exits.remove(&boundary).expect("completed region has its owning boundary");
+        for TemplateExit { path, value: exited, updates, .. } in exits.into_iter().rev() {
+            // An owner that changed only after the exit left with the state from the start of the region.
+            let mut states = self.states_at(checkpoint);
 
-        for TemplateExit { path, value: exited, updates } in boundary.exits.into_iter().rev() {
+            states.extend(updates);
+
             match path {
                 TemplatePath::Always => {
                     value = exited;
 
-                    for (root, value) in updates {
+                    for (root, value) in states {
                         self.assign_state(root, value);
                     }
                 }
                 TemplatePath::When(condition) => {
-                    value = self.commit_choice(condition, exited, value, ty, updates, Default::default());
+                    value = self.commit_choice(condition, exited, value, ty, states, Default::default());
                 }
                 TemplatePath::Unreachable => {}
             }
@@ -214,11 +246,8 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         self.path = self.refine_path(path, condition, false)?;
 
         self.record_exit(
-            selection.boundary().expect("constant propagation has a value boundary"),
+            ExitTarget::Boundary(selection.boundary().expect("constant propagation has a value boundary")),
             exit,
-            selection
-                .result_type()
-                .expect("constant propagation boundary retains its result type"),
         );
 
         self.path = self.refine_path(path, condition, true)?;
@@ -226,16 +255,45 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         Ok(continuation)
     }
 
+    /// Builds the result of a `catch`. The body check proved that its operand doesn't panic.
+    pub(super) fn catch(
+        &mut self,
+        expression: &BoundStructuredExpression,
+        ty: TypeId,
+    ) -> Result<CheckedTemplateOperation, FactQueryError> {
+        let ([success, _], result) = self
+            .context
+            .compilation()
+            .available_compiler_known_symbols()
+            .result_payloads(self.context.semantic_values(), ty)
+            .expect("checked catch has a `Result` type");
+
+        let value = match (expression.operands(), expression.blocks()) {
+            ([operand], []) => self.expression(*operand)?,
+            ([], [block]) => self.block_value(*block, success)?,
+            _ => panic!("checked catch has one operand"),
+        };
+
+        let value = self.converted(value, success);
+
+        Ok(CheckedTemplateOperation::construct(
+            Some(result.success_variant().into()),
+            [(result.success_field().into(), value)],
+        ))
+    }
+
     pub(super) fn callable_body(
         &mut self,
         block: BoundBlockId,
         result: TypeId,
     ) -> Result<CheckedTemplateNodeId, FactQueryError> {
-        self.return_type = Some(result);
+        let region = ExitTarget::Boundary(bray_bound_tree::SelectedPropagationBoundary::Callable);
+
+        self.open_region(region, result);
 
         let value = self.block_value(block, result)?;
 
-        self.finish_exit(bray_bound_tree::SelectedPropagationBoundary::Callable, value, result)
+        self.finish_exit(region, value)
     }
 
     pub(super) fn block_value(
@@ -245,13 +303,12 @@ impl SourceTemplateBuilder<'_, '_, '_> {
     ) -> Result<CheckedTemplateNodeId, FactQueryError> {
         let block = self.unit.view().block(block).expect("checked template block exists");
 
-        let boundary =
-            bray_bound_tree::SelectedPropagationBoundary::YieldRegion(block.origin().source_anchor().syntax());
+        let boundary = ExitTarget::Boundary(bray_bound_tree::SelectedPropagationBoundary::YieldRegion(
+            block.origin().source_anchor().syntax(),
+        ));
 
         assert!(
-            self.exits
-                .insert(boundary, TemplateBoundary::new(self.state_changes.len()))
-                .is_none(),
+            self.open_region(boundary, ty).is_none(),
             "source block has one active exit boundary"
         );
 
@@ -309,49 +366,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                     let expression = self.unit.view().expression(*id).expect("checked block item exists");
 
                     if let BoundExpression::ControlTransfer(transfer) = expression {
-                        if transfer.kind() == bray_bound_tree::BoundControlTransferKind::Yield
-                            && let Some(root) = transfer
-                                .target()
-                                .and_then(|target| self.generator_targets.get(&target))
-                                .copied()
-                        {
-                            self.generator_yield(
-                                root,
-                                transfer.operand().expect("Boolean generator yield retains its value"),
-                            )?;
+                        self.control_transfer(transfer)?;
 
-                            continue;
-                        }
-
-                        match transfer.kind() {
-                            bray_bound_tree::BoundControlTransferKind::Yield
-                            | bray_bound_tree::BoundControlTransferKind::Return => {
-                                let (boundary, result) =
-                                    if transfer.kind() == bray_bound_tree::BoundControlTransferKind::Return {
-                                        (
-                                            bray_bound_tree::SelectedPropagationBoundary::Callable,
-                                            self.return_type.expect("checked return belongs to its callable body"),
-                                        )
-                                    } else {
-                                        (
-                                            bray_bound_tree::SelectedPropagationBoundary::YieldRegion(
-                                                transfer.target().expect("checked yield has a selected region"),
-                                            ),
-                                            ty,
-                                        )
-                                    };
-
-                                let value = transfer
-                                    .operand()
-                                    .map(|operand| self.expression(operand))
-                                    .transpose()?
-                                    .unwrap_or_else(|| self.unit_node(result));
-
-                                self.record_exit(boundary, value, result);
-                                break;
-                            }
-                            _ => panic!("admitted constant body contains an unsupported control transfer"),
-                        }
+                        continue;
                     }
 
                     let value = self.expression(*id)?;
@@ -369,7 +386,44 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
         let value = self.sequence(value);
 
-        self.finish_exit(boundary, value, ty)
+        self.finish_exit(boundary, value)
+    }
+
+    pub(super) fn control_transfer(
+        &mut self,
+        transfer: &bray_bound_tree::BoundControlTransferExpression,
+    ) -> Result<(), FactQueryError> {
+        use bray_bound_tree::{BoundControlTransferKind, SelectedPropagationBoundary};
+
+        let target = match transfer.kind() {
+            BoundControlTransferKind::Yield => {
+                let syntax = transfer.target().expect("checked yield has a selected region");
+
+                if let Some(generator) = self.generator_targets.get(&syntax).copied() {
+                    let operand = transfer.operand().expect("checked generator yield has its value");
+
+                    return self.generator_yield(generator, operand);
+                }
+
+                ExitTarget::Boundary(SelectedPropagationBoundary::YieldRegion(syntax))
+            }
+            BoundControlTransferKind::Return => ExitTarget::Boundary(SelectedPropagationBoundary::Callable),
+            BoundControlTransferKind::Break => ExitTarget::Break,
+            BoundControlTransferKind::Continue => ExitTarget::Continue,
+        };
+
+        let value = match transfer.operand() {
+            Some(operand) => self.expression(operand)?,
+            None => {
+                let unit = self.unit_type()?;
+
+                self.unit_node(unit)
+            }
+        };
+
+        self.record_exit(target, value);
+
+        Ok(())
     }
 
     pub(super) fn conditional(
@@ -394,7 +448,13 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         let Some(condition) = expression.operands().get(index) else {
             return match expression.blocks().get(index) {
                 Some(block) => self.block_value(*block, ty),
-                None => Ok(self.unit_node(ty)),
+                None if self.is_unit(ty) => Ok(self.unit_node(ty)),
+                None => {
+                    // The body check proved that one of the conditions holds.
+                    self.path = TemplatePath::Unreachable;
+
+                    Ok(self.unreachable_node(ty))
+                }
             };
         };
 
@@ -519,6 +579,12 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         })
     }
 
+    pub(super) fn unit_type(&self) -> Result<TypeId, FactQueryError> {
+        self.context
+            .compilation()
+            .compiler_known_type(bray_compiler_known::RepresentationRole::Unit)
+    }
+
     pub(super) fn is_unit(&self, ty: TypeId) -> bool {
         self.context
             .compilation()
@@ -527,7 +593,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             == Some(bray_compiler_known::RepresentationRole::Unit)
     }
 
-    fn boolean_operation(
+    pub(super) fn boolean_operation(
         &mut self,
         kind: CheckedTemplateShortCircuitKind,
         left: CheckedTemplateNodeId,

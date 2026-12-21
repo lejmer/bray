@@ -39,11 +39,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         &mut self,
         binding: &bray_bound_tree::BoundLocalBinding,
     ) -> Result<bool, FactQueryError> {
-        let bound = self
-            .unit
-            .view()
-            .pattern(binding.pattern())
-            .expect("checked pattern exists");
+        let bound = self.unit.view().pattern(binding.pattern()).expect("checked pattern exists");
 
         let checked = self
             .patterns
@@ -69,7 +65,8 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         self.record_evaluation(value);
 
         for local in locals {
-            self.borrowed_paths.insert(BoundReferenceTarget::Local(local.into()), path.clone());
+            self.borrowed_paths
+                .insert(BoundReferenceTarget::Local(local.into()), path.clone());
         }
 
         Ok(true)

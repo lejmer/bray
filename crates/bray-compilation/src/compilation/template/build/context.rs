@@ -8,6 +8,7 @@ use bray_bound_tree::{
     CheckedTemplateOperation,
 };
 use bray_declarations::SyntaxAnchor;
+use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::TypeId;
 use std::collections::BTreeMap;
 
@@ -40,11 +41,11 @@ pub(in crate::compilation) struct SourceTemplateRequest<'a> {
     pub(in crate::compilation) behavior: CheckedTemplateBehavior,
 }
 
-/// Builds the template that `request` describes.
+/// Builds the template that `request` describes, or reports why the expression has no constant value.
 pub(in crate::compilation) fn build_source_template(
     context: &CompilationBindingContext<'_>,
     request: SourceTemplateRequest,
-) -> Result<CheckedTemplate, FactQueryError> {
+) -> Result<DiagnosticResult<Option<CheckedTemplate>>, FactQueryError> {
     let checker_context = context
         .compilation()
         .checker_context_for(request.unit.key(), context.cancellation())?;
@@ -99,11 +100,15 @@ pub(in crate::compilation) fn build_source_template(
             .expect("checked template root retains its type")
             .ty();
 
-        builder.return_type = Some(result_type);
+        let region = crate::compilation::template::control::ExitTarget::Boundary(
+            bray_bound_tree::SelectedPropagationBoundary::Callable,
+        );
+
+        builder.open_region(region, result_type);
 
         let result = builder.expression(root)?;
 
-        builder.finish_exit(bray_bound_tree::SelectedPropagationBoundary::Callable, result, result_type)?
+        builder.finish_exit(region, result)?
     };
 
     assert!(
@@ -131,14 +136,20 @@ pub(in crate::compilation) fn build_source_template(
         }
     }
 
-    Ok(CheckedTemplate::from_checked_parts(
+    if builder.diagnostics.has_errors() {
+        return Ok(DiagnosticResult::new(None, builder.diagnostics));
+    }
+
+    let template = CheckedTemplate::from_checked_parts(
         request.kind,
         builder.inputs,
         builder.nodes,
         builder.temporaries,
         result,
         request.behavior,
-    ))
+    );
+
+    Ok(DiagnosticResult::new(Some(template), builder.diagnostics))
 }
 
 pub(in crate::compilation) struct SourceTemplateBuilder<'context, 'compilation, 'unit> {
@@ -166,13 +177,16 @@ pub(in crate::compilation) struct SourceTemplateBuilder<'context, 'compilation, 
     pub(in crate::compilation::template) loops: Vec<super::super::iteration::LoopScope>,
     pub(in crate::compilation::template) path: super::super::control::TemplatePath,
     pub(in crate::compilation::template) evaluation: Option<CheckedTemplateNodeId>,
-    pub(in crate::compilation::template) exits:
-        BTreeMap<bray_bound_tree::SelectedPropagationBoundary, super::super::control::TemplateBoundary>,
-    pub(in crate::compilation::template) return_type: Option<TypeId>,
+    pub(in crate::compilation::template) regions:
+        BTreeMap<super::super::control::ExitTarget, super::super::control::RegionStart>,
+    /// The exits recorded so far, in source order, that leave a region which is still open.
+    pub(in crate::compilation::template) exits: Vec<super::super::control::TemplateExit>,
+    pub(in crate::compilation::template) diagnostics: DiagnosticBag,
     pub(in crate::compilation::template) generator_observations: bray_bound_tree::GeneratorObservations,
     pub(in crate::compilation::template) generator_values:
         BTreeMap<BoundExpressionId, bray_bound_tree::StorageIdentityId>,
-    pub(in crate::compilation::template) generator_targets: BTreeMap<SyntaxAnchor, bray_bound_tree::StorageIdentityId>,
+    pub(in crate::compilation::template) generator_targets:
+        BTreeMap<SyntaxAnchor, super::super::iteration::GeneratorTarget>,
     pub(in crate::compilation::template) pattern_values:
         BTreeMap<bray_bound_tree::BoundPatternId, CheckedTemplateNodeId>,
 }
@@ -262,12 +276,9 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
             loops: Vec::new(),
             path: super::super::control::TemplatePath::Always,
             evaluation: None,
-            exits: [(
-                bray_bound_tree::SelectedPropagationBoundary::Callable,
-                super::super::control::TemplateBoundary::new(0),
-            )]
-            .into(),
-            return_type: None,
+            regions: BTreeMap::new(),
+            exits: Vec::new(),
+            diagnostics: DiagnosticBag::new(),
             pattern_values: BTreeMap::new(),
         })
     }

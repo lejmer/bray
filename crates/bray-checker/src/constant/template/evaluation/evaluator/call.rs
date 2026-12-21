@@ -312,7 +312,7 @@ where
                                 .states()
                                 .iter()
                                 .find_map(|(input, state)| (input == ordinal).then_some(*state))
-                                .expect("checked observational call retains every mutable formal result"),
+                                .expect("checked call retains every mutable formal result"),
                         );
                     }
 
