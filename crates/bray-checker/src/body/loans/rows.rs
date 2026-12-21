@@ -1,7 +1,7 @@
 use bray_bound_tree::ConstructionInputId;
 use bray_ir::{
     ConversionTarget, MirAggregateKind, MirConstruction, MirFieldReference, MirOperand, MirOperationKind,
-    MirProjection, MirProjectionKind, MirStorageId, MirUnit, MirValueId,
+    MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId, MirUnit, MirValueId,
 };
 use bray_symbols::{SemanticValueStore, StructFieldSymbolId, TypeData, TypeId};
 use hashbrown::HashMap;
@@ -29,6 +29,28 @@ impl Part {
             MirProjectionKind::NullableValue => Some(Self::NullableValue),
             _ => None,
         }
+    }
+
+    const fn projection(self) -> MirProjectionKind {
+        match self {
+            Self::Field(field) => MirProjectionKind::Field(MirFieldReference::Struct(field)),
+            Self::TupleElement(position) => MirProjectionKind::TupleField(position),
+            Self::NullableValue => MirProjectionKind::NullableValue,
+        }
+    }
+}
+
+/// Visits every place that a body names, with what happens to it.
+pub(super) fn for_each_place(unit: &MirUnit, mut visit: impl FnMut(MirStorageId, &[MirProjection], MirPlaceEffect)) {
+    for operation in unit.operations() {
+        operation.kind().for_each_place_effect(&mut visit);
+    }
+
+    for block in unit.blocks() {
+        let terminator = block.terminator().kind();
+
+        terminator.for_each_place_effect(&mut visit);
+        terminator.for_each_successor_edge(|edge| edge.for_each_place_effect(&mut visit));
     }
 }
 
@@ -67,6 +89,7 @@ fn built_fields(construction: &MirConstruction) -> Option<Vec<(Part, &MirOperand
 #[derive(Clone, Debug)]
 struct Row {
     holder: Holder,
+    ty: TypeId,
     /// The row of what the value's references lead to, when they can lead to further borrows.
     inside: Option<usize>,
     /// Whether the value itself, and what is inside it, can take in a borrow that the body can name.
@@ -155,6 +178,7 @@ impl Rows {
 
         self.rows.push(Row {
             holder,
+            ty,
             inside,
             takes_named: (names_borrows(ty), inside_takes_named),
             parts: Vec::new(),
@@ -214,6 +238,27 @@ impl Rows {
         self.values[slot(value.slot())]
     }
 
+    /// Adds the row, path and type of each tracked part in a value that has no tracked parts itself. `path` leads to the
+    /// value.
+    pub(super) fn add_smallest_parts(
+        &self,
+        row: usize,
+        path: &mut Vec<MirProjection>,
+        into: &mut Vec<(usize, Box<[MirProjection]>, TypeId)>,
+    ) {
+        let ty = self.rows[row].ty;
+
+        if self.parts(row).is_empty() {
+            into.push((row, path.clone().into_boxed_slice(), ty));
+        }
+
+        for (part, inner) in self.parts(row) {
+            path.push(MirProjection::new(part.projection(), ty, self.rows[*inner].ty));
+            self.add_smallest_parts(*inner, path, into);
+            path.pop();
+        }
+    }
+
     /// Returns the rows on the way to a place, up to the first projection that leaves the tracked parts.
     pub(super) fn place(&self, storage: MirStorageId, projections: &[MirProjection]) -> Option<PlaceRows> {
         let mut found = PlaceRows {
@@ -251,7 +296,7 @@ struct Context<'body> {
 fn named_parts(unit: &MirUnit, rules: &BorrowRules<'_>) -> HashMap<TypeId, Vec<(Part, TypeId)>> {
     let mut parts = HashMap::<_, Vec<_>>::new();
 
-    let mut name = |projections: &[MirProjection]| {
+    for_each_place(unit, |_, projections, _| {
         for projection in projections {
             let Some(part) = Part::of(projection.kind()) else {
                 continue;
@@ -264,18 +309,7 @@ fn named_parts(unit: &MirUnit, rules: &BorrowRules<'_>) -> HashMap<TypeId, Vec<(
                 named.push((part, ty));
             }
         }
-    };
-
-    for operation in unit.operations() {
-        operation.kind().for_each_place_effect(|_, projections, _| name(projections));
-    }
-
-    for block in unit.blocks() {
-        let terminator = block.terminator().kind();
-
-        terminator.for_each_place_effect(|_, projections, _| name(projections));
-        terminator.for_each_successor_edge(|edge| edge.for_each_place_effect(|_, projections, _| name(projections)));
-    }
+    });
 
     for operation in unit.operations() {
         let Some(result) = operation.result().and_then(|result| unit.value(result)) else {

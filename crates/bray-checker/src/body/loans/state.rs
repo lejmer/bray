@@ -101,6 +101,9 @@ pub struct LoanState {
     pub(super) inside: DenseRows<LoanId>,
     /// The loans that the body, or a callee for it, may have stored in storage of a caller or of the program.
     stored_outside: DenseSet<LoanId>,
+    /// The body's borrows that got into storage outside the body that they reach themselves, when an analysis asks for
+    /// them.
+    circular: Option<DenseSet<LoanId>>,
 }
 
 impl LoanState {
@@ -111,6 +114,7 @@ impl LoanState {
             own: DenseRows::empty(rows, loans.len()),
             inside: DenseRows::empty(inside, loans.len()),
             stored_outside: DenseSet::empty(loans.len()),
+            circular: None,
         }
     }
 
@@ -119,6 +123,17 @@ impl LoanState {
         let mut state = Self::empty(loans);
 
         for (storage, own, inside) in &loans.inputs {
+            if let Some(parts) = loans.separate.get(storage) {
+                for (row, loan) in parts {
+                    let mut held = DenseSet::empty(loans.len());
+
+                    held.insert(*loan);
+                    state.set_value(loans, Some(*row), &Held::anywhere(held).into());
+                }
+
+                continue;
+            }
+
             let mut held = Held::nothing(loans);
 
             held.own.insert(*own);
@@ -148,6 +163,50 @@ impl LoanState {
         state.stored_outside.clear();
 
         state
+    }
+
+    /// Returns the same state before any borrow was stored in storage that it reaches itself.
+    pub(super) fn with_nothing_circular(&self, loans: &Loans<'_>) -> Self {
+        Self {
+            circular: Some(DenseSet::empty(loans.len())),
+            ..self.clone()
+        }
+    }
+
+    /// Returns the body's borrows that got into storage outside the body that they reach themselves.
+    pub(super) fn into_circular(self) -> DenseSet<LoanId> {
+        self.circular.expect("the analysis asked for circular borrows")
+    }
+
+    /// Records which of the body's borrows in `stored` reach what a loan from outside the body borrows. They are stored
+    /// there. The storage behind a borrow that came in with an input belongs to the caller, so the search ends there.
+    fn note_circular(&mut self, loans: &Loans<'_>, stored: &DenseSet<LoanId>, target: LoanId) {
+        if self.circular.is_none() || !loans.is_outside(target) {
+            return;
+        }
+
+        for loan in stored.iter() {
+            let made = loans.loan(loan);
+
+            if !made.is_made_by_body() || !made.is_behind_reference() {
+                continue;
+            }
+
+            let mut leads_to = DenseSet::empty(loans.len());
+            let mut referents = DenseSet::empty(loans.len());
+
+            leads_to.insert(loan);
+
+            let reaches_target = self.reachable(loans, &leads_to, Loan::is_made_by_body).iter().any(|loan| {
+                self.referent_loans(loans, loan, &mut referents);
+
+                referents.contains(target)
+            });
+
+            if reaches_target && let Some(circular) = &mut self.circular {
+                circular.insert(loan);
+            }
+        }
     }
 
     /// Returns the loans that the body, or a callee for it, may have stored in storage of a caller or of the program.
@@ -479,8 +538,8 @@ impl LoanState {
 
     /// Records what a callee may store behind the mutable borrows in its inputs.
     ///
-    /// It can't store a borrow from an input in what that same borrow leads to, because the borrow would outlive its own
-    /// storage. What another input leads to can take it in, also when both borrow from one storage. An `isolated(...)`
+    /// It can't store a borrow from an input in what that same borrow leads to, which the check of its own body makes
+    /// sure of. What another input leads to can take it in, also when both borrow from one storage. An `isolated(...)`
     /// postcondition, given as the positions of the two inputs, says that the callee stores nothing that points into the
     /// first input in what the second one leads to.
     pub(super) fn store_by_callee(
@@ -525,6 +584,11 @@ impl LoanState {
                     for written in &written {
                         if leads_to.as_ref().is_some_and(|leads_to| leads_to.contains(*written)) {
                             continue;
+                        }
+
+                        // The callee's own check covers what it gets through one input.
+                        if source != target {
+                            self.note_circular(loans, &held, *written);
                         }
 
                         let target = loans.loan(*written);
@@ -575,6 +639,8 @@ impl LoanState {
             if !target.carries_borrows() {
                 continue;
             }
+
+            self.note_circular(loans, &written.own, loan);
 
             if loans.is_outside(loan) {
                 self.stored_outside

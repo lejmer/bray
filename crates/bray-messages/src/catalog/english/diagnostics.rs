@@ -1106,6 +1106,10 @@ const CHECKING_BROKEN_ISOLATION: &[MessageTemplatePart] = &[MessageTemplatePart:
     "this stores a borrow where an `isolated(...)` postcondition of the declaration says that nothing points into its storage",
 )];
 
+const CHECKING_CIRCULAR_BORROW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this stores a borrow in storage that the same borrow reaches",
+)];
+
 const CHECKING_STORED_LENT_BORROW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this stores a borrow where it outlives the call that it is only lent to",
 )];
@@ -1962,6 +1966,10 @@ const NOTE_RESULT_BORROW_REQUIRES_DECLARATION: &[MessageTemplatePart] = &[Messag
     "name the input in a borrows clause, on the trait when this implements one, or return an owned value",
 )];
 
+const NOTE_STORE_BORROW_ELSEWHERE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "store a copy of the value instead, or keep the borrow in storage that it doesn't lead to",
+)];
+
 const NOTE_KEEP_ISOLATED_STORAGE_UNREACHED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "store a copy of the value instead, or remove the `isolated(...)` postcondition",
 )];
@@ -2435,6 +2443,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::EscapingStorageDependencyResolution
         | DiagnosticNoteKind::ResultBorrowRequiresDeclaration
         | DiagnosticNoteKind::StoredBorrowRequiresOwnedInput
+        | DiagnosticNoteKind::StoreBorrowElsewhere
         | DiagnosticNoteKind::KeepIsolatedStorageUnreached
         | DiagnosticNoteKind::AsynchronousCallableRequired
         | DiagnosticNoteKind::ExecutableEntrypointRequired
@@ -2781,6 +2790,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingEscapingStorageDependency => MessageTemplate::new(CHECKING_ESCAPING_STORAGE_DEPENDENCY),
         DiagnosticKind::CheckingUndeclaredResultBorrow => MessageTemplate::new(CHECKING_UNDECLARED_RESULT_BORROW),
         DiagnosticKind::CheckingStoredLentBorrow => MessageTemplate::new(CHECKING_STORED_LENT_BORROW),
+        DiagnosticKind::CheckingCircularBorrow => MessageTemplate::new(CHECKING_CIRCULAR_BORROW),
         DiagnosticKind::CheckingBrokenIsolation => MessageTemplate::new(CHECKING_BROKEN_ISOLATION),
         DiagnosticKind::CheckingMissingTraitFulfillment => MessageTemplate::new(CHECKING_MISSING_TRAIT_FULFILLMENT),
         DiagnosticKind::CheckingExtraTraitFulfillment => MessageTemplate::new(CHECKING_EXTRA_TRAIT_FULFILLMENT),
@@ -3326,6 +3336,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::NameOwnedEntryValue
         | DiagnosticNoteKind::ResultBorrowRequiresDeclaration
         | DiagnosticNoteKind::StoredBorrowRequiresOwnedInput
+        | DiagnosticNoteKind::StoreBorrowElsewhere
         | DiagnosticNoteKind::KeepIsolatedStorageUnreached => dependency_note_template(kind),
         DiagnosticNoteKind::BreakStaticCycle
         | DiagnosticNoteKind::MarkStaticThreadLocal
@@ -3587,6 +3598,7 @@ const fn dependency_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::StoredBorrowRequiresOwnedInput => {
             MessageTemplate::new(NOTE_STORED_BORROW_REQUIRES_OWNED_INPUT)
         }
+        DiagnosticNoteKind::StoreBorrowElsewhere => MessageTemplate::new(NOTE_STORE_BORROW_ELSEWHERE),
         DiagnosticNoteKind::KeepIsolatedStorageUnreached => MessageTemplate::new(NOTE_KEEP_ISOLATED_STORAGE_UNREACHED),
         _ => panic!("only a note about dependency clauses has a template here"),
     }

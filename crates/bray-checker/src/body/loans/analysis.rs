@@ -173,6 +173,20 @@ impl<'body> LoanAnalysis<'body> {
         state.stored_outside().clone()
     }
 
+    /// Returns the borrows of the body that an operation stores outside the body in storage that they reach themselves.
+    pub(in crate::body) fn circular(
+        &self,
+        state: &LoanState,
+        id: MirOperationId,
+        operation: &MirOperation,
+    ) -> DenseSet<LoanId> {
+        let mut state = state.with_nothing_circular(self.loans);
+
+        self.apply_operation(&mut state, id, operation);
+
+        state.into_circular()
+    }
+
     /// Returns the state after an operation.
     pub(in crate::body) fn after(&self, state: &LoanState, id: MirOperationId, operation: &MirOperation) -> LoanState {
         let mut state = state.clone();

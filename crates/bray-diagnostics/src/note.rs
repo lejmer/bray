@@ -259,6 +259,8 @@ pub enum DiagnosticNoteKind {
     /// Name an owned input in a `borrows(...)` clause without `&`.
     NameOwnedEntryValue,
     KeepIsolatedStorageUnreached,
+    /// A borrow must not be stored in storage that it reaches itself.
+    StoreBorrowElsewhere,
     /// Keep a value with its own storage or cleanup in a static.
     KeepUniqueValueInStatic,
     /// Compute one constant in a cycle without reading the others.
@@ -433,6 +435,7 @@ impl DiagnosticNoteKind {
             Self::BorrowEntryShared => "borrow_entry_shared",
             Self::NameOwnedEntryValue => "name_owned_entry_value",
             Self::KeepIsolatedStorageUnreached => "keep_isolated_storage_unreached",
+            Self::StoreBorrowElsewhere => "store_borrow_elsewhere",
             Self::KeepUniqueValueInStatic => "keep_unique_value_in_static",
             Self::BreakConstantCycle => "break_constant_cycle",
             Self::ConstantOperationNeedsAcceptedOperands => "constant_operation_needs_accepted_operands",

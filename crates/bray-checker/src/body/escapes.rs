@@ -18,7 +18,8 @@ pub struct EscapingBorrow {
     pub exit: BorrowExit,
     /// Why it may not.
     pub limit: BorrowLimit,
-    /// The definition of the storage that the borrow reaches or came in with.
+    /// The definition of the storage that the borrow reaches or came in with, or the borrow itself when it is in storage
+    /// that it reaches.
     pub storage: BoundSourceAnchor,
     /// The position of that storage among the inputs of the body, when it is one.
     pub input: Option<u32>,
@@ -31,6 +32,8 @@ pub enum BorrowExit {
     Result,
     /// It is in storage that a caller can reach.
     Storage,
+    /// It is in storage outside the body that it reaches itself.
+    Circle,
     /// It is still in use after control left the scope of the borrowed storage.
     Scope,
     /// It points into the storage of an input, and is in what another input reaches although an `isolated(...)`
@@ -106,6 +109,13 @@ pub fn escaping_borrows(ownership: &BodyOwnership<'_>) -> Vec<EscapingBorrow> {
 
     drop_vouched_results(ownership, &mut escaping);
 
+    // Only a borrow of something behind an input can reach storage outside the body.
+    let reborrows = stored.iter().any(|loan| {
+        let made = loans.loan(loan);
+
+        made.is_made_by_body() && made.is_behind_reference()
+    });
+
     let stored = stored
         .iter()
         .filter(|loan| !loans.may_store_outside(*loan) && !conflicts.outliving.contains(loan))
@@ -114,6 +124,19 @@ pub fn escaping_borrows(ownership: &BodyOwnership<'_>) -> Vec<EscapingBorrow> {
     if !stored.is_empty() {
         for (loan, location) in first_stores(ownership, &analysis, &stored) {
             escaping.insert((loan, BorrowExit::Storage), location);
+        }
+    }
+
+    if reborrows {
+        for (loan, location) in first_circles(ownership) {
+            // One store is one error, whatever it does wrong and however many borrows it is about.
+            let is_reported = escaping
+                .iter()
+                .any(|((_, exit), at)| matches!(exit, BorrowExit::Storage | BorrowExit::Circle) && *at == location);
+
+            if !is_reported {
+                escaping.insert((loan, BorrowExit::Circle), location);
+            }
         }
     }
 
@@ -167,6 +190,33 @@ fn drop_vouched_results(ownership: &BodyOwnership<'_>, escaping: &mut BTreeMap<(
     }
 
     escaping.retain(|&(loan, exit), _| exit != BorrowExit::Result || !came_in(loan) || kept.contains(loan));
+}
+
+/// Finds where each borrow of the body first gets into storage outside the body that it reaches itself. Callers count on
+/// that not happening.
+fn first_circles(ownership: &BodyOwnership<'_>) -> BTreeMap<LoanId, BodyLocation> {
+    let BodyOwnership { unit, facts, loans, .. } = ownership;
+
+    let loans = loans.loans.with_separate_inputs(facts);
+    let analysis = LoanAnalysis::new(unit, facts, &loans);
+    let held = solve_forward(unit, facts, &analysis);
+    let mut found = BTreeMap::new();
+
+    for block in facts.order() {
+        held.replay(&analysis, unit, *block, |location, state| {
+            let BodyLocation::Operation(id) = location else {
+                return;
+            };
+
+            let operation = unit.operation(id).expect("a block lists operations of its body");
+
+            for loan in analysis.circular(state, id, operation).iter() {
+                found.entry(loan).or_insert(location);
+            }
+        });
+    }
+
+    found
 }
 
 /// Finds where each of these loans is first stored outside the body.
@@ -252,6 +302,12 @@ fn escaping_borrow(
         panic!("a body that borrows has source, but its storage is {storage:?}");
     };
 
+    // Such a borrow reaches storage of the caller, so the place where the body makes it says more than an input does.
+    let made = match (exit, loan.origin()) {
+        (BorrowExit::Circle, LoanOrigin::Borrow(operation)) => source(unit, BodyLocation::Operation(operation)),
+        _ => None,
+    };
+
     EscapingBorrow {
         source: source(unit, location).expect("a body that borrows has source"),
         exit,
@@ -260,9 +316,9 @@ fn escaping_borrow(
             LoanOrigin::Borrow(_) => BorrowLimit::Storage,
             LoanOrigin::Lent(_) | LoanOrigin::Contents(_) | LoanOrigin::Pointer(_) => BorrowLimit::Declaration,
         },
-        storage: definition.source_anchor(),
+        storage: made.unwrap_or(definition.source_anchor()),
         input: match storage.kind() {
-            MirStorageKind::Parameter(position) => Some(*position),
+            MirStorageKind::Parameter(position) if made.is_none() => Some(*position),
             _ => None,
         },
     }
