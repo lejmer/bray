@@ -55,8 +55,10 @@ meaningful fence contract. A single-thread fence does not create a hardware sync
 
 `core.target.abort` performs catastrophic termination without source cleanup, panic propagation, or cancellation
 propagation. `core.target.debugger_trap` traps and may continue when a debugger resumes execution.
-`core.target.unreachable` terminates a trusted path whose reachability contract has been violated. Abort,
-unreachable, and diverging assembly have no normal continuation.
+Abort and diverging assembly have no normal continuation.
+
+`core.target.unreachable` marks a point that execution never reaches. It has the requirement `false`, so a call is valid
+only where that point is proven [unreachable](../expressions/expression-results.md#unreachable-points).
 
 `core.target.spin_loop_hint` executes the selected architecture's non-synchronizing spin hint. It does not yield a Bray
 task and does not observe cancellation.
@@ -84,7 +86,7 @@ continuation in addition to its label transfers.
 
 The declarations require `intrinsic`, `raw_memory`, `device_memory`, `unchecked_alias`, and `unchecked_init`. This
 capability set makes potential register, memory, device, alias, and initialization effects visible in the containing
-trusted declaration. Ordinary source cannot invoke the operations without acknowledging those capabilities.
+trusted declaration. Ordinary source cannot invoke the operations without declaring those capabilities.
 
 The constraint literal is a comma-separated list. A late output begins with `=`. An early output begins with `=&`. An
 input-output operand begins with `+`, with `+&` selecting an early input-output operand. Register classes, explicit

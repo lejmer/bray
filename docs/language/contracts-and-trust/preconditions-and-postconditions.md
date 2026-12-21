@@ -129,14 +129,14 @@ let checked = positive(input);
 
 A nonpositive input fails the assertion and panics before the call.
 
-A trust boundary doesn't help, because `positive` has no trusted caller obligation to acknowledge:
+A trust boundary doesn't help, because `positive` has no trusted caller obligation:
 
 ```bray
 let checked = trusted positive(input);
 ```
 
-[Trust boundaries](trust-boundaries.md) acknowledge trusted caller obligations and reject a redundant boundary.
-They don't establish ordinary requirements.
+[Trust boundaries](trust-boundaries.md) cover trusted operations and a redundant boundary is rejected. They don't
+establish ordinary requirements.
 
 ## Navigation
 

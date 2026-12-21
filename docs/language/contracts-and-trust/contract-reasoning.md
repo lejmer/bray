@@ -221,7 +221,7 @@ Execution-property certification follows the further limits in
 A path is not [unreachable](../expressions/expression-results.md#unreachable-points) merely because its condition is
 unproved. A required static proof is not replaced by an implicit runtime check. Ordinary runtime assertions can
 establish conditions after successful execution, while [trusted caller obligations](trusted-caller-obligations.md)
-follow their separate evidence and acknowledgement rules.
+follow their separate evidence rules.
 [Borrow rules](../ownership-and-borrowing/borrow-rules.md) treat access paths as conflicting unless their storage is
 [disjoint](../ownership-and-borrowing/storage-and-access-paths.md#disjoint-storage).
 

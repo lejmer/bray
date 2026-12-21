@@ -7,7 +7,7 @@ Constructors, finalizers, destructors, `enter`, and `exit` declarations use the 
 - `uses(...)` declares trusted implementation capabilities,
 - `requires(...)` declares caller or lifecycle preconditions,
 - `ensures(...)` declares established conditions,
-- trusted requirements must be propagated, discharged, established, or acknowledged.
+- trusted requirements must be propagated, discharged, or established.
 
 Lifecycle declaration syntax and ordering are defined in [Lifecycle](../lifecycle.md).
 

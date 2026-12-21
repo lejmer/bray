@@ -20,10 +20,10 @@ capabilities specified by the selected [lifecycle operation](../lifecycle/lifecy
 satisfy their [execution requirements](../async-and-concurrency/execution-requirements.md).
 
 An expression that uses a trusted implementation capability must appear inside a trusted declaration with the matching
-`uses(...)` clause.
+`uses(...)` clause and inside a [trust boundary](../contracts-and-trust/trust-boundaries.md).
 
-An expression that depends on a trusted caller obligation must have that obligation at that program point, acknowledge
-it at a trust boundary, or expose it through the surrounding declaration's contract.
+An expression that depends on a trusted caller obligation must have that obligation at that program point or expose it
+through the surrounding declaration's contract. It must also be inside a trust boundary.
 
 ## Navigation
 

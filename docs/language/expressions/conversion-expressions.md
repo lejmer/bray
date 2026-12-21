@@ -278,8 +278,9 @@ A conversion expression can require conditions declared by the selected conversi
 
 A conversion expression can establish conditions declared by the selected conversion contract.
 
-Trusted caller obligations used by a conversion expression must be available at that program point, explicitly
-acknowledged at a trust boundary, or exposed through the surrounding declaration's contract.
+Trusted caller obligations used by a conversion expression must be available at that program point or exposed through
+the surrounding declaration's contract. The conversion expression must be inside a
+[trust boundary](../contracts-and-trust/trust-boundaries.md).
 
 ## Navigation
 

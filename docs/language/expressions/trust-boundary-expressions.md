@@ -21,7 +21,9 @@ let byte = trusted core.memory.read<u8>(pointer);
 
 The operand is checked as the expression covered by the trust boundary.
 
-The trust boundary acknowledges trusted caller obligations required by the operand.
+The trust boundary shows where a body states a trusted operation. An operation that uses a trusted implementation
+capability and a call with trusted caller obligations must be inside one. A boundary without such an operation is
+rejected.
 
 Trust boundary semantics are defined in [Trust boundaries](../contracts-and-trust/trust-boundaries.md).
 
@@ -33,7 +35,7 @@ It does not perform a runtime check.
 
 It does not prove the trusted guarantees.
 
-It records that the programmer accepts the trusted caller obligations at that use site.
+It records that the programmer accepts the risk of the operations at that use site.
 
 The trust boundary expression has the same type, value category, ownership result, control-flow behavior, effect
 behavior, and finalization behavior as its operand.
