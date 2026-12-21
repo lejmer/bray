@@ -17,16 +17,28 @@ useful, but repository source follows the defaults in this guide.
 - Keep related declarations and statements together, and use blank lines to separate changes in purpose.
 - Run `bray fmt` instead of maintaining mechanical layout by hand.
 
+`cargo xtask style` and `cargo xtask format` format the maintained Bray sources and check their names and files. The
+sections below mark what the check covers. Each message says what is wrong and names its rule. Where a rule is genuinely
+unreasonable for a file, state an exemption with a reason before the module declaration:
+
+```bray
+// bray-style: allow(file-too-large, reason = "one flat table of signal numbers")
+```
+
+The rules are `declaration-name`, `file-name`, `file-too-large`, `import-order` and `module-root`. An exemption that has
+no effect is an error.
+
 ## Source files and modules
 
 ### Small modules
 
 A small module should initially live in a single `<name>.bray` source file.
 
-Source files use `snake_case` names. A file should normally be named after the central concept it owns.
-Scenario-oriented compiled source under `xtask/fixtures` follows the repository's
-[compiled-fixture filename convention](coding-conventions.md#source-filenames) instead. This physical filename exception
-does not change module or declaration names.
+Name a file after the central concept it owns. The check requires a `snake_case` name that doesn't number the file. A
+width in bits, as in `complex_64.bray`, doesn't count as such a number. Scenario-oriented compiled source under
+`xtask/fixtures` follows the repository's [compiled-fixture filename
+convention](coding-conventions.md#source-filenames) instead. This physical filename exception does not change module or
+declaration names.
 
 Prefer one production module contribution per source file and use a source module declaration for it. A closely related
 test or support module can follow the production items as a braced module declaration when keeping that contribution
@@ -40,8 +52,8 @@ production prefix into a braced module solely to colocate a later test module.
 Split a module when its source file contains distinct cohesive responsibilities. Do not wait for the size limit when a
 natural conceptual split already exists.
 
-A production source file must not exceed 800 lines unless it has a justified exemption. Test modules do not count toward
-this limit, although tests should still be split when that makes them easier to navigate.
+The check rejects a production source file of more than 800 lines, unless a tool generated it. Files under a `tests`
+directory have no limit, although tests should still be split when that makes them easier to navigate.
 
 Once split, the module uses a thin `<name>.bray` root and additional source files under a same-named `<name>/`
 directory.
@@ -76,45 +88,46 @@ The thin module root contains:
 - the module declaration,
 - directives and metadata that genuinely apply to the whole module.
 
-It does not contain ordinary declarations or implementations and must not become an API header. Files contributing to
-the module document the declarations they own without repeating the module-level Braydoc comment.
+The check rejects a root with any other declaration. Files contributing to the module document the declarations they own
+without repeating the module-level Braydoc comment.
 
 ### Concept ownership
 
 Organize files by cohesive domain concept, not by syntax category or implementation status. A concept file should own
 its public surface, implementations, internal support declarations, and closely related constants together.
 
-Do not separate declarations from their implementations through pairs such as `<name>.bray` and `<name>_impl.bray`.
-
-Avoid structural or vague filenames such as `_impl`, `_types`, `_functions`, `common`, `helpers`, `misc`, and `util`.
-Such names are appropriate only when the word itself names a genuine domain concept.
+Do not separate declarations from their implementations through pairs such as `<name>.bray` and `<name>_impl.bray`. The
+check rejects names that describe a role instead of a concept, such as `common` or `<name>_types`.
 
 ### Source-unit independence
 
 Each source unit carries the `using` declarations needed to understand it. Do not use the thin root as a shared import
 file unless the language semantics explicitly make an import module-wide.
 
-Do not use numbered filenames or rely on source-file ordering. Split module contributions must remain understandable and
-correct independently of filesystem enumeration or compilation order.
+Do not rely on source-file ordering. Split module contributions must remain understandable and correct independently of
+filesystem enumeration or compilation order.
 
 ## Naming
+
+The check enforces the cases below and the rules about initialisms and prefixes that follow them.
 
 Use `PascalCase` for:
 
 - structs and unions,
 - traits,
+- callable types,
 - union variants,
-- generic type parameters.
+- generic type parameters,
+- named implementations.
 
 Use `snake_case` for:
 
 - modules and module path components,
-- functions and callable contracts,
+- functions,
 - named constructors,
 - predicates and overload families,
 - fields and parameters,
-- local bindings and pattern bindings,
-- named implementations.
+- local bindings and pattern bindings.
 
 Use `SCREAMING_SNAKE_CASE` for constant declarations, constant-valued members, and generic constant parameters.
 Conventional single-letter mathematical names such as `N` already follow this form.
@@ -133,9 +146,9 @@ name such as `Sink`, `Element`, or `Error` when several generic roles appear tog
 Write the source module declaration before ordinary module items. Place module directives immediately before the module
 declaration they modify.
 
-Place `using` and `export` declarations after the source module declaration and before ordinary declarations. Keep
-consecutive declarations of the same kind together without blank lines. Use one blank line between the module
-declaration, the import or export group, and the first ordinary declaration.
+Place `using` and `export` declarations after the source module declaration and before ordinary declarations, as the
+check requires. Keep consecutive declarations of the same kind together without blank lines. Use one blank line between
+the module declaration, the import or export group, and the first ordinary declaration.
 
 Do not impose a universal alphabetical or declaration-kind order on ordinary declarations. Keep a public operation near
 its supporting types and implementations when that makes the concept easier to follow.
@@ -451,8 +464,7 @@ Use a primary constructor when an operation exists to produce a value of one con
 the type has an alternate construction path that benefits from a descriptive name. Do not wrap a constructor in a global
 factory function solely to avoid constructor syntax.
 
-Express fallibility through the constructor's result type. Do not add a `try_` prefix merely because construction can
-fail.
+Express fallibility through the constructor's result type. The check rejects a constructor named with a `try_` prefix.
 
 Keep an operation as a function when its primary meaning is acquisition, conversion, or another domain action rather
 than the construction of its returned representation. Process-global stream access and text decoding are examples of

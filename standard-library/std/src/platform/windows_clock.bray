@@ -1,0 +1,145 @@
+@target(target.identity.SYSTEM == "windows")
+trusted internal module std.platform;
+
+using core.memory;
+using std.memory;
+using std.numeric;
+using std.time;
+using std.os.windows;
+
+internal const FILE_TIME_TICKS_PER_SECOND: u64 = 10_000_000;
+
+internal const FILE_TIME_NANOSECONDS_PER_TICK: u64 = 100;
+
+internal const FILE_TIME_UNIX_EPOCH: u64 = 116_444_736_000_000_000;
+
+internal const MAXIMUM_SLEEP_MILLISECONDS: u32 = std.os.windows.INFINITE - 1;
+
+trusted internal func prepare_clock_monotonic_now(pos ticks: DataPointer<u64>) -> Result<u64, PlatformStatus>
+    requires(
+        trusted core.memory.valid_write<u64>(pointer = ticks, count = 1),
+        trusted core.memory.aligned_for<u64>(pointer = ticks),
+    )
+    ensures(
+        trusted core.memory.valid_write<u64>(pointer = ticks, count = 1),
+        trusted core.memory.aligned_for<u64>(pointer = ticks),
+    )
+    uses(foreign_call)
+{
+    let mut native_ticks: u64 = 0;
+
+    trusted std.os.windows.query_interrupt_time_precise(std.memory.address_of_mut<u64>(&mut native_ticks));
+
+    if native_ticks > std.numeric.U64_MAX / FILE_TIME_NANOSECONDS_PER_TICK
+    {
+        return Error(other_status());
+    }
+
+    return Ok(native_ticks * FILE_TIME_NANOSECONDS_PER_TICK);
+}
+
+trusted internal func prepare_clock_wall_now(
+    pos seconds: DataPointer<i64>,
+    pos nanoseconds: DataPointer<u32>
+) -> Result<(i64, u32), PlatformStatus>
+    requires(
+        trusted core.memory.valid_write<i64>(pointer = seconds, count = 1),
+        trusted core.memory.aligned_for<i64>(pointer = seconds),
+        trusted core.memory.valid_write<u32>(pointer = nanoseconds, count = 1),
+        trusted core.memory.aligned_for<u32>(pointer = nanoseconds),
+    )
+    ensures(
+        trusted core.memory.valid_write<i64>(pointer = seconds, count = 1),
+        trusted core.memory.aligned_for<i64>(pointer = seconds),
+        trusted core.memory.valid_write<u32>(pointer = nanoseconds, count = 1),
+        trusted core.memory.aligned_for<u32>(pointer = nanoseconds),
+    )
+    uses(foreign_call)
+{
+    let mut observed: std.os.windows.FileTime =
+    {
+        low = 0,
+        high = 0,
+    };
+
+    trusted std.os.windows.get_system_time_precise_as_file_time(
+        std.memory.address_of_mut<std.os.windows.FileTime>(&mut observed)
+    );
+
+    return internal windows_file_time(low = observed.low, high = observed.high);
+}
+
+internal func windows_file_time(low: u32, high: u32) -> Result<(i64, u32), PlatformStatus>
+{
+    let native_ticks: u64 = low as u64 | high as u64 << 32;
+
+    if native_ticks >= FILE_TIME_UNIX_EPOCH
+    {
+        let unix_ticks: u64 = native_ticks - FILE_TIME_UNIX_EPOCH;
+        let whole_seconds: u64 = unix_ticks / FILE_TIME_TICKS_PER_SECOND;
+
+        if whole_seconds > std.numeric.U64_MAX >> 1
+        {
+            return Error(other_status());
+        }
+
+        return Ok(
+            (
+                std.numeric.truncate_to<i64>(whole_seconds),
+                std.numeric.truncate_to<u32>(unix_ticks % FILE_TIME_TICKS_PER_SECOND * FILE_TIME_NANOSECONDS_PER_TICK)
+            )
+        );
+    }
+
+    let before_epoch: u64 = FILE_TIME_UNIX_EPOCH - native_ticks;
+    let whole_seconds: u64 = before_epoch / FILE_TIME_TICKS_PER_SECOND;
+    let remaining_ticks: u64 = before_epoch % FILE_TIME_TICKS_PER_SECOND;
+
+    if remaining_ticks == 0
+    {
+        let nanoseconds: u32 = 0;
+
+        return Ok((-std.numeric.truncate_to<i64>(whole_seconds), nanoseconds));
+    }
+
+    return Ok(
+        (
+            -std.numeric.truncate_to<i64>(whole_seconds) - 1,
+            std.time.NANOSECONDS_PER_SECOND - std.numeric.truncate_to<u32>(
+                remaining_ticks * FILE_TIME_NANOSECONDS_PER_TICK
+            ),
+        )
+    );
+}
+
+@abi(c)
+trusted internal func clock_sleep(pos seconds: u64, pos nanoseconds: u32) -> PlatformStatus
+    uses(foreign_call)
+{
+    if nanoseconds >= std.time.NANOSECONDS_PER_SECOND
+    {
+        return invalid_input_status();
+    }
+
+    let rounded_nanoseconds: u64 = nanoseconds as u64 + 999_999;
+
+    if seconds > (std.numeric.U64_MAX - rounded_nanoseconds / 1_000_000) / 1_000
+    {
+        return invalid_input_status();
+    }
+
+    let mut milliseconds: u64 = seconds * 1_000 + rounded_nanoseconds / 1_000_000;
+
+    while milliseconds > MAXIMUM_SLEEP_MILLISECONDS as u64
+    {
+        trusted std.os.windows.sleep(MAXIMUM_SLEEP_MILLISECONDS);
+        milliseconds -= MAXIMUM_SLEEP_MILLISECONDS as u64;
+    }
+
+    if milliseconds > 0
+    {
+        trusted std.os.windows.sleep(std.numeric.truncate_to<u32>(milliseconds));
+    }
+
+    return success_status();
+}

@@ -1514,7 +1514,7 @@ trusted internal func observe_cursor() {{ BODY _ = internal native_text_cursor_e
         ),
     );
 
-    let windows = include_str!("../../../../../../../standard-library/std/src/platform/windows.bray");
+    let windows = include_str!("../../../../../../../standard-library/std/src/platform/windows_process_state.bray");
 
     let windows_sdk =
         include_str!("../../../../../../../standard-library/std/src/os/generated/x86_64_pc_windows_msvc.bray");
@@ -1585,7 +1585,7 @@ trusted internal func observe_cursor() {{ BODY _ = internal native_text_cursor_e
         section(
             windows,
             "trusted internal func native_environment()",
-            "trusted internal func windows_error_status"
+            "trusted internal func fill_working_directory"
         ),
     );
 
@@ -1595,11 +1595,13 @@ trusted internal func observe_cursor() {{ BODY _ = internal native_text_cursor_e
         "trusted internal func copy_native_argument",
     ));
 
-    windows_platform.push_str(section(
-        windows,
-        "trusted internal func windows_error_status()",
-        "trusted internal func prepare_clock_monotonic_now",
-    ));
+    let error_status = include_str!("../../../../../../../standard-library/std/src/platform/windows_error_status.bray");
+
+    windows_platform.push_str(
+        &error_status[error_status
+            .find("trusted internal func windows_error_status()")
+            .expect("the last Windows error has a status")..],
+    );
 
     let status = include_str!("../../../../../../../standard-library/std/src/platform/status.bray");
 
@@ -3718,7 +3720,9 @@ fn production_path_view_preserves_its_borrowed_storage() {
     let compilation = memory_library_compilation([
         include_str!("../../../../../../../standard-library/std/src/bytes.bray"),
         include_str!("../../../../../../../standard-library/std/src/bytes/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/path.bray"),
+        include_str!("../../../../../../../standard-library/std/src/path/native_text.bray"),
+        include_str!("../../../../../../../standard-library/std/src/path/path.bray"),
+        include_str!("../../../../../../../standard-library/std/src/path/syntax.bray"),
         include_str!("../../../../../../../standard-library/std/src/fs.bray"),
         include_str!("../../../../../../../standard-library/std/src/fs/platform.bray"),
         include_str!("../../../../../../../standard-library/std/src/io.bray"),

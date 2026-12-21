@@ -147,7 +147,12 @@ const BOUNDARIES: &[(&str, Rule)] = &[
     // Repository tasks run without waiting for a rebuild of the checker, code generation, or LLVM.
     (
         "xtask",
-        Rule::CompilerCratesOnly(&["bray-target", "bray-parser", "bray-formatter"]),
+        Rule::CompilerCratesOnly(&[
+            "bray-target",
+            "bray-parser",
+            "bray-declarations",
+            "bray-formatter",
+        ]),
     ),
 ];
 
@@ -478,7 +483,7 @@ mod tests {
         assert_eq!(
             audit_fixture(&packages(manifest)),
             Err(
-                "xtask may depend only on bray-target, bray-parser, bray-formatter and their dependencies among compiler crates, found bray-checker"
+                "xtask may depend only on bray-target, bray-parser, bray-declarations, bray-formatter and their dependencies among compiler crates, found bray-checker"
                     .to_owned()
             )
         );

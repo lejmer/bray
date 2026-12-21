@@ -24,12 +24,12 @@ struct SynchronousCapture
     }
 }
 
-struct CompletedCapture<const Ready: bool>
+struct CompletedCapture<const READY: bool>
 {
     value: SynchronousCapture;
 
     async finalize()
-        when(Ready)
+        when(READY)
         {
             executes(pure, total)
         } {}

@@ -38,13 +38,21 @@ pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
 pub(crate) fn write_workspace(root: &Path) -> Result<(), String> {
     crate::progress::run("Formatting maintained Bray sources", || {
         format_workspace(root, FormatMode::Write)
-    })
+    })?;
+
+    check_names_and_files(root)
 }
 
 pub(crate) fn check_workspace(root: &Path) -> Result<(), String> {
     crate::progress::run("Checking maintained Bray source formatting", || {
         format_workspace(root, FormatMode::Check)
-    })
+    })?;
+
+    check_names_and_files(root)
+}
+
+fn check_names_and_files(root: &Path) -> Result<(), String> {
+    crate::progress::run("Checking Bray names and files", || crate::bray_style::check_workspace(root))
 }
 
 fn format_workspace(root: &Path, mode: FormatMode) -> Result<(), String> {
@@ -101,7 +109,7 @@ fn format_failure(error: &FormatFileError) -> String {
     }
 }
 
-fn maintained_sources(root: &Path) -> Result<Vec<PathBuf>, String> {
+pub(crate) fn maintained_sources(root: &Path) -> Result<Vec<PathBuf>, String> {
     let mut paths = Vec::new();
 
     for relative_root in MAINTAINED_SOURCE_ROOTS {

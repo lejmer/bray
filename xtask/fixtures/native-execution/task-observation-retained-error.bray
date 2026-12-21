@@ -1,6 +1,10 @@
 @link(name = "bray_allocation_probe")
 trusted module task_observation_retained_error;
 
+using core.atomic;
+using std.memory;
+using std.task;
+
 @abi(c)
 @symbol(name = "bray_allocation_probe_begin")
 extern trusted func deny_allocation() -> u32
@@ -10,10 +14,6 @@ extern trusted func deny_allocation() -> u32
 @symbol(name = "bray_allocation_probe_end")
 extern trusted func restore_allocation(pos before: u32) -> u32
     uses(foreign_call);
-
-using core.atomic;
-using std.memory;
-using std.task;
 
 static ALLOCATIONS: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
 

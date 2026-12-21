@@ -37,8 +37,8 @@ ignoring differences in whitespace. A form whose only use is rejected has a `rej
 a block whose first line is a `// Rejected:` comment. An ordinary row never matches such a block. Update the fixture with changes to the syntax grammar or to the examples it quotes.
 
 The suite lives in `xtask/tests/documentation/`. Add Rust tests and modules there as new documentation checks are needed.
-The `xtask` package depends only on the target model, parser and formatter crates, so documentation CI does not build the
-rest of the compiler.
+The `xtask` package depends only on the target model, parser, declaration and formatter crates, so documentation CI does
+not build the rest of the compiler.
 
 ## CI paths
 

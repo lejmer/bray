@@ -1,6 +1,8 @@
 @link(name = "bray_allocation_probe")
 trusted module operation_cleanup;
 
+using core.atomic;
+
 @abi(c)
 @symbol(name = "bray_allocation_probe_begin")
 extern trusted func deny_allocation() -> u32
@@ -10,8 +12,6 @@ extern trusted func deny_allocation() -> u32
 @symbol(name = "bray_allocation_probe_end")
 extern trusted func restore_allocation(pos before: u32) -> u32
     uses(foreign_call);
-
-using core.atomic;
 
 internal static SOURCES: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 

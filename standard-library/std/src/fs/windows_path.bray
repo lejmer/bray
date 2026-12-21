@@ -1,0 +1,191 @@
+@target(target.identity.SYSTEM == "windows")
+trusted module std.fs;
+
+using core.memory;
+using std.io;
+using std.memory;
+using std.os.windows;
+using internal std.platform;
+
+@abi(c)
+trusted internal func platform_path_create_directory(pos path: PlatformPath) -> std.platform.PlatformStatus
+    requires(
+        trusted core.memory.valid_read<u8>(pointer = path.address, count = path.length as usize),
+        trusted core.memory.initialized_range_as<u8>(pointer = path.address, count = path.length as usize),
+    )
+    uses(foreign_call, layout_reinterpret)
+{
+    let terminated: Result<PreparedPath, std.platform.PlatformStatus> = trusted internal prepare_native_path(path);
+
+    match consume terminated
+    {
+        case Ok(terminated_path)
+        {
+            return trusted internal windows_path_operation_status(
+                trusted std.os.windows.create_directory_w(
+                    trusted std.memory.reinterpret<u16, u8>(terminated_path.pointer),
+                    security = std.memory.null<u8>(),
+                )
+            );
+        }
+        case Error(status) { return status; }
+    }
+}
+
+@abi(c)
+trusted internal func platform_path_remove_file(pos path: PlatformPath) -> std.platform.PlatformStatus
+    requires(
+        trusted core.memory.valid_read<u8>(pointer = path.address, count = path.length as usize),
+        trusted core.memory.initialized_range_as<u8>(pointer = path.address, count = path.length as usize),
+    )
+    uses(foreign_call, layout_reinterpret)
+{
+    let terminated: Result<PreparedPath, std.platform.PlatformStatus> = trusted internal prepare_native_path(path);
+
+    match consume terminated
+    {
+        case Ok(terminated_path)
+        {
+            return trusted internal windows_path_operation_status(
+                trusted std.os.windows.delete_file_w(trusted std.memory.reinterpret<u16, u8>(terminated_path.pointer))
+            );
+        }
+        case Error(status) { return status; }
+    }
+}
+
+@abi(c)
+trusted internal func platform_path_remove_directory(pos path: PlatformPath) -> std.platform.PlatformStatus
+    requires(
+        trusted core.memory.valid_read<u8>(pointer = path.address, count = path.length as usize),
+        trusted core.memory.initialized_range_as<u8>(pointer = path.address, count = path.length as usize),
+    )
+    uses(foreign_call, layout_reinterpret)
+{
+    let terminated: Result<PreparedPath, std.platform.PlatformStatus> = trusted internal prepare_native_path(path);
+
+    match consume terminated
+    {
+        case Ok(terminated_path)
+        {
+            return trusted internal windows_path_operation_status(
+                trusted std.os.windows.remove_directory_w(
+                    trusted std.memory.reinterpret<u16, u8>(terminated_path.pointer)
+                )
+            );
+        }
+        case Error(status) { return status; }
+    }
+}
+
+@abi(c)
+trusted internal func platform_path_rename(
+    pos source: PlatformPath,
+    pos new_path: PlatformPath,
+) -> std.platform.PlatformStatus
+    requires(
+        trusted core.memory.valid_read<u8>(pointer = source.address, count = source.length as usize),
+        trusted core.memory.initialized_range_as<u8>(pointer = source.address, count = source.length as usize),
+        trusted core.memory.valid_read<u8>(pointer = new_path.address, count = new_path.length as usize),
+        trusted core.memory.initialized_range_as<u8>(pointer = new_path.address, count = new_path.length as usize),
+    )
+    uses(foreign_call, layout_reinterpret)
+{
+    let terminated_source: Result<PreparedPath, std.platform.PlatformStatus> = trusted internal prepare_native_path(
+        source
+    );
+
+    match consume terminated_source
+    {
+        case Ok(source_path)
+        {
+            let terminated_destination: Result<PreparedPath, std.platform.PlatformStatus> =
+                trusted internal prepare_native_path(new_path);
+
+            match consume terminated_destination
+            {
+                case Ok(destination_path)
+                {
+                    return trusted internal windows_path_operation_status(
+                        trusted std.os.windows.move_file_ex_w(
+                            trusted std.memory.reinterpret<u16, u8>(source_path.pointer),
+                            destination = trusted std.memory.reinterpret<u16, u8>(destination_path.pointer),
+                            flags = std.os.windows.MOVEFILE_REPLACE_EXISTING,
+                        )
+                    );
+                }
+                case Error(status) { return status; }
+            }
+        }
+        case Error(status) { return status; }
+    }
+}
+
+trusted internal func windows_path_operation_status(pos result: i32) -> std.platform.PlatformStatus
+{
+    if result == 0
+    {
+        return trusted internal std.platform.windows_error_status();
+    }
+
+    return internal std.platform.success_status();
+}
+
+trusted internal func platform_file_metadata_value(pos handle: u64) -> Result<FileMetadata, std.io.IoError>
+    uses(foreign_call, layout_reinterpret)
+{
+    let mut storage: [u64; 7] = [0; 7];
+
+    let data: DataPointer<u8> = trusted std.memory.reinterpret<u8, u64>(
+        std.memory.address_of_mut<u64>(&mut storage[0])
+    );
+
+    if trusted std.os.windows.get_file_information_by_handle(
+        trusted internal std.platform.handle_pointer(handle),
+        data = data,
+    ) == 0
+    {
+        return Error(trusted internal windows_io_error());
+    }
+
+    return internal windows_metadata(&storage[..], size_high_offset = 32, size_low_offset = 36);
+}
+
+trusted internal func platform_path_metadata_value(pos path: PlatformPath) -> Result<FileMetadata, std.io.IoError>
+    requires(
+        trusted core.memory.valid_read<u8>(pointer = path.address, count = path.length as usize),
+        trusted core.memory.initialized_range_as<u8>(pointer = path.address, count = path.length as usize),
+    )
+    uses(foreign_call, layout_reinterpret)
+{
+    let terminated: Result<PreparedPath, std.platform.PlatformStatus> = trusted internal prepare_native_path(path);
+
+    match consume terminated
+    {
+        case Ok(terminated_path)
+        {
+            let mut storage: [u64; 5] = [0; 5];
+
+            let data: DataPointer<u8> = trusted std.memory.reinterpret<u8, u64>(
+                std.memory.address_of_mut<u64>(&mut storage[0])
+            );
+
+            if trusted std.os.windows.get_file_attributes_ex_w(
+                trusted std.memory.reinterpret<u16, u8>(terminated_path.pointer),
+                information_level = 0,
+                data = data,
+            ) == 0
+            {
+                return Error(trusted internal windows_io_error());
+            }
+
+            return internal windows_metadata(&storage[..], size_high_offset = 28, size_low_offset = 32);
+        }
+        case Error(status) { return Error(internal std.io.platform_status_error(status)); }
+    }
+}
+
+trusted internal func windows_io_error() -> std.io.IoError
+{
+    return internal std.io.platform_status_error(trusted internal std.platform.windows_error_status());
+}

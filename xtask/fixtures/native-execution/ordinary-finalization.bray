@@ -2,6 +2,8 @@
 trusted module ordinary_finalization;
 
 using core.atomic;
+using std.memory;
+using std.task;
 
 @abi(c)
 @symbol(name = "bray_allocation_probe_begin")
@@ -12,9 +14,6 @@ extern trusted func deny_allocation() -> u32
 @symbol(name = "bray_allocation_probe_end")
 extern trusted func restore_allocation(pos before: u32) -> u32
     uses(foreign_call);
-
-using std.memory;
-using std.task;
 
 internal static COUNT: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 

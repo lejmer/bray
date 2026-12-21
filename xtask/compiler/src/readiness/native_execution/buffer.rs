@@ -56,7 +56,7 @@ const STANDARD_MEMORY_RUNTIME_SOURCES: &[&str] = &[
 ];
 const STANDARD_TEXT_RUNTIME_SOURCES: &[&str] = &[
     "standard-library/std/src/runtime/text.bray",
-    "standard-library/std/src/runtime/character.bray",
+    "standard-library/std/src/runtime/character/scalar_value.bray",
     "standard-library/std/src/runtime/character/unicode_tables.bray",
 ];
 

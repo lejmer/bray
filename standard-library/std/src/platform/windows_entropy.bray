@@ -1,0 +1,63 @@
+@target(target.identity.SYSTEM == "windows")
+trusted internal module std.platform;
+
+using core.memory;
+using std.memory;
+using std.numeric;
+using std.os.windows;
+
+trusted internal func prepare_entropy_fill(
+    pos destination: DataPointer<u8>,
+    pos length: u64,
+    pos transferred: DataPointer<u64>,
+) -> Result<usize, PlatformStatus>
+    requires(
+        trusted core.memory.valid_write<u8>(pointer = destination, count = length as usize),
+        trusted core.memory.valid_write<u64>(pointer = transferred, count = 1),
+        trusted core.memory.aligned_for<u64>(pointer = transferred),
+    )
+    ensures(
+        trusted core.memory.valid_write<u64>(pointer = transferred, count = 1),
+        trusted core.memory.aligned_for<u64>(pointer = transferred),
+    )
+    uses(foreign_call)
+{
+    let count: usize = std.numeric.truncate_to<usize>(length);
+
+    if count as u64 != length
+    {
+        return Error(invalid_input_status());
+    }
+
+    let mut completed: usize = 0;
+
+    while completed < count
+    {
+        let remaining: usize = count - completed;
+
+        let requested: u32 = if remaining > std.numeric.U32_MAX as usize
+        {
+            yield std.numeric.U32_MAX;
+        }
+        else
+        {
+            yield std.numeric.truncate_to<u32>(remaining);
+        };
+
+        let result: i32 = trusted std.os.windows.bcrypt_gen_random(
+            std.memory.null<u8>(),
+            destination = std.memory.offset<u8>(destination, elements = std.numeric.truncate_to<isize>(completed)),
+            length = requested,
+            flags = std.os.windows.BCRYPT_USE_SYSTEM_PREFERRED_RNG,
+        );
+
+        if result != 0
+        {
+            return Error(native_error_status(result as i64));
+        }
+
+        completed += requested as usize;
+    }
+
+    return Ok(count);
+}
