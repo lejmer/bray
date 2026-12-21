@@ -108,7 +108,9 @@ impl Compilation {
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<Option<BTreeSet<BoundUnitKey>>, FactQueryError> {
-        let is_total = if key.kind() == BoundUnitKind::RuntimeDefault {
+        let is_total = if key.is_static_initializer() {
+            true
+        } else if key.kind() == BoundUnitKind::RuntimeDefault {
             let body = self.visible_body_with_cancellation(key, cancellation)?;
             let body = body.result().value().as_ref();
 
@@ -133,6 +135,10 @@ impl Compilation {
             self.add_operation(operation, &mut reached, cancellation)?;
         }
 
+        for storage in mir.storages() {
+            self.add_static(storage, &mut reached)?;
+        }
+
         Ok(Some(reached.into_bodies().map(|(body, _)| body).collect()))
     }
 
@@ -146,8 +152,8 @@ impl Compilation {
         let mut units = Vec::new();
 
         for key in group {
-            // A default value has no promise for which its calls could be compared.
-            units.push(if key.kind() == BoundUnitKind::RuntimeDefault {
+            // A default value and an initializer have no promise for which their calls could be compared.
+            units.push(if key.kind() == BoundUnitKind::RuntimeDefault || key.is_static_initializer() {
                 None
             } else {
                 self.body_before_check(key, cancellation)?.ok().map(|(mir, _)| mir)

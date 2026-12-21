@@ -99,6 +99,11 @@ impl<'values> TypeWalk<'values> {
 
     /// Whether the types around the current one keep growing.
     fn grows_endlessly(&self) -> bool {
+        self.repeats(ENDLESS_REPETITIONS)
+    }
+
+    /// Whether the type that the walk returned last lies in at least `count` smaller versions of itself.
+    pub fn repeats(&self, count: usize) -> bool {
         let mut named = std::iter::successors(self.steps.last(), |step| step.parent.map(|parent| &self.steps[parent]))
             .filter_map(|step| self.named(step.ty));
 
@@ -112,8 +117,9 @@ impl<'values> TypeWalk<'values> {
                 self.values.grows_from(*earlier, substitution)
                     || self.values.differs_only_in_constants(*earlier, substitution)
             })
-            .nth(ENDLESS_REPETITIONS - 1)
-            .is_some()
+            .take(count)
+            .count()
+            == count
     }
 
     /// Returns the named type that a type is, or that it borrows.

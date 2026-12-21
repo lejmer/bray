@@ -721,6 +721,9 @@ impl DiagnosticKind {
             Self::CheckingGrowingType => {
                 Self::quality_source(&[], note_components!(&[], [DiagnosticNoteKind::ContainSameOrSmallerTypes]))
             }
+            Self::CheckingSelfTakingTotalFunction => {
+                Self::quality_source(&[], note_components!(&[], [DiagnosticNoteKind::DropTotalOrTakeAnotherType]))
+            }
             Self::CheckingEndlessType => Self::quality_source(
                 &[ActualType],
                 note_components!(&[ActualType], [DiagnosticNoteKind::ContainSameOrSmallerTypes]),

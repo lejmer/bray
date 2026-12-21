@@ -2271,6 +2271,10 @@ const NOTE_CONTAIN_SAME_OR_SMALLER_TYPES: &[MessageTemplatePart] = &[MessageTemp
     "let the type contain itself only with the same or smaller type arguments",
 )];
 
+const NOTE_DROP_TOTAL_OR_TAKE_ANOTHER_TYPE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "the function could call itself through its input forever, so leave out `executes(total)` or let it take another type",
+)];
+
 const NOTE_TYPE_LAYOUT_DIRECTIVE_FORMS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "select stable, C-compatible, or transparent layout and use only compatible align, pack, and tag options",
 )];
@@ -2435,6 +2439,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ConstantEvaluationMustFitLimits
         | DiagnosticNoteKind::MoveConditionToType
         | DiagnosticNoteKind::ContainSameOrSmallerTypes
+        | DiagnosticNoteKind::DropTotalOrTakeAnotherType
         | DiagnosticNoteKind::TypeLayoutDirectiveForms
         | DiagnosticNoteKind::UnionTagDirectiveForms
         | DiagnosticNoteKind::CopyContractRequirements
@@ -2773,6 +2778,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         ]),
         DiagnosticKind::CheckingGrowingType => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this type contains ever larger versions of itself",
+        )]),
+        DiagnosticKind::CheckingSelfTakingTotalFunction => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "a type can't contain a `total` function value that takes the same type",
         )]),
         DiagnosticKind::CheckingEndlessType => MessageTemplate::new(&[
             MessageTemplatePart::Text("the parts of "),
@@ -3370,6 +3378,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             "state the condition on the type, or move `destruct` and `finalize` to an implementation without a `with` clause",
         )]),
         DiagnosticNoteKind::ContainSameOrSmallerTypes => MessageTemplate::new(NOTE_CONTAIN_SAME_OR_SMALLER_TYPES),
+        DiagnosticNoteKind::DropTotalOrTakeAnotherType => MessageTemplate::new(NOTE_DROP_TOTAL_OR_TAKE_ANOTHER_TYPE),
         DiagnosticNoteKind::TypeLayoutDirectiveForms => MessageTemplate::new(NOTE_TYPE_LAYOUT_DIRECTIVE_FORMS),
         DiagnosticNoteKind::UnionTagDirectiveForms => MessageTemplate::new(NOTE_UNION_TAG_DIRECTIVE_FORMS),
         DiagnosticNoteKind::PredicateControlFlowRequiresConstHelper => {

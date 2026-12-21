@@ -7,7 +7,7 @@ use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_checker::body::ValueEnding;
 use bray_ir::{
     MirAnonymousCallableReference, MirAsyncOperation, MirCallableSelection, MirEndAction, MirFrameInitializer,
-    MirHelperReference, MirOperation, MirOperationKind, MirValueEnd,
+    MirHelperReference, MirOperation, MirOperationKind, MirStorage, MirStorageKind, MirValueEnd,
 };
 use bray_symbols::{
     CallableInstanceData, CallableSymbolId, GenericOwnerId, GenericSubstitutionId, ImplementationInstanceId,
@@ -99,6 +99,18 @@ impl Compilation {
                 }
                 _ => {}
             }
+        }
+
+        Ok(())
+    }
+
+    /// Adds the initializer of the static that a storage is. A body that reads the static can call what the initializer
+    /// names, because a static keeps the functions that it holds.
+    pub(super) fn add_static(&self, storage: &MirStorage, reached: &mut Reached) -> Result<(), FactQueryError> {
+        if let MirStorageKind::Static(selected) | MirStorageKind::NativeStatic(selected) = storage.kind() {
+            let initializer = self.static_initializer_key(selected.template().declaration())?;
+
+            reached.bodies.extend(initializer.map(|body| (body, Inputs::Anything)));
         }
 
         Ok(())

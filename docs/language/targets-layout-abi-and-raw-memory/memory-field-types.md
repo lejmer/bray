@@ -66,6 +66,10 @@ can hold one, for example as a link that threads change atomically.
 operation, so the trusted code that performs it decides who has access at a time. The content ends with the
 `Guarded<T>`.
 
+A function value or a trait view in the content can lead back to the same `Guarded<T>`, so calling it can go on forever.
+Trusted code that hands out content of type `T` therefore needs at least one step that doesn't promise `total`, such as
+taking a lock, unless `T` holds no `total` function value or trait view with a `total` method.
+
 Code that hands out a borrow of the content keeps the kind of access in its type. A guard that gives mutable access
 holds a `&mut T`, and a guard that gives shared access holds a `&T`.
 
