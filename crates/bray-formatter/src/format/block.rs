@@ -40,7 +40,7 @@ impl BlockParagraphs {
             && !matches!(current, SyntaxKind::OpenBraceToken | SyntaxKind::CloseBraceToken)
             && previous != Some(SyntaxKind::OpenBraceToken)
             && nodes.iter().copied().any(is_block_expression)
-            && !(nodes.last() == Some(&SyntaxKind::MatchBody)
+            && !(current == SyntaxKind::CaseKeyword
                 && configuration.is_enabled(FormatterRule::MatchCaseSpacing)
                 && FormatterRule::MatchCaseSpacing.preferred_for(
                     FormatterRule::BlockParagraphSpacing,
