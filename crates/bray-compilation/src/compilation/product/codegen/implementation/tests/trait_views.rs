@@ -247,7 +247,7 @@ fn borrowed_trait_view_preserves_imported_generic_witness_and_slot_order() {
                 with(T: Value<i32>)
                 executes(pure, total)
             {
-                return &value;
+                return &value.*;
             }
             "#,
             runtime_frames: &[],

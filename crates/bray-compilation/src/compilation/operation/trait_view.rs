@@ -43,9 +43,9 @@ impl Compilation {
             return Ok(None);
         };
 
-        let target = values.type_data(*target);
+        let view = *target;
 
-        let TypeData::TraitView(application) = target else {
+        let TypeData::TraitView(application) = values.type_data(view) else {
             return Ok(None);
         };
 
@@ -59,12 +59,11 @@ impl Compilation {
 
         let subject = subject.ty();
 
-        if matches!(values.type_data(subject), TypeData::Borrow { target, .. } if values.type_data(*target) == &TypeData::TraitView(*application))
-        {
+        // A borrow of what a view shows is the same view again.
+        if subject == view {
             return Ok(None);
         }
 
-        let subject = values.unborrowed_type(subject);
         let requirement = ImplementationRequirementKey::new(subject, *application);
 
         let constraints = unit_generic_constraints(context, unit.key(), diagnostics)?;

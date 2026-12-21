@@ -6,7 +6,7 @@ use std::sync::Arc;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_checker::body::{
     BodyClauses, BodyTypes, CalledBody, ConstantCallee, KnownCallees, Obligations, Postcondition, TypeRequirements,
-    called_constants, declared_facts, gets_trusted_evidence, selection_facts,
+    ViewedTypes, called_constants, declared_facts, gets_trusted_evidence, selection_facts,
 };
 use bray_checker::{CheckerRequestContext, ConstantCallTarget, TypeNormalizer};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
@@ -222,11 +222,18 @@ impl Compilation {
 
             let statics = BTreeMap::new();
 
-            let callees =
-                KnownCallees::collect(constants, named, defaults.clone(), statics, None, |callee| match callee {
+            let callees = KnownCallees::collect(
+                constants,
+                named,
+                defaults.clone(),
+                statics,
+                ViewedTypes::default(),
+                None,
+                |callee| match callee {
                     ConstantCallee::Function(..) => Ok(None),
                     ConstantCallee::Constant(constant) => self.declared_constant(*constant, cancellation).map(Some),
-                })?;
+                },
+            )?;
 
             let context = self.checker_context_for(key, cancellation)?;
             let types = BodyTypes::new(&context, mir, &clauses, predicates.values(), &callees, BTreeSet::new())?;
@@ -421,7 +428,9 @@ impl Compilation {
 
         let defaults = analysis.defaults.clone();
 
-        KnownCallees::collect(constants, called, defaults, statics, own, |callee| match callee {
+        let viewed = ViewedTypes::of(constants, analysis.mir);
+
+        KnownCallees::collect(constants, called, defaults, statics, viewed, own, |callee| match callee {
             ConstantCallee::Function(callable, implementation) => {
                 self.called_constant(*callable, *implementation, &constraints, cancellation)
             }

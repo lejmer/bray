@@ -3,15 +3,16 @@ use bray_diagnostics::DiagnosticBag;
 
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_symbols::{
-    AnySymbolId, CallableSymbolId, CheckedConstraint, CheckedConstraintKind, GenericOwnerId,
-    GenericTypeConstraintsQuery, SymbolOrdinal, SymbolQueryRequest,
+    AnySymbolId, CallableSymbolId, CheckedConstraint, CheckedConstraintKind, GenericDeclarationTemplateQuery,
+    GenericOwnerId, GenericTypeConstraintsQuery, SelfTypeContext, SymbolOrdinal, SymbolQueryRequest,
+    TraitApplicationData, TraitApplicationId, TypeData, TypeId,
 };
 
-use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
+use crate::compilation::binder::{CompilationBindingContext, binding_query_error, symbol_ancestry};
+use crate::compilation::substitution::identity_substitution;
 use crate::fact::FactQueryError;
 
-/// Returns the constraints in force in a unit: those of the declarations around it, and the static guards of the
-/// `when(...)` groups around a contract clause.
+/// Returns the constraints in force in a unit: those of the declarations around it, and those that its place gives it.
 pub(super) fn unit_generic_constraints(
     binding_context: &CompilationBindingContext<'_>,
     key: &BoundUnitKey,
@@ -24,18 +25,78 @@ pub(super) fn unit_generic_constraints(
 
     let mut result = generic_constraints_of(binding_context, owner, diagnostics)?;
 
-    result.extend(static_guard_constraints(binding_context, key, result.len())?);
+    result.extend(placement_constraints(binding_context, key, result.len())?);
 
     normalized(binding_context, result, diagnostics)
 }
 
-/// Returns, for a contract clause inside `when(...)` groups with static guards, the trait conditions of those guards,
-/// numbered from `first`. A clause outside such groups, and any other unit, gets none.
-pub(in crate::compilation) fn static_guard_constraints(
+/// Returns the constraints that hold in a unit because of its place, numbered from `first`. Inside a trait, `Self`
+/// implements the trait. A contract clause inside `when(...)` groups has the trait conditions of their static guards.
+pub(in crate::compilation) fn placement_constraints(
     binding_context: &CompilationBindingContext<'_>,
     key: &BoundUnitKey,
     first: usize,
 ) -> Result<Vec<CheckedConstraint>, FactQueryError> {
+    let mut found = static_guards(binding_context, key)?;
+
+    found.extend(own_trait(binding_context, key)?);
+
+    Ok(found
+        .into_iter()
+        .enumerate()
+        .map(|(index, (subject, application))| {
+            let ordinal = u32::try_from(first + index).expect("the constraints of a unit fit in u32");
+
+            CheckedConstraint::trait_satisfaction(SymbolOrdinal::new(ordinal), subject, application)
+        })
+        .collect())
+}
+
+/// Returns `Self` and the trait around a unit, for the trait's own generic parameters.
+fn own_trait(
+    binding_context: &CompilationBindingContext<'_>,
+    key: &BoundUnitKey,
+) -> Result<Option<(TypeId, TraitApplicationId)>, FactQueryError> {
+    // The constraints of the trait's own parameters come before anything that implements it.
+    if key.kind() == BoundUnitKind::Constraint {
+        return Ok(None);
+    }
+
+    let symbols = binding_context.symbols();
+
+    let owner = symbols
+        .symbol_for_key(key.declared_owner())
+        .expect("a checked unit retains its declaration");
+
+    let Some(definition) = symbol_ancestry(symbols, owner).into_iter().find_map(|symbol| match symbol {
+        AnySymbolId::Trait(definition) => Some(definition),
+        _ => None,
+    }) else {
+        return Ok(None);
+    };
+
+    let values = binding_context.semantic_values();
+    let owner = GenericOwnerId::try_new(definition.into()).expect("a trait owns generic parameters");
+
+    let declaration = binding_context
+        .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(owner))
+        .map_err(binding_query_error)?;
+
+    let application = values.intern_trait_application(TraitApplicationData::new(
+        definition,
+        identity_substitution(values, owner, declaration.value().parameters())?,
+    ))?;
+
+    let subject = values.intern_type(TypeData::ContextualSelf(SelfTypeContext::Trait(definition)))?;
+
+    Ok(Some((subject, application)))
+}
+
+/// Returns the trait conditions of the static guards of the `when(...)` groups around a contract clause.
+fn static_guards(
+    binding_context: &CompilationBindingContext<'_>,
+    key: &BoundUnitKey,
+) -> Result<Vec<(TypeId, TraitApplicationId)>, FactQueryError> {
     if key.kind() != BoundUnitKind::ContractClause {
         return Ok(Vec::new());
     }
@@ -63,15 +124,7 @@ pub(in crate::compilation) fn static_guard_constraints(
         }
     }
 
-    Ok(guards
-        .into_iter()
-        .enumerate()
-        .map(|(index, (subject, application))| {
-            let ordinal = u32::try_from(first + index).expect("the constraints of a unit fit in u32");
-
-            CheckedConstraint::trait_satisfaction(SymbolOrdinal::new(ordinal), subject, application)
-        })
-        .collect())
+    Ok(guards)
 }
 
 pub(super) fn enclosing_generic_constraints(

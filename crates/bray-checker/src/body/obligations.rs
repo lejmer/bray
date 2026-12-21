@@ -333,6 +333,8 @@ impl<'body> Obligations<'body> {
             BodyInput::of(unit, terms, &clauses)
         };
 
+        let values = Arc::new(types.values);
+
         Self {
             premises: BodyPremises {
                 unit,
@@ -341,10 +343,10 @@ impl<'body> Obligations<'body> {
                 constants,
                 clauses,
                 inputs,
-                groups: FactGroups::new(Arc::new(types.values)),
+                groups: FactGroups::new(Arc::clone(&values)),
                 length: types.length,
                 trusted: types.trusted,
-                callees: CalleeBodies::new(constants, callees),
+                callees: CalleeBodies::new(constants, callees, values),
                 implied: ImpliedFacts::default(),
                 awaited: crate::body::suspension::awaited_frames(unit),
                 observed: crate::body::suspension::observed_tasks(unit),

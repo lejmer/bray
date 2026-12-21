@@ -1,11 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::rc::Rc;
 
-use bray_ir::{MirOperationId, MirStorageId, MirUnit};
+use bray_ir::{MirOperationId, MirOperationKind, MirStorageId, MirUnit};
 use bray_symbols::{
     AnySymbolId, CallFacts, CallImplementation, CallableInstanceData, ConstantBinaryOperation, ConstantTermData,
-    ConstantTermId, ConstantUnaryOperation, ImplementationInstanceId, PredicateInstanceData, SemanticValueStore,
-    SemanticValueStoreError, SymbolOrdinal, TypeId,
+    ConstantTermId, ConstantUnaryOperation, ImplementationInstanceId, ImplementationRequirementKey,
+    PredicateInstanceData, SemanticValueStore, SemanticValueStoreError, SymbolOrdinal, TypeData, TypeId,
 };
 
 use super::known::{ContractCall, Established};
@@ -34,6 +34,70 @@ pub struct KnownCallees {
     defaults: BTreeMap<MirOperationId, CallFacts>,
     /// What the initializer says about the static in each of these storages.
     statics: BTreeMap<MirStorageId, CallFacts>,
+    viewed: ViewedTypes,
+}
+
+/// The types whose values a body turns into each trait view.
+#[derive(Debug, Default)]
+pub struct ViewedTypes(BTreeMap<TypeId, BTreeSet<TypeId>>);
+
+impl ViewedTypes {
+    pub fn of(values: &SemanticValueStore, unit: &MirUnit) -> Self {
+        let mut viewed = BTreeMap::<_, BTreeSet<_>>::new();
+
+        for operation in unit.operations() {
+            let (MirOperationKind::TraitView { operand, .. }, Some(result)) = (operation.kind(), operation.result())
+            else {
+                continue;
+            };
+
+            let view = unit.value(result).expect("a result belongs to its body").ty();
+            let subject = unit.operand_type(operand).expect("a viewed value belongs to its body");
+
+            viewed
+                .entry(referent(values, view))
+                .or_default()
+                .insert(referent(values, subject));
+        }
+
+        Self(viewed)
+    }
+
+    /// Returns the function of a trait that a call through a view selects when the viewed value has this type.
+    fn select(&self, callee: ConstantCallee, subject: TypeId) -> Option<ConstantCallee> {
+        let ConstantCallee::Function(function, Some(CallImplementation::Required(requirement))) = callee else {
+            return None;
+        };
+
+        self.0.get(&requirement.subject())?.contains(&subject).then(|| {
+            let requirement = ImplementationRequirementKey::new(subject, requirement.trait_application());
+
+            ConstantCallee::Function(function, Some(CallImplementation::Required(requirement)))
+        })
+    }
+
+    /// Returns the functions that a call through a view can select in this body.
+    fn selected(&self, callee: ConstantCallee) -> impl Iterator<Item = ConstantCallee> {
+        let subjects = match callee {
+            ConstantCallee::Function(_, Some(CallImplementation::Required(requirement))) => {
+                self.0.get(&requirement.subject())
+            }
+            _ => None,
+        };
+
+        subjects
+            .into_iter()
+            .flatten()
+            .filter_map(move |subject| self.select(callee, *subject))
+    }
+}
+
+/// Returns the type of what a borrow refers to, or the type itself.
+fn referent(values: &SemanticValueStore, ty: TypeId) -> TypeId {
+    match values.type_data(ty) {
+        TypeData::Borrow { target, .. } => *target,
+        _ => ty,
+    }
 }
 
 #[derive(Debug)]
@@ -231,6 +295,7 @@ impl KnownCallees {
         mut called: BTreeSet<ConstantCallee>,
         defaults: BTreeMap<MirOperationId, CallFacts>,
         statics: BTreeMap<MirStorageId, CallFacts>,
+        viewed: ViewedTypes,
         own: Option<AnySymbolId>,
         mut find: impl FnMut(&ConstantCallee) -> Result<Option<CalledBody>, E>,
     ) -> Result<Self, E> {
@@ -249,6 +314,8 @@ impl KnownCallees {
             .collect::<VecDeque<_>>();
 
         while let Some((callee, chain)) = pending.pop_front() {
+            pending.extend(viewed.selected(callee).map(|selected| (selected, chain.clone())));
+
             let body = if let Some(known) = found.get(&callee) {
                 known.as_ref().map(|known| known.body)
             } else if let Some(CalledBody { body, constant_type, facts, is_selection }) = find(&callee)? {
@@ -309,16 +376,51 @@ impl KnownCallees {
                 .retain(|callee| bodies.get(callee).is_some_and(|callee| reaches(&calls, *callee, body)));
         }
 
-        Ok(Self { callees, constants, defaults, statics })
+        Ok(Self { callees, constants, defaults, statics, viewed })
     }
 
     pub(super) fn is_empty(&self) -> bool {
-        self.callees.is_empty()
+        self.callees.is_empty() && self.viewed.0.is_empty()
     }
 
     /// Returns what is known about a function.
     pub(super) fn facts(&self, callee: &ConstantCallee) -> Option<&CallFacts> {
         self.callees.get(callee).map(|known| &known.facts)
+    }
+
+    /// Returns the call to the function that a call through a trait view selects, where the body made the view from a
+    /// value of a known type.
+    pub(super) fn viewed_call(
+        &self,
+        values: &SemanticValueStore,
+        call: &ExecutionCondition,
+        type_of: impl FnOnce(&ExecutionCondition) -> Option<TypeId>,
+    ) -> Option<ExecutionCondition> {
+        let ExecutionConditionKind::Call(function, implementation, witnesses, arguments, result) = call.kind() else {
+            return None;
+        };
+
+        if self.viewed.0.is_empty() {
+            return None;
+        }
+
+        let subject = referent(values, type_of(arguments.first()?)?);
+
+        let selected = self
+            .viewed
+            .select(ConstantCallee::Function(*function, *implementation), subject)?;
+
+        let ConstantCallee::Function(function, implementation) = selected else {
+            panic!("a trait view selects a function: {selected:?}");
+        };
+
+        Some(ExecutionCondition::new(ExecutionConditionKind::Call(
+            function,
+            implementation,
+            witnesses.clone(),
+            arguments.clone(),
+            *result,
+        )))
     }
 
     /// Whether a function that another one calls also calls that one again.

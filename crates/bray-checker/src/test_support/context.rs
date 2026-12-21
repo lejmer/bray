@@ -83,7 +83,7 @@ impl CheckerRequestContext for TestCheckerContext {
         Ok(true)
     }
 
-    fn static_guard_constraints(
+    fn placement_constraints(
         &self,
         _context: &SemanticUnitContext,
     ) -> CheckerQueryResult<Vec<bray_symbols::CheckedConstraint>, Self::UpstreamError> {

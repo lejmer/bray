@@ -303,9 +303,14 @@ impl Compilation {
 
             reported = Some(source.span());
 
-            // A failed check of a call's asserted requirement names that requirement.
+            // Only the check of a built-in operator's requirement panics at the operator itself.
+            let at_operator = broken.cause == DiagnosticExecutionProofFailure::Panic
+                && broken.source.is_some_and(|anchor| is_operator(bound.result().value(), anchor));
+
+            // A failed check of a call's asserted requirement names that requirement. No declaration that the source shows
+            // states the one of an operator.
             let condition = match (broken.requirement, broken.source) {
-                (Some(requirement), Some(call)) => {
+                (Some(requirement), Some(call)) if !at_operator => {
                     let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
 
                     let obligation = self.check_unit(key, cancellation, |request| {
@@ -330,10 +335,6 @@ impl Compilation {
                 source: broken.source.map_or(source.span(), |source| source_span(source.syntax())),
                 cause: broken.cause,
             };
-
-            // Only the check of a built-in operator's requirement panics at the operator itself.
-            let at_operator = broken.cause == DiagnosticExecutionProofFailure::Panic
-                && broken.source.is_some_and(|anchor| is_operator(bound.result().value(), anchor));
 
             errors.add(source.diagnostic(failure, bound.result().value(), at_operator));
         }
