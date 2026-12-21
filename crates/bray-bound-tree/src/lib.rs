@@ -78,8 +78,8 @@ pub use selection::{
     OperatorTarget, PredicateCandidateTemplate, SelectedArgument, SelectedCall, SelectedCompoundAssignment,
     SelectedConstruction, SelectedConstructionInput, SelectedConversion, SelectedImplementationWitness, SelectedInput,
     SelectedIterationProtocolOperation, SelectedIterationSource, SelectedIterationTypes, SelectedOperation,
-    SelectedPredicateApplication, SelectedPropagation, SelectedPropagationBoundary, SelectedReceiver,
-    SelectedScopedUse, SelectionKind, SemanticSelection, SemanticSelectionEntry, TraitViewDispatch,
+    SelectedPropagation, SelectedPropagationBoundary, SelectedReceiver, SelectedScopedUse, SelectionKind,
+    SemanticSelection, SemanticSelectionEntry, TraitViewDispatch,
 };
 pub use semantic::CheckedExpressionSemantics;
 pub use storage::{

@@ -34,8 +34,7 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
             Some(SemanticSelection::Operation(SelectedOperation::Construction(_)))
         );
 
-        let observational = matches!(semantic_selection, Some(SemanticSelection::Predicate(_)))
-            || selection.is_some_and(|call| matches!(call.target(), BoundCallableTarget::Predicate(_)));
+        let observational = selection.is_some_and(|call| call.target().predicate().is_some());
 
         assert!(
             selection.is_none_or(|call| !call.stages_inputs()),

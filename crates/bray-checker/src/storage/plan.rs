@@ -185,7 +185,6 @@ where
                     | SemanticSelection::CallableReference(_)
                     | SemanticSelection::StaticReference(_)
                     | SemanticSelection::Call(_)
-                    | SemanticSelection::Predicate(_)
                     | SemanticSelection::Operation(_)
                     | SemanticSelection::ScopedUse(_)
                     | SemanticSelection::Propagation(_) => None,

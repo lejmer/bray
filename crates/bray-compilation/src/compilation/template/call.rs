@@ -28,7 +28,6 @@ impl SourceTemplateBuilder<'_, '_, '_> {
     pub(super) fn call(&mut self, expression: BoundExpressionId) -> Result<CheckedTemplateOperation, FactQueryError> {
         match self.selections.expression(expression) {
             Some(SemanticSelection::Call(call)) => self.callable_call(expression, call),
-            Some(SemanticSelection::Predicate(predicate)) => self.predicate_call(predicate),
             Some(SemanticSelection::Operation(bray_bound_tree::SelectedOperation::Construction(construction))) => {
                 self.construction(construction)
             }
@@ -437,46 +436,6 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         }
 
         Ok(nodes)
-    }
-
-    fn predicate_call(
-        &mut self,
-        predicate: &bray_bound_tree::SelectedPredicateApplication,
-    ) -> Result<CheckedTemplateOperation, FactQueryError> {
-        let callable = predicate.predicate().into_any();
-
-        let substitution = predicate.substitution();
-
-        let mut arguments = Vec::with_capacity(predicate.arguments().len());
-        let mut ordinals = Vec::with_capacity(predicate.arguments().len());
-
-        for argument in predicate.arguments() {
-            let value = self.expression(argument.expression())?;
-            let node = CheckedTemplateNodeId::new(index(self.nodes.len()));
-
-            self.nodes.push(CheckedTemplateNode::new(
-                CheckedTemplateOperation::Convert { value, target: argument.ty() },
-                argument.ty(),
-            ));
-
-            arguments.push(node);
-
-            let parameter = self
-                .context
-                .symbols()
-                .predicate_parameter(argument.parameter())
-                .expect("checked predicate argument retains its selected parameter");
-
-            ordinals.push(parameter.ordinal());
-        }
-
-        Ok(CheckedTemplateOperation::ordered_call(
-            callable,
-            substitution,
-            arguments,
-            ordinals,
-            None,
-        ))
     }
 
     /// Rejects an expression that needs a callable as a value. A callable has no constant value.

@@ -23,30 +23,6 @@ where
         }));
     }
 
-    if let Some(SemanticSelection::Predicate(predicate)) = semantics.selections().expression(expression) {
-        let mut arguments = predicate
-            .arguments()
-            .iter()
-            .map(|argument| {
-                let condition = expression_condition(normalization, argument.expression());
-
-                let condition = condition
-                    .argument_value(matches!(values.type_data(argument.ty()), bray_symbols::TypeData::Borrow { .. }));
-
-                (argument.parameter(), condition)
-            })
-            .collect::<Vec<_>>();
-
-        arguments.sort_by_key(|(parameter, _)| *parameter);
-
-        return Some(predicate_condition(
-            values,
-            predicates,
-            bray_symbols::PredicateInstanceData::new(predicate.predicate(), predicate.substitution()),
-            arguments.into_iter().map(|(_, value)| value).collect(),
-        ));
-    }
-
     None
 }
 

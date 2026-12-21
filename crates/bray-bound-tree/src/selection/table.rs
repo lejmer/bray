@@ -4,7 +4,7 @@ use std::sync::Arc;
 use crate::{
     BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundStructuredExpressionKind, BoundUnit,
     CheckedExpressionTypes, ConstructionTarget, SelectedArgument, SelectedCall, SelectedConstructionInput,
-    SelectedIterationSource, SelectedOperation, SelectedPredicateApplication, SelectedPropagation,
+    SelectedIterationSource, SelectedOperation, SelectedPropagation,
 };
 use bray_symbols::StaticReferenceSelection;
 
@@ -19,8 +19,6 @@ pub enum SemanticSelection {
     StaticReference(StaticReferenceSelection),
     /// An exact callable, ABI, witness set, and argument mapping.
     Call(SelectedCall),
-    /// An exact predicate declaration, substitution, and argument mapping.
-    Predicate(SelectedPredicateApplication),
     /// An exact member, operator, index, construction, conversion, or implementation operation.
     Operation(SelectedOperation),
     /// Exact iteration protocols and operations.
@@ -37,11 +35,18 @@ impl SemanticSelection {
         match self {
             Self::Reference(_) | Self::CallableReference(_) | Self::StaticReference(_) => None,
             Self::Call(call) => Some(call.resolution().result().ty()),
-            Self::Predicate(predicate) => Some(predicate.result_type()),
             Self::Operation(operation) => operation.result_type(),
             Self::Iteration(_) => None,
             Self::Propagation(_) => None,
             Self::ScopedUse(_) => None,
+        }
+    }
+
+    /// Returns the predicate that the selection calls.
+    pub fn predicate(&self) -> Option<bray_symbols::PredicateInstanceData> {
+        match self {
+            Self::Call(call) => call.target().predicate(),
+            _ => None,
         }
     }
 }
@@ -361,9 +366,6 @@ fn selection_matches_expression(
         (SemanticSelection::Call(call), BoundExpression::Call(source)) => {
             call_matches_expression(unit, selections, call, source)
         }
-        (SemanticSelection::Predicate(predicate), BoundExpression::Call(source)) => {
-            source.callee() == predicate.callee()
-        }
         (SemanticSelection::Operation(operation), expression) if operation.matches_expression(expression) => {
             match operation {
                 SelectedOperation::Construction(construction) => construction_matches(construction, expression),
@@ -404,19 +406,6 @@ fn validate_operation_subject(
 ) -> Result<(), SemanticSelectionTableBuildError> {
     match (selection, expression) {
         (SemanticSelection::Call(call), BoundExpression::Call(_)) => validate_call_inputs(types, expression_id, call),
-        (SemanticSelection::Predicate(predicate), BoundExpression::Call(_)) => {
-            for argument in predicate.arguments() {
-                validate_subject_type(
-                    types,
-                    argument.expression(),
-                    argument.ty(),
-                    expression_id,
-                    SemanticSelectionTableBuildError::OperandTypeMismatch,
-                )?;
-            }
-
-            Ok(())
-        }
         (
             SemanticSelection::Operation(SelectedOperation::Conversion(conversion)),
             BoundExpression::Conversion(source),

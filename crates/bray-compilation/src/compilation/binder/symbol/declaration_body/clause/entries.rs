@@ -231,17 +231,10 @@ fn unmarked_trusted_predicates(
                 return BoundWalkControl::SkipChildren;
             }
 
-            let predicate = match semantics.selections().expression(expression) {
-                Some(SemanticSelection::Call(call)) => match call.target() {
-                    bray_bound_tree::BoundCallableTarget::Predicate(predicate) => Some(predicate),
-                    _ => None,
-                },
-                Some(SemanticSelection::Predicate(predicate)) => Some(bray_symbols::PredicateInstanceData::new(
-                    predicate.predicate(),
-                    predicate.substitution(),
-                )),
-                _ => None,
-            };
+            let predicate = semantics
+                .selections()
+                .expression(expression)
+                .and_then(SemanticSelection::predicate);
 
             if let Some(predicate) = predicate
                 && predicates

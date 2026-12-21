@@ -3,7 +3,6 @@ mod candidate;
 mod input;
 mod iteration;
 mod operation;
-mod predicate;
 mod propagation;
 mod scoped_use;
 mod table;
@@ -22,7 +21,6 @@ pub use operation::{
     SelectedCompoundAssignment, SelectedConstruction, SelectedConstructionInput, SelectedConversion, SelectedOperation,
     SelectionKind, TraitViewDispatch,
 };
-pub use predicate::SelectedPredicateApplication;
 pub use propagation::{SelectedPropagation, SelectedPropagationBoundary};
 pub use scoped_use::SelectedScopedUse;
 pub use table::{CheckedSemanticSelections, SemanticSelection, SemanticSelectionEntry};
