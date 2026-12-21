@@ -386,7 +386,8 @@ impl UnionVariantSymbol {
 }
 
 impl GenericTypeParameterSymbol {
-    /// Returns the inferred name when this is an implementation parameter.
+    /// Returns the name when no source declaration has it: an implementation inferred the parameter, or a built-in
+    /// declaration has it.
     pub const fn inferred_name(&self) -> Option<&SymbolName> {
         self.identity.inferred_name()
     }
@@ -408,7 +409,8 @@ impl GenericTypeParameterSymbol {
 }
 
 impl GenericConstParameterSymbol {
-    /// Returns the inferred name when this is an implementation parameter.
+    /// Returns the name when no source declaration has it: an implementation inferred the parameter, or a built-in
+    /// declaration has it.
     pub const fn inferred_name(&self) -> Option<&SymbolName> {
         self.identity.inferred_name()
     }

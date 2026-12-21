@@ -4,7 +4,7 @@ use bray_ir::{MirBlockId, MirOperand, MirPlace};
 use bray_symbols::TypeId;
 
 use crate::lowering::{LoweringError, block::LoweredExpression, lowerer::Lowerer};
-use crate::synthetic::GeneratorIterationLowerer;
+use crate::synthetic::IterationLowerer;
 
 impl Lowerer<'_> {
     pub(in crate::lowering::expression::control) fn generator_cursor(
@@ -18,7 +18,7 @@ impl Lowerer<'_> {
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
         let source = self.expression_source(id);
 
-        let mut lowering = GeneratorIterationLowerer {
+        let mut lowering = IterationLowerer {
             values: self.input.semantic_values(),
             symbols: self.input.available_compiler_known_symbols(),
             builder: &mut self.builder,
@@ -38,7 +38,7 @@ impl Lowerer<'_> {
     ) -> Result<LoweredExpression, LoweringError> {
         let source = self.expression_source(id);
 
-        let mut lowering = GeneratorIterationLowerer {
+        let mut lowering = IterationLowerer {
             values: self.input.semantic_values(),
             symbols: self.input.available_compiler_known_symbols(),
             builder: &mut self.builder,

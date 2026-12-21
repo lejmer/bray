@@ -778,7 +778,7 @@ mod tests {
             (selected.iterate(), iterate, receiver, selected.cursor_type()),
             (selected.next(), next, cursor_receiver, step),
         ] {
-            let mir = bray_lowering::lower_generator_callable(
+            let mir = bray_lowering::lower_iteration_callable(
                 values,
                 symbols,
                 bray_testing::test_mir_unit(1).unit(),

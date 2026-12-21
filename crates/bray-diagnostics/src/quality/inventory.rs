@@ -974,8 +974,8 @@ impl DiagnosticKind {
                     &[ArrayGeneratorCardinalityProblem],
                     [
                         DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement,
-                        DiagnosticNoteKind::ArrayGeneratorNeedsRange,
-                        DiagnosticNoteKind::ArrayGeneratorRangeMustMatchLength,
+                        DiagnosticNoteKind::ArrayGeneratorNeedsCountedSource,
+                        DiagnosticNoteKind::ArrayGeneratorSourceMustMatchLength,
                     ]
                 ),
             ),

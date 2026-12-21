@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use bray_compiler_known::{
     CatalogDeclarationSignature, CatalogGenericParameterKind, CompilerKnownCatalog, CompilerKnownDeclarationId,
@@ -185,7 +185,7 @@ impl SignatureChildKind {
 
 fn signature_children(
     signature: &CatalogDeclarationSignature,
-    declared_names: &BTreeSet<SymbolName>,
+    declared_names: &BTreeMap<SymbolName, Box<[CatalogGenericParameterKind]>>,
 ) -> Vec<SignatureChild> {
     let mut children = Vec::new();
     let mut generic_ordinal = 0_u32;
@@ -199,7 +199,7 @@ fn signature_children(
         children.push(SignatureChild {
             kind,
             ordinal: SymbolOrdinal::new(generic_ordinal),
-            name: None,
+            name: SymbolName::try_new(parameter.name()),
         });
 
         generic_ordinal = generic_ordinal.saturating_add(1);
@@ -234,11 +234,15 @@ fn signature_children(
             continue;
         };
 
-        if declared_names.contains(&name) {
+        if declared_names.contains_key(&name) {
             continue;
         }
 
-        let kind = match candidate.kind() {
+        let declared_kind = candidate.argument_of().and_then(|(declaration, ordinal)| {
+            declared_names.get(&SymbolName::try_new(declaration)?)?.get(ordinal).copied()
+        });
+
+        let kind = match declared_kind.unwrap_or(candidate.kind()) {
             CatalogGenericParameterKind::Type => SignatureChildKind::InferredType,
             CatalogGenericParameterKind::Const => SignatureChildKind::InferredConst,
         };
@@ -255,11 +259,12 @@ fn signature_children(
     children
 }
 
+/// Maps the name of every declaration to the categories of its generic parameters.
 fn declared_names(
     catalog: &CompilerKnownCatalog,
     declaration_symbols: &BTreeMap<CompilerKnownDeclarationId, AnySymbolId>,
-) -> Result<BTreeSet<SymbolName>, CompilerKnownSymbolBuildError> {
-    let mut names = BTreeSet::new();
+) -> Result<BTreeMap<SymbolName, Box<[CatalogGenericParameterKind]>>, CompilerKnownSymbolBuildError> {
+    let mut names = BTreeMap::new();
 
     for descriptor in catalog.compiler_known_declarations() {
         let symbol = required_declaration_value(declaration_symbols, descriptor.id()).copied()?;
@@ -269,7 +274,14 @@ fn declared_names(
         };
 
         if let Some(name) = super::lookup::member_name(surface, symbol.kind()) {
-            names.insert(name);
+            let parameters = surface
+                .signature()
+                .generic_parameters()
+                .iter()
+                .map(|parameter| parameter.kind())
+                .collect();
+
+            names.insert(name, parameters);
         }
     }
 
@@ -286,7 +298,7 @@ const fn declaration_origin(has_implementation_hook: bool) -> SymbolOrigin {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::collections::BTreeMap;
 
     use bray_compiler_known::COMPILER_KNOWN_CATALOG;
 
@@ -296,6 +308,35 @@ mod tests {
         CompilerKnownSymbolProvider, FunctionSymbolId, NamedTraitImplementationSymbolId, PredicateSymbolId,
         StructSymbolId, SymbolKind, SymbolProvider,
     };
+
+    /// The heading `ArrayMoveCursor<T, N>(FiniteIterator)` writes a type and a constant alike.
+    #[test]
+    fn inferred_parameters_take_the_category_that_the_named_declaration_gives_them() {
+        let provider = match CompilerKnownSymbolProvider::build() {
+            Ok(provider) => provider,
+            Err(error) => panic!("generated compiler-known symbols should build: {error:?}"),
+        };
+
+        let Some(implementation) = provider.declaration_symbol::<NamedTraitImplementationSymbolId>(&declaration_key(
+            "ArrayMoveCursorFiniteImplementation",
+        )) else {
+            panic!("the finite implementation of the array cursor should have a symbol");
+        };
+
+        let kinds = provider
+            .completion_children(implementation.into())
+            .iter()
+            .map(|child| child.kind())
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            kinds,
+            [
+                SymbolKind::GenericTypeParameter,
+                SymbolKind::GenericConstParameter
+            ]
+        );
+    }
 
     #[test]
     fn generated_signature_children_follow_direct_declaration_lists_only() {
@@ -366,6 +407,6 @@ mod tests {
             panic!("UnaryCallable surface should exist");
         };
 
-        assert_eq!(signature_children(&surface.signature(), &BTreeSet::new()).len(), 1);
+        assert_eq!(signature_children(&surface.signature(), &BTreeMap::new()).len(), 1);
     }
 }

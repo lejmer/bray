@@ -343,6 +343,14 @@ define_catalog_enum! {
         GeneratorMoveIterate => "GeneratorMoveIterate",
         /// Transfers the next element from a consuming generator cursor.
         GeneratorMoveNext => "GeneratorMoveNext",
+        /// Borrows the elements of an array or a slice for iteration.
+        SequenceIterate => "SequenceIterate",
+        /// Borrows the next element of an array or a slice.
+        SequenceNext => "SequenceNext",
+        /// Moves an array into its consuming cursor.
+        ArrayMoveIterate => "ArrayMoveIterate",
+        /// Transfers the next element from a consuming array cursor.
+        ArrayMoveNext => "ArrayMoveNext",
         /// Fails the current test root with one owned message.
         TestingFail => "TestingFail",
     }
@@ -448,34 +456,19 @@ impl ImplementationHook {
         )
     }
 
-    /// Returns whether this operation implements a compiler-owned generator cursor.
-    pub const fn is_generator_iteration(self) -> bool {
+    /// Whether this operation makes or advances the cursor over a generator, an array or a slice.
+    pub const fn is_cursor_operation(self) -> bool {
         matches!(
             self,
             Self::GeneratorSharedIterate
                 | Self::GeneratorMoveIterate
                 | Self::GeneratorSharedNext
                 | Self::GeneratorMoveNext
+                | Self::SequenceIterate
+                | Self::SequenceNext
+                | Self::ArrayMoveIterate
+                | Self::ArrayMoveNext
         )
-    }
-
-    /// Compiler-provided finite iteration operations over ranges and generated values.
-    pub const fn is_iteration(self) -> bool {
-        matches!(
-            self,
-            Self::RangeSharedIterate
-                | Self::RangeMoveIterate
-                | Self::RangeNext
-                | Self::GeneratorSharedIterate
-                | Self::GeneratorSharedNext
-                | Self::GeneratorMoveIterate
-                | Self::GeneratorMoveNext
-        )
-    }
-
-    /// Whether this iteration operation advances its mutable cursor by one element.
-    pub const fn is_iteration_step(self) -> bool {
-        matches!(self, Self::RangeNext | Self::GeneratorSharedNext | Self::GeneratorMoveNext)
     }
 
     /// Whether this predicate describes where the current computation runs.
@@ -673,6 +666,10 @@ mod tests {
             ImplementationHook::GeneratorSharedNext,
             ImplementationHook::GeneratorMoveIterate,
             ImplementationHook::GeneratorMoveNext,
+            ImplementationHook::SequenceIterate,
+            ImplementationHook::SequenceNext,
+            ImplementationHook::ArrayMoveIterate,
+            ImplementationHook::ArrayMoveNext,
             ImplementationHook::TestingFail,
         ];
 

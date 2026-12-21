@@ -17,6 +17,7 @@ mod machine;
 mod materialization;
 mod operation;
 pub(crate) mod operator;
+mod sequence;
 mod template;
 mod template_evaluation;
 

@@ -133,9 +133,9 @@ pub enum DiagnosticNoteKind {
     /// Copy a part of a packed value and borrow the copy.
     CopyPackedValueBeforeBorrow,
     /// Iterate over a range in an array generator.
-    ArrayGeneratorNeedsRange,
+    ArrayGeneratorNeedsCountedSource,
     /// Establish that the range of an array generator has as many elements as the array.
-    ArrayGeneratorRangeMustMatchLength,
+    ArrayGeneratorSourceMustMatchLength,
     /// Source contract required for callback-state access.
     CallbackStateRequirements,
     /// Recovery guidance for a refutable pattern used in an irrefutable context.
@@ -364,8 +364,8 @@ impl DiagnosticNoteKind {
             Self::PropagationBoundaryMustMatch => "propagation_boundary_must_match",
             Self::ArrayGeneratorMustYieldOncePerElement => "array_generator_must_yield_once_per_element",
             Self::CopyPackedValueBeforeBorrow => "copy_packed_value_before_borrow",
-            Self::ArrayGeneratorNeedsRange => "array_generator_needs_range",
-            Self::ArrayGeneratorRangeMustMatchLength => "array_generator_range_must_match_length",
+            Self::ArrayGeneratorNeedsCountedSource => "array_generator_needs_counted_source",
+            Self::ArrayGeneratorSourceMustMatchLength => "array_generator_source_must_match_length",
             Self::CallbackStateRequirements => "callback_state_requirements",
             Self::RefutablePatternRequiresConditionalContext => "refutable_pattern_requires_conditional_context",
             Self::PatternTestMustNotBind => "pattern_test_must_not_bind",

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use bray_symbols::TypeId;
 
-use crate::{MirBlockId, MirStorageId};
+use crate::{MirBlockId, MirOperand, MirStorageId};
 
 /// A point of a body where control leaves a lexical scope, so nothing may reach the storage of that scope anymore.
 ///
@@ -39,7 +39,7 @@ impl MirScopeEnd {
 }
 
 /// What the body check has to prove at the end of a block.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum MirRequiredProof {
     /// Control never reaches the block, which stands in for the missing else body of a conditional that produces a
     /// value.
@@ -52,6 +52,13 @@ pub enum MirRequiredProof {
         /// The storage that holds the range.
         range: MirStorageId,
         /// The type of the array.
+        array: TypeId,
+    },
+    /// The array or slice that an array generator iterates over has as many elements as the generated array.
+    ElementsFillArray {
+        /// How many elements the source has.
+        count: MirOperand,
+        /// The type of the generated array.
         array: TypeId,
     },
 }

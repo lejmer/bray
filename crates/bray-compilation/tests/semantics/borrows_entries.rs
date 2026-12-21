@@ -1,3 +1,4 @@
+use bray_compilation::Compilation;
 use bray_diagnostics::DiagnosticKind;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -11,14 +12,14 @@ const PAIR: &str = r#"
 "#;
 
 fn assert_accepted(source: &str) {
-    let application = compilation(&format!("{PAIR}{source}"));
+    let application = checked(source);
     let diagnostics = application.check_diagnostics();
 
     assert!(!diagnostics.has_errors(), "{source}: {diagnostics:#?}");
 }
 
-fn assert_rejected(source: &str, kind: DiagnosticKind) {
-    assert_goal_state_diagnostic_kind(compilation(&format!("{PAIR}{source}")).check_diagnostics(), kind);
+fn checked(source: &str) -> Compilation {
+    compilation(&format!("{PAIR}{source}"))
 }
 
 #[test]
@@ -45,7 +46,10 @@ fn a_shared_entry_on_a_mutable_input_lets_the_caller_read_the_part_while_the_res
         if valid {
             assert_accepted(&source);
         } else {
-            assert_rejected(&source, DiagnosticKind::CheckingConflictingBorrow);
+            assert_goal_state_diagnostic_kind(
+                checked(&source).check_diagnostics(),
+                DiagnosticKind::CheckingConflictingBorrow,
+            );
         }
     }
 }
@@ -54,8 +58,9 @@ fn a_shared_entry_on_a_mutable_input_lets_the_caller_read_the_part_while_the_res
 fn a_body_keeps_only_a_shared_borrow_of_a_part_that_a_shared_entry_names() {
     assert_accepted("func left(pos pair: &mut Pair) -> &Inner borrows(&pair.left) { return &pair.left; }");
 
-    assert_rejected(
-        "func left(pos pair: &mut Pair) -> &mut Inner borrows(&pair.left) { return &mut pair.left; }",
+    assert_goal_state_diagnostic_kind(
+        checked("func left(pos pair: &mut Pair) -> &mut Inner borrows(&pair.left) { return &mut pair.left; }")
+            .check_diagnostics(),
         DiagnosticKind::CheckingUndeclaredResultBorrow,
     );
 }
@@ -66,14 +71,17 @@ fn an_entry_cannot_borrow_mutably_what_the_call_is_lent_shared() {
         "func left(pos pair: &Pair) -> &Inner borrows(&mut pair.left) { return &pair.left; }",
         "func whole(pos pair: &Pair) -> &Pair borrows(&mut pair) { return pair; }",
     ] {
-        assert_rejected(declaration, DiagnosticKind::CheckingBorrowsEntryMutableThroughShared);
+        assert_goal_state_diagnostic_kind(
+            checked(declaration).check_diagnostics(),
+            DiagnosticKind::CheckingBorrowsEntryMutableThroughShared,
+        );
     }
 }
 
 #[test]
 fn an_entry_cannot_borrow_an_input_that_the_call_owns() {
-    assert_rejected(
-        "func left(pos pair: Pair) -> i32 borrows(&pair.left) { return pair.left.id; }",
+    assert_goal_state_diagnostic_kind(
+        checked("func left(pos pair: Pair) -> i32 borrows(&pair.left) { return pair.left.id; }").check_diagnostics(),
         DiagnosticKind::CheckingBorrowsEntryOwnedInput,
     );
 }

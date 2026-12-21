@@ -7,6 +7,7 @@ use bray_symbols::{
 
 use super::call::EvaluatedConstantCall;
 use super::limits::{ConstantEvaluationLimits, ConstantEvaluationUsage, EvaluationBudget};
+use super::sequence;
 use crate::{CheckerOutcome, CheckerQueryError, CheckerRequestContext};
 
 /// Evaluates fixed compiler-known value operations through the owning constant semantics.
@@ -27,7 +28,11 @@ where
     let mut budget = EvaluationBudget::from_limits(limits);
     let usage = ConstantEvaluationUsage::new(string_work(values, hook, arguments), 0, 0);
 
-    if let Err(problem) = budget.try_charge_usage(&usage) {
+    let charged = budget
+        .try_charge_usage(&usage)
+        .and_then(|()| budget.try_charge_elements(sequence::copied_elements(values, hook, arguments)));
+
+    if let Err(problem) = charged {
         return match problem.render(context, DiagnosticId::new(0), None, || Ok(result_type)) {
             Ok(diagnostic) => {
                 let mut diagnostics = DiagnosticBag::new();
@@ -41,10 +46,20 @@ where
         };
     }
 
-    match intrinsic_value(context, &budget, callable, hook, arguments, result_type) {
-        Ok(value) => CheckerOutcome::without_diagnostics(
-            value.map(|value| EvaluatedConstantCall::new(value, budget.usage(limits))),
-        ),
+    let evaluated = match (hook, arguments) {
+        (ImplementationHook::SequenceNext | ImplementationHook::ArrayMoveNext, [cursor]) => {
+            sequence::next(context, hook, *cursor, result_type).map(|step| {
+                step.map(|[element, cursor]| {
+                    EvaluatedConstantCall::new(element, budget.usage(limits)).with_states([(0, cursor)])
+                })
+            })
+        }
+        _ => intrinsic_value(context, &budget, callable, hook, arguments, result_type)
+            .map(|value| value.map(|value| EvaluatedConstantCall::new(value, budget.usage(limits)))),
+    };
+
+    match evaluated {
+        Ok(evaluated) => CheckerOutcome::without_diagnostics(evaluated),
         Err(error) => CheckerOutcome::UpstreamFailure(error.into()),
     }
 }
@@ -154,6 +169,9 @@ fn intrinsic_value<C: CheckerRequestContext + ?Sized>(
             };
 
             values.intern_constant_value(ConstantValueData::new(result_type, kind))?
+        }
+        (ImplementationHook::SequenceIterate | ImplementationHook::ArrayMoveIterate, [source]) => {
+            return sequence::cursor(context, hook, *source, result_type);
         }
         (ImplementationHook::StringScalarCount | ImplementationHook::StringIsEmpty, [argument]) => {
             let argument = values.constant_value_data(values.observed_constant_value(*argument));

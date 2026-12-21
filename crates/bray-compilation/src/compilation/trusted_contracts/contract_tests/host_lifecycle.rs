@@ -358,11 +358,7 @@ fn cleanup_registration_requires_the_prepared_owner_and_exact_slot_lease() {
         (
             r"let copied: AttachmentSelection =
                 {
-                    slot =
-                    {
-                        value = selected.slot.value,
-                        storage = selected.slot.storage
-                    },
+                    slot = { storage = selected.slot.storage },
                     pending = selected.pending,
                     status = selected.status
                 };

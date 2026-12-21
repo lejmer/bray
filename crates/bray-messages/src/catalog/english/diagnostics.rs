@@ -2421,9 +2421,9 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::SelectionMustBeDisambiguated
         | DiagnosticNoteKind::PropagationBoundaryMustMatch
         | DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement
-        | DiagnosticNoteKind::ArrayGeneratorNeedsRange
+        | DiagnosticNoteKind::ArrayGeneratorNeedsCountedSource
         | DiagnosticNoteKind::CopyPackedValueBeforeBorrow
-        | DiagnosticNoteKind::ArrayGeneratorRangeMustMatchLength
+        | DiagnosticNoteKind::ArrayGeneratorSourceMustMatchLength
         | DiagnosticNoteKind::CallbackStateRequirements
         | DiagnosticNoteKind::RefutablePatternRequiresConditionalContext
         | DiagnosticNoteKind::PatternTestMustNotBind
@@ -3349,8 +3349,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::SelectionMustBeDisambiguated => MessageTemplate::new(NOTE_SELECTION_MUST_BE_DISAMBIGUATED),
         DiagnosticNoteKind::PropagationBoundaryMustMatch => MessageTemplate::new(NOTE_PROPAGATION_BOUNDARY_MUST_MATCH),
         DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement
-        | DiagnosticNoteKind::ArrayGeneratorNeedsRange
-        | DiagnosticNoteKind::ArrayGeneratorRangeMustMatchLength => array_generator_note_template(kind),
+        | DiagnosticNoteKind::ArrayGeneratorNeedsCountedSource
+        | DiagnosticNoteKind::ArrayGeneratorSourceMustMatchLength => array_generator_note_template(kind),
         DiagnosticNoteKind::CopyPackedValueBeforeBorrow => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Copy the value to a local variable and borrow that variable. To change the original, assign the variable back afterwards.",
         )]),
@@ -3513,11 +3513,11 @@ const fn array_generator_note_template(kind: DiagnosticNoteKind) -> MessageTempl
         DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement => {
             MessageTemplate::new(NOTE_ARRAY_GENERATOR_MUST_YIELD_ONCE_PER_ELEMENT)
         }
-        DiagnosticNoteKind::ArrayGeneratorNeedsRange => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "Iterate over a range with as many elements as the array, and read the source by index.",
+        DiagnosticNoteKind::ArrayGeneratorNeedsCountedSource => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Iterate over a range, an array or a slice with as many elements as the array.",
         )]),
-        DiagnosticNoteKind::ArrayGeneratorRangeMustMatchLength => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "Use a range with as many elements as the array, or establish the number before the generator, for example with `assert(count == N)` for the range `0..count` and an array of length `N`.",
+        DiagnosticNoteKind::ArrayGeneratorSourceMustMatchLength => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Use a source with as many elements as the array, or establish the number before the generator. For an array of length `N`, `assert(count == N)` does that for the range `0..count` and `assert(values.length() == N)` for the slice `values`.",
         )]),
         _ => panic!("only a note about array generators has a template here"),
     }

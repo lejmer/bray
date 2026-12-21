@@ -38,6 +38,11 @@ where
             return Ok(value);
         };
 
+        // The error of an invalid term is already reported.
+        if matches!(data.kind(), ConstantValueKind::Error) {
+            return Err(TemplateEvaluationFailure::Diagnosed);
+        }
+
         let kind = super::super::conversion::convert_scalar(data.kind(), role, || {
             self.budget.pointer_width_bits(self.context)
         })

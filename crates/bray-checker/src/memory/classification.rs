@@ -27,6 +27,10 @@ where
         return crate::atomic::classify_atomic_operation(request, hook, generic_arguments, expression, diagnostics);
     }
 
+    if hook.is_cursor_operation() {
+        return Ok(None);
+    }
+
     let types = memory_type_arguments(generic_arguments)?;
 
     if let Some(kind) = crate::target_control::classify_operation(request, hook, &types, read_kinds, diagnostics)? {
@@ -190,10 +194,6 @@ where
         | ImplementationHook::RangeSharedIterate
         | ImplementationHook::RangeMoveIterate
         | ImplementationHook::RangeNext
-        | ImplementationHook::GeneratorSharedIterate
-        | ImplementationHook::GeneratorSharedNext
-        | ImplementationHook::GeneratorMoveIterate
-        | ImplementationHook::GeneratorMoveNext
         | ImplementationHook::GuardedNew
         | ImplementationHook::GuardedAddress
         | ImplementationHook::TestingFail => Ok(None),

@@ -1,3 +1,4 @@
+use bray_compilation::Compilation;
 use bray_diagnostics::DiagnosticKind;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -13,14 +14,14 @@ const BYTES: &str = r#"
 "#;
 
 fn assert_accepted(source: &str) {
-    let application = compilation(&format!("{BYTES}{source}"));
+    let application = checked(source);
     let diagnostics = application.check_diagnostics();
 
     assert!(!diagnostics.has_errors(), "{source}: {diagnostics:#?}");
 }
 
-fn assert_rejected(source: &str, kind: DiagnosticKind) {
-    assert_goal_state_diagnostic_kind(compilation(&format!("{BYTES}{source}")).check_diagnostics(), kind);
+fn checked(source: &str) -> Compilation {
+    compilation(&format!("{BYTES}{source}"))
 }
 
 #[test]
@@ -52,7 +53,10 @@ fn a_call_stores_no_pointer_through_a_borrow_of_numbers() {
         if valid {
             assert_accepted(&source);
         } else {
-            assert_rejected(&source, DiagnosticKind::CheckingUndeclaredResultBorrow);
+            assert_goal_state_diagnostic_kind(
+                checked(&source).check_diagnostics(),
+                DiagnosticKind::CheckingUndeclaredResultBorrow,
+            );
         }
     }
 }
@@ -82,7 +86,10 @@ fn a_call_that_promises_isolation_keeps_no_pointer_to_its_source_in_what_it_writ
         if valid {
             assert_accepted(&source);
         } else {
-            assert_rejected(&source, DiagnosticKind::CheckingUndeclaredResultBorrow);
+            assert_goal_state_diagnostic_kind(
+                checked(&source).check_diagnostics(),
+                DiagnosticKind::CheckingUndeclaredResultBorrow,
+            );
         }
     }
 }
@@ -94,9 +101,12 @@ fn a_body_cannot_store_what_its_isolation_postcondition_says_it_does_not() {
             ensures(isolated(storage = item.*, from = slot)) { slot.item = other; }",
     );
 
-    assert_rejected(
-        "func keep(pos slot: &mut Slot, pos item: &Bytes) ensures(isolated(storage = item.*, from = slot))
+    assert_goal_state_diagnostic_kind(
+        checked(
+            "func keep(pos slot: &mut Slot, pos item: &Bytes) ensures(isolated(storage = item.*, from = slot))
             { slot.item = item; }",
+        )
+        .check_diagnostics(),
         DiagnosticKind::CheckingBrokenIsolation,
     );
 }
@@ -110,8 +120,8 @@ fn a_body_cannot_store_a_carried_borrow_where_its_isolation_postcondition_says_i
     assert_accepted(&keep(""));
 
     for from in ["slot", "external"] {
-        assert_rejected(
-            &keep(&format!("ensures(isolated(storage = given.item.*, from = {from}))")),
+        assert_goal_state_diagnostic_kind(
+            checked(&keep(&format!("ensures(isolated(storage = given.item.*, from = {from}))"))).check_diagnostics(),
             DiagnosticKind::CheckingBrokenIsolation,
         );
     }
@@ -124,8 +134,11 @@ fn an_isolation_postcondition_names_its_storage_and_what_it_is_isolated_from() {
         "isolated(storage = item.* + 1, from = slot)",
         "isolated(storage = item.*, from = slot, extra = slot)",
     ] {
-        assert_rejected(
-            &format!("func keep(pos slot: &mut Slot, pos item: &Bytes) ensures({postcondition}) {{}}"),
+        assert_goal_state_diagnostic_kind(
+            checked(&format!(
+                "func keep(pos slot: &mut Slot, pos item: &Bytes) ensures({postcondition}) {{}}"
+            ))
+            .check_diagnostics(),
             DiagnosticKind::CheckingAccessPathClauseUnsupported,
         );
     }

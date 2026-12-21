@@ -260,19 +260,21 @@ fn format_available_types(types: &[bray_diagnostics::DiagnosticType], relation: 
 pub(super) fn format_english_array_generator_problem(problem: &DiagnosticArrayGeneratorCardinalityProblem) -> String {
     match problem {
         DiagnosticArrayGeneratorCardinalityProblem::SourceCountUnavailable { source, element, required } => format!(
-            "fixed-array generator of {} from {} requires {}, but only a range has a known number of elements",
+            "fixed-array generator of {} from {} requires {}, but only a range, an array and a slice have a known number of elements",
             format_english_type(element),
             format_english_type(source),
             format_english_array_length(*required),
         ),
-        DiagnosticArrayGeneratorCardinalityProblem::RangeLengthMismatch { element, range_length, required } => format!(
-            "fixed-array generator of {} requires {}, but the range has {}",
-            format_english_type(element),
-            format_english_array_length(*required),
-            format_english_array_length(*range_length),
-        ),
-        DiagnosticArrayGeneratorCardinalityProblem::RangeLengthNotProven { element, required } => format!(
-            "fixed-array generator of {} requires {}, but the range is not known to have that many",
+        DiagnosticArrayGeneratorCardinalityProblem::SourceLengthMismatch { element, source_length, required } => {
+            format!(
+                "fixed-array generator of {} requires {}, but the source has {}",
+                format_english_type(element),
+                format_english_array_length(*required),
+                format_english_array_length(*source_length),
+            )
+        }
+        DiagnosticArrayGeneratorCardinalityProblem::SourceLengthNotProven { element, required } => format!(
+            "fixed-array generator of {} requires {}, but the source is not known to have that many",
             format_english_type(element),
             format_english_array_length(*required),
         ),

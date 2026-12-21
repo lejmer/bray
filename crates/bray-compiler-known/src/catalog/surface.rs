@@ -127,11 +127,39 @@ impl CatalogGenericParameter {
     }
 }
 
+/// A name in the heading of an implementation that is a parameter of it unless a declaration has the name.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct CatalogImplementationParameterCandidate {
+    name: String,
+    kind: CatalogGenericParameterKind,
+    argument_of: Option<(String, usize)>,
+}
+
+impl CatalogImplementationParameterCandidate {
+    /// Returns the written name.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Returns the category that the written form gives.
+    pub const fn kind(&self) -> CatalogGenericParameterKind {
+        self.kind
+    }
+
+    /// Returns the declaration that the name is a whole generic argument of, with the position of that argument. The
+    /// parameter that the declaration has there decides the category, because a type and a constant are written alike.
+    pub fn argument_of(&self) -> Option<(&str, usize)> {
+        self.argument_of
+            .as_ref()
+            .map(|(declaration, ordinal)| (declaration.as_str(), *ordinal))
+    }
+}
+
 /// The signature-owned child shape of one generated declaration surface.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct CatalogDeclarationSignature {
     generic_parameters: Box<[CatalogGenericParameter]>,
-    implementation_parameter_candidates: Box<[CatalogGenericParameter]>,
+    implementation_parameter_candidates: Box<[CatalogImplementationParameterCandidate]>,
     callable_parameters: Box<[String]>,
     predicate_parameters: Box<[String]>,
     is_static: bool,
@@ -146,7 +174,7 @@ impl CatalogDeclarationSignature {
     }
 
     /// Returns names that may become inferred parameters of an implementation.
-    pub fn implementation_parameter_candidates(&self) -> &[CatalogGenericParameter] {
+    pub fn implementation_parameter_candidates(&self) -> &[CatalogImplementationParameterCandidate] {
         &self.implementation_parameter_candidates
     }
 
@@ -265,12 +293,19 @@ fn declaration_signature(elements: &[CatalogSurfaceElement]) -> CatalogDeclarati
     let mut is_mutable = false;
     let mut is_positional = false;
     let mut nodes = Vec::new();
+    let mut path = None;
+    let mut argument_lists: Vec<(Option<String>, usize)> = Vec::new();
 
     for element in elements {
         match element {
             CatalogSurfaceElement::EnterNode(kind) => {
                 depth = depth.saturating_add(1);
                 nodes.push(*kind);
+
+                // The last path before a list of generic arguments names the declaration that takes them.
+                if *kind == SyntaxKind::GenericArgumentList {
+                    argument_lists.push((path.take(), 0));
+                }
 
                 match (*kind, depth) {
                     (SyntaxKind::GenericParameterList, 2) => generic_list_depth = Some(depth),
@@ -325,15 +360,40 @@ fn declaration_signature(elements: &[CatalogSurfaceElement]) -> CatalogDeclarati
                     && let Some(kind) = candidate_kind
                     && !implementation_parameter_candidates
                         .iter()
-                        .any(|candidate: &CatalogGenericParameter| {
-                            candidate.kind == kind && candidate.name == token.spelling()
-                        })
+                        .any(|candidate: &CatalogImplementationParameterCandidate| candidate.name == token.spelling())
                 {
-                    implementation_parameter_candidates
-                        .push(CatalogGenericParameter { kind, name: token.spelling().to_owned() });
+                    let argument_of = nodes
+                        .ends_with(&[
+                            SyntaxKind::GenericArgument,
+                            SyntaxKind::TypeExpression,
+                            SyntaxKind::Path,
+                        ])
+                        .then(|| argument_lists.last())
+                        .flatten()
+                        .and_then(|(declaration, ordinal)| Some((declaration.clone()?, *ordinal)));
+
+                    implementation_parameter_candidates.push(CatalogImplementationParameterCandidate {
+                        name: token.spelling().to_owned(),
+                        kind,
+                        argument_of,
+                    });
+                }
+
+                if token.is_identifier() && nodes.last() == Some(&SyntaxKind::Path) {
+                    path = Some(token.spelling().to_owned());
                 }
             }
             CatalogSurfaceElement::ExitNode(kind) => {
+                if *kind == SyntaxKind::GenericArgumentList {
+                    argument_lists.pop();
+                }
+
+                if *kind == SyntaxKind::GenericArgument
+                    && let Some((_, ordinal)) = argument_lists.last_mut()
+                {
+                    *ordinal += 1;
+                }
+
                 if *kind == SyntaxKind::GenericParameterList && generic_list_depth == Some(depth) {
                     generic_list_depth = None;
                 }

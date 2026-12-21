@@ -1,6 +1,5 @@
 use crate::compilation::binder::BindingQueryResult;
 use bray_binder::{TypeExpressionBinder, TypeExpressionScope, TypeParameterBinding};
-use bray_compiler_known::CatalogGenericParameterKind;
 use bray_symbols::{
     AnySymbolId, GenericConstParameterSymbolId, GenericParameterSymbolId, GenericTypeParameterSymbolId,
     ImportedSymbolSkeleton, SymbolGraph, SymbolName, SymbolOrigin,
@@ -161,101 +160,30 @@ fn type_parameter_name(
         return Ok(Some(name.clone()));
     }
 
-    parameter_name(
-        context,
-        owner,
+    assert_eq!(
         record.origin(),
-        record.declaration(),
-        record.ordinal(),
-        CatalogGenericParameterKind::Type,
-    )
-}
+        SymbolOrigin::Source,
+        "a generic parameter without a source declaration keeps its name"
+    );
 
-fn parameter_name(
-    context: &CompilationBindingContext<'_>,
-    owner: AnySymbolId,
-    origin: SymbolOrigin,
-    declaration: Option<bray_declarations::DeclarationId>,
-    ordinal: u32,
-    kind: CatalogGenericParameterKind,
-) -> BindingQueryResult<Option<SymbolName>> {
-    match origin {
-        SymbolOrigin::Source => {
-            let declaration = declaration.ok_or_else(|| {
-                binding_contract(
-                    SemanticQueryContext::Symbol(owner),
-                    SemanticQueryViolation::Missing(SemanticDataKind::DeclarationRecord),
-                )
-            })?;
-
-            let declaration_record = context.declarations().declaration(declaration).ok_or_else(|| {
-                binding_contract(
-                    SemanticQueryContext::Declaration(declaration),
-                    SemanticQueryViolation::Missing(SemanticDataKind::DeclarationRecord),
-                )
-            })?;
-
-            Ok(declaration_record
-                .name()
-                .and_then(bray_declarations::DeclarationName::as_identifier)
-                .and_then(SymbolName::try_new))
-        }
-        SymbolOrigin::CompilerKnown | SymbolOrigin::CompilerProvided => {
-            let semantics = context
-                .symbols
-                .compiler_known_provider()
-                .declaration_semantics_for_symbol(owner)
-                .ok_or_else(|| {
-                    binding_contract(
-                        SemanticQueryContext::Symbol(owner),
-                        SemanticQueryViolation::Missing(SemanticDataKind::DeclarationRecord),
-                    )
-                })?;
-
-            let ordinal = usize::try_from(ordinal).map_err(|_| {
-                crate::compilation::binder::semantic_contract_binding_error(
-                    crate::compilation::SemanticQueryContext::Symbol(owner),
-                    crate::compilation::SemanticQueryViolation::CountOverflow {
-                        data: crate::compilation::SemanticDataKind::GenericSubstitution,
-                        value: u64::from(ordinal),
-                    },
-                )
-            })?;
-
-            let signature = semantics.surface().signature();
-
-            let parameters = signature.generic_parameters();
-
-            let parameter = parameters.get(ordinal).ok_or_else(|| {
-                binding_contract(
-                    SemanticQueryContext::Symbol(owner),
-                    SemanticQueryViolation::CountMismatch {
-                        data: SemanticDataKind::GenericSubstitution,
-                        expected: ordinal.saturating_add(1),
-                        actual: parameters.len(),
-                    },
-                )
-            })?;
-
-            if parameter.kind() != kind {
-                return Err(binding_contract(
-                    SemanticQueryContext::Symbol(owner),
-                    SemanticQueryViolation::GenericParameterKindMismatch { expected: kind, actual: parameter.kind() },
-                ));
-            }
-
-            SymbolName::try_new(parameter.name()).map(Some).ok_or_else(|| {
-                binding_contract(
-                    SemanticQueryContext::Symbol(owner),
-                    SemanticQueryViolation::Unsupported(SemanticDataKind::MemberName),
-                )
-            })
-        }
-        origin @ (SymbolOrigin::Imported | SymbolOrigin::Synthesized) => Err(binding_contract(
+    let declaration = record.declaration().ok_or_else(|| {
+        binding_contract(
             SemanticQueryContext::Symbol(owner),
-            SemanticQueryViolation::UnexpectedSymbolOrigin(origin),
-        )),
-    }
+            SemanticQueryViolation::Missing(SemanticDataKind::DeclarationRecord),
+        )
+    })?;
+
+    let declaration = context.declarations().declaration(declaration).ok_or_else(|| {
+        binding_contract(
+            SemanticQueryContext::Declaration(declaration),
+            SemanticQueryViolation::Missing(SemanticDataKind::DeclarationRecord),
+        )
+    })?;
+
+    Ok(declaration
+        .name()
+        .and_then(bray_declarations::DeclarationName::as_identifier)
+        .and_then(SymbolName::try_new))
 }
 
 pub(in crate::compilation) trait GenericParameterAccess {

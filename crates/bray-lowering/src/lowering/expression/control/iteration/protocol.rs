@@ -1,14 +1,14 @@
 use bray_bound_tree::{
-    BoundExecutionSite, BoundExpression, BoundExpressionId, IterationSourceMode, SelectedCall, SemanticSelection,
-    StorageAccessPurpose, StorageIdentity,
+    BoundExecutionSite, BoundExpression, BoundExpressionId, CheckedMemoryOperationKind, IterationSourceMode,
+    SelectedCall, SemanticSelection, StorageAccessPurpose, StorageIdentity,
 };
-use bray_compiler_known::ImplementationHook;
+use bray_compiler_known::{ImplementationHook, RepresentationRole};
 use bray_ir::{
-    MirBlockId, MirBlockKind, MirCall, MirCallTarget, MirCallableReference, MirEdge, MirOperand, MirOperationKind,
-    MirPatternPredicate, MirPlace, MirProjection, MirProjectionKind, MirSourceAnchor, MirStorageId, MirStoreKind,
-    MirTerminatorKind,
+    MirBlockId, MirBlockKind, MirCall, MirCallTarget, MirCallableReference, MirEdge, MirMemoryOperation, MirOperand,
+    MirOperationKind, MirPatternPredicate, MirPlace, MirProjection, MirProjectionKind, MirRequiredProof,
+    MirSourceAnchor, MirStoreKind, MirTerminatorKind,
 };
-use bray_symbols::{BorrowKind, CallableAbi, ReceiverMode};
+use bray_symbols::{BorrowKind, CallableAbi, ReceiverMode, TypeData, TypeId};
 
 use super::super::super::super::LoweringError;
 use super::super::super::super::block::LoweredExpression;
@@ -16,9 +16,6 @@ use super::super::super::super::lowerer::Lowerer;
 use super::range::is_range_iterate_hook;
 
 pub(super) struct Iteration {
-    /// The block that sets the cursor, before the first step.
-    pub(super) entry: MirBlockId,
-    pub(super) cursor: MirStorageId,
     pub(super) header: MirBlockId,
     pub(super) item: MirBlockId,
     pub(super) exhausted: MirBlockId,
@@ -155,6 +152,15 @@ impl Lowerer<'_> {
             .available_compiler_known_symbols()
             .symbol_implementation(selection.iterate().definition().symbol());
 
+        let generated = self.filled_array(id);
+
+        let count = match iterate_hook {
+            Some(ImplementationHook::SequenceIterate | ImplementationHook::ArrayMoveIterate) if generated.is_some() => {
+                Some(self.sequence_count(id, current, &source_operand, selection.source_type())?)
+            }
+            _ => None,
+        };
+
         let cursor_value = if direct_range_source {
             source_operand
         } else if let Some(
@@ -241,7 +247,14 @@ impl Lowerer<'_> {
             MirTerminatorKind::Goto(MirEdge::new(header, [])),
         );
 
-        let cursor_storage = cursor.storage();
+        if let Some(array) = generated {
+            let proof = match count {
+                Some(count) => MirRequiredProof::ElementsFillArray { count, array },
+                None => MirRequiredProof::RangeFillsArray { range: cursor.storage(), array },
+            };
+
+            self.builder.require_proof(current, proof);
+        }
 
         let (item, exhausted) = if self.is_range_type(selection.cursor_type()) {
             let next = self.push_range_step(id, header, cursor, selection.cursor_type())?;
@@ -279,15 +292,51 @@ impl Lowerer<'_> {
             (item, exhausted)
         };
 
-        Ok(Some(Iteration {
-            entry: current,
-            cursor: cursor_storage,
-            header,
-            item,
-            exhausted,
-            element,
+        Ok(Some(Iteration { header, item, exhausted, element, source }))
+    }
+
+    /// Returns the type of the array that an iteration fills, if it is the one of an array generator.
+    fn filled_array(&self, iteration: BoundExpressionId) -> Option<TypeId> {
+        let generated = self.yield_targets.last()?.filled_by(iteration)?;
+
+        matches!(self.input.semantic_values().type_data(generated), TypeData::Array { .. }).then_some(generated)
+    }
+
+    /// Returns how many elements an iterated array or slice has.
+    fn sequence_count(
+        &mut self,
+        id: BoundExpressionId,
+        block: MirBlockId,
+        operand: &MirOperand,
+        source_type: TypeId,
+    ) -> Result<MirOperand, LoweringError> {
+        let integer = self.representation_type(RepresentationRole::ScalarUsize)?;
+        let values = self.input.semantic_values();
+
+        if let TypeData::Array { length, .. } = values.type_data(values.unborrowed_type(source_type)) {
+            return Ok(MirOperand::ConstantTerm { term: *length, ty: integer });
+        }
+
+        let slice = match operand {
+            MirOperand::Move(place) => MirOperand::Copy(Self::retained_place(place)),
+            operand => Self::retained_operand(operand),
+        };
+
+        let slice_type = self.builder.operand_type(&slice);
+        let source = self.expression_source(id);
+
+        self.push_typed_value_operation(
+            id,
+            block,
             source,
-        }))
+            MirOperationKind::Memory(Box::new(MirMemoryOperation::new(
+                CheckedMemoryOperationKind::SequenceLength,
+                [slice],
+                [slice_type],
+                Some(integer),
+            ))),
+            integer,
+        )
     }
 
     /// Stores what one step of an iteration gives.

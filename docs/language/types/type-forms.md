@@ -808,6 +808,66 @@ Slice projection never copies elements.
 
 Slice projection cannot change the length of the projected storage.
 
+## Array and slice iteration
+
+Bray provides exact implementations of the [iteration traits](implementations.md#iteration-traits) for arrays and
+slices:
+
+| Implementation            | `Element` | What an element depends on                                         |
+|---------------------------|-----------|--------------------------------------------------------------------|
+| `&[T; N](Iterable)`       | `&T`      | The iterated array. It can be kept while the cursor advances.      |
+| `&[T](Iterable)`          | `&T`      | The iterated slice. It can be kept while the cursor advances.      |
+| `&mut [T; N](Iterable)`   | `&mut T`  | The cursor. It is valid until the cursor is used again.            |
+| `&mut [T](Iterable)`      | `&mut T`  | The cursor. It is valid until the cursor is used again.            |
+| `[T; N](Iterable)`        | `T`       | Neither the array nor the cursor. The iteration owns it.           |
+
+Each cursor produces the elements in ascending index order, every element once. It produces exactly as many as
+`length()` returns for the source, and implements
+[`FiniteIterator`](implementations.md#finite-iteration). The cursors that produce `&T` and `T` meet
+[`IndependentIterator`](implementations.md#iteration-traits). The cursor types have no name of their own, and
+`S(Iterable).Cursor` names the one of a subject `S`.
+
+`iterate` executes `pure` and `total`, and `next` executes `confined` and `total`.
+
+```bray
+let mut counts = [1, 2, 3];
+
+for count in counts
+{
+    inspect(count.*);
+}
+
+for count in mut counts
+{
+    count.* += 1;
+}
+
+for count in move counts
+{
+    take(count);
+}
+```
+
+Consuming iteration moves the array into the cursor, which gives up one element at each step. The elements that the
+iteration doesn't reach end with the cursor, in reverse index order.
+
+[Iteration source resolution](../expressions/iteration-source-resolution.md) borrows an unmarked source. A source that
+already is a borrow is therefore dereferenced, or moved into the iteration:
+
+```bray
+func sum(pos values: &[i32]) -> i32
+{
+    let mut total: i32 = 0;
+
+    for value in values.*
+    {
+        total += value.*;
+    }
+
+    return total;
+}
+```
+
 ## Tuple type form
 
 A tuple type form is:

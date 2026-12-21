@@ -7,7 +7,7 @@ use crate::{
     MirScopeEnd, MirStorageId, MirTerminatorKind, MirUnit, MirUnitBuilder, MirValueId,
 };
 
-use super::local_id_remap::{MirLocalIdMapping, remap_operation, remap_terminator};
+use super::local_id_remap::{MirLocalIdMapping, remap_operand_ids, remap_operation, remap_terminator};
 use crate::walk::{for_each_operation_storage, for_each_terminator_storage, visit_place_operands};
 
 /// Explicit old-to-new identities produced by immutable MIR reconstruction.
@@ -164,14 +164,21 @@ fn keep_marks(
         .filter_map(|block| mappings.block(*block))
         .collect::<BTreeSet<_>>();
 
-    let proof = |proof| match proof {
+    let proof = |proof: &MirRequiredProof| match proof {
         MirRequiredProof::RangeFillsArray { range, array } => MirRequiredProof::RangeFillsArray {
             range: mappings
-                .storage(range)
+                .storage(*range)
                 .expect("a reconstruction keeps the storage of an iterated range"),
-            array,
+            array: *array,
         },
-        proof @ (MirRequiredProof::NoElseBody | MirRequiredProof::NoResult) => proof,
+        MirRequiredProof::ElementsFillArray { count, array } => {
+            let mut count = count.clone();
+
+            remap_operand_ids(&mut count, mappings);
+
+            MirRequiredProof::ElementsFillArray { count, array: *array }
+        }
+        proof @ (MirRequiredProof::NoElseBody | MirRequiredProof::NoResult) => proof.clone(),
     };
 
     let required_proofs = unit
@@ -179,9 +186,12 @@ fn keep_marks(
         .iter()
         .filter(|(block, proof)| {
             // A block that ends in another way no longer stands in for what source leaves out.
-            matches!(proof, MirRequiredProof::RangeFillsArray { .. }) || !terminators.contains_key(block)
+            matches!(
+                proof,
+                MirRequiredProof::RangeFillsArray { .. } | MirRequiredProof::ElementsFillArray { .. }
+            ) || !terminators.contains_key(block)
         })
-        .filter_map(|(block, required)| Some((mappings.block(*block)?, proof(*required))))
+        .filter_map(|(block, required)| Some((mappings.block(*block)?, proof(required))))
         .collect::<BTreeMap<_, _>>();
 
     let scope_end = |end: &MirScopeEnd| {

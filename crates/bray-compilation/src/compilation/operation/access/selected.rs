@@ -1,4 +1,4 @@
-use bray_binder::BindingQueryContext;
+use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundMemberSelector, MemberTarget, SelectedImplementationWitness,
     SelectedOperation,
@@ -6,8 +6,9 @@ use bray_bound_tree::{
 use bray_checker::{ImplementationSelectionEvidence, OperationCandidate, OperationCandidateState};
 use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
 use bray_symbols::{
-    AnySymbolId, ExactSymbolId, ImplementationSelection, MemberLookupResult, NamedTypeSymbolId, SelfTypeContext,
-    SymbolName, TraitApplicationId, TraitCallableMemberSymbolId, TypeData, TypeId,
+    AnySymbolId, CallableSignatureQuery, ExactSymbolId, ImplementationSelection, MemberLookupResult, NamedTypeSymbolId,
+    ReceiverMode, SelfTypeContext, SymbolName, SymbolQueryRequest, TraitApplicationId, TraitCallableMemberSymbolId,
+    TypeData, TypeId,
 };
 use bray_syntax::GenericArgumentListSyntax;
 
@@ -154,6 +155,30 @@ impl Compilation {
             }
 
             *diagnostics = diagnostics.merged(&inaccessible);
+        }
+
+        // A borrow lends the value it reaches. Where another implementation fits, one that consumes that value doesn't
+        // participate. A single one stays, so that the call can say what is wrong.
+        if candidates.len() > 1 && reaches_through_borrow(values, raw_receiver_type, receiver_type) {
+            let mut fitting = Vec::with_capacity(candidates.len());
+
+            for candidate in &candidates {
+                let signature = binding_context
+                    .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(candidate.2.into()))
+                    .map_err(binding_query_error)?;
+
+                let consumes = signature.value().receiver().is_some_and(|receiver| {
+                    matches!(receiver.mode(), ReceiverMode::Consuming | ReceiverMode::ConsumingMutable)
+                });
+
+                if candidate.0 == raw_receiver_type || !consumes {
+                    fitting.push(*candidate);
+                }
+            }
+
+            if !fitting.is_empty() {
+                candidates = fitting;
+            }
         }
 
         if let [(subject_type, application, member, requirement, witness)] = candidates.as_slice() {
@@ -626,4 +651,17 @@ impl Compilation {
             diagnostics,
         )
     }
+}
+
+/// Whether implicit projection goes through a borrow on its way from `receiver` to `subject`.
+fn reaches_through_borrow(values: &bray_symbols::SemanticValueStore, mut receiver: TypeId, subject: TypeId) -> bool {
+    while receiver != subject {
+        match values.type_data(receiver) {
+            TypeData::Borrow { .. } => return true,
+            TypeData::OwnedIndirection { target, .. } => receiver = *target,
+            _ => return false,
+        }
+    }
+
+    false
 }

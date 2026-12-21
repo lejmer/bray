@@ -31,6 +31,8 @@ where
     evaluator.implementation_witnesses = request.implementation_witnesses();
     evaluator.arguments = request.arguments();
 
+    let mut states = Vec::new();
+
     let evaluated = (|| {
         if let Some(witness) = request.selected_implementation() {
             let symbol = match request.target() {
@@ -76,6 +78,8 @@ where
                 .try_charge_usage(value.usage())
                 .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
+            states.extend_from_slice(value.states());
+
             return Ok(Some(value.value()));
         }
 
@@ -102,8 +106,6 @@ where
         bray_diagnostics::DiagnosticLabelKind::InvalidConstantExpression,
         || diagnostic_span,
     );
-
-    let mut states = Vec::new();
 
     let evaluated = evaluated.and_then(|value| {
         if request.is_observation() && !evaluator.diagnostics.has_errors() {

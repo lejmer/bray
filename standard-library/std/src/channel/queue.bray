@@ -154,18 +154,15 @@ internal struct WaitQueue
     mut func wait_with(pos ticket: usize, event: usize)
     {
         let entries: &mut [WaiterEntry] = self.entries.as_slice_mut();
-        let mut index: usize = self.head;
 
-        while index < entries.length()
+        for entry in mut entries[self.head..]
         {
-            if entries[index].ticket == ticket
+            if entry.ticket == ticket
             {
-                entries[index].event = event;
+                entry.event = event;
 
                 return unit;
             }
-
-            index += 1;
         }
 
         panic("a channel waiter must stay queued while it waits");
@@ -175,21 +172,18 @@ internal struct WaitQueue
     trusted mut func wake_all()
     {
         let entries: &mut [WaiterEntry] = self.entries.as_slice_mut();
-        let mut index: usize = self.head;
 
-        while index < entries.length()
+        for entry in mut entries[self.head..]
         {
-            let event: usize = entries[index].event;
+            let event: usize = entry.event;
 
             if event != 0
             {
-                entries[index].event = 0;
+                entry.event = 0;
 
                 // A waiting operation leaves the queue before its event ends, so the event is alive here.
                 trusted internal std.task.signal(event);
             }
-
-            index += 1;
         }
     }
 
