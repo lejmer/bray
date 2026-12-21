@@ -3,7 +3,7 @@ use bray_bound_tree::{
     SelectedImplementationWitness, SelectedReceiver,
 };
 use bray_symbols::{
-    CallableAbi, CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId, CallableSignature,
+    BorrowKind, CallableAbi, CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId, CallableSignature,
     CallableTypeData, ImplementationSelection, ReceiverMode, TypeData,
 };
 
@@ -402,16 +402,25 @@ where
         return ReceiverApplicability::Recovered;
     }
 
-    if !receiver_type_supports(request, actual_type.ty(), expected.ty()) {
+    let Some(borrow) = receiver_type_supports(request, actual_type.ty(), expected.ty()) else {
         return ReceiverApplicability::Incompatible(SelectionCandidateRejectionReason::ReceiverType {
             provided: actual_type.ty(),
             required: expected.ty(),
         });
-    }
+    };
 
-    if !receiver_capability_supports(actual.capability(), expected.mode()) {
+    // A borrow lends the value it reaches, so a method that consumes that value can't be called through it.
+    let consumes = matches!(expected.mode(), ReceiverMode::Consuming | ReceiverMode::ConsumingMutable);
+
+    let capability = match borrow {
+        Some(BorrowKind::Shared) if consumes => ReceiverCapability::Shared,
+        Some(BorrowKind::Mutable) if consumes => ReceiverCapability::Mutable,
+        _ => actual.capability(),
+    };
+
+    if !receiver_capability_supports(capability, expected.mode()) {
         return ReceiverApplicability::Incompatible(SelectionCandidateRejectionReason::ReceiverCapability {
-            provided: actual.capability(),
+            provided: capability,
             required: expected.mode(),
         });
     }
@@ -425,24 +434,33 @@ where
     )))
 }
 
-/// Reports whether a receiver reaches the expected type, itself or through the borrows and boxes that it holds, as
-/// implicit projection does.
+/// Follows the borrows and boxes that a receiver holds to the expected type, as implicit projection does. Returns the
+/// weakest kind of borrow on the way when the receiver reaches the type.
 fn receiver_type_supports<C>(
     request: CheckerUnitView<'_, C>,
     mut actual: bray_symbols::TypeId,
     expected: bray_symbols::TypeId,
-) -> bool
+) -> Option<Option<BorrowKind>>
 where
     C: CheckerRequestContext + ?Sized,
 {
+    let mut borrow = None;
+
     loop {
         if actual == expected {
-            return true;
+            return Some(borrow);
         }
 
         match request.semantic_values().type_data(actual) {
-            TypeData::Borrow { target, .. } | TypeData::OwnedIndirection { target, .. } => actual = *target,
-            _ => return false,
+            TypeData::Borrow { target, kind } => {
+                if borrow != Some(BorrowKind::Shared) {
+                    borrow = Some(*kind);
+                }
+
+                actual = *target;
+            }
+            TypeData::OwnedIndirection { target, .. } => actual = *target,
+            _ => return None,
         }
     }
 }

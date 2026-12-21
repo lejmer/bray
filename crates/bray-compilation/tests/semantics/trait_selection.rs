@@ -1,7 +1,7 @@
 use crate::test_support::{compilation, source_function_body_key};
 use bray_bound_tree::{BoundCallableTarget, SemanticSelection};
 use bray_diagnostics::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticKind};
-use bray_testing::assert_goal_state_diagnostic_kind;
+use bray_testing::{assert_goal_state_diagnostic_kind, assert_goal_state_diagnostic_outcome};
 
 #[test]
 fn trait_default_bodies_dispatch_calls_through_the_implementing_witness() {
@@ -385,4 +385,62 @@ fn implementations_needed_for_deep_but_shrinking_types_are_accepted() {
 
         assert!(diagnostics.is_empty(), "{declarations}: {diagnostics:?}");
     }
+}
+
+#[test]
+fn a_borrow_selects_the_implementation_that_borrows() {
+    let source = |receiver: &str| {
+        format!(
+            "module app;
+
+            trait Visit
+            {{
+                consume func visit() -> i32;
+            }}
+
+            struct Item {{}}
+
+            impl ItemVisit = Item(Visit)
+            {{
+                consume func visit() -> i32 {{ return 1; }}
+            }}
+
+            impl BorrowedItemVisit = &Item(Visit)
+            {{
+                consume func visit() -> i32 {{ return 2; }}
+            }}
+
+            func use(pos item: {receiver}) -> i32
+            {{
+                return item.visit();
+            }}"
+        )
+    };
+
+    for receiver in ["&Item", "Item"] {
+        let source = source(receiver);
+
+        assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), None, &source);
+    }
+}
+
+#[test]
+fn a_method_cannot_consume_what_a_borrow_reaches() {
+    let compilation = compilation(
+        "module app;
+
+        struct Item {}
+
+        impl Item
+        {
+            consume func finish() {}
+        }
+
+        func run(pos item: &Item)
+        {
+            item.finish();
+        }",
+    );
+
+    assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), DiagnosticKind::CheckingIncompatibleCandidate);
 }
