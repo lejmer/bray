@@ -29,7 +29,7 @@ trusted internal func main_startup(pos configuration: Configuration) -> u32
 
     if status != 0 && status != 2 && driver == 0
     {
-        _ = trusted driver_shutdown();
+        _ = driver_shutdown();
     }
 
     return status;
@@ -53,11 +53,11 @@ trusted internal func startup(pos configuration: Configuration) -> u32
     }
 
     {
-        let existing = trusted current();
+        let existing = current();
 
         if existing.status == 0
         {
-            if has_execution(&existing)
+            if trusted has_execution(&existing)
             {
                 return 2;
             }
@@ -70,7 +70,7 @@ trusted internal func startup(pos configuration: Configuration) -> u32
 
     let status =
     {
-        let selected = trusted current();
+        let selected = current();
 
         if selected.status != 0
         {
@@ -82,7 +82,7 @@ trusted internal func startup(pos configuration: Configuration) -> u32
 
     if status != 0 && driver == 0
     {
-        _ = trusted driver_shutdown();
+        _ = driver_shutdown();
     }
 
     return status;
@@ -104,7 +104,7 @@ trusted internal func create_execution(pos selected: &Current, pos configuration
         case Error(status) { return status; }
     };
 
-    let allocation = match consume trusted bray.runtime.bootstrap.heap.try_allocation(
+    let allocation = match consume bray.runtime.bootstrap.heap.try_allocation(
         std.memory.stride_of<Domain>(),
         align = std.memory.align_of<Domain>()
     )
@@ -120,7 +120,7 @@ trusted internal func create_execution(pos selected: &Current, pos configuration
 
     let active = trusted context(selected);
 
-    let scheduler = match consume bray.runtime.bootstrap.scheduler.create(
+    let scheduler = match consume trusted bray.runtime.bootstrap.scheduler.create(
         configuration.capabilities,
         if active.driver.placement == 3
         {

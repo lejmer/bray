@@ -22,7 +22,7 @@ trusted func fresh() -> DataPointer<u8>
     ensures(trusted core.memory.owned_allocation(pointer = result, bytes = 8, align = 8))
     uses(manual_alloc)
 {
-    return core.memory.allocate(bytes = 8, align = 8);
+    return trusted core.memory.allocate(bytes = 8, align = 8);
 }
 
 trusted func forward() -> DataPointer<u8>
@@ -38,5 +38,5 @@ trusted func caller(pos owner: &mut Owner)
     let pointer = forward();
 
     trusted core.memory.deallocate(pointer, bytes = 8, align = 8);
-    observe(&owner.*);
+    trusted observe(&owner.*);
 }

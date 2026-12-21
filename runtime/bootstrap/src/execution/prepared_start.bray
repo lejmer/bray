@@ -187,11 +187,11 @@ trusted internal func commit_start(
 
     {
         let mut guard = trusted bray.runtime.bootstrap.task.lock_cell(reference);
-        let control = trusted guard.get();
+        let control = guard.get();
 
         control.registration = registration;
 
-        trusted bray.runtime.bootstrap.task.publish(control, root, initial);
+        bray.runtime.bootstrap.task.publish(control, root, initial);
     }
 
     return 0;

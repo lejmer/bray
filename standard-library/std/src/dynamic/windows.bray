@@ -33,7 +33,7 @@ trusted internal func prepare_dynamic_library_open_path(
         return Error(windows_load_policy_status(policy));
     }
 
-    if !absolute_windows_path(&path)
+    if !trusted absolute_windows_path(&path)
     {
         return Error(internal std.platform.invalid_input_status());
     }
@@ -80,7 +80,7 @@ trusted internal func prepare_dynamic_library_open_system(
 
     let name: [u16; 13] = [117, 99, 114, 116, 98, 97, 115, 101, 46, 100, 108, 108, 0];
 
-    return trusted internal load_windows_library(
+    return internal load_windows_library(
         std.memory.address_of<u16>(&name[0]),
         flags = std.os.windows.LOAD_LIBRARY_SEARCH_SYSTEM32,
     );
@@ -100,10 +100,10 @@ trusted internal func load_windows_library(
 
     if std.memory.is_null<u8>(library)
     {
-        return Error(trusted internal std.platform.windows_error_status());
+        return Error(internal std.platform.windows_error_status());
     }
 
-    return Ok(trusted internal std.platform.pointer_handle(library));
+    return Ok(internal std.platform.pointer_handle(library));
 }
 
 trusted internal func prepare_dynamic_library_symbol(
@@ -131,7 +131,7 @@ trusted internal func prepare_dynamic_library_symbol(
     {
         case Ok(terminated_name)
         {
-            let library: DataPointer<u8> = trusted internal std.platform.handle_pointer(handle);
+            let library: DataPointer<u8> = internal std.platform.handle_pointer(handle);
 
             let resolved_address: DataPointer<u8> = trusted std.os.windows.get_proc_address(
                 library,
@@ -140,7 +140,7 @@ trusted internal func prepare_dynamic_library_symbol(
 
             if std.memory.is_null<u8>(resolved_address)
             {
-                return Error(trusted internal std.platform.windows_error_status());
+                return Error(internal std.platform.windows_error_status());
             }
 
             return Ok(resolved_address);
@@ -153,11 +153,11 @@ trusted internal func prepare_dynamic_library_symbol(
 trusted internal func platform_dynamic_library_close(pos handle: u64) -> std.platform.PlatformStatus
     uses(foreign_call)
 {
-    let library: DataPointer<u8> = trusted internal std.platform.handle_pointer(handle);
+    let library: DataPointer<u8> = internal std.platform.handle_pointer(handle);
 
     if trusted std.os.windows.free_library(library) == 0
     {
-        return trusted internal std.platform.windows_error_status();
+        return internal std.platform.windows_error_status();
     }
 
     return internal std.platform.success_status();

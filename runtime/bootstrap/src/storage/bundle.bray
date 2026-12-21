@@ -25,12 +25,12 @@ trusted internal func reserve_bundle(
 
     while acquired < count
     {
-        let accepted = match consume trusted reserve_requirement(pool, descriptors[acquired], prepared)
+        let accepted = match consume reserve_requirement(pool, descriptors[acquired], prepared)
         {
             case Ok(accepted) { yield accepted; }
             case Error(request)
             {
-                trusted discharge_bundle(pool, descriptors, acquired);
+                discharge_bundle(pool, descriptors, acquired);
 
                 return Error(request);
             }
@@ -38,7 +38,7 @@ trusted internal func reserve_bundle(
 
         if !accepted
         {
-            trusted discharge_bundle(pool, descriptors, acquired);
+            discharge_bundle(pool, descriptors, acquired);
 
             return Ok(false);
         }
@@ -72,14 +72,14 @@ trusted internal func discharge_bundle(
             continue;
         }
 
-        let index = trusted find(pool, &descriptor);
+        let index = find(pool, &descriptor);
 
         if index == 0
         {
             trusted core.target.abort();
         }
 
-        let values = trusted shapes(pool);
+        let values = shapes(pool);
         let shape = &mut values[index - 1];
 
         if shape.credits == 0
@@ -102,7 +102,7 @@ trusted internal func reserve_requirement(
         return Ok(valid_layout(&descriptor));
     }
 
-    let index = match consume trusted register(pool, descriptor, prepared)
+    let index = match consume register(pool, descriptor, prepared)
     {
         case Ok(index) { yield index; }
         case Error(request) { return Error(request); }
@@ -113,7 +113,7 @@ trusted internal func reserve_requirement(
         return Ok(false);
     }
 
-    let values = trusted shapes(pool);
+    let values = shapes(pool);
     let shape = &mut values[index - 1];
     let limit: usize = std.numeric.USIZE_MAX;
 
@@ -124,7 +124,7 @@ trusted internal func reserve_requirement(
 
     let requested: usize = shape.credits + 1;
 
-    match consume trusted reserve(shape, requested, prepared)
+    match consume reserve(shape, requested, prepared)
     {
         case Ok(ready)
         {

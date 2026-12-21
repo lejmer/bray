@@ -82,7 +82,7 @@ internal const func rejected_value<T, E>(pos result: &Result<T, E>) -> &E
 @abi(c)
 trusted internal func runtime_initialization() -> u32
 {
-    return trusted bray.runtime.bootstrap.host.initialize_host();
+    return bray.runtime.bootstrap.host.initialize_host();
 }
 
 @abi(c)
@@ -94,7 +94,7 @@ trusted internal func structured_shutdown() -> u32
         return STATUS_RUNTIME_FAILURE;
     }
 
-    let shutdown: u32 = trusted bray.runtime.bootstrap.host.shutdown_host();
+    let shutdown: u32 = bray.runtime.bootstrap.host.shutdown_host();
 
     // An inactive product still reclaims report pool capacity that failed admission left behind.
     if shutdown != STATUS_SUCCESS && shutdown != STATUS_NOT_INITIALIZED

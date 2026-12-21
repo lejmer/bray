@@ -5,17 +5,17 @@ using std.memory;
 
 trusted internal func shift_left(pos value: &Natural, pos count: usize) -> Natural
 {
-    let source = trusted read_words(value);
+    let source = read_words(value);
 
     if source.length() == 0
     {
-        return trusted zeroed(0);
+        return zeroed(0);
     }
 
     let whole: usize = count / 64;
     let remainder: u128 = std.numeric.truncate_to<u128>(count % 64);
-    let mut result = trusted zeroed(source.length() + whole + 1);
-    let destination = trusted write_words(&mut result);
+    let mut result = zeroed(source.length() + whole + 1);
+    let destination = write_words(&mut result);
     let mut carry: u128 = 0;
     let mut index: usize = 0;
 
@@ -30,22 +30,22 @@ trusted internal func shift_left(pos value: &Natural, pos count: usize) -> Natur
 
     destination[source.length() + whole] = std.numeric.truncate_to<u64>(carry);
 
-    return trusted trim(result);
+    return trim(result);
 }
 
 trusted internal func shift_right(pos value: &Natural, pos count: usize) -> Natural
 {
     let whole: usize = count / 64;
-    let source = trusted read_words(value);
+    let source = read_words(value);
 
     if whole >= source.length()
     {
-        return trusted zeroed(0);
+        return zeroed(0);
     }
 
     let remainder: u64 = std.numeric.truncate_to<u64>(count % 64);
-    let mut result = trusted zeroed(source.length() - whole);
-    let destination = trusted write_words(&mut result);
+    let mut result = zeroed(source.length() - whole);
+    let destination = write_words(&mut result);
     let mut index: usize = 0;
 
     while index < destination.length()
@@ -61,13 +61,13 @@ trusted internal func shift_right(pos value: &Natural, pos count: usize) -> Natu
         index += 1;
     }
 
-    return trusted trim(result);
+    return trim(result);
 }
 
 trusted internal func add(pos left: &Natural, pos right: &Natural) -> Natural
 {
-    let a = trusted read_words(left);
-    let b = trusted read_words(right);
+    let a = read_words(left);
+    let b = read_words(right);
     let mut count: usize = a.length();
 
     if b.length() > count
@@ -75,8 +75,8 @@ trusted internal func add(pos left: &Natural, pos right: &Natural) -> Natural
         count = b.length();
     }
 
-    let mut result = trusted zeroed(count + 1);
-    let destination = trusted write_words(&mut result);
+    let mut result = zeroed(count + 1);
+    let destination = write_words(&mut result);
     let mut carry: u128 = 0;
     let mut index: usize = 0;
 
@@ -101,7 +101,7 @@ trusted internal func add(pos left: &Natural, pos right: &Natural) -> Natural
 
     destination[count] = std.numeric.truncate_to<u64>(carry);
 
-    return trusted trim(result);
+    return trim(result);
 }
 
 trusted internal func increment(pos value: &mut Natural)
@@ -110,9 +110,9 @@ trusted internal func increment(pos value: &mut Natural)
 
     while index < value.count
     {
-        let combined: u128 = (trusted word(&value.*, index) as u128) + 1;
+        let combined: u128 = (word(&value.*, index) as u128) + 1;
 
-        trusted put(value, index, std.numeric.truncate_to<u64>(combined));
+        put(value, index, std.numeric.truncate_to<u64>(combined));
 
         if combined >> 64 == 0
         {
@@ -127,48 +127,48 @@ trusted internal func increment(pos value: &mut Natural)
     if previous < capacity(&value.*)
     {
         value.count += 1;
-        trusted put(value, previous, 1);
+        put(value, previous, 1);
 
         return;
     }
 
-    let mut replacement = trusted zeroed(previous + 1);
+    let mut replacement = zeroed(previous + 1);
 
-    trusted put(&mut replacement, previous, 1);
+    put(&mut replacement, previous, 1);
 
     value.* = replacement;
 }
 
 trusted internal func subtract(pos left: &Natural, pos right: &Natural) -> Natural
 {
-    let mut result = trusted duplicate(left);
+    let mut result = duplicate(left);
 
-    trusted subtract_shifted(trusted write_words(&mut result), right, 0, false);
+    subtract_shifted(write_words(&mut result), right, 0, false);
 
-    return trusted trim(result);
+    return trim(result);
 }
 
 trusted internal func multiply(pos left: &Natural, pos right: &Natural) -> Natural
 {
-    let a = trusted read_words(left);
-    let b = trusted read_words(right);
+    let a = read_words(left);
+    let b = read_words(right);
 
     if a.length() == 0 || b.length() == 0
     {
-        return trusted zeroed(0);
+        return zeroed(0);
     }
 
     if a.length() > 64 && b.length() > 64 && a.length() <= b.length() * 2 && b.length() <= a.length() * 2
     {
-        return trusted multiply_large(left, right);
+        return multiply_large(left, right);
     }
 
-    let mut result = trusted zeroed(a.length() + b.length());
-    let destination = trusted write_words(&mut result);
+    let mut result = zeroed(a.length() + b.length());
+    let destination = write_words(&mut result);
 
     multiply_to(a, b, destination);
 
-    return trusted trim(result);
+    return trim(result);
 }
 
 internal func multiply_to(pos left: &[u64], pos right: &[u64], pos destination: &mut [u64])

@@ -65,7 +65,7 @@ impl ByteSinkFormatting = ByteSink(Sink<std.memory.MemoryLayoutError>)
 {
     mut func prepare(additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
     {
-        return trusted std.bytes.reserve(&mut self.buffer, additional = additional);
+        return std.bytes.reserve(&mut self.buffer, additional = additional);
     }
 
     mut func write(pos source: &[u8]) -> Result<unit, std.memory.MemoryLayoutError>
@@ -197,7 +197,7 @@ impl FixedSinkFormatting = FixedSink(Sink<FixedSinkError>)
         let next_length: usize = self.length + count;
         let available: &mut [u8] = &mut self.destination[self.length..next_length];
 
-        trusted internal std.memory.copy_bytes(available, source);
+        internal std.memory.copy_bytes(available, source);
 
         self.length = next_length;
 
@@ -211,7 +211,7 @@ impl FixedSinkFormatting = FixedSink(Sink<FixedSinkError>)
         let next_length: usize = self.length + count;
         let available: &mut [u8] = &mut self.destination[self.length..next_length];
 
-        trusted internal std.memory.fill_bytes(available, value = value);
+        internal std.memory.fill_bytes(available, value = value);
 
         self.length = next_length;
 

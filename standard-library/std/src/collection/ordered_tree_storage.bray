@@ -27,7 +27,7 @@ trusted internal func ordered_tree_reserve<Item>(
         growth = internal std.memory.CapacityGrowth.Amortized,
     );
 
-    try trusted ordered_tree_reallocate<Item>(&mut tree.*, capacity = replacement_capacity);
+    try ordered_tree_reallocate<Item>(&mut tree.*, capacity = replacement_capacity);
 
     return Ok(unit);
 }
@@ -38,9 +38,9 @@ trusted internal func ordered_tree_reallocate<Item>(
 ) -> Result<unit, std.memory.MemoryLayoutError>
     uses(manual_alloc, raw_memory)
 {
-    let mut replacement_nodes: std.memory.RawBuffer<OrderedTreeNode> = try trusted ordered_tree_nodes(capacity);
+    let mut replacement_nodes: std.memory.RawBuffer<OrderedTreeNode> = try ordered_tree_nodes(capacity);
 
-    let mut replacement_items: std.memory.RawBuffer<(Item?)> = try trusted internal std.memory.nullable_buffer<Item>(
+    let mut replacement_items: std.memory.RawBuffer<(Item?)> = try internal std.memory.nullable_buffer<Item>(
         capacity = capacity
     );
 
@@ -56,11 +56,11 @@ trusted internal func ordered_tree_reallocate<Item>(
         {
             let node: OrderedTreeNode = ordered_tree_node<Item>(&tree.*, index = index);
 
-            if trusted internal std.collection.slot.is_present<Item>(&tree.items, index = index)
+            if internal std.collection.slot.is_present<Item>(&tree.items, index = index)
             {
-                let item: Item = trusted internal std.collection.slot.take<Item>(&mut tree.items, index = index);
+                let item: Item = internal std.collection.slot.take<Item>(&mut tree.items, index = index);
 
-                trusted internal std.collection.slot.write<Item>(&mut replacement_items, item, index = index);
+                internal std.collection.slot.write<Item>(&mut replacement_items, item, index = index);
 
                 destination_nodes[index] = node;
             }
@@ -76,7 +76,7 @@ trusted internal func ordered_tree_reallocate<Item>(
 
     trusted internal std.memory.raw_buffer_replace<(Item?)>(destination = &mut tree.items, source = replacement_items);
 
-    trusted ordered_tree_rebuild_free<Item>(&mut tree.*);
+    ordered_tree_rebuild_free<Item>(&mut tree.*);
 
     return Ok(unit);
 }
@@ -93,7 +93,7 @@ trusted internal func ordered_tree_rebuild_free<Item>(pos tree: &mut OrderedTree
     {
         index -= 1;
 
-        if !trusted internal std.collection.slot.is_present<Item>(&tree.items, index = index)
+        if !internal std.collection.slot.is_present<Item>(&tree.items, index = index)
         {
             nodes[index].next_free = free;
             free = index;
@@ -127,7 +127,7 @@ trusted internal func ordered_tree_insert_at<Item>(
         yield nodes[index].next_free;
     };
 
-    trusted internal std.collection.slot.write<Item>(&mut tree.items, item, index = index);
+    internal std.collection.slot.write<Item>(&mut tree.items, item, index = index);
 
     {
         let nodes: &mut [OrderedTreeNode] = trusted std.memory.initialized_slice_mut<OrderedTreeNode>(&mut tree.nodes);
@@ -180,7 +180,7 @@ trusted internal func ordered_tree_insert_at<Item>(
         }
     }
 
-    trusted ordered_tree_rebalance<Item>(&mut tree.*, search_parent);
+    ordered_tree_rebalance<Item>(&mut tree.*, search_parent);
 
     return index;
 }
@@ -205,7 +205,7 @@ trusted internal func ordered_tree_remove_at<Item>(pos tree: &mut OrderedTree<It
                         case none { panic("ordered-tree right subtree requires a minimum"); }
                     };
 
-                    trusted ordered_tree_swap_items<Item>(&mut tree.*, left = index, right = removed_index);
+                    ordered_tree_swap_items<Item>(&mut tree.*, left = index, right = removed_index);
                 }
                 case none {}
             }
@@ -264,7 +264,7 @@ trusted internal func ordered_tree_remove_at<Item>(pos tree: &mut OrderedTree<It
         case none {}
     }
 
-    let item: Item = trusted internal std.collection.slot.take<Item>(&mut tree.items, index = removed_index);
+    let item: Item = internal std.collection.slot.take<Item>(&mut tree.items, index = removed_index);
 
     {
         let nodes: &mut [OrderedTreeNode] = trusted std.memory.initialized_slice_mut<OrderedTreeNode>(&mut tree.nodes);
@@ -276,14 +276,14 @@ trusted internal func ordered_tree_remove_at<Item>(pos tree: &mut OrderedTree<It
     tree.free = removed_index;
     tree.count -= 1;
 
-    trusted ordered_tree_rebalance<Item>(&mut tree.*, removed_node.parent);
+    ordered_tree_rebalance<Item>(&mut tree.*, removed_node.parent);
 
     return item;
 }
 
 trusted internal func ordered_tree_take_for_iteration<Item>(pos tree: &mut OrderedTree<Item>, index: usize) -> Item
 {
-    let item: Item = trusted internal std.collection.slot.take<Item>(&mut tree.items, index = index);
+    let item: Item = internal std.collection.slot.take<Item>(&mut tree.items, index = index);
 
     tree.count -= 1;
 
@@ -293,7 +293,7 @@ trusted internal func ordered_tree_take_for_iteration<Item>(pos tree: &mut Order
 trusted internal func ordered_tree_clear<Item>(pos tree: &mut OrderedTree<Item>)
     with(disposable<Item>())
 {
-    tree.free = trusted ordered_tree_clear_storage<Item>(&mut tree.nodes, &mut tree.items);
+    tree.free = ordered_tree_clear_storage<Item>(&mut tree.nodes, &mut tree.items);
     tree.root = none;
     tree.count = 0;
 }
@@ -315,11 +315,11 @@ trusted internal func ordered_tree_clear_storage<Item>(
         {
             index -= 1;
 
-            let occupied = trusted internal std.collection.slot.is_present<Item>(&items.*, index = index);
+            let occupied = internal std.collection.slot.is_present<Item>(&items.*, index = index);
 
             if occupied
             {
-                _ = trusted internal std.collection.slot.take<Item>(items, index = index);
+                _ = internal std.collection.slot.take<Item>(items, index = index);
             }
 
             let entries: &mut [OrderedTreeNode] = trusted std.memory.initialized_slice_mut<OrderedTreeNode>(nodes);

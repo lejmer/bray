@@ -115,7 +115,7 @@ trusted internal func panic_report_suppression(
         )
         executes(pure, total) {};
 
-    trusted retained(primary);
+    retained(primary);
     trusted std.memory.write<PanicReportData>(primary, merged);
 }
 
@@ -236,7 +236,7 @@ trusted internal func with_report_records(
 
     if records.count != 0 && report.consumer == 0
     {
-        report.consumer = trusted consume_address();
+        report.consumer = consume_address();
     }
 
     return report;

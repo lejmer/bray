@@ -121,7 +121,7 @@ trusted internal func dispatch_task(
     )
     uses(intrinsic)
 {
-    trusted bray.runtime.bootstrap.entry.bridge.register_task_control(task_control);
+    bray.runtime.bootstrap.entry.bridge.register_task_control(task_control);
 
     let value = trusted context(selected);
     let mut failure = trusted task_failure(reference);
@@ -154,7 +154,7 @@ trusted internal func dispatch_task(
         {
             let mut guard = trusted bray.runtime.bootstrap.task.lock_cell(reference);
 
-            let control = trusted guard.get();
+            let control = guard.get();
 
             yield bray.runtime.bootstrap.task.execution_value(&control.*);
         };
@@ -184,12 +184,12 @@ trusted internal func task_control(pos operation: u32) -> u32
 
     if operation == 4 || operation == 5
     {
-        trusted announce_blocking(operation == 4);
+        announce_blocking(operation == 4);
 
         return 0;
     }
 
-    let selected = trusted current();
+    let selected = current();
 
     if selected.status != 0
     {
@@ -242,7 +242,7 @@ trusted internal func task_failure(
     }
 {
     let mut guard = trusted bray.runtime.bootstrap.task.lock_cell(reference);
-    let failure = trusted guard.get().failure;
+    let failure = guard.get().failure;
 
     return
     {

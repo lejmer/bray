@@ -9,7 +9,7 @@ using internal bray.runtime.bootstrap.host.product;
 
 trusted internal func observation(pos state: &mut State, pos index: usize) -> Observation
 {
-    let row = trusted entry(state, index);
+    let row = entry(state, index);
 
     return
     {
@@ -46,7 +46,7 @@ trusted internal func acquisition(
     requires(trusted reference_slot(pointer = pointer), trusted bray.runtime.bootstrap.host.product.native_host())
 {
     let owner = trusted borrow_reference(&pointer, pointer);
-    let selected = acquire(owner, thread, lanes);
+    let selected = trusted acquire(owner, thread, lanes);
 
     if let ?chosen = selected
     {
@@ -88,15 +88,15 @@ trusted internal func snapshot(
     let result =
     {
         let mut guard = trusted lock(value);
-        let state = trusted guard.get();
-        let index = trusted index_of(state, registration);
+        let state = guard.get();
+        let index = index_of(state, registration);
 
         if index == 0
         {
             return 2;
         }
 
-        yield trusted observation(state, index);
+        yield observation(state, index);
     };
 
     trusted bray.runtime.bootstrap.host.product.publish_provider<Observation>(output, result);
@@ -135,7 +135,7 @@ internal func acquire(pos owner: &Reference, pos thread: u64, pos lanes: u32) ->
     let selected: Observation? =
     {
         let mut guard = trusted lock(value);
-        let state = trusted guard.get();
+        let state = guard.get();
 
         if state.running == value.limit
         {
@@ -151,24 +151,24 @@ internal func acquire(pos owner: &Reference, pos thread: u64, pos lanes: u32) ->
                 break none;
             }
 
-            let lane = trusted queue(state, queue_index).lane;
+            let lane = queue(state, queue_index).lane;
             let bit = 1 << lane.placement;
 
             if lanes & bit != 0 && (lane.placement == 0 || lane.thread == thread)
             {
-                let index = trusted queue(state, queue_index).head;
-                let result = trusted observation(state, index);
+                let index = queue(state, queue_index).head;
+                let result = observation(state, index);
 
-                trusted unlink(state, index);
+                unlink(state, index);
 
-                if trusted queue(state, queue_index).head != 0 && state.tail != queue_index
+                if queue(state, queue_index).head != 0 && state.tail != queue_index
                 {
-                    trusted unlink_queue(state, queue_index);
-                    trusted append_queue(state, queue_index);
+                    unlink_queue(state, queue_index);
+                    append_queue(state, queue_index);
                 }
 
                 {
-                    let row = trusted entry(state, index);
+                    let row = entry(state, index);
 
                     row.phase = 2;
                     row.pending = 0;
@@ -180,7 +180,7 @@ internal func acquire(pos owner: &Reference, pos thread: u64, pos lanes: u32) ->
                 break result;
             }
 
-            queue_index = trusted queue(state, queue_index).next;
+            queue_index = queue(state, queue_index).next;
         };
 
         yield completed;
@@ -205,15 +205,15 @@ trusted internal func release_registration(
     let notifications: u32 =
     {
         let mut guard = trusted lock(value);
-        let state = trusted guard.get();
-        let index = trusted index_of(state, registration);
+        let state = guard.get();
+        let index = index_of(state, registration);
 
         if index == 0
         {
             return 2;
         }
 
-        let row = trusted entry(state, index);
+        let row = entry(state, index);
 
         if row.phase != 2 || !row.slot
         {
@@ -238,13 +238,13 @@ trusted internal func release_registration(
 
         if pending != 0
         {
-            trusted enqueue(state, index, pending, now);
+            enqueue(state, index, pending, now);
         }
 
-        yield trusted prepare_signal(value, &state.*);
+        yield prepare_signal(value, &state.*);
     };
 
-    trusted notify(value, notifications);
+    notify(value, notifications);
 
     return 0;
 }

@@ -95,7 +95,7 @@ trusted internal func publish_driver(
 
     trusted install_previous(&selected, previous);
 
-    match consume trusted bray.runtime.bootstrap.host.execution_context(resource)
+    match consume bray.runtime.bootstrap.host.execution_context(resource)
     {
         case Ok(_) { return (0, none); }
         case Error(status)

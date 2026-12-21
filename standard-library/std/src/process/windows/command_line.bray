@@ -33,20 +33,20 @@ trusted internal func windows_command_line(
         return Error(internal std.platform.exhausted_status());
     }
 
-    let mut storage: std.memory.RawBuffer<u16> = try trusted internal std.platform.zeroed_windows_text(units + 1);
+    let mut storage: std.memory.RawBuffer<u16> = try internal std.platform.zeroed_windows_text(units + 1);
     let destination: &mut [u16] = trusted std.memory.initialized_slice_mut<u16>(&mut storage);
-    let mut written: usize = trusted internal write_quoted_windows_argument(destination, executable, index = 0);
+    let mut written: usize = internal write_quoted_windows_argument(destination, executable, index = 0);
 
     index = 0;
 
     while index < count
     {
-        trusted internal write_windows_unit(destination, index = written, value = 32);
-        written = trusted internal write_quoted_windows_argument(destination, arguments[index], index = written + 1);
+        internal write_windows_unit(destination, index = written, value = 32);
+        written = internal write_quoted_windows_argument(destination, arguments[index], index = written + 1);
         index += 1;
     }
 
-    trusted internal write_windows_unit(destination, index = written, value = 0);
+    internal write_windows_unit(destination, index = written, value = 0);
 
     return Ok(storage);
 }
@@ -60,7 +60,7 @@ internal func quoted_windows_units(pos text: &[u8]) -> Result<usize, std.platfor
 
     while index < text_units
     {
-        let value: u16 = trusted internal windows_text_unit(text, index);
+        let value: u16 = internal windows_text_unit(text, index);
 
         if value == 92
         {
@@ -109,12 +109,12 @@ trusted internal func write_quoted_windows_argument(pos destination: &mut [u16],
     let mut slashes: usize = 0;
     let mut source: usize = 0;
 
-    trusted internal write_windows_unit(destination, index = written, value = 34);
+    internal write_windows_unit(destination, index = written, value = 34);
     written += 1;
 
     while source < units
     {
-        let value: u16 = trusted internal windows_text_unit(text, source);
+        let value: u16 = internal windows_text_unit(text, source);
 
         if value == 92
         {
@@ -135,12 +135,12 @@ trusted internal func write_quoted_windows_argument(pos destination: &mut [u16],
 
             while copied < escaped
             {
-                trusted internal write_windows_unit(destination, index = written, value = 92);
+                internal write_windows_unit(destination, index = written, value = 92);
                 written += 1;
                 copied += 1;
             }
 
-            trusted internal write_windows_unit(destination, index = written, value = value);
+            internal write_windows_unit(destination, index = written, value = value);
             written += 1;
             slashes = 0;
         }
@@ -152,12 +152,12 @@ trusted internal func write_quoted_windows_argument(pos destination: &mut [u16],
 
     while copied < slashes * 2
     {
-        trusted internal write_windows_unit(destination, index = written, value = 92);
+        internal write_windows_unit(destination, index = written, value = 92);
         written += 1;
         copied += 1;
     }
 
-    trusted internal write_windows_unit(destination, index = written, value = 34);
+    internal write_windows_unit(destination, index = written, value = 34);
 
     return written + 1;
 }

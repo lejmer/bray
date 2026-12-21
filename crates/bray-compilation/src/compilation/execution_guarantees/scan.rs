@@ -803,14 +803,14 @@ mod tests {
                     uses(foreign_call)
                     executes(total)
                 {
-                    return native_value(ARGUMENT);
+                    return trusted native_value(ARGUMENT);
                 }
 
                 trusted func asserted(pos flag: bool) -> bool
                     uses(foreign_call)
                     ensures(result)
                 {
-                    return native_value(ARGUMENT);
+                    return trusted native_value(ARGUMENT);
                 }
             "#
             .replace("ARGUMENT", argument);

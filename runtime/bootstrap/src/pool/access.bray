@@ -56,7 +56,7 @@ trusted internal func domain() -> &ReportDomain
     uses(raw_memory, unchecked_alias)
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
-    let storage = trusted bray.runtime.bootstrap.domain.pool_storage();
+    let storage = bray.runtime.bootstrap.domain.pool_storage();
     let pointer = std.memory.uninit_pointer<ReportDomain>(storage);
 
     let authorize = trusted lambda(pos pointer: DataPointer<ReportDomain>)
@@ -102,9 +102,7 @@ trusted internal func release() -> bool
             let mut guard = trusted lock();
             let pool = guard.get();
 
-            if pool.credits != 0 || pool.available != pool.total || !trusted bray.runtime.bootstrap.storage.can_release(
-                pool
-            )
+            if pool.credits != 0 || pool.available != pool.total || !bray.runtime.bootstrap.storage.can_release(pool)
             {
                 return false;
             }
@@ -139,7 +137,7 @@ trusted internal func identity() -> usize
     uses(intrinsic)
 {
     return trusted core.target.expose_address<Uninit<ReportDomain>>(
-        std.memory.address_of<Uninit<ReportDomain>>(trusted bray.runtime.bootstrap.domain.pool_storage())
+        std.memory.address_of<Uninit<ReportDomain>>(bray.runtime.bootstrap.domain.pool_storage())
     );
 }
 

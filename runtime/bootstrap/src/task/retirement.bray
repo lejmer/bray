@@ -27,7 +27,7 @@ trusted internal func recycling_access(pos owner: &Reference) -> bray.runtime.bo
     )
     borrows()
 {
-    return trusted bray.runtime.bootstrap.host.host_access();
+    return bray.runtime.bootstrap.host.host_access();
 }
 
 trusted internal func last_reference(pos owner: &Reference) -> bool
@@ -36,7 +36,7 @@ trusted internal func last_reference(pos owner: &Reference) -> bool
 {
     let mut guard = trusted lock_cell(owner);
 
-    return trusted release(trusted guard.get());
+    return release(guard.get());
 }
 
 @abi(c)
@@ -291,7 +291,7 @@ trusted internal func take_released(
         }
 
         let next = entries.free;
-        let slot = trusted slot_at(entries, index);
+        let slot = slot_at(entries, index);
 
         slot.next = next;
         entries.free = index;

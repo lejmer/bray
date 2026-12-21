@@ -103,7 +103,7 @@ trusted internal func resident_pointer<T>(pos lease: &HostLease, pos slot: &mut 
         return pointer;
     };
 
-    let pointer = trusted resident(std.memory.address_of_mut<T>(slot));
+    let pointer = resident(std.memory.address_of_mut<T>(slot));
 
     return std.memory.address_of_mut<T>(trusted &mut pointer.*);
 }
@@ -140,15 +140,15 @@ trusted internal func host_access() -> HostLease
 {
     let synchronization = trusted &synchronization_pointer().*;
 
-    let native_thread: u64 = trusted std.thread.current_platform_identity();
+    let native_thread: u64 = std.thread.current_platform_identity();
 
     if native_thread == 0
     {
         return
         {
             acquisition = Acquisition {},
-            synchronization = trusted bray.runtime.bootstrap.domain.synchronization_storage(),
-            owner = trusted bray.runtime.bootstrap.domain.host_storage(),
+            synchronization = bray.runtime.bootstrap.domain.synchronization_storage(),
+            owner = bray.runtime.bootstrap.domain.host_storage(),
             active = false
         };
     }
@@ -166,8 +166,8 @@ trusted internal func host_access() -> HostLease
             return
             {
                 acquisition = Acquisition {},
-                synchronization = trusted bray.runtime.bootstrap.domain.synchronization_storage(),
-                owner = trusted bray.runtime.bootstrap.domain.host_storage(),
+                synchronization = bray.runtime.bootstrap.domain.synchronization_storage(),
+                owner = bray.runtime.bootstrap.domain.host_storage(),
                 active = true
             };
         }
@@ -179,8 +179,8 @@ trusted internal func host_access() -> HostLease
             return
             {
                 acquisition = Acquisition {},
-                synchronization = trusted bray.runtime.bootstrap.domain.synchronization_storage(),
-                owner = trusted bray.runtime.bootstrap.domain.host_storage(),
+                synchronization = bray.runtime.bootstrap.domain.synchronization_storage(),
+                owner = bray.runtime.bootstrap.domain.host_storage(),
                 active = false
             };
         }
@@ -202,7 +202,7 @@ trusted internal func access_prepared_host(pos storage: &(HostStorage?)) -> Host
 {
     while true
     {
-        let lease: HostLease = trusted host_access();
+        let lease: HostLease = host_access();
 
         if lease.active
         {

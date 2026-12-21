@@ -93,7 +93,7 @@ internal func copy_buffered_bytes<Source>(pos reader: &mut BufferedReader<Source
         let buffered: &[u8] = reader.storage.as_slice();
         let source: &[u8] = &buffered[reader.start..reader.start + copied];
 
-        trusted internal std.memory.copy_bytes(&mut destination[0..copied], source);
+        internal std.memory.copy_bytes(&mut destination[0..copied], source);
     }
 
     reader.start += copied;

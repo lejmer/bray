@@ -56,7 +56,7 @@ trusted internal func delivery_access(pos owner: &Delivery) -> bray.runtime.boot
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &result.acquisition)
     )
 {
-    return trusted bray.runtime.bootstrap.host.host_access();
+    return bray.runtime.bootstrap.host.host_access();
 }
 
 trusted internal func pop_delivery(pos owner: Delivery) -> (WaitRegistration, Delivery)
@@ -74,7 +74,7 @@ trusted internal func pop_delivery(pos owner: Delivery) -> (WaitRegistration, De
 
     let mut access = trusted delivery_link_access(&owner, &lease);
     let slot = trusted link_slot(&lease, &mut access);
-    let taken = trusted take_registration(slot);
+    let taken = take_registration(slot);
 
     if !(taken matches ?_)
     {
@@ -194,7 +194,7 @@ trusted internal func release_wait_target(pos owner: WaitRegistration) -> Refere
                 )
                 executes(pure, total) {};
 
-            trusted permit(&reference);
+            permit(&reference);
             trusted bray.runtime.bootstrap.event.release_event(reference);
         }
         case WaitTarget.ExecutionEvent(reference, _) { trusted bray.runtime.bootstrap.event.release_event(reference); }

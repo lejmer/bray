@@ -35,7 +35,7 @@ trusted internal func activation(
     {
         let mut guard = trusted bray.runtime.bootstrap.pool.lock();
 
-        return trusted bray.runtime.bootstrap.activate_record(guard.get());
+        return bray.runtime.bootstrap.activate_record(guard.get());
     }
 
     let value = trusted std.memory.read<bray.runtime.bootstrap.storage.Descriptor>(descriptor);
@@ -62,9 +62,9 @@ trusted internal func acquire(
 {
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
     let pool = guard.get();
-    let lease = trusted bray.runtime.bootstrap.storage.claim_value(pool, descriptor);
+    let lease = bray.runtime.bootstrap.storage.claim_value(pool, descriptor);
 
-    return (trusted bray.runtime.bootstrap.activate_record(pool), lease);
+    return (bray.runtime.bootstrap.activate_record(pool), lease);
 }
 
 @abi(c)
@@ -143,7 +143,7 @@ trusted internal func release_payload(
 
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
 
-    if !trusted bray.runtime.bootstrap.storage.release_value(guard.get(), &lease)
+    if !bray.runtime.bootstrap.storage.release_value(guard.get(), &lease)
     {
         trusted core.target.abort();
     }

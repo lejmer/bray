@@ -47,7 +47,7 @@ trusted internal func prepare_dynamic_library_open_path(
     {
         case Ok(terminated_path)
         {
-            return trusted internal open_unix_library(terminated_path.pointer.address, policy = policy);
+            return internal open_unix_library(terminated_path.pointer.address, policy = policy);
         }
         case Error(status) { return Error(status); }
     }
@@ -68,17 +68,17 @@ trusted internal func open_unix_library(
         case _ { return Error(internal std.platform.invalid_input_status()); }
     };
 
-    _ = trusted std.os.unix.dlerror();
-    let library: DataPointer<u8> = trusted std.os.unix.dlopen(name, mode = flags);
+    _ = std.os.unix.dlerror();
+    let library: DataPointer<u8> = std.os.unix.dlopen(name, mode = flags);
 
     if std.memory.is_null<u8>(library)
     {
-        _ = trusted std.os.unix.dlerror();
+        _ = std.os.unix.dlerror();
 
         return Error(internal std.platform.not_found_status());
     }
 
-    return Ok(trusted internal std.platform.pointer_handle(library));
+    return Ok(internal std.platform.pointer_handle(library));
 }
 
 trusted internal func prepare_dynamic_library_symbol(
@@ -105,15 +105,12 @@ trusted internal func prepare_dynamic_library_symbol(
     {
         case Ok(terminated_name)
         {
-            _ = trusted std.os.unix.dlerror();
-            let library: DataPointer<u8> = trusted internal std.platform.handle_pointer(handle);
+            _ = std.os.unix.dlerror();
+            let library: DataPointer<u8> = internal std.platform.handle_pointer(handle);
 
-            let resolved_address: DataPointer<u8> = trusted std.os.unix.dlsym(
-                library,
-                name = terminated_name.pointer.address
-            );
+            let resolved_address: DataPointer<u8> = std.os.unix.dlsym(library, name = terminated_name.pointer.address);
 
-            let error: DataPointer<u8> = trusted std.os.unix.dlerror();
+            let error: DataPointer<u8> = std.os.unix.dlerror();
 
             if !std.memory.is_null<u8>(error)
             {
@@ -129,12 +126,12 @@ trusted internal func prepare_dynamic_library_symbol(
 @abi(c)
 trusted internal func platform_dynamic_library_close(pos handle: u64) -> std.platform.PlatformStatus
 {
-    let library: DataPointer<u8> = trusted internal std.platform.handle_pointer(handle);
-    _ = trusted std.os.unix.dlerror();
+    let library: DataPointer<u8> = internal std.platform.handle_pointer(handle);
+    _ = std.os.unix.dlerror();
 
-    if trusted std.os.unix.dlclose(library) != 0
+    if std.os.unix.dlclose(library) != 0
     {
-        _ = trusted std.os.unix.dlerror();
+        _ = std.os.unix.dlerror();
 
         return internal std.platform.other_status();
     }
@@ -163,5 +160,5 @@ trusted internal func prepare_dynamic_library_open_system(
 
     let library_name: &[u8] = &UNIX_SYSTEM_LIBRARY_NAME[..];
 
-    return trusted internal open_unix_library(std.memory.address_of<u8>(&library_name[0]), policy = policy);
+    return internal open_unix_library(std.memory.address_of<u8>(&library_name[0]), policy = policy);
 }

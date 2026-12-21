@@ -240,7 +240,7 @@ trusted internal func destroy(pos context: usize)
     trusted discharge_helper(&mut invocation, true);
     trusted discharge_helper(&mut invocation, false);
 
-    let selected = trusted bray.runtime.bootstrap.execution.current();
+    let selected = bray.runtime.bootstrap.execution.current();
 
     if selected.status != 0
     {

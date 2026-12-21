@@ -79,12 +79,12 @@ trusted internal func decode(pos format: &Format, pos bits: u128) -> bray.runtim
 
     if magnitude > format.infinity
     {
-        return trusted bray.runtime.bootstrap.numeric.number.special(2, false);
+        return bray.runtime.bootstrap.numeric.number.special(2, false);
     }
 
     if magnitude == format.infinity
     {
-        return trusted bray.runtime.bootstrap.numeric.number.special(1, negative);
+        return bray.runtime.bootstrap.numeric.number.special(1, negative);
     }
 
     let (significand, scale) = finite_parts(format, bits);
@@ -93,7 +93,7 @@ trusted internal func decode(pos format: &Format, pos bits: u128) -> bray.runtim
     {
         negative = negative,
         kind = 0,
-        mantissa = trusted bray.runtime.bootstrap.numeric.integer.from_bits(significand),
+        mantissa = bray.runtime.bootstrap.numeric.integer.from_bits(significand),
         scale = scale
     };
 }
@@ -148,7 +148,7 @@ trusted internal func encode(pos format: &Format, pos value: &bray.runtime.boots
         return sign;
     }
 
-    let words = trusted bray.runtime.bootstrap.numeric.integer.read_words(&value.mantissa);
+    let words = bray.runtime.bootstrap.numeric.integer.read_words(&value.mantissa);
 
     return encode_finite(format, value.negative, words, value.scale);
 }

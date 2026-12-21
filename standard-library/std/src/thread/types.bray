@@ -127,7 +127,7 @@ internal struct NativeThreadStart<State, T>
     {
         if !std.memory.is_null<TransferredThreadValue<ThreadStart<State, T>>>(self.work)
         {
-            let work = trusted internal take_transferred_value<ThreadStart<State, T>>(self.work);
+            let work = internal take_transferred_value<ThreadStart<State, T>>(self.work);
 
             let vouch = trusted lambda(pos value: &ThreadStart<State, T>, pos owner: &NativeThreadStart<State, T>)
                 ensures(
@@ -152,12 +152,12 @@ internal struct ThreadConstruction<State, T>
     {
         if !std.memory.is_null<TransferredThreadValue<NativeThreadStart<State, T>>>(self.native)
         {
-            _ = trusted internal take_transferred_value<NativeThreadStart<State, T>>(self.native);
+            _ = internal take_transferred_value<NativeThreadStart<State, T>>(self.native);
         }
 
         if !std.memory.is_null<TransferredThreadValue<ThreadStorage<T>>>(self.storage)
         {
-            _ = trusted internal take_transferred_value<ThreadStorage<T>>(self.storage);
+            _ = internal take_transferred_value<ThreadStorage<T>>(self.storage);
         }
     }
 }
@@ -177,7 +177,7 @@ struct Thread<T>
 
     func wake()
     {
-        let control: &ThreadControl = trusted internal thread_control<T>(self.storage.address);
+        let control: &ThreadControl = internal thread_control<T>(self.storage.address);
 
         control.park_token.store(1, order = std.atomic.StoreOrder.Release);
         control.park_token.notify_one();
@@ -185,7 +185,7 @@ struct Thread<T>
 
     consume mut func join() -> RunResult<T>
     {
-        return trusted internal observe_thread<T>(
+        return internal observe_thread<T>(
             &mut self,
             request_cancellation = false,
             propagate_caller_cancellation = true,
@@ -194,18 +194,14 @@ struct Thread<T>
 
     consume mut func cancel() -> RunResult<T>
     {
-        return trusted internal observe_thread<T>(
-            &mut self,
-            request_cancellation = true,
-            propagate_caller_cancellation = true,
-        );
+        return internal observe_thread<T>(&mut self, request_cancellation = true, propagate_caller_cancellation = true);
     }
 
     finalize()
     {
         if self.active
         {
-            let outcome: RunResult<T> = trusted internal observe_thread<T>(
+            let outcome: RunResult<T> = internal observe_thread<T>(
                 &mut self,
                 request_cancellation = true,
                 propagate_caller_cancellation = false,

@@ -132,7 +132,7 @@ trusted internal func install(
         control = trusted std.memory.callable_from_pointer<Control>(trusted control_address(callbacks.control));
     }
 
-    let lease = trusted bray.runtime.bootstrap.host.host_access();
+    let lease = bray.runtime.bootstrap.host.host_access();
 
     if !lease.active
     {
@@ -182,7 +182,7 @@ trusted internal func exchange(
 
     if let ?storage = host.storage
     {
-        let found = trusted bray.runtime.bootstrap.host.find_attachment(&mut storage, identity, 0);
+        let found = bray.runtime.bootstrap.host.find_attachment(&mut storage, identity, 0);
 
         if let ?attachment = found
         {
@@ -191,8 +191,8 @@ trusted internal func exchange(
                 return bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE;
             }
 
-            let old = trusted bray.runtime.bootstrap.entry.bridge.address.context(attachment.context_bridge);
-            let next = trusted bray.runtime.bootstrap.entry.bridge.address.context(selected);
+            let old = bray.runtime.bootstrap.entry.bridge.address.context(attachment.context_bridge);
+            let next = bray.runtime.bootstrap.entry.bridge.address.context(selected);
 
             // Different Rust providers have distinct TLS contexts. Their composition
             // needs provider formation authority, not a silent callback replacement.
@@ -201,8 +201,8 @@ trusted internal func exchange(
                 return bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE;
             }
 
-            let old_observer = trusted bray.runtime.bootstrap.entry.bridge.address.report(attachment.report_observer);
-            let next_observer = trusted bray.runtime.bootstrap.entry.bridge.address.report(observer);
+            let old_observer = bray.runtime.bootstrap.entry.bridge.address.report(attachment.report_observer);
+            let next_observer = bray.runtime.bootstrap.entry.bridge.address.report(observer);
 
             if old_observer != 0 && next_observer != 0 && old_observer != next_observer
             {
@@ -213,20 +213,20 @@ trusted internal func exchange(
 
             let control_key = core.atomic.load<u64, 1>(&synchronization.control_key);
 
-            let old_control = match consume trusted load_control(control_key)
+            let old_control = match consume load_control(control_key)
             {
                 case Ok(value) { yield value; }
                 case Error(status) { return status; }
             };
 
-            let next_control = trusted bray.runtime.bootstrap.entry.bridge.address.control(control);
+            let next_control = bray.runtime.bootstrap.entry.bridge.address.control(control);
 
             if old_control != 0 && next_control != 0 && old_control != next_control
             {
                 return bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE;
             }
 
-            let stored = trusted store_control(synchronization, control);
+            let stored = store_control(synchronization, control);
 
             if stored != 0
             {
@@ -270,7 +270,7 @@ trusted internal func current() -> Result<Callback?, u32>
 
     let address: usize =
     {
-        let lease = trusted bray.runtime.bootstrap.host.host_access();
+        let lease = bray.runtime.bootstrap.host.host_access();
 
         if !lease.active
         {
@@ -329,7 +329,7 @@ trusted internal func read(
 
     if let ?storage = host.storage
     {
-        let found = trusted bray.runtime.bootstrap.host.find_attachment(&mut storage, identity, native_thread);
+        let found = bray.runtime.bootstrap.host.find_attachment(&mut storage, identity, native_thread);
 
         if let ?attachment = found
         {
@@ -340,10 +340,10 @@ trusted internal func read(
 
             if kind == 1
             {
-                return trusted bray.runtime.bootstrap.entry.bridge.address.report(attachment.report_observer);
+                return bray.runtime.bootstrap.entry.bridge.address.report(attachment.report_observer);
             }
 
-            return trusted bray.runtime.bootstrap.entry.bridge.address.context(attachment.context_bridge);
+            return bray.runtime.bootstrap.entry.bridge.address.context(attachment.context_bridge);
         }
     }
 
@@ -367,7 +367,7 @@ trusted internal func observe(pos kind: u32, pos primary: &bray.runtime.bootstra
 
     let address: usize =
     {
-        let lease = trusted bray.runtime.bootstrap.host.host_access();
+        let lease = bray.runtime.bootstrap.host.host_access();
 
         if !lease.active
         {
@@ -416,7 +416,7 @@ trusted internal func current_control() -> Control?
         _ = core.atomic.fetch_add<u64, 4>(&synchronization.control_readers, 1);
 
         let key = core.atomic.load<u64, 4>(&synchronization.control_key);
-        let selected = trusted load_control(key);
+        let selected = load_control(key);
 
         _ = core.atomic.fetch_sub<u64, 4>(&synchronization.control_readers, 1);
 
@@ -474,7 +474,7 @@ trusted internal func register_task_control(pos selected: Control)
 
     if core.atomic.load<usize, 0>(&synchronization.task_control) == 0
     {
-        let address = trusted bray.runtime.bootstrap.entry.bridge.address.control(selected);
+        let address = bray.runtime.bootstrap.entry.bridge.address.control(selected);
 
         core.atomic.store<usize, 2>(&synchronization.task_control, address);
     }

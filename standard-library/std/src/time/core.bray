@@ -159,14 +159,14 @@ struct Timestamp
     /// Parses an RFC 3339 timestamp.
     construct parse(pos text: &string) -> Result<Self, TimeError>
     {
-        let value: PlatformTemporalValue = try trusted parse_temporal_value(kind = 3, text = text);
+        let value: PlatformTemporalValue = try parse_temporal_value(kind = 3, text = text);
 
         return Ok(timestamp_from_parts(seconds = value.timestamp_seconds, nanoseconds = value.local.nanosecond));
     }
 
     func rfc3339(pos offset: UtcOffset = UtcOffset.utc()) -> Result<string, TimeError>
     {
-        return trusted format_temporal_value(
+        return format_temporal_value(
             kind = 3,
             value = temporal_value(
                 local = platform_date_time(year = 1970, month = 1, day = 1, nanosecond = self.state.nanoseconds),
@@ -183,7 +183,7 @@ struct Timestamp
             nanoseconds = self.state.nanoseconds,
         );
 
-        let observation: TemporalObservation = try trusted observe_timestamp(
+        let observation: TemporalObservation = try observe_timestamp(
             zone = 0,
             fixed_offset_seconds = offset.seconds(),
             timestamp = &timestamp,
@@ -290,7 +290,7 @@ union ClockError
 
 func monotonic_now() -> Result<Instant, ClockError>
 {
-    let ticks: u64 = try trusted monotonic_nanoseconds();
+    let ticks: u64 = try monotonic_nanoseconds();
 
     return Ok(
         {
@@ -315,7 +315,7 @@ trusted func monotonic_nanoseconds() -> Result<u64, ClockError>
 
 func wall_now() -> Result<Timestamp, ClockError>
 {
-    return trusted wall_now_from_platform();
+    return wall_now_from_platform();
 }
 
 trusted internal func wall_now_from_platform() -> Result<Timestamp, ClockError>
@@ -340,7 +340,7 @@ trusted internal func wall_now_from_platform() -> Result<Timestamp, ClockError>
 
 func sleep(pos duration: Duration) -> Result<unit, ClockError>
 {
-    return trusted sleep_on_platform(duration);
+    return sleep_on_platform(duration);
 }
 
 trusted internal func sleep_on_platform(pos duration: Duration) -> Result<unit, ClockError>
@@ -352,7 +352,7 @@ trusted internal func sleep_on_platform(pos duration: Duration) -> Result<unit, 
 
     let status: std.platform.PlatformStatus = with _ = std.run.blocking()
     {
-        yield trusted internal std.platform.clock_sleep(
+        yield internal std.platform.clock_sleep(
             seconds = std.numeric.truncate_to<u64>(duration.seconds()),
             nanoseconds = duration.nanoseconds(),
         );
@@ -363,7 +363,7 @@ trusted internal func sleep_on_platform(pos duration: Duration) -> Result<unit, 
 
 trusted async func sleep_async(pos duration: Duration) -> Result<unit, ClockError>
 {
-    return trusted sleep(duration);
+    return sleep(duration);
 }
 
 internal func timestamp_from_parts(seconds: i64, nanoseconds: u32) -> Timestamp

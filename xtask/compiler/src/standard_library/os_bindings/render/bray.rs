@@ -445,8 +445,7 @@ fn render_dynamic_symbol(source: &mut String, symbol: &DynamicSymbolDescription)
 
     source.push('\n');
 
-    writeln!(source, "    return trusted library.symbol<{}>(&name[..]);", symbol.ty)
-        .expect("writing to a string must succeed");
+    writeln!(source, "    return library.symbol<{}>(&name[..]);", symbol.ty).expect("writing to a string must succeed");
 
     writeln!(source, "}}").expect("writing to a string must succeed");
 }

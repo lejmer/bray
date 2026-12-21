@@ -50,12 +50,12 @@ struct TimeZone
 
     construct load(pos name: &string) -> Result<Self, TimeError>
     {
-        return trusted load_zone(name);
+        return load_zone(name);
     }
 
     construct local() -> Result<Self, TimeError>
     {
-        return trusted local_zone();
+        return local_zone();
     }
 
     trusted destruct()
@@ -76,12 +76,12 @@ struct TimeZone
 
     func at(pos timestamp: Timestamp) -> Result<ZonedDateTime, TimeError>
     {
-        return trusted zoned_from_timestamp(&self, timestamp);
+        return zoned_from_timestamp(&self, timestamp);
     }
 
     func resolve(pos local: &LocalDateTime) -> Result<LocalTimeResolution, TimeError>
     {
-        let resolution: PlatformTemporalResolution = try trusted resolve_local_platform(
+        let resolution: PlatformTemporalResolution = try resolve_local_platform(
             zone = self.state.handle,
             fixed_offset_seconds = 0,
             local = local_to_platform(local),
@@ -94,7 +94,7 @@ struct TimeZone
 
         if resolution.kind == 0
         {
-            return Ok(LocalTimeResolution.Unique(value = try trusted zoned_from_timestamp(&self, first)));
+            return Ok(LocalTimeResolution.Unique(value = try zoned_from_timestamp(&self, first)));
         }
 
         let second: Timestamp = timestamp_from_parts(
@@ -106,8 +106,8 @@ struct TimeZone
         {
             return Ok(
                 LocalTimeResolution.Ambiguous(
-                    earlier = try trusted zoned_from_timestamp(&self, first),
-                    later = try trusted zoned_from_timestamp(&self, second),
+                    earlier = try zoned_from_timestamp(&self, first),
+                    later = try zoned_from_timestamp(&self, second),
                 )
             );
         }
@@ -116,8 +116,8 @@ struct TimeZone
         {
             return Ok(
                 LocalTimeResolution.Nonexistent(
-                    before = try trusted zoned_from_timestamp(&self, first),
-                    after = try trusted zoned_from_timestamp(&self, second),
+                    before = try zoned_from_timestamp(&self, first),
+                    after = try zoned_from_timestamp(&self, second),
                 )
             );
         }
@@ -202,7 +202,7 @@ trusted internal func load_zone(pos name: &string) -> Result<TimeZone, TimeError
 
     try checked_temporal_call(status, outcome);
 
-    return trusted zone_from_owned_handle(handle);
+    return zone_from_owned_handle(handle);
 }
 
 trusted internal func local_zone() -> Result<TimeZone, TimeError>
@@ -218,13 +218,13 @@ trusted internal func local_zone() -> Result<TimeZone, TimeError>
 
     try checked_temporal_call(status, outcome);
 
-    return trusted zone_from_owned_handle(handle);
+    return zone_from_owned_handle(handle);
 }
 
 trusted internal func zone_from_owned_handle(pos handle: u64) -> Result<TimeZone, TimeError>
     uses(foreign_call)
 {
-    match trusted zone_name(handle)
+    match zone_name(handle)
     {
         case Ok(name)
         {
@@ -250,7 +250,7 @@ trusted internal func zone_from_owned_handle(pos handle: u64) -> Result<TimeZone
 trusted internal func retained_zone(pos zone: &TimeZone) -> Result<TimeZone, TimeError>
     uses(foreign_call)
 {
-    let name: string = try trusted zone_name(zone.state.handle);
+    let name: string = try zone_name(zone.state.handle);
     let status: std.platform.PlatformStatus = trusted platform_time_zone_retain(zone.state.handle);
 
     try checked_platform_status(status);
@@ -282,15 +282,15 @@ trusted internal func zone_name(pos handle: u64) -> Result<string, TimeError>
 
     try checked_variable_text_measure(measured, outcome, required);
 
-    let mut buffer: std.memory.RawBuffer<u8> = try trusted temporal_text_buffer(required);
+    let mut buffer: std.memory.RawBuffer<u8> = try temporal_text_buffer(required);
 
-    let copied: (std.platform.PlatformStatus, u32, usize) = trusted fill_zone_name(handle, &mut buffer);
+    let copied: (std.platform.PlatformStatus, u32, usize) = fill_zone_name(handle, &mut buffer);
 
     trusted std.memory.set_initialized_count<u8>(&mut buffer, count = copied.2);
 
     try checked_temporal_call(copied.0, copied.1);
 
-    return trusted temporal_text(buffer);
+    return temporal_text(buffer);
 }
 
 trusted internal func fill_zone_name(
@@ -336,13 +336,13 @@ trusted internal func zoned_from_timestamp(
     pos timestamp: Timestamp,
 ) -> Result<ZonedDateTime, TimeError>
 {
-    let observation: TemporalObservation = try trusted observe_timestamp(
+    let observation: TemporalObservation = try observe_timestamp(
         zone = zone.state.handle,
         fixed_offset_seconds = 0,
         timestamp = &timestamp,
     );
 
-    let retained: TimeZone = try trusted retained_zone(zone);
+    let retained: TimeZone = try retained_zone(zone);
 
     return Ok(
         {
@@ -396,9 +396,9 @@ trusted internal func observe_timestamp(
 
     try checked_variable_text_measure(measured, outcome, required);
 
-    let mut buffer: std.memory.RawBuffer<u8> = try trusted temporal_text_buffer(required);
+    let mut buffer: std.memory.RawBuffer<u8> = try temporal_text_buffer(required);
 
-    let observed: (std.platform.PlatformStatus, u32, usize) = trusted fill_temporal_observation(
+    let observed: (std.platform.PlatformStatus, u32, usize) = fill_temporal_observation(
         zone,
         fixed_offset_seconds,
         timestamp.seconds(),
@@ -414,7 +414,7 @@ trusted internal func observe_timestamp(
     return Ok(
         {
             value = value,
-            abbreviation = try trusted temporal_text(buffer),
+            abbreviation = try temporal_text(buffer),
         }
     );
 }

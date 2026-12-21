@@ -91,7 +91,7 @@ trusted internal func description(pos token: &Inactive) -> Descriptor
         return owner.descriptor;
     };
 
-    let pointer = authorize(token);
+    let pointer = trusted authorize(token);
 
     return trusted std.memory.read<Descriptor>(pointer);
 }
@@ -113,7 +113,7 @@ trusted internal func publish(pos token: &Inactive) -> u32
     let identity: usize = trusted core.target.expose_address<Descriptor>(token.descriptor);
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
 
-    if !trusted bray.runtime.bootstrap.storage.publish_frame(guard.get(), &token.lease, &descriptor.storage, identity)
+    if !bray.runtime.bootstrap.storage.publish_frame(guard.get(), &token.lease, &descriptor.storage, identity)
     {
         return 3;
     }
@@ -135,7 +135,7 @@ trusted internal func publication(pos pointer: DataPointer<Inactive>) -> u32
         trusted core.memory.aligned_for<Inactive>(pointer = pointer),
     )
 {
-    let token = read_producer(pointer);
+    let token = trusted read_producer(pointer);
 
     return trusted publish(&token);
 }

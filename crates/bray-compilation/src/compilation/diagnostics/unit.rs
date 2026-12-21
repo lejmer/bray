@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use bray_bound_tree::{
-    BoundExpression, BoundUnit, BoundUnitKey, BoundUnitKind, CheckedExpressionSemantics, SelectedArgument,
-    SemanticSelection,
+    BoundExpression, BoundReferenceTarget, BoundUnit, BoundUnitKey, BoundUnitKind, CheckedExpressionSemantics,
+    ExpressionTypeResult, SelectedArgument, SemanticSelection,
 };
 use bray_checker::{TargetAbiValue, TargetCallableAbiRequirement, TargetValidityRequest, TargetValidityRequirement};
 use bray_compiler_known::ImplementationHook;
@@ -115,6 +115,24 @@ impl Compilation {
             cancellation,
         )?;
 
+        let has_errors = bound.result().diagnostics().has_errors()
+            || expression_semantics.result().diagnostics().has_errors()
+            || storage.result().diagnostics().has_errors()
+            || names_value_of_unknown_type(bound.result().value(), expression_semantics.result().value());
+
+        // An expression with an error can miss the operation that it states.
+        let trusted_operations = if has_errors {
+            DiagnosticBag::new()
+        } else {
+            self.trusted_operation_diagnostics(
+                &key,
+                bound.result().value(),
+                expression_semantics.result().value(),
+                storage.result().value(),
+                cancellation,
+            )?
+        };
+
         // The batch retains bags without extending the lifetime of checked values.
         let mut sources = vec![
             bound.result().diagnostics().clone(),
@@ -125,6 +143,7 @@ impl Compilation {
             memory.result().diagnostics().clone(),
             lowered.diagnostics().clone(),
             target_validity,
+            trusted_operations,
         ];
 
         let declared = declared_types.result().value();
@@ -343,6 +362,16 @@ impl Compilation {
 
         Ok(diagnostics)
     }
+}
+
+/// Whether a unit names a local or a parameter whose declaration has a type error. The declaration reports it.
+fn names_value_of_unknown_type(unit: &BoundUnit, semantics: &CheckedExpressionSemantics) -> bool {
+    unit.tree().expressions().any(|(id, expression)| {
+        matches!(expression, BoundExpression::Name(name) if matches!(
+            name.target(),
+            BoundReferenceTarget::Local(_) | BoundReferenceTarget::Surface(AnySymbolId::CallableParameter(_))
+        )) && semantics.types().expression(id).is_some_and(ExpressionTypeResult::is_recovered)
+    })
 }
 
 pub(in crate::compilation) type UnitDiagnosticOrder =

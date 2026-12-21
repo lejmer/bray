@@ -39,7 +39,7 @@ trusted internal func prepare_execution_storage() -> u32
         return 0;
     }
 
-    let lease = trusted host_access();
+    let lease = host_access();
 
     if !lease.active
     {
@@ -68,7 +68,7 @@ trusted internal func prepare_execution_storage() -> u32
         let mut key: u64 = 0;
 
         let created = trusted internal std.thread.platform_thread_storage_create(
-            trusted bray.runtime.bootstrap.thread.destruction.context_destructor_address(),
+            bray.runtime.bootstrap.thread.destruction.context_destructor_address(),
             std.memory.address_of_mut<u64>(&mut key)
         );
 
@@ -101,13 +101,13 @@ trusted internal func execution_context(pos replacement: DataPointer<u8>?) -> Re
 
     if core.atomic.load<u64, 4>(&synchronization.execution_key) == 0
     {
-        return trusted execution_context_key(0, replacement);
+        return execution_context_key(0, replacement);
     }
 
     _ = core.atomic.fetch_add<u64, 4>(&synchronization.control_readers, 1);
 
     let key = core.atomic.load<u64, 4>(&synchronization.execution_key);
-    let result = trusted execution_context_key(key, replacement);
+    let result = execution_context_key(key, replacement);
 
     _ = core.atomic.fetch_sub<u64, 4>(&synchronization.control_readers, 1);
 
@@ -146,7 +146,7 @@ trusted internal func execution_context_key(
 
     if let ?pointer = replacement
     {
-        let stored = trusted internal std.thread.platform_thread_storage_store(key - 1, pointer);
+        let stored = internal std.thread.platform_thread_storage_store(key - 1, pointer);
 
         if stored.category != 0
         {
@@ -159,7 +159,7 @@ trusted internal func execution_context_key(
 
 trusted internal func acquire_execution_domain() -> bool
 {
-    let lease = trusted host_access();
+    let lease = host_access();
 
     if !lease.active
     {
@@ -182,7 +182,7 @@ trusted internal func acquire_execution_domain() -> bool
 trusted internal func release_execution_domain()
     uses(intrinsic)
 {
-    let lease = trusted host_access();
+    let lease = host_access();
 
     if !lease.active
     {

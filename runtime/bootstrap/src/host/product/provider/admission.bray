@@ -123,7 +123,7 @@ trusted internal func prepare_provider(pos key: usize, pos binding: &ProviderBin
     borrows(binding.provider)
     uses(foreign_call, raw_memory, unchecked_init)
 {
-    let residency = match consume trusted bray.runtime.bootstrap.heap.try_buffer<Residency>(1)
+    let residency = match consume bray.runtime.bootstrap.heap.try_buffer<Residency>(1)
     {
         case ?storage { yield storage; }
         case none { return Error(5); }
@@ -133,7 +133,7 @@ trusted internal func prepare_provider(pos key: usize, pos binding: &ProviderBin
     let mut owner: LoadedProvider =
     {
         services = binding.services,
-        native = trusted bray.runtime.bootstrap.provider.resident_reference(),
+        native = bray.runtime.bootstrap.provider.resident_reference(),
         residency = residency,
         dependencies = none,
         observing = false,
@@ -155,9 +155,7 @@ trusted internal func prepare_provider(pos key: usize, pos binding: &ProviderBin
 
     if binding.dependency_count != 0
     {
-        owner.dependencies = trusted bray.runtime.bootstrap.heap.try_buffer<ProviderDependency>(
-            binding.dependency_count
-        );
+        owner.dependencies = bray.runtime.bootstrap.heap.try_buffer<ProviderDependency>(binding.dependency_count);
 
         if let ?dependencies = owner.dependencies
         {
@@ -168,7 +166,7 @@ trusted internal func prepare_provider(pos key: usize, pos binding: &ProviderBin
                 let dependency: ProviderDependency =
                 {
                     handle = trusted dependency_value(binding, index),
-                    root = trusted bray.runtime.bootstrap.provider.resident_reference()
+                    root = bray.runtime.bootstrap.provider.resident_reference()
                 };
 
                 trusted internal std.memory.raw_buffer_push<ProviderDependency>(&mut dependencies, dependency);
@@ -256,7 +254,7 @@ trusted internal func bind_dependencies(
             {
                 if let ?products = host.products
                 {
-                    if let ?product = trusted find_product(&mut products, rows[index].handle.key)
+                    if let ?product = find_product(&mut products, rows[index].handle.key)
                     {
                         if let ?provider = product.provider
                         {
@@ -282,7 +280,7 @@ trusted internal func bind_dependencies(
             {
                 if let ?products = host.products
                 {
-                    if let ?product = trusted find_product(&mut products, rows[index].handle.key)
+                    if let ?product = find_product(&mut products, rows[index].handle.key)
                     {
                         if let ?provider = product.provider
                         {

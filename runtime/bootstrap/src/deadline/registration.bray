@@ -107,7 +107,7 @@ trusted internal func try_register(
         return Ok(rejected);
     }
 
-    match consume trusted bray.runtime.bootstrap.heap.reserve<Entry>(&mut current.entries, prepared)
+    match consume bray.runtime.bootstrap.heap.reserve<Entry>(&mut current.entries, prepared)
     {
         case Error(required) { return Error(required); }
         case Ok(ready)
@@ -127,7 +127,7 @@ trusted internal func try_register(
 
     if let ?entries = current.entries
     {
-        trusted internal std.memory.initialize_spare<Entry>(
+        internal std.memory.initialize_spare<Entry>(
             &mut entries,
             {
                 deadline = deadline,
@@ -143,7 +143,7 @@ trusted internal func try_register(
 
         let last = entries.initialized - 1;
 
-        trusted sift_up(&mut entries, last);
+        sift_up(&mut entries, last);
 
         let admitted: (u32, u64) = (0, identity);
 
@@ -162,7 +162,7 @@ trusted internal func prepare_growth(
     requires(trusted retained(owner = owner), trusted bray.runtime.bootstrap.event.callback_owned(owner = callback))
     ensures(trusted retained(owner = owner), trusted bray.runtime.bootstrap.event.callback_owned(owner = callback))
 {
-    prepared.* = trusted bray.runtime.bootstrap.heap.try_buffer<Entry>(required);
+    prepared.* = bray.runtime.bootstrap.heap.try_buffer<Entry>(required);
 
     return prepared matches ?_;
 }

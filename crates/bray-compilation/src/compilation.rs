@@ -51,6 +51,7 @@ mod template;
 mod testing;
 mod tooling;
 mod trait_refinement;
+mod trusted_operations;
 mod type_conditions;
 mod type_representation;
 mod type_requirements;

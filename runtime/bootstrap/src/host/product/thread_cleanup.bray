@@ -27,7 +27,7 @@ trusted internal func select_domain_exit_locked(
     let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(lease);
     let host = trusted bray.runtime.bootstrap.host.host_value(lease, &mut anchor);
 
-    if let ?domain = trusted domain_in_host(host, identity, key)
+    if let ?domain = domain_in_host(host, identity, key)
     {
         if domain.busy || domain.closing || explicit && domain.depth == 0 || !explicit && domain.depth != 0
         {
@@ -43,7 +43,7 @@ trusted internal func select_domain_exit_locked(
 
         domain.closing = true;
 
-        trusted internal std.memory.swap_values<(std.memory.RawBuffer<StaticOwner>?)>(
+        internal std.memory.swap_values<(std.memory.RawBuffer<StaticOwner>?)>(
             &mut domain.statics,
             &mut cleanup.statics
         );
@@ -74,7 +74,7 @@ trusted internal func acknowledge_domain_locked(
     let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(lease);
     let host = trusted bray.runtime.bootstrap.host.host_value(lease, &mut anchor);
 
-    if let ?domain = trusted domain_in_host(host, identity, key)
+    if let ?domain = domain_in_host(host, identity, key)
     {
         if !domain.closing
         {
@@ -92,7 +92,7 @@ trusted internal func acknowledge_domain_locked(
 
     if let ?products = host.products
     {
-        if let ?product = trusted find_product(&mut products, key)
+        if let ?product = find_product(&mut products, key)
         {
             product.state.incidents = add_count(product.state.incidents, cleanup.incidents);
 
@@ -137,7 +137,7 @@ trusted internal func leave_domain(pos identity: u64, pos key: usize, pos explic
 
     let selected: u32 =
     {
-        let lease = trusted bray.runtime.bootstrap.host.host_access();
+        let lease = bray.runtime.bootstrap.host.host_access();
 
         if !lease.active
         {
@@ -167,7 +167,7 @@ trusted internal func leave_domain(pos identity: u64, pos key: usize, pos explic
 
     let current =
     {
-        let lease = trusted bray.runtime.bootstrap.host.host_access();
+        let lease = bray.runtime.bootstrap.host.host_access();
 
         if !lease.active
         {
@@ -192,7 +192,7 @@ trusted internal func cleanup_domains(pos identity: u64)
     {
         let key: usize =
         {
-            let lease = trusted bray.runtime.bootstrap.host.host_access();
+            let lease = bray.runtime.bootstrap.host.host_access();
 
             if !lease.active
             {
@@ -205,7 +205,7 @@ trusted internal func cleanup_domains(pos identity: u64)
 
             if let ?storage = host.storage
             {
-                if let ?attachment = trusted bray.runtime.bootstrap.host.find_attachment(&mut storage, identity, 0)
+                if let ?attachment = bray.runtime.bootstrap.host.find_attachment(&mut storage, identity, 0)
                 {
                     if let ?domains = attachment.domains
                     {
@@ -266,7 +266,7 @@ trusted internal func drain_detaching_domains(pos attachment: &bray.runtime.boot
     {
         let key: usize =
         {
-            let lease = trusted bray.runtime.bootstrap.host.host_access();
+            let lease = bray.runtime.bootstrap.host.host_access();
 
             if !lease.active
             {
@@ -279,11 +279,7 @@ trusted internal func drain_detaching_domains(pos attachment: &bray.runtime.boot
 
             if let ?storage = host.storage
             {
-                if let ?current = trusted bray.runtime.bootstrap.host.find_attachment(
-                    &mut storage,
-                    attachment.identity,
-                    0
-                )
+                if let ?current = bray.runtime.bootstrap.host.find_attachment(&mut storage, attachment.identity, 0)
                 {
                     if let ?domains = current.domains
                     {
@@ -295,7 +291,7 @@ trusted internal func drain_detaching_domains(pos attachment: &bray.runtime.boot
                             let row = &rows[index];
 
                             if row.identity != 0 && row.worker && row.depth == 0 && !row.busy && !row.closing &&
-                                trusted detaching_product(&host.products, row.key)
+                                detaching_product(&host.products, row.key)
                             {
                                 selected = row.key;
 

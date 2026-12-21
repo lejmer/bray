@@ -21,7 +21,7 @@ trusted internal func exchange_attachment_execution(pos execution: ExecutionOwne
     let mut needs_exit = false;
 
     {
-        let lease = trusted host_access();
+        let lease = host_access();
 
         if !lease.active
         {
@@ -34,7 +34,7 @@ trusted internal func exchange_attachment_execution(pos execution: ExecutionOwne
 
         if let ?storage = host.storage
         {
-            let selected = trusted find_attachment(&mut storage, identity, 0);
+            let selected = find_attachment(&mut storage, identity, 0);
 
             if let ?entry = selected
             {
@@ -58,7 +58,7 @@ trusted internal func exchange_attachment_execution(pos execution: ExecutionOwne
 
     if needs_exit
     {
-        let status = trusted publish_attachment_cleanup(trusted prepare_attachment_cleanup(none));
+        let status = trusted publish_attachment_cleanup(prepare_attachment_cleanup(none));
 
         if status != 0
         {
@@ -66,7 +66,7 @@ trusted internal func exchange_attachment_execution(pos execution: ExecutionOwne
         }
     }
 
-    let lease = trusted host_access();
+    let lease = host_access();
 
     if !lease.active
     {
@@ -79,7 +79,7 @@ trusted internal func exchange_attachment_execution(pos execution: ExecutionOwne
 
     if let ?storage = host.storage
     {
-        let selected = trusted find_attachment(&mut storage, identity, 0);
+        let selected = find_attachment(&mut storage, identity, 0);
 
         if let ?entry = selected
         {
@@ -118,7 +118,7 @@ trusted internal func take_attachment_execution(pos owner: &AttachmentExit) -> E
     )
     uses(intrinsic)
 {
-    let lease = trusted host_access();
+    let lease = host_access();
 
     if !lease.active
     {
@@ -130,7 +130,7 @@ trusted internal func take_attachment_execution(pos owner: &AttachmentExit) -> E
 
     if let ?storage = host.storage
     {
-        let selected = trusted find_attachment(&mut storage, owner.identity, 0);
+        let selected = find_attachment(&mut storage, owner.identity, 0);
 
         if let ?entry = selected
         {
@@ -174,7 +174,7 @@ trusted internal func enter_attachment_execution(pos owner: &mut(ExecutionOwner?
 {
     if owner matches none
     {
-        match consume trusted execution_context(std.memory.null<u8>())
+        match consume execution_context(std.memory.null<u8>())
         {
             case Ok(_) { return; }
             case Error(_) { trusted core.target.abort(); }

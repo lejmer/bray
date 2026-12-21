@@ -19,7 +19,7 @@ trusted internal func creation(pos runtime: u64, pos output: DataPointer<Referen
         return 0;
     }
 
-    let allocated = trusted allocate_domain();
+    let allocated = allocate_domain();
 
     if allocated matches none
     {
@@ -175,7 +175,7 @@ trusted internal func names_live(pos directory: &(std.memory.RawBuffer<Directory
 trusted internal func lookup(pos runtime: u64, pos identity: usize, pos remove: bool) -> Reference?
     ensures(trusted optional_reference(owner = &result))
 {
-    return (trusted lookup_from(runtime, identity, remove, 0)).0;
+    return lookup_from(runtime, identity, remove, 0).0;
 }
 
 // Shutdown advances through the existing directory once, including across
@@ -189,7 +189,7 @@ trusted internal func lookup_from(
     ensures(trusted optional_reference(owner = &result.0))
     uses(raw_memory)
 {
-    let lease = trusted bray.runtime.bootstrap.host.host_access();
+    let lease = bray.runtime.bootstrap.host.host_access();
 
     if !lease.active
     {
@@ -275,7 +275,7 @@ trusted internal func acquisition(pos runtime: u64, pos identity: usize, pos out
         return 3;
     }
 
-    let acquired = trusted lookup(runtime, identity, false);
+    let acquired = lookup(runtime, identity, false);
 
     if acquired matches none
     {
@@ -298,7 +298,7 @@ trusted internal func signal(pos identity: usize) -> u32
         return 3;
     }
 
-    let acquired = trusted lookup(0, identity, false);
+    let acquired = lookup(0, identity, false);
 
     if acquired matches none
     {
@@ -322,7 +322,7 @@ trusted internal func destruction(pos runtime: u64, pos identity: usize) -> u32
         return 3;
     }
 
-    let acquired = trusted lookup(runtime, identity, true);
+    let acquired = lookup(runtime, identity, true);
 
     if acquired matches none
     {
@@ -345,7 +345,7 @@ trusted internal func clear(pos runtime: u64)
 
     while true
     {
-        let (acquired, next) = trusted lookup_from(runtime, 0, true, cursor);
+        let (acquired, next) = lookup_from(runtime, 0, true, cursor);
 
         cursor = next;
 
@@ -375,7 +375,7 @@ trusted internal func reserve_directory(
         isolated(storage = buffer.*, from = prepared),
     )
 {
-    return trusted bray.runtime.bootstrap.heap.reserve<DirectoryEntry>(buffer, prepared);
+    return bray.runtime.bootstrap.heap.reserve<DirectoryEntry>(buffer, prepared);
 }
 
 trusted internal func prepare_directory(
@@ -386,7 +386,7 @@ trusted internal func prepare_directory(
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
-    let allocation = catch trusted bray.runtime.bootstrap.heap.try_buffer<DirectoryEntry>(capacity);
+    let allocation = catch bray.runtime.bootstrap.heap.try_buffer<DirectoryEntry>(capacity);
 
     prepared.* = match consume allocation
     {

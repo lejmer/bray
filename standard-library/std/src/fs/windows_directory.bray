@@ -38,11 +38,11 @@ trusted internal func native_directory_open_handle(pos path: PlatformPath) -> Re
         first = 1
     };
 
-    let pointer: DataPointer<NativeWindowsDirectory> = trusted internal std.memory.allocate_value<
-        NativeWindowsDirectory
-    >(native);
+    let pointer: DataPointer<NativeWindowsDirectory> = internal std.memory.allocate_value<NativeWindowsDirectory>(
+        native
+    );
 
-    return Ok(trusted internal std.platform.pointer_handle(std.memory.byte_address<NativeWindowsDirectory>(pointer)));
+    return Ok(internal std.platform.pointer_handle(std.memory.byte_address<NativeWindowsDirectory>(pointer)));
 }
 
 trusted internal func native_windows_directory_pointer(pos handle: u64) -> DataPointer<NativeWindowsDirectory>
@@ -60,7 +60,7 @@ trusted internal func native_windows_directory_pointer(pos handle: u64) -> DataP
     uses(layout_reinterpret)
 {
     let pointer: DataPointer<NativeWindowsDirectory> = trusted std.memory.reinterpret<NativeWindowsDirectory, u8>(
-        trusted internal std.platform.handle_pointer(handle)
+        internal std.platform.handle_pointer(handle)
     );
 
     // Only this fallback's open operation creates handles consumed by these functions.
@@ -92,7 +92,7 @@ trusted internal func native_directory_next_handle(
     ensures(trusted core.memory.valid_write<u8>(pointer = destination, count = capacity))
     uses(raw_memory, unchecked_alias)
 {
-    let pointer: DataPointer<NativeWindowsDirectory> = trusted native_windows_directory_pointer(handle);
+    let pointer: DataPointer<NativeWindowsDirectory> = native_windows_directory_pointer(handle);
 
     // Directory.next owns the only mutable traversal access while the provider call runs.
     let authorize = trusted lambda(pos pointer: DataPointer<NativeWindowsDirectory>)
@@ -157,7 +157,7 @@ trusted internal func native_directory_open(
 
     if search_handle.value() == std.numeric.USIZE_MAX
     {
-        return Error(trusted internal windows_io_error());
+        return Error(internal windows_io_error());
     }
 
     return Ok(search_handle.value() as u64);
@@ -261,7 +261,7 @@ trusted internal func native_directory_close_handle(
 ) -> (std.platform.PlatformStatus, bool)
     uses(foreign_call, raw_memory, unchecked_init)
 {
-    let pointer = trusted native_windows_directory_pointer(handle);
+    let pointer = native_windows_directory_pointer(handle);
     let native = trusted std.memory.read<NativeWindowsDirectory>(pointer);
 
     // Windows doesn't know the allocation that holds the search handle, so closing the handle leaves it as it was.
@@ -278,7 +278,7 @@ trusted internal func native_directory_close_handle(
 
     let status = if trusted std.os.windows.find_close(std.os.windows.handle(native.handle as usize)) == 0
     {
-        let status: std.platform.PlatformStatus = trusted internal std.platform.windows_error_status();
+        let status: std.platform.PlatformStatus = internal std.platform.windows_error_status();
 
         if !terminal
         {
@@ -377,11 +377,11 @@ trusted internal func windows_directory_pattern(
 
     if path_bytes > 0 && last != 47 && last != 92
     {
-        trusted internal std.memory.initialize_spare<u16>(&mut pattern, 92);
+        internal std.memory.initialize_spare<u16>(&mut pattern, 92);
     }
 
-    trusted internal std.memory.initialize_spare<u16>(&mut pattern, 42);
-    trusted internal std.memory.initialize_spare<u16>(&mut pattern, 0);
+    internal std.memory.initialize_spare<u16>(&mut pattern, 42);
+    internal std.memory.initialize_spare<u16>(&mut pattern, 0);
 
     return Ok(pattern);
 }
@@ -399,7 +399,7 @@ trusted internal func allocate_windows_directory_pattern(
         trusted core.memory.initialized_range_as<u8>(pointer = address, count = count),
     )
 {
-    let mut buffer: std.memory.RawBuffer<u16> = match trusted std.memory.RawBuffer<u16>(capacity = count / 2 + 3)
+    let mut buffer: std.memory.RawBuffer<u16> = match std.memory.RawBuffer<u16>(capacity = count / 2 + 3)
     {
         case Ok(value) { yield value; }
         case Error(_) { return Error(internal std.platform.invalid_input_status()); }
@@ -409,7 +409,7 @@ trusted internal func allocate_windows_directory_pattern(
 
     while initialized < count / 2
     {
-        trusted internal std.memory.initialize_spare<u16>(&mut buffer, 0);
+        internal std.memory.initialize_spare<u16>(&mut buffer, 0);
         initialized += 1;
     }
 

@@ -22,7 +22,7 @@ internal func workers(
 {
     let cell = &(trusted domain(owner)).workers;
 
-    if let ?stored = trusted cell.try_get()
+    if let ?stored = cell.try_get()
     {
         let project = trusted lambda(
             pos owner: &bray.runtime.bootstrap.execution.Reference,
@@ -57,7 +57,7 @@ internal func deadlines(
 {
     let cell = &(trusted domain(owner)).deadlines;
 
-    if let ?stored = trusted cell.try_get()
+    if let ?stored = cell.try_get()
     {
         let project = trusted lambda(
             pos owner: &bray.runtime.bootstrap.execution.Reference,
@@ -160,7 +160,7 @@ trusted internal func release_services(pos owner: &bray.runtime.bootstrap.execut
 
             trusted std.memory.write<std.sync.Once<bray.runtime.bootstrap.deadline.Reference>>(
                 pointer,
-                trusted std.sync.Once<bray.runtime.bootstrap.deadline.Reference>.empty()
+                std.sync.Once<bray.runtime.bootstrap.deadline.Reference>.empty()
             );
 
             return cell;
@@ -168,7 +168,7 @@ trusted internal func release_services(pos owner: &bray.runtime.bootstrap.execut
 
         let mut cell = trusted take(owner);
 
-        match consume trusted cell.into_inner()
+        match consume cell.into_inner()
         {
             case none {}
             case ?service
@@ -240,7 +240,7 @@ trusted internal func release_services(pos owner: &bray.runtime.bootstrap.execut
 
             trusted std.memory.write<std.sync.Once<bray.runtime.bootstrap.worker.Reference>>(
                 pointer,
-                trusted std.sync.Once<bray.runtime.bootstrap.worker.Reference>.empty()
+                std.sync.Once<bray.runtime.bootstrap.worker.Reference>.empty()
             );
 
             return cell;
@@ -248,7 +248,7 @@ trusted internal func release_services(pos owner: &bray.runtime.bootstrap.execut
 
         let mut cell = trusted take(owner);
 
-        match consume trusted cell.into_inner()
+        match consume cell.into_inner()
         {
             case none {}
             case ?service

@@ -54,7 +54,7 @@ struct FileMetadata
 
 func metadata(pos path: &std.path.Path) -> Result<FileMetadata, std.io.IoError>
 {
-    return trusted path_metadata(path);
+    return path_metadata(path);
 }
 
 trusted internal func path_metadata(pos path: &std.path.Path) -> Result<FileMetadata, std.io.IoError>
@@ -78,7 +78,7 @@ async func metadata_async(pos path: &std.path.Path) -> Result<FileMetadata, std.
 
 func create_directory(pos path: &std.path.Path) -> Result<unit, std.io.IoError>
 {
-    return trusted create_directory_path(path);
+    return create_directory_path(path);
 }
 
 trusted internal func create_directory_path(pos path: &std.path.Path) -> Result<unit, std.io.IoError>
@@ -93,7 +93,7 @@ async func create_directory_async(pos path: &std.path.Path) -> Result<unit, std.
 
 func remove_file(pos path: &std.path.Path) -> Result<unit, std.io.IoError>
 {
-    return trusted remove_file_path(path);
+    return remove_file_path(path);
 }
 
 trusted internal func remove_file_path(pos path: &std.path.Path) -> Result<unit, std.io.IoError>
@@ -108,7 +108,7 @@ async func remove_file_async(pos path: &std.path.Path) -> Result<unit, std.io.Io
 
 func remove_directory(pos path: &std.path.Path) -> Result<unit, std.io.IoError>
 {
-    return trusted remove_directory_path(path);
+    return remove_directory_path(path);
 }
 
 trusted internal func remove_directory_path(pos path: &std.path.Path) -> Result<unit, std.io.IoError>
@@ -123,7 +123,7 @@ async func remove_directory_async(pos path: &std.path.Path) -> Result<unit, std.
 
 func rename(pos source: &std.path.Path, pos destination: &std.path.Path) -> Result<unit, std.io.IoError>
 {
-    return trusted rename_path(source, destination);
+    return rename_path(source, destination);
 }
 
 trusted internal func rename_path(

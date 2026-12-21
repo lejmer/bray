@@ -851,7 +851,7 @@ trusted func dynamic_clock_gettime(
 {
     let name: bytes = b"clock_gettime";
 
-    return trusted library.symbol<ClockGetTime>(&name[..]);
+    return library.symbol<ClockGetTime>(&name[..]);
 }
 
 // Dynamic data symbol `environ` comes from `libc.so.6`.
@@ -863,5 +863,5 @@ trusted func dynamic_environ(
 {
     let name: bytes = b"environ";
 
-    return trusted library.symbol<DataPointer<DataPointer<u8>>>(&name[..]);
+    return library.symbol<DataPointer<DataPointer<u8>>>(&name[..]);
 }

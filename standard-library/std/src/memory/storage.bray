@@ -20,7 +20,7 @@ trusted internal const func store_without_cleanup<T>(pos value: T) -> Uninit<T>
 
     take_over(&value);
 
-    return uninit_from<T>(value);
+    return trusted uninit_from<T>(value);
 }
 
 extern func uninit_pointer<T>(pos storage: &Uninit<T>) -> DataPointer<T>
@@ -94,7 +94,7 @@ struct InPlace<T>
     mut func write(pos value: T) -> &mut T
         requires(trusted core.memory.cleanup_taken_over<T>(value = &value))
     {
-        return uninit_write<T>(self.storage, value);
+        return trusted uninit_write<T>(self.storage, value);
     }
 
     trusted mut func pointer() -> DataPointer<T>

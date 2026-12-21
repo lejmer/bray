@@ -20,7 +20,7 @@ trusted internal func platform_map(
 
     if std.memory.is_null<u8>(address)
     {
-        return Error(trusted internal std.platform.windows_error_status());
+        return Error(internal std.platform.windows_error_status());
     }
 
     return Ok(address);
@@ -44,7 +44,7 @@ trusted internal func platform_protect(
 
     if succeeded == 0
     {
-        return trusted internal std.platform.windows_error_status();
+        return internal std.platform.windows_error_status();
     }
 
     return internal std.platform.success_status();
@@ -60,7 +60,7 @@ trusted internal func platform_unmap(pos address: DataPointer<u8>, bytes: usize)
 
     if trusted std.os.windows.virtual_free(address, size = 0, free_type = std.os.windows.MEM_RELEASE) == 0
     {
-        return trusted internal std.platform.windows_error_status();
+        return internal std.platform.windows_error_status();
     }
 
     return internal std.platform.success_status();

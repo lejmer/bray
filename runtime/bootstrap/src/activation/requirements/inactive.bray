@@ -98,7 +98,7 @@ trusted internal func read(
     ) -> State
         requires(trusted bray.runtime.bootstrap.activation.producer_owned(owner = &token.acquisition))
         ensures(trusted bray.runtime.bootstrap.activation.producer_owned(owner = &token.acquisition))
-        uses(layout_reinterpret)
+        uses(foreign_call, layout_reinterpret)
     {
         let authorize = trusted lambda(
             pos callback: FunctionPointer<Query>,
@@ -113,7 +113,7 @@ trusted internal func read(
             )
             executes(pure, total) {};
 
-        trusted authorize(callback, context, state, operation, argument);
+        authorize(callback, context, state, operation, argument);
 
         let selected = trusted std.memory.callable_from_pointer<Query>(callback);
 

@@ -1,6 +1,5 @@
 mod borrows;
 mod bounds;
-mod capabilities;
 mod clauses;
 mod cleanup;
 mod conditions;

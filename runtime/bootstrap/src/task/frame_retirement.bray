@@ -115,7 +115,7 @@ trusted internal func finish_retirement(pos owner: &Dispatch)
 {
     let reference = trusted dispatch_reference(owner);
     let mut guard = trusted lock_cell(reference);
-    let control = trusted guard.get();
+    let control = guard.get();
 
     if !(control.phase matches Phase.Resolved) || !(control.retirement matches Retirement.Requested) ||
         !control.dispatching || control.callback != 0

@@ -111,7 +111,7 @@ internal func buffer_bytes<Sink>(pos writer: &mut BufferedWriter<Sink>, pos sour
             writer.staging.length..writer.staging.length + accepted
         ];
 
-        trusted internal std.memory.copy_bytes(available_destination, accepted_source);
+        internal std.memory.copy_bytes(available_destination, accepted_source);
     }
 
     writer.staging.length += accepted;

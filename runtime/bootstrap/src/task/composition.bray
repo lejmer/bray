@@ -143,7 +143,7 @@ trusted internal func composition(
             )
             executes(pure, total) {};
 
-        trusted readable(token, ready);
+        readable(token, ready);
 
         return
         {
@@ -191,7 +191,7 @@ trusted internal func compose_reference(
     let address =
     {
         let mut guard = trusted lock_cell(reference);
-        let control = trusted guard.get();
+        let control = guard.get();
 
         yield if control.dispatching && control.resumable
         {

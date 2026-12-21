@@ -63,7 +63,7 @@ trusted internal func descend(pos cursor: &mut Cursor)
         ensures(trusted selected(cursor = &cursor.*))
         executes(pure, total) {};
 
-    trusted retained(cursor);
+    retained(cursor);
     trusted select(cursor);
 }
 

@@ -33,15 +33,15 @@ trusted internal func release_slot(pos owner: &Reference, pos registration: u64)
     let notifications: u32 =
     {
         let mut guard = trusted lock(value);
-        let state = trusted guard.get();
-        let index = trusted index_of(state, registration);
+        let state = guard.get();
+        let index = index_of(state, registration);
 
         if index == 0
         {
             return 2;
         }
 
-        let row = trusted entry(state, index);
+        let row = entry(state, index);
 
         if !row.slot
         {
@@ -56,10 +56,10 @@ trusted internal func release_slot(pos owner: &Reference, pos registration: u64)
         row.slot = false;
         state.running -= 1;
 
-        yield trusted prepare_signal(value, &state.*);
+        yield prepare_signal(value, &state.*);
     };
 
-    trusted notify(value, notifications);
+    notify(value, notifications);
 
     return 1;
 }
@@ -71,8 +71,8 @@ trusted internal func acquire_slot(pos owner: &Reference, pos registration: u64)
 {
     let value = trusted domain(owner);
     let mut guard = trusted lock(value);
-    let state = trusted guard.get();
-    let index = trusted index_of(state, registration);
+    let state = guard.get();
+    let index = index_of(state, registration);
 
     if index == 0
     {
@@ -84,7 +84,7 @@ trusted internal func acquire_slot(pos owner: &Reference, pos registration: u64)
         return 0;
     }
 
-    let row = trusted entry(state, index);
+    let row = entry(state, index);
 
     if row.phase != 2 || row.slot
     {

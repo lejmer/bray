@@ -35,7 +35,7 @@ trusted internal func withdraw_wait(pos parent: &Reference, pos preserve_unready
 
         let mut access = trusted task_slot_access(parent, &lease);
         let slot = trusted link_slot(&lease, &mut access);
-        let taken = trusted take_registration(slot);
+        let taken = take_registration(slot);
 
         if taken matches none
         {
@@ -93,7 +93,7 @@ trusted internal func wait_committed(
 
     let observed = trusted registration_target(owner);
     let mut guard = trusted lock_cell(observed);
-    let child = trusted guard.get();
+    let child = guard.get();
 
     return if owner.retirement == 0
     {

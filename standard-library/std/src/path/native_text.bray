@@ -15,7 +15,7 @@ struct NativeText
     /// Encodes UTF-8 text in the target's native path representation.
     construct from_string(pos value: &string) -> Result<Self, PathError>
     {
-        let width: usize = trusted internal std.platform.native_text_width();
+        let width: usize = internal std.platform.native_text_width();
         let encoded: &[u8] = value.as_bytes();
 
         if width == 8
@@ -40,7 +40,7 @@ struct NativeText
 
     func to_string() -> Result<string, PathError>
     {
-        let width: usize = trusted internal std.platform.native_text_width();
+        let width: usize = internal std.platform.native_text_width();
 
         if width == 8
         {
@@ -105,7 +105,7 @@ trusted internal func terminate_native_text(pos value: &mut NativeText) -> Resul
     if value.start != 0
     {
         let start: usize = value.start;
-        let bytes: &mut [u8] = trusted value.bytes.as_slice_mut();
+        let bytes: &mut [u8] = value.bytes.as_slice_mut();
         let mut index: usize = 0;
 
         while index < value.length
@@ -117,19 +117,19 @@ trusted internal func terminate_native_text(pos value: &mut NativeText) -> Resul
         value.start = 0;
     }
 
-    trusted std.bytes.truncate(&mut value.bytes, new_length = value.length);
+    std.bytes.truncate(&mut value.bytes, new_length = value.length);
 
-    match trusted std.bytes.reserve_exact(&mut value.bytes, additional = extra)
+    match std.bytes.reserve_exact(&mut value.bytes, additional = extra)
     {
         case Ok(_) {}
         case Error(_) { return Error(PathError.MemoryLayout); }
     }
 
-    if width == 2 && trusted internal std.platform.pointer_handle(std.memory.pointer<u8>(&value.bytes.storage)) % 2 != 0
+    if width == 2 && internal std.platform.pointer_handle(std.memory.pointer<u8>(&value.bytes.storage)) % 2 != 0
     {
         try append_byte(&mut value.bytes, 0);
 
-        let bytes: &mut [u8] = trusted value.bytes.as_slice_mut();
+        let bytes: &mut [u8] = value.bytes.as_slice_mut();
         let mut index: usize = value.length;
 
         while index > 0
@@ -166,7 +166,7 @@ internal func path_from_buffer(pos buffer: std.bytes.Buffer) -> Result<Path, Pat
 
 internal func allocate_buffer(capacity: usize = 0) -> Result<std.bytes.Buffer, PathError>
 {
-    match trusted std.bytes.Buffer(capacity = capacity)
+    match std.bytes.Buffer(capacity = capacity)
     {
         case Ok(buffer) { return Ok(buffer); }
         case Error(_) { return Error(PathError.MemoryLayout); }
@@ -281,7 +281,7 @@ trusted internal func utf8_scalar(pos encoded: &[u8], index: usize, length: usiz
 
 internal func buffer_from_utf8(pos bytes: &[u8]) -> Result<std.bytes.Buffer, PathError>
 {
-    match trusted std.bytes.Buffer.from_slice(bytes)
+    match std.bytes.Buffer.from_slice(bytes)
     {
         case Ok(buffer) { return Ok(buffer); }
         case Error(_) { return Error(PathError.MemoryLayout); }
@@ -291,7 +291,7 @@ internal func buffer_from_utf8(pos bytes: &[u8]) -> Result<std.bytes.Buffer, Pat
 internal func append_bytes(pos buffer: &mut std.bytes.Buffer, pos bytes: &[u8]) -> Result<unit, PathError>
     ensures(isolated(storage = bytes.*, from = buffer))
 {
-    match trusted std.bytes.append(&mut buffer.*, bytes = bytes)
+    match std.bytes.append(&mut buffer.*, bytes = bytes)
     {
         case Ok(_) { return Ok(unit); }
         case Error(_) { return Error(PathError.MemoryLayout); }
@@ -300,7 +300,7 @@ internal func append_bytes(pos buffer: &mut std.bytes.Buffer, pos bytes: &[u8]) 
 
 internal func append_byte(pos buffer: &mut std.bytes.Buffer, pos value: u8) -> Result<unit, PathError>
 {
-    match trusted std.bytes.push(&mut buffer.*, value = value)
+    match std.bytes.push(&mut buffer.*, value = value)
     {
         case Ok(_) { return Ok(unit); }
         case Error(_) { return Error(PathError.MemoryLayout); }
@@ -430,7 +430,7 @@ internal func valid_native_text(pos value: &NativeText) -> bool
 
 internal func native_unit_bytes() -> usize
 {
-    return trusted internal std.platform.native_text_width() / 8;
+    return internal std.platform.native_text_width() / 8;
 }
 
 internal func native_unit(pos bytes: &[u8], index: usize) -> u32

@@ -15,7 +15,7 @@ trusted internal func wait_entry_access(
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &result.acquisition)
     )
 {
-    return trusted bray.runtime.bootstrap.host.host_access();
+    return bray.runtime.bootstrap.host.host_access();
 }
 
 trusted internal func registration_access(pos parent: &Reference) -> bray.runtime.bootstrap.host.HostLease
@@ -25,7 +25,7 @@ trusted internal func registration_access(pos parent: &Reference) -> bray.runtim
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &result.acquisition)
     )
 {
-    return trusted bray.runtime.bootstrap.host.host_access();
+    return bray.runtime.bootstrap.host.host_access();
 }
 
 trusted internal func dispatch_wait_access(pos owner: &Dispatch) -> bray.runtime.bootstrap.host.HostLease
@@ -35,5 +35,5 @@ trusted internal func dispatch_wait_access(pos owner: &Dispatch) -> bray.runtime
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &result.acquisition)
     )
 {
-    return trusted bray.runtime.bootstrap.host.host_access();
+    return bray.runtime.bootstrap.host.host_access();
 }

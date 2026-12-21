@@ -68,7 +68,7 @@ trusted func assert_default_integer_format<Value>(
 {
     let mut sink: std.format.ByteSink = try std.format.ByteSink(capacity = 0);
 
-    try trusted std.format.write<Value>(&mut sink, std.format.Argument<Value>(value));
+    try std.format.write<Value>(&mut sink, std.format.Argument<Value>(value));
 
     assert(std.bytes.equals(std.format.bytes(&sink), expected.as_bytes()));
 

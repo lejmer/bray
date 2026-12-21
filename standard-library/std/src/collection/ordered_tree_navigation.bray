@@ -15,7 +15,7 @@ internal func ordered_tree_search<Item, Key>(pos tree: &OrderedTree<Item>, pos k
             case none { break; }
         };
 
-        let item: &Item = trusted ordered_tree_item<Item>(tree, index = index);
+        let item: &Item = ordered_tree_item<Item>(tree, index = index);
 
         parent = current;
 
@@ -65,7 +65,7 @@ internal func ordered_tree_bound<Item, Key>(pos tree: &OrderedTree<Item>, pos ke
             case none { break; }
         };
 
-        let item: &Item = trusted ordered_tree_item<Item>(tree, index = index);
+        let item: &Item = ordered_tree_item<Item>(tree, index = index);
 
         match item.compare_key(key)
         {

@@ -112,7 +112,7 @@ trusted internal func wake_reference(pos reference: &bray.runtime.bootstrap.task
     {
         let mut guard = trusted bray.runtime.bootstrap.task.lock_cell(reference);
 
-        yield trusted guard.get().registration;
+        yield guard.get().registration;
     };
 
     if registration == 0
@@ -150,7 +150,7 @@ trusted internal func demand_lane(
 
     if let ?service = trusted workers(owner)
     {
-        return bray.runtime.bootstrap.worker.request(service, 0);
+        return trusted bray.runtime.bootstrap.worker.request(service, 0);
     }
 
     // Host startup forms the selected worker service before task start can

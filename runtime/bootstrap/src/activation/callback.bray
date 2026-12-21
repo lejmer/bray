@@ -143,7 +143,7 @@ trusted internal func prepare_invocation(
         execution = std.memory.address_of<bray.runtime.bootstrap.activation.requirements.Execution>(execution),
         descriptor = descriptor,
         context = context,
-        operation = trusted selected_operation(operation, argument),
+        operation = selected_operation(operation, argument),
         progress = std.memory.address_of_mut<bray.runtime.bootstrap.activation.Progress>(progress),
         records = std.memory.address_of_mut<bray.runtime.bootstrap.ReportRecords>(records),
         admission = 0

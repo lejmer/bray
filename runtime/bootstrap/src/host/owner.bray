@@ -51,11 +51,8 @@ trusted internal func initialize_host() -> u32
 
     let prepare_host_storage = trusted lambda() -> HostStorage?
         ensures(trusted prepared_host_storage(owner = &result))
-        uses(foreign_call, raw_memory, unchecked_init)
     {
-        let backing: std.memory.RawBuffer<Attachment>? = trusted internal bray.runtime.bootstrap.heap.try_buffer<
-            Attachment
-        >(1);
+        let backing: std.memory.RawBuffer<Attachment>? = internal bray.runtime.bootstrap.heap.try_buffer<Attachment>(1);
 
         let buffer: std.memory.RawBuffer<Attachment> = match consume backing
         {
@@ -66,7 +63,7 @@ trusted internal func initialize_host() -> u32
         let mut key: u64 = 0;
 
         let status: std.platform.PlatformStatus = trusted internal std.thread.platform_thread_storage_create(
-            trusted internal bray.runtime.bootstrap.thread.destruction.attachment_destructor_address(),
+            internal bray.runtime.bootstrap.thread.destruction.attachment_destructor_address(),
             std.memory.address_of_mut<u64>(&mut key),
         );
 
@@ -98,7 +95,7 @@ trusted internal func initialize_host() -> u32
         let mut cleanup_key: u64 = 0;
 
         let cleanup_status = trusted internal std.thread.platform_thread_storage_create(
-            trusted internal bray.runtime.bootstrap.thread.destruction.attachment_destructor_address(),
+            internal bray.runtime.bootstrap.thread.destruction.attachment_destructor_address(),
             std.memory.address_of_mut<u64>(&mut cleanup_key)
         );
 
@@ -116,7 +113,7 @@ trusted internal func initialize_host() -> u32
         let mut control_key: u64 = 0;
 
         let control_status = trusted internal std.thread.platform_thread_storage_create(
-            trusted internal bray.runtime.bootstrap.thread.destruction.context_destructor_address(),
+            internal bray.runtime.bootstrap.thread.destruction.context_destructor_address(),
             std.memory.address_of_mut<u64>(&mut control_key)
         );
 
@@ -152,7 +149,6 @@ trusted internal func initialize_host() -> u32
             )
             ensures(trusted host_access_live(owner = &lease.acquisition))
             executes(total)
-            uses(raw_memory, unchecked_alias)
         {
             let synchronization = trusted bray.runtime.bootstrap.host.lease_synchronization(lease);
 
@@ -168,7 +164,7 @@ trusted internal func initialize_host() -> u32
 
                 let usable = storage.usable();
 
-                trusted internal std.memory.swap_values<(HostStorage?)>(&mut host.storage, prepared);
+                internal std.memory.swap_values<(HostStorage?)>(&mut host.storage, prepared);
 
                 if !usable
                 {
@@ -191,14 +187,14 @@ trusted internal func initialize_host() -> u32
         return trusted finish_host_formation_locked(&lease, &mut anchor, &mut prepared);
     };
 
-    if trusted initialized()
+    if initialized()
     {
         return bray.runtime.bootstrap.STATUS_SUCCESS;
     }
 
     let started: Result<bool, u32> =
     {
-        let lease: HostLease = trusted host_access();
+        let lease: HostLease = host_access();
         let mut anchor: HostAnchor = trusted host_anchor(&lease);
 
         if !lease.active
@@ -224,7 +220,7 @@ trusted internal func initialize_host() -> u32
     // transition is reset, so even report destruction runs outside formation.
     let preparation: Result<u32, PanicReport> = catch
     {
-        let prepared = trusted prepare_host_storage();
+        let prepared = prepare_host_storage();
 
         yield trusted complete_host_formation(prepared);
     };
@@ -234,7 +230,7 @@ trusted internal func initialize_host() -> u32
         case Ok(status) { yield status; }
         case Error(incident)
         {
-            let empty = trusted empty_host_storage();
+            let empty = empty_host_storage();
 
             yield trusted complete_host_formation(empty);
         }
@@ -244,7 +240,7 @@ trusted internal func initialize_host() -> u32
 @abi(c)
 trusted internal func current_native_thread_identity() -> u64
 {
-    let lease: HostLease = trusted host_access();
+    let lease: HostLease = host_access();
     let anchor: HostAnchor = trusted host_anchor(&lease);
 
     if !lease.active
@@ -269,7 +265,7 @@ trusted internal func current_attachment_locked(pos lease: &HostLease) -> u64
         return 0;
     }
 
-    let attached = trusted load_attachment_identity(observed - 1);
+    let attached = load_attachment_identity(observed - 1);
 
     if attached != 0
     {
@@ -284,7 +280,7 @@ trusted internal func current_attachment_locked(pos lease: &HostLease) -> u64
     }
     else
     {
-        yield trusted load_attachment_identity(cleanup - 1);
+        yield load_attachment_identity(cleanup - 1);
     };
 }
 
@@ -360,7 +356,7 @@ trusted internal func insert_attachment(
     uses(raw_memory, unchecked_init)
 {
     {
-        let existing = trusted find_attachment(host, 0, native_thread);
+        let existing = find_attachment(host, 0, native_thread);
 
         if existing matches ?_
         {
@@ -393,7 +389,7 @@ trusted internal func insert_attachment(
 
     let buffer: &mut std.memory.RawBuffer<Attachment> = &mut host.attachments;
 
-    match consume trusted internal bray.runtime.bootstrap.heap.grow<Attachment>(buffer, prepared)
+    match consume internal bray.runtime.bootstrap.heap.grow<Attachment>(buffer, prepared)
     {
         case Ok(ready)
         {
@@ -433,7 +429,6 @@ trusted internal func shutdown_host() -> u32
 {
     let retire_storage = trusted lambda() -> (u32, HostStorage?, Result<std.platform.PlatformStatus, PanicReport>)
         ensures(trusted prepared_host_storage(owner = &result.1))
-        uses(foreign_call)
     {
         let succeeded: Result<std.platform.PlatformStatus, PanicReport> = Ok(internal std.platform.success_status());
 
@@ -468,7 +463,7 @@ trusted internal func shutdown_host() -> u32
 
             let host: &mut HostOwner = trusted host_value(lease, anchor);
 
-            if host.transitioning || retired matches ?_ || trusted bray.runtime.bootstrap.event.names_live(&host.events)
+            if host.transitioning || retired matches ?_ || bray.runtime.bootstrap.event.names_live(&host.events)
             {
                 return bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE;
             }
@@ -527,7 +522,7 @@ trusted internal func shutdown_host() -> u32
                 core.atomic.store<u64, 2>(&synchronization.key, 0);
                 core.atomic.store<u64, 2>(&synchronization.cleanup_key, 0);
                 core.atomic.store<u64, 2>(&synchronization.execution_key, 0);
-                trusted internal std.memory.swap_values<(HostStorage?)>(&mut host.storage, retired);
+                internal std.memory.swap_values<(HostStorage?)>(&mut host.storage, retired);
             }
 
             host.transitioning = true;
@@ -545,9 +540,9 @@ trusted internal func shutdown_host() -> u32
 
         let (selected, mut retired) =
         {
-            let lease: HostLease = trusted host_access();
+            let lease: HostLease = host_access();
             let mut anchor: HostAnchor = trusted host_anchor(&lease);
-            let mut empty = trusted empty_host_storage();
+            let mut empty = empty_host_storage();
 
             if !lease.active
             {
@@ -571,7 +566,7 @@ trusted internal func shutdown_host() -> u32
             {
                 if let ?execution_key = storage.execution_key
                 {
-                    let status = trusted internal std.thread.platform_thread_storage_destroy(execution_key);
+                    let status = internal std.thread.platform_thread_storage_destroy(execution_key);
 
                     if status.category == 0
                     {
@@ -581,21 +576,21 @@ trusted internal func shutdown_host() -> u32
 
                 if !storage.control_released
                 {
-                    let status = trusted internal std.thread.platform_thread_storage_destroy(storage.control_key);
+                    let status = internal std.thread.platform_thread_storage_destroy(storage.control_key);
 
                     storage.control_released = status.category == 0;
                 }
 
                 if !storage.cleanup_released
                 {
-                    let status = trusted internal std.thread.platform_thread_storage_destroy(storage.cleanup_key);
+                    let status = internal std.thread.platform_thread_storage_destroy(storage.cleanup_key);
 
                     storage.cleanup_released = status.category == 0;
                 }
 
                 if !storage.released
                 {
-                    let status = trusted internal std.thread.platform_thread_storage_destroy(storage.key);
+                    let status = internal std.thread.platform_thread_storage_destroy(storage.key);
 
                     storage.released = status.category == 0;
                 }
@@ -664,7 +659,7 @@ trusted internal func shutdown_host() -> u32
 
                 let usable = storage.usable();
 
-                trusted internal std.memory.swap_values<(HostStorage?)>(&mut host.storage, retired);
+                internal std.memory.swap_values<(HostStorage?)>(&mut host.storage, retired);
 
                 if usable
                 {
@@ -680,12 +675,12 @@ trusted internal func shutdown_host() -> u32
             }
         }
 
-        trusted internal std.memory.swap_values<(std.memory.RawBuffer<bray.runtime.bootstrap.host.product.Product>?)>(
+        internal std.memory.swap_values<(std.memory.RawBuffer<bray.runtime.bootstrap.host.product.Product>?)>(
             &mut host.products,
             products
         );
 
-        trusted internal std.memory.swap_values<(std.memory.RawBuffer<bray.runtime.bootstrap.event.DirectoryEntry>?)>(
+        internal std.memory.swap_values<(std.memory.RawBuffer<bray.runtime.bootstrap.event.DirectoryEntry>?)>(
             &mut host.events,
             events
         );
@@ -695,7 +690,7 @@ trusted internal func shutdown_host() -> u32
         return bray.runtime.bootstrap.STATUS_SUCCESS;
     };
 
-    let (selected, mut retired, destroyed) = trusted retire_storage();
+    let (selected, mut retired, destroyed) = retire_storage();
 
     if selected != bray.runtime.bootstrap.STATUS_SUCCESS && selected != bray.runtime.bootstrap.STATUS_NOT_INITIALIZED
     {

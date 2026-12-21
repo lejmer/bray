@@ -50,7 +50,7 @@ trusted internal func invoke_task(pos pointer: DataPointer<bray.runtime.bootstra
         return;
     }
 
-    if has_execution(&selected)
+    if trusted has_execution(&selected)
     {
         let native = trusted native_invocation(trusted bound_execution(&selected));
 
@@ -91,7 +91,7 @@ trusted internal func enter_producer(
 {
     let execution = trusted bray.runtime.bootstrap.activation.callback.execution(owner);
     let resumable = bray.runtime.bootstrap.activation.callback.resumable(owner.operation);
-    let selected = trusted current();
+    let selected = current();
 
     if selected.status != 0
     {
@@ -168,7 +168,7 @@ trusted internal func readiness_status(pos owner: &bray.runtime.bootstrap.activa
     )
 {
     let snapshot = trusted bray.runtime.bootstrap.activation.callback.execution(owner);
-    let selected = trusted current();
+    let selected = current();
 
     let lane = if selected.status == 0
     {
@@ -189,7 +189,7 @@ trusted internal func readiness_status(pos owner: &bray.runtime.bootstrap.activa
     }
     else
     {
-        yield trusted bray.runtime.bootstrap.host.current_native_thread_identity();
+        yield bray.runtime.bootstrap.host.current_native_thread_identity();
     };
 
     let required: bray.runtime.bootstrap.scheduler.Requirements =
@@ -212,7 +212,7 @@ trusted internal func readiness_status(pos owner: &bray.runtime.bootstrap.activa
         )
         executes(pure, total) {};
 
-    trusted authorize(current_lane_pointer, requirements);
+    authorize(current_lane_pointer, requirements);
 
     return if trusted bray.runtime.bootstrap.scheduler.compatibility(current_lane_pointer, requirements, thread) != 0
     {
@@ -240,7 +240,7 @@ trusted internal func cancel_task_wait()
     ensures(trusted bray.runtime.bootstrap.entry.native_entry(), trusted bray.runtime.bootstrap.pool.protocol_access())
     uses(intrinsic)
 {
-    let selected = trusted current();
+    let selected = current();
 
     if selected.status != 0
     {
@@ -273,7 +273,7 @@ trusted internal func current_native_context(pos selected: &Current) -> usize
         let reference = trusted take_task_view(&task);
         let mut guard = trusted bray.runtime.bootstrap.task.lock_cell(reference);
 
-        return trusted guard.get().native_context;
+        return guard.get().native_context;
     }
 
     return 0;

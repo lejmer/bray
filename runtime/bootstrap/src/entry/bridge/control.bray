@@ -41,7 +41,7 @@ trusted internal func store_control(
     executes(total)
     uses(intrinsic)
 {
-    let address = trusted bray.runtime.bootstrap.entry.bridge.address.control(selected);
+    let address = bray.runtime.bootstrap.entry.bridge.address.control(selected);
     let key = core.atomic.load<u64, 1>(&synchronization.control_key);
 
     if key == 0

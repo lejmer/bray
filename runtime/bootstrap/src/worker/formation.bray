@@ -144,7 +144,7 @@ trusted internal func select_worker(pos owner: &Reference, pos state: &State) ->
                 return
                 {
                     marker = WorkerMarker {},
-                    pointer = trusted std.memory.shared_owner<Worker>(std.memory.pointer<Worker>(&rows[index]))
+                    pointer = std.memory.shared_owner<Worker>(std.memory.pointer<Worker>(&rows[index]))
                 };
             }
         }
@@ -202,7 +202,7 @@ trusted internal func ensure(pos reference: &Reference, pos close_on_failure: bo
                 case ?row { yield FormationChoice.Existing(row); }
                 case none
                 {
-                    let reserved = trusted bray.runtime.bootstrap.heap.reserve<std.memory.RawBuffer<Worker>>(
+                    let reserved = bray.runtime.bootstrap.heap.reserve<std.memory.RawBuffer<Worker>>(
                         &mut state.entries,
                         &mut prepared
                     );
@@ -338,7 +338,7 @@ trusted internal func publish_worker(
 
     if let ?entries = state.entries
     {
-        trusted internal std.memory.initialize_spare<std.memory.RawBuffer<Worker>>(&mut entries, node);
+        internal std.memory.initialize_spare<std.memory.RawBuffer<Worker>>(&mut entries, node);
     }
     else
     {
@@ -351,7 +351,7 @@ trusted internal func publish_worker(
         reference =
         {
             marker = WorkerMarker {},
-            pointer = trusted std.memory.shared_owner<Worker>(pointer)
+            pointer = std.memory.shared_owner<Worker>(pointer)
         }
     };
 }
@@ -360,17 +360,17 @@ trusted internal func prepare_worker(pos reference: &Reference) -> std.memory.Ra
     requires(trusted retained(owner = &reference.marker))
     ensures(trusted retained(owner = &reference.marker))
 {
-    let mut prepared = trusted bray.runtime.bootstrap.heap.try_buffer<Worker>(1);
+    let mut prepared = bray.runtime.bootstrap.heap.try_buffer<Worker>(1);
 
     if let ?storage = prepared
     {
-        trusted internal std.memory.initialize_spare<Worker>(
+        internal std.memory.initialize_spare<Worker>(
             &mut storage,
             {
                 pool =
                 {
                     marker = Marker {},
-                    pointer = trusted std.memory.shared_owner<Domain>(reference.pointer.address)
+                    pointer = std.memory.shared_owner<Domain>(reference.pointer.address)
                 },
                 handle = core.atomic.initialize<u64>(0),
                 identity = core.atomic.initialize<u64>(0),
@@ -447,7 +447,7 @@ trusted internal func await_worker(pos reference: &WorkerReference) -> Failure
 
         if handle != 0
         {
-            let status = trusted internal std.thread.platform_thread_join(handle);
+            let status = internal std.thread.platform_thread_join(handle);
 
             if status.category != 0
             {
@@ -473,5 +473,5 @@ trusted internal func prepare_collection(
     requires(trusted retained(owner = &reference.marker))
     ensures(trusted retained(owner = &reference.marker))
 {
-    return trusted bray.runtime.bootstrap.heap.try_buffer<std.memory.RawBuffer<Worker>>(capacity);
+    return bray.runtime.bootstrap.heap.try_buffer<std.memory.RawBuffer<Worker>>(capacity);
 }

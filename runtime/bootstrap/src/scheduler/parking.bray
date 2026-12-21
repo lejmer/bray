@@ -86,7 +86,7 @@ trusted internal func register_parking(pos owner: &Reference) -> u32
 {
     let value = trusted domain(owner);
     let mut guard = trusted lock(value);
-    let state = trusted guard.get();
+    let state = guard.get();
     let mut group: usize = 0;
 
     while group < 2
@@ -123,7 +123,7 @@ trusted internal func withdraw_parking(pos owner: &Reference, pos group: u32)
     let drained =
     {
         let mut guard = trusted lock(value);
-        let state = trusted guard.get();
+        let state = guard.get();
 
         if state.waiters[index] == 0
         {
@@ -151,12 +151,12 @@ trusted internal func notify_ready(pos owner: &Reference)
     {
         let mut guard = trusted lock(value);
 
-        let state = trusted guard.get();
+        let state = guard.get();
 
-        yield trusted prepare_signal(value, &state.*);
+        yield prepare_signal(value, &state.*);
     };
 
-    trusted notify(value, notifications);
+    notify(value, notifications);
 }
 
 trusted internal func park_reference(pos owner: &Reference, pos group: u32, pos milliseconds: u32)
@@ -167,10 +167,10 @@ trusted internal func park_reference(pos owner: &Reference, pos group: u32, pos 
 
     if group == 2
     {
-        trusted internal std.atomic.platform_wait_word_for(&value.signals[0], 1, milliseconds);
+        internal std.atomic.platform_wait_word_for(&value.signals[0], 1, milliseconds);
 
         return;
     }
 
-    trusted internal std.atomic.platform_wait_word_for(&value.signals[group as usize], 0, milliseconds);
+    internal std.atomic.platform_wait_word_for(&value.signals[group as usize], 0, milliseconds);
 }

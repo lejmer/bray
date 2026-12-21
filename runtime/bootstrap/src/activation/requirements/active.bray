@@ -53,7 +53,7 @@ trusted internal func active(
     ) -> State
         requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
         ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
-        uses(layout_reinterpret)
+        uses(foreign_call, layout_reinterpret)
     {
         let authorize = trusted lambda(
             pos callback: FunctionPointer<Query>,
@@ -68,7 +68,7 @@ trusted internal func active(
             )
             executes(pure, total) {};
 
-        trusted authorize(callback, context, state, operation, argument);
+        authorize(callback, context, state, operation, argument);
 
         let selected = trusted std.memory.callable_from_pointer<Query>(callback);
 

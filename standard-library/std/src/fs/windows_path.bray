@@ -125,7 +125,7 @@ trusted internal func windows_path_operation_status(pos result: i32) -> std.plat
 {
     if result == 0
     {
-        return trusted internal std.platform.windows_error_status();
+        return internal std.platform.windows_error_status();
     }
 
     return internal std.platform.success_status();
@@ -141,11 +141,11 @@ trusted internal func platform_file_metadata_value(pos handle: u64) -> Result<Fi
     );
 
     if trusted std.os.windows.get_file_information_by_handle(
-        trusted internal std.platform.handle_pointer(handle),
+        internal std.platform.handle_pointer(handle),
         data = data,
     ) == 0
     {
-        return Error(trusted internal windows_io_error());
+        return Error(internal windows_io_error());
     }
 
     return internal windows_metadata(&storage[..], size_high_offset = 32, size_low_offset = 36);
@@ -176,7 +176,7 @@ trusted internal func platform_path_metadata_value(pos path: PlatformPath) -> Re
                 data = data,
             ) == 0
             {
-                return Error(trusted internal windows_io_error());
+                return Error(internal windows_io_error());
             }
 
             return internal windows_metadata(&storage[..], size_high_offset = 28, size_low_offset = 32);
@@ -187,5 +187,5 @@ trusted internal func platform_path_metadata_value(pos path: PlatformPath) -> Re
 
 trusted internal func windows_io_error() -> std.io.IoError
 {
-    return internal std.io.platform_status_error(trusted internal std.platform.windows_error_status());
+    return internal std.io.platform_status_error(internal std.platform.windows_error_status());
 }

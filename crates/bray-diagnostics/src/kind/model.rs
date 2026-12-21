@@ -360,6 +360,10 @@ define_diagnostic_kinds! {
     CheckingBorrowsEntryOwnedInput,
     CheckingBrokenIsolation,
     CheckingCircularBorrow,
+    /// An operation that needs a trust boundary is outside every trust boundary.
+    CheckingMissingTrustBoundary,
+    /// A trust boundary covers no operation that needs one.
+    CheckingRedundantTrustBoundary,
     /// A standalone expression produces a value that is not explicitly discarded.
     CheckingIgnoredExpressionResult,
     /// A half-open range uses an element type outside the integer representations.
@@ -960,6 +964,8 @@ impl DiagnosticKind {
             Self::CheckingBorrowsEntryOwnedInput => 7175,
             Self::CheckingBrokenIsolation => 7176,
             Self::CheckingCircularBorrow => 7179,
+            Self::CheckingMissingTrustBoundary => 7180,
+            Self::CheckingRedundantTrustBoundary => 7181,
             Self::CheckingInapplicableMember => 7177,
             Self::CheckingIgnoredExpressionResult => 7131,
             Self::CheckingRangeElementTypeMustBeInteger => 7098,
@@ -1352,6 +1358,8 @@ impl DiagnosticKind {
             Self::CheckingBorrowsEntryOwnedInput => "checking_borrows_entry_owned_input",
             Self::CheckingBrokenIsolation => "checking_broken_isolation",
             Self::CheckingCircularBorrow => "checking_circular_borrow",
+            Self::CheckingMissingTrustBoundary => "checking_missing_trust_boundary",
+            Self::CheckingRedundantTrustBoundary => "checking_redundant_trust_boundary",
             Self::CheckingIgnoredExpressionResult => "checking_ignored_expression_result",
             Self::CheckingRangeElementTypeMustBeInteger => "checking_range_element_type_must_be_integer",
             Self::CheckingNoCompatiblePropagationBoundary => CHECKING_PROPAGATION_BOUNDARY_KEY,

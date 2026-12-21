@@ -57,11 +57,11 @@ struct ChildCommand
 
     construct(pos executable: std.path.Path) -> Result<Self, ChildError>
     {
-        let initial_arguments: std.collection.List<std.path.NativeText> = try trusted empty_list<std.path.NativeText>(
+        let initial_arguments: std.collection.List<std.path.NativeText> = try empty_list<std.path.NativeText>(
             kind = Creation
         );
 
-        let initial_environment: std.collection.List<EnvironmentEntry> = try trusted inherited_environment();
+        let initial_environment: std.collection.List<EnvironmentEntry> = try inherited_environment();
 
         return Ok(
             {
@@ -81,19 +81,19 @@ struct ChildCommand
 
     mut func argument(pos value: std.path.NativeText) -> Result<unit, ChildError>
     {
-        return trusted push_value<std.path.NativeText>(&mut self.state.argument_values, value, kind = Creation);
+        return push_value<std.path.NativeText>(&mut self.state.argument_values, value, kind = Creation);
     }
 
     mut func environment_policy(policy: EnvironmentPolicy) -> Result<unit, ChildError>
     {
-        trusted std.collection.clear<EnvironmentEntry>(&mut self.state.environment_values);
+        std.collection.clear<EnvironmentEntry>(&mut self.state.environment_values);
 
         match policy
         {
             case Empty { return Ok(unit); }
             case InheritSnapshot
             {
-                try trusted append_inherited_environment(&mut self.state.environment_values);
+                try append_inherited_environment(&mut self.state.environment_values);
 
                 return Ok(unit);
             }
@@ -102,9 +102,9 @@ struct ChildCommand
 
     mut func set_environment(pos key: std.path.NativeText, pos value: std.path.NativeText) -> Result<unit, ChildError>
     {
-        trusted remove_environment_entry(&mut self.state.environment_values, key = &key);
+        remove_environment_entry(&mut self.state.environment_values, key = &key);
 
-        return trusted push_value<EnvironmentEntry>(
+        return push_value<EnvironmentEntry>(
             &mut self.state.environment_values,
             {
                 key = key,
@@ -116,7 +116,7 @@ struct ChildCommand
 
     mut func remove_environment(pos key: &std.path.NativeText) -> unit
     {
-        trusted remove_environment_entry(&mut self.state.environment_values, key = key);
+        remove_environment_entry(&mut self.state.environment_values, key = key);
     }
 
     mut func working_directory(pos path: std.path.Path) -> unit
@@ -141,7 +141,7 @@ struct ChildCommand
 
     consume func spawn() -> Result<ChildProcess, ChildError>
     {
-        return trusted spawn_child(self.state);
+        return spawn_child(self.state);
     }
 }
 
@@ -183,14 +183,14 @@ struct ChildProcess
             return Ok(unit);
         }
 
-        try trusted close_retained_pipes(&mut self.state);
+        try close_retained_pipes(&mut self.state);
 
         if !self.state.is_open
         {
             return Ok(unit);
         }
 
-        _ = try trusted force_child_termination(&mut self);
+        _ = try force_child_termination(&mut self);
 
         return Ok(unit);
     }
@@ -198,52 +198,52 @@ struct ChildProcess
     trusted destruct()
     {
         let mut state = self.state;
-        _ = trusted close_retained_pipes(&mut state);
+        _ = close_retained_pipes(&mut state);
 
         if state.is_open
         {
-            _ = trusted internal platform_child_dispose(state.handle);
+            _ = internal platform_child_dispose(state.handle);
         }
     }
 
     mut func take_standard_input() -> ChildInput?
     {
-        return trusted internal std.process.child_input(handle = &mut self.state.standard_input);
+        return internal std.process.child_input(handle = &mut self.state.standard_input);
     }
 
     mut func take_standard_output() -> ChildOutput?
     {
-        return trusted internal std.process.child_output(handle = &mut self.state.standard_output);
+        return internal std.process.child_output(handle = &mut self.state.standard_output);
     }
 
     mut func take_standard_error() -> ChildOutput?
     {
-        return trusted internal std.process.child_output(handle = &mut self.state.standard_error);
+        return internal std.process.child_output(handle = &mut self.state.standard_error);
     }
 
     mut func request_termination() -> Result<unit, ChildError>
     {
-        return trusted request_child_termination(&mut self);
+        return request_child_termination(&mut self);
     }
 
     mut func wait() -> Result<ExitStatus, ChildError>
         ensures(result matches Error(_) || ChildProcess.complete(value = &self))
     {
-        return trusted wait_for_child(&mut self);
+        return wait_for_child(&mut self);
     }
 
     mut func force_termination() -> Result<ExitStatus, ChildError>
         ensures(result matches Error(_) || ChildProcess.complete(value = &self))
     {
-        return trusted force_child_termination(&mut self);
+        return force_child_termination(&mut self);
     }
 }
 
 trusted internal func inherited_environment() -> Result<std.collection.List<EnvironmentEntry>, ChildError>
 {
-    let mut values: std.collection.List<EnvironmentEntry> = try trusted empty_list<EnvironmentEntry>(kind = Creation);
+    let mut values: std.collection.List<EnvironmentEntry> = try empty_list<EnvironmentEntry>(kind = Creation);
 
-    try trusted append_inherited_environment(&mut values);
+    try append_inherited_environment(&mut values);
 
     return Ok(values);
 }
@@ -261,7 +261,7 @@ trusted internal func append_inherited_environment(
 
         match consume next_entry
         {
-            case ?value { try trusted push_value<EnvironmentEntry>(&mut values.*, value, kind = Creation); }
+            case ?value { try push_value<EnvironmentEntry>(&mut values.*, value, kind = Creation); }
             case none { return Error(internal std.process.allocation_child_error(kind = Creation)); }
         }
 
@@ -273,7 +273,7 @@ trusted internal func append_inherited_environment(
 
 trusted internal func empty_list<T>(kind: ChildErrorKind) -> Result<std.collection.List<T>, ChildError>
 {
-    let created: Result<std.collection.List<T>, std.memory.MemoryLayoutError> = trusted std.collection.List<T>();
+    let created: Result<std.collection.List<T>, std.memory.MemoryLayoutError> = std.collection.List<T>();
 
     match consume created
     {
@@ -288,7 +288,7 @@ trusted internal func push_value<T>(
     kind: ChildErrorKind,
 ) -> Result<unit, ChildError>
 {
-    let pushed: Result<unit, std.memory.MemoryLayoutError> = trusted std.collection.push<T>(&mut values.*, value);
+    let pushed: Result<unit, std.memory.MemoryLayoutError> = std.collection.push<T>(&mut values.*, value);
 
     match consume pushed
     {
@@ -306,7 +306,7 @@ trusted internal func remove_environment_entry(
     {
         case ?index
         {
-            _ = trusted std.collection.remove<EnvironmentEntry>(&mut values.*, index = index);
+            _ = std.collection.remove<EnvironmentEntry>(&mut values.*, index = index);
         }
         case none {}
     }
@@ -323,7 +323,7 @@ internal func environment_entry_index(
     {
         let entries: &[EnvironmentEntry] = values.as_slice();
 
-        let equal: bool = trusted internal std.platform.environment_keys_equal(
+        let equal: bool = internal std.platform.environment_keys_equal(
             internal std.path.native_bytes(&entries[index].key),
             internal std.path.native_bytes(key),
         );
@@ -358,7 +358,7 @@ trusted internal func spawn_child(pos state: ChildCommandState) -> Result<ChildP
     {
         case ?directory
         {
-            return trusted spawn_child_request(
+            return spawn_child_request(
                 executable,
                 working_directory = internal std.process.path_span(path = &directory),
                 arguments = &argument_views,
@@ -370,7 +370,7 @@ trusted internal func spawn_child(pos state: ChildCommandState) -> Result<ChildP
         }
         case none
         {
-            return trusted spawn_child_request(
+            return spawn_child_request(
                 executable,
                 working_directory = internal std.process.empty_span(),
                 arguments = &argument_views,
@@ -398,7 +398,7 @@ trusted internal func spawn_child_request(
     let mut output: u64 = 0;
     let mut error: u64 = 0;
 
-    let status: std.platform.PlatformStatus = trusted internal std.process.platform_child_spawn(
+    let status: std.platform.PlatformStatus = internal std.process.platform_child_spawn(
         executable,
         working_directory = working_directory,
         arguments = arguments.as_slice(),
@@ -432,18 +432,14 @@ trusted internal func argument_spans(
     pos values: &std.collection.List<std.path.NativeText>
 ) -> Result<std.collection.List<&[u8]>, ChildError>
 {
-    let mut spans: std.collection.List<&[u8]> = try trusted empty_list<&[u8]>(kind = Creation);
+    let mut spans: std.collection.List<&[u8]> = try empty_list<&[u8]>(kind = Creation);
 
     let entries: &[std.path.NativeText] = values.as_slice();
     let mut index: usize = 0;
 
     while index < std.collection.length<std.path.NativeText>(values)
     {
-        try trusted push_value<&[u8]>(
-            &mut spans,
-            internal std.process.native_text_bytes(&entries[index]),
-            kind = Creation,
-        );
+        try push_value<&[u8]>(&mut spans, internal std.process.native_text_bytes(&entries[index]), kind = Creation);
 
         index += 1;
     }
@@ -455,7 +451,7 @@ trusted internal func environment_spans(
     pos values: &std.collection.List<EnvironmentEntry>
 ) -> Result<std.collection.List<PlatformEnvironmentEntry>, ChildError>
 {
-    let mut spans: std.collection.List<PlatformEnvironmentEntry> = try trusted empty_list<PlatformEnvironmentEntry>(
+    let mut spans: std.collection.List<PlatformEnvironmentEntry> = try empty_list<PlatformEnvironmentEntry>(
         kind = Creation
     );
 
@@ -464,7 +460,7 @@ trusted internal func environment_spans(
 
     while index < std.collection.length<EnvironmentEntry>(values)
     {
-        try trusted push_value<PlatformEnvironmentEntry>(
+        try push_value<PlatformEnvironmentEntry>(
             &mut spans,
             {
                 key = internal std.process.native_text_bytes(&entries[index].key),
@@ -482,7 +478,7 @@ trusted internal func environment_spans(
 trusted internal func wait_for_child(pos child: &mut ChildProcess) -> Result<ExitStatus, ChildError>
     ensures(result matches Error(_) || ChildProcess.complete(value = &child.*))
 {
-    try trusted close_retained_pipes(&mut child.state);
+    try close_retained_pipes(&mut child.state);
 
     if !child.state.is_open
     {
@@ -508,7 +504,7 @@ trusted internal func wait_for_child(pos child: &mut ChildProcess) -> Result<Exi
         return Error(internal std.process.invalid_child_error(kind = Waiting));
     }
 
-    let reaped: std.platform.PlatformStatus = trusted internal std.process.platform_child_reap(
+    let reaped: std.platform.PlatformStatus = internal std.process.platform_child_reap(
         child = child.state.handle,
         status = std.memory.address_of_mut(&mut status),
     );
@@ -534,7 +530,7 @@ trusted internal func request_child_termination(pos child: &mut ChildProcess) ->
         return Error(internal std.process.invalid_child_error(kind = Termination));
     }
 
-    let status: std.platform.PlatformStatus = trusted internal std.process.platform_child_terminate(
+    let status: std.platform.PlatformStatus = internal std.process.platform_child_terminate(
         child = child.state.handle,
         mode = 0,
     );
@@ -550,14 +546,14 @@ trusted internal func force_child_termination(pos child: &mut ChildProcess) -> R
         return Error(internal std.process.invalid_child_error(kind = Termination));
     }
 
-    let terminated: std.platform.PlatformStatus = trusted internal std.process.platform_child_terminate(
+    let terminated: std.platform.PlatformStatus = internal std.process.platform_child_terminate(
         child = child.state.handle,
         mode = 1,
     );
 
     try internal std.process.child_status(terminated, kind = Termination);
 
-    return trusted wait_for_child(&mut child.*);
+    return wait_for_child(&mut child.*);
 }
 
 trusted internal func close_retained_pipes(pos state: &mut ChildProcessState) -> Result<unit, ChildError>
@@ -575,15 +571,15 @@ trusted internal func close_retained_pipes(pos state: &mut ChildProcessState) ->
         return Ok(unit);
     }
 
-    let (input_status, input) = trusted close_retained_pipe(state.standard_input);
+    let (input_status, input) = close_retained_pipe(state.standard_input);
 
     state.standard_input = input;
 
-    let (output_status, output) = trusted close_retained_pipe(state.standard_output);
+    let (output_status, output) = close_retained_pipe(state.standard_output);
 
     state.standard_output = output;
 
-    let (error_status, error) = trusted close_retained_pipe(state.standard_error);
+    let (error_status, error) = close_retained_pipe(state.standard_error);
 
     state.standard_error = error;
 
@@ -605,7 +601,7 @@ trusted internal func close_retained_pipe(pos handle: u64) -> (std.platform.Plat
         return (internal std.platform.success_status(), 0);
     }
 
-    let (status, released) = trusted internal std.platform.resource.close(handle);
+    let (status, released) = internal std.platform.resource.close(handle);
 
     if released
     {

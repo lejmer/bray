@@ -93,12 +93,12 @@ trusted internal func divide_small(pos value: &Natural, pos divisor: u64) -> (Na
 {
     assert(divisor != 0);
 
-    let source = trusted read_words(value);
-    let mut result = trusted zeroed(source.length());
-    let destination = trusted write_words(&mut result);
+    let source = read_words(value);
+    let mut result = zeroed(source.length());
+    let destination = write_words(&mut result);
     let inexact: bool = divide_word_slice(source, 0, divisor, destination);
 
-    return (trusted trim(result), inexact);
+    return (trim(result), inexact);
 }
 
 internal func divide_word_slice(
@@ -143,23 +143,23 @@ trusted internal func divide(pos numerator: &Natural, pos denominator: &Natural)
 
     assert(b_count != 0);
 
-    if trusted compare_shifted(numerator, denominator, 0, false) < 0
+    if compare_shifted(numerator, denominator, 0, false) < 0
     {
-        return (trusted zeroed(0), a_count != 0);
+        return (zeroed(0), a_count != 0);
     }
 
     if b_count == 1
     {
-        return trusted divide_small(numerator, trusted word(denominator, 0));
+        return divide_small(numerator, word(denominator, 0));
     }
 
-    let shift: usize = 64 - significant_bits(trusted word(denominator, b_count - 1));
-    let normalized = trusted shift_left(denominator, shift);
-    let mut remaining = trusted zeroed(a_count + 1);
-    let shifted = trusted shift_left(numerator, shift);
-    let source = trusted read_words(&shifted);
-    let u = trusted write_words(&mut remaining);
-    let v = trusted read_words(&normalized);
+    let shift: usize = 64 - significant_bits(word(denominator, b_count - 1));
+    let normalized = shift_left(denominator, shift);
+    let mut remaining = zeroed(a_count + 1);
+    let shifted = shift_left(numerator, shift);
+    let source = read_words(&shifted);
+    let u = write_words(&mut remaining);
+    let v = read_words(&normalized);
     let mut index: usize = 0;
 
     while index < source.length()
@@ -168,11 +168,11 @@ trusted internal func divide(pos numerator: &Natural, pos denominator: &Natural)
         index += 1;
     }
 
-    let mut result = trusted zeroed(a_count - b_count + 1);
-    let q = trusted write_words(&mut result);
+    let mut result = zeroed(a_count - b_count + 1);
+    let q = write_words(&mut result);
     let inexact: bool = divide_normalized(u, v, q);
 
-    return (trusted trim(result), inexact);
+    return (trim(result), inexact);
 }
 
 // u has one extra high word, v is normalized and q has u.length - v.length

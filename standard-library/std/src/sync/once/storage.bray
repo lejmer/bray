@@ -19,14 +19,14 @@ impl Once<T>
         writes()
         executes(total)
     {
-        return core.atomic.load<u32, 1>(&(trusted self.state()).phase) == std.sync.once.INITIALIZED;
+        return core.atomic.load<u32, 1>(&self.state().phase) == std.sync.once.INITIALIZED;
     }
 
     internal func try_get() -> (&T)?
         writes()
         executes(total)
     {
-        if !trusted self.initialized()
+        if !self.initialized()
         {
             return none;
         }
@@ -38,9 +38,9 @@ impl Once<T>
         uses(intrinsic)
         with(disposable<T>())
     {
-        if !trusted self.initialized()
+        if !self.initialized()
         {
-            if core.atomic.load<u32, 1>(&(trusted self.state()).phase) != std.sync.once.EMPTY
+            if core.atomic.load<u32, 1>(&self.state().phase) != std.sync.once.EMPTY
             {
                 // Unique ownership excludes a live initialization attempt.
                 trusted core.target.abort();
@@ -49,7 +49,7 @@ impl Once<T>
             return none;
         }
 
-        let state = trusted self.state();
+        let state = self.state();
 
         let take = trusted lambda(pos owner: &std.sync.Once<T>) -> T
             requires(
@@ -58,7 +58,7 @@ impl Once<T>
             )
             uses(raw_memory)
         {
-            let pointer = trusted std.sync.once.value_address<T>(trusted owner.state());
+            let pointer = std.sync.once.value_address<T>(owner.state());
 
             let permit = trusted lambda(pos owner: &std.sync.Once<T>, pos pointer: DataPointer<T>)
                 requires(

@@ -96,7 +96,7 @@ trusted internal func prepare_retirement(pos owner: &bray.runtime.bootstrap.host
 
     // An explicit withdrawal may already have restored an enclosing context.
     // Clear only this actual owner's borrowed address before freeing it.
-    let installed = match consume trusted bray.runtime.bootstrap.host.execution_context(none)
+    let installed = match consume bray.runtime.bootstrap.host.execution_context(none)
     {
         case Ok(value) { yield value; }
         case Error(_) { yield trusted core.target.abort(); }
@@ -104,7 +104,7 @@ trusted internal func prepare_retirement(pos owner: &bray.runtime.bootstrap.host
 
     if trusted core.target.address_equal<u8>(installed, owner.resource.address)
     {
-        match consume trusted bray.runtime.bootstrap.host.execution_context(std.memory.null<u8>())
+        match consume bray.runtime.bootstrap.host.execution_context(std.memory.null<u8>())
         {
             case Ok(_) {}
             case Error(_) { trusted core.target.abort(); }
@@ -178,7 +178,7 @@ trusted internal func retire_driver(pos owner: bray.runtime.bootstrap.host.Execu
         trusted core.target.abort();
     }
 
-    let status = retire_driver_resources(attachment, previous, identity);
+    let status = trusted retire_driver_resources(attachment, previous, identity);
     _ = retired;
 
     return status;

@@ -15,7 +15,7 @@ using std.run;
 func start<State, T>(pos entry: Entry<State, T>, pos state: State) -> Result<Thread<T>, ThreadError>
     with(transferable<State>(), self_contained<State>(), transferable<T>())
 {
-    return trusted internal start_with_completion<State, T>(entry, state, completion_event = 0);
+    return internal start_with_completion<State, T>(entry, state, completion_event = 0);
 }
 
 trusted internal func start_with_completion<State, T>(
@@ -26,13 +26,13 @@ trusted internal func start_with_completion<State, T>(
     with(transferable<State>(), transferable<T>())
 {
     // The construction ends inside the creation, so nothing can release the storage once the handle owns it.
-    let (owner, storage) = try trusted internal create_native_thread<State, T>(
+    let (owner, storage) = try internal create_native_thread<State, T>(
         entry,
         state,
         completion_event = completion_event,
     );
 
-    let identity: u64 = trusted internal await_thread_identity<T>(storage);
+    let identity: u64 = internal await_thread_identity<T>(storage);
 
     let handed_over = trusted lambda(pos storage: DataPointer<TransferredThreadValue<ThreadStorage<T>>>)
         ensures(trusted core.memory.shared_ownership<TransferredThreadValue<ThreadStorage<T>>>(pointer = storage))
@@ -70,7 +70,7 @@ trusted internal func create_native_thread<State, T>(
         native = std.memory.null<TransferredThreadValue<NativeThreadStart<State, T>>>(),
     };
 
-    let storage: DataPointer<TransferredThreadValue<ThreadStorage<T>>> = trusted internal allocate_thread_value<
+    let storage: DataPointer<TransferredThreadValue<ThreadStorage<T>>> = internal allocate_thread_value<
         ThreadStorage<T>
     >(
         {
@@ -99,7 +99,7 @@ trusted internal func create_native_thread<State, T>(
         storage = storage,
     };
 
-    native_start.work = trusted internal allocate_thread_value<ThreadStart<State, T>>(
+    native_start.work = internal allocate_thread_value<ThreadStart<State, T>>(
         {
             entry = entry,
             state = state,
@@ -108,11 +108,11 @@ trusted internal func create_native_thread<State, T>(
     );
 
     let native_context: DataPointer<TransferredThreadValue<NativeThreadStart<State, T>>> =
-        trusted internal allocate_thread_value<NativeThreadStart<State, T>>(native_start);
+        internal allocate_thread_value<NativeThreadStart<State, T>>(native_start);
 
     construction.native = native_context;
 
-    let callback = trusted internal native_thread_entry();
+    let callback = internal native_thread_entry();
 
     let context_bytes: DataPointer<u8> = trusted std.memory.reinterpret<
         u8,
@@ -168,7 +168,7 @@ func park()
 
     assert(address != 0, "only a Bray-created native thread can park through std.thread");
 
-    let control: &ThreadControl = trusted internal control_from_address(address = address);
+    let control: &ThreadControl = internal control_from_address(address = address);
 
     let mut token: u32 = control.park_token.exchange(0, order = std.atomic.ReadModifyWriteOrder.Acquire);
 
@@ -182,17 +182,17 @@ func park()
 async func run<State, T>(pos entry: Entry<State, T>, pos state: State) -> Result<T, ThreadError>
     with(transferable<State>(), transferable<T>())
 {
-    let event: std.task.TaskEvent = trusted internal std.task.event();
+    let event: std.task.TaskEvent = internal std.task.event();
 
-    let mut thread: Thread<T> = try trusted internal start_with_completion<State, T>(
+    let mut thread: Thread<T> = try internal start_with_completion<State, T>(
         entry,
         state,
         completion_event = event.value,
     );
 
-    await trusted internal std.task.wait(&event);
+    await internal std.task.wait(&event);
 
-    let outcome: RunResult<T> = trusted internal observe_thread<T>(
+    let outcome: RunResult<T> = internal observe_thread<T>(
         &mut thread,
         request_cancellation = false,
         propagate_caller_cancellation = true,
@@ -229,7 +229,7 @@ func set_current_name(pos name: &string) -> Result<unit, ThreadNameError>
         return Error(ThreadNameError.Invalid);
     }
 
-    return trusted internal platform_set_current_thread_name(name);
+    return internal platform_set_current_thread_name(name);
 }
 
 trusted internal func execute_thread_entry<State, T>(pos context: usize)
@@ -247,12 +247,12 @@ trusted internal func execute_thread_entry<State, T>(pos context: usize)
 
     native_start.work = std.memory.null<TransferredThreadValue<ThreadStart<State, T>>>();
 
-    let work: ThreadStart<State, T> = trusted internal take_transferred_value<ThreadStart<State, T>>(work_pointer);
+    let work: ThreadStart<State, T> = internal take_transferred_value<ThreadStart<State, T>>(work_pointer);
 
     let storage_pointer: DataPointer<TransferredThreadValue<ThreadStorage<T>>> = work.storage;
 
     {
-        let control: &ThreadControl = trusted internal thread_control<T>(storage_pointer);
+        let control: &ThreadControl = internal thread_control<T>(storage_pointer);
 
         control.identity.store(current_native_thread_identity(), order = std.atomic.StoreOrder.Release);
 
@@ -310,7 +310,7 @@ trusted internal func publish_native_thread_outcome(pos control_pointer: DataPoi
 
     if control.completion_event != 0
     {
-        trusted internal std.task.signal(control.completion_event);
+        internal std.task.signal(control.completion_event);
     }
 }
 
@@ -342,8 +342,8 @@ trusted internal func run_owned_native_thread_start<State, T>(pos context: usize
 
     let storage: DataPointer<TransferredThreadValue<ThreadStorage<T>>> = native.storage;
 
-    let outcome: Result<u32, PanicReport> = catch trusted internal execute_owned_native_thread<State, T>(
-        trusted internal take_transferred_value<NativeThreadStart<State, T>>(pointer)
+    let outcome: Result<u32, PanicReport> = catch internal execute_owned_native_thread<State, T>(
+        internal take_transferred_value<NativeThreadStart<State, T>>(pointer)
     );
 
     let state: u32 = match consume outcome
@@ -351,7 +351,7 @@ trusted internal func run_owned_native_thread_start<State, T>(pos context: usize
         case Ok(state) { yield state; }
         case Error(incident)
         {
-            let report: DataPointer<PanicReport> = trusted internal thread_report_destination<T>(storage);
+            let report: DataPointer<PanicReport> = internal thread_report_destination<T>(storage);
 
             trusted std.memory.write<PanicReport>(report, incident);
 
@@ -359,7 +359,7 @@ trusted internal func run_owned_native_thread_start<State, T>(pos context: usize
         }
     };
 
-    trusted internal publish_native_thread_outcome(trusted internal thread_storage_control_pointer<T>(storage), state);
+    internal publish_native_thread_outcome(internal thread_storage_control_pointer<T>(storage), state);
 }
 
 trusted internal func execute_owned_native_thread<State, T>(pos mut native_start: NativeThreadStart<State, T>) -> u32
@@ -382,12 +382,10 @@ trusted internal func execute_owned_native_thread<State, T>(pos mut native_start
     );
 
     let cancellation_context: usize = trusted core.target.expose_address<ThreadControl>(
-        trusted internal thread_storage_control_pointer<T>(native_start.storage)
+        internal thread_storage_control_pointer<T>(native_start.storage)
     );
 
-    let report_destination: DataPointer<PanicReport> = trusted internal thread_report_destination<T>(
-        native_start.storage
-    );
+    let report_destination: DataPointer<PanicReport> = internal thread_report_destination<T>(native_start.storage);
 
     let outcome: u32 = internal execute_native_thread(
         operation,
@@ -421,7 +419,7 @@ trusted internal func observe_thread<T>(
 
     let caller_cancelled: bool =
     {
-        let control: &ThreadControl = trusted internal thread_control<T>(thread.storage.address);
+        let control: &ThreadControl = internal thread_control<T>(thread.storage.address);
         let mut cancellation_sent: bool = request_cancellation;
         let mut caller_cancelled: bool = std.run.cancellation_requested();
 
@@ -432,14 +430,14 @@ trusted internal func observe_thread<T>(
 
         if cancellation_sent
         {
-            trusted internal request_thread_cancellation(control);
+            internal request_thread_cancellation(control);
         }
 
         let mut state: u32 = control.state.load(order = std.atomic.LoadOrder.Acquire);
 
         while state == THREAD_RUNNING
         {
-            state = trusted internal wait_for_thread_state(control);
+            state = internal wait_for_thread_state(control);
 
             if !caller_cancelled && std.run.cancellation_requested()
             {
@@ -447,7 +445,7 @@ trusted internal func observe_thread<T>(
 
                 if !cancellation_sent
                 {
-                    trusted internal request_thread_cancellation(control);
+                    internal request_thread_cancellation(control);
                     cancellation_sent = true;
                 }
             }
@@ -456,14 +454,14 @@ trusted internal func observe_thread<T>(
         yield caller_cancelled;
     };
 
-    let mut terminal: (u32, ThreadStorage<T>) = trusted internal joined_thread_storage<T>(thread);
+    let mut terminal: (u32, ThreadStorage<T>) = internal joined_thread_storage<T>(thread);
     let state: u32 = terminal.0;
 
     let outcome: RunResult<T> = match state
     {
         case THREAD_COMPLETED
         {
-            let completed: RunResult<T> = .Completed(trusted internal take_completed_result<T>(&terminal.1));
+            let completed: RunResult<T> = .Completed(internal take_completed_result<T>(&terminal.1));
 
             yield completed;
         }
@@ -488,7 +486,7 @@ trusted internal func observe_thread<T>(
     if caller_cancelled && propagate_caller_cancellation
     {
         // The value of a completed thread ends with the cancellation.
-        let completed: T? = trusted internal resolve_thread_outcome_during_cancellation<T>(outcome);
+        let completed: T? = internal resolve_thread_outcome_during_cancellation<T>(outcome);
 
         std.run.checkpoint();
         panic("requested run cancellation was not propagated");
@@ -505,7 +503,7 @@ trusted internal func joined_thread_storage<T>(pos thread: &mut Thread<T>) -> (u
     // The thread can still be ending after it published its terminal state.
     let status: std.platform.PlatformStatus = with _ = std.run.blocking()
     {
-        yield trusted internal platform_thread_join(thread.owner);
+        yield internal platform_thread_join(thread.owner);
     };
 
     assert(internal std.platform.successful_status(status), "a created native thread could not be joined");
@@ -514,7 +512,7 @@ trusted internal func joined_thread_storage<T>(pos thread: &mut Thread<T>) -> (u
 
     thread.active = false;
 
-    let terminal: ThreadStorage<T> = trusted internal take_transferred_value<ThreadStorage<T>>(storage_pointer);
+    let terminal: ThreadStorage<T> = internal take_transferred_value<ThreadStorage<T>>(storage_pointer);
     let state: u32 = terminal.control.state.load(order = std.atomic.LoadOrder.Acquire);
 
     // Only OS join publishes initialization of these owned output slots.
@@ -537,7 +535,7 @@ trusted internal func take_completed_result<T>(pos storage: &ThreadStorage<T>) -
         )
         executes(pure, total) {};
 
-    trusted published(slot);
+    published(slot);
 
     return trusted std.memory.read<T>(slot);
 }
@@ -553,9 +551,9 @@ trusted internal func wait_for_thread_storage_state<T>(
     pos storage: DataPointer<TransferredThreadValue<ThreadStorage<T>>>
 ) -> u32
 {
-    let control: &ThreadControl = trusted internal thread_control<T>(storage);
+    let control: &ThreadControl = internal thread_control<T>(storage);
 
-    return trusted internal wait_for_thread_state(control);
+    return internal wait_for_thread_state(control);
 }
 
 trusted internal func request_thread_cancellation(pos control: &ThreadControl)

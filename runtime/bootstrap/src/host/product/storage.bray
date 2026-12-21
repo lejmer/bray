@@ -97,7 +97,7 @@ trusted internal func reserve_product_locked(
 
     if let ?products = host.products
     {
-        if let ?product = trusted find_product(&mut products, key)
+        if let ?product = find_product(&mut products, key)
         {
             return if trusted matches_provider(&product.*, &provider.*)
             {
@@ -135,7 +135,7 @@ trusted internal func reserve_product_locked(
 
     let reusable: usize? = if let ?products = host.products
     {
-        yield trusted vacant_product(&mut products);
+        yield vacant_product(&mut products);
     }
     else
     {
@@ -169,7 +169,7 @@ trusted internal func reserve_product_locked(
         {
             let rows = trusted std.memory.initialized_slice_mut<Product>(&mut products);
 
-            trusted internal std.memory.swap_values<Product>(&mut rows[index], &mut replacement);
+            internal std.memory.swap_values<Product>(&mut rows[index], &mut replacement);
 
             if let ?slot = activation
             {
@@ -182,7 +182,7 @@ trusted internal func reserve_product_locked(
         trusted core.target.abort();
     }
 
-    match consume trusted bray.runtime.bootstrap.heap.reserve<Product>(&mut host.products, prepared)
+    match consume bray.runtime.bootstrap.heap.reserve<Product>(&mut host.products, prepared)
     {
         case Ok(ready)
         {

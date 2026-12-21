@@ -88,7 +88,7 @@ func close_binding(pos owner: Binding) -> Binding
     {
         case Ownership.Open(value, close)
         {
-            yield close(value);
+            yield trusted close(value);
         }
         case Ownership.Cleanup(value)
         {
@@ -116,7 +116,7 @@ func release_binding(pos owner: Binding)
         }
         case Ownership.Cleanup(execution_pin)
         {
-            release(execution_pin);
+            trusted release(execution_pin);
         }
     }
 }

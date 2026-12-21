@@ -5,7 +5,7 @@ using std.memory;
 trusted internal func is_present<T>(pos storage: &std.memory.RawBuffer<(T?)>, index: usize) -> bool
     uses(raw_memory)
 {
-    return std.memory.initialized_slice<(T?)>(storage)[index].is_present();
+    return trusted std.memory.initialized_slice<(T?)>(storage)[index].is_present();
 }
 
 trusted internal func get<T>(pos storage: &std.memory.RawBuffer<(T?)>, index: usize) -> &T

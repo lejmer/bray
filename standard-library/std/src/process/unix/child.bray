@@ -44,7 +44,7 @@ trusted internal func platform_child_spawn(
     trusted std.memory.write<u64>(std.memory.address_of_mut<u64>(standard_output), value = 0);
     trusted std.memory.write<u64>(std.memory.address_of_mut<u64>(standard_error), value = 0);
 
-    let storage: SpawnStorage = match trusted internal spawn_storage(
+    let storage: SpawnStorage = match internal spawn_storage(
         executable,
         arguments,
         environment,
@@ -55,75 +55,63 @@ trusted internal func platform_child_spawn(
         case Error(status) { return status; }
     };
 
-    let input: ChildDescriptors = match trusted internal child_descriptors(
-        standard_input_policy,
-        target = 0,
-        reads = true,
-    )
+    let input: ChildDescriptors = match internal child_descriptors(standard_input_policy, target = 0, reads = true)
     {
         case Ok(value) { yield value; }
         case Error(status) { return status; }
     };
 
-    let output: ChildDescriptors = match trusted internal child_descriptors(
-        standard_output_policy,
-        target = 1,
-        reads = false,
-    )
+    let output: ChildDescriptors = match internal child_descriptors(standard_output_policy, target = 1, reads = false)
     {
         case Ok(value) { yield value; }
         case Error(status)
         {
-            trusted internal release_descriptors(input);
+            internal release_descriptors(input);
 
             return status;
         }
     };
 
-    let error: ChildDescriptors = match trusted internal child_descriptors(
-        standard_error_policy,
-        target = 2,
-        reads = false,
-    )
+    let error: ChildDescriptors = match internal child_descriptors(standard_error_policy, target = 2, reads = false)
     {
         case Ok(value) { yield value; }
         case Error(status)
         {
-            trusted internal release_descriptors(input);
-            trusted internal release_descriptors(output);
+            internal release_descriptors(input);
+            internal release_descriptors(output);
 
             return status;
         }
     };
 
-    let mut actions: std.memory.RawBuffer<u64> = match trusted std.memory.RawBuffer<u64>(
+    let mut actions: std.memory.RawBuffer<u64> = match std.memory.RawBuffer<u64>(
         capacity = std.os.unix.SPAWN_FILE_ACTION_WORDS
     )
     {
         case Ok(value) { yield value; }
         case Error(_)
         {
-            trusted internal release_descriptors(input);
-            trusted internal release_descriptors(output);
-            trusted internal release_descriptors(error);
+            internal release_descriptors(input);
+            internal release_descriptors(output);
+            internal release_descriptors(error);
 
             return internal std.platform.exhausted_status();
         }
     };
 
     let actions_pointer: DataPointer<u8> = trusted std.memory.reinterpret<u8, u64>(std.memory.pointer<u64>(&actions));
-    let initialized: i32 = trusted std.os.unix.initialize_spawn_actions(actions_pointer);
+    let initialized: i32 = std.os.unix.initialize_spawn_actions(actions_pointer);
 
     if initialized != 0
     {
-        trusted internal release_descriptors(input);
-        trusted internal release_descriptors(output);
-        trusted internal release_descriptors(error);
+        internal release_descriptors(input);
+        internal release_descriptors(output);
+        internal release_descriptors(error);
 
         return internal std.platform.unix_error_status_from(initialized);
     }
 
-    let configured: i32 = trusted internal configure_spawn_actions(
+    let configured: i32 = internal configure_spawn_actions(
         actions_pointer,
         working_directory = storage.working_directory,
         input = input,
@@ -133,18 +121,18 @@ trusted internal func platform_child_spawn(
 
     if configured != 0
     {
-        _ = trusted std.os.unix.destroy_spawn_actions(actions_pointer);
+        _ = std.os.unix.destroy_spawn_actions(actions_pointer);
 
-        trusted internal release_descriptors(input);
-        trusted internal release_descriptors(output);
-        trusted internal release_descriptors(error);
+        internal release_descriptors(input);
+        internal release_descriptors(output);
+        internal release_descriptors(error);
 
         return internal std.platform.unix_error_status_from(configured);
     }
 
     let mut process: i32 = 0;
 
-    let spawned: i32 = trusted std.os.unix.spawn(
+    let spawned: i32 = std.os.unix.spawn(
         std.memory.address_of_mut<i32>(&mut process),
         executable = storage.executable,
         actions = actions_pointer,
@@ -152,30 +140,30 @@ trusted internal func platform_child_spawn(
         environment = std.memory.pointer<DataPointer<u8>>(&storage.environment),
     );
 
-    let destroyed: i32 = trusted std.os.unix.destroy_spawn_actions(actions_pointer);
+    let destroyed: i32 = std.os.unix.destroy_spawn_actions(actions_pointer);
 
-    trusted internal release_child_descriptors(input);
-    trusted internal release_child_descriptors(output);
-    trusted internal release_child_descriptors(error);
+    internal release_child_descriptors(input);
+    internal release_child_descriptors(output);
+    internal release_child_descriptors(error);
 
     if spawned != 0
     {
-        trusted internal release_parent_descriptors(input);
-        trusted internal release_parent_descriptors(output);
-        trusted internal release_parent_descriptors(error);
+        internal release_parent_descriptors(input);
+        internal release_parent_descriptors(output);
+        internal release_parent_descriptors(error);
 
         return internal std.platform.unix_error_status_from(spawned);
     }
 
     if destroyed != 0 || process <= 0
     {
-        _ = trusted std.os.unix.signal(process, force = true);
+        _ = std.os.unix.signal(process, force = true);
         let mut ignored: i32 = 0;
-        _ = trusted std.os.unix.wait(process, std.memory.address_of_mut<i32>(&mut ignored));
+        _ = std.os.unix.wait(process, std.memory.address_of_mut<i32>(&mut ignored));
 
-        trusted internal release_parent_descriptors(input);
-        trusted internal release_parent_descriptors(output);
-        trusted internal release_parent_descriptors(error);
+        internal release_parent_descriptors(input);
+        internal release_parent_descriptors(output);
+        internal release_parent_descriptors(error);
 
         if destroyed != 0
         {
@@ -189,17 +177,17 @@ trusted internal func platform_child_spawn(
 
     trusted std.memory.write<u64>(
         std.memory.address_of_mut<u64>(standard_input),
-        value = trusted internal descriptor_handle(input.parent)
+        value = internal descriptor_handle(input.parent)
     );
 
     trusted std.memory.write<u64>(
         std.memory.address_of_mut<u64>(standard_output),
-        value = trusted internal descriptor_handle(output.parent)
+        value = internal descriptor_handle(output.parent)
     );
 
     trusted std.memory.write<u64>(
         std.memory.address_of_mut<u64>(standard_error),
-        value = trusted internal descriptor_handle(error.parent)
+        value = internal descriptor_handle(error.parent)
     );
 
     return internal std.platform.success_status();
@@ -266,19 +254,19 @@ trusted internal func prepare_child_wait(
 
     loop
     {
-        let waited: i32 = trusted std.os.unix.wait(process, std.memory.address_of_mut<i32>(&mut native_status));
+        let waited: i32 = std.os.unix.wait(process, std.memory.address_of_mut<i32>(&mut native_status));
 
         if waited == process
         {
             break;
         }
 
-        if waited < 0 && trusted internal std.platform.unix_error_code() == 4
+        if waited < 0 && internal std.platform.unix_error_code() == 4
         {
             continue;
         }
 
-        return Error(trusted internal std.platform.unix_error_status());
+        return Error(internal std.platform.unix_error_status());
     }
 
     return Ok(internal unix_exit_status(native_status));
@@ -298,9 +286,9 @@ trusted internal func platform_child_terminate(pos child: u64, pos mode: u32) ->
         case Error(error) { return error; }
     };
 
-    if trusted std.os.unix.signal(process, force = mode == 1) != 0
+    if std.os.unix.signal(process, force = mode == 1) != 0
     {
-        return trusted internal std.platform.unix_error_status();
+        return internal std.platform.unix_error_status();
     }
 
     return internal std.platform.success_status();
@@ -335,23 +323,23 @@ trusted internal func platform_child_dispose(pos child: u64) -> std.platform.Pla
         case Error(error) { return error; }
     };
 
-    _ = trusted std.os.unix.signal(process, force = true);
+    _ = std.os.unix.signal(process, force = true);
     let mut status: i32 = 0;
 
     loop
     {
-        let waited: i32 = trusted std.os.unix.wait(process, std.memory.address_of_mut<i32>(&mut status));
+        let waited: i32 = std.os.unix.wait(process, std.memory.address_of_mut<i32>(&mut status));
 
         if waited == process
         {
             return internal std.platform.success_status();
         }
 
-        if waited < 0 && trusted internal std.platform.unix_error_code() == 4
+        if waited < 0 && internal std.platform.unix_error_code() == 4
         {
             continue;
         }
 
-        return trusted internal std.platform.unix_error_status();
+        return internal std.platform.unix_error_status();
     }
 }

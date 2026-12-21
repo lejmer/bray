@@ -51,7 +51,7 @@ trusted internal func worker_context(pos scope: &bray.runtime.bootstrap.worker.S
         registration = core.atomic.initialize<u64>(0),
         lane = core.atomic.initialize<u32>(0),
         invocation = core.atomic.initialize<usize>(0),
-        pending = trusted std.sync.SpinLock<(bray.runtime.bootstrap.scheduler.Observation?)>(none)
+        pending = std.sync.SpinLock<(bray.runtime.bootstrap.scheduler.Observation?)>(none)
     };
 }
 
@@ -102,7 +102,7 @@ trusted internal func create_worker_context(
         }
     };
 
-    let allocation = match consume trusted bray.runtime.bootstrap.heap.try_allocation(
+    let allocation = match consume bray.runtime.bootstrap.heap.try_allocation(
         std.memory.stride_of<Context>(),
         align = std.memory.align_of<Context>()
     )
@@ -126,7 +126,7 @@ trusted internal func create_worker_context(
     let value = trusted worker_context(scope, trusted pin_binding(trusted pin(owner)));
 
     let execution = trusted initialize_context(allocation, value);
-    let bound = trusted bray.runtime.bootstrap.host.execution_context(execution.resource.address);
+    let bound = bray.runtime.bootstrap.host.execution_context(execution.resource.address);
 
     match consume bound
     {

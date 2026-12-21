@@ -12,7 +12,7 @@ trusted internal func platform_wait_word_for(
 )
     uses(foreign_call, layout_reinterpret)
 {
-    let address: DataPointer<u32> = trusted internal word_pointer(storage);
+    let address: DataPointer<u32> = internal word_pointer(storage);
     let bytes: DataPointer<u8> = trusted std.memory.reinterpret<u8, u32>(address);
 
     _ = trusted std.os.darwin.os_sync_wait_on_address_with_timeout(

@@ -43,7 +43,7 @@ trusted internal func attach_execution(
         executes(pure, total) {};
 
     let mut guard = trusted lock_cell(reference);
-    let control = trusted guard.get();
+    let control = guard.get();
 
     if !(control.phase matches Phase.Admitted) || control.registration != 0
     {

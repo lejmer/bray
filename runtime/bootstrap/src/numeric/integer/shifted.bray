@@ -10,9 +10,9 @@ trusted internal func shift_in_place(pos value: &mut Natural, pos count: u128)
 
     while index < word_count(&value.*)
     {
-        let combined: u128 = (trusted word(&value.*, index) as u128) << count | carry;
+        let combined: u128 = (word(&value.*, index) as u128) << count | carry;
 
-        trusted put(value, index, std.numeric.truncate_to<u64>(combined));
+        put(value, index, std.numeric.truncate_to<u64>(combined));
         carry = combined >> 64;
         index += 1;
     }
@@ -28,11 +28,11 @@ trusted internal func shifted_word(pos value: &Natural, pos index: usize, pos sh
 
     if index >= whole
     {
-        combined = (trusted word(value, index - whole) as u128) << remainder;
+        combined = (word(value, index - whole) as u128) << remainder;
 
         if remainder != 0 && index > whole
         {
-            combined |= (trusted word(value, index - whole - 1) as u128) >> 64 - remainder;
+            combined |= (word(value, index - whole - 1) as u128) >> 64 - remainder;
         }
     }
 
@@ -51,8 +51,8 @@ trusted internal func compare_shifted(
     pos low_one: bool,
 ) -> i64
 {
-    let left_bits: usize = trusted bit_length(left);
-    let right_bits: usize = trusted bit_length(right);
+    let left_bits: usize = bit_length(left);
+    let right_bits: usize = bit_length(right);
     let mut shifted_bits: usize = right_bits + shift;
 
     if right_bits == 0
@@ -83,8 +83,8 @@ trusted internal func compare_shifted(
     {
         index -= 1;
 
-        let a: u64 = trusted word(left, index);
-        let b: u64 = trusted shifted_word(right, index, shift, low_one);
+        let a: u64 = word(left, index);
+        let b: u64 = shifted_word(right, index, shift, low_one);
 
         if a < b
         {
@@ -109,7 +109,7 @@ trusted internal func subtract_shifted(pos left: &mut [u64], pos right: &Natural
     while index < left.length()
     {
         let a: u128 = left[index] as u128;
-        let b: u128 = (trusted shifted_word(right, index, shift, low_one) as u128) + borrow;
+        let b: u128 = (shifted_word(right, index, shift, low_one) as u128) + borrow;
         let mut difference: u128 = 0;
 
         if a >= b

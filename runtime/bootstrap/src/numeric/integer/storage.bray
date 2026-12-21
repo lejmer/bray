@@ -31,7 +31,7 @@ trusted internal func zeroed(pos count: usize) -> Natural
         };
     }
 
-    match trusted std.collection.List<u64>(capacity = count)
+    match std.collection.List<u64>(capacity = count)
     {
         case Ok(value)
         {
@@ -40,7 +40,7 @@ trusted internal func zeroed(pos count: usize) -> Natural
 
             while index < count
             {
-                match trusted std.collection.push<u64>(&mut values, 0)
+                match std.collection.push<u64>(&mut values, 0)
                 {
                     case Ok(_) {}
                     case Error(_) { trusted core.target.abort(); }
@@ -82,7 +82,7 @@ trusted internal func read_words(pos value: &Natural) -> &[u64]
         case Inline(values) { return &values[0..count]; }
         case Heap(values)
         {
-            let storage = trusted values.as_slice();
+            let storage = values.as_slice();
 
             return &storage[0..count];
         }
@@ -99,7 +99,7 @@ trusted internal func write_words(pos value: &mut Natural) -> &mut [u64]
         case Heap(values)
         {
             let borrowed: &mut std.collection.List<u64> = &mut values;
-            let storage = trusted borrowed.as_slice_mut();
+            let storage = borrowed.as_slice_mut();
 
             return &mut storage[0..count];
         }
@@ -113,21 +113,21 @@ trusted internal func word(pos value: &Natural, pos index: usize) -> u64
         return 0;
     }
 
-    let values = trusted read_words(value);
+    let values = read_words(value);
 
     return values[index];
 }
 
 trusted internal func put(pos value: &mut Natural, pos index: usize, pos replacement: u64)
 {
-    let values = trusted write_words(value);
+    let values = write_words(value);
 
     values[index] = replacement;
 }
 
 trusted internal func trim(pos mut value: Natural) -> Natural
 {
-    while value.count != 0 && trusted word(&value, value.count - 1) == 0
+    while value.count != 0 && word(&value, value.count - 1) == 0
     {
         value.count -= 1;
     }
@@ -139,7 +139,7 @@ trusted internal func trim(pos mut value: Natural) -> Natural
 
         while index < value.count
         {
-            values[index] = trusted word(&value, index);
+            values[index] = word(&value, index);
             index += 1;
         }
 
@@ -151,19 +151,19 @@ trusted internal func trim(pos mut value: Natural) -> Natural
 
 trusted internal func from_bits(pos value: u128) -> Natural
 {
-    let mut result = trusted zeroed(2);
+    let mut result = zeroed(2);
 
-    trusted put(&mut result, 0, std.numeric.truncate_to<u64>(value));
-    trusted put(&mut result, 1, std.numeric.truncate_to<u64>(value >> 64));
+    put(&mut result, 0, std.numeric.truncate_to<u64>(value));
+    put(&mut result, 1, std.numeric.truncate_to<u64>(value >> 64));
 
-    return trusted trim(result);
+    return trim(result);
 }
 
 trusted internal func duplicate(pos value: &Natural) -> Natural
 {
-    let mut result = trusted zeroed(value.count);
-    let source = trusted read_words(value);
-    let destination = trusted write_words(&mut result);
+    let mut result = zeroed(value.count);
+    let source = read_words(value);
+    let destination = write_words(&mut result);
     let mut index: usize = 0;
 
     while index < source.length()
@@ -182,7 +182,7 @@ trusted internal func write_from(pos value: &mut Natural, pos source: &[u64])
     {
         value.count = source.length();
 
-        let destination = trusted write_words(value);
+        let destination = write_words(value);
         let mut index: usize = 0;
 
         while index < source.length()
@@ -194,14 +194,14 @@ trusted internal func write_from(pos value: &mut Natural, pos source: &[u64])
         return;
     }
 
-    trusted grow_from(value, source);
+    grow_from(value, source);
 }
 
 trusted internal func grow_from(pos value: &mut Natural, pos source: &[u64])
     ensures(isolated(storage = source.*, from = value))
 {
-    let mut replacement = trusted zeroed(source.length());
-    let destination = trusted write_words(&mut replacement);
+    let mut replacement = zeroed(source.length());
+    let destination = write_words(&mut replacement);
     let mut index: usize = 0;
 
     while index < source.length()
@@ -259,7 +259,7 @@ internal func significant_bits(pos value: u64) -> usize
 
 trusted internal func bit_length(pos value: &Natural) -> usize
 {
-    let values = trusted read_words(value);
+    let values = read_words(value);
     let mut count: usize = values.length();
 
     while count != 0
@@ -282,12 +282,12 @@ trusted internal func bit(pos value: &Natural, pos index: usize) -> bool
     let one: u64 = 1;
     let shift: u64 = std.numeric.truncate_to<u64>(index % 64);
 
-    return (trusted word(value, index / 64) & one << shift) != 0;
+    return (word(value, index / 64) & one << shift) != 0;
 }
 
 trusted internal func has_low_bits(pos value: &Natural, pos count: usize) -> bool
 {
-    let values = trusted read_words(value);
+    let values = read_words(value);
     let whole: usize = count / 64;
     let mut index: usize = 0;
 
@@ -304,5 +304,5 @@ trusted internal func has_low_bits(pos value: &Natural, pos count: usize) -> boo
     let remainder: u64 = std.numeric.truncate_to<u64>(count % 64);
     let one: u64 = 1;
 
-    return remainder != 0 && (trusted word(value, whole) & (one << remainder) - 1) != 0;
+    return remainder != 0 && (word(value, whole) & (one << remainder) - 1) != 0;
 }

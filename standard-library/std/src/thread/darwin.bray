@@ -8,7 +8,7 @@ using internal std.os.unix;
 /// Only equality comparisons are portable across targets.
 trusted func current_platform_identity() -> u64
 {
-    return trusted std.os.unix.pthread_self();
+    return std.os.unix.pthread_self();
 }
 
 trusted internal func platform_set_native_thread_name(pos name: DataPointer<u8>) -> i32

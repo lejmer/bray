@@ -48,7 +48,7 @@ trusted internal func create_arena() -> ArenaReference?
         return none;
     }
 
-    if !trusted bray.runtime.bootstrap.host.acquire_execution_domain()
+    if !bray.runtime.bootstrap.host.acquire_execution_domain()
     {
         return none;
     }
@@ -58,7 +58,7 @@ trusted internal func create_arena() -> ArenaReference?
         active = true
     }
     {
-        let allocation = match consume trusted bray.runtime.bootstrap.heap.try_allocation(
+        let allocation = match consume bray.runtime.bootstrap.heap.try_allocation(
             std.memory.stride_of<Arena>(),
             align = std.memory.align_of<Arena>()
         )
@@ -91,7 +91,7 @@ internal struct ArenaAdmission
     {
         if owner.active
         {
-            trusted bray.runtime.bootstrap.host.release_execution_domain();
+            bray.runtime.bootstrap.host.release_execution_domain();
         }
     }
 }
@@ -142,7 +142,7 @@ trusted internal func initialize_arena(pos allocation: std.memory.RawAllocation,
     return
     {
         marker = ArenaMarker {},
-        pointer = trusted std.memory.shared_owner<Arena>(pointer)
+        pointer = std.memory.shared_owner<Arena>(pointer)
     };
 }
 
@@ -198,7 +198,7 @@ trusted internal func retain_arena(pos owner: &ArenaReference) -> ArenaReference
             return
             {
                 marker = ArenaMarker {},
-                pointer = trusted std.memory.shared_owner<Arena>(owner.pointer.address)
+                pointer = std.memory.shared_owner<Arena>(owner.pointer.address)
             };
         }
 
@@ -320,7 +320,7 @@ trusted internal func release_arena(pos owner: ArenaReference)
             // The resident lease also waits for every scoped intrusive-link access.
             let retired =
             {
-                let lease = trusted bray.runtime.bootstrap.host.host_access();
+                let lease = bray.runtime.bootstrap.host.host_access();
 
                 if !lease.active
                 {

@@ -5,7 +5,7 @@ using internal std.platform.heap;
 
 trusted func allocate(pos bytes: usize, pos align: usize) -> DataPointer<u8>
 {
-    let allocation: DataPointer<u8> = trusted try_allocate(bytes, align);
+    let allocation: DataPointer<u8> = try_allocate(bytes, align);
 
     assert(!std.memory.is_null<u8>(allocation), "memory allocation failed");
 
@@ -30,7 +30,7 @@ trusted internal func try_allocate(pos bytes: usize, pos align: usize) -> DataPo
 
     let allocation_bytes: usize = payload_bytes + padding_bytes & ~padding_bytes;
 
-    return trusted std.platform.heap.allocate(allocation_bytes, align = effective_alignment);
+    return std.platform.heap.allocate(allocation_bytes, align = effective_alignment);
 }
 
 trusted func deallocate(pos pointer: DataPointer<u8>, pos bytes: usize, pos align: usize) -> unit
@@ -39,7 +39,7 @@ trusted func deallocate(pos pointer: DataPointer<u8>, pos bytes: usize, pos alig
 {
     _ = bytes;
 
-    trusted std.platform.heap.deallocate(pointer);
+    std.platform.heap.deallocate(pointer);
 }
 
 func maximum(pos left: usize, right: usize) -> usize

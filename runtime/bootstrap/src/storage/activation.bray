@@ -51,7 +51,7 @@ trusted internal func reserve_lease(pos pool: &mut bray.runtime.bootstrap.Report
 
     let lease: Lease =
     {
-        let values = trusted shapes(pool);
+        let values = shapes(pool);
 
         if index == 0 || index > values.length()
         {
@@ -68,7 +68,7 @@ trusted internal func reserve_lease(pos pool: &mut bray.runtime.bootstrap.Report
 
         let (next, address) =
         {
-            let entry = trusted slot(shape, head);
+            let entry = slot(shape, head);
 
             let next: usize = match entry.state
             {
@@ -87,7 +87,7 @@ trusted internal func reserve_lease(pos pool: &mut bray.runtime.bootstrap.Report
 
         yield
         {
-            domain = trusted bray.runtime.bootstrap.pool.identity(),
+            domain = bray.runtime.bootstrap.pool.identity(),
             shape = index,
             slot = head,
             epoch = epoch,
@@ -102,14 +102,14 @@ trusted internal func reserve_lease(pos pool: &mut bray.runtime.bootstrap.Report
 
 trusted internal func matches_lease(pos pool: &mut bray.runtime.bootstrap.ReportPool, pos lease: &Lease) -> bool
 {
-    let domain: usize = trusted bray.runtime.bootstrap.pool.identity();
+    let domain: usize = bray.runtime.bootstrap.pool.identity();
 
     if lease.domain != domain || lease.shape == 0 || lease.slot == 0 || pool.storage matches none
     {
         return false;
     }
 
-    let values = trusted shapes(pool);
+    let values = shapes(pool);
 
     if lease.shape > values.length()
     {
@@ -123,7 +123,7 @@ trusted internal func matches_lease(pos pool: &mut bray.runtime.bootstrap.Report
         return false;
     }
 
-    let entry = trusted slot(shape, lease.slot);
+    let entry = slot(shape, lease.slot);
 
     return !(entry.state matches State.Free(_)) && entry.epoch == lease.epoch && entry.address == lease.address;
 }
@@ -134,12 +134,12 @@ trusted internal func matches_shape(
     pos descriptor: &Descriptor
 ) -> bool
 {
-    if !trusted matches_lease(pool, lease)
+    if !matches_lease(pool, lease)
     {
         return false;
     }
 
-    let values = trusted shapes(pool);
+    let values = shapes(pool);
 
     return same_shape(&values[lease.shape - 1].descriptor, descriptor);
 }
@@ -152,13 +152,13 @@ trusted internal func activate_value(
     borrows()
     uses(intrinsic)
 {
-    if !trusted matches_shape(pool, lease, descriptor)
+    if !matches_shape(pool, lease, descriptor)
     {
         return std.memory.null<u8>();
     }
 
-    let values = trusted shapes(pool);
-    let entry = trusted slot(&mut values[lease.shape - 1], lease.slot);
+    let values = shapes(pool);
+    let entry = slot(&mut values[lease.shape - 1], lease.slot);
 
     if !(entry.state matches State.Reserved)
     {
@@ -179,13 +179,13 @@ trusted internal func publish_frame(
     pos identity: usize
 ) -> bool
 {
-    if identity == 0 || !trusted matches_shape(pool, lease, descriptor)
+    if identity == 0 || !matches_shape(pool, lease, descriptor)
     {
         return false;
     }
 
-    let values = trusted shapes(pool);
-    let entry = trusted slot(&mut values[lease.shape - 1], lease.slot);
+    let values = shapes(pool);
+    let entry = slot(&mut values[lease.shape - 1], lease.slot);
 
     if !(entry.state matches State.Active)
     {
@@ -206,13 +206,13 @@ trusted internal func registered_frame_slot(
     pos identity: usize
 ) -> (&mut Slot)?
 {
-    if !trusted matches_shape(pool, lease, descriptor)
+    if !matches_shape(pool, lease, descriptor)
     {
         return none;
     }
 
-    let values = trusted shapes(pool);
-    let entry = trusted slot(&mut values[lease.shape - 1], lease.slot);
+    let values = shapes(pool);
+    let entry = slot(&mut values[lease.shape - 1], lease.slot);
 
     let registered = match entry.state
     {
@@ -237,13 +237,13 @@ trusted internal func retain_frame(
 )
     uses(intrinsic)
 {
-    if descriptor == 0 || !trusted matches_lease(pool, lease)
+    if descriptor == 0 || !matches_lease(pool, lease)
     {
         trusted core.target.abort();
     }
 
-    let values = trusted shapes(pool);
-    let entry = trusted slot(&mut values[lease.shape - 1], lease.slot);
+    let values = shapes(pool);
+    let entry = slot(&mut values[lease.shape - 1], lease.slot);
 
     if !(entry.state matches State.Dispatched)
     {
@@ -255,17 +255,17 @@ trusted internal func retain_frame(
 
 trusted internal func release_value(pos pool: &mut bray.runtime.bootstrap.ReportPool, pos lease: &Lease) -> bool
 {
-    if !trusted matches_lease(pool, lease)
+    if !matches_lease(pool, lease)
     {
         return false;
     }
 
-    let values = trusted shapes(pool);
+    let values = shapes(pool);
     let shape = &mut values[lease.shape - 1];
     let head: usize = shape.free;
 
     {
-        let entry = trusted slot(shape, lease.slot);
+        let entry = slot(shape, lease.slot);
 
         entry.state = State.Free(head);
     }
@@ -285,7 +285,7 @@ trusted internal func claim_value(pos pool: &mut bray.runtime.bootstrap.ReportPo
         return empty_lease();
     }
 
-    let index = trusted find(pool, &descriptor);
+    let index = find(pool, &descriptor);
 
     if index == 0
     {
@@ -293,7 +293,7 @@ trusted internal func claim_value(pos pool: &mut bray.runtime.bootstrap.ReportPo
     }
 
     {
-        let values = trusted shapes(pool);
+        let values = shapes(pool);
 
         if values[index - 1].credits == 0
         {
@@ -301,8 +301,8 @@ trusted internal func claim_value(pos pool: &mut bray.runtime.bootstrap.ReportPo
         }
     }
 
-    let lease = trusted reserve_lease(pool, index);
-    let address = trusted activate_value(pool, &lease, &descriptor);
+    let lease = reserve_lease(pool, index);
+    let address = activate_value(pool, &lease, &descriptor);
 
     if std.memory.is_null<u8>(address)
     {

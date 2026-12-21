@@ -72,7 +72,7 @@ trusted internal func retire(
             {
                 let mut guard = trusted bray.runtime.bootstrap.pool.lock();
 
-                trusted bray.runtime.bootstrap.storage.retain_frame(guard.get(), &header.lease, header.descriptor);
+                bray.runtime.bootstrap.storage.retain_frame(guard.get(), &header.lease, header.descriptor);
             }
 
             // The original future keeps this lease and its unused action records.

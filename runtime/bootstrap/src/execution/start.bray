@@ -105,7 +105,7 @@ trusted internal func root_execution(
 
                 let active = trusted context(selected);
 
-                if !has_execution(selected)
+                if !trusted has_execution(selected)
                 {
                     break
                     {
@@ -182,7 +182,7 @@ trusted internal func root_execution(
             ensures(trusted bray.runtime.bootstrap.entry.native_entry())
             executes(pure, total) {};
 
-        trusted restored();
+        restored();
         trusted publish_start_failure(result.status, outcome);
     }
 
@@ -219,7 +219,7 @@ impl bray.runtime.bootstrap.activation.Producer
     {
         {
             let mut guard = trusted bray.runtime.bootstrap.task.lock_cell(reference);
-            let control = trusted guard.get();
+            let control = guard.get();
 
             if !(control.phase matches bray.runtime.bootstrap.task.Phase.Admitted)
             {
@@ -262,7 +262,7 @@ impl bray.runtime.bootstrap.activation.Producer
                     {
                         trusted bray.runtime.bootstrap.host.product.publish_provider<
                             bray.runtime.bootstrap.ReportOutcome
-                        >(outcome, trusted bray.runtime.bootstrap.worker.failure_outcome(&failure));
+                        >(outcome, bray.runtime.bootstrap.worker.failure_outcome(&failure));
 
                         return 5;
                     }

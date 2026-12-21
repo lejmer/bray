@@ -27,7 +27,7 @@ trusted internal func retire_execution(pos owner: &bray.runtime.bootstrap.execut
 {
     let limit: usize =
     {
-        let lease = trusted bray.runtime.bootstrap.host.host_access();
+        let lease = bray.runtime.bootstrap.host.host_access();
 
         if !lease.active
         {
@@ -93,7 +93,7 @@ trusted internal func detach_runtime_slot(
     )
     uses(intrinsic)
 {
-    let lease = trusted bray.runtime.bootstrap.host.host_access();
+    let lease = bray.runtime.bootstrap.host.host_access();
 
     if !lease.active
     {
@@ -103,7 +103,7 @@ trusted internal func detach_runtime_slot(
     let value = trusted bray.runtime.bootstrap.execution.domain(owner);
     let mut anchor = trusted arena_anchor(&value.arena, &lease);
     let entries = trusted arena_entries(&lease, &mut anchor);
-    let slot = trusted slot_at(entries, index);
+    let slot = slot_at(entries, index);
 
     if slot.runtime != (trusted bray.runtime.bootstrap.execution.domain(owner)).identity || slot.control matches none
     {
@@ -127,7 +127,7 @@ trusted internal func detach_runtime_slot(
         return
         {
             acquisition = bray.runtime.bootstrap.task.Marker {},
-            pointer = trusted std.memory.shared_owner<Slot>(std.memory.address_of<Slot>(slot)),
+            pointer = std.memory.shared_owner<Slot>(std.memory.address_of<Slot>(slot)),
             runtime = slot.runtime,
             handle = std.numeric.truncate_to<u64, u32>(slot.generation) << 32 | std.numeric.truncate_to<u64, usize>(
                 index
@@ -168,7 +168,7 @@ trusted internal func close_runtime_admission(
     uses(intrinsic)
 {
     let mut guard = trusted lock_cell(reference);
-    let control = trusted guard.get();
+    let control = guard.get();
 
     if reference.runtime != (trusted bray.runtime.bootstrap.execution.domain(owner)).identity || !control.source_owner
     {
@@ -192,5 +192,5 @@ trusted internal func close_runtime_admission(
         bray.runtime.bootstrap.empty_records()
     );
 
-    return (trusted release(control), unused, metadata);
+    return (release(control), unused, metadata);
 }

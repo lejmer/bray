@@ -273,6 +273,10 @@ pub enum DiagnosticLabelKind {
     InvalidAsyncOperation,
     /// Label for a trusted capability requirement rejected by callable checking.
     InvalidTrustedCapabilityRequirement,
+    /// Label for a trusted operation outside every trust boundary.
+    UncoveredTrustedOperation,
+    /// Label for a trust boundary that covers no trusted operation.
+    RedundantTrustBoundary,
     /// Label for a split module declaration with a conflicting surface.
     ConflictingModuleDeclaration,
 }
@@ -387,6 +391,8 @@ impl DiagnosticLabelKind {
             Self::DependencySelection => "dependency_selection",
             Self::InvalidAsyncOperation => "invalid_async_operation",
             Self::InvalidTrustedCapabilityRequirement => "invalid_trusted_capability_requirement",
+            Self::UncoveredTrustedOperation => "uncovered_trusted_operation",
+            Self::RedundantTrustBoundary => "redundant_trust_boundary",
             Self::ConflictingModuleDeclaration => "conflicting_module_declaration",
         }
     }

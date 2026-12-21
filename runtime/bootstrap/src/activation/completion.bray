@@ -63,6 +63,6 @@ trusted internal func take(
         )
         executes(pure, total) {};
 
-    trusted retained(outcome);
+    retained(outcome);
     trusted std.memory.write<bray.runtime.bootstrap.ReportOutcome>(outcome, result);
 }

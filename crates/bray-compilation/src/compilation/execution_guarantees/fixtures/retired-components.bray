@@ -50,9 +50,9 @@ func dispose(pos owner: Cell) -> u32
     requires(trusted acquired(owner = &owner))
 {
     _ = owner.control;
-    let status = release_pin(owner.execution);
+    let status = trusted release_pin(owner.execution);
 
-    release_arena(owner.arena);
+    trusted release_arena(owner.arena);
     return status;
 }
 
@@ -63,8 +63,8 @@ func produced() -> u32
 {
     let owner = create();
     _ = owner.control;
-    let status = release_pin(owner.execution);
+    let status = trusted release_pin(owner.execution);
 
-    release_arena(owner.arena);
+    trusted release_arena(owner.arena);
     return status;
 }

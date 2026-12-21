@@ -21,7 +21,7 @@ trusted internal func prepare(pos input: Input, pos shape: bray.runtime.bootstra
     if lease.slot != 0
     {
         let mut guard = trusted bray.runtime.bootstrap.pool.lock();
-        let address = trusted bray.runtime.bootstrap.storage.activate_value(guard.get(), &lease, &shape);
+        let address = bray.runtime.bootstrap.storage.activate_value(guard.get(), &lease, &shape);
 
         if std.memory.is_null<u8>(address)
         {
@@ -37,7 +37,7 @@ trusted internal func prepare(pos input: Input, pos shape: bray.runtime.bootstra
         records = bray.runtime.bootstrap.empty_records(),
         quiesce = false,
         resolve = false,
-        provider = trusted bray.runtime.bootstrap.provider.resident_reference()
+        provider = bray.runtime.bootstrap.provider.resident_reference()
     };
 }
 
@@ -117,7 +117,7 @@ trusted internal func acquire_provider(pos owner: &mut Prepared) -> bool
     requires(trusted prepared(owner = &owner.*), trusted bray.runtime.bootstrap.host.product.native_host())
     ensures(trusted prepared(owner = &owner.*))
 {
-    let mut provider = trusted bray.runtime.bootstrap.provider.resident_reference();
+    let mut provider = bray.runtime.bootstrap.provider.resident_reference();
 
     let status = trusted bray.runtime.bootstrap.provider.acquire(
         owner.input.glue.provider,
@@ -143,7 +143,7 @@ trusted internal func failure(pos input: Input) -> bray.runtime.bootstrap.activa
 {
     trusted bray.runtime.bootstrap.host.product.publish_provider<bray.runtime.bootstrap.ReportOutcome>(
         input.outcome.address,
-        trusted bray.runtime.bootstrap.allocation_failure(trusted bray.runtime.bootstrap.consume_address())
+        bray.runtime.bootstrap.allocation_failure(bray.runtime.bootstrap.consume_address())
     );
 
     return empty_token();
@@ -163,7 +163,7 @@ trusted internal func reject(pos owner: Prepared) -> bray.runtime.bootstrap.acti
 
     trusted bray.runtime.bootstrap.host.product.publish_provider<bray.runtime.bootstrap.ReportOutcome>(
         output,
-        trusted bray.runtime.bootstrap.allocation_failure(trusted bray.runtime.bootstrap.consume_address())
+        bray.runtime.bootstrap.allocation_failure(bray.runtime.bootstrap.consume_address())
     );
 
     return empty_token();
@@ -184,9 +184,9 @@ trusted internal func create(
     )
 {
     let input = trusted read_input(task, layout, glue, outcome);
-    let driver = trusted bray.runtime.bootstrap.execution.current();
+    let driver = bray.runtime.bootstrap.execution.current();
 
-    if driver.status != 0 || !bray.runtime.bootstrap.execution.has_execution(&driver)
+    if driver.status != 0 || !trusted bray.runtime.bootstrap.execution.has_execution(&driver)
     {
         return trusted failure(input);
     }
@@ -235,6 +235,6 @@ trusted internal func take_provider(pos owner: &mut Prepared) -> bray.runtime.bo
 {
     return std.memory.replace<bray.runtime.bootstrap.provider.Reference>(
         &mut owner.provider,
-        trusted bray.runtime.bootstrap.provider.resident_reference()
+        bray.runtime.bootstrap.provider.resident_reference()
     );
 }

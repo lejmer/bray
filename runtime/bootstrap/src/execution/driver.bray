@@ -32,7 +32,7 @@ trusted internal func driver_startup() -> u32
     trusted prepare();
 
     {
-        let selected = trusted current();
+        let selected = current();
 
         if selected.status == 0
         {
@@ -70,7 +70,7 @@ trusted internal func driver_startup() -> u32
         return prepared;
     }
 
-    let allocation = match consume trusted bray.runtime.bootstrap.heap.try_allocation(
+    let allocation = match consume bray.runtime.bootstrap.heap.try_allocation(
         std.memory.stride_of<Context>(),
         align = std.memory.align_of<Context>()
     )
@@ -86,7 +86,7 @@ trusted internal func driver_startup() -> u32
 trusted internal func withdraw_current_driver() -> (u32, bray.runtime.bootstrap.host.ExecutionOwner?)
     ensures(result.1 matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(owner = &result.1))
 {
-    let previous = trusted current();
+    let previous = current();
 
     if previous.status != 0
     {
@@ -119,7 +119,7 @@ trusted internal func origin_driver_startup() -> u32
     requires(trusted bray.runtime.bootstrap.entry.native_entry())
 {
     {
-        let selected = trusted current();
+        let selected = current();
 
         if selected.status == 0
         {
@@ -157,7 +157,7 @@ trusted internal func origin_driver_startup() -> u32
         return prepared;
     }
 
-    let allocation = match consume trusted bray.runtime.bootstrap.heap.try_allocation(
+    let allocation = match consume bray.runtime.bootstrap.heap.try_allocation(
         std.memory.stride_of<Context>(),
         align = std.memory.align_of<Context>()
     )
@@ -180,7 +180,7 @@ trusted internal func prepare_driver(pos attachment: &bray.runtime.bootstrap.hos
         return status;
     }
 
-    let (withdrawn, previous) = trusted withdraw_current_driver();
+    let (withdrawn, previous) = withdraw_current_driver();
 
     if withdrawn != 0
     {

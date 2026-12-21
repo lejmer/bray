@@ -88,9 +88,7 @@ struct OwnedNarrowString
             return Error(StringError.InteriorNul);
         }
 
-        let created: Result<std.bytes.Buffer, std.memory.MemoryLayoutError> = trusted std.bytes.Buffer.from_slice(
-            bytes
-        );
+        let created: Result<std.bytes.Buffer, std.memory.MemoryLayoutError> = std.bytes.Buffer.from_slice(bytes);
 
         let mut storage: std.bytes.Buffer = match consume created
         {
@@ -98,7 +96,7 @@ struct OwnedNarrowString
             case Error(_) { return Error(StringError.Allocation); }
         };
 
-        match trusted std.bytes.push(&mut storage, value = b"\0"[0])
+        match std.bytes.push(&mut storage, value = b"\0"[0])
         {
             case Ok(_) {}
             case Error(_) { return Error(StringError.Allocation); }

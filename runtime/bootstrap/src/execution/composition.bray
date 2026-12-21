@@ -73,9 +73,9 @@ trusted internal func awaited_composition(
     uses(intrinsic)
 {
     let request = trusted token.into_composition(state, destination, disposition);
-    let selected = trusted current();
+    let selected = current();
 
-    if selected.status != 0 || !has_execution(&selected)
+    if selected.status != 0 || !trusted has_execution(&selected)
     {
         trusted core.target.abort();
     }
@@ -157,14 +157,14 @@ trusted internal func composition_status(pos owner: &bray.runtime.bootstrap.acti
     )
 {
     let execution = trusted bray.runtime.bootstrap.activation.callback.execution(owner);
-    let selected = trusted current();
+    let selected = current();
 
     if selected.status != 0
     {
         return selected.status;
     }
 
-    if !has_execution(&selected)
+    if !trusted has_execution(&selected)
     {
         return 1;
     }

@@ -62,7 +62,7 @@ trusted internal func find_domain(
 ) -> (&mut ThreadDomain)?
     executes(total)
 {
-    if let ?domain = trusted find_domain_record(domains, key)
+    if let ?domain = find_domain_record(domains, key)
     {
         if domain.identity != 0
         {
@@ -82,11 +82,11 @@ trusted internal func domain_in_host(
 {
     if let ?storage = host.storage
     {
-        if let ?attachment = trusted bray.runtime.bootstrap.host.find_attachment(&mut storage, identity, 0)
+        if let ?attachment = bray.runtime.bootstrap.host.find_attachment(&mut storage, identity, 0)
         {
             if let ?domains = attachment.domains
             {
-                return trusted find_domain(&mut domains, key);
+                return find_domain(&mut domains, key);
             }
         }
     }
@@ -102,11 +102,11 @@ trusted internal func closed_domain_in_host(
 {
     if let ?storage = host.storage
     {
-        if let ?attachment = trusted bray.runtime.bootstrap.host.find_attachment(&mut storage, identity, 0)
+        if let ?attachment = bray.runtime.bootstrap.host.find_attachment(&mut storage, identity, 0)
         {
             if let ?domains = attachment.domains
             {
-                if let ?domain = trusted find_domain_record(&mut domains, key)
+                if let ?domain = find_domain_record(&mut domains, key)
                 {
                     return domain.identity == 0;
                 }
@@ -181,7 +181,7 @@ trusted internal func reserve_domain_locked(
     let host = trusted bray.runtime.bootstrap.host.host_value(lease, &mut anchor);
 
     {
-        let existing = trusted domain_in_host(host, attached, key);
+        let existing = domain_in_host(host, attached, key);
 
         if let ?domain = existing
         {
@@ -213,7 +213,7 @@ trusted internal func reserve_domain_locked(
             return Ok(0);
         };
 
-        let product = match consume trusted find_product(products, key)
+        let product = match consume find_product(products, key)
         {
             case ?product { yield product; }
             case none { return Ok(0); }
@@ -234,7 +234,7 @@ trusted internal func reserve_domain_locked(
         return Ok(0);
     };
 
-    let attachment = match consume trusted bray.runtime.bootstrap.host.find_attachment(storage, attached, 0)
+    let attachment = match consume bray.runtime.bootstrap.host.find_attachment(storage, attached, 0)
     {
         case ?attachment { yield attachment; }
         case none { return Ok(0); }
@@ -267,7 +267,7 @@ trusted internal func reserve_domain_locked(
 
     if vacant matches none
     {
-        match consume trusted bray.runtime.bootstrap.heap.reserve<ThreadDomain>(&mut attachment.domains, prepared)
+        match consume bray.runtime.bootstrap.heap.reserve<ThreadDomain>(&mut attachment.domains, prepared)
         {
             case Ok(ready)
             {
@@ -300,13 +300,13 @@ trusted internal func reserve_domain_locked(
         statics = none
     };
 
-    trusted internal std.memory.swap_values<(std.memory.RawBuffer<StaticOwner>?)>(&mut domain.statics, statics);
+    internal std.memory.swap_values<(std.memory.RawBuffer<StaticOwner>?)>(&mut domain.statics, statics);
 
     if let ?index = vacant
     {
         let rows = trusted std.memory.initialized_slice_mut<ThreadDomain>(domains);
 
-        trusted internal std.memory.swap_values<ThreadDomain>(&mut rows[index], &mut domain);
+        internal std.memory.swap_values<ThreadDomain>(&mut rows[index], &mut domain);
     }
     else
     {
@@ -317,7 +317,7 @@ trusted internal func reserve_domain_locked(
 
     if let ?products = host.products
     {
-        if let ?product = trusted find_product(&mut products, key)
+        if let ?product = find_product(&mut products, key)
         {
             product.state.attachments += 1;
 
@@ -338,7 +338,7 @@ trusted internal func enter_domain(pos key: usize, pos depth: usize) -> u64
 {
     // Reuse existing membership before preparing any storage or execution service.
     {
-        let lease = trusted bray.runtime.bootstrap.host.host_access();
+        let lease = bray.runtime.bootstrap.host.host_access();
 
         if !lease.active
         {
@@ -360,14 +360,14 @@ trusted internal func enter_domain(pos key: usize, pos depth: usize) -> u64
         {
             if let ?products = host.products
             {
-                if let ?product = trusted find_product(&mut products, key)
+                if let ?product = find_product(&mut products, key)
                 {
                     open = product.state.phase matches Open;
                 }
             }
         }
 
-        if let ?domain = trusted domain_in_host(host, identity, key)
+        if let ?domain = domain_in_host(host, identity, key)
         {
             if depth != 0 && (!open || domain.closing) || domain.busy || depth > std.numeric.USIZE_MAX - domain.depth
             {
@@ -381,7 +381,7 @@ trusted internal func enter_domain(pos key: usize, pos depth: usize) -> u64
 
         // Another product may keep the native attachment alive after this
         // product explicitly detaches. Only explicit reentry reopens it.
-        if depth == 0 && trusted closed_domain_in_host(host, identity, key)
+        if depth == 0 && closed_domain_in_host(host, identity, key)
         {
             return 0;
         }
@@ -429,7 +429,7 @@ trusted internal func prepare_domain(pos key: usize, pos depth: usize) -> u64
             break;
         }
 
-        statics = trusted bray.runtime.bootstrap.heap.try_buffer<StaticOwner>(capacity);
+        statics = bray.runtime.bootstrap.heap.try_buffer<StaticOwner>(capacity);
 
         if statics matches none
         {
@@ -454,7 +454,7 @@ trusted internal func prepare_domain(pos key: usize, pos depth: usize) -> u64
     {
         let selected: Result<u64, usize> =
         {
-            let lease = trusted bray.runtime.bootstrap.host.host_access();
+            let lease = bray.runtime.bootstrap.host.host_access();
 
             if !lease.active
             {
@@ -471,7 +471,7 @@ trusted internal func prepare_domain(pos key: usize, pos depth: usize) -> u64
             case Ok(identity) { return identity; }
             case Error(capacity)
             {
-                prepared = trusted bray.runtime.bootstrap.heap.try_buffer<ThreadDomain>(capacity);
+                prepared = bray.runtime.bootstrap.heap.try_buffer<ThreadDomain>(capacity);
 
                 if prepared matches none
                 {
@@ -486,7 +486,7 @@ trusted internal func domain_execution(pos key: usize) -> NativeExecution?
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
     uses(raw_memory, intrinsic)
 {
-    let lease = trusted bray.runtime.bootstrap.host.host_access();
+    let lease = bray.runtime.bootstrap.host.host_access();
 
     if !lease.active
     {
@@ -498,7 +498,7 @@ trusted internal func domain_execution(pos key: usize) -> NativeExecution?
 
     if let ?products = host.products
     {
-        if let ?product = trusted find_product(&mut products, key)
+        if let ?product = find_product(&mut products, key)
         {
             if let ?execution = product.execution
             {
@@ -537,7 +537,7 @@ trusted internal func ensure_thread_cleanup() -> u32
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     {
-        let lease = trusted bray.runtime.bootstrap.host.host_access();
+        let lease = bray.runtime.bootstrap.host.host_access();
 
         if !lease.active
         {
@@ -550,7 +550,7 @@ trusted internal func ensure_thread_cleanup() -> u32
 
         if let ?storage = host.storage
         {
-            if let ?attachment = trusted bray.runtime.bootstrap.host.find_attachment(&mut storage, identity, 0)
+            if let ?attachment = bray.runtime.bootstrap.host.find_attachment(&mut storage, identity, 0)
             {
                 if attachment.cleanup matches ?_
                 {
@@ -561,7 +561,7 @@ trusted internal func ensure_thread_cleanup() -> u32
     }
 
     return trusted bray.runtime.bootstrap.host.publish_attachment_cleanup(
-        trusted bray.runtime.bootstrap.host.prepare_attachment_cleanup(none)
+        bray.runtime.bootstrap.host.prepare_attachment_cleanup(none)
     );
 }
 

@@ -25,7 +25,7 @@ struct ConditionVariable
                 SpinLock<std.sync.condition.Queue>(
                     {
                         head = core.atomic.initialize<core.memory.SharedPointer<std.sync.condition.Waiter>>(
-                            trusted std.memory.shared_pointer<std.sync.condition.Waiter>(
+                            std.memory.shared_pointer<std.sync.condition.Waiter>(
                                 std.memory.null<std.sync.condition.Waiter>()
                             )
                         )
@@ -127,14 +127,10 @@ struct ConditionVariable
         let waiter: std.sync.condition.Waiter =
         {
             previous = core.atomic.initialize<core.memory.SharedPointer<std.sync.condition.Waiter>>(
-                trusted std.memory.shared_pointer<std.sync.condition.Waiter>(
-                    std.memory.null<std.sync.condition.Waiter>()
-                )
+                std.memory.shared_pointer<std.sync.condition.Waiter>(std.memory.null<std.sync.condition.Waiter>())
             ),
             next = core.atomic.initialize<core.memory.SharedPointer<std.sync.condition.Waiter>>(
-                trusted std.memory.shared_pointer<std.sync.condition.Waiter>(
-                    std.memory.null<std.sync.condition.Waiter>()
-                )
+                std.memory.shared_pointer<std.sync.condition.Waiter>(std.memory.null<std.sync.condition.Waiter>())
             ),
             signalled = core.atomic.initialize<u32>(0),
         };
@@ -152,7 +148,7 @@ struct ConditionVariable
 
             core.atomic.store<core.memory.SharedPointer<std.sync.condition.Waiter>, 0>(
                 &waiter.next,
-                trusted std.memory.shared_pointer<std.sync.condition.Waiter>(head)
+                std.memory.shared_pointer<std.sync.condition.Waiter>(head)
             );
 
             if !std.memory.is_null<std.sync.condition.Waiter>(head)
@@ -163,13 +159,13 @@ struct ConditionVariable
 
                 core.atomic.store<core.memory.SharedPointer<std.sync.condition.Waiter>, 0>(
                     &first.previous,
-                    trusted std.memory.shared_pointer<std.sync.condition.Waiter>(address)
+                    std.memory.shared_pointer<std.sync.condition.Waiter>(address)
                 );
             }
 
             core.atomic.store<core.memory.SharedPointer<std.sync.condition.Waiter>, 0>(
                 &list.head,
-                trusted std.memory.shared_pointer<std.sync.condition.Waiter>(address)
+                std.memory.shared_pointer<std.sync.condition.Waiter>(address)
             );
         }
 
@@ -197,7 +193,7 @@ struct ConditionVariable
             {
                 core.atomic.store<core.memory.SharedPointer<std.sync.condition.Waiter>, 0>(
                     &list.head,
-                    trusted std.memory.shared_pointer<std.sync.condition.Waiter>(next)
+                    std.memory.shared_pointer<std.sync.condition.Waiter>(next)
                 );
             }
             else
@@ -208,7 +204,7 @@ struct ConditionVariable
 
                 core.atomic.store<core.memory.SharedPointer<std.sync.condition.Waiter>, 0>(
                     &before.next,
-                    trusted std.memory.shared_pointer<std.sync.condition.Waiter>(next)
+                    std.memory.shared_pointer<std.sync.condition.Waiter>(next)
                 );
             }
 
@@ -220,7 +216,7 @@ struct ConditionVariable
 
                 core.atomic.store<core.memory.SharedPointer<std.sync.condition.Waiter>, 0>(
                     &after.previous,
-                    trusted std.memory.shared_pointer<std.sync.condition.Waiter>(previous)
+                    std.memory.shared_pointer<std.sync.condition.Waiter>(previous)
                 );
             }
         }

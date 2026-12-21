@@ -52,15 +52,15 @@ trusted internal func format_temporal_value(
 
     try checked_variable_text_measure(measured, outcome, required);
 
-    let mut buffer: std.memory.RawBuffer<u8> = try trusted temporal_text_buffer(required);
+    let mut buffer: std.memory.RawBuffer<u8> = try temporal_text_buffer(required);
 
-    let formatted: (std.platform.PlatformStatus, u32, usize) = trusted fill_temporal_value(kind, value, &mut buffer);
+    let formatted: (std.platform.PlatformStatus, u32, usize) = fill_temporal_value(kind, value, &mut buffer);
 
     trusted std.memory.set_initialized_count<u8>(&mut buffer, count = formatted.2);
 
     try checked_temporal_call(formatted.0, formatted.1);
 
-    return trusted temporal_text(buffer);
+    return temporal_text(buffer);
 }
 
 trusted internal func fill_temporal_value(
@@ -128,7 +128,7 @@ trusted internal func temporal_text_buffer(pos required: u64) -> Result<std.memo
         return Error(TimeError.OutOfRange);
     }
 
-    let created: Result<std.memory.RawBuffer<u8>, std.memory.MemoryLayoutError> = trusted std.memory.RawBuffer<u8>(
+    let created: Result<std.memory.RawBuffer<u8>, std.memory.MemoryLayoutError> = std.memory.RawBuffer<u8>(
         capacity = capacity,
     );
 

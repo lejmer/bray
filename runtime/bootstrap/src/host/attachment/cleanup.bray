@@ -17,7 +17,7 @@ trusted internal func thread_attachment_mark_main() -> u32
     requires(trusted native_main_entry())
     uses(raw_memory, unchecked_alias)
 {
-    let identity: u64 = trusted current_native_thread_identity();
+    let identity: u64 = current_native_thread_identity();
 
     if identity == 0
     {
@@ -46,14 +46,14 @@ trusted internal func thread_attachment_cleanup(pos pointer: FunctionPointer<Att
     uses(layout_reinterpret)
 {
     let callback: AttachmentCleanup = trusted std.memory.callable_from_pointer<AttachmentCleanup>(pointer);
-    let identity: u64 = trusted current_native_thread_identity();
+    let identity: u64 = current_native_thread_identity();
 
     if identity == 0
     {
         return bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE;
     }
 
-    return trusted publish_attachment_cleanup(trusted prepare_attachment_cleanup(callback));
+    return trusted publish_attachment_cleanup(prepare_attachment_cleanup(callback));
 }
 
 internal struct AttachmentSlot
@@ -125,7 +125,7 @@ trusted internal func select_cleanup_slot(
         return rejected;
     };
 
-    let selected = trusted find_attachment(storage, identity, 0);
+    let selected = find_attachment(storage, identity, 0);
 
     match consume selected
     {
@@ -175,9 +175,9 @@ trusted internal func prepare_attachment_cleanup(
         trusted prepared_attachment_exit(owner = &result.2, slot = &result.1.slot, lease = &result.0)
     )
 {
-    let identity = trusted current_native_thread_identity();
-    let native_thread = trusted std.thread.current_platform_identity();
-    let lease = trusted host_access();
+    let identity = current_native_thread_identity();
+    let native_thread = std.thread.current_platform_identity();
+    let lease = host_access();
     let mut anchor = trusted host_anchor(&lease);
     let selected = trusted select_cleanup_slot(&lease, &mut anchor, identity, native_thread, callback matches ?_);
     let mut cleanup: AttachmentCleanup? = none;

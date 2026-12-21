@@ -137,11 +137,11 @@ trusted internal func register_waiter<T>(pos shared: &ChannelCore<T>, pos kind: 
 
     let ticket: usize = match kind
     {
-        case WaiterKind.Sender { yield trusted channel.send_waiters.enqueue(); }
-        case WaiterKind.Receiver { yield trusted channel.receive_waiters.enqueue(); }
+        case WaiterKind.Sender { yield channel.send_waiters.enqueue(); }
+        case WaiterKind.Receiver { yield channel.receive_waiters.enqueue(); }
     };
 
-    trusted channel.wake_waiters();
+    channel.wake_waiters();
 
     return
     {
@@ -201,7 +201,7 @@ trusted internal func withdraw_waiter<T>(pos shared: &ChannelCore<T>, pos ticket
             }
         };
 
-        trusted channel.wake_waiters();
+        channel.wake_waiters();
 
         yield result;
     };
@@ -216,10 +216,10 @@ trusted internal async func wait_for_change<T>(pos shared: &ChannelCore<T>, pos 
 {
     let mut wake: ChannelWaitWake<T> = trusted internal ChannelWaitWake<T>(shared);
 
-    await trusted internal std.task.wait(event);
+    await internal std.task.wait(event);
     std.run.checkpoint();
 
-    trusted wake.disarm();
+    wake.disarm();
 
     return unit;
 }
@@ -231,7 +231,7 @@ trusted internal func notify_channel<T>(pos shared: &ChannelCore<T>)
     let mut state = shared.state.lock();
     let channel: &mut ChannelState<T> = state.get();
 
-    trusted channel.wake_waiters();
+    channel.wake_waiters();
 }
 
 // Access requires protocol authority, which endpoint operations never return to callers.
@@ -329,7 +329,7 @@ trusted internal func release_receiver<T>(pos shared: &ChannelCore<T>) -> (std.m
             result = trusted channel.take_storage();
         }
 
-        trusted channel.wake_waiters();
+        channel.wake_waiters();
 
         yield result;
     };

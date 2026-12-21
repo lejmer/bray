@@ -636,7 +636,7 @@ internal static CLASSIFICATION_ALPHABETIC: [[u8; 4]; 389] = [
 
 trusted internal func alphabetic(pos value: u32) -> bool
 {
-    let leaf: usize = trusted classification_leaf(value);
+    let leaf: usize = classification_leaf(value);
     let bit: usize = (value & 31) as usize;
     let bits: usize = CLASSIFICATION_ALPHABETIC[leaf][bit / 8] as usize;
 
@@ -1037,7 +1037,7 @@ internal static CLASSIFICATION_NUMERIC: [[u8; 4]; 389] = [
 
 trusted internal func numeric(pos value: u32) -> bool
 {
-    let leaf: usize = trusted classification_leaf(value);
+    let leaf: usize = classification_leaf(value);
     let bit: usize = (value & 31) as usize;
     let bits: usize = CLASSIFICATION_NUMERIC[leaf][bit / 8] as usize;
 
@@ -1438,7 +1438,7 @@ internal static CLASSIFICATION_WHITESPACE: [[u8; 4]; 389] = [
 
 trusted internal func whitespace(pos value: u32) -> bool
 {
-    let leaf: usize = trusted classification_leaf(value);
+    let leaf: usize = classification_leaf(value);
     let bit: usize = (value & 31) as usize;
     let bits: usize = CLASSIFICATION_WHITESPACE[leaf][bit / 8] as usize;
 

@@ -127,7 +127,7 @@ trusted internal func check_wait(pos observed: &Reference, pos retirement: u8) -
     requires(trusted retained(owner = observed))
 {
     let mut guard = trusted lock_cell(observed);
-    let child = trusted guard.get();
+    let child = guard.get();
 
     if !child.source_owner || child.phase matches Phase.Admitted
     {
@@ -210,7 +210,7 @@ trusted internal func publish_wait(
 
         if let ?existing = slot.registration
         {
-            let status: u32 = if trusted same_task_wait(&existing, child, retirement)
+            let status: u32 = if same_task_wait(&existing, child, retirement)
             {
                 yield 6;
             }

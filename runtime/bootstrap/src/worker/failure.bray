@@ -37,7 +37,7 @@ trusted internal func failure_reporting(
 
     trusted bray.runtime.bootstrap.host.product.publish_provider<bray.runtime.bootstrap.ReportOutcome>(
         output,
-        trusted failure_outcome(&failure)
+        failure_outcome(&failure)
     );
 }
 
@@ -56,7 +56,7 @@ trusted internal func failure_report(
     report.worker_stage = failure.stage;
     report.worker_category = failure.category;
     report.worker_native_code = failure.native_code;
-    report.consumer = trusted bray.runtime.bootstrap.consume_address();
+    report.consumer = bray.runtime.bootstrap.consume_address();
 
     return report;
 }
@@ -68,6 +68,6 @@ trusted internal func failure_outcome(pos failure: &Failure) -> bray.runtime.boo
     {
         state = bray.runtime.bootstrap.RUN_PANICKED,
         payload = 0,
-        report = trusted failure_report(failure)
+        report = failure_report(failure)
     };
 }

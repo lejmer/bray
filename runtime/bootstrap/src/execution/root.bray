@@ -264,7 +264,7 @@ trusted internal func observe_reference(
     {
         trusted fail_observed_task(reference);
 
-        match consume bray.runtime.bootstrap.task.observe_reference(reference)
+        match consume trusted bray.runtime.bootstrap.task.observe_reference(reference)
         {
             case Ok(outcome) { return outcome; }
             case Error(status)
@@ -382,7 +382,7 @@ trusted internal func retire_reference(
     {
         trusted fail_observed_task(reference);
 
-        let status = bray.runtime.bootstrap.task.retire_reference(reference);
+        let status = trusted bray.runtime.bootstrap.task.retire_reference(reference);
 
         if status != 6
         {

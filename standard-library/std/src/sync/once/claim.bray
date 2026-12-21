@@ -16,7 +16,7 @@ impl Once<T>
         )
         uses(intrinsic)
     {
-        let state = trusted self.state();
+        let state = self.state();
 
         // The address of the thread's own static tells the threads apart.
         let owner = trusted core.target.expose_address<core.atomic.Atomic<u8>>(

@@ -51,11 +51,9 @@ internal struct OrderedTree<Item>
 
     trusted construct(capacity: usize = 0) -> Result<Self, std.memory.MemoryLayoutError>
     {
-        let nodes: std.memory.RawBuffer<OrderedTreeNode> = try trusted ordered_tree_nodes(capacity);
+        let nodes: std.memory.RawBuffer<OrderedTreeNode> = try ordered_tree_nodes(capacity);
 
-        let items: std.memory.RawBuffer<(Item?)> = try trusted internal std.memory.nullable_buffer<Item>(
-            capacity = capacity
-        );
+        let items: std.memory.RawBuffer<(Item?)> = try internal std.memory.nullable_buffer<Item>(capacity = capacity);
 
         let mut tree: OrderedTree<Item> =
         {
@@ -66,7 +64,7 @@ internal struct OrderedTree<Item>
             count = 0,
         };
 
-        trusted ordered_tree_rebuild_free<Item>(&mut tree);
+        ordered_tree_rebuild_free<Item>(&mut tree);
 
         return Ok(tree);
     }
@@ -88,7 +86,7 @@ trusted internal func ordered_tree_nodes(
     pos capacity: usize
 ) -> Result<std.memory.RawBuffer<OrderedTreeNode>, std.memory.MemoryLayoutError>
 {
-    let mut nodes: std.memory.RawBuffer<OrderedTreeNode> = try trusted std.memory.RawBuffer<OrderedTreeNode>(
+    let mut nodes: std.memory.RawBuffer<OrderedTreeNode> = try std.memory.RawBuffer<OrderedTreeNode>(
         capacity = capacity
     );
 
@@ -96,7 +94,7 @@ trusted internal func ordered_tree_nodes(
 
     while initialized < capacity
     {
-        trusted internal std.memory.initialize_spare<OrderedTreeNode>(&mut nodes, ordered_tree_empty_node());
+        internal std.memory.initialize_spare<OrderedTreeNode>(&mut nodes, ordered_tree_empty_node());
 
         initialized += 1;
     }
@@ -129,12 +127,12 @@ trusted internal func ordered_tree_node<Item>(pos tree: &OrderedTree<Item>, inde
 
 trusted internal func ordered_tree_item<Item>(pos tree: &OrderedTree<Item>, index: usize) -> &Item
 {
-    return trusted internal std.collection.slot.get<Item>(&tree.items, index = index);
+    return internal std.collection.slot.get<Item>(&tree.items, index = index);
 }
 
 trusted internal func ordered_tree_item_mut<Item>(pos tree: &mut OrderedTree<Item>, index: usize) -> &mut Item
 {
-    return trusted internal std.collection.slot.get_mut<Item>(&mut tree.items, index = index);
+    return internal std.collection.slot.get_mut<Item>(&mut tree.items, index = index);
 }
 
 trusted internal func ordered_tree_swap_items<Item>(pos tree: &mut OrderedTree<Item>, left: usize, right: usize)
@@ -144,9 +142,9 @@ trusted internal func ordered_tree_swap_items<Item>(pos tree: &mut OrderedTree<I
         return unit;
     }
 
-    let left_item: Item = trusted internal std.collection.slot.take<Item>(&mut tree.items, index = left);
-    let right_item: Item = trusted internal std.collection.slot.take<Item>(&mut tree.items, index = right);
+    let left_item: Item = internal std.collection.slot.take<Item>(&mut tree.items, index = left);
+    let right_item: Item = internal std.collection.slot.take<Item>(&mut tree.items, index = right);
 
-    trusted internal std.collection.slot.write<Item>(&mut tree.items, right_item, index = left);
-    trusted internal std.collection.slot.write<Item>(&mut tree.items, left_item, index = right);
+    internal std.collection.slot.write<Item>(&mut tree.items, right_item, index = left);
+    internal std.collection.slot.write<Item>(&mut tree.items, left_item, index = right);
 }

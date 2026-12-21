@@ -44,7 +44,7 @@ trusted internal func admit_static(
         source = false
     };
 
-    let mut outcome = trusted completed_outcome();
+    let mut outcome = completed_outcome();
     let output = std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut outcome);
 
     trusted finalizer.admission(0, output);
@@ -91,7 +91,7 @@ trusted internal func acquire_execution(pos descriptor: &Descriptor) -> Result<(
     };
 
     let mut storage = std.memory.uninit<NativeExecution>();
-    let destination = trusted output(&mut storage);
+    let destination = output(&mut storage);
 
     let status = trusted factory(destination);
 

@@ -53,7 +53,7 @@ struct SpinLock<T>
 
             while core.atomic.load<u32, 0>(&self.prepared.locked) != 0
             {
-                trusted internal spin_loop();
+                internal spin_loop();
             }
         }
 

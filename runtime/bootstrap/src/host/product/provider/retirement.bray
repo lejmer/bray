@@ -20,7 +20,7 @@ internal struct ProviderProbe
 trusted internal func begin_provider_probe(pos key: usize, pos epoch: u64) -> ProviderProbe?
     requires(trusted native_host())
 {
-    let lease = trusted bray.runtime.bootstrap.host.host_access();
+    let lease = bray.runtime.bootstrap.host.host_access();
 
     if !lease.active
     {
@@ -32,7 +32,7 @@ trusted internal func begin_provider_probe(pos key: usize, pos epoch: u64) -> Pr
 
     if let ?products = host.products
     {
-        if let ?product = trusted find_product(&mut products, key)
+        if let ?product = find_product(&mut products, key)
         {
             if let ?provider = product.provider
             {
@@ -114,7 +114,7 @@ trusted internal func observe_provider(pos key: usize, pos rollback: bool = fals
         yield (trusted operations.references(reference.context)) == 1;
     };
 
-    let lease = trusted bray.runtime.bootstrap.host.host_access();
+    let lease = bray.runtime.bootstrap.host.host_access();
 
     if !lease.active
     {
@@ -126,7 +126,7 @@ trusted internal func observe_provider(pos key: usize, pos rollback: bool = fals
 
     if let ?products = host.products
     {
-        if let ?product = trusted find_product(&mut products, key)
+        if let ?product = find_product(&mut products, key)
         {
             if let ?provider = product.provider
             {
@@ -187,7 +187,7 @@ trusted internal func retire_value(pos key: usize, pos epoch: u64) -> ProviderRe
     let mut result: ProviderRetirement =
     {
         observation = unavailable(3),
-        provider = trusted bray.runtime.bootstrap.provider.resident_reference()
+        provider = bray.runtime.bootstrap.provider.resident_reference()
     };
 
     // Check external identity before any observation of the old image.
@@ -203,7 +203,7 @@ trusted internal func retire_value(pos key: usize, pos epoch: u64) -> ProviderRe
         let mut retired: LoadedProvider? = none;
 
         {
-            let lease = trusted bray.runtime.bootstrap.host.host_access();
+            let lease = bray.runtime.bootstrap.host.host_access();
 
             if lease.active
             {
@@ -212,7 +212,7 @@ trusted internal func retire_value(pos key: usize, pos epoch: u64) -> ProviderRe
 
                 if let ?products = host.products
                 {
-                    if let ?product = trusted find_product(&mut products, key)
+                    if let ?product = find_product(&mut products, key)
                     {
                         result.observation = product.state.observation(1);
 
@@ -232,7 +232,7 @@ trusted internal func retire_value(pos key: usize, pos epoch: u64) -> ProviderRe
                                 let slot = trusted activation_value(&selected);
 
                                 core.atomic.store<usize, 2>(slot, 1);
-                                trusted retire_thread_domains(&mut host.storage, key);
+                                retire_thread_domains(&mut host.storage, key);
 
                                 result.observation = product.state.observation(0);
                                 product.key = 0;
@@ -284,14 +284,14 @@ trusted internal func take_retirement_provider(
 {
     return std.memory.replace<bray.runtime.bootstrap.provider.Reference>(
         &mut retirement.provider,
-        trusted bray.runtime.bootstrap.provider.resident_reference()
+        bray.runtime.bootstrap.provider.resident_reference()
     );
 }
 
 trusted internal func provider_dependency_count(pos key: usize) -> usize
     requires(trusted native_host())
 {
-    let lease = trusted bray.runtime.bootstrap.host.host_access();
+    let lease = bray.runtime.bootstrap.host.host_access();
 
     if lease.active
     {
@@ -300,7 +300,7 @@ trusted internal func provider_dependency_count(pos key: usize) -> usize
 
         if let ?products = host.products
         {
-            if let ?product = trusted find_product(&mut products, key)
+            if let ?product = find_product(&mut products, key)
             {
                 if let ?provider = product.provider
                 {
@@ -324,7 +324,7 @@ trusted internal func take_provider_dependency(
     ensures(trusted bray.runtime.bootstrap.provider.native_owned_reference(reference = &result))
     uses(raw_memory)
 {
-    let lease = trusted bray.runtime.bootstrap.host.host_access();
+    let lease = bray.runtime.bootstrap.host.host_access();
 
     if lease.active
     {
@@ -333,7 +333,7 @@ trusted internal func take_provider_dependency(
 
         if let ?products = host.products
         {
-            if let ?product = trusted find_product(&mut products, key)
+            if let ?product = find_product(&mut products, key)
             {
                 if let ?provider = product.provider
                 {
@@ -348,7 +348,7 @@ trusted internal func take_provider_dependency(
         }
     }
 
-    return trusted bray.runtime.bootstrap.provider.resident_reference();
+    return bray.runtime.bootstrap.provider.resident_reference();
 }
 
 trusted internal func release_provider_dependencies(pos key: usize)

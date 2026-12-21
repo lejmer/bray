@@ -32,7 +32,7 @@ trusted internal func begin(pos token: Producer, pos origin: u64) -> usize
     {
         let address =
         {
-            let entry = match consume trusted resident_frame_slot(pool, token, descriptor)
+            let entry = match consume resident_frame_slot(pool, token, descriptor)
             {
                 case ?entry { yield entry; }
                 case none { return 0; }
@@ -82,7 +82,7 @@ trusted internal func begin(pos token: Producer, pos origin: u64) -> usize
 
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
 
-    return trusted initialize(guard.get(), &token.token, &descriptor, origin);
+    return initialize(guard.get(), &token.token, &descriptor, origin);
 }
 
 // Both headers are already exclusively owned by the same dispatcher. Addresses
@@ -165,6 +165,7 @@ trusted internal func activate(pos pointer: DataPointer<Inactive>, pos origin: u
             trusted producer_owned(owner = &result.acquisition),
             trusted entry_authorized(owner = &result.acquisition, origin = origin)
         )
+        uses(raw_memory)
     {
         return
         {

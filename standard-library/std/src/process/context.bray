@@ -66,7 +66,7 @@ struct Environment
             let entry: ProcessContextEntry = internal table_entry(self.state, index = index);
             let candidate: &[u8] = internal table_key(self.state, entry);
 
-            if trusted internal std.platform.environment_keys_equal(expected, candidate)
+            if internal std.platform.environment_keys_equal(expected, candidate)
             {
                 let native: std.path.NativeText = internal required_native_slice(
                     internal table_value(self.state, entry)
@@ -115,7 +115,7 @@ trusted func current_environment_value(pos key: &std.path.NativeText) -> Result<
 {
     let expected: &[u8] = internal std.path.native_bytes(key);
 
-    let storage: std.memory.RawBuffer<u8> = match consume trusted internal std.platform.environment_storage()
+    let storage: std.memory.RawBuffer<u8> = match consume internal std.platform.environment_storage()
     {
         case Ok(value) { yield value; }
         case Error(status)
@@ -134,7 +134,7 @@ trusted func current_environment_value(pos key: &std.path.NativeText) -> Result<
     };
 
     let source: &[u8] = trusted std.memory.initialized_slice<u8>(&storage);
-    let width: usize = trusted internal std.platform.native_text_width() / 8;
+    let width: usize = internal std.platform.native_text_width() / 8;
 
     if width == 0 || source.length() % width != 0
     {
@@ -156,7 +156,7 @@ trusted func current_environment_value(pos key: &std.path.NativeText) -> Result<
                 environment = true,
             );
 
-            if trusted internal std.platform.environment_keys_equal(expected, &source[entry.key_start..entry.key_end])
+            if internal std.platform.environment_keys_equal(expected, &source[entry.key_start..entry.key_end])
             {
                 let native: std.path.NativeText = internal required_native_slice(
                     &source[entry.value_start..entry.value_end]
@@ -189,7 +189,7 @@ func current_id() -> Id
     {
         state =
         {
-            value = trusted internal std.platform.process_identity()
+            value = internal std.platform.process_identity()
         }
     };
 }
@@ -198,7 +198,7 @@ func arguments() -> Arguments
 {
     return
     {
-        state = trusted internal argument_context_table(),
+        state = internal argument_context_table(),
     };
 }
 
@@ -206,14 +206,14 @@ func environment() -> Environment
 {
     return
     {
-        state = trusted internal environment_context_table(),
+        state = internal environment_context_table(),
     };
 }
 
 func current_directory() -> std.path.Path
 {
-    let bytes: &[u8] = trusted internal directory_context();
-    let path: Result<std.path.Path, std.path.PathError> = trusted internal std.path.path_from_bytes(bytes);
+    let bytes: &[u8] = internal directory_context();
+    let path: Result<std.path.Path, std.path.PathError> = internal std.path.path_from_bytes(bytes);
 
     match consume path
     {
@@ -224,7 +224,7 @@ func current_directory() -> std.path.Path
 
 internal func required_native_slice(pos bytes: &[u8]) -> std.path.NativeText
 {
-    match consume trusted internal std.path.native_text_from_bytes(bytes)
+    match consume internal std.path.native_text_from_bytes(bytes)
     {
         case Ok(native) { return native; }
         case Error(_) { panic("the platform process context contains invalid native text"); }

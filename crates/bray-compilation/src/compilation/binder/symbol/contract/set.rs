@@ -167,7 +167,7 @@ fn bind_callable_contracts(
         declared_execution_requirements,
     );
 
-    validate_declared_trusted_capabilities(context, owner.into_any(), trust, capabilities.value(), &mut diagnostics)?;
+    validate_declared_trusted_capabilities(context, trust, capabilities.value(), &mut diagnostics)?;
 
     Ok(DiagnosticResult::new(
         CallableContractSet::new(predicates, invocation_behavior, deferred_execution_behavior),

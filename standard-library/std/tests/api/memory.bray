@@ -140,7 +140,7 @@ impl InlineStorage<T>(Storage<T>)
 
         take_over(&value);
 
-        _ = std.memory.uninit_write<T>(&mut storage, value);
+        _ = trusted std.memory.uninit_write<T>(&mut storage, value);
 
         return
         {
@@ -151,13 +151,13 @@ impl InlineStorage<T>(Storage<T>)
     static func borrow(pos storage: &Self) -> &T
         executes(pure, total)
     {
-        return trusted borrow_inline<T>(storage);
+        return borrow_inline<T>(storage);
     }
 
     static func borrow_mut(pos storage: &mut Self) -> &mut T
         executes(pure, total)
     {
-        return trusted borrow_inline_mut<T>(storage);
+        return borrow_inline_mut<T>(storage);
     }
 
     // The stored value is destroyed before release, and Uninit<T> owns no cleanup.

@@ -27,7 +27,7 @@ trusted internal func find(pos pool: &mut bray.runtime.bootstrap.ReportPool, pos
         return 0;
     }
 
-    let values = trusted shapes(pool);
+    let values = shapes(pool);
     let mut index: usize = 0;
 
     while index < values.length()
@@ -49,7 +49,7 @@ trusted internal func register(
     pos prepared: &mut bray.runtime.bootstrap.pool.growth.Prepared
 ) -> Result<usize, bray.runtime.bootstrap.pool.growth.Request>
 {
-    let existing: usize = trusted find(pool, &descriptor);
+    let existing: usize = find(pool, &descriptor);
 
     if existing != 0
     {
@@ -61,7 +61,7 @@ trusted internal func register(
         return Ok(0);
     }
 
-    match consume trusted bray.runtime.bootstrap.heap.reserve<Shape>(&mut pool.storage, &mut prepared.shapes)
+    match consume bray.runtime.bootstrap.heap.reserve<Shape>(&mut pool.storage, &mut prepared.shapes)
     {
         case Ok(ready)
         {
@@ -75,7 +75,7 @@ trusted internal func register(
 
     if let ?storage = pool.storage
     {
-        trusted internal std.memory.initialize_spare<Shape>(
+        internal std.memory.initialize_spare<Shape>(
             &mut storage,
             {
                 descriptor = descriptor,
@@ -134,7 +134,7 @@ trusted internal func reserve(
 
     let bytes: usize = stride * additional + padding + 1;
 
-    match consume trusted bray.runtime.bootstrap.heap.reserve<Slab>(&mut shape.slabs, &mut prepared.storage_slabs)
+    match consume bray.runtime.bootstrap.heap.reserve<Slab>(&mut shape.slabs, &mut prepared.storage_slabs)
     {
         case Ok(ready)
         {
@@ -182,7 +182,7 @@ trusted internal func reserve(
 
     while index < additional
     {
-        trusted internal std.memory.initialize_spare<Slot>(
+        internal std.memory.initialize_spare<Slot>(
             &mut entries,
             {
                 epoch = 0,
@@ -197,7 +197,7 @@ trusted internal func reserve(
 
     if let ?slabs = shape.slabs
     {
-        trusted internal std.memory.initialize_spare<Slab>(
+        internal std.memory.initialize_spare<Slab>(
             &mut slabs,
             {
                 first = first,
@@ -223,7 +223,7 @@ trusted internal func can_release(pos pool: &mut bray.runtime.bootstrap.ReportPo
         return true;
     }
 
-    let values = trusted shapes(pool);
+    let values = shapes(pool);
     let mut index: usize = 0;
 
     while index < values.length()

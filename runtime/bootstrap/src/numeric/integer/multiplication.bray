@@ -174,8 +174,8 @@ internal func multiply_words(
 
 trusted internal func multiply_large(pos left: &Natural, pos right: &Natural) -> Natural
 {
-    let a = trusted read_words(left);
-    let b = trusted read_words(right);
+    let a = read_words(left);
+    let b = read_words(right);
     let mut count: usize = 1;
 
     while count < a.length() || count < b.length()
@@ -183,8 +183,8 @@ trusted internal func multiply_large(pos left: &Natural, pos right: &Natural) ->
         count *= 2;
     }
 
-    let mut workspace = trusted zeroed(count * 8 + 32);
-    let storage = trusted write_words(&mut workspace);
+    let mut workspace = zeroed(count * 8 + 32);
+    let storage = write_words(&mut workspace);
     let mut index: usize = 0;
 
     while index < a.length()
@@ -203,8 +203,8 @@ trusted internal func multiply_large(pos left: &Natural, pos right: &Natural) ->
 
     multiply_words(storage, 0, count, count * 2, count, count * 4);
 
-    let mut result = trusted zeroed(a.length() + b.length());
-    let destination = trusted write_words(&mut result);
+    let mut result = zeroed(a.length() + b.length());
+    let destination = write_words(&mut result);
 
     index = 0;
 
@@ -214,5 +214,5 @@ trusted internal func multiply_large(pos left: &Natural, pos right: &Natural) ->
         index += 1;
     }
 
-    return trusted trim(result);
+    return trim(result);
 }

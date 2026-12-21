@@ -9,7 +9,7 @@ struct Queue<T>
     /// Creates an empty queue with an optional reserved capacity.
     trusted construct(capacity: usize = 0) -> Result<Self, std.memory.MemoryLayoutError>
     {
-        let storage: Deque<T> = try trusted Deque<T>(capacity = capacity);
+        let storage: Deque<T> = try Deque<T>(capacity = capacity);
 
         return Ok(
             {
@@ -39,12 +39,12 @@ struct Queue<T>
 
     trusted mut func enqueue(pos value: T) -> Result<unit, std.memory.MemoryLayoutError>
     {
-        return trusted self.storage.push_back(value);
+        return self.storage.push_back(value);
     }
 
     trusted mut func dequeue() -> T?
     {
-        return trusted self.storage.pop_front();
+        return self.storage.pop_front();
     }
 }
 
