@@ -107,6 +107,10 @@ impl KnownFacts {
     pub(in crate::body) fn unproven_values(&self) -> impl Iterator<Item = &UnprovenValue> {
         self.values.unproven()
     }
+
+    fn proves_everything(&self) -> bool {
+        self.unproven.is_empty() && self.postconditions.is_empty() && self.unproven_values().next().is_none()
+    }
 }
 
 impl BodyPremises<'_> {
@@ -115,13 +119,19 @@ impl BodyPremises<'_> {
         let mut known = self.find_keeping(&KeptFacts::new())?;
 
         // Most bodies prove everything without what their merges keep.
-        if known.unproven.is_empty() && known.postconditions.is_empty() && known.unproven_values().next().is_none() {
+        if known.proves_everything() {
             return Ok(known);
         }
 
         let goals = std::mem::take(&mut known.failed);
 
-        self.find_with_merges(known, goals)
+        self.find_with_merges(known, &goals, |found| {
+            if found.proves_everything() {
+                Vec::new()
+            } else {
+                found.failed.clone()
+            }
+        })
     }
 
     /// Finds the facts of the whole body in one pass, given what its merges keep.

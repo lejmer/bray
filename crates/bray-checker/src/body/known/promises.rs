@@ -75,9 +75,15 @@ impl<'body> BodyPremises<'body> {
 
             // A merge on the way may keep what the promises need.
             if !goals.is_empty() {
-                let known = self.find_with_merges(known.clone(), goals)?;
+                let mut remaining = |known: &KnownFacts| {
+                    open.retain_mut(|open| !self.keeps(known, &origins, open));
 
-                open.retain_mut(|open| !self.keeps(&known, &origins, open));
+                    open.iter().flat_map(|open| self.goals(open)).collect::<Vec<_>>()
+                };
+
+                let known = self.find_with_merges(known.clone(), &goals, &mut remaining)?;
+
+                remaining(&known);
             }
         }
 

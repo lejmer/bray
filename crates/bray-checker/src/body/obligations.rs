@@ -545,9 +545,18 @@ impl<'body> Obligations<'body> {
             return Ok(true);
         }
 
-        let known = self.premises.find_with_merges(self.premises.find()?, vec![goal.clone()])?;
+        let holds = |known: &KnownFacts| self.premises.prove(&mut self.premises.at(known, location), goal);
+        let goals = std::slice::from_ref(goal);
 
-        Ok(self.premises.prove(&mut self.premises.at(&known, location), goal))
+        let known = self.premises.find_with_merges(self.premises.find()?, goals, |known| {
+            if holds(known) {
+                Vec::new()
+            } else {
+                goals.to_vec()
+            }
+        })?;
+
+        Ok(holds(&known))
     }
 
     /// Decides the asserted checks of the body. A check without a result here stays for run time.
