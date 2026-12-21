@@ -255,6 +255,23 @@ pub(crate) const fn diagnostic_operation(operation: BoundOperator) -> Diagnostic
     }
 }
 
+/// Reports a constant expression in a written type whose value depends on that same type.
+pub fn constant_cycle_diagnostic(span: SourceSpan) -> Diagnostic {
+    Diagnostic::new(
+        bray_diagnostics::DiagnosticId::new(span.start().bytes()),
+        DiagnosticKind::CheckingCyclicConstantDefinition,
+        bray_diagnostics::SeverityKind::Error,
+    )
+    .with_primary_span(span)
+    .with_label(bray_diagnostics::DiagnosticLabel::primary(
+        bray_diagnostics::DiagnosticLabelKind::InvalidConstantExpression,
+        span,
+    ))
+    .with_note(bray_diagnostics::DiagnosticNote::new(
+        bray_diagnostics::DiagnosticNoteKind::BreakConstantCycle,
+    ))
+}
+
 fn invalid_expression_diagnostic(
     id: bray_diagnostics::DiagnosticId,
     span: Option<SourceSpan>,

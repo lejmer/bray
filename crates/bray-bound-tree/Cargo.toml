@@ -16,10 +16,10 @@ bray-declarations = { path = "../bray-declarations" }
 bray-diagnostics = { path = "../bray-diagnostics" }
 bray-source = { path = "../bray-source" }
 bray-symbols = { path = "../bray-symbols" }
+bray-syntax = { path = "../bray-syntax" }
 
 [dev-dependencies]
 bray-symbols = { path = "../bray-symbols", features = ["test-support"] }
-bray-syntax = { path = "../bray-syntax" }
 
 [lints]
 workspace = true

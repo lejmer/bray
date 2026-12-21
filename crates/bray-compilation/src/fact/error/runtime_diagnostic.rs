@@ -126,6 +126,7 @@ pub(super) fn compilation_fact_kind(value: &CompilationFactKey) -> &'static str 
         Value::ExpressionSemantics(_) => "expression_semantics",
         Value::ProvisionalExpressionSemantics(_) => "provisional_expression_semantics",
         Value::SymbolicConstantTerm(_) => "symbolic_constant_term",
+        Value::EmbeddedConstantValue(_) => "embedded_constant_value",
         Value::DeclarationChunk(_) => "declaration_chunk",
         Value::DeclarationTable => "declaration_table",
         Value::ProductSourceGraph => "product_source_graph",

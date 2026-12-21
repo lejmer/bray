@@ -476,12 +476,13 @@ where
         target: Option<bray_bound_tree::BoundReferenceTarget>,
         ty: TypeId,
     ) -> Result<ConstantTermId, EvaluationFailure> {
-        if let Some(bray_bound_tree::BoundReferenceTarget::Local(local)) = target {
+        if let Some(bray_bound_tree::BoundReferenceTarget::Local(local)) = target
+            && !matches!(local, AnyLocalSymbolId::Constant(_))
+        {
             return self
                 .locals
                 .get(&local)
                 .copied()
-                .or_else(|| self.input.local_term(local))
                 .ok_or_else(|| EvaluationFailure::invalid_expression(expression));
         }
 

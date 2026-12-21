@@ -291,7 +291,7 @@ fn resolve_type_template(
     for occurrence in template.constant_expressions() {
         let result = context
             .compilation()
-            .embedded_constant_term_with_cancellation(occurrence, context.cancellation())
+            .valued_embedded_constant_term(occurrence, context.cancellation())
             .map_err(super::super::binding::binder_error)?;
 
         *diagnostics = diagnostics.merged(result.diagnostics());
@@ -321,7 +321,7 @@ pub(super) fn resolve_trait_satisfaction_templates(
     {
         let result = context
             .compilation()
-            .embedded_constant_term_with_cancellation(occurrence, context.cancellation())
+            .valued_embedded_constant_term(occurrence, context.cancellation())
             .map_err(super::super::binding::binder_error)?;
 
         *diagnostics = diagnostics.merged(result.diagnostics());

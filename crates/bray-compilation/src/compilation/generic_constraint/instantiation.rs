@@ -12,10 +12,11 @@ use bray_diagnostics::{DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, 
 use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, CallableSignatureQuery, CallableSymbolId, CheckedConstraintKind, ConstantDeclaredTypeQuery,
-    DeclaredStorageShape, GenericArgument, GenericConstraintObligationKey, GenericConstraintsQuery, GenericOwnerId,
-    GenericSubstitutionId, ImplementationCoherenceQuery, ImplementationSymbolId, InherentTypeMemberSymbolId,
-    InherentTypeMemberValueQuery, NamedTypeSymbolId, ProofOutcome, StaticDeclaredTypeQuery, SymbolQueryContract,
-    SymbolQueryRequest, TraitApplicationId, TraitConstantFulfillmentDeclaredTypeQuery,
+    DeclaredStorageShape, GenericArgument, GenericConstraintObligationKey, GenericConstraintTemplate,
+    GenericConstraintsQuery, GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionId,
+    ImplementationCoherenceQuery, ImplementationSubjectQuery, ImplementationSymbolId, ImplementedTraitApplicationQuery,
+    InherentTypeMemberSymbolId, InherentTypeMemberValueQuery, NamedTypeSymbolId, ProofOutcome, StaticDeclaredTypeQuery,
+    SymbolQueryContract, SymbolQueryRequest, TraitApplicationId, TraitConstantFulfillmentDeclaredTypeQuery,
     TraitConstantMemberDeclaredTypeQuery, TraitTypeFulfillmentValueQuery, TypeData, TypeExpressionTemplate,
     TypeExpressionTemplatePart, TypeId,
 };
@@ -45,12 +46,12 @@ impl Compilation {
                         }
                     }
                     BoundBlockItem::LocalConstant(constant) => {
-                        let term = match constant.symbol() {
-                            Some(symbol) => DeclaredValueTypeTerm::Value(BoundReferenceTarget::Local(symbol.into())),
-                            None => DeclaredValueTypeTerm::Expression(constant.initializer()),
-                        };
-
-                        written.insert(term, constant.declared_type().syntax());
+                        if let Some(symbol) = constant.symbol() {
+                            written.insert(
+                                DeclaredValueTypeTerm::Value(BoundReferenceTarget::Local(symbol.into())),
+                                constant.declared_type().syntax(),
+                            );
+                        }
                     }
                     BoundBlockItem::Expression(_) => {}
                 }
@@ -209,6 +210,7 @@ impl Compilation {
                 continue;
             };
 
+            self.report_constant_values(template.constant_expressions(), cancellation, &mut diagnostics)?;
             self.report_written_type(definition.into_any(), template, span_of(anchor), cancellation, &mut diagnostics)?;
         }
 
@@ -270,6 +272,8 @@ impl Compilation {
             .resolve_symbol_query(request)
             .map_err(binding_query_error)?;
 
+        self.report_constant_values(template.value().constant_expressions(), cancellation, &mut diagnostics)?;
+
         self.report_written_type(
             request.symbol(),
             template.value(),
@@ -292,8 +296,28 @@ impl Compilation {
             return Ok(diagnostics);
         };
 
-        let coherence = self
-            .binding_context(cancellation)?
+        let context = self.binding_context(cancellation)?;
+
+        let subject = context
+            .resolve_symbol_query(SymbolQueryRequest::<ImplementationSubjectQuery>::new(implementation))
+            .map_err(binding_query_error)?;
+
+        let implemented = context
+            .resolve_symbol_query(SymbolQueryRequest::<ImplementedTraitApplicationQuery>::new(implementation))
+            .map_err(binding_query_error)?;
+
+        self.report_constant_values(
+            subject.value().ty().constant_expressions().into_iter().chain(
+                implemented
+                    .value()
+                    .iter()
+                    .flat_map(|application| application.constant_expressions()),
+            ),
+            cancellation,
+            &mut diagnostics,
+        )?;
+
+        let coherence = context
             .resolve_symbol_query(SymbolQueryRequest::<ImplementationCoherenceQuery>::new(implementation))
             .map_err(binding_query_error)?;
 
@@ -330,8 +354,23 @@ impl Compilation {
             return Ok(diagnostics);
         };
 
-        let constraints = self
-            .binding_context(cancellation)?
+        let context = self.binding_context(cancellation)?;
+
+        let template = context
+            .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(owner))
+            .map_err(binding_query_error)?;
+
+        self.report_constant_values(
+            template
+                .value()
+                .constraints()
+                .iter()
+                .flat_map(GenericConstraintTemplate::constant_expressions),
+            cancellation,
+            &mut diagnostics,
+        )?;
+
+        let constraints = context
             .resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(owner))
             .map_err(binding_query_error)?;
 
@@ -385,6 +424,15 @@ impl Compilation {
         let parameters = template
             .parameter_type_templates(values)
             .expect("a checked signature has a callable type with one type for each parameter");
+
+        self.report_constant_values(
+            parameters
+                .iter()
+                .chain([template.result()])
+                .flat_map(TypeExpressionTemplate::constant_expressions),
+            cancellation,
+            &mut diagnostics,
+        )?;
 
         for (parameter, ty) in template.parameters().iter().zip(&parameters) {
             if let Some(span) = anchor((*parameter).into()) {

@@ -192,6 +192,7 @@ impl CheckerRequestContext for TestCheckerContext {
     fn normalize_array_length(
         &self,
         term: bray_symbols::ConstantTermId,
+        _: Option<bray_source::SourceSpan>,
     ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<bray_symbols::ConstantTermId>> {
         Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(term))
     }

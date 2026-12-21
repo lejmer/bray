@@ -7,8 +7,8 @@ use bray_bound_tree::{
 };
 use bray_checker::ConstantReferenceResolution;
 use bray_symbols::{
-    AnyConstantDefinitionId, AnySymbolId, ConstantDefinition, ConstantDefinitionState, ConstantInstanceKey,
-    ConstantValueId, GenericSubstitutionId,
+    AnyConstantDefinitionId, AnyLocalSymbolId, AnySymbolId, ConstantDefinition, ConstantDefinitionState,
+    ConstantInstanceKey, ConstantValueId, GenericSubstitutionId,
 };
 
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
@@ -143,6 +143,7 @@ pub(in crate::compilation) fn collect_constant_references_from(
                 BoundReferenceTarget::Surface(symbol) if AnyConstantDefinitionId::try_from_any(symbol).is_some() => {
                     Some(name.target())
                 }
+                BoundReferenceTarget::Local(AnyLocalSymbolId::Constant(_)) => Some(name.target()),
                 BoundReferenceTarget::Surface(_) | BoundReferenceTarget::Local(_) => None,
             },
             BoundExpression::MemberAccess(_) | BoundExpression::TraitQualifiedMember(_) => {
@@ -232,7 +233,9 @@ pub(in crate::compilation::constant) fn instantiate_expression_types(
     ))
 }
 
-pub(super) fn expression_root(bound: &BoundUnit) -> Result<BoundExpressionId, FactQueryError> {
+pub(in crate::compilation::constant) fn expression_root(
+    bound: &BoundUnit,
+) -> Result<BoundExpressionId, FactQueryError> {
     match bound.root() {
         BoundUnitRoot::Expression(root) => Ok(root),
         BoundUnitRoot::CallableBody { .. }

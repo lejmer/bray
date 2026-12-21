@@ -548,6 +548,8 @@ pub(crate) enum CompilationFactKey {
     ProvisionalExpressionSemantics(BoundUnitKey),
     /// The checked symbolic term produced for one constant definition template.
     SymbolicConstantTerm(BoundUnitKey),
+    /// The value of one closed constant expression that is not a declaration of its own.
+    EmbeddedConstantValue(BoundUnitKey),
     /// Declaration discovery for one source unit.
     DeclarationChunk(SourceId),
     /// The deterministically merged declaration table.
@@ -689,7 +691,8 @@ impl CompilationFactKey {
             | Self::DeclaredValueTypeTemplates(key)
             | Self::ExpressionSemantics(key)
             | Self::ProvisionalExpressionSemantics(key)
-            | Self::SymbolicConstantTerm(key) => Some(key),
+            | Self::SymbolicConstantTerm(key)
+            | Self::EmbeddedConstantValue(key) => Some(key),
             Self::IterationSource(key) => Some(key.unit()),
             Self::TargetValidity(_)
             | Self::ModuleContributionGate(_)

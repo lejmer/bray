@@ -3,8 +3,8 @@ use std::sync::Arc;
 use bray_base::shared_slice;
 
 use crate::{
-    CheckedConstraint, GenericOwnerId, GenericParameterSymbolId, SymbolOrdinal, TraitApplicationTemplate,
-    TypeCondition, TypeExpressionTemplate,
+    CheckedConstraint, ConstantExpressionOccurrence, GenericOwnerId, GenericParameterSymbolId, SymbolOrdinal,
+    TraitApplicationTemplate, TypeCondition, TypeExpressionTemplate,
 };
 
 use super::DeclarationExpressionTemplate;
@@ -59,6 +59,24 @@ pub enum GenericConstraintTemplate {
 }
 
 impl GenericConstraintTemplate {
+    /// Returns the constant expressions in the types that the constraint writes.
+    pub fn constant_expressions(&self) -> Vec<ConstantExpressionOccurrence> {
+        match self {
+            Self::TraitSatisfaction { subject, application, .. } => subject
+                .constant_expressions()
+                .into_iter()
+                .chain(application.constant_expressions())
+                .collect(),
+            Self::TypeEquality { left, right, .. } => left
+                .constant_expressions()
+                .into_iter()
+                .chain(right.constant_expressions())
+                .collect(),
+            Self::Condition { subject, .. } => subject.constant_expressions(),
+            Self::Source { .. } | Self::Resolved(_) => Vec::new(),
+        }
+    }
+
     /// Creates one unevaluated generic constraint.
     pub const fn new(
         ordinal: SymbolOrdinal,

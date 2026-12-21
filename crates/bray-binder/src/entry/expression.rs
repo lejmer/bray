@@ -7,13 +7,14 @@ use bray_symbols::{
     SymbolQueryRequest,
 };
 use bray_syntax::{
-    EnsuresClauseSyntax, ExpressionSyntax, RequiresClauseSyntax, SyntaxKind, TypeExpressionSyntax, WithClauseSyntax,
+    ConstantDeclarationSyntax, EnsuresClauseSyntax, ExpressionSyntax, RequiresClauseSyntax, SyntaxKind,
+    TypeExpressionSyntax, WithClauseSyntax,
 };
 
 use super::BoundUnitBindingError;
 use super::support::{
     anchored_descendant, create_binder, error_type, insert_callable_inputs, insert_surface, map_binding_error,
-    map_query_error, missing_owner, missing_syntax, path_context, push_callable_inputs,
+    map_query_error, missing_owner, missing_syntax, path_context, push_callable_inputs, push_enclosing_constants,
 };
 use crate::binder::{Binder, BinderOutput};
 use crate::binding::{ExpressionBinder, callable_normal_completion_has_value, push_contract_scope};
@@ -144,24 +145,44 @@ fn bind_embedded_constant_unit<C>(
 where
     C: BindingQueryContext + ?Sized,
 {
-    if let Some(syntax) = anchored_descendant::<_, ExpressionSyntax>(binding_context, key.source().syntax()) {
+    let position = key.source().syntax();
+
+    let configure_scope =
+        |binder: &mut Binder<'_, C>, scope: LocalScopeId| push_enclosing_constants(binder, scope, position);
+
+    if key.is_block_constant() {
+        let declaration = anchored_descendant::<_, ConstantDeclarationSyntax>(binding_context, position)
+            .ok_or_else(|| missing_syntax(&key))?;
+
         return bind_expression_root_unit(
             binding_context,
             unit,
             key,
-            |_, _| Ok(()),
+            configure_scope,
+            move |expression_binder, binder, scope| {
+                expression_binder.bind_expression(binder, scope, declaration.expression().as_ref())
+            },
+        );
+    }
+
+    if let Some(syntax) = anchored_descendant::<_, ExpressionSyntax>(binding_context, position) {
+        return bind_expression_root_unit(
+            binding_context,
+            unit,
+            key,
+            configure_scope,
             move |expression_binder, binder, scope| expression_binder.bind_expression(binder, scope, Some(&syntax)),
         );
     }
 
-    let syntax = anchored_descendant::<_, TypeExpressionSyntax>(binding_context, key.source().syntax())
+    let syntax = anchored_descendant::<_, TypeExpressionSyntax>(binding_context, position)
         .ok_or_else(|| missing_syntax(&key))?;
 
     bind_expression_root_unit(
         binding_context,
         unit,
         key,
-        |_, _| Ok(()),
+        configure_scope,
         move |expression_binder, binder, scope| expression_binder.bind_type_expression_value(binder, scope, &syntax),
     )
 }
@@ -233,8 +254,11 @@ where
     let path_context = path_context(&binder, root_scope);
     let error_type = error_type(binding_context)?;
 
-    let mut expression_binder = match binder.unit().key().kind() {
-        bray_bound_tree::BoundUnitKind::EmbeddedConstant => {
+    let key = binder.unit().key();
+
+    let mut expression_binder = match key.kind() {
+        // The declared type of a constant names the variants that its initializer can write without a type.
+        bray_bound_tree::BoundUnitKind::EmbeddedConstant if !key.is_block_constant() => {
             ExpressionBinder::with_unresolved_name_diagnostics(path_context, error_type)
         }
         _ => ExpressionBinder::new(path_context, error_type),

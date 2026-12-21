@@ -625,6 +625,7 @@ const fn query_phrase(query: ProfileQueryKind) -> &'static str {
         ProfileQueryKind::ExpressionSemantics => "expression semantics",
         ProfileQueryKind::ProvisionalExpressionSemantics => "provisional expression semantics",
         ProfileQueryKind::SymbolicConstantTerm => "symbolic constant term",
+        ProfileQueryKind::EmbeddedConstantValue => "embedded constant value",
         ProfileQueryKind::DeclarationChunk => "declaration chunk",
         ProfileQueryKind::DeclarationTable => "declaration table",
         ProfileQueryKind::ProductSourceGraph => "product source graph",

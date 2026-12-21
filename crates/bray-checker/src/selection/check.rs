@@ -594,7 +594,9 @@ where
         SelectionCandidateKey::Value(DeclaredValueTypeTerm::Expression(_)) => {
             DiagnosticSelectionCandidateIdentity::ExpressionValue
         }
-        SelectionCandidateKey::Value(DeclaredValueTypeTerm::BoxStoragePolicy(_)) => {
+        SelectionCandidateKey::Value(
+            DeclaredValueTypeTerm::BoxStoragePolicy(_) | DeclaredValueTypeTerm::ConstantResult,
+        ) => {
             panic!(
                 "Semantic-selection inputs do not describe the requested bound unit or operation category. in diagnostic_candidate_identity"
             );
@@ -683,7 +685,9 @@ where
 
             locations.insert(request.source(expression.origin().source_anchor()).span());
         }
-        SelectionCandidateKey::Value(DeclaredValueTypeTerm::BoxStoragePolicy(_)) => {
+        SelectionCandidateKey::Value(
+            DeclaredValueTypeTerm::BoxStoragePolicy(_) | DeclaredValueTypeTerm::ConstantResult,
+        ) => {
             panic!(
                 "Semantic-selection inputs do not describe the requested bound unit or operation category. in candidate_source_locations"
             );

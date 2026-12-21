@@ -3,7 +3,7 @@ use bray_bound_tree::{
     BoundStructuredExpression, BoundStructuredExpressionKind,
 };
 use bray_compiler_known::RepresentationRole;
-use bray_symbols::{AnyLocalSymbolId, ConstantTermData, ConstantTermId, ConstantValueKind, TypeId, UnionSymbolId};
+use bray_symbols::{ConstantTermData, ConstantTermId, ConstantValueKind, TypeId, UnionSymbolId};
 
 use crate::CheckerRequestContext;
 use crate::representation::type_representation;
@@ -147,23 +147,8 @@ where
             self.observe_cancellation()?;
 
             match item {
-                BoundBlockItem::LocalConstant(constant) => {
-                    let Some(symbol) = constant.symbol() else {
-                        return Err(EvaluationFailure::invalid_expression(constant.initializer()));
-                    };
-
-                    let value = self.evaluate(constant.initializer())?;
-
-                    let value = if let Some(declared) = constant.declared_type().ty() {
-                        let initializer_type = self.expression_type(constant.initializer());
-
-                        self.adapt_nullable_present(value, initializer_type?, declared)?
-                    } else {
-                        value
-                    };
-
-                    self.locals.insert(AnyLocalSymbolId::from(symbol), value);
-                }
+                // Each use of the constant refers to the value of its own unit.
+                BoundBlockItem::LocalConstant(_) => {}
                 BoundBlockItem::LocalBinding(binding) => {
                     return Err(EvaluationFailure::invalid_expression(binding.initializer()));
                 }

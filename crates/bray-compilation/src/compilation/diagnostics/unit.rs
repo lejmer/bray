@@ -11,7 +11,7 @@ use bray_diagnostics::{
     DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
 };
 use bray_source::SourceSpan;
-use bray_symbols::{AnySymbolId, NamedTypeSymbolId};
+use bray_symbols::{AnySymbolId, NamedTypeSymbolId, TypeExpressionTemplate};
 
 use super::publication::ordered_diagnostic_collections;
 use crate::compilation::{
@@ -100,18 +100,6 @@ impl Compilation {
 
         let declared_types = self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
 
-        let embedded_constants = self.checked_constant_terms_for_templates_with_cancellation(
-            declared_types
-                .result()
-                .value()
-                .evidence()
-                .iter()
-                .map(|evidence| evidence.template())
-                .chain(declared_types.result().value().callable_type())
-                .chain(declared_types.result().value().callable_result()),
-            cancellation,
-        )?;
-
         let expression_semantics = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
 
         let patterns = self.patterns_with_cancellation(key.clone(), cancellation)?;
@@ -131,7 +119,6 @@ impl Compilation {
         let mut sources = vec![
             bound.result().diagnostics().clone(),
             declared_types.result().diagnostics().clone(),
-            embedded_constants.diagnostics().clone(),
             expression_semantics.result().diagnostics().clone(),
             patterns.result().diagnostics().clone(),
             storage.result().diagnostics().clone(),
@@ -139,6 +126,28 @@ impl Compilation {
             lowered.diagnostics().clone(),
             target_validity,
         ];
+
+        let declared = declared_types.result().value();
+
+        let mut embedded_constants = DiagnosticBag::new();
+
+        self.report_constant_values(
+            declared
+                .evidence()
+                .iter()
+                .map(|evidence| evidence.template())
+                .chain(declared.callable_type())
+                .chain(declared.callable_result())
+                .flat_map(TypeExpressionTemplate::constant_expressions),
+            cancellation,
+            &mut embedded_constants,
+        )?;
+
+        sources.push(embedded_constants);
+
+        if key.kind() == BoundUnitKind::EmbeddedConstant {
+            sources.push(self.embedded_constant_value_diagnostics(key.clone(), cancellation)?);
+        }
 
         if key.kind() == BoundUnitKind::ConstantTemplate {
             let symbols = self.symbol_graph()?;

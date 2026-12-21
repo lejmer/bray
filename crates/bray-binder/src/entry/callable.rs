@@ -78,6 +78,10 @@ where
         .bind_anonymous_callable_boundary(root_scope, &syntax)
         .map_err(map_binding_error)?;
 
+    let position = binder.unit().key().source().syntax();
+
+    super::support::push_enclosing_constants(&mut binder, boundary.scope(), position)?;
+
     let path_context = super::support::path_context(&binder, boundary.scope());
     let error_type = error_type(binding_context)?;
     let body = syntax.callable_body_block_expression().block_expression();

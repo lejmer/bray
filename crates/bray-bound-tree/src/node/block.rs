@@ -42,12 +42,12 @@ pub enum BoundBlockItem {
 }
 
 impl BoundBlockItem {
-    /// Returns the expression evaluated by this block item.
+    /// Returns the expression evaluated by this block item. A constant evaluates nothing where it is declared.
     pub const fn expression(&self) -> Option<BoundExpressionId> {
         match self {
             Self::LocalBinding(binding) => Some(binding.initializer()),
-            Self::LocalConstant(constant) => Some(constant.initializer()),
             Self::Expression(expression) => Some(*expression),
+            Self::LocalConstant(_) => None,
         }
     }
 
@@ -129,13 +129,13 @@ impl BoundLocalBinding {
     }
 }
 
-/// A checked block-local constant declaration.
+/// A block-local constant declaration. The declaration is the source of an embedded constant unit of its own, which
+/// holds the initializer.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct BoundLocalConstant {
     origin: BoundNodeOrigin,
     symbol: Option<LocalConstantSymbolId>,
     declared_type: BoundTypeReference,
-    initializer: BoundExpressionId,
     is_recovered: bool,
 }
 
@@ -145,16 +145,9 @@ impl BoundLocalConstant {
         origin: BoundNodeOrigin,
         symbol: Option<LocalConstantSymbolId>,
         declared_type: BoundTypeReference,
-        initializer: BoundExpressionId,
         is_recovered: bool,
     ) -> Self {
-        Self {
-            origin,
-            symbol,
-            declared_type,
-            initializer,
-            is_recovered,
-        }
+        Self { origin, symbol, declared_type, is_recovered }
     }
 
     /// Returns the source or synthesized declaration origin.
@@ -170,11 +163,6 @@ impl BoundLocalConstant {
     /// Returns the explicit declared type.
     pub const fn declared_type(self) -> BoundTypeReference {
         self.declared_type
-    }
-
-    /// Returns the bound initializer expression.
-    pub const fn initializer(self) -> BoundExpressionId {
-        self.initializer
     }
 
     /// Returns whether syntax or semantic recovery contributed to this declaration.

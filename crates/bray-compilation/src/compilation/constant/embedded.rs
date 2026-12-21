@@ -1,22 +1,40 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_bound_tree::{BoundSourceAnchor, BoundUnitKey};
 use bray_checker::semantic_unit_context;
-use bray_checker::{CheckedConstantTerms, ConstantEvaluationInput, ConstantEvaluator, DefaultConstantEvaluator};
+use bray_checker::{
+    CheckedConstantTerms, ConstantEvaluationInput, ConstantEvaluator, DefaultConstantEvaluator, EvaluatedConstantCall,
+};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSpan;
 use bray_symbols::{
-    ConstantExpressionExpectedType, ConstantExpressionOccurrence, ConstantExpressionOccurrenceKey, ConstantTermId,
-    ConstantValueId, TypeExpressionTemplate,
+    ConstantExpressionExpectedType, ConstantExpressionOccurrence, ConstantExpressionOccurrenceKey, ConstantTermData,
+    ConstantTermId, TypeData, TypeExpressionTemplate,
 };
 
 use super::super::Compilation;
 use super::super::checker::checker_result;
 
 use super::CompilationConstantCallResolver;
+use super::definition::expression_root;
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
-use crate::fact::{CancellationToken, FactQueryError, SynchronizationComponent};
+use crate::fact::{
+    CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult, SynchronizationComponent,
+};
+
+/// Reports a constant expression whose type or value needs the type that it stands in.
+fn cyclic_constant_diagnostics(occurrence: ConstantExpressionOccurrence) -> DiagnosticBag {
+    let syntax = occurrence.key().syntax();
+    let mut diagnostics = DiagnosticBag::new();
+
+    diagnostics.add(bray_checker::constant_cycle_diagnostic(SourceSpan::new(
+        syntax.source_id(),
+        syntax.range(),
+    )));
+
+    diagnostics
+}
 
 impl Compilation {
     pub(in crate::compilation) fn embedded_constant_key(
@@ -115,24 +133,114 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<Arc<DiagnosticResult<ConstantTermId>>, FactQueryError> {
         let key = self.embedded_constant_key(occurrence)?;
-        let published = self.symbolic_constant_term_with_cancellation(key, cancellation)?;
 
-        Ok(Arc::clone(published.result()))
+        match self.symbolic_constant_term_with_cancellation(key, cancellation) {
+            Ok(published) => Ok(Arc::clone(published.result())),
+            Err(FactQueryError::Cycle(_)) => self
+                .failed_embedded_constant(occurrence, cyclic_constant_diagnostics(occurrence))
+                .map(Arc::new),
+            Err(error) => Err(error),
+        }
     }
 
-    pub(in crate::compilation) fn embedded_constant_value_with_cancellation(
+    /// Returns the result of a constant expression that has no value. Its term is an error value, so that nothing that
+    /// uses the type around it evaluates the expression again.
+    fn failed_embedded_constant(
+        &self,
+        occurrence: ConstantExpressionOccurrence,
+        diagnostics: DiagnosticBag,
+    ) -> Result<DiagnosticResult<ConstantTermId>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+
+        let ty = match occurrence.expected_type() {
+            ConstantExpressionExpectedType::Resolved(ty) => ty,
+            ConstantExpressionExpectedType::GenericParameter(_) => values
+                .intern_type(TypeData::Error)
+                .map_err(FactQueryError::SemanticValueStore)?,
+        };
+
+        let value = values
+            .intern_error_constant_value(ty)
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        let term = values
+            .intern_constant_term(ConstantTermData::Value(value))
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        Ok(DiagnosticResult::new(term, diagnostics))
+    }
+
+    /// Returns the checked term of a constant expression in a written type, with the errors of evaluating it.
+    pub(in crate::compilation) fn valued_embedded_constant_term(
         &self,
         occurrence: ConstantExpressionOccurrence,
         cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<ConstantValueId>, FactQueryError> {
+    ) -> Result<DiagnosticResult<ConstantTermId>, FactQueryError> {
+        let term = self.embedded_constant_term_with_cancellation(occurrence, cancellation)?;
+
         let key = self.embedded_constant_key(occurrence)?;
 
+        let diagnostics = match self.embedded_constant_value_diagnostics(key, cancellation) {
+            Ok(diagnostics) => diagnostics,
+            // The term exists, so the cycle runs through the value.
+            Err(FactQueryError::Cycle(_)) => term.diagnostics().merged(&cyclic_constant_diagnostics(occurrence)),
+            Err(error) => return Err(error),
+        };
+
+        if diagnostics.has_errors() {
+            return self.failed_embedded_constant(occurrence, diagnostics);
+        }
+
+        Ok(DiagnosticResult::new(*term.value(), diagnostics))
+    }
+
+    /// Returns the value of one constant expression that depends on no generic parameter.
+    pub(in crate::compilation) fn embedded_constant_evaluation(
+        &self,
+        key: BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<Arc<PublishedUnitResult<EvaluatedConstantCall>>, FactQueryError> {
         // Independently cached results retain the same Arc-backed unit identity.
+        self.unit_query(
+            &self.state.embedded_constant_values,
+            CompilationFactKey::EmbeddedConstantValue(key.clone()),
+            key.clone(),
+            cancellation,
+            |cancellation| Ok((self.evaluate_embedded_constant(&key, cancellation)?, Box::new([]))),
+        )
+    }
+
+    fn evaluate_embedded_constant(
+        &self,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticResult<EvaluatedConstantCall>, FactQueryError> {
         let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
         let semantics = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
-        let patterns = self.patterns_with_cancellation(key.clone(), cancellation)?;
-        let context = self.checker_context_for(&key, cancellation)?;
+        let term = self.symbolic_constant_term_with_cancellation(key.clone(), cancellation)?;
 
+        if term.result().diagnostics().has_errors() {
+            let ty = semantics
+                .result()
+                .value()
+                .types()
+                .expression(expression_root(bound.result().value())?)
+                .expect("a checked constant expression retains its type")
+                .ty();
+
+            let value = self
+                .semantic_value_store()?
+                .intern_error_constant_value(ty)
+                .map_err(FactQueryError::SemanticValueStore)?;
+
+            return Ok(DiagnosticResult::new(
+                EvaluatedConstantCall::new(value, Default::default()),
+                term.result().diagnostics().clone(),
+            ));
+        }
+
+        let patterns = self.patterns_with_cancellation(key.clone(), cancellation)?;
+        let context = self.checker_context_for(key, cancellation)?;
         let semantic_context = semantic_unit_context(context.symbols(), bound.result().value());
 
         let (references, dependency_diagnostics) = self.concrete_embedded_references(
@@ -148,20 +256,65 @@ impl Compilation {
             ConstantEvaluationInput::new(semantics.result().value().types(), semantics.result().value().selections())
                 .with_patterns(patterns.result().value())
                 .with_references(references)
-                .with_call_resolver(&resolver);
+                .with_call_resolver(&resolver)
+                .for_definition();
 
         let unit = bray_checker::CheckerUnitView::new(bound.result().value(), &semantic_context, &context);
 
-        let evaluated = checker_result(DefaultConstantEvaluator.evaluate_constant(unit, &input))?;
+        let evaluated = checker_result(DefaultConstantEvaluator.evaluate_constant_with_references(unit, &input))?;
 
         let diagnostics = DiagnosticBag::merged_all([
-            semantics.result().diagnostics(),
-            patterns.result().diagnostics(),
+            term.result().diagnostics(),
             &dependency_diagnostics,
             evaluated.diagnostics(),
         ]);
 
-        Ok(DiagnosticResult::new(*evaluated.value(), diagnostics))
+        Ok(DiagnosticResult::new(
+            EvaluatedConstantCall::new(evaluated.value().value(), evaluated.value().usage().clone()),
+            diagnostics,
+        ))
+    }
+
+    /// Returns the errors of evaluating a constant expression, or none while it depends on a generic parameter.
+    pub(in crate::compilation) fn embedded_constant_value_diagnostics(
+        &self,
+        key: BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticBag, FactQueryError> {
+        let term = self.symbolic_constant_term_with_cancellation(key.clone(), cancellation)?;
+        let values = self.semantic_value_store()?;
+
+        if term.result().diagnostics().has_errors()
+            || matches!(
+                values.constant_term_data(*term.result().value()),
+                ConstantTermData::Value(_) | ConstantTermData::IntegerLiteral { .. }
+            )
+            || !values.constant_term_is_closed(*term.result().value())
+        {
+            return Ok(term.result().diagnostics().clone());
+        }
+
+        Ok(self
+            .embedded_constant_evaluation(key, cancellation)?
+            .result()
+            .diagnostics()
+            .clone())
+    }
+
+    /// Reports the constant expressions in written types that have no value.
+    pub(in crate::compilation) fn report_constant_values(
+        &self,
+        occurrences: impl IntoIterator<Item = ConstantExpressionOccurrence>,
+        cancellation: &CancellationToken,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<(), FactQueryError> {
+        for occurrence in occurrences.into_iter().collect::<BTreeSet<_>>() {
+            let term = self.valued_embedded_constant_term(occurrence, cancellation)?;
+
+            diagnostics.extend(term.diagnostics().iter().cloned());
+        }
+
+        Ok(())
     }
 
     /// Returns checked symbolic terms for all constants embedded in one type template.

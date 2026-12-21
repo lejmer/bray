@@ -3,6 +3,7 @@ use std::sync::Arc;
 use bray_declarations::SyntaxAnchor;
 use bray_source::SourceVersion;
 use bray_symbols::{SymbolKey, SymbolKind};
+use bray_syntax::SyntaxKind;
 
 use crate::{CheckedTemplateKind, ExactBoundNodeId};
 
@@ -314,6 +315,21 @@ impl BoundUnitKey {
             owner,
             source,
         )
+    }
+
+    /// Creates the key of a constant that a block declares inside this unit or around it.
+    pub fn block_constant(&self, declaration: SyntaxAnchor) -> Self {
+        // The two units share the Arc-backed owner identity.
+        Self(Arc::new(BoundUnitKeyData::EmbeddedConstant(DeclaredBoundUnitKey::new(
+            self.declared_owner().clone(),
+            BoundSourceAnchor::new(declaration, self.source().source_version()),
+        ))))
+    }
+
+    /// Returns whether this unit holds the initializer of a constant that a block declares.
+    pub fn is_block_constant(&self) -> bool {
+        self.kind() == BoundUnitKind::EmbeddedConstant
+            && self.source().syntax().syntax_kind() == SyntaxKind::ConstantDeclaration
     }
 
     /// Creates a key for a predicate definition.

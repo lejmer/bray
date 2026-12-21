@@ -264,6 +264,7 @@ impl Compilation {
                 native_products: FactCellMap::new(),
                 declared_units: FactCell::new(),
                 symbolic_constant_terms: UnitQueryCache::new(),
+                embedded_constant_values: UnitQueryCache::new(),
                 embedded_constant_expectations: Mutex::new(BTreeMap::new()),
                 constant_instances: FactCellMap::new(),
                 constant_calls: FactCellMap::new(),

@@ -318,19 +318,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             }
 
             match item {
-                bray_bound_tree::BoundBlockItem::LocalConstant(constant) => {
-                    if self.is_callable_value(constant.initializer()) {
-                        continue;
-                    }
-
-                    let value = self.expression(constant.initializer())?;
-                    let value = self.record_evaluation(value);
-
-                    let symbol = constant.symbol().expect("checked local constant has a symbol");
-
-                    self.bindings
-                        .insert(bray_bound_tree::BoundReferenceTarget::Local(symbol.into()), value);
-                }
+                bray_bound_tree::BoundBlockItem::LocalConstant(_) => {}
                 bray_bound_tree::BoundBlockItem::LocalBinding(binding) => {
                     if self.is_callable_value(binding.initializer()) {
                         continue;

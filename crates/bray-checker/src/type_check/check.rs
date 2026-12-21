@@ -405,15 +405,19 @@ mod tests {
         let mut tree = BoundTreeBuilder::new(BoundUnitId::new(41));
         let initializer = push_expression(&mut tree, literal(origin, Some(actual)));
 
-        let declaration = bray_bound_tree::BoundLocalConstant::new(
+        let pattern = push_wildcard_pattern(&mut tree, origin);
+
+        let declaration = bray_bound_tree::BoundLocalBinding::new(
             origin,
-            None,
-            BoundTypeReference::new(key.source().syntax(), Some(expected)),
+            pattern,
+            [],
+            Some(BoundTypeReference::new(key.source().syntax(), Some(expected))),
+            false,
             initializer,
             false,
         );
 
-        let block = push_block(&mut tree, origin, [BoundBlockItem::LocalConstant(declaration)]);
+        let block = push_block(&mut tree, origin, [BoundBlockItem::LocalBinding(declaration)]);
 
         let root = push_callable(&mut tree, origin, block);
         let unit = callable_unit(&key, tree.finish(), root);

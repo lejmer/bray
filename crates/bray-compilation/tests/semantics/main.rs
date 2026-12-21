@@ -34,6 +34,7 @@ mod const_bodies;
 mod const_changes;
 mod constant_evaluation;
 mod constant_patterns;
+mod constants_in_functions;
 mod construction;
 mod contextual_self;
 mod contract_assertions;

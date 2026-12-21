@@ -235,6 +235,7 @@ impl Compilation {
                     bound.result().value(),
                     semantics.result().value().selections(),
                     bound.result().value().root(),
+                    cancellation,
                 )?;
 
                 let resolver = CompilationConstantCallResolver::new(self, cancellation);

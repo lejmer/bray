@@ -5,7 +5,7 @@ use bray_checker::ConstantReferenceResolution;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_ir::{MirOperand, MirTargetContract, MirUnit};
 use bray_lowering::{CompileTimeUnit, LoweredUnit, LoweringError, LoweringInput, executable_unit_kind, lower_unit};
-use bray_symbols::{AnySymbolId, ConstantTermData, StaticInstanceTemplateId};
+use bray_symbols::{AnyLocalSymbolId, AnySymbolId, ConstantTermData, StaticInstanceTemplateId};
 
 use super::super::Compilation;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, QueryPriority};
@@ -463,8 +463,12 @@ impl Compilation {
                     );
                 }
 
-                let BoundReferenceTarget::Surface(symbol) = target else {
-                    return Ok(ConstantReferenceResolution::Invalid);
+                let symbol = match target {
+                    BoundReferenceTarget::Surface(symbol) => symbol,
+                    BoundReferenceTarget::Local(AnyLocalSymbolId::Constant(constant)) => {
+                        return self.block_constant_reference(unit, constant, cancellation, &mut diagnostics);
+                    }
+                    BoundReferenceTarget::Local(_) => return Ok(ConstantReferenceResolution::Invalid),
                 };
 
                 if let AnySymbolId::GenericConstParameter(parameter) = symbol {

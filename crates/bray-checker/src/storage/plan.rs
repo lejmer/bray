@@ -646,9 +646,7 @@ where
 
                     self.plan_pattern(binding.pattern(), binding.initializer(), subject)?;
                 }
-                BoundBlockItem::LocalConstant(constant) => {
-                    self.plan_expression(constant.initializer(), Some(StorageAccessPurpose::Read))?;
-                }
+                BoundBlockItem::LocalConstant(_) => {}
                 BoundBlockItem::Expression(expression) => {
                     self.plan_expression(*expression, Some(StorageAccessPurpose::Read))?;
                 }

@@ -10,7 +10,7 @@ use crate::BindingQueryContext;
 use crate::binder::Binder;
 use crate::lookup::{PathBindingContext, ResolvedName, lookup_unqualified_name};
 
-pub(super) fn symbol_name(source: &bray_source::SourceSnapshot, token: &SyntaxToken) -> Option<SymbolName> {
+pub(crate) fn symbol_name(source: &bray_source::SourceSnapshot, token: &SyntaxToken) -> Option<SymbolName> {
     if token.is_missing() {
         return None;
     }

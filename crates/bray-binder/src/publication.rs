@@ -23,11 +23,12 @@ pub(crate) fn direct_nested_units(enclosing: &BoundUnitKey, dependencies: &[Bind
                 return None;
             };
 
-            let BoundUnitKeyData::AnonymousCallable(anonymous) = nested.data() else {
-                return None;
+            let is_direct = match nested.data() {
+                BoundUnitKeyData::AnonymousCallable(anonymous) => anonymous.enclosing() == enclosing,
+                _ => nested.is_block_constant(),
             };
 
-            if anonymous.enclosing() != enclosing {
+            if !is_direct {
                 return None;
             }
 
