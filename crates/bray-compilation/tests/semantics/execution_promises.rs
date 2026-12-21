@@ -350,16 +350,16 @@ fn a_loop_ends_when_a_distance_shrinks() {
                 while rest > 0 { rest -= 1; }
             }
 
-            func search(pos count: usize, pos first: bool) -> usize executes(pure, total)
+            func search(pos values: &[u32], pos wanted: u32) -> usize executes(pure, total)
             {
                 let mut low: usize = 0;
-                let mut high = count;
+                let mut high = values.length();
 
                 while low < high
                 {
                     let middle = low + (high - low) / 2;
 
-                    if first { high = middle; } else { low = middle + 1; }
+                    if values[middle] < wanted { low = middle + 1; } else { high = middle; }
                 }
 
                 return low;

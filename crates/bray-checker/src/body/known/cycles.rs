@@ -550,7 +550,7 @@ impl CalculatedFrom {
     }
 
     /// Returns a term with each calculated value in it replaced by what it was calculated from.
-    fn follow(&self, term: &ExecutionCondition) -> ExecutionCondition {
+    pub(super) fn follow(&self, term: &ExecutionCondition) -> ExecutionCondition {
         self.follow_until(term.clone(), &|_| false).0
     }
 

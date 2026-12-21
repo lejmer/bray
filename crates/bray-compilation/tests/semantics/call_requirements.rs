@@ -296,6 +296,69 @@ fn a_condition_about_what_a_shared_borrow_reaches_stays_true_while_other_code_ru
 }
 
 #[test]
+fn a_loop_keeps_how_its_integers_compare_to_their_first_values_and_to_each_other() {
+    assert_unproven(
+        r#"
+            func at_most(pos value: u32, pos limit: u32) requires(value <= limit) {}
+
+            func only_grows(pos start: u32)
+            {
+                let mut value = start;
+
+                while value < 100 { value += 3; }
+
+                at_most(start, value);
+                at_most(value, start);
+            }
+
+            func counts_some(pos flags: &[bool]) -> usize ensures(result <= flags.length())
+            {
+                let mut count: usize = 0;
+                let mut index: usize = 0;
+
+                while index < flags.length()
+                {
+                    if flags[index] { count += 1; }
+
+                    index += 1;
+                }
+
+                return count;
+            }
+
+            func one_behind(pos values: &[u32]) requires(values.length() > 1)
+            {
+                let mut before: usize = 0;
+                let mut index: usize = 1;
+
+                while index < values.length()
+                {
+                    let last = values[before];
+
+                    before += 1;
+                    index += 1;
+                }
+            }
+
+            func drifts(pos count: u32)
+            {
+                let mut left: u32 = 0;
+                let mut right: u32 = 0;
+
+                while left < count
+                {
+                    at_most(right, left);
+
+                    left += 1;
+                    right += 2;
+                }
+            }
+        "#,
+        &["at_most(value, start)", "at_most(right, left)"],
+    );
+}
+
+#[test]
 fn only_what_a_declaration_says_is_known_after_a_call() {
     assert_unproven(
         r#"

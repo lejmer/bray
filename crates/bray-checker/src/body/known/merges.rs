@@ -1,14 +1,17 @@
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use bray_bound_tree::{BoundOperator, StorageProjection};
 use bray_ir::MirBlockId;
 use bray_symbols::{SemanticValueStoreError, UnionVariantSymbolId};
+use num_bigint::{BigInt, Sign};
 
+use super::cycles::CalculatedFrom;
 use super::find::{BodyPremises, Fact, KnownFacts};
 use super::paths::{MetEdge, MetValues, equal_names, not};
+use super::promises::{compare, integer};
 use crate::body::facts::block_index;
 use crate::body::terms::BodyValueName;
-use crate::execution_guarantees::Facts;
+use crate::execution_guarantees::{Facts, literal_integer};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// What holds at each block where paths meet, because every path establishes it.
@@ -30,10 +33,14 @@ impl BodyPremises<'_> {
     ///
     /// What a merge needs of a path is a goal for the merges before it, so a value that comes out of nested branches
     /// keeps what each of them establishes. The merges after the loop starts go from the last to the first.
+    ///
+    /// `open` returns the goals that some facts leave unproven. Only for those does the search try how the integers that
+    /// change in a loop compare to what they were before it.
     pub(in crate::body) fn find_with_merges(
         &self,
         known: KnownFacts,
-        mut goals: Vec<ExecutionCondition>,
+        goals: &[ExecutionCondition],
+        mut open: impl FnMut(&KnownFacts) -> Vec<ExecutionCondition>,
     ) -> Result<KnownFacts, SemanticValueStoreError> {
         let merges = self
             .facts
@@ -49,6 +56,24 @@ impl BodyPremises<'_> {
             })
             .collect::<Vec<_>>();
 
+        let found = self.find_keeping_goals(&merges, known.clone(), goals.to_vec(), HashMap::new())?;
+        let bounds = self.integer_bounds(&known, &merges, &open(&found));
+
+        if bounds.is_empty() {
+            return Ok(found);
+        }
+
+        self.find_keeping_goals(&merges, known, goals.to_vec(), bounds)
+    }
+
+    /// Finds the facts of the body again with what its merges keep of some goals and of the bounds of some loops.
+    fn find_keeping_goals(
+        &self,
+        merges: &[Merge],
+        known: KnownFacts,
+        mut goals: Vec<ExecutionCondition>,
+        mut bounds: HashMap<MirBlockId, Vec<ExecutionCondition>>,
+    ) -> Result<KnownFacts, SemanticValueStoreError> {
         // The results of expressions that paths meet with, which a value on a path to a later merge can be. A variable
         // keeps its own name at each merge, and what a merge keeps for it comes from the goals already.
         let met = merges
@@ -75,6 +100,10 @@ impl BodyPremises<'_> {
             if merge.starts_loop {
                 self.add_entry_facts(&known, merge, &mut candidates);
 
+                for bound in bounds.remove(&merge.block).into_iter().flatten() {
+                    self.add_candidate(merge, bound, true, &mut candidates);
+                }
+
                 goals.extend(
                     candidates
                         .facts
@@ -96,7 +125,7 @@ impl BodyPremises<'_> {
 
             let mut dropped = false;
 
-            for merge in &merges {
+            for merge in merges {
                 let Some(candidates) = kept.get_mut(&block_index(merge.block)) else {
                     continue;
                 };
@@ -193,6 +222,141 @@ impl BodyPremises<'_> {
         }
     }
 
+    /// Returns how the integers that change in each loop compare to what they are on the entry into it, and to each other
+    /// when they are a constant distance apart there. A loop that only counts up, for example, keeps that the count is at
+    /// least what it started with.
+    ///
+    /// Only the integers that a goal speaks of matter, and those that the conditions of the loop test.
+    fn integer_bounds(
+        &self,
+        known: &KnownFacts,
+        merges: &[Merge],
+        goals: &[ExecutionCondition],
+    ) -> HashMap<MirBlockId, Vec<ExecutionCondition>> {
+        let mut bounds = HashMap::<_, Vec<_>>::new();
+
+        if goals.is_empty() {
+            return bounds;
+        }
+
+        let mut results = CalculatedFrom::default();
+
+        for block in &known.blocks {
+            let operations = block.operations.iter().flat_map(|operation| operation.holding(true));
+
+            block.start.iter().chain(operations).for_each(|fact| results.add(fact));
+        }
+
+        for merge in merges.iter().filter(|merge| merge.starts_loop) {
+            let position = self.facts.position(merge.block);
+            let conditions = self.loop_conditions(merge);
+
+            for (_, values) in merge.edges.iter().filter(|(from, _)| self.facts.position(*from) < position) {
+                let wanted = self.changing_integers(values, goals, &results);
+                let tested = self.changing_integers(values, &conditions, &results);
+
+                for (name, value) in wanted.iter().chain(&tested) {
+                    let operators = [BoundOperator::LessEqual, BoundOperator::GreaterEqual];
+                    let of_entry = operators.map(|operator| compare(operator, name.clone(), value.clone()));
+
+                    let of_others = tested
+                        .iter()
+                        .filter(|(other, _)| other != name)
+                        .flat_map(|(other, held)| self.distance_bounds((name, value), (other, held)));
+
+                    bounds
+                        .entry(merge.block)
+                        .or_default()
+                        .extend(of_entry.into_iter().chain(of_others));
+                }
+            }
+        }
+
+        bounds
+    }
+
+    /// Returns the integers among the names that an edge brings into a loop that some conditions speak of, with what they
+    /// are on that edge.
+    fn changing_integers<'values>(
+        &self,
+        values: &'values MetValues,
+        conditions: &[ExecutionCondition],
+        results: &CalculatedFrom,
+    ) -> Vec<&'values (ExecutionCondition, ExecutionCondition)> {
+        let mut named = HashSet::new();
+
+        for condition in conditions {
+            named.extend(at_merge(&results.follow(condition), values).observations().cloned());
+        }
+
+        values
+            .iter()
+            .filter(|(name, value)| {
+                named.contains(name) && self.groups.types().is_integer(name) && !value.contains_unknown()
+            })
+            .collect()
+    }
+
+    /// Returns that the distance between two integers stays at most, or at least, what it is for these values.
+    fn distance_bounds(
+        &self,
+        (left, left_value): (&ExecutionCondition, &ExecutionCondition),
+        (right, right_value): (&ExecutionCondition, &ExecutionCondition),
+    ) -> Vec<ExecutionCondition> {
+        let type_of = |name| self.groups.types().type_of(name);
+
+        let Some(ty) = type_of(left).filter(|ty| type_of(right) == Some(*ty)) else {
+            return Vec::new();
+        };
+
+        let Some(distance) = distance(left_value, right_value) else {
+            return Vec::new();
+        };
+
+        // An unsigned type has no negative constants, so the distance goes to the lower side.
+        let (low, high, distance) = if distance.sign() == Sign::Minus {
+            (left, right, -distance)
+        } else {
+            (right, left, distance)
+        };
+
+        let limit = ExecutionCondition::operation(BoundOperator::Add, vec![low.clone(), integer(ty, distance)]);
+
+        [BoundOperator::LessEqual, BoundOperator::GreaterEqual]
+            .into_iter()
+            .map(|operator| compare(operator, high.clone(), limit.clone()))
+            .collect()
+    }
+
+    /// Returns what the branches in a loop test.
+    fn loop_conditions(&self, merge: &Merge) -> Vec<ExecutionCondition> {
+        let position = self.facts.position(merge.block);
+
+        let mut pending = merge
+            .edges
+            .iter()
+            .map(|(from, _)| *from)
+            .filter(|from| self.facts.position(*from) >= position)
+            .collect::<Vec<_>>();
+
+        let mut blocks = BTreeSet::from([merge.block]);
+        let mut conditions = Vec::new();
+
+        while let Some(block) = pending.pop() {
+            if blocks.insert(block) {
+                pending.extend(self.facts.predecessors(block));
+            }
+        }
+
+        for block in blocks {
+            self.block(block).terminator().kind().for_each_successor(|target| {
+                conditions.extend(self.edge_facts(block, target).into_iter().map(|(condition, _)| condition));
+            });
+        }
+
+        conditions
+    }
+
     fn add_candidate(&self, merge: &Merge, condition: ExecutionCondition, holds: bool, candidates: &mut Candidates) {
         if self.describes_merge(&condition, merge) && candidates.seen.insert((condition.clone(), holds)) {
             candidates.facts.push((condition, holds));
@@ -247,6 +411,20 @@ impl BodyPremises<'_> {
 struct Candidates {
     facts: Vec<Fact>,
     seen: HashSet<Fact>,
+}
+
+/// Returns the constant by which one integer exceeds another, when their terms say it.
+fn distance(left: &ExecutionCondition, right: &ExecutionCondition) -> Option<BigInt> {
+    if left == right {
+        return Some(BigInt::ZERO);
+    }
+
+    let number = |term: &ExecutionCondition| match term.kind() {
+        ExecutionConditionKind::Literal(literal) => literal_integer(literal),
+        _ => None,
+    };
+
+    Some(number(left)? - number(right)?)
 }
 
 /// Values that don't equal the first one of their group can still equal each other. Returns a candidate for each of
