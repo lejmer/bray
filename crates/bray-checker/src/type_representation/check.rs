@@ -688,7 +688,6 @@ where
 
     fn add_recursive_representation_diagnostic(&mut self, primary_span: SourceSpan, cycle: &RepresentationCycle) {
         let id = u32::try_from(self.diagnostics.len()).unwrap_or(u32::MAX);
-        let actual = u64::try_from(cycle.locations.len()).unwrap_or(u64::MAX);
 
         let mut diagnostic = Diagnostic::new(
             DiagnosticId::new(id),
@@ -700,7 +699,6 @@ where
             DiagnosticLabelKind::InvalidTypeRepresentationContract,
             primary_span,
         ))
-        .with_arg(DiagnosticArg::actual_count(actual))
         .with_note(DiagnosticNote::new(DiagnosticNoteKind::StoreRecursiveFieldIndirectly));
 
         for location in cycle.locations.iter().copied().filter(|location| *location != primary_span) {

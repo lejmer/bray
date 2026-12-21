@@ -250,7 +250,7 @@ trusted internal func initialize(
     return
     {
         marker = Marker {},
-        pointer = std.memory.shared_owner<Domain>(pointer)
+        pointer = std.memory.counted_pointer<Domain>(pointer)
     };
 }
 

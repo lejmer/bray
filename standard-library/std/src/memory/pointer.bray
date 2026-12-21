@@ -192,16 +192,42 @@ trusted internal func shared_pointer<T>(pos address: DataPointer<T>) -> core.mem
     };
 }
 
+// The caller vouches that the result holds one count of the memory at `address`. The count keeps the memory alive, so
+// the result doesn't depend on whatever `address` came from. It doesn't own what is stored there.
+trusted internal func counted_pointer<T>(pos address: DataPointer<T>) -> core.memory.SharedPointer<T>
+    executes(pure, total)
+    borrows(address.*)
+{
+    return shared_pointer<T>(kept_address<T>(address));
+}
+
 // The caller vouches that the result owns the `T` at `address`, while other values can still reach it. Owning it keeps
 // the memory alive, so the result doesn't depend on whatever `address` came from.
 trusted internal func shared_owner<T>(pos address: DataPointer<T>) -> core.memory.SharedOwner<T>
     executes(pure, total)
     borrows(address.*)
-    uses(raw_memory, unchecked_alias)
 {
     let owned = trusted lambda(pos pointer: DataPointer<T>) -> DataPointer<T>
+        ensures(trusted core.memory.shared_ownership<T>(pointer = result))
+        executes(pure, total)
+    {
+        return pointer;
+    };
+
+    return
+    {
+        address = owned(kept_address<T>(address))
+    };
+}
+
+// The caller vouches that whoever holds the result keeps the memory at `address` alive.
+trusted internal func kept_address<T>(pos address: DataPointer<T>) -> DataPointer<T>
+    executes(pure, total)
+    borrows(address.*)
+    uses(raw_memory, unchecked_alias)
+{
+    let kept = trusted lambda(pos pointer: DataPointer<T>) -> DataPointer<T>
         ensures(
-            trusted core.memory.shared_ownership<T>(pointer = result),
             trusted core.memory.valid_read<T>(pointer = result, count = 1),
             trusted core.memory.initialized_as<T>(pointer = result),
             trusted core.memory.aligned_for<T>(pointer = result),
@@ -216,10 +242,7 @@ trusted internal func shared_owner<T>(pos address: DataPointer<T>) -> core.memor
         return pointer;
     };
 
-    let slot = owned(address);
+    let slot = kept(address);
 
-    return
-    {
-        address = address_of<T>(trusted &slot.*)
-    };
+    return address_of<T>(trusted &slot.*);
 }

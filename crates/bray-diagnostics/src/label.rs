@@ -159,6 +159,8 @@ pub enum DiagnosticLabelKind {
     GrowingType,
     /// The part of a type that leads to a `total` function value that takes the type.
     SelfTakingTotalFunction,
+    /// The part of a type that leads to a shared owner of the type.
+    SelfOwningType,
     /// Code that uses a value of a type whose parts never end.
     EndlessType,
     /// The implementation that declares a member does not apply.
@@ -337,6 +339,7 @@ impl DiagnosticLabelKind {
             Self::RecursiveCondition => "recursive_condition",
             Self::GrowingType => "growing_type",
             Self::SelfTakingTotalFunction => "self_taking_total_function",
+            Self::SelfOwningType => "self_owning_type",
             Self::EndlessType => "endless_type",
             Self::InapplicableMember => "inapplicable_member",
             Self::MemoryOperationFailure => "memory_operation_failure",

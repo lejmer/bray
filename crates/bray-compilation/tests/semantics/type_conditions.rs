@@ -350,3 +350,32 @@ fn a_type_whose_parts_grow_without_end_is_reported_where_it_is_declared() {
 
     assert_eq!(errors(declarations), [(DiagnosticKind::CheckingGrowingType, 1)]);
 }
+
+#[test]
+fn a_type_condition_sees_the_type_that_an_implementation_gives_a_type_member() {
+    let declarations = "trait Source { type Input; }
+        struct Step<T> with(T: Source) { value: T(Source).Input; }
+        impl PlainSource = Plain(Source) { type Input = u32; }
+        impl RawSource = Raw(Source) { type Input = DataPointer<u8>; }
+        func check(pos plain: Step<Plain>, pos raw: Step<Raw>)
+        {
+            send(plain);
+            send(raw);
+        }";
+
+    assert_unsatisfied_calls(declarations, &[8]);
+}
+
+#[test]
+fn a_shared_owner_of_uninitialized_storage_can_hold_a_trait_view() {
+    let declarations = "trait Job with(self_contained<Self>()) { func run(); }
+        struct Slot with(self_contained<Self>())
+        {
+            job: core.memory.SharedOwner<core.memory.Guarded<Uninit<box[Heap] view Job>>>;
+        }";
+
+    assert_eq!(
+        errors(declarations),
+        [(DiagnosticKind::CheckingTypeConditionFieldNotSatisfied, 2)]
+    );
+}

@@ -238,7 +238,7 @@ internal func admit_locked(
             return
             {
                 acquisition = bray.runtime.bootstrap.task.Marker {},
-                pointer = std.memory.shared_owner<Slot>(std.memory.address_of<Slot>(slot)),
+                pointer = std.memory.counted_pointer<Slot>(std.memory.address_of<Slot>(slot)),
                 runtime = runtime,
                 handle = handle
             };

@@ -1047,11 +1047,9 @@ const CHECKING_INVALID_STORED_TYPE: &[MessageTemplatePart] = &[MessageTemplatePa
     DiagnosticArgName::StoredTypeProblem,
 )];
 
-const CHECKING_RECURSIVE_TYPE_REPRESENTATION: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("declared type has an inline recursive representation through "),
-    MessageTemplatePart::Arg(DiagnosticArgName::ActualCount),
-    MessageTemplatePart::Text(" source locations"),
-];
+const CHECKING_RECURSIVE_TYPE_REPRESENTATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "a value of this type would hold another value of the same type, so it would have no finite size",
+)];
 
 const CHECKING_INVALID_LAYOUT_DIRECTIVE: &[MessageTemplatePart] =
     &[MessageTemplatePart::Arg(DiagnosticArgName::LayoutProblem)];
@@ -2275,6 +2273,10 @@ const NOTE_DROP_TOTAL_OR_TAKE_ANOTHER_TYPE: &[MessageTemplatePart] = &[MessageTe
     "the function could call itself through its input forever, so leave out `executes(total)` or let it take another type",
 )];
 
+const NOTE_KEEP_SHARED_OWNER_OUTSIDE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "keep the owner outside of what it owns, for example by sending a receiver through a separate channel",
+)];
+
 const NOTE_TYPE_LAYOUT_DIRECTIVE_FORMS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "select stable, C-compatible, or transparent layout and use only compatible align, pack, and tag options",
 )];
@@ -2440,6 +2442,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::MoveConditionToType
         | DiagnosticNoteKind::ContainSameOrSmallerTypes
         | DiagnosticNoteKind::DropTotalOrTakeAnotherType
+        | DiagnosticNoteKind::KeepSharedOwnerOutside
         | DiagnosticNoteKind::TypeLayoutDirectiveForms
         | DiagnosticNoteKind::UnionTagDirectiveForms
         | DiagnosticNoteKind::CopyContractRequirements
@@ -2781,6 +2784,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         )]),
         DiagnosticKind::CheckingSelfTakingTotalFunction => MessageTemplate::new(&[MessageTemplatePart::Text(
             "a type can't contain a `total` function value that takes the same type",
+        )]),
+        DiagnosticKind::CheckingSelfOwningType => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "a type can't own itself through a shared owner whose content can change",
         )]),
         DiagnosticKind::CheckingEndlessType => MessageTemplate::new(&[
             MessageTemplatePart::Text("the parts of "),
@@ -3379,6 +3385,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         )]),
         DiagnosticNoteKind::ContainSameOrSmallerTypes => MessageTemplate::new(NOTE_CONTAIN_SAME_OR_SMALLER_TYPES),
         DiagnosticNoteKind::DropTotalOrTakeAnotherType => MessageTemplate::new(NOTE_DROP_TOTAL_OR_TAKE_ANOTHER_TYPE),
+        DiagnosticNoteKind::KeepSharedOwnerOutside => MessageTemplate::new(NOTE_KEEP_SHARED_OWNER_OUTSIDE),
         DiagnosticNoteKind::TypeLayoutDirectiveForms => MessageTemplate::new(NOTE_TYPE_LAYOUT_DIRECTIVE_FORMS),
         DiagnosticNoteKind::UnionTagDirectiveForms => MessageTemplate::new(NOTE_UNION_TAG_DIRECTIVE_FORMS),
         DiagnosticNoteKind::PredicateControlFlowRequiresConstHelper => {

@@ -65,7 +65,7 @@ fn production_channel_rejects_fabrication_and_protocol_access() {
             sender.close();
             return Ok(unit);
         }
-        func fabricated(pos shared: core.memory.SharedOwner<std.channel.ChannelCore<u32>>)
+        func fabricated(pos shared: core.memory.SharedPointer<std.channel.ChannelCore<u32>>)
         {
             let sender: std.channel.Sender<u32> =
             {
@@ -78,10 +78,13 @@ fn production_channel_rejects_fabrication_and_protocol_access() {
         {
             let shared = internal std.channel.channel_core<u32>(&sender.owner);
         }
-        func change_kind(pos sender: std.channel.Sender<u32>)
+        func change_kind(
+            pos sender: std.channel.Sender<u32>,
+            messages: core.memory.SharedOwner<std.channel.ChannelCore<u32>>
+        )
             requires(trusted std.channel.owner.live(&sender.owner.instance), trusted std.channel.owner.sender(&sender.owner.instance))
         {
-            let receiver: std.channel.Receiver<u32> = { owner = sender.owner };
+            let receiver: std.channel.Receiver<u32> = { owner = sender.owner, messages = messages };
             _ = receiver.try_receive();
         }
         "#,

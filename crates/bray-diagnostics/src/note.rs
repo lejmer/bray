@@ -118,6 +118,8 @@ pub enum DiagnosticNoteKind {
     ContainSameOrSmallerTypes,
     /// Recovery guidance for a type that contains a `total` function value that takes the same type.
     DropTotalOrTakeAnotherType,
+    /// Recovery guidance for a type that owns itself through a shared owner.
+    KeepSharedOwnerOutside,
     /// Accepted type-layout directive forms and constraints.
     TypeLayoutDirectiveForms,
     /// Accepted union-tag directive forms and consistency rules.
@@ -371,6 +373,7 @@ impl DiagnosticNoteKind {
             Self::MoveConditionToType => "move_condition_to_type",
             Self::ContainSameOrSmallerTypes => "contain_same_or_smaller_types",
             Self::DropTotalOrTakeAnotherType => "drop_total_or_take_another_type",
+            Self::KeepSharedOwnerOutside => "keep_shared_owner_outside",
             Self::TypeLayoutDirectiveForms => "type_layout_directive_forms",
             Self::UnionTagDirectiveForms => "union_tag_directive_forms",
             Self::CopyContractRequirements => "copy_contract_requirements",

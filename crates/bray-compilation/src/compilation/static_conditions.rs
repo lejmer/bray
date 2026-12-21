@@ -129,35 +129,19 @@ impl Compilation {
     /// value only borrows isn't in it.
     fn guarded_contents(&self, ty: TypeId, cancellation: &CancellationToken) -> Result<Vec<TypeId>, FactQueryError> {
         let values = self.semantic_value_store()?;
-        let available = self.available_compiler_known_symbols();
         let mut contents = Vec::new();
 
         // The static is rejected already when its type has no end, because such a type isn't disposable.
         let mut walk = TypeWalk::new(values, [ty]);
 
         while let Some(ty) = walk.next_type() {
-            match values.type_data(ty) {
-                TypeData::Tuple(elements) => walk.add_parts(elements.iter().copied()),
-                TypeData::Array { element, .. }
-                | TypeData::FlexibleArray(element)
-                | TypeData::Slice(element)
-                | TypeData::Nullable(element)
-                | TypeData::OwnedIndirection { target: element, .. } => walk.add_parts([*element]),
-                TypeData::Named { definition, substitution } => {
-                    if let Some((field, content)) = self.memory_field(*definition, *substitution)? {
-                        if field == MemoryField::Guarded {
-                            contents.push(content);
-                        }
-
-                        walk.add_parts([content]);
-                    } else if available.type_representation(values, ty).is_none()
-                        && let Some(fields) = self.type_fields(*definition, *substitution, cancellation)?
-                    {
-                        walk.add_parts(fields.into_iter().map(|field| field.ty));
-                    }
-                }
-                _ => {}
+            if let TypeData::Named { definition, substitution } = values.type_data(ty)
+                && let Some((MemoryField::Guarded, content)) = self.memory_field(*definition, *substitution)?
+            {
+                contents.push(content);
             }
+
+            walk.add_parts(self.part_types(ty, cancellation)?);
         }
 
         Ok(contents)

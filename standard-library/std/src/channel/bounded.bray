@@ -105,6 +105,7 @@ func bounded<T>(capacity: usize) -> Result<(Sender<T>, Receiver<T>), ChannelErro
         return
         {
             owner = internal std.channel.owner.from_core<T>(pointer),
+            messages = internal std.memory.shared_owner<ChannelCore<T>>(pointer),
         };
     };
 

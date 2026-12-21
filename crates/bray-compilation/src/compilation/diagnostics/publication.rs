@@ -5,8 +5,8 @@ use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::BoundUnitKind;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    CallableContractSet, CallableContractsQuery, CallableDefinitionId, CallableSymbolId, ImplementationSymbolId,
-    ModuleSurfaceQuery, NamedTypeSymbolId, SymbolOrigin, SymbolQueryKind, SymbolQueryRequest,
+    AnySymbolId, CallableContractSet, CallableContractsQuery, CallableDefinitionId, CallableSymbolId,
+    ImplementationSymbolId, ModuleSurfaceQuery, NamedTypeSymbolId, SymbolOrigin, SymbolQueryKind, SymbolQueryRequest,
 };
 
 use super::unit::unit_order_key;
@@ -396,7 +396,7 @@ impl Compilation {
             diagnostics.push(self.declared_type_representation(subject)?.diagnostics().clone());
             diagnostics.push(self.declared_type_condition_diagnostics(subject, cancellation)?);
             diagnostics.push(self.field_type_diagnostics(subject, cancellation)?);
-            diagnostics.push(self.total_value_diagnostics(subject, cancellation)?);
+            diagnostics.push(self.type_cycle_diagnostics(subject, cancellation)?);
 
             diagnostics.push(
                 self.declared_type_requirements(subject.into_any(), cancellation)?
@@ -414,6 +414,10 @@ impl Compilation {
         {
             diagnostics.push(self.declared_type_diagnostics(declaration, cancellation)?);
             diagnostics.push(self.constraint_type_diagnostics(declaration, cancellation)?);
+
+            if let AnySymbolId::TraitTypeFulfillment(member) = declaration {
+                diagnostics.push(self.type_member_cycle_diagnostics(member, cancellation)?);
+            }
         }
 
         for declaration in symbols
