@@ -94,7 +94,7 @@ predicate within(value: usize, limit: usize) = value <= limit;
 
 trusted predicate valid_address<T>(pointer: DataPointer<T>);
 
-public callable Mapper<T, U> = func(pos value: T) -> U;
+callable Mapper<T, U> = func(pos value: T) -> U;
 
 callable OrderedPredicate<T>
     with(T: Comparable<T>) = func(pos left: &T, pos right: &T) -> bool;
