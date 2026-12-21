@@ -695,6 +695,35 @@ fn a_requirement_that_names_no_part_of_the_value_holds_after_a_write() {
 }
 
 #[test]
+fn a_loop_that_lends_a_value_by_shared_borrow_keeps_what_its_type_requires() {
+    // The guard ends in each round, which can change the atomic part of the owner. A value that breaks what its type
+    // requires is an error where the loop first lends it, and only there.
+    let source = "trusted module app;
+    using core.atomic;
+    struct Marker {}
+    trusted predicate live(marker: &Marker);
+    struct Owner requires(trusted live(&self.marker)) {
+        marker: Marker;
+        count: core.atomic.Atomic<u32>;
+        trusted construct() -> Self ensures(trusted live(&result.marker)) {
+            return { marker = Marker {}, count = core.atomic.initialize<u32>(0) };
+        }
+    }
+    struct Guard { owner: &Owner; destruct() {} }
+    func try_lock(pos owner: &Owner) -> Guard? { return none; }
+    func needs(pos owner: &Owner) requires(trusted live(&owner.marker)) {}
+    func made() { let owner: Owner = Owner(); let mut busy = false; while !busy { busy = try_lock(&owner) matches none; } trusted needs(&owner); }
+    func given(pos owner: Owner) { let mut busy = false; while !busy { busy = try_lock(&owner) matches none; } trusted needs(&owner); }
+    func forged() {
+        let owner: Owner = { marker = Marker {}, count = core.atomic.initialize<u32>(0) };
+        let mut busy = false;
+        while !busy { busy = try_lock(&owner) matches none; }
+    }";
+
+    assert_eq!(errors_in(source), [(DiagnosticKind::CheckingTrustedObligationNotProven, 20)]);
+}
+
+#[test]
 fn a_value_is_checked_where_its_scope_ends() {
     // A value ends where its scope ends, so the body checks what it made or changed there. A call that gets a value by
     // shared borrow can change its atomic part, but it can't replace the value, so what the value's type requires holds.

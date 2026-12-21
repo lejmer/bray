@@ -178,7 +178,11 @@ impl TrustedConditions<'_, '_> {
                     location,
                     required,
                     evidence: Vec::new(),
-                    value: Some(GoalValue { owner: owner[0].clone(), original }),
+                    value: Some(GoalValue {
+                        owner: owner[0].clone(),
+                        contents: value.term.clone(),
+                        original,
+                    }),
                 });
 
                 found.push(ValueGoal {

@@ -79,7 +79,6 @@ impl Lowerer<'_> {
                     SemanticSelection::Reference(_)
                     | SemanticSelection::CallableReference(_)
                     | SemanticSelection::StaticReference(_)
-                    | SemanticSelection::Predicate(_)
                     | SemanticSelection::ScopedUse(_)
                     | SemanticSelection::Propagation(_),
                 )

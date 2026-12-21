@@ -189,11 +189,8 @@ fn a_value_in_a_box_ends_with_the_box() {
                 kept = box[InlineStorage<Held>](Held { mark = {}, count = 0 });
             }
         "#,
-        // The new value goes into the box, and it also ends when making the storage of the box fails.
-        &[
-            "box[InlineStorage<Held>](Held {",
-            "box[InlineStorage<Held>](Held {",
-        ],
+        // The new value goes into the box, and it also ends when making the storage of the box fails. One error says so.
+        &["box[InlineStorage<Held>](Held {"],
     );
 }
 

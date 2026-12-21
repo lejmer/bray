@@ -491,18 +491,16 @@ impl<'body> PromiseScan<'body> {
             return None;
         }
 
-        let entries = match call.target() {
-            MirCallTarget::Direct(callee) => self.code.promised.get(&(callee.instance(), property)).cloned(),
-            _ => Some(
-                body.execution_promises()
-                    .iter()
-                    .filter(|promise| promise.properties().iter().any(|declared| declared.implies(property)))
-                    .filter_map(|promise| promise.entry().iter().map(|entry| entry.condition()).collect())
-                    .collect::<PromisedEntries>(),
-            ),
-        };
+        // A declaration's own promises say more than the type of the called function value.
+        let entries = self.code.promised.get(&(id, property)).cloned().unwrap_or_else(|| {
+            body.execution_promises()
+                .iter()
+                .filter(|promise| promise.properties().iter().any(|declared| declared.implies(property)))
+                .filter_map(|promise| promise.entry().iter().map(|entry| entry.condition()).collect())
+                .collect::<PromisedEntries>()
+        });
 
-        if let Some(entries) = entries.filter(|entries| !entries.is_empty()) {
+        if !entries.is_empty() {
             return Some((Cause::Unproven, Excuse::Promised(entries)));
         }
 

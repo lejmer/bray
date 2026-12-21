@@ -6,7 +6,7 @@ use std::sync::Arc;
 use bray_bound_tree::BoundSourceAnchor;
 use bray_diagnostics::DiagnosticExecutionProofFailure as Cause;
 use bray_ir::{MirBlockId, MirOperationId, MirPatternPredicate, MirPlace, MirProjection};
-use bray_symbols::{CallFacts, CallableInstanceData, ConstantTermId, ExecutionProperty};
+use bray_symbols::{CallFacts, ConstantTermId, ExecutionProperty};
 
 use crate::body::dataflow::BodyLocation;
 use crate::body::writes::WriteSet;
@@ -105,8 +105,8 @@ pub struct CalledCode<'body> {
     pub reporting_ends: &'body BTreeSet<MirOperationId>,
     /// What is known about the default values that the body evaluates.
     pub defaults: &'body BTreeMap<MirOperationId, CallFacts>,
-    /// What the declarations that the body calls promise in some domains only.
-    pub promised: &'body BTreeMap<(CallableInstanceData, ExecutionProperty), PromisedEntries>,
+    /// What the called declarations promise in some domains only, for each call.
+    pub promised: &'body BTreeMap<(MirOperationId, ExecutionProperty), PromisedEntries>,
 }
 
 /// Something in a body that breaks a promise, unless the body proves that it never happens.

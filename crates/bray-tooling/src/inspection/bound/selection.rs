@@ -286,7 +286,6 @@ pub(super) const fn selection_kind(selection: &SemanticSelection) -> &'static st
         SemanticSelection::CallableReference(_) => "callable_reference",
         SemanticSelection::StaticReference(_) => "static_reference",
         SemanticSelection::Call(_) => "call",
-        SemanticSelection::Predicate(_) => "predicate",
         SemanticSelection::Operation(operation) => operation.kind().as_str(),
         SemanticSelection::Iteration(_) => "iteration",
         SemanticSelection::ScopedUse(_) => "scoped_use",
@@ -309,9 +308,6 @@ fn selection_target(
             symbol: InspectionSymbolIdentity::from_symbol(symbols, reference.template().declaration().into()),
         })),
         SemanticSelection::Call(call) => callable_target(call.target(), locals, symbols, semantic_values).map(Some),
-        SemanticSelection::Predicate(predicate) => Ok(Some(InspectionSelectionTarget::Surface {
-            symbol: InspectionSymbolIdentity::from_symbol(symbols, predicate.predicate().into_any()),
-        })),
         SemanticSelection::Operation(operation) => operation_target(operation, symbols, semantic_values).map(Some),
         SemanticSelection::Iteration(iteration) => iteration_target(iteration, symbols, semantic_values).map(Some),
         SemanticSelection::ScopedUse(selection) => Ok(Some(InspectionSelectionTarget::ScopedUse {

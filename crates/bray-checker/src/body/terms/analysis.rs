@@ -120,12 +120,8 @@ impl<'body> TermAnalysis<'body> {
     }
 
     /// Returns the analysis of the same body whose terms tell owners apart, given what each index contains.
-    pub(super) fn of_owners(&self, indices: HashMap<MirOperand, ExecutionCondition>) -> Self {
-        Self {
-            reading: Reading::Owners,
-            indices: Rc::new(indices),
-            ..self.clone()
-        }
+    pub(super) fn of_owners(&self, indices: Rc<HashMap<MirOperand, ExecutionCondition>>) -> Self {
+        Self { reading: Reading::Owners, indices, ..self.clone() }
     }
 
     pub(super) fn reach(&self) -> &Reach {

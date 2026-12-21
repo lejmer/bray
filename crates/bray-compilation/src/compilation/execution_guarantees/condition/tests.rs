@@ -963,7 +963,7 @@ fn predicates_report_recursion_but_nest_without_a_limit() {
 predicate other(value: u32) = used(value);"
                 .to_owned(),
             recursive,
-            1,
+            2,
         ),
     ] {
         let source = format!(
@@ -1008,6 +1008,12 @@ fn contracts_report_conditions_that_depend_on_themselves() {
         (
             "const func f(pos x: u32) -> u32 requires(valid(x)) { return x; }
               predicate valid(x: u32) = f(x) > 0;",
+            vec!["f", "valid"],
+        ),
+        (
+            "const func f(pos x: u32) -> u32 requires(valid(x)) { return x; }
+              predicate valid(x: u32) = g(x) > 0;
+              const func g(pos x: u32) -> u32 { return f(x); }",
             vec!["f", "valid"],
         ),
         (

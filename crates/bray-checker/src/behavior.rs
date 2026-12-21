@@ -113,7 +113,6 @@ where
             }
             SemanticSelection::Reference(_)
             | SemanticSelection::CallableReference(_)
-            | SemanticSelection::Predicate(_)
             | SemanticSelection::Propagation(_) => {}
         }
     }

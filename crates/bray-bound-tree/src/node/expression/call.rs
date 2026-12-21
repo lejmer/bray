@@ -97,6 +97,14 @@ impl BoundCallableTarget {
             Self::Predicate(_) | Self::Anonymous(_) | Self::Indirect(_) => None,
         }
     }
+
+    /// Returns the predicate that the target is.
+    pub const fn predicate(self) -> Option<PredicateInstanceData> {
+        match self {
+            Self::Predicate(predicate) => Some(predicate),
+            _ => None,
+        }
+    }
 }
 
 /// Checked state for constructing one lazy async computation.

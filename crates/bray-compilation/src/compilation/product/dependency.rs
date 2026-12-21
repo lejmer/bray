@@ -169,6 +169,11 @@ fn selection_internal_dependency(
                 {
                     return Ok(Some(internal));
                 }
+            } else if let Some(predicate) = call.target().predicate() {
+                dependencies.push(predicate.definition().into_any());
+
+                semantic_internal =
+                    substitution_internal_dependency(predicate.substitution(), semantic_values, symbols, declarations)?;
             } else if let BoundCallableTarget::Indirect(ty) = call.target() {
                 semantic_internal = resolved_type_internal_dependency(ty, semantic_values, symbols, declarations)?;
             }
@@ -213,15 +218,6 @@ fn selection_internal_dependency(
                     *witness,
                     &mut dependencies,
                 )?);
-            }
-        }
-        SemanticSelection::Predicate(predicate) => {
-            dependencies.push(predicate.predicate().into_any());
-
-            if let Some(internal) =
-                substitution_internal_dependency(predicate.substitution(), semantic_values, symbols, declarations)?
-            {
-                return Ok(Some(internal));
             }
         }
         SemanticSelection::Operation(operation) => {

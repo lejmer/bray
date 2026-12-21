@@ -1,5 +1,6 @@
 use std::cell::OnceCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::rc::Rc;
 
 use bray_ir::{
     MirBlockId, MirOperand, MirOperation, MirOperationId, MirPlace, MirPredicateReference, MirSuccessor, MirUnit,
@@ -23,7 +24,16 @@ use crate::{ExecutionCondition, ExecutionConditionKind};
 pub struct BodyTerms<'body> {
     pub(super) analysis: TermAnalysis<'body>,
     /// Solved when the first obligation asks for a term, because most bodies have none.
-    results: OnceCell<ForwardResults<TermState>>,
+    results: Rc<OnceCell<ForwardResults<TermState>>>,
+    owners: Rc<OwnerTerms>,
+}
+
+/// What the terms that tell owners apart are solved from and to. Only a body with trusted conditions needs them.
+#[derive(Default)]
+struct OwnerTerms {
+    /// What each index of a sequence contains.
+    indices: OnceCell<Rc<HashMap<MirOperand, ExecutionCondition>>>,
+    results: Rc<OnceCell<ForwardResults<TermState>>>,
 }
 
 impl<'body> BodyTerms<'body> {
@@ -38,15 +48,19 @@ impl<'body> BodyTerms<'body> {
     ) -> Self {
         Self {
             analysis: TermAnalysis::new(unit, facts, constants, loans, conditions),
-            results: OnceCell::new(),
+            results: Rc::default(),
+            owners: Rc::default(),
         }
     }
 
     /// Returns the terms that tell the values of the body apart by their owner, and not by what they contain.
     pub(in crate::body) fn of_owners(&self) -> Self {
+        let indices = self.owners.indices.get_or_init(|| Rc::new(self.indices()));
+
         Self {
-            analysis: self.analysis.of_owners(self.indices()),
-            results: OnceCell::new(),
+            analysis: self.analysis.of_owners(Rc::clone(indices)),
+            results: Rc::clone(&self.owners.results),
+            owners: Rc::clone(&self.owners),
         }
     }
 

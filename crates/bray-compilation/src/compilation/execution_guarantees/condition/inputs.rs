@@ -19,17 +19,7 @@ pub(in crate::compilation) fn selected_predicates(
         .selections()
         .entries()
         .iter()
-        .filter_map(|entry| match entry.selection() {
-            bray_bound_tree::SemanticSelection::Call(call) => match call.target() {
-                bray_bound_tree::BoundCallableTarget::Predicate(predicate) => Some(predicate),
-                _ => None,
-            },
-            bray_bound_tree::SemanticSelection::Predicate(predicate) => Some(bray_symbols::PredicateInstanceData::new(
-                predicate.predicate(),
-                predicate.substitution(),
-            )),
-            _ => None,
-        })
+        .filter_map(|entry| entry.selection().predicate())
         .collect()
 }
 

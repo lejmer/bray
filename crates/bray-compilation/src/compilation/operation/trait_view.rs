@@ -384,16 +384,10 @@ impl Compilation {
             return Ok(None);
         }
 
-        let callable_type = callable.signature.callable_type();
+        let values = context.semantic_values();
+        let hidden = values.intern_type(TypeData::ContextualSelf(SelfTypeContext::Trait(application.definition())))?;
 
-        let signature = substitute_callable_self(
-            context,
-            callable.signature,
-            SelfTypeContext::Trait(application.definition()),
-            view,
-        )?;
-
-        if signature.callable_type() != callable_type
+        if values.names_type(callable.signature.callable_type(), hidden)
             || !Self::view_constraints_are_independent(
                 context,
                 member,
@@ -404,6 +398,13 @@ impl Compilation {
         {
             return Ok(None);
         }
+
+        let signature = substitute_callable_self(
+            context,
+            callable.signature,
+            SelfTypeContext::Trait(application.definition()),
+            view,
+        )?;
 
         Ok(Some((callable.instance, signature)))
     }

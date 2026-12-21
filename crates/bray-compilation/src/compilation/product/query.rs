@@ -886,11 +886,17 @@ mod tests {
                 "    return true;\n",
                 "}\n",
                 "\n",
+                "internal predicate hidden_predicate(value: bool) = value;\n",
+                "\n",
                 "struct Exposed with(hidden_value)\n",
                 "{\n",
                 "}\n",
                 "\n",
                 "func expose() requires(hidden_call())\n",
+                "{\n",
+                "}\n",
+                "\n",
+                "func expose_predicate(pos value: bool) requires(hidden_predicate(value))\n",
                 "{\n",
                 "}\n",
             ),
@@ -904,7 +910,7 @@ mod tests {
                 .iter()
                 .filter(|kind| { **kind == DiagnosticKind::CheckingExportDependsOnInternalDeclaration })
                 .count(),
-            2
+            3
         );
 
         assert!(semantics.value().is_recovered());

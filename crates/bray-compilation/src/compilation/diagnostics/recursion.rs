@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use bray_bound_tree::{BoundCallableTarget, BoundUnitKey, BoundUnitKind, SemanticSelection};
+use bray_base::strongly_connected_components;
+use bray_bound_tree::{BoundCallableTarget, BoundUnitKey, BoundUnitKind};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::SymbolKey;
 
@@ -109,8 +110,8 @@ impl Compilation {
         let semantics = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
 
         for entry in semantics.result().value().selections().entries() {
-            if let SemanticSelection::Predicate(application) = entry.selection() {
-                declaration(application.predicate().into_any(), &mut targets);
+            if let Some(predicate) = entry.selection().predicate() {
+                declaration(predicate.definition().into_any(), &mut targets);
             }
         }
 
@@ -136,89 +137,12 @@ fn is_condition(key: &BoundUnitKey) -> bool {
 fn units_on_cycles(edges: &BTreeMap<BoundUnitKey, BTreeSet<BoundUnitKey>>) -> BTreeSet<&BoundUnitKey> {
     let nodes = edges.keys().collect::<Vec<_>>();
 
-    let index_of = nodes
-        .iter()
-        .enumerate()
-        .map(|(index, node)| (*node, index))
-        .collect::<BTreeMap<_, _>>();
+    let successors = |node: usize| edges[nodes[node]].iter().filter_map(|target| nodes.binary_search(&target).ok());
 
-    let successors = nodes
-        .iter()
-        .map(|node| {
-            edges[*node]
-                .iter()
-                .filter_map(|target| index_of.get(target).copied())
-                .collect::<Vec<_>>()
-        })
-        .collect::<Vec<_>>();
-
-    // Tarjan's algorithm with an explicit stack, so that deep call chains cannot overflow the thread stack.
-    let mut order = vec![usize::MAX; nodes.len()];
-    let mut low = vec![0; nodes.len()];
-    let mut on_stack = vec![false; nodes.len()];
-    let mut stack = Vec::new();
-    let mut next = 0;
-    let mut recursive = BTreeSet::new();
-
-    for start in 0..nodes.len() {
-        if order[start] != usize::MAX {
-            continue;
-        }
-
-        let mut frames = vec![(start, 0)];
-
-        order[start] = next;
-        low[start] = next;
-        next += 1;
-        stack.push(start);
-        on_stack[start] = true;
-
-        while let Some(&mut (node, ref mut edge)) = frames.last_mut() {
-            if let Some(&target) = successors[node].get(*edge) {
-                *edge += 1;
-
-                if order[target] == usize::MAX {
-                    order[target] = next;
-                    low[target] = next;
-                    next += 1;
-                    stack.push(target);
-                    on_stack[target] = true;
-                    frames.push((target, 0));
-                } else if on_stack[target] {
-                    low[node] = low[node].min(order[target]);
-                }
-
-                continue;
-            }
-
-            frames.pop();
-
-            if let Some(&(parent, _)) = frames.last() {
-                low[parent] = low[parent].min(low[node]);
-            }
-
-            if low[node] != order[node] {
-                continue;
-            }
-
-            let mut component = Vec::new();
-
-            loop {
-                let member = stack.pop().expect("a component's root is on the stack");
-
-                on_stack[member] = false;
-                component.push(member);
-
-                if member == node {
-                    break;
-                }
-            }
-
-            if component.len() > 1 || successors[node].contains(&node) {
-                recursive.extend(component.into_iter().map(|member| nodes[member]));
-            }
-        }
-    }
-
-    recursive
+    strongly_connected_components(0..nodes.len(), successors)
+        .into_iter()
+        .filter(|component| component.len() > 1 || edges[nodes[component[0]]].contains(nodes[component[0]]))
+        .flatten()
+        .map(|node| nodes[node])
+        .collect()
 }

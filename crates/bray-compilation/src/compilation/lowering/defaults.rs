@@ -5,9 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
-use bray_ir::{
-    MirCall, MirCallTarget, MirDefaultOwner, MirOperand, MirOperationId, MirOperationKind, MirUnit, MirValueOrigin,
-};
+use bray_ir::{MirCall, MirCallTarget, MirDefaultOwner, MirOperationId, MirOperationKind, MirUnit};
 use bray_symbols::{
     AnySymbolId, BorrowKind, CallFacts, CallableConstness, CallableSymbolId, GenericSubstitutionId, TypeData, TypeId,
 };
@@ -15,6 +13,7 @@ use bray_symbols::{
 use super::super::Compilation;
 use super::super::operation::{trait_declaration, view_member};
 use super::borrows::TypeContents;
+use super::callees::view_application;
 use crate::compilation::binder::binding_query_error;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -238,43 +237,14 @@ impl Compilation {
             _ => return Ok(None),
         };
 
-        let produced_by = |operand: &MirOperand| {
-            let MirOperand::Value(value) = operand else {
-                return None;
-            };
-
-            let value = mir.value(*value).expect("an operand names a value of its body");
-
-            let MirValueOrigin::Operation(operation) = value.origin() else {
-                return None;
-            };
-
-            Some(
-                mir.operation(operation)
-                    .expect("a value comes from an operation of its body")
-                    .kind(),
-            )
-        };
-
-        let Some(MirOperationKind::PatternProjection { subject, .. }) = produced_by(callee) else {
+        let Some((view, slot)) = self.view_slot(mir, callee)? else {
             return Ok(None);
         };
 
-        let Some(MirOperationKind::TraitViewMethod { operand, slot }) = produced_by(subject) else {
-            return Ok(None);
-        };
+        let application = view_application(constants, view);
 
-        let view = mir.operand_type(operand).expect("a trait view has a type");
-
-        let TypeData::TraitView(application) = constants.type_data(constants.unborrowed_type(view)) else {
-            panic!("a table slot belongs to a trait view");
-        };
-
-        let application = constants.trait_application_data(*application);
         let context = self.binding_context(cancellation)?;
         let members = trait_declaration(&context, application.definition())?.callable_members();
-
-        let slot = usize::try_from(slot.raw()).expect("a table slot fits in memory");
 
         let Some(mut position) = slot.checked_sub(members.len()) else {
             // The slot of a member.

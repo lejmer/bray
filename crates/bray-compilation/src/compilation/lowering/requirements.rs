@@ -610,7 +610,6 @@ fn selected_invocations(selection: &SemanticSelection, result: &mut Vec<Callable
         SemanticSelection::Reference(_)
         | SemanticSelection::CallableReference(_)
         | SemanticSelection::StaticReference(_)
-        | SemanticSelection::Predicate(_)
         | SemanticSelection::Propagation(_) => {}
     }
 }
