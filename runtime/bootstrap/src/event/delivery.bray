@@ -251,6 +251,7 @@ trusted internal func deliver_one(
         trusted bray.runtime.bootstrap.task.delivery_owned(owner = &result),
         trusted bray.runtime.bootstrap.host.product.native_host()
     )
+    borrows(delivery)
     when(trusted owned_reference(owner = event))
     {
         ensures(trusted owned_reference(owner = event))
