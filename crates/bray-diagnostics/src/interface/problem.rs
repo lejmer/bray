@@ -148,8 +148,6 @@ pub enum DiagnosticSemanticValueKind {
     ImplementationInstance,
     /// Selected static references.
     StaticReference,
-    /// Portable dependency contracts.
-    DependencyContractTemplate,
 }
 
 impl DiagnosticSemanticValueKind {
@@ -164,7 +162,6 @@ impl DiagnosticSemanticValueKind {
             Self::CallableInstance => "callable_instance",
             Self::ImplementationInstance => "implementation_instance",
             Self::StaticReference => "static_reference",
-            Self::DependencyContractTemplate => "dependency_contract_template",
         }
     }
 }

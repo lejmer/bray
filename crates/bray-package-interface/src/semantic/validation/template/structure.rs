@@ -298,12 +298,6 @@ fn validate_template(
         }
     }
 
-    validate_index(
-        Field::DependencyContract,
-        template.behavior().dependency_contract().raw(),
-        semantics.dependency_contracts.len(),
-    )?;
-
     let behavior = template.behavior();
 
     for symbol in behavior

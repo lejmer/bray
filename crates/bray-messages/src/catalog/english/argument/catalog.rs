@@ -37,7 +37,6 @@ pub(crate) const USER_FACING_SOURCES: &[(&str, &str)] = &[
     ("argument/interface/validation.rs", include_str!("interface/validation.rs")),
     ("argument/native.rs", include_str!("native.rs")),
     ("argument/native/artifact.rs", include_str!("native/artifact.rs")),
-    ("argument/native/dependency.rs", include_str!("native/dependency.rs")),
     ("argument/native/document.rs", include_str!("native/document.rs")),
     ("argument/native/external.rs", include_str!("native/external.rs")),
     ("argument/native/foreign_query.rs", include_str!("native/foreign_query.rs")),

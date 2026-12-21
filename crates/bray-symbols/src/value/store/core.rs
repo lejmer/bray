@@ -11,18 +11,16 @@ use crate::{
 use super::{
     super::{
         CallableInstanceData, CallableInstanceId, ConstantTermData, ConstantTermId, ConstantValueData, ConstantValueId,
-        ConstantValueKind, DependencyContractTemplateData, DependencyContractTemplateId, GenericSubstitutionData,
-        GenericSubstitutionId, ImplementationInstanceData, ImplementationInstanceId, IntegerConstant,
-        SemanticValueStoreCreateError, SemanticValueStoreError, SemanticValueStoreId, TraitApplicationData,
-        TraitApplicationId, TypeData, TypeId,
+        ConstantValueKind, GenericSubstitutionData, GenericSubstitutionId, ImplementationInstanceData,
+        ImplementationInstanceId, IntegerConstant, SemanticValueStoreCreateError, SemanticValueStoreError,
+        SemanticValueStoreId, TraitApplicationData, TraitApplicationId, TypeData, TypeId,
     },
     table::SemanticTables,
 };
 
 #[cfg(test)]
 use super::validation::{
-    validate_application, validate_constant_term_data, validate_constant_value_data, validate_dependency_template_data,
-    validate_value,
+    validate_application, validate_constant_term_data, validate_constant_value_data, validate_value,
 };
 
 // rust-style: allow(global-mutable-state, reason = "values name the store that owns them, so stores need unique numbers")
@@ -281,7 +279,7 @@ impl SemanticValueStore {
                 report(SemanticReference::Type(id.subject()));
                 report(SemanticReference::TraitApplication(id.trait_application()));
             }
-            SemanticReference::DependencyContract(_) | SemanticReference::Symbol(_) => {}
+            SemanticReference::Symbol(_) => {}
         }
     }
 
@@ -369,30 +367,6 @@ impl SemanticValueStore {
     pub fn implementation_instance_data(&self, id: ImplementationInstanceId) -> &ImplementationInstanceData {
         self.tables.implementation_instances.get(self.id, id)
     }
-
-    /// Interns one normalized portable dependency-contract template.
-    pub fn intern_dependency_contract_template(
-        &self,
-        data: DependencyContractTemplateData,
-    ) -> Result<DependencyContractTemplateId, SemanticValueStoreError> {
-        #[cfg(test)]
-        validate_dependency_template_data(&self.tables, self.id, &data);
-
-        self.tables.dependency_contracts.intern(self.id, data)
-    }
-
-    /// Returns the dependency-contract template with no requirements.
-    pub fn empty_dependency_contract_template(&self) -> Result<DependencyContractTemplateId, SemanticValueStoreError> {
-        self.intern_dependency_contract_template(DependencyContractTemplateData::new([]))
-    }
-
-    /// Returns immutable data for a dependency-contract template issued by this store.
-    pub fn dependency_contract_template_data(
-        &self,
-        id: DependencyContractTemplateId,
-    ) -> &DependencyContractTemplateData {
-        self.tables.dependency_contracts.get(self.id, id)
-    }
 }
 
 fn next_store_id() -> Result<SemanticValueStoreId, SemanticValueStoreCreateError> {
@@ -409,15 +383,13 @@ mod tests {
 
     use super::SemanticValueStore;
     use crate::{
-        AnySymbolId, CallableAbi, CallableConstness, CallableDefinitionId, CallableDependencyContracts,
-        CallableExecution, CallableInstanceData, CallablePhaseBehaviors, CallableTrust, CallableTypeData,
-        ConstantBinaryOperation, ConstantTermData, ConstantValueData, ConstantValueKind,
-        DependencyContractTemplateData, DependencyRequirement, DependencyRequirementKind, DependencySubject,
-        DependencySubjectRoot, FunctionSymbolId, GenericArgument, GenericConstParameterSymbolId, GenericOwnerId,
-        GenericParameterSymbolId, GenericSubstitutionData, GenericTypeParameterSymbolId, ImplementationInstanceData,
-        ImplementationSymbolId, InherentImplementationSymbolId, IntegerConstant, IntegerSign, NamedTypeSymbolId,
-        PredicateDomain, PredicateSemanticSummary, StructSymbolId, SymbolId, SymbolOrdinal, TraitApplicationData,
-        TraitSymbolId, TypeData,
+        AnySymbolId, CallableAbi, CallableConstness, CallableDefinitionId, CallableExecution, CallableInstanceData,
+        CallablePhaseBehaviors, CallableTrust, CallableTypeData, ConstantBinaryOperation, ConstantTermData,
+        ConstantValueData, ConstantValueKind, FunctionSymbolId, GenericArgument, GenericConstParameterSymbolId,
+        GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData, GenericTypeParameterSymbolId,
+        ImplementationInstanceData, ImplementationSymbolId, InherentImplementationSymbolId, IntegerConstant,
+        IntegerSign, NamedTypeSymbolId, PredicateDomain, PredicateSemanticSummary, StructSymbolId, SymbolId,
+        SymbolOrdinal, TraitApplicationData, TraitSymbolId, TypeData,
     };
 
     fn store() -> SemanticValueStore {
@@ -595,12 +567,6 @@ mod tests {
     fn every_semantic_table_uses_structural_canonicalization() {
         let store = store();
 
-        let dependency = DependencyContractTemplateData::new([]);
-        let first_dependency = store.intern_dependency_contract_template(dependency.clone());
-        let second_dependency = store.intern_dependency_contract_template(dependency);
-
-        assert_eq!(first_dependency, second_dependency);
-
         let ty = concrete_named_type(&store, 10);
 
         let value = ConstantValueData::new(ty, ConstantValueKind::Boolean(true));
@@ -750,10 +716,6 @@ mod tests {
         let store = store();
         let unit = concrete_named_type(&store, 91);
 
-        let dependency = store
-            .empty_dependency_contract_template()
-            .expect("fixture dependency contract must be interned");
-
         let parameter = ConstantTermData::Parameter(GenericConstParameterSymbolId::from_symbol_id(SymbolId::new(92)));
 
         // A contract may refer to the arguments of the call it describes.
@@ -766,18 +728,17 @@ mod tests {
 
             let predicate = PredicateSemanticSummary::new().with_condition(Some(condition), PredicateDomain::Value);
 
-            let dependencies =
-                CallableDependencyContracts::for_execution(CallableExecution::Synchronous, dependency, dependency);
-
             let callable = CallableTypeData::new(
                 [],
                 unit,
                 CallableConstness::Runtime,
                 CallableTrust::Safe,
                 CallableAbi::Bray,
-                dependencies,
+                CallableExecution::Synchronous,
             )
-            .with_phase_behaviors(CallablePhaseBehaviors::empty(dependencies).with_predicates([predicate], []));
+            .with_phase_behaviors(
+                CallablePhaseBehaviors::empty(CallableExecution::Synchronous).with_predicates([predicate], []),
+            );
 
             let ty = store
                 .intern_type(TypeData::Callable(callable))
@@ -1042,28 +1003,6 @@ mod tests {
         });
 
         assert_ne!(first, second);
-    }
-
-    #[test]
-    fn equivalent_dependency_templates_ignore_input_order_and_duplicates() {
-        let store = store();
-
-        let first_subject = DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)));
-
-        let second_subject = DependencySubject::root(DependencySubjectRoot::Result);
-
-        let first = DependencyRequirement::direct(first_subject, DependencyRequirementKind::StorageAlive);
-
-        let second = DependencyRequirement::direct(second_subject, DependencyRequirementKind::StorageInitialized);
-
-        let left = DependencyContractTemplateData::new([first.clone(), second.clone(), first.clone()]);
-
-        let right = DependencyContractTemplateData::new([second, first]);
-
-        assert_eq!(
-            store.intern_dependency_contract_template(left),
-            store.intern_dependency_contract_template(right)
-        );
     }
 
     #[test]

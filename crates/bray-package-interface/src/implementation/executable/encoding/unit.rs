@@ -7,8 +7,8 @@ use bray_bound_tree::BoundUnitKey;
 use bray_ir::{MirBlockKind, MirOperationKind, MirSourceAnchor, MirStorageKind, MirUnit, MirUnitKind, MirValueOrigin};
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, ConstantTermId, ConstantValueId, DependencyContractTemplateId, GenericSubstitutionId,
-    ImplementationInstanceId, TraitApplicationId, TypeId,
+    AnySymbolId, ConstantTermId, ConstantValueId, GenericSubstitutionId, ImplementationInstanceId, TraitApplicationId,
+    TypeId,
 };
 
 #[cfg(test)]
@@ -49,12 +49,6 @@ pub trait ExecutableTemplateEncodeContext {
         &mut self,
         id: ImplementationInstanceId,
     ) -> Result<InterfaceImplementationInstanceId, Self::Error>;
-
-    /// Maps one portable dependency contract.
-    fn dependency_contract_id(
-        &mut self,
-        id: DependencyContractTemplateId,
-    ) -> Result<crate::InterfaceDependencyContractId, Self::Error>;
 
     /// Maps one declaration identity.
     fn symbol_reference(&mut self, id: AnySymbolId) -> Result<InterfaceSymbolReference, Self::Error>;

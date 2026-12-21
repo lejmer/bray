@@ -12,7 +12,6 @@ use crate::fact::FactQueryError;
 use super::check::CompatibilityContext;
 use super::check::{fulfillment_self_context, resolve_query};
 use super::mismatch::{CallableBehaviorComponent, CallableBehaviorPhase, CallableContractMismatch};
-use super::types::phase_dependencies_are_compatible;
 
 pub(super) fn callable_contract_mismatch(
     context: &CompatibilityContext<'_, '_>,
@@ -115,12 +114,9 @@ fn contract_set_mismatch(
         return Ok(Some(CallableContractMismatch::AddedRequirement { index }));
     }
 
-    if let Some(component) = phase_behavior_mismatch(
-        context,
-        generic_substitution,
-        requirement.invocation_behavior(),
-        fulfillment.invocation_behavior(),
-    )? {
+    if let Some(component) =
+        phase_behavior_mismatch(requirement.invocation_behavior(), fulfillment.invocation_behavior())
+    {
         return Ok(Some(CallableContractMismatch::Behavior {
             phase: CallableBehaviorPhase::Invocation,
             component,
@@ -131,16 +127,12 @@ fn contract_set_mismatch(
         requirement.deferred_execution_behavior(),
         fulfillment.deferred_execution_behavior(),
     ) {
-        (Some(requirement), Some(fulfillment)) => {
-            Ok(
-                phase_behavior_mismatch(context, generic_substitution, requirement, fulfillment)?.map(|component| {
-                    CallableContractMismatch::Behavior {
-                        phase: CallableBehaviorPhase::DeferredExecution,
-                        component,
-                    }
-                }),
-            )
-        }
+        (Some(requirement), Some(fulfillment)) => Ok(phase_behavior_mismatch(requirement, fulfillment).map(
+            |component| CallableContractMismatch::Behavior {
+                phase: CallableBehaviorPhase::DeferredExecution,
+                component,
+            },
+        )),
         (None, None) => Ok(None),
         _ => Ok(Some(CallableContractMismatch::DeferredExecutionPresence)),
     }
@@ -317,30 +309,18 @@ fn trusted_predicates_are_compatible(
 }
 
 fn phase_behavior_mismatch(
-    context: &CompatibilityContext<'_, '_>,
-    generic_substitution: Option<GenericSubstitutionId>,
     requirement: &CallablePhaseBehavior,
     fulfillment: &CallablePhaseBehavior,
-) -> Result<Option<CallableBehaviorComponent>, FactQueryError> {
+) -> Option<CallableBehaviorComponent> {
     if fulfillment.trusted_capabilities().iter().any(|provided| {
         !requirement
             .trusted_capabilities()
             .iter()
             .any(|required| required.capability() == provided.capability())
     }) {
-        return Ok(Some(CallableBehaviorComponent::TrustedCapabilities));
+        return Some(CallableBehaviorComponent::TrustedCapabilities);
     }
 
-    if requirement.execution_requirements() != fulfillment.execution_requirements() {
-        return Ok(Some(CallableBehaviorComponent::ExecutionRequirements));
-    }
-
-    let dependencies_match = phase_dependencies_are_compatible(
-        context,
-        generic_substitution,
-        requirement.dependency_contract(),
-        fulfillment.dependency_contract(),
-    )?;
-
-    Ok((!dependencies_match).then_some(CallableBehaviorComponent::Dependencies))
+    (requirement.execution_requirements() != fulfillment.execution_requirements())
+        .then_some(CallableBehaviorComponent::ExecutionRequirements)
 }

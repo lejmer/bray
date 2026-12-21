@@ -888,10 +888,9 @@ const CHECKING_THREAD_LOCAL_STATIC_UNAVAILABLE: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("thread-local static storage is unavailable for target "),
     MessageTemplatePart::Arg(DiagnosticArgName::TargetTriple),
 ];
-const CHECKING_STATIC_DEPENDENCY_OUTLIVES_OWNER: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("product-static storage requires a product-rooted dependency, found "),
-    MessageTemplatePart::Arg(DiagnosticArgName::DependencySubjectKind),
-];
+const CHECKING_STATIC_DEPENDENCY_OUTLIVES_OWNER: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "a static that all threads share can't depend on a thread-local static",
+)];
 const CHECKING_STATIC_LIFECYCLE_CYCLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "static initialization and cleanup dependencies must form an ordered graph",
 )];

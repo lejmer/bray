@@ -3,10 +3,9 @@ use std::sync::Arc;
 use bray_ir::{MirBlockId, MirRuntimeReference, MirStorageId, MirValueId};
 use bray_runtime_interface::{ProtectedAsyncFrameId, RuntimeAbiRole, RuntimeAbiVersion};
 use bray_symbols::{
-    AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableInstanceId, ConstantTermId,
-    DependencyContractTemplateId, ExactSymbolId, GenericSubstitutionId, ImplementationInstanceId,
-    ImplementationRequirementKey, SemanticDecoder, SemanticSymbol, StaticReferenceId, SymbolIds, TraitApplicationId,
-    TypeId,
+    AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableInstanceId, ConstantTermId, ExactSymbolId,
+    GenericSubstitutionId, ImplementationInstanceId, ImplementationRequirementKey, SemanticDecoder, SemanticSymbol,
+    StaticReferenceId, SymbolIds, TraitApplicationId, TypeId,
 };
 
 use crate::semantic::read_symbol_reference;
@@ -86,10 +85,6 @@ impl<R: InterfaceSymbolResolver> SemanticDecoder<SymbolIds> for Decoder<'_, '_, 
 
     fn trait_application(&mut self) -> Result<TraitApplicationId, Self::Error> {
         self.trait_application()
-    }
-
-    fn dependency_contract(&mut self) -> Result<DependencyContractTemplateId, Self::Error> {
-        self.table_item(TemplateTable::DependencyContract, ImportedSemantics::dependency_contracts)
     }
 
     fn callable_instance(&mut self) -> Result<CallableInstanceId, Self::Error> {

@@ -237,7 +237,7 @@ fn callable_type_template(
                 callable_data.constness(),
                 callable_data.trust(),
                 callable_data.abi(),
-                callable_data.dependency_contracts(),
+                callable_data.execution(),
             )
             .with_variadic(callable_data.is_variadic())
             .with_phase_behaviors(callable_data.phase_behaviors().clone()))

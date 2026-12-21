@@ -32,7 +32,6 @@ define_interface_value_ids! {
     InterfaceTraitApplicationId,
     InterfaceCallableInstanceId,
     InterfaceImplementationInstanceId,
-    InterfaceDependencyContractId,
 }
 
 /// Artifact-local identities of one package interface.
@@ -47,7 +46,6 @@ impl bray_symbols::SemanticIds for InterfaceIds {
     type ConstantTerm = InterfaceConstantTermId;
     type Substitution = InterfaceGenericSubstitutionId;
     type TraitApplication = InterfaceTraitApplicationId;
-    type DependencyContract = InterfaceDependencyContractId;
     type CallableInstance = InterfaceCallableInstanceId;
     type ImplementationInstance = InterfaceImplementationInstanceId;
     type ImplementationRequirement = (InterfaceTypeId, InterfaceTraitApplicationId);
@@ -84,10 +82,6 @@ pub(in crate::semantic) trait RenumberIds {
     ) -> Result<InterfaceGenericSubstitutionId, Self::Error>;
     fn trait_application_id(&self, id: InterfaceTraitApplicationId)
     -> Result<InterfaceTraitApplicationId, Self::Error>;
-    fn dependency_contract_id(
-        &self,
-        id: InterfaceDependencyContractId,
-    ) -> Result<InterfaceDependencyContractId, Self::Error>;
     fn callable_instance_id(&self, id: InterfaceCallableInstanceId)
     -> Result<InterfaceCallableInstanceId, Self::Error>;
     fn implementation_instance_id(
@@ -127,13 +121,6 @@ impl<T: RenumberIds> bray_symbols::IdMap<InterfaceIds, InterfaceIds> for Renumbe
         id: &InterfaceTraitApplicationId,
     ) -> Result<InterfaceTraitApplicationId, Self::Error> {
         self.0.trait_application_id(*id)
-    }
-
-    fn dependency_contract(
-        &mut self,
-        id: &InterfaceDependencyContractId,
-    ) -> Result<InterfaceDependencyContractId, Self::Error> {
-        self.0.dependency_contract_id(*id)
     }
 
     fn callable_instance(

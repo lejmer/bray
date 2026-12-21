@@ -10,12 +10,11 @@ use bray_parser::{SyntaxTreeResult, parse_source_unit};
 use bray_source::{SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceVersion, TextSizeOverflow};
 use bray_symbols::testing::available_compiler_known_symbols;
 use bray_symbols::{
-    AnySymbolId, CallableDefinitionId, CallableDependencyContracts, CallableInstanceData, CallablePhaseBehaviors,
-    ConstantTermData, DependencyContractTemplateData, ExactSymbolId, FunctionSymbolId, GenericOwnerId,
-    GenericSubstitutionData, IntegerConstant, IntegerSign, LocalScopeBoundary, LocalSymbolRegionId,
-    LocalSymbolRegionKey, LocalSymbolRegionRole, LocalSymbolSnapshotBuilder, ModulePathKey, PackageIdentity,
-    SemanticValueStore, SymbolGraph, SymbolId, SymbolKey, SymbolKind, SymbolName, SymbolRootKey,
-    TargetSizedIntegerType, TraitCallableMemberSymbolId, TypeData, TypeId,
+    AnySymbolId, CallableDefinitionId, CallableExecution, CallableInstanceData, CallablePhaseBehaviors,
+    ConstantTermData, ExactSymbolId, FunctionSymbolId, GenericOwnerId, GenericSubstitutionData, IntegerConstant,
+    IntegerSign, LocalScopeBoundary, LocalSymbolRegionId, LocalSymbolRegionKey, LocalSymbolRegionRole,
+    LocalSymbolSnapshotBuilder, ModulePathKey, PackageIdentity, SemanticValueStore, SymbolGraph, SymbolId, SymbolKey,
+    SymbolKind, SymbolName, SymbolRootKey, TargetSizedIntegerType, TraitCallableMemberSymbolId, TypeData, TypeId,
 };
 use bray_target::TargetProfile;
 use std::sync::OnceLock;
@@ -39,11 +38,7 @@ pub(crate) fn semantic_values() -> &'static SemanticValueStore {
 }
 
 pub(crate) fn empty_callable_phase_behaviors() -> CallablePhaseBehaviors {
-    let dependencies = semantic_values()
-        .intern_dependency_contract_template(DependencyContractTemplateData::new([]))
-        .unwrap_or_else(|error| panic!("empty dependency contract must intern: {error:?}"));
-
-    CallablePhaseBehaviors::empty(CallableDependencyContracts::synchronous(dependencies))
+    CallablePhaseBehaviors::empty(CallableExecution::Synchronous)
 }
 
 pub(crate) fn symbol_graph() -> &'static SymbolGraph {

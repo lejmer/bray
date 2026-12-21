@@ -135,8 +135,6 @@ pub enum InterfaceValidationField {
     CallableInstance,
     /// Trait application table slot.
     TraitApplication,
-    /// Dependency contract table slot.
-    DependencyContract,
     /// Implementation instance table slot.
     ImplementationInstance,
     /// Input slot of a declaration template.

@@ -4,9 +4,9 @@ use std::sync::Arc;
 use bray_diagnostics::DiagnosticResult;
 
 use bray_package_interface::{
-    InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId, InterfaceDependencyContractId,
-    InterfaceGenericSubstitutionId, InterfaceImplementationInstanceId, InterfaceSemanticIdRemap, InterfaceSemantics,
-    InterfaceTraitApplicationId, InterfaceTypeId,
+    InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId, InterfaceGenericSubstitutionId,
+    InterfaceImplementationInstanceId, InterfaceSemanticIdRemap, InterfaceSemantics, InterfaceTraitApplicationId,
+    InterfaceTypeId,
 };
 use bray_symbols::{
     AnySymbolId, CallableContractSet, CallableInstanceId, ConstantTermId, ConstantValueId, ExternalSymbolKey,
@@ -128,7 +128,6 @@ struct SemanticValueOrigins {
     trait_applications: BTreeMap<TraitApplicationId, InterfaceTraitApplicationId>,
     callable_instances: BTreeMap<CallableInstanceId, InterfaceCallableInstanceId>,
     implementation_instances: BTreeMap<ImplementationInstanceId, InterfaceImplementationInstanceId>,
-    dependency_contracts: BTreeMap<bray_symbols::DependencyContractTemplateId, InterfaceDependencyContractId>,
     types: BTreeMap<TypeId, InterfaceTypeId>,
     constant_values: BTreeMap<ConstantValueId, InterfaceConstantValueId>,
     constant_terms: BTreeMap<ConstantTermId, InterfaceConstantTermId>,
@@ -143,12 +142,7 @@ impl SemanticValueOrigins {
                 export.callable_instances,
                 export.implementation_instances,
             )
-            .with_values(
-                export.dependency_contracts,
-                export.types,
-                export.constant_values,
-                export.constant_terms,
-            )
+            .with_values(export.types, export.constant_values, export.constant_terms)
             .with_contracts(declarations.constraints, [])
             .with_call_facts(declarations.call_facts)
             .with_type_requirements(declarations.type_requirements)
@@ -167,7 +161,6 @@ impl SemanticValueOrigins {
             trait_applications: export.trait_application_ids,
             callable_instances: export.callable_instance_ids,
             implementation_instances: export.implementation_instance_ids,
-            dependency_contracts: export.dependency_contract_ids,
             types: export.type_ids,
             constant_values: export.constant_value_ids,
             constant_terms: export.constant_term_ids,
@@ -187,8 +180,6 @@ impl SemanticValueOrigins {
         commit_origins(&self.callable_instances, |id| export.callable_instance_id(id))?;
 
         commit_origins(&self.implementation_instances, |id| export.implementation_instance_id(id))?;
-
-        commit_origins(&self.dependency_contracts, |id| export.dependency_contract_id(id))?;
 
         commit_origins(&self.types, |id| export.type_id(id))?;
         commit_origins(&self.constant_values, |id| export.constant_value_id(id))?;
@@ -222,12 +213,6 @@ impl SemanticValueOrigins {
                 )?,
             )
             .with_values(
-                remap_values(
-                    &self.dependency_contracts,
-                    &export.dependency_contract_ids,
-                    bray_package_interface::InterfaceSemanticTableKind::DependencyContract,
-                    bray_package_interface::InterfaceDependencyContractId::raw,
-                )?,
                 remap_values(
                     &self.types,
                     &export.type_ids,

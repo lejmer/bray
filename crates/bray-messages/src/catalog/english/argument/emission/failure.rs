@@ -395,7 +395,6 @@ const fn format_english_interface_capacity(capacity: bray_diagnostics::Diagnosti
             Table::TraitApplication => "trait applications",
             Table::CallableInstance => "callable instances",
             Table::ImplementationInstance => "implementation instances",
-            Table::DependencyContract => "dependency contracts",
             Table::Type => "types",
             Table::ConstantValue => "constant values",
             Table::ConstantTerm => "constant terms",

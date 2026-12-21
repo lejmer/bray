@@ -2,7 +2,6 @@ mod application;
 mod bundle;
 mod constant;
 mod declaration;
-mod dependency;
 mod id;
 mod record;
 mod template;
@@ -25,13 +24,9 @@ pub use declaration::{
     InterfaceGenericDeclaration, InterfaceImplementationRecord, InterfacePredicateDefinition,
     InterfaceTargetPropertyDependency, InterfaceTypeRepresentation, InterfaceTypeRequirements,
 };
-pub use dependency::{
-    InterfaceDependencyContract, InterfaceFailureOutcome, InterfaceNormalOutcome, InterfaceStorageEffect,
-};
 pub use id::{
-    InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId, InterfaceDependencyContractId,
-    InterfaceGenericSubstitutionId, InterfaceIds, InterfaceImplementationInstanceId, InterfaceTraitApplicationId,
-    InterfaceTypeId,
+    InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId, InterfaceGenericSubstitutionId,
+    InterfaceIds, InterfaceImplementationInstanceId, InterfaceTraitApplicationId, InterfaceTypeId,
 };
 pub(in crate::semantic) use id::{Renumber, RenumberIds};
 pub use record::{

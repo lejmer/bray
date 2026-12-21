@@ -1,14 +1,9 @@
 use super::encoding::StructuralValueEncoder;
 use crate::fact::FactQueryError;
 use bray_base::StableDigestHasher;
-use bray_symbols::DependencyContractTemplateId;
 use std::hash::Hasher;
 
 impl StructuralValueEncoder<'_, '_> {
-    pub(super) fn dependency_contract(&mut self, id: DependencyContractTemplateId) -> Result<(), FactQueryError> {
-        self.value(self.values.dependency_contract_template_data(id))
-    }
-
     pub(super) fn unordered_identities(&mut self, mut identities: Vec<[u8; 32]>) {
         identities.sort_unstable();
         self.length(identities.len());

@@ -229,7 +229,6 @@ impl Compilation {
             CheckedTemplateKind::CallableContract,
             expression.expression().syntax(),
             callable_template_inputs(self, signature.value(), generic)?,
-            self.semantic_value_store()?.empty_dependency_contract_template()?,
             cancellation,
         )
     }
@@ -326,14 +325,7 @@ impl Compilation {
             crate::compilation::binder::visible_generic_parameters(self.symbol_graph()?, lexical),
         )?);
 
-        self.checked_source_template(
-            key,
-            CheckedTemplateKind::CallableContract,
-            expression,
-            inputs,
-            self.semantic_value_store()?.empty_dependency_contract_template()?,
-            cancellation,
-        )
+        self.checked_source_template(key, CheckedTemplateKind::CallableContract, expression, inputs, cancellation)
     }
 }
 

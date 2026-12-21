@@ -127,8 +127,6 @@ pub enum DiagnosticCallableBehaviorComponent {
     TrustedCapabilities,
     /// Execution requirements.
     ExecutionRequirements,
-    /// Portable dependencies.
-    Dependencies,
 }
 
 /// Exact difference between required and provided callable contracts.

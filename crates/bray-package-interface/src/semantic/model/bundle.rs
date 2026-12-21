@@ -4,11 +4,10 @@ use super::{
     InterfaceAbiDependency, InterfaceCallFacts, InterfaceCallableContract, InterfaceCallableInstance,
     InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceCoherenceRecord, InterfaceConstantTerm,
     InterfaceConstantValue, InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType,
-    InterfaceDependencyContract, InterfaceGenericDeclaration, InterfaceGenericSubstitution,
-    InterfaceImplementationInstance, InterfaceImplementationRecord, InterfacePredicateDefinition,
-    InterfaceRuntimeRequirement, InterfaceSemanticRecord, InterfaceSemanticRecordKind, InterfaceSourceProvenance,
-    InterfaceTargetPropertyDependency, InterfaceTraitApplication, InterfaceType, InterfaceTypeRepresentation,
-    InterfaceTypeRequirements,
+    InterfaceGenericDeclaration, InterfaceGenericSubstitution, InterfaceImplementationInstance,
+    InterfaceImplementationRecord, InterfacePredicateDefinition, InterfaceRuntimeRequirement, InterfaceSemanticRecord,
+    InterfaceSemanticRecordKind, InterfaceSourceProvenance, InterfaceTargetPropertyDependency,
+    InterfaceTraitApplication, InterfaceType, InterfaceTypeRepresentation, InterfaceTypeRequirements,
 };
 
 /// Complete immutable semantic record tables ready for package-interface encoding.
@@ -18,7 +17,6 @@ pub struct InterfaceSemantics {
     pub(crate) trait_applications: Arc<[InterfaceTraitApplication]>,
     pub(crate) callable_instances: Arc<[InterfaceCallableInstance]>,
     pub(crate) implementation_instances: Arc<[InterfaceImplementationInstance]>,
-    pub(crate) dependency_contracts: Arc<[InterfaceDependencyContract]>,
     pub(crate) types: Arc<[InterfaceType]>,
     pub(crate) constant_values: Arc<[InterfaceConstantValue]>,
     pub(crate) constant_terms: Arc<[InterfaceConstantTerm]>,
@@ -66,12 +64,10 @@ impl InterfaceSemantics {
     /// Replaces canonical types, constants, and portable dependency contracts.
     pub fn with_values(
         mut self,
-        dependency_contracts: impl IntoIterator<Item = InterfaceDependencyContract>,
         types: impl IntoIterator<Item = InterfaceType>,
         constant_values: impl IntoIterator<Item = InterfaceConstantValue>,
         constant_terms: impl IntoIterator<Item = InterfaceConstantTerm>,
     ) -> Self {
-        self.dependency_contracts = dependency_contracts.into_iter().collect();
         self.types = types.into_iter().collect();
         self.constant_values = constant_values.into_iter().collect();
         self.constant_terms = constant_terms.into_iter().collect();

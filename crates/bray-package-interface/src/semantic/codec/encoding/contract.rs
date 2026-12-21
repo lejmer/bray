@@ -8,7 +8,6 @@ use crate::{InterfaceSectionTag, InterfaceSemantics};
 pub(super) fn encode_contracts(semantics: &InterfaceSemantics) -> EncodedSemanticSection {
     let mut encoder = WireEncoder::new();
 
-    encode_record_table(&mut encoder, &semantics.dependency_contracts, encode_value);
     encode_record_table(&mut encoder, &semantics.constraints, encode_value);
     encode_record_table(&mut encoder, &semantics.callable_contracts, encode_value);
     encode_record_table(&mut encoder, &semantics.call_facts, encode_value);
@@ -16,8 +15,7 @@ pub(super) fn encode_contracts(semantics: &InterfaceSemantics) -> EncodedSemanti
 
     section(
         InterfaceSectionTag::Contracts,
-        semantics.dependency_contracts.len()
-            + semantics.constraints.len()
+        semantics.constraints.len()
             + semantics.callable_contracts.len()
             + semantics.call_facts.len()
             + semantics.type_requirements.len(),

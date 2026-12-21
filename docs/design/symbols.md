@@ -99,16 +99,15 @@ while preserving that body's separate ownership.
 
 ## Semantic values
 
-Types, trait applications, substitutions, callable instances, selected witnesses, constants, and portable dependency
-contracts are semantic values rather than new declaration symbols. A constructed value references its definition and
-arguments.
+Types, trait applications, substitutions, callable instances, selected witnesses, and constants are semantic values
+rather than new declaration symbols. A constructed value references its definition and arguments.
 
 The compilation-owned semantic store interns these immutable values through contracts owned by `bray-symbols`. Open
 terms remain distinct from closed constants, and open substitutions from validated concrete substitutions. Inference
 variables stay checker-local.
 
-Portable dependency templates refer to formal subjects and structural projections. Unit-local storage, evaluated access
-occurrences, and borrow capabilities belong to the bound representation. They do not enter persistent symbol templates.
+Unit-local storage, evaluated access occurrences, and borrow capabilities belong to the bound representation. They do
+not enter persistent symbol templates.
 
 ## Local regions
 

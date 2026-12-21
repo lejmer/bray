@@ -43,7 +43,7 @@ impl Shape {
 
 pub(crate) fn semantic_value(input: &DeriveInput) -> syn::Result<TokenStream> {
     let name = &input.ident;
-    let TypeOptions { instance, family, recursive, check, finish } = type_options(input)?;
+    let TypeOptions { instance, family, check } = type_options(input)?;
 
     let ids = match &instance {
         Some(_) => Some(Ident::new("I", Span::call_site())),
@@ -165,16 +165,8 @@ pub(crate) fn semantic_value(input: &DeriveInput) -> syn::Result<TokenStream> {
         ),
     };
 
-    let finish = finish.map(|method| quote!(.#method()));
-
-    let map = match &finish {
-        Some(finish) => quote!((#map).map(|value| value #finish)),
-        None => map,
-    };
-
     Ok(quote! {
         impl<#space: ::bray_symbols::SemanticIds> ::bray_symbols::SemanticValue<#space> for #self_type {
-            const RECURSIVE: bool = #recursive;
             const FAMILY: ::core::option::Option<::bray_symbols::SemanticFamily> = #family;
 
             type Mapped<J: ::bray_symbols::SemanticIds> = #mapped_type;
@@ -204,7 +196,7 @@ pub(crate) fn semantic_value(input: &DeriveInput) -> syn::Result<TokenStream> {
 
                 #check
 
-                ::core::result::Result::Ok(value #finish)
+                ::core::result::Result::Ok(value)
             }
         }
     })
@@ -260,34 +252,25 @@ struct TypeOptions {
     instance: Option<Instance>,
     /// The failure family decoding reports, as an `Option<SemanticFamily>` expression.
     family: TokenStream,
-    /// Whether the type nests itself, so decoding counts its depth.
-    recursive: bool,
-    /// Rejects a decoded value whose named method returns false.
+    /// Rejects a decoded value for which the named method returns a defect.
     check: TokenStream,
-    /// Derives the fields a mapping or decoding does not produce, through the named method.
-    finish: Option<Ident>,
 }
 
 /// Reads the type-level options.
 ///
 /// `instance(Param = Type, ...)` names every type parameter in declaration order.
 /// Arguments refer to the ID space as `I`. `family = Name` sets the failure family,
-/// `recursive` marks a type that nests itself. `check = method` rejects a decoded value for
-/// which the method returns false. `finish = method` completes a mapped or decoded value.
+/// `check = method` rejects a decoded value for which the method returns a defect.
 fn type_options(input: &DeriveInput) -> syn::Result<TypeOptions> {
     let mut options = TypeOptions {
         instance: None,
         family: quote!(::core::option::Option::None),
-        recursive: false,
         check: TokenStream::new(),
-        finish: None,
     };
 
     for attribute in input.attrs.iter().filter(|attribute| attribute.path().is_ident("semantic")) {
         attribute.parse_nested_meta(|meta| {
-            if meta.path.is_ident("recursive") {
-                options.recursive = true;
-            } else if meta.path.is_ident("family") {
+            if meta.path.is_ident("family") {
                 let name: Ident = meta.value()?.parse()?;
 
                 options.family = quote!(::core::option::Option::Some(::bray_symbols::SemanticFamily::#name));
@@ -299,8 +282,6 @@ fn type_options(input: &DeriveInput) -> syn::Result<TypeOptions> {
                         return ::core::result::Result::Err(decoder.invalid(defect));
                     }
                 };
-            } else if meta.path.is_ident("finish") {
-                options.finish = Some(meta.value()?.parse()?);
             } else if meta.path.is_ident("instance") {
                 let mut instance = Instance::new();
 
@@ -320,7 +301,7 @@ fn type_options(input: &DeriveInput) -> syn::Result<TypeOptions> {
 
                 options.instance = Some(instance);
             } else {
-                return Err(meta.error("expected `instance`, `family`, `recursive`, `check` or `finish`"));
+                return Err(meta.error("expected `instance`, `family` or `check`"));
             }
 
             Ok(())

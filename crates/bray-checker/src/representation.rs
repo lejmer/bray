@@ -38,17 +38,10 @@ pub(crate) fn reference_target_type<C: CheckerRequestContext + ?Sized>(
     })
 }
 
-pub(crate) fn reference_kind<C: CheckerRequestContext + ?Sized>(
-    request: CheckerUnitView<'_, C>,
-    ty: TypeId,
-) -> Option<bray_symbols::DependencyReferenceKind> {
-    if borrow_target_type(request.semantic_values(), ty).is_some() {
-        Some(bray_symbols::DependencyReferenceKind::Borrow)
-    } else if type_representation(request, ty).is_some_and(is_address) {
-        Some(bray_symbols::DependencyReferenceKind::Address)
-    } else {
-        None
-    }
+/// Whether `ty` represents the raw address of a value.
+pub(crate) fn is_raw_address<C: CheckerRequestContext + ?Sized>(request: CheckerUnitView<'_, C>, ty: TypeId) -> bool {
+    borrow_target_type(request.semantic_values(), ty).is_none()
+        && type_representation(request, ty).is_some_and(is_address)
 }
 
 /// The pointer field of a recognized buffer representation, or nothing when `ty` isn't one.

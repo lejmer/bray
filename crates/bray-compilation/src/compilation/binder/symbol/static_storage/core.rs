@@ -1,4 +1,4 @@
-use super::dependencies::{static_dependencies_from_contract, validate_static_dependency_duration};
+use super::dependencies::validate_static_dependency_duration;
 use crate::compilation::binder::BindingQueryResult;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -18,7 +18,7 @@ use bray_symbols::{
 
 use super::super::binding::CompilationSymbolQueryEvaluator;
 use super::super::cache::CompilationSymbolSemantics;
-use super::super::declaration_body::{checked_source_expression, extend_dependency_contract_with_statics};
+use super::super::declaration_body::checked_source_expression;
 use super::super::imported::imported_declaration_template;
 use crate::compilation::binder::{
     CompilationBindingContext, semantic_contract_binding_error as binding_contract,
@@ -108,8 +108,10 @@ fn bind_static_instance_template(
         );
     }
 
-    let (duration, dependency_contract, mut lifecycle_dependencies) =
+    let (duration, static_dependencies) =
         static_initializer_behavior(context, declaration, source_duration, &mut diagnostics)?;
+
+    let mut lifecycle_dependencies = static_dependencies.clone();
 
     lifecycle_dependencies.extend(static_type_lifecycle_dependencies(
         context,
@@ -127,25 +129,20 @@ fn bind_static_instance_template(
             StaticInstanceTemplateId::new(declaration),
             duration,
             declared_type.value().clone(),
-            dependency_contract,
+            static_dependencies,
             lifecycle_dependencies,
         ),
         diagnostics,
     ))
 }
 
-type StaticInitializerBehavior = (
-    StaticStorageDuration,
-    bray_symbols::DependencyContractTemplateId,
-    Vec<StaticSymbolId>,
-);
-
+/// Returns the duration of a static and the statics that its initializer and their callees use.
 fn static_initializer_behavior(
     context: &CompilationBindingContext<'_>,
     declaration: StaticSymbolId,
     source_duration: StaticStorageDuration,
     diagnostics: &mut DiagnosticBag,
-) -> BindingQueryResult<StaticInitializerBehavior> {
+) -> BindingQueryResult<(StaticStorageDuration, Vec<StaticSymbolId>)> {
     let native = context
         .compilation()
         .foreign_static_contract_with_cancellation(declaration, context.cancellation())
@@ -159,12 +156,7 @@ fn static_initializer_behavior(
             .as_ref()
             .is_some_and(|contract| contract.direction() == bray_symbols::ForeignCallableDirection::Import)
     {
-        let dependency_contract = context
-            .semantic_values()
-            .empty_dependency_contract_template()
-            .unwrap_or_else(|error| panic!("semantic_value_binding_error in static_initializer_behavior: {error:?}"));
-
-        return Ok((source_duration, dependency_contract, Vec::new()));
+        return Ok((source_duration, Vec::new()));
     }
 
     if let Some(boundary) = context
@@ -173,12 +165,7 @@ fn static_initializer_behavior(
         .map_err(super::super::binding::binder_error)?
         && let bray_package_interface::InterfaceNativeBoundaryKind::Static { duration, .. } = boundary.kind()
     {
-        let dependency_contract = context
-            .semantic_values()
-            .empty_dependency_contract_template()
-            .unwrap_or_else(|error| panic!("semantic_value_binding_error in static_initializer_behavior: {error:?}"));
-
-        return Ok((duration, dependency_contract, Vec::new()));
+        return Ok((duration, Vec::new()));
     }
 
     if let Some(key) = context
@@ -219,37 +206,21 @@ fn static_initializer_behavior(
             ));
         }
 
-        let empty = context
-            .semantic_values()
-            .empty_dependency_contract_template()
-            .map_err(bray_binder::BindingQueryError::SemanticValue)?;
-
-        // An initializer depends on the statics that it and its callees use.
-        let dependency_contract =
-            extend_dependency_contract_with_statics(context, empty, behavior.result().value().static_dependencies())?;
+        let dependencies = behavior.result().value().static_dependencies();
 
         diagnostics.add_range(validate_static_dependency_duration(
             context,
             source_duration,
-            dependency_contract,
+            dependencies,
             &key,
         )?);
 
-        return Ok((
-            source_duration,
-            dependency_contract,
-            static_dependencies_from_contract(context, dependency_contract)?,
-        ));
+        return Ok((source_duration, dependencies.to_vec()));
     }
 
     // The parser has already reported a static of this package that has no initializer.
     let Some(address) = context.imported_semantic_address(declaration.into())? else {
-        let empty = context
-            .semantic_values()
-            .empty_dependency_contract_template()
-            .map_err(bray_binder::BindingQueryError::SemanticValue)?;
-
-        return Ok((source_duration, empty, Vec::new()));
+        return Ok((source_duration, Vec::new()));
     };
 
     let product = imported_declaration_template(context, address, CheckedTemplateKind::ProductStaticInitializer)?;
@@ -278,9 +249,14 @@ fn static_initializer_behavior(
         }
     };
 
-    let lifecycle_dependencies = static_dependencies_from_contract(context, template.behavior().dependency_contract())?;
+    let dependencies = template
+        .behavior()
+        .static_dependencies()
+        .iter()
+        .map(|dependency| dependency.declaration())
+        .collect();
 
-    Ok((duration, template.behavior().dependency_contract(), lifecycle_dependencies))
+    Ok((duration, dependencies))
 }
 
 fn static_type_lifecycle_dependencies(
@@ -332,7 +308,7 @@ fn static_type_lifecycle_dependencies(
         let phases = contracts.value().phase_behaviors();
 
         for phase in [Some(phases.invocation()), phases.deferred_execution()].into_iter().flatten() {
-            dependencies.extend(static_dependencies_from_contract(context, phase.dependency_contract())?);
+            dependencies.extend(phase.static_dependencies().iter().map(|dependency| dependency.declaration()));
         }
     }
 
@@ -409,7 +385,7 @@ fn raw_static_lifecycle_dependencies(
 ) -> BindingQueryResult<Vec<StaticSymbolId>> {
     let mut diagnostics = DiagnosticBag::new();
 
-    let (_, _, mut dependencies) =
+    let (_, mut dependencies) =
         static_initializer_behavior(context, declaration, StaticStorageDuration::Product, &mut diagnostics)?;
 
     let declared_type =
@@ -441,7 +417,7 @@ fn static_source_diagnostic(key: &BoundUnitKey, kind: DiagnosticKind, hint: Diag
 mod tests {
     use bray_bound_tree::SemanticSelection;
     use bray_diagnostics::DiagnosticKind;
-    use bray_symbols::{DependencyRequirement, DependencySubjectRoot, StaticStorageDuration};
+    use bray_symbols::StaticStorageDuration;
     use bray_testing::{assert_goal_state_diagnostic_kind, diagnostics_of_kind};
 
     use super::super::super::test_support::source_id;
@@ -549,19 +525,7 @@ mod tests {
             template.diagnostics()
         );
 
-        let values = compilation
-            .semantic_value_store()
-            .unwrap_or_else(|error| panic!("semantic values must publish: {error:?}"));
-
-        let dependency = values.dependency_contract_template_data(template.value().dependency_contract());
-
-        assert!(dependency.requirements().iter().any(|requirement| {
-            matches!(
-                requirement,
-                DependencyRequirement::Direct { subject, .. }
-                    if subject.subject_root() == DependencySubjectRoot::ProductStatic(*root)
-            )
-        }));
+        assert_eq!(template.value().static_dependencies(), &[*root]);
 
         assert_eq!(template.value().lifecycle_dependencies(), &[*root]);
     }
@@ -633,19 +597,7 @@ mod tests {
             .static_instance_template(*alias)
             .unwrap_or_else(|error| panic!("dependent static template must publish: {error:?}"));
 
-        let values = compilation
-            .semantic_value_store()
-            .unwrap_or_else(|error| panic!("semantic values must publish: {error:?}"));
-
-        let dependency = values.dependency_contract_template_data(template.value().dependency_contract());
-
-        assert!(dependency.requirements().iter().any(|requirement| {
-            matches!(
-                requirement,
-                DependencyRequirement::Direct { subject, .. }
-                    if subject.subject_root() == DependencySubjectRoot::ExactThreadStatic(*root)
-            )
-        }));
+        assert_eq!(template.value().static_dependencies(), &[*root]);
     }
 
     #[test]

@@ -294,7 +294,6 @@ fn diagnostic_semantic_value_kind(kind: SemanticValueKind) -> DiagnosticSemantic
         SemanticValueKind::CallableInstance => DiagnosticSemanticValueKind::CallableInstance,
         SemanticValueKind::ImplementationInstance => DiagnosticSemanticValueKind::ImplementationInstance,
         SemanticValueKind::StaticReference => DiagnosticSemanticValueKind::StaticReference,
-        SemanticValueKind::DependencyContractTemplate => DiagnosticSemanticValueKind::DependencyContractTemplate,
     }
 }
 

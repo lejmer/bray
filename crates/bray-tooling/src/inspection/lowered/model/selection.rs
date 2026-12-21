@@ -219,12 +219,13 @@ fn phase_behavior(
     parts: &mut OperationParts,
     symbols: &SymbolGraph,
 ) {
-    parts.semantic_value(
-        format!("{role}_dependency_contract"),
-        "dependency_contract_template",
-        behavior.dependency_contract().slot(),
-        None,
-    );
+    for (index, dependency) in behavior.static_dependencies().iter().enumerate() {
+        parts.symbol(
+            format!("{role}_static_dependency[{index}]"),
+            dependency.declaration().into(),
+            symbols,
+        );
+    }
 
     for (index, requirement) in behavior.execution_requirements().iter().enumerate() {
         parts.symbol(

@@ -29,13 +29,11 @@ pub use model::{
     InterfaceCheckedTemplateNode, InterfaceCheckedTemplateOperation, InterfaceCoherenceRecord,
     InterfaceConstantProjection, InterfaceConstantTerm, InterfaceConstantTermId, InterfaceConstantValue,
     InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceConstraint, InterfaceDeclarationTemplate,
-    InterfaceDeclaredType, InterfaceDependencyContract, InterfaceDependencyContractId, InterfaceFailureOutcome,
-    InterfaceGenericArgument, InterfaceGenericDeclaration, InterfaceGenericSubstitution,
+    InterfaceDeclaredType, InterfaceGenericArgument, InterfaceGenericDeclaration, InterfaceGenericSubstitution,
     InterfaceGenericSubstitutionId, InterfaceIds, InterfaceImplementationInstance, InterfaceImplementationInstanceId,
-    InterfaceImplementationRecord, InterfaceNormalOutcome, InterfacePredicateDefinition, InterfaceRuntimeRequirement,
-    InterfaceSemanticRecord, InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSourceProvenance,
-    InterfaceStaticReference, InterfaceStorageEffect, InterfaceTargetPropertyDependency, InterfaceTraitApplication,
-    InterfaceTraitApplicationId, InterfaceType, InterfaceTypeId, InterfaceTypeRepresentation,
-    InterfaceTypeRequirements,
+    InterfaceImplementationRecord, InterfacePredicateDefinition, InterfaceRuntimeRequirement, InterfaceSemanticRecord,
+    InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSourceProvenance, InterfaceStaticReference,
+    InterfaceTargetPropertyDependency, InterfaceTraitApplication, InterfaceTraitApplicationId, InterfaceType,
+    InterfaceTypeId, InterfaceTypeRepresentation, InterfaceTypeRequirements,
 };
 pub(crate) use validation::validate_constraint_templates;

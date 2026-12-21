@@ -44,14 +44,7 @@ impl Compilation {
 
                 let expression = key.source().syntax();
 
-                self.checked_source_template(
-                    key,
-                    kind,
-                    expression,
-                    inputs,
-                    declared.value().dependency_contract(),
-                    cancellation,
-                )?
+                self.checked_source_template(key, kind, expression, inputs, cancellation)?
             };
 
             (template, Some(span))

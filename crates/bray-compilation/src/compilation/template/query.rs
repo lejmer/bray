@@ -13,7 +13,6 @@ impl Compilation {
         kind: CheckedTemplateKind,
         expression: SyntaxAnchor,
         mut inputs: Vec<SourceTemplateInput>,
-        dependency: bray_symbols::DependencyContractTemplateId,
         cancellation: &crate::fact::CancellationToken,
     ) -> Result<DiagnosticResult<Option<CheckedTemplate>>, FactQueryError> {
         let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
@@ -60,13 +59,6 @@ impl Compilation {
 
         let behavior = body.result().value();
 
-        let dependency = crate::compilation::binder::extend_dependency_contract_with_statics(
-            &context,
-            dependency,
-            behavior.static_dependencies(),
-        )
-        .map_err(crate::compilation::binder::binding_query_error)?;
-
         // The body check holds the default of a `const` function's parameter to constant evaluation.
         let constant_eligible = key.kind() == bray_bound_tree::BoundUnitKind::RuntimeDefault
             && self.unit_requires_constant_evaluation(&key, cancellation)?;
@@ -76,7 +68,11 @@ impl Compilation {
                 bray_bound_tree::CheckedTemplateExecutionRequirement::new(requirement.declaration())
             }))
             .with_constant_eligibility(constant_eligible),
-            dependency,
+            behavior
+                .static_dependencies()
+                .iter()
+                .copied()
+                .map(bray_symbols::StaticDependency::new),
         );
 
         let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;

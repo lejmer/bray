@@ -2,10 +2,10 @@ use bray_compiler_known::RepresentationRole;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
-    CallableConstness, CallableDependencyContracts, CallableExecution, CallableParameterData, CallableParameterMode,
-    CallableParameterName, CallableParameterSymbolId, CallableParameterTypeTemplate, CallablePosition,
-    CallableSignatureTemplate, CallableSymbolId, CallableTrust, CallableTypeData, CallableTypeTemplate,
-    ReceiverParameterSignature, ReceiverParameterSymbolId, TypeData, TypeExpressionTemplate,
+    CallableConstness, CallableExecution, CallableParameterData, CallableParameterMode, CallableParameterName,
+    CallableParameterSymbolId, CallableParameterTypeTemplate, CallablePosition, CallableSignatureTemplate,
+    CallableSymbolId, CallableTrust, CallableTypeData, CallableTypeTemplate, ReceiverParameterSignature,
+    ReceiverParameterSymbolId, TypeData, TypeExpressionTemplate,
 };
 use bray_syntax::{
     CallableDirectivesSyntax, CallableModifiersSyntax, LambdaExpressionSyntax, ParameterListSyntax, ParameterSyntax,
@@ -185,11 +185,6 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             }
         };
 
-        let dependency_contract = self.empty_dependency_contract()?;
-
-        let dependencies =
-            CallableDependencyContracts::for_execution(qualifiers.execution, dependency_contract, dependency_contract);
-
         // The signature and callable identity share the same immutable result structure.
         let signature_result = result.clone();
 
@@ -200,7 +195,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             qualifiers.constness,
             qualifiers.trust,
             qualifiers.abi,
-            dependencies,
+            qualifiers.execution,
             qualifiers.execution_properties,
         )?;
 
@@ -348,10 +343,6 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         };
 
         let abi = self.bind_optional_callable_abi(directives);
-        let dependency_contract = self.empty_dependency_contract()?;
-
-        let dependencies =
-            CallableDependencyContracts::for_execution(execution, dependency_contract, dependency_contract);
 
         self.make_callable_type_template(
             parameters,
@@ -360,7 +351,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             constness,
             trust,
             abi,
-            dependencies,
+            execution,
             execution_properties,
         )
     }
@@ -377,10 +368,10 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         constness: CallableConstness,
         trust: CallableTrust,
         abi: bray_symbols::CallableAbi,
-        dependencies: CallableDependencyContracts,
+        execution: CallableExecution,
         execution_properties: impl IntoIterator<Item = bray_symbols::ExecutionProperty>,
     ) -> BindingQueryResult<TypeExpressionTemplate, Upstream> {
-        let phase_behaviors = bray_symbols::CallablePhaseBehaviors::empty(dependencies).with_execution_properties(
+        let phase_behaviors = bray_symbols::CallablePhaseBehaviors::empty(execution).with_execution_properties(
             execution_properties
                 .into_iter()
                 .chain(constness.execution_properties().iter().copied()),
@@ -402,7 +393,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
 
             let result = self.require_resolved_type(&result)?;
 
-            let callable = CallableTypeData::new(parameters, result, constness, trust, abi, dependencies)
+            let callable = CallableTypeData::new(parameters, result, constness, trust, abi, execution)
                 .with_variadic(variadic)
                 .with_phase_behaviors(phase_behaviors);
 
@@ -412,7 +403,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         }
 
         Ok(TypeExpressionTemplate::Callable(
-            CallableTypeTemplate::new(parameters, result, constness, trust, abi, dependencies)
+            CallableTypeTemplate::new(parameters, result, constness, trust, abi, execution)
                 .with_variadic(variadic)
                 .with_phase_behaviors(phase_behaviors),
         ))
@@ -445,12 +436,6 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         let ty = self.bind_type(&syntax.type_expression())?;
 
         Ok(CallableParameterTypeTemplate::new(name, position, mode, ty))
-    }
-
-    fn empty_dependency_contract(&self) -> BindingQueryResult<bray_symbols::DependencyContractTemplateId, Upstream> {
-        self.semantic_values
-            .empty_dependency_contract_template()
-            .map_err(BindingQueryError::SemanticValue)
     }
 }
 

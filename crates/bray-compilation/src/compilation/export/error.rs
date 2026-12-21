@@ -237,7 +237,6 @@ const fn semantic_table(
         Table::TraitApplication => Diagnostic::TraitApplication,
         Table::CallableInstance => Diagnostic::CallableInstance,
         Table::ImplementationInstance => Diagnostic::ImplementationInstance,
-        Table::DependencyContract => Diagnostic::DependencyContract,
         Table::Type => Diagnostic::Type,
         Table::ConstantValue => Diagnostic::ConstantValue,
         Table::ConstantTerm => Diagnostic::ConstantTerm,

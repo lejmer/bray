@@ -1,8 +1,8 @@
 use bray_ir::MirRuntimeReference;
 use bray_symbols::{
-    AnySymbolId, CallableInstanceData, CallableInstanceId, ConstantTermId, ConstantValueId,
-    DependencyContractTemplateId, GenericSubstitutionId, ImplementationInstanceId, ImplementationRequirementKey,
-    SemanticSymbol, SemanticVisitor, StaticReferenceId, SymbolIds, TraitApplicationId, TypeId,
+    AnySymbolId, CallableInstanceData, CallableInstanceId, ConstantTermId, ConstantValueId, GenericSubstitutionId,
+    ImplementationInstanceId, ImplementationRequirementKey, SemanticSymbol, SemanticVisitor, StaticReferenceId,
+    SymbolIds, TraitApplicationId, TypeId,
 };
 
 use crate::semantic::write_symbol_reference;
@@ -50,14 +50,6 @@ impl<C: ExecutableTemplateEncodeContext> SemanticVisitor<SymbolIds> for Encoder<
 
     fn trait_application(&mut self, id: &TraitApplicationId) -> Result<(), Self::Error> {
         self.trait_application(*id)
-    }
-
-    fn dependency_contract(&mut self, id: &DependencyContractTemplateId) -> Result<(), Self::Error> {
-        let id = Self::semantic(self.context.dependency_contract_id(*id))?;
-
-        self.references[TemplateTable::DependencyContract.index()].insert(id.raw());
-
-        self.word(id.raw())
     }
 
     fn callable_instance(&mut self, id: &CallableInstanceId) -> Result<(), Self::Error> {

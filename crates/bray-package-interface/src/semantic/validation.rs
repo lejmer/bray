@@ -1,4 +1,3 @@
-mod captured;
 mod declaration;
 mod lookup;
 mod root;

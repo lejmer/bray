@@ -93,7 +93,6 @@ pub(in crate::semantic::codec::decoding) fn decode_selected_template_values(
         (TemplateTable::Substitution, PendingRecord::Substitution),
         (TemplateTable::TraitApplication, PendingRecord::TraitApplication),
         (TemplateTable::ImplementationInstance, PendingRecord::ImplementationInstance),
-        (TemplateTable::DependencyContract, PendingRecord::DependencyContract),
     ] {
         for &slot in references.slots(table) {
             builder.enqueue(record(slot));
@@ -130,7 +129,6 @@ pub(super) enum PendingRecord {
     Type(u32),
     ConstantValue(u32),
     ConstantTerm(u32),
-    DependencyContract(u32),
     DeclarationTemplate(u32),
 }
 
@@ -298,18 +296,6 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
         self.include_pending_records()?;
         self.include_execution_signature_contracts()?;
 
-        if !self.records.callable_signatures.values().is_empty()
-            && self.records.dependency_contracts.values().values().any(|contract| {
-                contract
-                    .captured_values()
-                    .iter()
-                    .flat_map(|row| row.ownership.transfers())
-                    .any(|transfer| !transfer.preservation().children().is_empty())
-            })
-        {
-            self.include_preservation_representations()?;
-        }
-
         Ok(())
     }
 
@@ -339,44 +325,6 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
 
             for owner in owners {
                 self.enqueue_owned_record(owner, InterfaceSemanticRecordKind::CallableContracts)?;
-            }
-
-            if self.pending.is_empty() {
-                return Ok(());
-            }
-
-            self.include_pending_records()?;
-        }
-    }
-
-    fn include_preservation_representations(&mut self) -> Result<(), InterfaceValidationError> {
-        loop {
-            let representations = self
-                .records
-                .types
-                .values()
-                .values()
-                .filter_map(|ty| {
-                    let InterfaceType::Named { definition, .. } = ty else {
-                        return None;
-                    };
-
-                    Some(directory::records_for_owner(
-                        self.directory,
-                        definition,
-                        InterfaceSemanticRecordKind::TypeRepresentation,
-                    ))
-                })
-                .flatten()
-                .cloned()
-                .collect::<Vec<_>>();
-
-            for record in representations {
-                if record.section() != InterfaceSectionTag::DeclarationSemantics {
-                    return Err(directory_rule(Rule::DirectoryRecordSection, record.owner()));
-                }
-
-                self.enqueue(PendingRecord::TypeRepresentation(record.record()));
             }
 
             if self.pending.is_empty() {
@@ -423,9 +371,6 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
                 PendingRecord::Type(index) => self.include_type(index)?,
                 PendingRecord::ConstantValue(index) => self.include_constant_value(index)?,
                 PendingRecord::ConstantTerm(index) => self.include_constant_term(index)?,
-                PendingRecord::DependencyContract(index) => {
-                    self.include_dependency_contract(index)?;
-                }
                 PendingRecord::DeclarationTemplate(index) => self.include_declaration_template(index)?,
             }
         }
@@ -531,7 +476,6 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
                 SemanticReference::ConstantTerm(id) => PendingRecord::ConstantTerm(id.raw()),
                 SemanticReference::Substitution(id) => PendingRecord::Substitution(id.raw()),
                 SemanticReference::TraitApplication(id) => PendingRecord::TraitApplication(id.raw()),
-                SemanticReference::DependencyContract(id) => PendingRecord::DependencyContract(id.raw()),
                 SemanticReference::CallableInstance(id) => PendingRecord::CallableInstance(id.raw()),
                 SemanticReference::ImplementationInstance(id) => PendingRecord::ImplementationInstance(id.raw()),
                 SemanticReference::ImplementationRequirement((subject, application)) => {

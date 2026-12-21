@@ -244,7 +244,7 @@ pub enum CheckedConstraintKind<I: SemanticIds = SymbolIds> {
 
 /// One checked generic constraint in declaration order.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
-#[semantic(family = Dependency)]
+#[semantic(family = Behavior)]
 pub struct CheckedConstraint<I: SemanticIds = SymbolIds> {
     ordinal: SymbolOrdinal,
     kind: CheckedConstraintKind<I>,
@@ -471,7 +471,7 @@ impl<I: SemanticIds> TrustedCapabilityRequirement<I> {
 
 /// Checked callable contracts, trusted obligations, and portable dependencies.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
-#[semantic(family = Dependency, check = validate)]
+#[semantic(family = Behavior, check = validate)]
 pub struct CallableContractSet<I: SemanticIds = SymbolIds> {
     execution_contract: super::CallableExecutionContract<I>,
     invocation_preconditions: Arc<[CallableContractClause<I>]>,
@@ -630,7 +630,7 @@ mod tests {
         CallableContractClause, CallableContractClauseKind, CallableContractSet, GenericConstraintSet,
         PredicateDefinitionState, PredicateSemanticSummary, ProofOutcome,
     };
-    use crate::{CallablePhaseBehavior, DependencyContractTemplateData, SemanticValueStore, SymbolOrdinal};
+    use crate::{CallablePhaseBehavior, SymbolOrdinal};
 
     #[test]
     fn empty_constraint_sets_are_stable() {
@@ -660,25 +660,16 @@ mod tests {
 
     #[test]
     fn callable_contracts_separate_invocation_and_normal_completion() {
-        let Ok(store) = SemanticValueStore::try_new() else {
-            panic!("semantic value store must be available");
-        };
-
-        let Ok(dependencies) = store.intern_dependency_contract_template(DependencyContractTemplateData::new([]))
-        else {
-            panic!("empty dependency contract must be valid");
-        };
-
         let predicate: PredicateSemanticSummary = PredicateSemanticSummary::new();
 
-        let behavior = CallablePhaseBehavior::new([], [], dependencies);
+        let behavior = CallablePhaseBehavior::empty();
 
         let contract = CallableContractSet::new(
             [
                 CallableContractClause::new(SymbolOrdinal::new(0), CallableContractClauseKind::Requires, predicate),
                 CallableContractClause::new(SymbolOrdinal::new(1), CallableContractClauseKind::Ensures, predicate),
             ],
-            CallablePhaseBehavior::empty(dependencies),
+            CallablePhaseBehavior::empty(),
             Some(behavior),
         );
 
@@ -704,12 +695,6 @@ mod tests {
     }
     #[test]
     fn asserted_requirements_control_invocation_failure_without_changing_deferred_execution() {
-        let store = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
-
-        let dependencies = store
-            .empty_dependency_contract_template()
-            .expect("fixture `empty_dependency_contract_template` call must succeed");
-
         for (domain, asserted) in [
             (super::PredicateDomain::Value, false),
             (super::PredicateDomain::Value, true),
@@ -721,7 +706,7 @@ mod tests {
                 .with_assertion(asserted.then_some(None));
 
             for asynchronous in [false, true] {
-                let phase = CallablePhaseBehavior::empty(dependencies).with_may_unwind(false);
+                let phase = CallablePhaseBehavior::empty().with_may_unwind(false);
 
                 let phases = if asynchronous {
                     crate::CallablePhaseBehaviors::asynchronous(phase.clone(), phase)

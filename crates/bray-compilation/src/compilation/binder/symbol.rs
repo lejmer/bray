@@ -13,7 +13,6 @@ mod initializer;
 mod module_surface;
 mod static_storage;
 pub(in crate::compilation) use module_surface::using_path_candidates;
-pub(in crate::compilation) use static_storage::static_dependencies_from_contract;
 mod surface;
 pub(in crate::compilation) use clause_path::ClauseInputs;
 pub(in crate::compilation) use compute::guarded_access_paths;
@@ -33,7 +32,6 @@ pub(in crate::compilation) use contract::{
 pub(in crate::compilation) use declaration_body::{
     ContractClauseEntries, bind_clause_unit, callable_clause_conditions, callable_postcondition_sources,
     callable_requirement_source, checked_callable_type_contracts, clause_header, clauses_in_force,
-    default_dependency_contract, extend_dependency_contract_with_statics,
 };
 pub(in crate::compilation) use directive::bind_module_part_directives_for_selection;
 pub(in crate::compilation) use environment::{

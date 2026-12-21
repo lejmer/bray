@@ -1,42 +1,18 @@
 use bray_symbols::{
     CallableInstanceId, ConstantTermId, GenericSubstitutionId, IdMap, ImplementationInstanceId,
-    ImplementationRequirementKey, SemanticValue, SemanticValueStore, StaticReferenceId, SymbolIds, TypeId,
+    ImplementationRequirementKey, SemanticValue, StaticReferenceId, SymbolIds, TypeId,
 };
 
 use crate::{
     InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceGenericSubstitutionId, InterfaceIds,
-    InterfaceImplementationInstanceId, InterfaceSemantics, InterfaceStaticReference, InterfaceSymbolReference,
-    InterfaceTraitApplicationId, InterfaceTypeId,
+    InterfaceImplementationInstanceId, InterfaceStaticReference, InterfaceSymbolReference, InterfaceTraitApplicationId,
+    InterfaceTypeId,
 };
 
 use super::common::resolve;
 use super::{InterfaceSemanticInternError, InterfaceSymbolResolver, InternState};
 
 impl InternState<'_> {
-    pub(super) fn intern_dependency_contracts(
-        &mut self,
-        semantics: &InterfaceSemantics,
-        store: &SemanticValueStore,
-        symbols: &impl InterfaceSymbolResolver,
-    ) -> Result<(), InterfaceSemanticInternError> {
-        for (index, input) in semantics.dependency_contracts.iter().enumerate() {
-            if self.dependency_contracts[index].is_some() {
-                continue;
-            }
-
-            let Some(contract) = self.convert_value(input, symbols)? else {
-                continue;
-            };
-
-            // Distinct interface values can intern to the same compiler value.
-            let contract = contract.canonical();
-
-            self.dependency_contracts[index] = Some(store.intern_dependency_contract_template(contract)?);
-        }
-
-        Ok(())
-    }
-
     /// Interns a semantic value. `Ok(None)` means a record it references is not interned yet.
     pub(super) fn convert_value<T: SemanticValue<InterfaceIds>>(
         &self,
@@ -81,13 +57,6 @@ impl<R: InterfaceSymbolResolver> IdMap<InterfaceIds, SymbolIds> for InternMap<'_
         id: &InterfaceTraitApplicationId,
     ) -> InternResult<bray_symbols::TraitApplicationId> {
         self.state.trait_application_id(*id).ok_or(None)
-    }
-
-    fn dependency_contract(
-        &mut self,
-        id: &crate::InterfaceDependencyContractId,
-    ) -> InternResult<bray_symbols::DependencyContractTemplateId> {
-        self.state.dependency_contract_id(*id).ok_or(None)
     }
 
     fn callable_instance(&mut self, id: &InterfaceCallableInstanceId) -> InternResult<CallableInstanceId> {

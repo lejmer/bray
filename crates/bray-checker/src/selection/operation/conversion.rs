@@ -572,10 +572,6 @@ mod tests {
 
         let values = crate::test_support::semantic_values();
 
-        let dependency = values
-            .empty_dependency_contract_template()
-            .expect("fixture `empty_dependency_contract_template` call must succeed");
-
         let result = values
             .intern_constant_term(bray_symbols::ConstantTermData::CallableArgument(
                 bray_symbols::SymbolOrdinal::new(0),
@@ -603,7 +599,7 @@ mod tests {
                                 (vec![condition], Vec::new())
                             };
 
-                            CallablePhaseBehavior::empty(dependency).with_predicates(requirements, guarantees)
+                            CallablePhaseBehavior::empty().with_predicates(requirements, guarantees)
                         };
 
                         assert_eq!(

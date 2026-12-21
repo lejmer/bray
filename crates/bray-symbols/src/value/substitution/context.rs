@@ -85,13 +85,6 @@ impl crate::IdMap<crate::SymbolIds, crate::SymbolIds> for SubstitutionMap<'_> {
         self.store.substitute_trait_application_data(*id, self.substitution)
     }
 
-    fn dependency_contract(
-        &mut self,
-        id: &crate::DependencyContractTemplateId,
-    ) -> Result<crate::DependencyContractTemplateId, Self::Error> {
-        self.store.substitute_dependency_contract_data(*id, self.substitution)
-    }
-
     fn callable_instance(&mut self, id: &crate::CallableInstanceId) -> Result<crate::CallableInstanceId, Self::Error> {
         self.store.substitute_callable_instance_data(*id, self.substitution)
     }

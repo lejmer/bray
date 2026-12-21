@@ -6,8 +6,8 @@ use bray_syntax::SyntaxKind;
 use super::{
     DiagnosticAlignmentKind, DiagnosticArtifactDigest, DiagnosticArtifactKind, DiagnosticArtifactRequirement,
     DiagnosticAssemblySyntaxKind, DiagnosticCallableAbi, DiagnosticDebugInformationMode, DiagnosticDebugOutputMode,
-    DiagnosticDependencySubjectKind, DiagnosticDocumentParseKind, DiagnosticEmissionArtifactOperation,
-    DiagnosticExternalToolFailureKind, DiagnosticExternalToolOperation, DiagnosticIoErrorKind, DiagnosticLinkInputKind,
+    DiagnosticDocumentParseKind, DiagnosticEmissionArtifactOperation, DiagnosticExternalToolFailureKind,
+    DiagnosticExternalToolOperation, DiagnosticIoErrorKind, DiagnosticLinkInputKind,
     DiagnosticLinkOptimizationReportProblem, DiagnosticLinkRequirement, DiagnosticLinkedArtifactKind,
     DiagnosticLinkedProductKind, DiagnosticModuleTrust, DiagnosticNameKind, DiagnosticNativeProductFailureKind,
     DiagnosticOutputSink, DiagnosticProductKind, DiagnosticRuntimeAbiVersion, DiagnosticRuntimeArtifactProblem,
@@ -220,8 +220,6 @@ pub enum DiagnosticArgName {
     DocumentParseKind,
     /// Exact standard library manifest contract violation.
     StandardLibraryManifestProblem,
-    /// Semantic entity whose state is required across an await.
-    DependencySubjectKind,
     /// Exact state required across an await.
     /// One-based line in a structured document.
     DocumentLine,
@@ -411,7 +409,6 @@ impl DiagnosticArgName {
             Self::LinkOptimizationReportProblem => "link_optimization_report_problem",
             Self::DocumentParseKind => "document_parse_kind",
             Self::StandardLibraryManifestProblem => "standard_library_manifest_problem",
-            Self::DependencySubjectKind => "dependency_subject_kind",
             Self::DocumentLine => "document_line",
             Self::DocumentColumn => "document_column",
             Self::OutputSink => "output_sink",
@@ -591,8 +588,6 @@ pub enum DiagnosticArgValue {
     DocumentParseKind(DiagnosticDocumentParseKind),
     /// Exact standard library manifest contract violation.
     StandardLibraryManifestProblem(DiagnosticStandardLibraryManifestProblem),
-    /// Semantic entity whose state is required across an await.
-    DependencySubjectKind(DiagnosticDependencySubjectKind),
     /// Exact state required across an await.
     /// Typed external output destination.
     OutputSink(DiagnosticOutputSink),

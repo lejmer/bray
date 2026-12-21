@@ -3,13 +3,12 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AnySymbolId, CallableContractClause, CallableContractClauseKind, CallableContractSet, CallableContractsQuery,
     CallableExecution, CallableExecutionRequirement, CallablePhaseBehavior, CallablePredicateContractsQuery,
-    CallableSignatureQuery, CallableSymbolId, DependencyContractTemplateId, GenericConstraintsQuery, GenericOwnerId,
-    SymbolQueryContract, SymbolQueryRequest, TrustedCapabilityRequirement, TypeData,
+    CallableSignatureQuery, CallableSymbolId, GenericConstraintsQuery, GenericOwnerId, StaticDependency,
+    StaticSymbolId, SymbolQueryContract, SymbolQueryRequest, TrustedCapabilityRequirement, TypeData,
 };
 
 use super::super::binding::CompilationSymbolQueryEvaluator;
 use super::super::cache::CompilationSymbolSemantics;
-use super::super::declaration_body::extend_dependency_contract_with_statics;
 use super::super::surface::with_declaration_root;
 use crate::compilation::binder::{
     BindingQueryResult, CompilationBindingContext, semantic_contract_binding_error as binding_contract,
@@ -155,26 +154,16 @@ fn bind_callable_contracts(
         None => None,
     };
 
-    let empty_dependency = context
-        .semantic_values()
-        .empty_dependency_contract_template()
-        .unwrap_or_else(|error| panic!("semantic_value_binding_error in bind_callable_contracts: {error:?}"));
-
-    let dependency = extend_dependency_contract_with_statics(
-        context,
-        empty_dependency,
-        body_behavior
-            .as_ref()
-            .map_or(&[], |body| body.result().value().static_dependencies()),
-    )?;
+    let static_dependencies = body_behavior
+        .as_ref()
+        .map_or(&[][..], |body| body.result().value().static_dependencies());
 
     let (invocation_behavior, deferred_execution_behavior) = callable_phase_behaviors(
         execution,
         abi,
         &properties,
         capabilities.value().iter().map(|capability| capability.requirement()),
-        dependency,
-        empty_dependency,
+        static_dependencies,
         declared_execution_requirements,
     );
 
@@ -191,8 +180,7 @@ fn callable_phase_behaviors(
     abi: bray_symbols::CallableAbi,
     properties: &[bray_symbols::ExecutionProperty],
     trusted_capabilities: impl IntoIterator<Item = TrustedCapabilityRequirement>,
-    dependencies: DependencyContractTemplateId,
-    empty_dependencies: DependencyContractTemplateId,
+    static_dependencies: &[StaticSymbolId],
     execution_requirements: impl IntoIterator<Item = CallableExecutionRequirement>,
 ) -> (CallablePhaseBehavior, Option<CallablePhaseBehavior>) {
     // Only a declared `total` keeps a panic or a cancellation in, and a foreign ABI can't pass one across its boundary.
@@ -201,13 +189,14 @@ fn callable_phase_behaviors(
             .iter()
             .any(|property| property.implies(bray_symbols::ExecutionProperty::Total));
 
-    let body_behavior = CallablePhaseBehavior::new(trusted_capabilities, execution_requirements, dependencies)
+    let body_behavior = CallablePhaseBehavior::new(trusted_capabilities, execution_requirements)
         .with_execution_properties(properties.iter().copied())
+        .with_static_dependencies(static_dependencies.iter().copied().map(StaticDependency::new))
         .with_may_unwind(may_unwind);
 
     match execution {
         CallableExecution::Synchronous => (body_behavior, None),
-        CallableExecution::Asynchronous => (CallablePhaseBehavior::empty(empty_dependencies), Some(body_behavior)),
+        CallableExecution::Asynchronous => (CallablePhaseBehavior::empty(), Some(body_behavior)),
     }
 }
 
@@ -417,24 +406,15 @@ mod tests {
 
         let contracts = callable_contracts(&compilation, "read_root");
 
-        let values = compilation
-            .semantic_value_store()
-            .unwrap_or_else(|error| panic!("semantic values must be available: {error:?}"));
-
-        let invocation =
-            values.dependency_contract_template_data(contracts.value().invocation_behavior().dependency_contract());
-
         let deferred = contracts
             .value()
             .deferred_execution_behavior()
             .unwrap_or_else(|| panic!("async callable must publish deferred behavior"));
 
-        let deferred = values.dependency_contract_template_data(deferred.dependency_contract());
-
         assert!(contracts.diagnostics().is_empty(), "{:#?}", contracts.diagnostics());
 
-        assert!(invocation.requirements().is_empty());
-        assert_eq!(deferred.requirements().len(), 1);
+        assert!(contracts.value().invocation_behavior().static_dependencies().is_empty());
+        assert_eq!(deferred.static_dependencies().len(), 1);
     }
 
     #[test]

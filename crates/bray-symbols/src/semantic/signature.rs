@@ -607,12 +607,11 @@ mod tests {
     use std::sync::Arc;
 
     use crate::{
-        CallableAbi, CallableConstness, CallableDependencyContracts, CallableParameterData, CallableParameterMode,
+        CallableAbi, CallableConstness, CallableExecution, CallableParameterData, CallableParameterMode,
         CallableParameterName, CallableParameterSignature, CallableParameterSymbolId, CallableParameterTypeTemplate,
         CallablePosition, CallableSignature, CallableSignatureTemplate, CallableSignatureTemplateError, CallableTrust,
-        CallableTypeData, CallableTypeTemplate, DependencyContractTemplateData, ReceiverMode,
-        ReceiverParameterSignature, ReceiverParameterSymbolId, SemanticValueStore, SymbolId, TypeData,
-        TypeExpressionTemplate,
+        CallableTypeData, CallableTypeTemplate, ReceiverMode, ReceiverParameterSignature, ReceiverParameterSymbolId,
+        SemanticValueStore, SymbolId, TypeData, TypeExpressionTemplate,
     };
 
     #[test]
@@ -711,10 +710,6 @@ mod tests {
             panic!("error type must be valid");
         };
 
-        let Ok(dependency) = store.intern_dependency_contract_template(DependencyContractTemplateData::new([])) else {
-            panic!("empty dependency contract must be valid");
-        };
-
         let Some(name) = CallableParameterName::try_new("value") else {
             panic!("test parameter name must be valid");
         };
@@ -730,7 +725,7 @@ mod tests {
             CallableConstness::Runtime,
             CallableTrust::Safe,
             CallableAbi::Bray,
-            CallableDependencyContracts::synchronous(dependency),
+            CallableExecution::Synchronous,
         );
 
         let Ok(callable) = store.intern_type(TypeData::Callable(callable)) else {
@@ -767,10 +762,6 @@ mod tests {
             panic!("error type must be valid");
         };
 
-        let Ok(dependency) = store.intern_dependency_contract_template(DependencyContractTemplateData::new([])) else {
-            panic!("empty dependency contract must be valid");
-        };
-
         let Some(first_name) = CallableParameterName::try_new("first") else {
             panic!("test parameter name must be valid");
         };
@@ -803,7 +794,7 @@ mod tests {
             CallableConstness::Runtime,
             CallableTrust::Safe,
             CallableAbi::Bray,
-            CallableDependencyContracts::synchronous(dependency),
+            CallableExecution::Synchronous,
         );
 
         let signature = CallableSignatureTemplate::new(

@@ -1,5 +1,4 @@
 mod artifact;
-mod dependency;
 mod document;
 mod emission;
 mod external;
@@ -21,7 +20,6 @@ pub use artifact::{
     DiagnosticOutputSink, DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose,
     DiagnosticRuntimeCapability, DiagnosticRuntimeRole,
 };
-pub use dependency::DiagnosticDependencySubjectKind;
 pub use document::DiagnosticDocumentParseKind;
 pub use emission::{
     DiagnosticArtifactContentProblem, DiagnosticArtifactRequirement, DiagnosticAssemblySyntaxKind,

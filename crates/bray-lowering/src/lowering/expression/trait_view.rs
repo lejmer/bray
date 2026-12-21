@@ -152,7 +152,7 @@ impl Lowerer<'_> {
             callable.constness(),
             callable.trust(),
             callable.abi(),
-            callable.dependency_contracts(),
+            callable.execution(),
         )
         .with_variadic(callable.is_variadic())
         .with_phase_behaviors(callable.phase_behaviors().clone());
@@ -278,15 +278,13 @@ impl Lowerer<'_> {
             )
         });
 
-        let dependencies = values.empty_dependency_contract_template()?;
-
         let callable = values.intern_type(TypeData::Callable(CallableTypeData::new(
             parameters,
             result,
             bray_symbols::CallableConstness::Runtime,
             bray_symbols::CallableTrust::Safe,
             bray_symbols::CallableAbi::Bray,
-            bray_symbols::CallableDependencyContracts::synchronous(dependencies),
+            bray_symbols::CallableExecution::Synchronous,
         )))?;
 
         let (function, receiver) = self.lower_trait_view_lookup(id, current, source, view, slot, callable, pointer)?;

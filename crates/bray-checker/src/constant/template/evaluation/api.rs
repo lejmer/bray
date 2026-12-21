@@ -410,9 +410,8 @@ mod tests {
     use bray_source::{SourceId, SourceSpan, TextRange, TextSize};
     use bray_symbols::{
         CallableInstanceData, ConstantProjection, ConstantProjectionKind, ConstantTermData, ConstantValueData,
-        ConstantValueKind, DependencyContractTemplateData, FunctionSymbolId, GenericOwnerId, GenericSubstitutionData,
-        StaticInstanceKey, StaticReferenceSelection, StaticSymbolId, StructFieldSymbolId, SymbolId, SymbolOrdinal,
-        TypeData,
+        ConstantValueKind, FunctionSymbolId, GenericOwnerId, GenericSubstitutionData, StaticInstanceKey,
+        StaticReferenceSelection, StaticSymbolId, StructFieldSymbolId, SymbolId, SymbolOrdinal, TypeData,
     };
     use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -455,11 +454,7 @@ mod tests {
             .intern_constant_term(ConstantTermData::Value(value))
             .unwrap_or_else(|error| panic!("constant term must intern: {error:?}"));
 
-        let dependency_contract = values
-            .intern_dependency_contract_template(DependencyContractTemplateData::new([]))
-            .unwrap_or_else(|error| panic!("empty dependency contract must intern: {error:?}"));
-
-        let behavior = CheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), dependency_contract);
+        let behavior = CheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), []);
 
         let template = template(
             CheckedTemplateKind::ConstantCallableBody,
@@ -679,11 +674,7 @@ mod tests {
             .intern_constant_term(ConstantTermData::CallableArgument(SymbolOrdinal::new(0)))
             .unwrap_or_else(|error| panic!("callable argument term must intern: {error:?}"));
 
-        let dependency_contract = values
-            .intern_dependency_contract_template(DependencyContractTemplateData::new([]))
-            .unwrap_or_else(|error| panic!("empty dependency contract must intern: {error:?}"));
-
-        let behavior = CheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), dependency_contract);
+        let behavior = CheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), []);
 
         let template = template(
             CheckedTemplateKind::ConstantCallableBody,
@@ -782,11 +773,7 @@ mod tests {
             .intern_constant_term(ConstantTermData::tuple([call]))
             .unwrap_or_else(|error| panic!("tuple term must intern: {error:?}"));
 
-        let dependency_contract = values
-            .intern_dependency_contract_template(DependencyContractTemplateData::new([]))
-            .unwrap_or_else(|error| panic!("empty dependency contract must intern: {error:?}"));
-
-        let behavior = CheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), dependency_contract);
+        let behavior = CheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), []);
 
         let template = template(
             CheckedTemplateKind::ConstantCallableBody,
@@ -846,11 +833,7 @@ mod tests {
             .intern_constant_term(ConstantTermData::Value(value))
             .unwrap_or_else(|error| panic!("predicate term must intern: {error:?}"));
 
-        let dependency_contract = values
-            .intern_dependency_contract_template(DependencyContractTemplateData::new([]))
-            .unwrap_or_else(|error| panic!("empty dependency contract must intern: {error:?}"));
-
-        let behavior = CheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), dependency_contract);
+        let behavior = CheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), []);
 
         let template = template(
             CheckedTemplateKind::GenericConstraint,
@@ -905,11 +888,7 @@ mod tests {
             .intern_constant_term(ConstantTermData::Value(value))
             .unwrap_or_else(|error| panic!("field term must intern: {error:?}"));
 
-        let dependency_contract = values
-            .intern_dependency_contract_template(DependencyContractTemplateData::new([]))
-            .unwrap_or_else(|error| panic!("empty dependency contract must intern: {error:?}"));
-
-        let behavior = CheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), dependency_contract);
+        let behavior = CheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), []);
 
         let [first, second] = [0, 1].map(|id| StructFieldSymbolId::from_symbol_id(SymbolId::new(id)));
 
@@ -1037,11 +1016,7 @@ mod tests {
             )))
             .expect("fixture constant term must be interned");
 
-        let dependency_contract = values
-            .intern_dependency_contract_template(DependencyContractTemplateData::new([]))
-            .expect("fixture dependency contract must be interned");
-
-        let behavior = CheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), dependency_contract);
+        let behavior = CheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), []);
 
         let template = template(
             CheckedTemplateKind::ConstantDefinition,

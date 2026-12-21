@@ -26,7 +26,8 @@ impl Lowerer<'_> {
         let mut released_receiver = false;
 
         for (ordinal, expression, conversion, reborrow) in &selected_arguments {
-            let ordinal = memory_argument_index(id, *ordinal);
+            let parameter = *ordinal;
+            let ordinal = memory_argument_index(id, parameter);
 
             if matches!(kind, CheckedMemoryOperationKind::InlineAssembly { labels: Some(_), .. }) && ordinal == 6 {
                 let (continuation, labels) = self.lower_inline_assembly_labels(*expression, current)?;
@@ -70,12 +71,7 @@ impl Lowerer<'_> {
             };
 
             let input = selection
-                .input_site(
-                    id,
-                    bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(
-                        u32::try_from(ordinal).expect("checked memory argument ordinal fits its selected signature"),
-                    )),
-                )
+                .parameter_site(id, parameter)
                 .expect("memory input retains its checked private staging occurrence");
 
             // A destructor that deallocates its own receiver releases it without another

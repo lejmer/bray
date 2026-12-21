@@ -1,7 +1,4 @@
-use bray_symbols::{
-    DependencyContractTemplateId, DependencyRequirement, DependencyRequirementKind, GenericArgument,
-    GenericSubstitutionId, TypeData, TypeExpressionTemplate, TypeId,
-};
+use bray_symbols::{GenericArgument, GenericSubstitutionId, TypeData, TypeExpressionTemplate, TypeId};
 
 use super::check::CompatibilityContext;
 use crate::fact::FactQueryError;
@@ -225,57 +222,6 @@ pub(super) fn substitute_requirement_type(
     match generic_substitution {
         Some(substitution) => values
             .substitute_type(requirement, substitution)
-            .map_err(FactQueryError::SemanticValueStore),
-        None => Ok(requirement),
-    }
-}
-
-/// Static storage reached by a concrete body is an environmental requirement, not a trait condition.
-pub(super) fn phase_dependencies_are_compatible(
-    context: &CompatibilityContext<'_, '_>,
-    generic_substitution: Option<GenericSubstitutionId>,
-    requirement: DependencyContractTemplateId,
-    fulfillment: DependencyContractTemplateId,
-) -> Result<bool, FactQueryError> {
-    let values = context.values;
-
-    let requirement = substituted_dependency_requirement(context, generic_substitution, requirement)?;
-
-    let required = values.dependency_contract_template_data(requirement);
-    let provided = values.dependency_contract_template_data(fulfillment);
-
-    Ok(required
-        .requirements()
-        .iter()
-        .filter(|item| !is_static_access(item))
-        .eq(provided.requirements().iter().filter(|item| !is_static_access(item))))
-}
-
-fn is_static_access(requirement: &DependencyRequirement) -> bool {
-    matches!(
-        requirement,
-        DependencyRequirement::Direct { subject, kind: DependencyRequirementKind::StorageAlive }
-            if subject.subject_root().is_static()
-    )
-}
-
-fn substituted_dependency_requirement(
-    context: &CompatibilityContext<'_, '_>,
-    generic_substitution: Option<GenericSubstitutionId>,
-    requirement: DependencyContractTemplateId,
-) -> Result<DependencyContractTemplateId, FactQueryError> {
-    let values = context.values;
-    let trait_application = context.trait_application;
-
-    let trait_substitution = values.trait_application_data(trait_application).substitution();
-
-    let requirement = values
-        .substitute_dependency_contract(requirement, trait_substitution)
-        .map_err(FactQueryError::SemanticValueStore)?;
-
-    match generic_substitution {
-        Some(substitution) => values
-            .substitute_dependency_contract(requirement, substitution)
             .map_err(FactQueryError::SemanticValueStore),
         None => Ok(requirement),
     }

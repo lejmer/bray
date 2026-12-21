@@ -288,11 +288,6 @@ mod tests {
         DeclaredStructStorageMember, InterfaceSymbolId, PredicateDefinitionState, PredicateSignatureTemplate,
         SymbolKind, SymbolOrdinal,
     };
-    use bray_symbols::{DependencyMutationKind, DependencyStorageEffect};
-    use bray_symbols::{
-        DependencyProjection, DependencyRequirement, DependencyRequirementKind, DependencySubject,
-        DependencySubjectRoot,
-    };
     use bray_target::TargetIdentity;
 
     use super::super::test_support::{
@@ -304,10 +299,9 @@ mod tests {
     use crate::test_support::{local_by_kind, package_interface_export_bundle};
     use crate::{
         InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceDeclarationTemplate,
-        InterfaceDeclaredType, InterfaceDependencyContract, InterfaceGenericDeclaration,
-        InterfaceGenericSubstitutionId, InterfaceMalformedCause, InterfacePredicateDefinition,
-        InterfaceRuntimeRequirement, InterfaceSectionTag, InterfaceSemanticRecordKind, InterfaceSemantics,
-        InterfaceSymbolReference, InterfaceType, InterfaceTypeId, InterfaceTypeRepresentation,
+        InterfaceDeclaredType, InterfaceGenericDeclaration, InterfaceGenericSubstitutionId, InterfaceMalformedCause,
+        InterfacePredicateDefinition, InterfaceRuntimeRequirement, InterfaceSectionTag, InterfaceSemanticRecordKind,
+        InterfaceSemantics, InterfaceSymbolReference, InterfaceType, InterfaceTypeId, InterfaceTypeRepresentation,
         InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField, InterfaceValidationLimits,
         PackageInterfaceSurface,
     };
@@ -903,203 +897,19 @@ mod tests {
     }
 
     #[test]
-    fn selective_decoding_retains_and_remaps_mutation_types() {
-        let bundle = package_interface_export_bundle();
-        let surface = bundle.surface();
-        let base = bundle.semantics();
-        let mut types = base.types().to_vec();
-
-        types.push(InterfaceType::Tuple([].into()));
-
-        let replacement = InterfaceTypeId::new(
-            u32::try_from(types.len()).expect("fixture value must fit the requested representation"),
-        );
-
-        types.push(InterfaceType::Tuple([InterfaceTypeId::new(0), InterfaceTypeId::new(0)].into()));
-
-        let access = InterfaceTypeId::new(u32::try_from(types.len()).expect("fixture type count fits u32"));
-
-        types.push(InterfaceType::Tuple([InterfaceTypeId::new(0); 3].into()));
-
-        let subject = DependencySubject::new(DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)), []);
-
-        let mut terms = base.constant_terms().to_vec();
-
-        terms.push(crate::InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(142)));
-
-        let selected_term =
-            crate::InterfaceConstantTermId::new(u32::try_from(terms.len()).expect("fixture term count fits"));
-
-        terms.push(crate::InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(143)));
-
-        let result_element =
-            DependencySubject::new(DependencySubjectRoot::Result, [DependencyProjection::Element(selected_term)]);
-
-        let source =
-            |ordinal| DependencySubject::new(DependencySubjectRoot::Parameter(SymbolOrdinal::new(ordinal)), []);
-
-        let empty = DependencySubject::new(DependencySubjectRoot::Receiver, []);
-
-        let incomplete = DependencySubject::new(DependencySubjectRoot::Parameter(SymbolOrdinal::new(2)), []);
-
-        let path = bray_symbols::DependencyStoredValuePath::new;
-
-        let stored = [
-            bray_symbols::DependencyStoredValue::new(path(result_element.clone(), 1), [path(source(0), 1)], true),
-            bray_symbols::DependencyStoredValue::new(
-                path(result_element, 1),
-                [path(source(0), 0), path(source(0), 1)],
-                true,
-            ),
-            bray_symbols::DependencyStoredValue::new(path(empty.clone(), 0), [], true),
-            bray_symbols::DependencyStoredValue::new(path(incomplete.clone(), 0), [path(source(0), 0)], true),
-            bray_symbols::DependencyStoredValue::new(path(incomplete.clone(), 0), [], false),
-        ];
-
-        let contract = InterfaceDependencyContract::new([])
-            .with_possible_effects([
-                DependencyStorageEffect::UnboundedMutation {
-                    kind: DependencyMutationKind::Consume,
-                    access_type: Some(access),
-                    ambient: true,
-                },
-                DependencyStorageEffect::Direct {
-                    addressed: true,
-                    subject: subject.clone(),
-                    kind: DependencyMutationKind::Replace(replacement),
-                    access_type: Some(access),
-                },
-                DependencyStorageEffect::Indirect {
-                    addressed: true,
-                    reads: [].into(),
-                    reference: subject,
-                    projections: [].into(),
-                    kind: DependencyMutationKind::Replace(replacement),
-                    access_type: Some(access),
-                },
-            ])
-            .with_captured_values([crate::InterfaceNormalOutcome::new(None, []).with_storage([], stored)]);
-
-        let semantics = base
-            .clone()
-            .with_values([contract], types, base.constant_values().iter().cloned(), terms);
-
-        let sections = semantic_sections(&semantics, surface);
-
-        assert_eq!(
-            decode_semantics(&owned_section_views(&sections), surface, InterfaceValidationLimits::default()),
-            Ok(semantics.clone())
-        );
-
-        let InterfaceSymbolReference::Local(callable) = local_by_kind(surface, SymbolKind::Function) else {
-            panic!("test callable must be local");
-        };
-
-        let decoded = decode_semantic_graph(
-            &owned_section_views(&sections),
-            surface,
-            callable,
-            InterfaceSemanticRecordKind::CallableSignature,
-            InterfaceValidationLimits::default(),
-        )
-        .expect("fixture `decode_semantic_graph` call must succeed");
-
-        let stored = &decoded.dependency_contracts[0].captured_values()[0].stored_values;
-
-        assert_eq!(stored.len(), 3);
-
-        assert!(stored.iter().any(|value| value.destination() == &path(empty.clone(), 0)
-            && value.is_complete()
-            && value.sources().is_empty()));
-
-        assert!(stored.iter().any(|value| value.destination() == &path(incomplete.clone(), 0)
-            && !value.is_complete()
-            && value.sources() == [path(source(0), 0)]));
-
-        let value = stored
-            .iter()
-            .find(|value| value.sources().len() == 2)
-            .expect("two possible sources survive selection");
-
-        assert!(value.is_complete());
-        assert_eq!(value.sources(), &[path(source(0), 0), path(source(0), 1)]);
-        assert_eq!(value.destination().dereferences(), 1);
-
-        let [DependencyProjection::Element(remapped)] = value.destination().subject().projections() else {
-            panic!("stored destination keeps its element projection");
-        };
-
-        assert_ne!(*remapped, selected_term, "unused preceding term must not survive selection");
-
-        assert_eq!(
-            decoded.constant_terms()[remapped.raw() as usize],
-            crate::InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(143))
-        );
-
-        for effect in decoded.dependency_contracts[0].effects() {
-            let (ty, original) = match effect {
-                DependencyStorageEffect::Direct {
-                    kind: DependencyMutationKind::Replace(ty),
-                    access_type: Some(original),
-                    ..
-                }
-                | DependencyStorageEffect::Indirect {
-                    kind: DependencyMutationKind::Replace(ty),
-                    access_type: Some(original),
-                    ..
-                } => (Some(ty), original),
-                DependencyStorageEffect::UnboundedMutation {
-                    kind: DependencyMutationKind::Consume,
-                    access_type: Some(original),
-                    ambient: true,
-                } => (None, original),
-                _ => panic!("test contract must retain each known mutation"),
-            };
-
-            assert_ne!(*original, access, "unselected intervening type must be removed");
-
-            assert!(
-                matches!(&decoded.types()[original.raw() as usize], InterfaceType::Tuple(elements) if elements.len() == 3)
-            );
-
-            let Some(ty) = ty else {
-                continue;
-            };
-
-            assert_ne!(*ty, replacement, "unselected intervening type must be removed");
-
-            assert!(
-                matches!(&decoded.types()[ty.raw() as usize], InterfaceType::Tuple(elements) if elements.len() == 2)
-            );
-        }
-    }
-
-    #[test]
     fn callable_signature_decoding_ignores_corrupt_unrelated_contract_records() {
         let bundle = package_interface_export_bundle();
         let surface = bundle.surface().clone();
         let base = bundle.semantics();
 
-        let dependency_contract = InterfaceDependencyContract::new([DependencyRequirement::direct(
-            DependencySubject::new(DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)), []),
-            DependencyRequirementKind::StorageInitialized,
-        )]);
-
-        let semantics = base.clone().with_values(
-            [dependency_contract.clone()],
-            base.types().iter().cloned(),
-            base.constant_values().iter().cloned(),
-            base.constant_terms().iter().cloned(),
-        );
-
-        let mut sections = semantic_sections(&semantics, &surface);
+        let mut sections = semantic_sections(base, &surface);
 
         let InterfaceSymbolReference::Local(callable) = local_by_kind(&surface, SymbolKind::Function) else {
             panic!("test callable must be local");
         };
 
         let contracts = section_mut(&mut sections, InterfaceSectionTag::Contracts);
-        let unrelated_constraint = record_range(&contracts.2, 1, 0);
+        let unrelated_constraint = record_range(&contracts.2, 0, 0);
 
         contracts.2[unrelated_constraint.start..unrelated_constraint.start + 4]
             .copy_from_slice(&u32::MAX.to_le_bytes());
@@ -1114,8 +924,6 @@ mod tests {
         .unwrap_or_else(|error| panic!("callable signature must decode: {error:?}"));
 
         assert_eq!(signature.callable_signatures().len(), 1);
-
-        assert_eq!(signature.dependency_contracts.as_ref(), &[dependency_contract]);
 
         assert!(
             decode_semantics(&owned_section_views(&sections), &surface, InterfaceValidationLimits::default(),).is_err()

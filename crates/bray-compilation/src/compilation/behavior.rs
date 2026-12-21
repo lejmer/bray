@@ -10,16 +10,12 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AnySymbolId, CallableContractsQuery, CallableExecution, CallableExecutionRequirement,
     CallableParameterDefaultQuery, CallableParameterDefaultTemplateQuery, CallableParameterDefaultValue,
-    CallablePhaseBehavior, CallableSymbolId, RuntimeDefaultBehavior, StaticSymbolId, StructFieldDefaultQuery,
-    StructFieldDefaultTemplateQuery, StructFieldDefaultValue, SymbolQueryRequest, TypeData, TypeExpressionTemplate,
-    UnevaluatedDefaultTemplate, UnionPayloadDefaultValue, UnionPayloadFieldDefaultQuery,
-    UnionPayloadFieldDefaultTemplateQuery,
+    CallablePhaseBehavior, CallableSymbolId, StaticSymbolId, StructFieldDefaultQuery, StructFieldDefaultTemplateQuery,
+    StructFieldDefaultValue, SymbolQueryRequest, TypeData, TypeExpressionTemplate, UnevaluatedDefaultTemplate,
+    UnionPayloadDefaultValue, UnionPayloadFieldDefaultQuery, UnionPayloadFieldDefaultTemplateQuery,
 };
 
-use super::binder::{
-    CompilationBindingContext, bind_declared_execution_requirements, binding_query_error,
-    static_dependencies_from_contract,
-};
+use super::binder::{CompilationBindingContext, bind_declared_execution_requirements, binding_query_error};
 use super::state::Compilation;
 use crate::compilation::{
     SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation, SemanticSymbolCategory,
@@ -33,30 +29,6 @@ struct BodyBehaviorBuilder {
 }
 
 impl BodyBehaviorBuilder {
-    fn merge_phase(
-        &mut self,
-        behavior: &CallablePhaseBehavior,
-        context: &CompilationBindingContext<'_>,
-    ) -> Result<(), FactQueryError> {
-        self.static_dependencies.extend(
-            static_dependencies_from_contract(context, behavior.dependency_contract()).map_err(binding_query_error)?,
-        );
-
-        Ok(())
-    }
-
-    fn merge_default(
-        &mut self,
-        behavior: &RuntimeDefaultBehavior,
-        context: &CompilationBindingContext<'_>,
-    ) -> Result<(), FactQueryError> {
-        self.static_dependencies.extend(
-            static_dependencies_from_contract(context, behavior.dependency_contract()).map_err(binding_query_error)?,
-        );
-
-        Ok(())
-    }
-
     fn merge_contributions(&mut self, contributions: &BodyBehaviorContributions) {
         self.static_dependencies.extend(contributions.static_dependencies());
 
@@ -223,7 +195,9 @@ impl Compilation {
                 *diagnostics = diagnostics.merged(contract.diagnostics());
 
                 if let Some(phase) = phase_behavior(contract.value(), call.phase()) {
-                    builder.merge_phase(phase, binding_context)?;
+                    builder
+                        .static_dependencies
+                        .extend(phase.static_dependencies().iter().map(|dependency| dependency.declaration()));
                 }
             }
             BoundCallableTarget::Predicate(_) => {}
@@ -239,7 +213,9 @@ impl Compilation {
                 };
 
                 if let Some(phase) = phase_behavior_for(callable.phase_behaviors(), call.phase()) {
-                    builder.merge_phase(phase, binding_context)?;
+                    builder
+                        .static_dependencies
+                        .extend(phase.static_dependencies().iter().map(|dependency| dependency.declaration()));
                 }
             }
         }
@@ -288,7 +264,7 @@ impl Compilation {
 
                 match default.value().value() {
                     CallableParameterDefaultValue::Valid(surface) => {
-                        builder.merge_default(surface.behavior(), binding_context)?;
+                        builder.static_dependencies.extend(surface.behavior().static_dependencies());
                     }
                     CallableParameterDefaultValue::Error(_) => builder.is_recovered = true,
                 }
@@ -325,7 +301,7 @@ impl Compilation {
 
                 match default.value().value() {
                     StructFieldDefaultValue::Valid(surface) => {
-                        builder.merge_default(surface.behavior(), binding_context)?;
+                        builder.static_dependencies.extend(surface.behavior().static_dependencies());
                     }
                     StructFieldDefaultValue::Error(_) => builder.is_recovered = true,
                 }
@@ -362,7 +338,7 @@ impl Compilation {
 
                 match default.value().value() {
                     UnionPayloadDefaultValue::Valid(surface) => {
-                        builder.merge_default(surface.behavior(), binding_context)?;
+                        builder.static_dependencies.extend(surface.behavior().static_dependencies());
                     }
                     UnionPayloadDefaultValue::Error(_) => builder.is_recovered = true,
                 }

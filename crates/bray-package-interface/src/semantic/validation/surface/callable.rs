@@ -482,7 +482,7 @@ fn validate_callable_parameter_default(
 mod tests {
     #[test]
     fn execution_domains_require_the_actual_compiler_predicate() {
-        use crate::{InterfaceConstantTerm, InterfaceConstantTermId, InterfaceDependencyContract};
+        use crate::{InterfaceConstantTerm, InterfaceConstantTermId};
 
         use bray_symbols::{PredicateDomain, PredicateSemanticSummary, SymbolOrdinal};
 
@@ -502,7 +502,6 @@ mod tests {
             bray_symbols::PredicateInstanceData::new(predicate, crate::InterfaceGenericSubstitutionId::new(0));
 
         let semantics = crate::InterfaceSemantics::new().with_values(
-            [InterfaceDependencyContract::new([])],
             [crate::InterfaceType::Tuple([].into())],
             [],
             [
@@ -577,10 +576,7 @@ mod tests {
 
     #[test]
     fn assertion_messages_are_strings() {
-        use crate::{
-            InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceDependencyContract,
-            InterfaceTypeId,
-        };
+        use crate::{InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceTypeId};
 
         let string = bray_symbols::SymbolKey::compiler_known_declaration(
             bray_compiler_known::CompilerKnownDeclarationKey::try_new("String")
@@ -598,7 +594,6 @@ mod tests {
         };
 
         let semantics = crate::InterfaceSemantics::new().with_values(
-            [InterfaceDependencyContract::new([])],
             [string, crate::InterfaceType::Tuple([].into())],
             [
                 InterfaceConstantValue::new(

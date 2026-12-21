@@ -17,11 +17,6 @@ pub(super) fn condition_template<C: PredicateLoweringContext + ?Sized>(
 ) -> Result<CheckedTemplate, C::Error> {
     let boolean = context.representation_type(RepresentationRole::ScalarBool)?;
 
-    let dependencies = context
-        .semantic_values()
-        .empty_dependency_contract_template()
-        .map_err(crate::SyntheticLoweringError::SemanticValue)?;
-
     Ok(CheckedTemplate::from_checked_parts(
         CheckedTemplateKind::CallableContract,
         inputs.iter().enumerate().map(|(ordinal, ty)| {
@@ -41,7 +36,7 @@ pub(super) fn condition_template<C: PredicateLoweringContext + ?Sized>(
         )],
         [],
         CheckedTemplateNodeId::new(0),
-        CheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), dependencies),
+        CheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), []),
     ))
 }
 

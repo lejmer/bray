@@ -4,10 +4,10 @@ use bray_base::shared_slice;
 use bray_declarations::SyntaxAnchor;
 
 use crate::{
-    AnySymbolId, BorrowKind, CallableAbi, CallableConstness, CallableDependencyContracts, CallableExecution,
-    CallableParameterMode, CallableParameterName, CallablePhaseBehaviors, CallablePosition, CallableTrust,
-    GenericArgument, GenericConstParameterSymbolId, GenericParameterSymbolId, GenericSubstitutionId,
-    InherentTypeMemberSymbolId, NamedTypeSymbolId, TraitSymbolId, TraitTypeMemberSymbolId, TypeId,
+    AnySymbolId, BorrowKind, CallableAbi, CallableConstness, CallableExecution, CallableParameterMode,
+    CallableParameterName, CallablePhaseBehaviors, CallablePosition, CallableTrust, GenericArgument,
+    GenericConstParameterSymbolId, GenericParameterSymbolId, GenericSubstitutionId, InherentTypeMemberSymbolId,
+    NamedTypeSymbolId, TraitSymbolId, TraitTypeMemberSymbolId, TypeId,
 };
 
 /// Stable identity for one source constant expression embedded in a type expression.
@@ -212,7 +212,7 @@ impl CallableTypeTemplate {
         constness: CallableConstness,
         trust: CallableTrust,
         abi: CallableAbi,
-        dependencies: CallableDependencyContracts,
+        execution: CallableExecution,
     ) -> Self {
         Self {
             parameters: shared_slice(parameters),
@@ -221,7 +221,7 @@ impl CallableTypeTemplate {
             constness,
             trust,
             abi,
-            phase_behaviors: CallablePhaseBehaviors::empty(dependencies),
+            phase_behaviors: CallablePhaseBehaviors::empty(execution),
         }
     }
 
@@ -272,11 +272,6 @@ impl CallableTypeTemplate {
     /// Returns the caller-visible ABI.
     pub const fn abi(&self) -> CallableAbi {
         self.abi
-    }
-
-    /// Returns the invocation and deferred-execution dependency contracts.
-    pub fn dependencies(&self) -> CallableDependencyContracts {
-        self.phase_behaviors.dependency_contracts()
     }
 
     /// Returns behavior for every callable execution phase.

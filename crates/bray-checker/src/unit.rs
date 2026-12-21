@@ -21,7 +21,6 @@ where
     unit: &'view BoundUnit,
     semantic_context: &'view SemanticUnitContext,
     context: &'view C,
-    static_dependencies: Option<&'view BTreeMap<bray_symbols::StaticSymbolId, bray_symbols::DependencySubjectRoot>>,
     source_snapshot: Option<&'view bray_source::SourceSnapshot>,
 }
 
@@ -84,7 +83,6 @@ where
             semantic_context,
             context,
             source_snapshot: None,
-            static_dependencies: None,
         }
     }
 
@@ -103,16 +101,6 @@ where
         );
 
         self.source_snapshot = Some(source);
-
-        self
-    }
-
-    /// Supplies established product/thread identities for selected static references.
-    pub fn with_static_dependencies(
-        mut self,
-        roots: &'view BTreeMap<bray_symbols::StaticSymbolId, bray_symbols::DependencySubjectRoot>,
-    ) -> Self {
-        self.static_dependencies = Some(roots);
 
         self
     }

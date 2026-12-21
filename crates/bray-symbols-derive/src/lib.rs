@@ -13,8 +13,7 @@ mod expand;
 /// define the encoding, so variants may be reordered or added without changing existing values.
 ///
 /// On the type, `#[semantic(family = Name)]` names the `SemanticFamily` whose field reports a
-/// decoding failure inside the value, and `#[semantic(recursive)]` marks a type that nests
-/// values of its own type, so a bounded decoder counts its nesting depth.
+/// decoding failure inside the value.
 /// `#[semantic(check = method)]` names a `fn(&self) -> Result<(), DiagnosticSemanticValueDefect>`
 /// that every decoded value must pass. Decoding reports the returned defect, so later stages can
 /// rely on the value.

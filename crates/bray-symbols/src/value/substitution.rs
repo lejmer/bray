@@ -1,7 +1,7 @@
 mod apply;
 mod context;
 mod data;
-mod dependency;
+mod value;
 
 pub(in crate::value) use context::Substitution;
 pub use data::{

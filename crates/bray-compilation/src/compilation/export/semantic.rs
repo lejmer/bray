@@ -3,11 +3,11 @@ mod constants;
 mod context;
 mod declarations;
 mod defaults;
-mod dependencies;
 mod executable;
 mod execution;
 mod fragment;
 mod implementation;
+mod mapping;
 mod predicate;
 mod templates;
 

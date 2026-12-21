@@ -87,61 +87,6 @@ pub enum CallableExecution {
     Asynchronous,
 }
 
-/// Portable dependency templates for invocation and deferred async execution.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct CallableDependencyContracts<I: crate::SemanticIds = crate::SymbolIds> {
-    invocation: I::DependencyContract,
-    deferred_execution: Option<I::DependencyContract>,
-}
-
-impl<I: crate::SemanticIds> CallableDependencyContracts<I> {
-    /// Creates dependencies for an immediately executing callable.
-    pub const fn synchronous(invocation: I::DependencyContract) -> Self {
-        Self { invocation, deferred_execution: None }
-    }
-
-    /// Creates dependencies for lazy async invocation and deferred body execution.
-    ///
-    /// The deferred template is retained by `Future<T>` and transfers unchanged to `Task<T>`
-    /// when the future is started.
-    pub const fn asynchronous(invocation: I::DependencyContract, deferred_execution: I::DependencyContract) -> Self {
-        Self {
-            invocation,
-            deferred_execution: Some(deferred_execution),
-        }
-    }
-
-    /// Creates the phase shape required by the callable execution mode.
-    pub const fn for_execution(
-        execution: CallableExecution,
-        invocation: I::DependencyContract,
-        deferred_execution: I::DependencyContract,
-    ) -> Self {
-        match execution {
-            CallableExecution::Synchronous => Self::synchronous(invocation),
-            CallableExecution::Asynchronous => Self::asynchronous(invocation, deferred_execution),
-        }
-    }
-
-    /// Returns dependencies incurred while invoking the callable.
-    pub const fn invocation(self) -> I::DependencyContract {
-        self.invocation
-    }
-
-    /// Returns dependencies retained by deferred async execution.
-    pub const fn deferred_execution(self) -> Option<I::DependencyContract> {
-        self.deferred_execution
-    }
-
-    /// Returns the callable execution mode implied by the phase shape.
-    pub const fn execution(self) -> CallableExecution {
-        match self.deferred_execution {
-            Some(_) => CallableExecution::Asynchronous,
-            None => CallableExecution::Synchronous,
-        }
-    }
-}
-
 /// A callable's trust boundary.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub enum CallableTrust {
@@ -310,7 +255,7 @@ impl<I: SemanticIds> CallableTypeData<I> {
         constness: CallableConstness,
         trust: CallableTrust,
         abi: CallableAbi,
-        dependency_contracts: CallableDependencyContracts<I>,
+        execution: CallableExecution,
     ) -> Self {
         Self {
             parameters: shared_slice(parameters),
@@ -319,7 +264,7 @@ impl<I: SemanticIds> CallableTypeData<I> {
             constness,
             trust,
             abi,
-            phase_behaviors: CallablePhaseBehaviors::empty(dependency_contracts),
+            phase_behaviors: CallablePhaseBehaviors::empty(execution),
         }
     }
 
@@ -370,11 +315,6 @@ impl<I: SemanticIds> CallableTypeData<I> {
     /// Returns the callable ABI.
     pub const fn abi(&self) -> CallableAbi {
         self.abi
-    }
-
-    /// Returns invocation and deferred-execution dependency templates.
-    pub fn dependency_contracts(&self) -> CallableDependencyContracts<I> {
-        self.phase_behaviors.dependency_contracts()
     }
 
     /// Returns behavior for every callable execution phase.
@@ -491,11 +431,8 @@ impl<I: SemanticIds> TypeData<I> {
 
 #[cfg(test)]
 mod tests {
-    use super::{CallableDependencyContracts, CallableExecution, CallableParameterName, SelfTypeContext};
-    use crate::{
-        AnySymbolId, DependencyContractTemplateData, FunctionSymbolId, SemanticValueStore, StructSymbolId, SymbolId,
-        SymbolKind, TraitSymbolId,
-    };
+    use super::{CallableParameterName, SelfTypeContext};
+    use crate::{AnySymbolId, FunctionSymbolId, StructSymbolId, SymbolId, SymbolKind, TraitSymbolId};
 
     #[test]
     fn callable_parameter_names_reject_empty_text() {
@@ -506,26 +443,6 @@ mod tests {
         };
 
         assert_eq!(name.as_str(), "value");
-    }
-
-    #[test]
-    fn async_callable_dependencies_retain_a_distinct_deferred_phase() {
-        let Ok(store) = SemanticValueStore::try_new() else {
-            panic!("semantic value store must be available");
-        };
-
-        let Ok(dependencies) = store.intern_dependency_contract_template(DependencyContractTemplateData::new([]))
-        else {
-            panic!("empty dependency contract must be valid");
-        };
-
-        let synchronous = <CallableDependencyContracts>::synchronous(dependencies);
-        let asynchronous = <CallableDependencyContracts>::asynchronous(dependencies, dependencies);
-
-        assert_eq!(synchronous.execution(), CallableExecution::Synchronous);
-        assert_eq!(synchronous.deferred_execution(), None);
-        assert_eq!(asynchronous.execution(), CallableExecution::Asynchronous);
-        assert_eq!(asynchronous.deferred_execution(), Some(dependencies));
     }
 
     #[test]

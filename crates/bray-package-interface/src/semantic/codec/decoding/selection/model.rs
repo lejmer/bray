@@ -3,10 +3,10 @@ use std::collections::BTreeMap;
 use crate::semantic::model::{
     InterfaceCallFacts, InterfaceCallableContract, InterfaceCallableInstance, InterfaceCallableParameterDefault,
     InterfaceCallableSignature, InterfaceCoherenceRecord, InterfaceConstantTerm, InterfaceConstantValue,
-    InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceDependencyContract,
-    InterfaceGenericDeclaration, InterfaceGenericSubstitution, InterfaceImplementationInstance,
-    InterfaceImplementationRecord, InterfaceRuntimeRequirement, InterfaceTargetPropertyDependency,
-    InterfaceTraitApplication, InterfaceType, InterfaceTypeRepresentation, InterfaceTypeRequirements,
+    InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceGenericDeclaration,
+    InterfaceGenericSubstitution, InterfaceImplementationInstance, InterfaceImplementationRecord,
+    InterfaceRuntimeRequirement, InterfaceTargetPropertyDependency, InterfaceTraitApplication, InterfaceType,
+    InterfaceTypeRepresentation, InterfaceTypeRequirements,
 };
 
 pub(super) struct RecordSet<T> {
@@ -40,7 +40,6 @@ pub(super) struct SelectedRecords {
     pub(super) types: RecordSet<InterfaceType>,
     pub(super) constant_values: RecordSet<InterfaceConstantValue>,
     pub(super) constant_terms: RecordSet<InterfaceConstantTerm>,
-    pub(super) dependency_contracts: RecordSet<InterfaceDependencyContract>,
     pub(super) constraints: RecordSet<InterfaceConstraint>,
     pub(super) callable_signatures: RecordSet<InterfaceCallableSignature>,
     pub(super) callable_contracts: RecordSet<InterfaceCallableContract>,
@@ -67,7 +66,6 @@ impl SelectedRecords {
             types: RecordSet::new(),
             constant_values: RecordSet::new(),
             constant_terms: RecordSet::new(),
-            dependency_contracts: RecordSet::new(),
             constraints: RecordSet::new(),
             callable_signatures: RecordSet::new(),
             callable_contracts: RecordSet::new(),

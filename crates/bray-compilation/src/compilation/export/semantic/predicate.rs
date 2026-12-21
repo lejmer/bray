@@ -82,15 +82,7 @@ pub(super) fn export_predicate_semantics(
 
     let kind = CheckedTemplateKind::PredicateDefinition;
 
-    let template = export_checked_source_template(
-        compilation,
-        export,
-        key,
-        kind,
-        expression,
-        inputs,
-        super::declarations::empty_dependency_contract(export),
-    )?;
+    let template = export_checked_source_template(compilation, export, key, kind, expression, inputs)?;
 
     push_declaration_template(export, symbol, SymbolOrdinal::new(0), template, semantics)
 }

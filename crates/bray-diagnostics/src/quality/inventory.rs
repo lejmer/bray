@@ -102,23 +102,23 @@ impl DiagnosticKind {
             ActualTargetPredicateValueKind, ActualTargetTriple, ActualTargetValue, ActualType, AlignmentKind,
             ArrayGeneratorCardinalityProblem, ArtifactKind, ArtifactOrdinal, ArtifactPath, ByteCount, CallableAbi,
             CallableOverloadProblem, CallbackStateProblem, CodegenBackendIdentity, CodegenBackendReport,
-            ConstantOperation, ContractObligation, CopyContractProblem, DeclarationName, DependencySubjectKind,
-            DocumentColumn, DocumentLine, DocumentParseKind, EmissionArtifactOperation, EmissionFailure,
-            ExpectedArtifactDigest, ExpectedByteCount, ExpectedCount, ExpectedNameKind, ExpectedPackageIdentity,
-            ExpectedProductIdentity, ExpectedRevision, ExpectedRuntimeAbi, ExpectedSyntaxKind, ExpectedTargetIdentity,
-            ExpectedTargetPredicateValueKind, ExpectedTargetTriple, ExpectedTargetValue, ExpectedType,
-            ExpressionCategory, ExternalToolExit, ExternalToolFailureKind, ExternalToolOperation, FilePath,
-            ImplementationOverloadProblem, InputIndex, InterfaceLimit, InterfaceRecordIndex, InterfaceSemanticProblem,
-            InterfaceSymbolGraphProblem, InterfaceSymbolIdentity, InterfaceValidationFailure, IoErrorKind,
-            LayoutProblem, LinkOptimizationReportProblem, LinkRequirement, LinkerDriverIdentity, MaximumAlignment,
-            MaximumCount, MemoryOperation, NativeLinkDirectiveProblem, NativeProductFailureKind,
-            NativeSymbolDirectiveProblem, PatternCoverage, PatternUnreachability, PlatformServiceSignatureProblem,
-            ProjectCommandFailure, ProjectDependencyCycleMember, ProjectManifestField, ProjectPath,
-            ProjectSelectionProblem, PropagationProblem, ReferencedName, RequiredAlignment, RuntimeArtifactProblem,
-            SelectionCandidates, SelectionKind, SelectionRejections, SourceCount, SourceInput,
-            StandardLibraryManifestProblem, StorageAccess, StoredTypeProblem, TargetControlProblem,
-            TargetControlRequirement, TargetDependency, TargetRepresentation, TargetTriple, TextOffset, TokenText,
-            TraitFulfillmentMismatch, TraitMemberName, UnionTagProblem, UnsupportedEmissionReason, WorkerCount,
+            ConstantOperation, ContractObligation, CopyContractProblem, DeclarationName, DocumentColumn, DocumentLine,
+            DocumentParseKind, EmissionArtifactOperation, EmissionFailure, ExpectedArtifactDigest, ExpectedByteCount,
+            ExpectedCount, ExpectedNameKind, ExpectedPackageIdentity, ExpectedProductIdentity, ExpectedRevision,
+            ExpectedRuntimeAbi, ExpectedSyntaxKind, ExpectedTargetIdentity, ExpectedTargetPredicateValueKind,
+            ExpectedTargetTriple, ExpectedTargetValue, ExpectedType, ExpressionCategory, ExternalToolExit,
+            ExternalToolFailureKind, ExternalToolOperation, FilePath, ImplementationOverloadProblem, InputIndex,
+            InterfaceLimit, InterfaceRecordIndex, InterfaceSemanticProblem, InterfaceSymbolGraphProblem,
+            InterfaceSymbolIdentity, InterfaceValidationFailure, IoErrorKind, LayoutProblem,
+            LinkOptimizationReportProblem, LinkRequirement, LinkerDriverIdentity, MaximumAlignment, MaximumCount,
+            MemoryOperation, NativeLinkDirectiveProblem, NativeProductFailureKind, NativeSymbolDirectiveProblem,
+            PatternCoverage, PatternUnreachability, PlatformServiceSignatureProblem, ProjectCommandFailure,
+            ProjectDependencyCycleMember, ProjectManifestField, ProjectPath, ProjectSelectionProblem,
+            PropagationProblem, ReferencedName, RequiredAlignment, RuntimeArtifactProblem, SelectionCandidates,
+            SelectionKind, SelectionRejections, SourceCount, SourceInput, StandardLibraryManifestProblem,
+            StorageAccess, StoredTypeProblem, TargetControlProblem, TargetControlRequirement, TargetDependency,
+            TargetRepresentation, TargetTriple, TextOffset, TokenText, TraitFulfillmentMismatch, TraitMemberName,
+            UnionTagProblem, UnsupportedEmissionReason, WorkerCount,
         };
 
         use DiagnosticNoteKind::{
@@ -788,10 +788,9 @@ impl DiagnosticKind {
             Self::CheckingThreadLocalStaticUnavailable => {
                 Self::quality_source(&[TargetTriple], primary_components!(&[TargetTriple]))
             }
-            Self::CheckingStaticDependencyOutlivesOwner => Self::quality_source(
-                &[DependencySubjectKind],
-                note_components!(&[DependencySubjectKind], DiagnosticNoteKind::MarkStaticThreadLocal),
-            ),
+            Self::CheckingStaticDependencyOutlivesOwner => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::MarkStaticThreadLocal))
+            }
             Self::CheckingStaticLifecycleCycle => {
                 Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::BreakStaticCycle))
             }

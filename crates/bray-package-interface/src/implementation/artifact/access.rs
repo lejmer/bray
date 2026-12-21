@@ -120,11 +120,6 @@ impl PackageImplementationArtifact {
         Ok(())
     }
 
-    /// Returns the native unit index embedded in this implementation, when present.
-    pub fn native_index_bytes(&self) -> Result<Option<Arc<[u8]>>, InterfaceValidationError> {
-        self.native_index_bytes_at([0; 32])
-    }
-
     pub(super) fn native_index_bytes_at(
         &self,
         discriminator: [u8; 32],

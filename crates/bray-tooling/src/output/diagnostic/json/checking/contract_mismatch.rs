@@ -114,7 +114,6 @@ pub(in crate::output::diagnostic::json) const fn callable_behavior_component_key
     match value {
         bray_diagnostics::DiagnosticCallableBehaviorComponent::TrustedCapabilities => "trusted_capabilities",
         bray_diagnostics::DiagnosticCallableBehaviorComponent::ExecutionRequirements => "execution_requirements",
-        bray_diagnostics::DiagnosticCallableBehaviorComponent::Dependencies => "dependencies",
     }
 }
 

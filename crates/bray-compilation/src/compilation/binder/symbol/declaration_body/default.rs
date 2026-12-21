@@ -20,7 +20,6 @@ use super::super::binding::CompilationSymbolQueryEvaluator;
 use super::super::cache::CompilationSymbolSemantics;
 use super::super::environment::visible_generic_parameters;
 use super::super::imported::{imported_declaration_template, missing_imported_template};
-use super::dependency::extend_dependency_contract_with_statics;
 use super::lookup::{callable_parameter, runtime_default_provider, struct_field, union_payload_field, union_variant};
 use super::shared::{checked_source_expression, syntax_diagnostics};
 use crate::compilation::binder::CompilationBindingContext;
@@ -369,22 +368,11 @@ fn runtime_default_behavior(
     body: &bray_bound_tree::CheckedBodyBehavior,
 ) -> BindingQueryResult<RuntimeDefaultBehavior> {
     let ownership = runtime_default_ownership(context, result);
-    let dependency = default_dependency_contract(context, body)?;
 
-    Ok(RuntimeDefaultBehavior::new(ownership, dependency))
-}
-
-/// Returns what a default value depends on: the statics that it and its callees use.
-pub(in crate::compilation) fn default_dependency_contract(
-    context: &CompilationBindingContext<'_>,
-    body: &bray_bound_tree::CheckedBodyBehavior,
-) -> BindingQueryResult<bray_symbols::DependencyContractTemplateId> {
-    let empty = context
-        .semantic_values()
-        .empty_dependency_contract_template()
-        .map_err(BindingQueryError::SemanticValue)?;
-
-    extend_dependency_contract_with_statics(context, empty, body.static_dependencies())
+    Ok(RuntimeDefaultBehavior::new(
+        ownership,
+        body.static_dependencies().iter().copied(),
+    ))
 }
 
 fn imported_runtime_default_behavior(
@@ -395,7 +383,10 @@ fn imported_runtime_default_behavior(
     let behavior = template.behavior();
     let ownership = runtime_default_ownership(context, result);
 
-    Ok(RuntimeDefaultBehavior::new(ownership, behavior.dependency_contract()))
+    Ok(RuntimeDefaultBehavior::new(
+        ownership,
+        behavior.static_dependencies().iter().map(|dependency| dependency.declaration()),
+    ))
 }
 
 fn runtime_default_ownership(context: &CompilationBindingContext<'_>, result: TypeId) -> RuntimeDefaultOwnership {

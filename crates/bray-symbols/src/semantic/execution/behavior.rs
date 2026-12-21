@@ -4,8 +4,8 @@ use bray_base::sorted_unique_shared_slice;
 use bray_symbols_derive::SemanticValue;
 
 use crate::{
-    AnySymbolId, CallableDependencyContracts, CallableExecution, CallableExecutionPromise, PredicateSemanticSummary,
-    SemanticIds, SymbolIds, TrustedCapabilityRequirement,
+    AnySymbolId, CallableExecution, CallableExecutionPromise, PredicateSemanticSummary, SemanticIds, StaticSymbolId,
+    SymbolIds, TrustedCapabilityRequirement,
 };
 
 macro_rules! define_callable_requirement {
@@ -35,9 +35,27 @@ define_callable_requirement!(
     "One checked execution-lane predicate required by a callable contract phase."
 );
 
+/// One static that running a body can reach.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct StaticDependency<I: SemanticIds = SymbolIds>(I::Symbol<StaticSymbolId>);
+
+impl<I: SemanticIds> StaticDependency<I> {
+    /// Names the static that the body reaches.
+    pub const fn new(declaration: I::Symbol<StaticSymbolId>) -> Self {
+        Self(declaration)
+    }
+}
+
+impl StaticDependency {
+    /// Returns the static that the body reaches.
+    pub const fn declaration(self) -> StaticSymbolId {
+        self.0
+    }
+}
+
 /// Caller-visible behavior and execution promises of one callable contract phase.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
-#[semantic(family = Dependency)]
+#[semantic(family = Behavior)]
 pub struct CallablePhaseBehavior<I: SemanticIds = SymbolIds> {
     #[semantic(set)]
     predicate_requirements: Arc<[PredicateSemanticSummary<I>]>,
@@ -51,7 +69,8 @@ pub struct CallablePhaseBehavior<I: SemanticIds = SymbolIds> {
     trusted_capabilities: Arc<[TrustedCapabilityRequirement<I>]>,
     #[semantic(set)]
     execution_requirements: Arc<[CallableExecutionRequirement<I>]>,
-    dependency_contract: I::DependencyContract,
+    #[semantic(set)]
+    static_dependencies: Arc<[StaticDependency<I>]>,
     clauses: crate::AccessClauses<I>,
     may_unwind: bool,
 }
@@ -61,7 +80,6 @@ impl<I: SemanticIds> CallablePhaseBehavior<I> {
     pub fn new(
         trusted_capabilities: impl IntoIterator<Item = TrustedCapabilityRequirement<I>>,
         execution_requirements: impl IntoIterator<Item = CallableExecutionRequirement<I>>,
-        dependency_contract: I::DependencyContract,
     ) -> Self {
         Self {
             predicate_requirements: Arc::new([]),
@@ -70,7 +88,7 @@ impl<I: SemanticIds> CallablePhaseBehavior<I> {
             execution_promises: Arc::new([]),
             trusted_capabilities: sorted_unique_shared_slice(trusted_capabilities),
             execution_requirements: sorted_unique_shared_slice(execution_requirements),
-            dependency_contract,
+            static_dependencies: Arc::new([]),
             clauses: crate::AccessClauses::default(),
             may_unwind: true,
         }
@@ -134,9 +152,9 @@ impl<I: SemanticIds> CallablePhaseBehavior<I> {
         &self.execution_promises
     }
 
-    /// Creates behavior with no requirements other than its dependency template.
-    pub fn empty(dependency_contract: I::DependencyContract) -> Self {
-        Self::new([], [], dependency_contract)
+    /// Creates behavior with no requirements.
+    pub fn empty() -> Self {
+        Self::new([], [])
     }
 
     /// Returns trusted capability requirements in canonical semantic order.
@@ -159,9 +177,16 @@ impl<I: SemanticIds> CallablePhaseBehavior<I> {
         &self.execution_requirements
     }
 
-    /// Returns the portable dependencies retained by this phase.
-    pub const fn dependency_contract(&self) -> I::DependencyContract {
-        self.dependency_contract
+    /// Attaches the statics that running this phase can reach.
+    pub fn with_static_dependencies(mut self, dependencies: impl IntoIterator<Item = StaticDependency<I>>) -> Self {
+        self.static_dependencies = sorted_unique_shared_slice(dependencies);
+
+        self
+    }
+
+    /// Returns the statics that running this phase can reach.
+    pub fn static_dependencies(&self) -> &[StaticDependency<I>] {
+        &self.static_dependencies
     }
 
     /// Attaches the clauses that say what this phase's result depends on and what it can change.
@@ -191,7 +216,7 @@ impl<I: SemanticIds> CallablePhaseBehavior<I> {
 
 /// Caller-visible behavior split across callable invocation and deferred execution.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
-#[semantic(family = Dependency)]
+#[semantic(family = Behavior)]
 pub struct CallablePhaseBehaviors<I: SemanticIds = SymbolIds> {
     invocation: Arc<CallablePhaseBehavior<I>>,
     deferred_execution: Option<Arc<CallablePhaseBehavior<I>>>,
@@ -279,13 +304,13 @@ impl<I: SemanticIds> CallablePhaseBehaviors<I> {
         }
     }
 
-    /// Creates empty phase behavior with the supplied dependency templates.
-    pub fn empty(dependencies: CallableDependencyContracts<I>) -> Self {
-        let invocation = CallablePhaseBehavior::empty(dependencies.invocation());
+    /// Creates phase behavior without requirements for one execution mode.
+    pub fn empty(execution: CallableExecution) -> Self {
+        let invocation = CallablePhaseBehavior::empty();
 
-        match dependencies.deferred_execution() {
-            Some(deferred) => Self::asynchronous(invocation, CallablePhaseBehavior::empty(deferred)),
-            None => Self::synchronous(invocation),
+        match execution {
+            CallableExecution::Asynchronous => Self::asynchronous(invocation, CallablePhaseBehavior::empty()),
+            CallableExecution::Synchronous => Self::synchronous(invocation),
         }
     }
 
@@ -327,17 +352,6 @@ impl<I: SemanticIds> CallablePhaseBehaviors<I> {
         match self.deferred_execution {
             Some(_) => CallableExecution::Asynchronous,
             None => CallableExecution::Synchronous,
-        }
-    }
-
-    /// Returns portable dependency templates for both callable phases.
-    pub fn dependency_contracts(&self) -> CallableDependencyContracts<I> {
-        match self.deferred_execution() {
-            Some(deferred) => CallableDependencyContracts::asynchronous(
-                self.invocation().dependency_contract(),
-                deferred.dependency_contract(),
-            ),
-            None => CallableDependencyContracts::synchronous(self.invocation().dependency_contract()),
         }
     }
 }

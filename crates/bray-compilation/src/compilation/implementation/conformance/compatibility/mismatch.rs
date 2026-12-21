@@ -75,7 +75,6 @@ pub(in crate::compilation::implementation::conformance) enum CallableBehaviorPha
 pub(in crate::compilation::implementation::conformance) enum CallableBehaviorComponent {
     TrustedCapabilities,
     ExecutionRequirements,
-    Dependencies,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

@@ -351,18 +351,4 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
 
         Ok(())
     }
-
-    pub(super) fn include_dependency_contract(&mut self, index: u32) -> Result<(), InterfaceValidationError> {
-        let contract = self
-            .tables
-            .contracts
-            .dependencies
-            .decode(index, &mut self.context, decode_value)?;
-
-        self.include_value(&contract);
-
-        self.records.dependency_contracts.insert(index, contract);
-
-        Ok(())
-    }
 }

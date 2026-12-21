@@ -156,7 +156,6 @@ pub(super) fn export_callable_semantics(
             CheckedTemplateKind::CallableContract,
             expression.expression().syntax(),
             inputs,
-            empty_dependency_contract(export),
         )?;
 
         push_declaration_template(export, symbol, expression.ordinal(), checked, semantics)?;
@@ -440,12 +439,4 @@ fn export_runtime_default(
     let checked = export.value(template)?;
 
     push_declaration_template(export, provider, bray_symbols::SymbolOrdinal::new(0), checked, semantics)
-}
-
-/// Returns the empty dependency contract that a template of a condition carries.
-pub(super) fn empty_dependency_contract(export: &SemanticExporter<'_>) -> bray_symbols::DependencyContractTemplateId {
-    export
-        .values
-        .empty_dependency_contract_template()
-        .unwrap_or_else(|error| panic!("condition templates need an empty dependency contract: {error:?}"))
 }

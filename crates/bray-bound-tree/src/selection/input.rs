@@ -1,11 +1,11 @@
 use bray_symbols::DefaultValueProvider;
-use bray_symbols::{DependencySubjectRoot, SymbolOrdinal, TypeId};
+use bray_symbols::{SymbolOrdinal, TypeId};
 
 use super::{
     SelectedArgument, SelectedConstructionInput, SelectedConversion, SelectedOperation, SelectedReceiver,
     SemanticSelection,
 };
-use crate::{BoundExecutionSite, BoundExpressionId, BoundReferenceTarget};
+use crate::{BoundExpressionId, BoundReferenceTarget};
 
 /// One evaluated invocation input, borrowing its existing checked selection.
 #[derive(Clone, Copy, Debug)]
@@ -19,18 +19,6 @@ pub enum SelectedInput<'a> {
 }
 
 impl<'a> SelectedInput<'a> {
-    /// Returns the formal dependency root supplied by this input.
-    pub fn root(self) -> DependencySubjectRoot {
-        match self {
-            Self::Receiver(_) => DependencySubjectRoot::Receiver,
-            Self::Argument(SelectedArgument::Explicit { ordinal, .. } | SelectedArgument::Default { ordinal, .. })
-            | Self::Construction(
-                SelectedConstructionInput::Explicit { ordinal, .. }
-                | SelectedConstructionInput::Default { ordinal, .. },
-            ) => DependencySubjectRoot::Parameter(SymbolOrdinal::new(*ordinal)),
-        }
-    }
-
     /// Returns the evaluated source, or none for a declaration-owned default.
     pub fn expression(self) -> Option<BoundExpressionId> {
         match self {
@@ -123,42 +111,22 @@ impl SemanticSelection {
         }
     }
 
-    /// Returns a formal input's receiver-first ordinal.
-    pub fn input_ordinal(&self, root: DependencySubjectRoot) -> Option<SymbolOrdinal> {
+    /// Returns an input's receiver-first ordinal.
+    pub fn input_ordinal(&self, input: SelectedInput<'_>) -> SymbolOrdinal {
+        let parameter = match input {
+            SelectedInput::Receiver(_) => return SymbolOrdinal::new(0),
+            SelectedInput::Argument(
+                SelectedArgument::Explicit { ordinal, .. } | SelectedArgument::Default { ordinal, .. },
+            )
+            | SelectedInput::Construction(
+                SelectedConstructionInput::Explicit { ordinal, .. }
+                | SelectedConstructionInput::Default { ordinal, .. },
+            ) => *ordinal,
+        };
+
         match self {
-            Self::Call(call) => call.input_ordinal(root),
-            Self::Operation(SelectedOperation::Construction(_)) => match root {
-                DependencySubjectRoot::Parameter(ordinal) => Some(ordinal),
-                _ => None,
-            },
-            Self::Operation(
-                SelectedOperation::Conversion(_)
-                | SelectedOperation::Operator { .. }
-                | SelectedOperation::CompoundAssignment(_)
-                | SelectedOperation::Index { .. },
-            ) => root.input_ordinal(true),
-            _ => None,
-        }
-    }
-
-    /// Returns the input at one receiver-first ordinal.
-    pub fn input(&self, ordinal: SymbolOrdinal) -> Option<SelectedInput<'_>> {
-        self.inputs().find(|input| self.input_ordinal(input.root()) == Some(ordinal))
-    }
-
-    /// Returns the value-producing occurrence supplying a formal input.
-    pub fn input_site(&self, expression: BoundExpressionId, root: DependencySubjectRoot) -> Option<BoundExecutionSite> {
-        if let Self::Call(call) = self {
-            return call.input_site(expression, root);
-        }
-
-        let ordinal = self.input_ordinal(root)?;
-        let input = self.input(ordinal)?;
-
-        if self.stages_inputs() {
-            Some(BoundExecutionSite::CallInput { expression, ordinal })
-        } else {
-            input.expression().map(Into::into)
+            Self::Call(call) => call.parameter_ordinal(parameter),
+            _ => SymbolOrdinal::new(parameter),
         }
     }
 }

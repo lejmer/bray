@@ -22,12 +22,12 @@ use crate::{
     InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateInputKind, InterfaceCheckedTemplateNode,
     InterfaceCheckedTemplateOperation, InterfaceCoherenceRecord, InterfaceConstantTerm, InterfaceConstantTermId,
     InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceDeclarationTemplate,
-    InterfaceDependencyContract, InterfaceGenericSubstitution, InterfaceGenericSubstitutionId,
-    InterfaceImplementationRecord, InterfaceLanguageRevision, InterfacePredicateDefinition, InterfaceProductIdentity,
-    InterfaceProductKind, InterfaceSemantics, InterfaceSymbolReference, InterfaceTargetPropertyDependency,
-    InterfaceTraitApplication, InterfaceTraitApplicationId, InterfaceType, InterfaceTypeId,
-    InterfaceTypeRepresentation, PackageInterfaceExportBundle, PackageInterfaceIdentity, PackageInterfaceSurface,
-    SymbolRelationshipKind, build_package_interface_surface, encode_package_interface,
+    InterfaceGenericSubstitution, InterfaceGenericSubstitutionId, InterfaceImplementationRecord,
+    InterfaceLanguageRevision, InterfacePredicateDefinition, InterfaceProductIdentity, InterfaceProductKind,
+    InterfaceSemantics, InterfaceSymbolReference, InterfaceTargetPropertyDependency, InterfaceTraitApplication,
+    InterfaceTraitApplicationId, InterfaceType, InterfaceTypeId, InterfaceTypeRepresentation,
+    PackageInterfaceExportBundle, PackageInterfaceIdentity, PackageInterfaceSurface, SymbolRelationshipKind,
+    build_package_interface_surface, encode_package_interface,
 };
 
 /// One valid encoded interface used by cross-crate compilation tests.
@@ -355,7 +355,6 @@ fn template_semantics(
             [],
         )
         .with_values(
-            [InterfaceDependencyContract::new([])],
             [
                 InterfaceType::TypeParameter(generic_type.clone()),
                 InterfaceType::Named {
@@ -571,14 +570,14 @@ pub(crate) fn callable_type<const N: usize>(
         bray_symbols::CallableConstness::Runtime,
         bray_symbols::CallableTrust::Safe,
         bray_symbols::CallableAbi::Bray,
-        phase_behaviors.dependency_contracts(),
+        phase_behaviors.execution(),
     );
 
     InterfaceType::Callable(callable.with_phase_behaviors(phase_behaviors))
 }
 
 pub(crate) fn callable_phase_behavior() -> CallablePhaseBehavior<crate::InterfaceIds> {
-    CallablePhaseBehavior::new([], [], crate::InterfaceDependencyContractId::new(0)).with_may_unwind(false)
+    CallablePhaseBehavior::new([], []).with_may_unwind(false)
 }
 
 fn checked_template(kind: CheckedTemplateKind, generic_type: InterfaceSymbolReference) -> InterfaceCheckedTemplate {
@@ -594,10 +593,7 @@ fn checked_template(kind: CheckedTemplateKind, generic_type: InterfaceSymbolRefe
         )],
         [],
         CheckedTemplateNodeId::new(0),
-        InterfaceCheckedTemplateBehavior::new(
-            CheckedTemplateExecution::new([]),
-            crate::InterfaceDependencyContractId::new(0),
-        ),
+        InterfaceCheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), []),
     )
 }
 
