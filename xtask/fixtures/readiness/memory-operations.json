@@ -151,18 +151,6 @@
       "codegen": { "path": "crates/bray-codegen-llvm/src/translation/unit/memory/uninitialized.rs", "item": "UnitTranslator::translate_uninit_move" }
     },
     {
-      "name": "BorrowFrom",
-      "checker": { "path": "crates/bray-checker/src/memory/classification.rs", "item": "classify_direct_memory_operation", "handles": "ImplementationHook::BorrowFrom" },
-      "lowering": { "path": "crates/bray-lowering/src/lowering/expression/memory/call.rs", "item": "Lowerer::lower_memory_call" },
-      "codegen": { "path": "crates/bray-codegen-llvm/src/translation/unit/memory/uninitialized.rs", "item": "UnitTranslator::translate_anchored_borrow" }
-    },
-    {
-      "name": "BorrowMutFrom",
-      "checker": { "path": "crates/bray-checker/src/memory/classification.rs", "item": "classify_direct_memory_operation", "handles": "ImplementationHook::BorrowMutFrom" },
-      "lowering": { "path": "crates/bray-lowering/src/lowering/expression/memory/call.rs", "item": "Lowerer::lower_memory_call" },
-      "codegen": { "path": "crates/bray-codegen-llvm/src/translation/unit/memory/uninitialized.rs", "item": "UnitTranslator::translate_anchored_borrow" }
-    },
-    {
       "name": "CallableFromPointer",
       "checker": { "path": "crates/bray-checker/src/memory/classification.rs", "item": "classify_direct_memory_operation", "handles": "ImplementationHook::CallableFromPointer" },
       "lowering": { "path": "crates/bray-lowering/src/lowering/expression/memory/call.rs", "item": "Lowerer::lower_memory_call" },
