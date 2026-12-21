@@ -96,8 +96,10 @@ fn a_write_to_a_part_replaces_only_what_that_part_holds() {
 #[test]
 fn what_a_call_returns_or_stores_can_be_in_any_part_that_it_reaches() {
     assert_returns(
-        &["let mut slots: Slots = { near = { item = outer }, far = { item = outer } }; put(&mut slots.far, &own);
-           return slots.near.item;"],
+        &[
+            "let mut slots: Slots = { near = { item = outer }, far = { item = outer } }; put(&mut slots.far, &own);
+           return slots.near.item;",
+        ],
         true,
     );
 
