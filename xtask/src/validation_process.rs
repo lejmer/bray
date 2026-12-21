@@ -3,6 +3,7 @@
 use std::fmt;
 use std::io::{self, Write};
 use std::process::{ExitStatus, Output};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use subprocess::{Exec, Job, Redirection};
@@ -12,6 +13,13 @@ pub const TIMEOUT: Duration = Duration::from_secs(30);
 const REAP_TIMEOUT: Duration = Duration::from_secs(1);
 const CAPTURE_LIMIT: usize = 1024 * 1024;
 const READ_BATCH: usize = 64 * 1024;
+
+/// Lets one child start at a time.
+///
+/// On Windows, a child receives every handle that is inheritable while it starts. Without this lock it can hold the
+/// output pipes of another child, whose output then doesn't end until both children do.
+// rust-style: allow(global-mutable-state, reason = "handles are inherited from the whole process")
+static STARTING: Mutex<()> = Mutex::new(());
 
 #[derive(Debug)]
 enum Cause {
@@ -117,11 +125,15 @@ fn execute(
 
     let deadline = Instant::now() + timeout;
 
-    let child = command
-        .stdin(Redirection::Null)
-        .stdout(Redirection::Pipe)
-        .stderr(Redirection::Pipe)
-        .start();
+    let child = {
+        let _starting = STARTING.lock().unwrap_or_else(PoisonError::into_inner);
+
+        command
+            .stdin(Redirection::Null)
+            .stdout(Redirection::Pipe)
+            .stderr(Redirection::Pipe)
+            .start()
+    };
 
     let mut child = match child {
         Ok(child) => child,
@@ -441,6 +453,28 @@ mod tests {
         assert_eq!(observed, failure.stdout.bytes);
         assert!(failure.stdout.discarded >= CAPTURE_LIMIT);
         assert!(failure.to_string().contains("stdout truncated:"));
+    }
+
+    #[test]
+    fn a_child_ends_without_waiting_for_children_that_started_at_the_same_time() {
+        let start = std::sync::Barrier::new(12);
+
+        std::thread::scope(|scope| {
+            for index in 0..12 {
+                let start = &start;
+
+                scope.spawn(move || {
+                    start.wait();
+
+                    if index % 3 == 0 {
+                        output(fixture("hang"), Duration::from_secs(4)).expect_err("hanging child must time out");
+                    } else {
+                        output(fixture("nonzero"), Duration::from_secs(3))
+                            .expect("a child that has ended must not wait for the output of another child");
+                    }
+                });
+            }
+        });
     }
 
     #[test]
