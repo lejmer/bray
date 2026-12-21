@@ -1,10 +1,13 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
+use bray_bound_tree::BoundUnitKey;
+use bray_diagnostics::DiagnosticResult;
+use bray_lowering::LoweredUnit;
 use bray_source::SourceInput;
 use bray_symbols::PackageIdentity;
 
-use super::source_input;
+use super::{source_input, source_module_function_body_key};
 use crate::{Compilation, CompilationRequest};
 
 // The cache owns immutable snapshots. Each revised probe uses normal dependency invalidation.
@@ -73,6 +76,57 @@ pub(crate) fn with_fixture_callers(baseline: &Compilation, callers: &[&str]) -> 
         .collect();
 
     baseline.updated_sources(sources).expect("production probe snapshot must load")
+}
+
+/// Independent cases that share one revision of a fixture. A revision of the production sources takes seconds, so a test
+/// with several cases checks them all in one revision.
+pub(crate) struct FixtureCases {
+    compilation: Compilation,
+    sources: Vec<String>,
+}
+
+impl FixtureCases {
+    /// Adds each case to the fixture. The module `app` of a case becomes a module of its own, so all cases can declare
+    /// the same names.
+    pub(crate) fn new(baseline: &Compilation, cases: impl IntoIterator<Item = String>) -> Self {
+        let sources = cases
+            .into_iter()
+            .enumerate()
+            .map(|(case, source)| {
+                assert_eq!(
+                    source.matches("module app;").count(),
+                    1,
+                    "a fixture case declares the module app"
+                );
+
+                source.replace("module app;", &format!("module {};", case_module(case)))
+            })
+            .collect::<Vec<_>>();
+
+        let compilation = with_fixture_callers(baseline, &sources.iter().map(String::as_str).collect::<Vec<_>>());
+
+        Self { compilation, sources }
+    }
+
+    /// Returns the source of a case as the compilation contains it.
+    pub(crate) fn source(&self, case: usize) -> &str {
+        &self.sources[case]
+    }
+
+    pub(crate) fn function_body_key(&self, case: usize, function: &str) -> BoundUnitKey {
+        source_module_function_body_key(&self.compilation, &[&case_module(case)], function)
+    }
+
+    /// Lowers a function of a case.
+    pub(crate) fn function_lowering(&self, case: usize, function: &str) -> Arc<DiagnosticResult<Option<LoweredUnit>>> {
+        self.compilation
+            .lowered_unit(self.function_body_key(case, function))
+            .unwrap_or_else(|error| panic!("{function} of case {case} must lower: {error:?}"))
+    }
+}
+
+fn case_module(case: usize) -> String {
+    format!("case_{case}")
 }
 
 /// Loads the production standard-library source for focused body checks.

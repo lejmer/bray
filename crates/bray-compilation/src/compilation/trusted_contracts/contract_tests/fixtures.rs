@@ -70,6 +70,11 @@ pub(super) fn assert_lowers_without_errors(compilation: &Compilation, function: 
     assert!(!lowered.diagnostics().has_errors(), "{function}: {:?}", lowered.diagnostics());
 }
 
+/// Returns the production standard library without a caller.
+pub(super) fn standard_library() -> Compilation {
+    crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;")
+}
+
 pub(super) fn production_sync_compilation(caller: &str) -> Compilation {
     production_sync_compilation_for_target(caller, crate::SelectedTarget::baseline())
 }

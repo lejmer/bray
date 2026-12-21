@@ -1,16 +1,19 @@
-use crate::test_support::{compilation, source_function_body_key};
+use super::fixtures::standard_library;
+use crate::test_support::{FixtureCases, compilation};
 use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn sibling_writes_preserve_stored_shared_reference_evidence() {
-    for (mutation, observed, valid) in [
+    let cases = [
         ("", "access.lease", true),
         ("access.payload = none;", "access.lease", true),
         ("let value = std.memory.take<u64>(&mut access.payload);", "access.lease", true),
         ("access.lease = other;", "access.lease", false),
         ("selected = other;", "selected", false),
-    ] {
-        let source = format!(
+    ];
+
+    let sources = cases.map(|(mutation, observed, _)| {
+        format!(
             r#"
             trusted module app;
 
@@ -50,17 +53,18 @@ fn sibling_writes_preserve_stored_shared_reference_evidence() {
                 observe({observed});
             }}
         "#
-        );
+        )
+    });
 
-        let application =
-            crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), &source);
+    let fixture = FixtureCases::new(&standard_library(), sources);
 
-        let key = source_function_body_key(&application, "caller");
-        let source_id = key.source().syntax().source_id();
-        let checked = application.lowered_unit(key).expect("stored reference caller reaches lowering");
+    for (case, (_, observed, valid)) in cases.into_iter().enumerate() {
+        let source = fixture.source(case);
+        let source_id = fixture.function_body_key(case, "caller").source().syntax().source_id();
+        let checked = fixture.function_lowering(case, "caller");
         let expected = (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven);
 
-        bray_testing::assert_goal_state_diagnostic_outcome(checked.diagnostics(), expected, &source);
+        bray_testing::assert_goal_state_diagnostic_outcome(checked.diagnostics(), expected, source);
 
         if !valid {
             assert!(
@@ -69,7 +73,7 @@ fn sibling_writes_preserve_stored_shared_reference_evidence() {
                         && super::fixtures::diagnostic_at_call(
                             diagnostic,
                             source_id,
-                            &source,
+                            source,
                             &format!("observe({observed})"),
                         )
                 }),
@@ -134,12 +138,14 @@ fn sibling_mutation_preserves_a_returned_component_witness() {
 
 #[test]
 fn extracted_fields_survive_sibling_extraction_and_parent_replacement() {
-    for (continuation, valid) in [
+    let cases = [
         ("let right = trusted take_marker(pair, true); consume_marker(right);", true),
         ("pair.* = replacement;", true),
         ("trusted change_owner(&mut left);", false),
-    ] {
-        let source = format!(
+    ];
+
+    let sources = cases.map(|(continuation, _)| {
+        format!(
             r#"
             trusted module app;
             using std.memory;
@@ -218,12 +224,13 @@ fn extracted_fields_survive_sibling_extraction_and_parent_replacement() {
                 consume_marker(left);
             }}
         "#
-        );
+        )
+    });
 
-        let application =
-            crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), &source);
+    let fixture = FixtureCases::new(&standard_library(), sources);
 
-        let checked = crate::test_support::source_function_lowering(&application, "caller");
+    for (case, (continuation, valid)) in cases.into_iter().enumerate() {
+        let checked = fixture.function_lowering(case, "caller");
 
         bray_testing::assert_goal_state_diagnostic_outcome(
             checked.diagnostics(),

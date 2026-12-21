@@ -1,4 +1,5 @@
-use crate::test_support::{compilation, source_function_body_key};
+use super::fixtures::standard_library;
+use crate::test_support::{FixtureCases, compilation, source_function_body_key};
 use bray_diagnostics::DiagnosticKind;
 
 #[test]
@@ -123,7 +124,7 @@ fn nullable_borrowed_witnesses_preserve_their_portable_guards() {
 
 #[test]
 fn mutated_nullable_owners_keep_promised_evidence_through_extraction() {
-    for (deferred, promise, source_owner, route, valid) in [
+    let cases = [
         (false, true, "owner", "direct", true),
         (false, false, "owner", "direct", false),
         (false, true, "other", "direct", false),
@@ -135,7 +136,9 @@ fn mutated_nullable_owners_keep_promised_evidence_through_extraction() {
         (false, true, "other", "await", false),
         (false, true, "owner", "inactive_drop", true),
         (false, false, "owner", "inactive_drop", false),
-    ] {
+    ];
+
+    let sources = cases.map(|(deferred, promise, source_owner, route, _)| {
         let asynchronous = if deferred {
             "async "
         } else {
@@ -179,7 +182,7 @@ fn mutated_nullable_owners_keep_promised_evidence_through_extraction() {
             ""
         };
 
-        let source = format!(
+        format!(
             r#"
             trusted module app;
             using std.memory;
@@ -257,13 +260,13 @@ fn mutated_nullable_owners_keep_promised_evidence_through_extraction() {
                 {extraction}
             }}
         "#
-        );
+        )
+    });
 
-        let application =
-            crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), &source);
+    let fixture = FixtureCases::new(&standard_library(), sources);
 
-        let checked = crate::test_support::source_function_lowering(&application, "caller");
-
+    for (case, (deferred, promise, source_owner, route, valid)) in cases.into_iter().enumerate() {
+        let checked = fixture.function_lowering(case, "caller");
         let diagnostics = checked.diagnostics();
 
         assert_eq!(

@@ -1,6 +1,6 @@
 use crate::SelectedTarget;
 use crate::compilation::trusted_contracts::production_host_compilation_for_target;
-use crate::test_support::assert_boolean_constants;
+use crate::test_support::{assert_boolean_constants, production_standard_library_compilation};
 
 #[test]
 #[ignore = "tier:exhaustive"]
@@ -25,7 +25,7 @@ fn constant_layout_queries_use_physical_layout_on_every_native_target() {
 
 #[test]
 fn constant_layout_queries_reject_invalid_fixed_and_trailing_types() {
-    for (source, expected) in [
+    let cases = [
         (
             "const BAD: usize = std.memory.size_of<[u8]>();",
             bray_diagnostics::DiagnosticKind::CheckingFixedLayoutQueryTypeUnsupported,
@@ -51,14 +51,22 @@ fn constant_layout_queries_reject_invalid_fixed_and_trailing_types() {
             "const BAD: usize = std.memory.size_of<[unit; 9223372036854775808]>();",
             bray_diagnostics::DiagnosticKind::CheckingTypeLayoutOverflow,
         ),
-    ] {
-        let compilation = production_host_compilation_for_target(
-            &format!("module app; using std.memory; {source}"),
-            SelectedTarget::baseline(),
-        );
+    ];
 
+    let declarations = cases
+        .iter()
+        .enumerate()
+        .map(|(case, (source, _))| source.replace("const BAD:", &format!("const BAD_{case}:")))
+        .collect::<String>();
+
+    let compilation = production_standard_library_compilation(
+        SelectedTarget::baseline(),
+        &format!("module app; using std.memory; {declarations}"),
+    );
+
+    for (case, (source, expected)) in cases.into_iter().enumerate() {
         let evaluated = compilation
-            .constant_instance(named_constant_key(&compilation, "BAD"))
+            .constant_instance(named_constant_key(&compilation, &format!("BAD_{case}")))
             .expect("invalid layout constant produces diagnostics");
 
         let diagnostics = evaluated.diagnostics();
@@ -87,7 +95,8 @@ fn constant_layout_queries_reject_invalid_fixed_and_trailing_types() {
 
 #[test]
 fn constant_layout_results_charge_their_materialized_aggregate_elements() {
-    let compilation = production_host_compilation_for_target(
+    let compilation = production_standard_library_compilation(
+        SelectedTarget::baseline(),
         r#"
 module app;
 using std.memory;
@@ -98,7 +107,6 @@ const FAILURE: Result<std.memory.MemoryLayout, std.memory.MemoryLayoutError> =
     std.memory.layout_of<u64>(count = 18446744073709551615);
 const SIZE: usize = std.memory.size_of<u64>();
 "#,
-        SelectedTarget::baseline(),
     );
 
     for (name, rejected) in [("SUCCESS", true), ("FAILURE", false), ("SIZE", false)] {

@@ -1,5 +1,5 @@
-use super::fixtures::{assert_lowers_without_errors, production_sync_compilation};
-use crate::test_support::compilation;
+use super::fixtures::{assert_lowers_without_errors, production_sync_compilation, standard_library};
+use crate::test_support::{FixtureCases, compilation};
 use bray_diagnostics::DiagnosticKind;
 
 #[test]
@@ -23,17 +23,22 @@ fn ownership_composition_rejects_fabricated_authority() {
 
 #[test]
 fn extracted_owned_fields_outlive_their_replaced_storage() {
-    let mut failures = Vec::new();
+    let cases = [false, true]
+        .into_iter()
+        .flat_map(|deferred| {
+            [
+                "known",
+                "unknown",
+                "overwrite",
+                "loop",
+                "mutated",
+                "mutated_loop",
+            ]
+            .map(|route| (deferred, route))
+        })
+        .collect::<Vec<_>>();
 
-    for deferred in [false, true] {
-        for route in [
-            "known",
-            "unknown",
-            "overwrite",
-            "loop",
-            "mutated",
-            "mutated_loop",
-        ] {
+    let sources = cases.iter().map(|&(deferred, route)| {
             let asynchronous = if deferred {
                 "async "
             } else {
@@ -116,7 +121,7 @@ fn extracted_owned_fields_outlive_their_replaced_storage() {
                 _ => unreachable!(),
             };
 
-            let source = format!(
+            format!(
                 r#"
                 trusted module app;
 
@@ -191,27 +196,26 @@ fn extracted_owned_fields_outlive_their_replaced_storage() {
                     {body}
                 }}
             "#
+            )
+    });
+
+    let fixture = FixtureCases::new(&standard_library(), sources);
+    let mut failures = Vec::new();
+
+    for (case, (deferred, route)) in cases.iter().copied().enumerate() {
+        let checked = fixture.function_lowering(case, "caller");
+
+        let valid = !route.starts_with("mutated");
+
+        if !checked.diagnostics().has_errors() != valid {
+            failures.push(format!("deferred={deferred} route={route}: {:#?}", checked.diagnostics()));
+        }
+
+        if !valid && checked.diagnostics().has_errors() {
+            bray_testing::assert_goal_state_diagnostic_kind(
+                checked.diagnostics(),
+                DiagnosticKind::CheckingTrustedObligationNotProven,
             );
-
-            let application = crate::test_support::production_standard_library_compilation(
-                crate::SelectedTarget::baseline(),
-                &source,
-            );
-
-            let checked = crate::test_support::source_function_lowering(&application, "caller");
-
-            let valid = !route.starts_with("mutated");
-
-            if !checked.diagnostics().has_errors() != valid {
-                failures.push(format!("deferred={deferred} route={route}: {:#?}", checked.diagnostics()));
-            }
-
-            if !valid && checked.diagnostics().has_errors() {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    checked.diagnostics(),
-                    DiagnosticKind::CheckingTrustedObligationNotProven,
-                );
-            }
         }
     }
 

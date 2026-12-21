@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod declaration;
 mod publication;
 mod recursion;
 mod source;
