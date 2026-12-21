@@ -69,7 +69,7 @@ fn borrowed_trait_view_dispatches_distinct_implementations_natively() {
                 executes(pure, total);
 
             mut func reset()
-                executes(pure, total);
+                executes(total);
         }
 
         struct First
@@ -97,7 +97,7 @@ fn borrowed_trait_view_dispatches_distinct_implementations_natively() {
             }
 
             mut func reset()
-                executes(pure, total)
+                executes(total)
             {
                 self.marker = 5;
             }
@@ -123,7 +123,7 @@ fn borrowed_trait_view_dispatches_distinct_implementations_natively() {
             }
 
             mut func reset()
-                executes(pure, total)
+                executes(total)
             {
             }
         }
@@ -141,13 +141,11 @@ fn borrowed_trait_view_dispatches_distinct_implementations_natively() {
         }
 
         func reset(pos value: &mut view Value)
-            executes(pure)
         {
             value.reset();
         }
 
         func exercise() -> i32
-            executes(pure)
         {
             let mut first = First
             {
