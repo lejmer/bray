@@ -39,8 +39,17 @@ The iteration body is a block expression in yield-capable array-generator contex
 nearest enclosing array generator region.
 
 A fixed-size array generator must yield exactly one element per iteration and exactly `N` total elements, where `N` is
-the resulting array length. That length may be zero when the source has zero iterations. The expression is rejected
-unless the required cardinality is provable.
+the resulting array length. That length may be zero when the source has zero iterations.
+
+Only these sources have a known count:
+
+- a fixed-size array or a slice `x`, whose count is `x.length()`,
+- a range, whose count is `max(end - start, 0)`, as [range cardinality](range-expressions.md#cardinality) defines.
+
+The expression is valid only when [contract
+reasoning](../contracts-and-trust/contract-reasoning.md#required-evidence-and-proof-limits) establishes that the
+source's count is `N`. This holds for `0..4` in an array of length `4`, for `0..N` in an array of length `N`, and for a
+runtime range `0..n` after `assert(n == N)`. A source with no known count is rejected.
 
 The yielded value is checked against the array element type.
 
@@ -59,11 +68,12 @@ corresponding ownership, destruction, and finalization rules.
 `continue` targets the nearest iteration region. `break` exits that region and must supply `unit`, because the generator
 iteration expression inside an array generator completes as `unit`.
 
-In a fixed-size array generator, any control-flow path that continues an iteration before yielding that iteration's
-required element is rejected unless it is provable that the required yield still occurs.
+In a fixed-size array generator, every [reachable](expression-results.md#unreachable-points) path from the start of an
+iteration body to its end, or to a `continue` that targets the generator's iteration, must pass exactly one `yield` to
+the generator.
 
-In a fixed-size array generator, any control-flow path that breaks the iteration before yielding every required element
-is rejected unless it is provable that the required yield count is still satisfied.
+A reachable `break` that targets the iteration of a fixed-size array generator is rejected. A `break` could keep the
+count right only after the last yield, where it changes nothing.
 
 Nested yield-capable regions capture their own yields.
 

@@ -41,11 +41,28 @@ A reachable normal fallthrough contributes `unit` where the construct permits fa
 continuation produces `never`. The rules for the construct determine which exits supply values and when a value is
 required. Type checking does not waive those requirements merely because other branches supply values.
 
+## Unreachable points
+
+A point is **unreachable** when no control-flow path reaches it, or when
+[contract reasoning](../contracts-and-trust/contract-reasoning.md#required-evidence-and-proof-limits) establishes
+`false` from the conditions available there. Every other point is reachable.
+
+A call's panic exit is a reachable path unless the call takes part in
+[total execution](../contracts-and-trust/execution-guarantees.md#total-execution).
+
+For example:
+
+- The false path of `if c` carries the condition `!c`, so it is unreachable where `c` is available before the branch.
+- The false-condition exit of `while true` carries `!true`, so it is unreachable.
+- Natural exhaustion of a `for` loop is the path where the cursor's `next` returns `none`. When the selected `next`
+  declares the result type `Element` instead of `Element?`, it
+  [promises a value](../types/traits.md#trait-contracts) on every normal completion, so that path is unreachable.
+
 ## Flow-state merge
 
 A flow-state merge combines the states of paths that reach the same continuation. It does not require the incoming
-states to be identical. Only reachable incoming paths contribute. A path remains relevant unless it is established
-that the path cannot reach that continuation.
+states to be identical. Only reachable incoming paths contribute, as [unreachable points](#unreachable-points)
+defines.
 
 A branch that returns, propagates an error, breaks to an outer region, panics, cancels, or diverges does not contribute
 state to the next normal statement in the abandoned region. Its exit still resolves the ownership and lifecycle

@@ -12,8 +12,8 @@ A Bray program with a data race is invalid.
 
 Safe Bray source must be data-race-free by construction.
 
-If it is not provable that potentially overlapping concurrent accesses are disjoint, ordered, immutable, or mediated by
-a valid synchronization contract, the program is rejected.
+The paragraphs below give the only ways for potentially overlapping concurrent accesses to be disjoint, ordered,
+immutable, or mediated by a valid synchronization contract. If the accesses are none of these, the program is rejected.
 
 Moving owned state into a started task or native thread transfers exclusive ownership to the new in-process run. After
 the move, the creating run has no access path that owns that state.

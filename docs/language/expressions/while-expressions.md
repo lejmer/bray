@@ -89,7 +89,8 @@ ends in a `never` expression supplies no value.
 
 An else body is required when the while expression result type is not `unit` and the false-condition path is reachable.
 
-If the false-condition path is provably unreachable, a missing else body does not contribute a normal path.
+If the false-condition path is [unreachable](expression-results.md#unreachable-points), a missing else body does not
+contribute a normal path.
 
 The while body is checked with the loop condition known to be true.
 

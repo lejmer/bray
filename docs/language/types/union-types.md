@@ -352,8 +352,9 @@ before:
 - the active variant is replaced,
 - ownership of the union can end.
 
-If it is not provable that the union becomes fully initialized before one of those events, the payload field move is
-rejected.
+If the union is not [definitely initialized](../ownership-and-borrowing/ownership-states.md#ownership-state-merging) at
+one of those events, the payload field move is rejected. Only
+[reachable](../expressions/expression-results.md#unreachable-points) paths take part.
 
 Partial union storage resolves only initialized fields of the active payload.
 

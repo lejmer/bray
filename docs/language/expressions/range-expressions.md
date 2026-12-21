@@ -94,11 +94,13 @@ for index in move bounds
 
 ## Cardinality
 
-The range cardinality is the mathematical integer value `max(end - start, 0)`. This contract introduces no arithmetic
-overflow in the endpoint type.
+The range cardinality is the mathematical integer value `max(end - start, 0)`: `end - start` when `start <= end`, and
+`0` otherwise. This contract introduces no arithmetic overflow in the endpoint type.
 
-When both bounds are provable, the exact cardinality is provable. A constant range such as `0..4` therefore supplies the
-exact cardinality required by a fixed-array generator.
+A range is a source with a known count for an [array generator](array-generator-expressions.md), which is valid when
+[contract reasoning](../contracts-and-trust/contract-reasoning.md#required-evidence-and-proof-limits) establishes that
+the count equals the array length. A constant range such as `0..4` therefore supplies the count that an array of length
+`4` requires.
 
 ```bray
 let doubled: [i32; 4] =

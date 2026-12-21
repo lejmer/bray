@@ -77,12 +77,14 @@ reaches, but not to the writable part.
 
 ## Disjoint storage
 
-Two access paths are disjoint when it is provable that the storage each one names doesn't overlap the storage reachable
-from the other. If overlap cannot be proven statically, the access paths are treated as potentially overlapping.
+Two access paths are disjoint when the storage each one names doesn't overlap the storage reachable from the other.
+Storage is known not to overlap other storage only through the reasons below. Otherwise, the access paths are treated as
+potentially overlapping.
 
-Storage can be proven not to overlap other storage through:
-
-- distinct product fields, tuple elements, active union payload fields, array elements and slice ranges,
+- distinct product fields, tuple elements and active union payload fields,
+- distinct array elements and slice ranges, when
+  [contract reasoning](../contracts-and-trust/contract-reasoning.md#required-evidence-and-proof-limits) establishes
+  that their indexes differ, such as `i != j` for `x[i]` and `x[j]`, or `b1 <= a2` for `x[a1..b1]` and `x[a2..b2]`,
 - a target path: the storage that `p.*` names doesn't overlap the storage that `p` names,
 - an owning or exclusive indirection: the target of a box, or of an active `&mut` borrow, doesn't overlap any storage
   that isn't reached through that box or borrow,

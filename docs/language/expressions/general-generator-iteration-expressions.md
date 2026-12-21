@@ -40,8 +40,8 @@ generator iteration expressions complete as `unit`. Yielded values go to the enc
 becoming the iteration expression's direct completion result.
 
 The enclosing region determines the cardinality requirement. A region accepting variable cardinality permits unknown or
-runtime cardinality. A region requiring statically known cardinality requires the cardinality to be provable. For array
-generator regions, that proof must establish a count matching the array length.
+runtime cardinality. An [array generator](array-generator-expressions.md) region requires a source with a known count
+that equals the array length.
 
 Effects of the source expression occur once before iteration.
 

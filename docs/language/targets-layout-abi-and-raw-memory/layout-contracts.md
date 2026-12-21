@@ -65,8 +65,15 @@ borrow field, `box`, trait-view field, callable field, task field, or protected 
 
 Packed fields and packed payload components can be loaded and stored by value according to the packed layout contract.
 
-A packed field or payload component cannot be borrowed as `&T` or `&mut T` unless it is provable that the specific
-access is naturally aligned for `T`.
+A packed field or payload component can be borrowed as `&T` or `&mut T` only when `align_of<T>()` divides both of
+these:
+
+- the alignment of the nearest enclosing value on the access path that isn't reached through a packed field or payload
+  component,
+- the sum of the offsets along the path from that value to the component, as [product layout](product-layout.md) and
+  [union layout](union-layout.md) give them for the `stable` layout.
+
+Layout differs between targets, so such a borrow can be valid on one target and rejected on another.
 
 `size = N` supplies the exact byte size of a bodyless opaque struct. It is valid only with `stable` or `c` layout on a
 bodyless struct and requires an explicit `align = A` that satisfies the alignment rules above. The size must be

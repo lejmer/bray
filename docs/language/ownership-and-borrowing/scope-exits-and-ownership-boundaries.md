@@ -26,9 +26,10 @@ Boundaries include:
 - forming a trait view,
 - using or exporting a declaration surface.
 
-A destination preserves a dependency contract when the destination's lifetime, ownership state, capability state, and
-semantic contract are proven to keep every required storage, borrow, capability, and obligation valid until the
-destination no longer uses or owns the value.
+A destination preserves a dependency contract when every required storage, borrow, capability, and obligation stays
+valid until the destination no longer uses or owns the value. Each use of the value, including cleanup that observes it,
+is a use of the borrows in its dependency contract, so [borrow rules](borrow-rules.md) keep the borrowed storage from
+ending before then.
 
 Storing a dependency-carrying value never extends the source storage or scoped capability that the dependency requires.
 
@@ -37,11 +38,13 @@ If the destination could outlive required storage or a required scoped capabilit
 If a dependency contract cannot be represented in the destination's declared semantic contract, the transfer is
 rejected.
 
-Storing into a product static requires every carried dependency to be rooted in the same product or in a retained
-provider proven to outlive that storage. An exact-thread-rooted dependency cannot be stored in product-static storage.
+Storing into a product static requires every carried dependency to be rooted in the same product or in a provider
+product that it retains. The [lifecycle dependency
+graph](../declarations/static-storage-declarations.md#lifecycle-dependency-graph) cleans a retained provider after its
+consumers. An exact-thread-rooted dependency cannot be stored in product-static storage.
 
 Storing into a thread-local static requires every carried dependency to be rooted in the same exact attachment, its
-owning product, or a retained provider proven to outlive the attachment.
+owning product, or a provider product that the attachment's domain retains.
 
 Function, method, constructor, lifecycle, lambda, async, and implementation bodies are checked against their declared
 dependency contracts, including the [result dependencies](dependency-contracts.md#result-dependencies) and

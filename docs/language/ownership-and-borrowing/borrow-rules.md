@@ -54,15 +54,16 @@ func first_or_clear(pos items: &mut Items) -> (&mut Item)?
 This function is accepted. The borrow in `first` is returned on one path. On the other path its last use is the
 `matches` test, so it is no longer active when `items.clear()` runs.
 
-Two active borrows are compatible when both permit shared observation of their reached storage, or their reached
-storage is proven disjoint. Each borrow must independently have the authority, initialized storage, and live
-dependencies required by its mode. A shared borrow does not grant mutation authority, and two mutable borrows cannot
-overlap except through the reborrow rules above.
+Two active borrows are compatible when both permit shared observation of their reached storage, or their reached storage
+is [disjoint](storage-and-access-paths.md#disjoint-storage). Each borrow must independently have the authority,
+initialized storage, and live dependencies required by its mode. A shared borrow does not grant mutation authority, and
+two mutable borrows cannot overlap except through the reborrow rules above.
 
 Disjoint field projections, tuple element projections, active payload projections, indexed element projections, and
-slice ranges can be borrowed independently when the reached storage is proven not to overlap.
+slice ranges can be borrowed independently when the reached storage is
+[disjoint](storage-and-access-paths.md#disjoint-storage).
 
-If overlap cannot be proven statically, the borrow access paths are treated as conflicting.
+Otherwise, the borrow access paths are treated as conflicting.
 
 Borrow values are created only by language constructs that establish borrow capability.
 
