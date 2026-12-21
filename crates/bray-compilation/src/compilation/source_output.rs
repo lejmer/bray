@@ -9,9 +9,7 @@ use bray_symbols::{CallableContractSet, CallableContractsQuery, CallableSymbolId
 
 use super::Compilation;
 use super::diagnostics::UnitDiagnosticOrder;
-use crate::fact::{
-    CancellationToken, CompilationFactKey, FactCell, FactQueryError, SynchronizationComponent,
-};
+use crate::fact::{CancellationToken, CompilationFactKey, FactCell, FactQueryError, SynchronizationComponent};
 
 /// Outputs own their completed source facts until their compilation is released.
 /// Only native generation and interface publication request these units. Interactive

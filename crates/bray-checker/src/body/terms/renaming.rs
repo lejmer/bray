@@ -238,11 +238,14 @@ impl TermAnalysis<'_> {
 
         // A place that only a declaration names, such as the field that a call lends, lies inside what the body tracks.
         let (_, tracked) = paths.leading_to(storage, before);
+
         let path = paths.exact(storage, &before[..tracked])?;
 
-        let holder = before[tracked..].iter().try_fold(self.read(state, path), |holder, projection| {
-            component(projection.kind()).map(|part| part_of(&holder, part))
-        })?;
+        let holder = before[tracked..]
+            .iter()
+            .try_fold(self.read(state, path), |holder, projection| {
+                component(projection.kind()).map(|part| part_of(&holder, part))
+            })?;
 
         // A raw pointer says nothing about what it addresses.
         if self.behind_raw_pointer(behind) {

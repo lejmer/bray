@@ -110,12 +110,9 @@ fn production_channel_rejects_fabrication_and_protocol_access() {
             let source = application.source(source_id).expect("the fixture source is retained");
 
             assert!(
-                checked
-                    .diagnostics()
-                    .by_kind(kind)
-                    .any(|diagnostic| {
-                        crate::test_support::diagnostic_at_call(diagnostic, source_id, source.text(), site)
-                    }),
+                checked.diagnostics().by_kind(kind).any(|diagnostic| {
+                    crate::test_support::diagnostic_at_call(diagnostic, source_id, source.text(), site)
+                }),
                 "{name}: {:?}",
                 checked.diagnostics()
             );

@@ -89,7 +89,11 @@ fn unknown_atomic_aliases_preserve_markers_but_revoke_content_observations() {
 
     for transport in [false, true] {
         // The declaration of `forward` promises nothing about its result, so no observation survives it.
-        for (observation, valid) in [("marker", !transport), ("word", false), ("scalar", !transport)] {
+        for (observation, valid) in [
+            ("marker", !transport),
+            ("word", false),
+            ("scalar", !transport),
+        ] {
             let transported = if transport {
                 "let (marker_view, word_view, scalar_view) = forward(forward((marker, word, scalar)));"
             } else {
