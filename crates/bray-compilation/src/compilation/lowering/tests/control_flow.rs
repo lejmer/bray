@@ -930,6 +930,9 @@ fn generator_iteration_lowers_selected_cursor_operations() {
             for item in move items { if item.value == 1 { break; } }
             let flags = { each item in 0..3 { yield item == 0; } };
             assert(any(flags));
+            let numbers: [u32; 2] = [3, 4];
+            let shared = { each item in 0..2 { yield &numbers[0]; } };
+            for number in shared { assert(number == 3); }
         }
     "#,
     );
