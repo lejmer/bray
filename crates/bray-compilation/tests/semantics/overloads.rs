@@ -10,6 +10,8 @@ use bray_diagnostics::{
 };
 use bray_testing::assert_goal_state_diagnostic_kind;
 
+use super::support::fixtures::source_errors;
+
 #[test]
 fn overload_narrowing_provides_context_before_literal_defaults() {
     let compilation = compilation(concat!(
@@ -111,6 +113,99 @@ fn type_owned_overloads_resolve_named_constructors_and_methods() {
         selections.diagnostics().is_empty(),
         "type-owned overloads must be diagnostic-free: {:?}",
         selections.diagnostics()
+    );
+}
+
+#[test]
+fn an_overloaded_method_selects_an_arm_that_exists_for_the_receiver() {
+    let source = r#"
+        module app;
+
+        struct Cell<const N: u32>
+        {
+            value: u32;
+
+            func plus(pos count: u32) -> u32 { return self.value; }
+            func negated(pos flag: bool) -> bool { return !flag; }
+            overload read = {plus, negated}
+        }
+
+        impl Cell<7>
+        {
+            func small(pos value: u32) -> u32 { return value; }
+            func flag(pos value: bool) -> bool { return value; }
+            overload size = {small, flag}
+        }
+
+        func used() -> u32
+        {
+            let cell: Cell<7> = {value = 1};
+
+            if cell.read(true) || cell.size(false) { return cell.size(3); }
+
+            let through = &cell;
+
+            return through.read(1);
+        }
+
+        func other(pos cell: &Cell<8>) -> u32 { return cell.size(3); }
+
+        func wrong_argument(pos cell: &Cell<7>) -> u32 { return cell.read("text"); }
+
+        func without_call(pos cell: &Cell<7>)
+        {
+            let read = cell.read;
+        }
+    "#;
+
+    assert_eq!(
+        source_errors(source),
+        [
+            (DiagnosticKind::CheckingInapplicableMember, "cell.size".to_owned()),
+            (DiagnosticKind::CheckingIncompatibleCandidate, "cell.read(\"text\")".to_owned()),
+            (DiagnosticKind::CheckingCannotInferExpressionType, "cell.read".to_owned()),
+        ],
+    );
+}
+
+#[test]
+fn a_number_literal_matches_the_arms_whose_parameter_can_hold_it() {
+    let source = r#"
+        module app;
+
+        func small(pos value: u32) -> u32 { return value; }
+        func flag(pos value: bool) -> u32 { return 1; }
+        func fraction(pos value: r32) -> u32 { return 2; }
+        overload pick = {small, flag, fraction}
+
+        func maybe(pos value: u32?) -> u32 { return 1; }
+        func text(pos value: string) -> u32 { return 2; }
+        overload optional = {maybe, text}
+
+        func narrow(pos value: i32) -> u32 { return 1; }
+        func wide(pos value: u64) -> u32 { return 1; }
+        overload either = {narrow, wide}
+
+        func used() -> u32
+        {
+            optional(3);
+            pick(2.5);
+            pick(1 + 2);
+
+            return pick(3);
+        }
+
+        func ambiguous() { either(4); }
+
+        func rejected() { optional(true); }
+    "#;
+
+    assert_eq!(
+        source_errors(source),
+        [
+            (DiagnosticKind::CheckingAmbiguousCandidate, "either(4)".to_owned()),
+            (DiagnosticKind::CheckingIncompatibleCandidate, "optional(true)".to_owned()),
+        ],
     );
 }
 

@@ -568,16 +568,9 @@ fn an_implementation_that_needs_a_constant_condition_applies_where_the_caller_st
     // Only the caller that doesn't state the condition fails to select the implementation.
     assert_eq!(
         errors,
-        [
-            (DiagnosticKind::CheckingCannotInferExpressionType, "use_key".to_owned()),
-            (
-                DiagnosticKind::CheckingCannotInferExpressionType,
-                "use_key<Item<T>>(other)".to_owned()
-            ),
-            (
-                DiagnosticKind::CheckingNoApplicableCandidate,
-                "use_key<Item<T>>(other)".to_owned()
-            ),
-        ]
+        [(
+            DiagnosticKind::CheckingNoApplicableCandidate,
+            "use_key<Item<T>>(other)".to_owned()
+        )]
     );
 }
