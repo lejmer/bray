@@ -97,7 +97,7 @@ impl Compilation {
                 })
                 .map_err(FactQueryError::SemanticValueStore)?;
 
-            let ty = target.result_type();
+            let ty = target.result_type().expect("a selected constant has a type");
             let target = MemberTarget::new(member.into(), ty, []).with_constant_reference(term);
 
             return Ok(Some(SemanticResolution::new(

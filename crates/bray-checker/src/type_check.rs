@@ -16,5 +16,5 @@ pub(crate) use check::check_expression_types;
 pub(crate) use check::diagnostic_type;
 pub(crate) use check::finish_expression_types_with_deferred;
 pub use input::{ExpressionTypeEvidence, ExpressionTypeExpectation, ExpressionTypeInput};
-pub(crate) use literal::{empty_braces_accept_type, numeric_literal_accepts_type};
+pub(crate) use literal::{empty_braces_accept_type, numeric_literal_accepts_type, numeric_literal_rejects_type};
 pub(crate) use session::{ExpressionTypeSession, SessionProgress};

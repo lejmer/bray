@@ -5,7 +5,7 @@ use bray_bound_tree::{
     DeclaredValueTypeTemplates, DeclaredValueTypeTerm,
 };
 use bray_diagnostics::DiagnosticBag;
-use bray_symbols::{TypeData, TypeId};
+use bray_symbols::TypeId;
 
 use super::template::{TemplateResolution, resolve_type_template};
 use crate::type_check::SessionProgress;
@@ -126,8 +126,8 @@ where
     let mut expectations = Vec::new();
     let mut inferred_initializers = Vec::new();
 
-    // Contextual destinations coerce their initializer without changing the source
-    // value at other uses. Inferred aliases retain equality.
+    // A stated type is what the initializer has to fit, and the initializer keeps its own type. Without a stated type,
+    // the two are equal.
     for constraint in declared
         .constraints()
         .iter()
@@ -148,16 +148,7 @@ where
 
         let target = components.representative(target);
 
-        if let Some(types) = component_types.get(&target)
-            && types.iter().any(|ty| {
-                matches!(
-                    request.semantic_values().type_data(*ty),
-                    TypeData::Nullable(_) | TypeData::Callable(_) | TypeData::Tuple(_)
-                ) || matches!(request.semantic_values().type_data(*ty),
-                    TypeData::Borrow { target, .. }
-                        if matches!(request.semantic_values().type_data(*target), TypeData::TraitView(_)))
-            })
-        {
+        if let Some(types) = component_types.get(&target) {
             expectations.extend(types.iter().copied().map(|ty| ExpressionTypeExpectation::new(expression, ty)));
         } else {
             inferred_initializers.push((constraint.left(), constraint.right()));

@@ -1,19 +1,19 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use bray_binder::{NameAccess, SymbolQueryProvider};
+use bray_binder::{BindingQueryContext, NameAccess, SymbolQueryProvider};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticCallableOverloadArm, DiagnosticCallableOverloadContext,
     DiagnosticCallableOverloadProblem, DiagnosticKind, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind,
-    DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
+    DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticResult,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, CallableOverloadSymbolId, CallableSignatureQuery, CallableSignatureTemplate, CallableSymbolId,
-    GenericDeclarationTemplate, GenericDeclarationTemplateQuery, GenericOwnerId, ImplementationSymbolId,
-    ImportedSymbolSkeleton, MemberLookupResult, NamedTypeSymbolId, SymbolGraph, SymbolOrigin, SymbolQueryRequest,
-    TraitSymbolId, diagnostic_symbol_kind,
+    AnySymbolId, CallableOverloadSymbolId, CallableOverloadTemplateQuery, CallableSignatureQuery,
+    CallableSignatureTemplate, CallableSymbolId, GenericDeclarationTemplate, GenericDeclarationTemplateQuery,
+    GenericOwnerId, ImplementationSymbolId, ImportedSymbolSkeleton, MemberLookupResult, NamedTypeSymbolId,
+    OverloadArmTemplate, SymbolGraph, SymbolOrigin, SymbolQueryRequest, TraitSymbolId, diagnostic_symbol_kind,
 };
 use bray_syntax::PathSyntax;
 
@@ -93,15 +93,9 @@ impl Compilation {
             let mut arms: Vec<CallableArm> = Vec::new();
 
             for anchor in family.arm_syntax() {
-                let Some(path) = anchor.find_descendant::<PathSyntax>(self.syntax_tree()) else {
+                let Some(result) = self.source_overload_arm(&binding_context, owner, *anchor)? else {
                     continue;
                 };
-
-                let result = match owner {
-                    AnySymbolId::Module(module) => binding_context.bind_surface_path(module, &path, NameAccess::Local),
-                    owner => binding_context.bind_owner_surface_path(owner, &path, NameAccess::Local),
-                }
-                .map_err(binding_query_error)?;
 
                 diagnostics.add_range(result.diagnostics().iter().cloned());
 
@@ -226,6 +220,56 @@ impl Compilation {
         }
 
         Ok(diagnostics)
+    }
+
+    /// Returns the declarations that an overload lists. The check of the overload reports a name that isn't found.
+    pub(in crate::compilation) fn callable_overload_arms(
+        &self,
+        binding_context: &CompilationBindingContext<'_>,
+        overload: CallableOverloadSymbolId,
+    ) -> Result<Vec<AnySymbolId>, FactQueryError> {
+        let template = binding_context
+            .resolve_symbol_query(SymbolQueryRequest::<CallableOverloadTemplateQuery>::new(overload))
+            .map_err(binding_query_error)?;
+
+        let mut arms = Vec::new();
+
+        for arm in template.value().arms() {
+            match arm {
+                OverloadArmTemplate::Resolved(symbol) => arms.push(*symbol),
+                OverloadArmTemplate::Source(anchor) => {
+                    let Some(owner) = binding_context.symbols().containing_symbol(overload.into()) else {
+                        continue;
+                    };
+
+                    if let Some(result) = self.source_overload_arm(binding_context, owner, *anchor)?
+                        && let MemberLookupResult::Found(symbol) = result.value()
+                    {
+                        arms.push(*symbol);
+                    }
+                }
+            }
+        }
+
+        Ok(arms)
+    }
+
+    fn source_overload_arm(
+        &self,
+        binding_context: &CompilationBindingContext<'_>,
+        owner: AnySymbolId,
+        anchor: SyntaxAnchor,
+    ) -> Result<Option<DiagnosticResult<MemberLookupResult<AnySymbolId>>>, FactQueryError> {
+        let Some(path) = anchor.find_descendant::<PathSyntax>(self.syntax_tree()) else {
+            return Ok(None);
+        };
+
+        match owner {
+            AnySymbolId::Module(module) => binding_context.bind_surface_path(module, &path, NameAccess::Local),
+            owner => binding_context.bind_owner_surface_path(owner, &path, NameAccess::Local),
+        }
+        .map(Some)
+        .map_err(binding_query_error)
     }
 
     fn callable_overload_arm(

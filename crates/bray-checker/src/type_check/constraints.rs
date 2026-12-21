@@ -3,19 +3,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::{CheckerRequestContext, CheckerUnitRoot, CheckerUnitView, SemanticUnitContext};
 use bray_bound_tree::{
     BoundBlockId, BoundBlockItem, BoundControlTransferKind, BoundExpression, BoundExpressionId, BoundLiteralKind,
-    BoundOperator, BoundReferenceTarget, BoundStructuredExpressionKind,
+    BoundReferenceTarget, BoundStructuredExpressionKind,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_declarations::SyntaxAnchor;
 use bray_symbols::{NamedTypeSymbolId, TypeData, TypeId};
 
-use crate::expression::is_boolean_result_operator;
 use crate::representation::representation_type;
 
 use super::ExpressionTypeExpectation;
 use super::array::inferred_byte_array_type;
 use super::dependencies::ExpressionTypeDependencies;
 use super::inference::{InferenceTypeId, TypeInferenceContext};
+use super::literal::contextual_numeric_kind;
 use super::region::{ExpressionTypeRegions, ResultRegionKind};
 
 pub(super) fn add_intrinsic_constraints(
@@ -414,6 +414,12 @@ fn push_expected_initializer(
     expectations.push(ExpressionTypeExpectation::new(expression, expected));
 }
 
+fn names_callable(expression: &BoundExpression) -> bool {
+    matches!(expression, BoundExpression::Name(name)
+        if matches!(name.target(), BoundReferenceTarget::Surface(symbol)
+            if bray_symbols::CallableDefinitionId::try_new(symbol).is_some()))
+}
+
 pub(super) fn add_expectations<C>(
     request: CheckerUnitView<'_, C>,
     expectations: impl IntoIterator<Item = ExpressionTypeExpectation>,
@@ -450,12 +456,13 @@ where
             inference.add_implicit_compatibility(expectation.ty(), *contained);
 
             let present = contextual_variant
+                || names_callable(expression)
                 || matches!(expression, BoundExpression::StructConstruction(_))
                 || matches!(expression, BoundExpression::Structured(expression)
                     if matches!(expression.kind(), BoundStructuredExpressionKind::Tuple
                         | BoundStructuredExpressionKind::Array | BoundStructuredExpressionKind::RepeatedArray
                         | BoundStructuredExpressionKind::Borrow))
-                || is_contextual_numeric_literal(request, expectation.expression());
+                || contextual_numeric_kind(request, expectation.expression()).is_some();
 
             if present {
                 pending.push(ExpressionTypeExpectation::new(expectation.expression(), *contained));
@@ -466,7 +473,8 @@ where
 
         inference.add_expectation(variable, expectation.ty(), expectation.expression());
 
-        if contextual_variant {
+        // A function takes the type that its context expects. The check of the reference compares its signature with that.
+        if contextual_variant || names_callable(expression) {
             inference.add_evidence(variable, expectation.ty(), expectation.expression());
         }
 
@@ -477,15 +485,6 @@ where
                     && matches!(request.semantic_values().type_data(*target), TypeData::TraitView(_)) =>
             {
                 inference.replace_evidence(variable, expectation.ty());
-            }
-            (BoundExpression::Name(name), TypeData::Callable(_))
-                if matches!(
-                    name.target(),
-                    BoundReferenceTarget::Surface(symbol)
-                        if bray_symbols::CallableDefinitionId::try_new(symbol).is_some()
-                ) =>
-            {
-                inference.add_evidence(variable, expectation.ty(), expectation.expression());
             }
             (
                 BoundExpression::StructConstruction(construction),
@@ -564,36 +563,6 @@ where
             request.view().expression(call.callee()),
             Some(BoundExpression::LeadingDotVariant(_) | BoundExpression::UnqualifiedVariant(_))
         ),
-        _ => false,
-    }
-}
-
-fn is_contextual_numeric_literal<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    match request.view().expression(expression) {
-        Some(BoundExpression::Literal(literal)) => {
-            matches!(
-                literal.kind(),
-                BoundLiteralKind::Integer | BoundLiteralKind::Real | BoundLiteralKind::Imaginary
-            )
-        }
-        Some(BoundExpression::Unary(unary))
-            if matches!(
-                unary.operator(),
-                BoundOperator::Add | BoundOperator::Subtract | BoundOperator::BitwiseNot
-            ) =>
-        {
-            unary
-                .operands()
-                .first()
-                .is_some_and(|operand| is_contextual_numeric_literal(request, *operand))
-        }
-        Some(BoundExpression::Binary(binary)) if !is_boolean_result_operator(binary.operator()) => binary
-            .operands()
-            .iter()
-            .all(|operand| is_contextual_numeric_literal(request, *operand)),
         _ => false,
     }
 }

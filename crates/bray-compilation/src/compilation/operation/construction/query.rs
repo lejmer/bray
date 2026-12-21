@@ -183,7 +183,7 @@ impl Compilation {
             ))) = semantics.selections().expression(head)
                 && target.is_type_qualifier()
             {
-                return Ok(Some(target.result_type()));
+                return Ok(target.result_type());
             }
 
             // A head with generic arguments, as in `Holder<u32> { value = 1 }`, names the whole type.

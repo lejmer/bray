@@ -195,13 +195,13 @@ impl SemanticResolution {
 
     pub(in crate::compilation) fn new(
         expression: BoundExpressionId,
-        result_type: TypeId,
+        result_type: impl Into<Option<TypeId>>,
         expectations: impl IntoIterator<Item = (BoundExpressionId, TypeId)>,
         selection: Option<SelectedOperation>,
     ) -> Self {
         Self {
             expression,
-            result_type: Some(result_type),
+            result_type: result_type.into(),
             expectations: expectations.into_iter().collect(),
             selection: selection.map(SemanticSelection::Operation),
         }

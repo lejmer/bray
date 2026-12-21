@@ -249,7 +249,18 @@ impl Compilation {
         }
 
         let (result_type, operation) = if matches!(member, AnySymbolId::UnionVariant(_)) {
-            (receiver_type, None)
+            (Some(receiver_type), None)
+        } else if let AnySymbolId::CallableOverload(overload) = member {
+            let target = self.resolve_overload_member(
+                site,
+                overload,
+                surface.value(),
+                substitution,
+                receiver_type,
+                diagnostics,
+            )?;
+
+            (None, Some(SelectedOperation::Member(target)))
         } else {
             let Some(target) = self.resolve_direct_member_target(
                 site,
@@ -267,6 +278,41 @@ impl Compilation {
         };
 
         Ok(Some(SemanticResolution::new(expression, result_type, [], operation)))
+    }
+
+    /// Selects an overload. A call then selects the arm, from the arms that exist for the receiver's type.
+    fn resolve_overload_member(
+        &self,
+        site: &OperationSite<'_, '_>,
+        overload: bray_symbols::CallableOverloadSymbolId,
+        surface: &bray_symbols::TypeAssociatedSurface,
+        inherited: bray_symbols::GenericSubstitutionId,
+        receiver_type: TypeId,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<MemberTarget, FactQueryError> {
+        let context = site.binding_context;
+        let mut templates = Vec::new();
+
+        for arm in self.callable_overload_arms(context, overload)? {
+            // The declaration of the overload reports an arm that isn't a callable of the type.
+            let Some(member) = surface.member(arm) else {
+                continue;
+            };
+
+            let Some(substitution) =
+                self.member_substitution(context, surface, member.origin(), inherited, receiver_type, diagnostics)?
+            else {
+                continue;
+            };
+
+            if !self.member_implementation_applies(site, surface, member.origin(), substitution, diagnostics)? {
+                continue;
+            }
+
+            templates.extend(self.bind_callable_member_template(site, arm, substitution, diagnostics)?);
+        }
+
+        Ok(MemberTarget::overload(overload, templates))
     }
 
     pub(super) fn resolve_payload_field(

@@ -2,8 +2,8 @@ use bray_bound_tree::{BoundBlockItem, BoundUnit, BoundUnitKey, CheckedExpression
 use bray_checker::CheckerRequestContext;
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
-    DiagnosticNoteKind, DiagnosticResult, DiagnosticSourceEdit, DiagnosticSuggestion,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    DiagnosticNote, DiagnosticNoteKind, DiagnosticResult, DiagnosticSourceEdit, DiagnosticSuggestion,
     DiagnosticSuggestionApplicability, DiagnosticSuggestionKind, SeverityKind,
 };
 use bray_source::SourceSpan;
@@ -11,6 +11,44 @@ use bray_syntax::{BlockExpressionSyntax, BlockItemSyntax, ExpressionSyntax, Sour
 
 use crate::compilation::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
+
+/// Leaves out the expressions whose type is unknown because of another error inside them, or in the call that they name
+/// the callee of. The other error says what is wrong.
+pub(in crate::compilation) fn without_follow_on_type_errors(diagnostics: DiagnosticBag) -> DiagnosticBag {
+    let is_unknown_type =
+        |diagnostic: &Diagnostic| diagnostic.kind() == DiagnosticKind::CheckingCannotInferExpressionType;
+
+    if diagnostics
+        .by_kind(DiagnosticKind::CheckingCannotInferExpressionType)
+        .next()
+        .is_none()
+    {
+        return diagnostics;
+    }
+
+    let causes = diagnostics
+        .errors()
+        .filter(|diagnostic| !is_unknown_type(diagnostic))
+        .filter_map(Diagnostic::primary_span)
+        .collect::<Vec<_>>();
+
+    let follows = |diagnostic: &Diagnostic| {
+        is_unknown_type(diagnostic)
+            && diagnostic.primary_span().is_some_and(|span| {
+                causes.iter().any(|cause| {
+                    cause.source_id() == span.source_id()
+                        && (span.range().contains_range(cause.range()) || span.range().start() == cause.range().start())
+                })
+            })
+    };
+
+    diagnostics
+        .iter()
+        .filter(|diagnostic| !follows(diagnostic))
+        .cloned()
+        .collect::<Vec<_>>()
+        .into()
+}
 
 impl Compilation {
     pub(super) fn finish_expression_diagnostics(
@@ -20,7 +58,9 @@ impl Compilation {
         result: DiagnosticResult<CheckedExpressionSemantics>,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<CheckedExpressionSemantics>, FactQueryError> {
-        let (semantics, mut diagnostics) = result.into_parts();
+        let (semantics, diagnostics) = result.into_parts();
+
+        let mut diagnostics = without_follow_on_type_errors(diagnostics);
 
         let context = self.checker_context_for(key, cancellation)?;
 
