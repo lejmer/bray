@@ -570,6 +570,7 @@ mod tests {
             module app;
 
             struct OnMain
+                requires(main_thread_execution())
             {
                 destruct()
                     requires(main_thread_execution())
@@ -578,6 +579,7 @@ mod tests {
             }
 
             struct Pinned
+                requires(same_thread_execution())
             {
                 destruct()
                     requires(same_thread_execution())

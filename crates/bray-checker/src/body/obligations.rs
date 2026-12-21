@@ -1,5 +1,5 @@
 use std::cell::OnceCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_bound_tree::{BoundOperator, BoundSourceAnchor, PatternOperation};
@@ -116,6 +116,8 @@ pub struct FinalizerPromise {
     pub contract: Arc<CallableExecutionContract>,
     /// The variant of a successful `Result`. `None` means that the finalizer returns `unit`.
     pub success: Option<UnionVariantSymbolId>,
+    /// What the finalizer always requires. It follows from the type, so it holds wherever a value ends.
+    pub requires: BTreeSet<ConstantTermId>,
     /// Whether the finalizer is async and the body can't wait for it.
     pub waits: bool,
 }
@@ -693,10 +695,11 @@ impl<'body> Obligations<'body> {
                 .map(|term| decode_condition(self.premises.constants, *term, &receiver))
                 .collect::<Result<Vec<_>, SemanticValueStoreError>>()?;
 
-            if !entry
-                .iter()
-                .all(|condition| self.premises.decide(&mut facts, condition) == Some(true))
-            {
+            let holds = domain.entry.iter().zip(&entry).all(|(term, condition)| {
+                promise.requires.contains(term) || self.premises.decide(&mut facts, condition) == Some(true)
+            });
+
+            if !holds {
                 continue;
             }
 
@@ -734,6 +737,7 @@ impl<'body> Obligations<'body> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
     use std::sync::Arc;
 
     use bray_bound_tree::BoundOperator;
@@ -1373,6 +1377,7 @@ mod tests {
             let promise = FinalizerPromise {
                 contract: Arc::new(contract.clone()),
                 success,
+                requires: BTreeSet::new(),
                 waits: false,
             };
 

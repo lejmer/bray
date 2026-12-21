@@ -264,22 +264,22 @@ fn production_spin_lock_rejects_detached_authority() {
         ),
         (
             "let mut original = lock.lock(); let marker = original.acquisition;",
-            DiagnosticKind::CheckingTrustedWitnessTransferNotProven,
+            DiagnosticKind::CheckingIncompleteLifecycleStorage,
         ),
         (
             "let original = lock.lock(); let other = std.sync.SpinLock<u32>(8); let guard: std.sync.SpinLockGuard<u32> = { lock = &other, acquisition = original.acquisition };",
-            DiagnosticKind::CheckingTrustedWitnessTransferNotProven,
+            DiagnosticKind::CheckingIncompleteLifecycleStorage,
         ),
         (
             "let mut original = lock.lock(); original.lock = &lock;",
             DiagnosticKind::CheckingMissingMutationAuthority,
         ),
         (
-            "let mut original = lock; original.prepared.storage = std.memory.uninit<std.sync.spin_lock.State<u32>>();",
+            "let mut original = lock; original.prepared.locked = core.atomic.initialize<u32>(0);",
             DiagnosticKind::CheckingMissingMutationAuthority,
         ),
         (
-            "let forged: std.sync.SpinLock<u32> = { prepared = { instance = internal std.sync.spin_lock.Marker {}, storage = std.memory.uninit_from<std.sync.spin_lock.State<u32>>({ tickets = core.atomic.initialize<u32>(0), value = std.memory.uninit_from<u32>(8) }) } }; let guard = forged.lock();",
+            "let forged: std.sync.SpinLock<u32> = { prepared = { instance = internal std.sync.spin_lock.Marker {}, locked = core.atomic.initialize<u32>(0), value = core.memory.guarded<u32>(8) } }; let guard = forged.lock();",
             DiagnosticKind::CheckingTrustedObligationNotProven,
         ),
     ] {
@@ -289,6 +289,7 @@ fn production_spin_lock_rejects_detached_authority() {
             using internal std.sync;
             using std.memory;
             using core.atomic;
+            using core.memory;
             func production_probe()
             {{
                 let lock = std.sync.SpinLock<u32>(7);
@@ -336,7 +337,6 @@ fn production_guard_cleanup_survives_loop_payload_transitions() {
         "touch<Payload<T>>(payload);",
         "opaque();",
         "_ = take<T>(&mut pending);",
-        "await suspend();",
     ] {
         let application = production_sync_compilation(&format!(
             r#"
@@ -367,6 +367,7 @@ fn production_guard_cleanup_survives_loop_payload_transitions() {
             extern trusted func take<T>(pos pending: &mut Pending<T>) -> T;
             extern trusted async func suspend();
             async func production_probe<T>(pos lock: &std.sync.SpinLock<Payload<T>>, pos mut pending: Pending<T>)
+                with(disposable<T>())
                 requires(trusted std.sync.spin_lock.valid(&lock.prepared.instance))
             {{
                 while true

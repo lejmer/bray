@@ -8,7 +8,7 @@ use bray_lowering::{CompileTimeUnit, LoweredUnit, LoweringError, LoweringInput, 
 use bray_symbols::{AnySymbolId, ConstantTermData, StaticInstanceTemplateId};
 
 use super::super::Compilation;
-use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult, QueryPriority};
+use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, QueryPriority};
 
 type LoweredUnitComputation = (DiagnosticResult<Option<LoweredUnit>>, Box<[bray_binder::BinderDependency]>);
 
@@ -25,13 +25,7 @@ impl Compilation {
         &self,
         key: BoundUnitKey,
     ) -> Result<Arc<DiagnosticResult<Option<LoweredUnit>>>, FactQueryError> {
-        if let Some(result) = self.published_output_lowering(&key, &self.state.cancellation)? {
-            return Ok(result);
-        }
-
-        let published = self.lowered_unit_with_cancellation(key, &self.state.cancellation)?;
-
-        Ok(Arc::clone(published.result()))
+        self.lowered_unit_with_cancellation(key, &self.state.cancellation)
     }
 
     /// Returns one lowering result for a cancellable prioritized request.
@@ -45,7 +39,14 @@ impl Compilation {
             return Ok(result);
         }
 
-        let published = self.lowered_unit_with_cancellation_and_priority(key, cancellation, priority)?;
+        let published = self.unit_query_with_priority(
+            &self.state.lowered_units,
+            CompilationFactKey::LoweredUnit(key.clone()),
+            key.clone(),
+            cancellation,
+            priority,
+            |cancellation| self.compute_lowered_unit(&key, cancellation),
+        )?;
 
         Ok(Arc::clone(published.result()))
     }
@@ -76,26 +77,10 @@ impl Compilation {
         &self,
         key: BoundUnitKey,
         cancellation: &CancellationToken,
-    ) -> Result<Arc<PublishedUnitResult<Option<LoweredUnit>>>, FactQueryError> {
+    ) -> Result<Arc<DiagnosticResult<Option<LoweredUnit>>>, FactQueryError> {
         let priority = self.state.fact_runtime.current_priority()?.unwrap_or(QueryPriority::Normal);
 
-        self.lowered_unit_with_cancellation_and_priority(key, cancellation, priority)
-    }
-
-    fn lowered_unit_with_cancellation_and_priority(
-        &self,
-        key: BoundUnitKey,
-        cancellation: &CancellationToken,
-        priority: QueryPriority,
-    ) -> Result<Arc<PublishedUnitResult<Option<LoweredUnit>>>, FactQueryError> {
-        self.unit_query_with_priority(
-            &self.state.lowered_units,
-            CompilationFactKey::LoweredUnit(key.clone()),
-            key.clone(),
-            cancellation,
-            priority,
-            |cancellation| self.compute_lowered_unit(&key, cancellation),
-        )
+        self.lowered_unit_with_priority(key, cancellation, priority)
     }
 
     fn compute_lowered_unit(

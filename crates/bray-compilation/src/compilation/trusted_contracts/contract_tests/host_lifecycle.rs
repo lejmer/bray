@@ -198,10 +198,6 @@ fn production_retirement_owner_preserves_its_frozen_row_and_lock() {
             ("probe_retirement_move", None),
             ("probe_retirement_frozen_host", None),
             (
-                "probe_retirement_storage_loss",
-                Some(DiagnosticKind::CheckingTrustedObligationNotProven),
-            ),
-            (
                 "probe_retirement_identity_write",
                 Some(DiagnosticKind::CheckingMissingMutationAuthority),
             ),

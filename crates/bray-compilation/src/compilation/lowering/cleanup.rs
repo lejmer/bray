@@ -9,8 +9,8 @@ use bray_symbols::{
 };
 
 use super::super::Compilation;
-use super::elaboration::BodyProofs;
 use super::ended::may_need_cleanup;
+use super::proofs::BodyProofs;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {

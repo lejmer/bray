@@ -131,7 +131,7 @@ impl Compilation {
 
             let lowered = self.lowered_unit_with_cancellation(key, cancellation)?;
 
-            let Some(LoweredUnit::Mir(mir)) = lowered.result().value() else {
+            let Some(LoweredUnit::Mir(mir)) = lowered.value() else {
                 continue;
             };
 

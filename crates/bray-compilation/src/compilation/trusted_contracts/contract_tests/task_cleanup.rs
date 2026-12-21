@@ -294,6 +294,7 @@ fn task_observation_preserves_the_shared_owner_marker() {
         trusted predicate live(marker: &Marker);
 
         struct Owner
+            requires(trusted live(&self.marker))
         {
             marker: Marker;
 

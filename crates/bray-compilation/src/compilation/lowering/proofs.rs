@@ -1,0 +1,165 @@
+//! What the check of a body can prove, prepared only when something in the body needs a proof.
+
+use bray_bound_tree::BoundUnitKey;
+use bray_checker::body::{
+    BodyOwnership, BodyTypes, Obligations, calls_with_requirements, calls_with_trusted_guarantees,
+    calls_with_trusted_requirements, changed_types, evaluates_trusted, gets_trusted_evidence, limits_writes,
+    transfers_values,
+};
+
+use super::super::Compilation;
+use super::clauses::OwnClauses;
+use super::elaboration::BodyAnalysis;
+use super::ended::EndedTypes;
+use super::receiver::is_cleanup_body;
+use crate::fact::{CancellationToken, FactQueryError};
+
+/// What a body can prove, and what its own declaration states.
+pub(super) struct BodyProofs<'a> {
+    pub(super) own_clauses: &'a OwnClauses,
+    pub(super) has_postconditions: bool,
+    /// Whether the body runs at compile time, so it proves even the asserted requirements of its calls.
+    pub(super) compile_time: bool,
+    pub(super) ended: &'a EndedTypes,
+    /// Whether a proof can use the size limit, which depends on the width of a pointer.
+    pub(super) reads_pointer_width: bool,
+    pub(super) ownership: &'a BodyOwnership<'a>,
+    pub(super) obligations: &'a Obligations<'a>,
+}
+
+impl Compilation {
+    /// Derives what a body can prove.
+    pub(super) fn with_proofs<T>(
+        &self,
+        analysis: &BodyAnalysis<'_>,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+        check: impl FnOnce(&BodyProofs<'_>) -> Result<T, FactQueryError>,
+    ) -> Result<T, FactQueryError> {
+        self.with_proofs_when(analysis, key, false, cancellation, check)
+    }
+
+    /// Like `with_proofs`, but prepares what proofs need even when nothing in the body itself needs a proof, when
+    /// `required` says so.
+    pub(super) fn with_proofs_when<T>(
+        &self,
+        analysis: &BodyAnalysis<'_>,
+        key: &BoundUnitKey,
+        required: bool,
+        cancellation: &CancellationToken,
+        check: impl FnOnce(&BodyProofs<'_>) -> Result<T, FactQueryError>,
+    ) -> Result<T, FactQueryError> {
+        let BodyAnalysis { mir, facts, loans, terms, predicates, .. } = *analysis;
+        let constants = self.semantic_value_store()?;
+        let ended = self.ended_types(mir, facts, self.can_wait(key, cancellation)?, cancellation)?;
+        let compile_time = self.proves_requirements(key, cancellation)?;
+
+        let own_clauses = self.own_clauses(key, loans.declared_writes(), analysis.guard, cancellation)?;
+        let has_postconditions = own_clauses.has_postconditions;
+        let ownership = BodyOwnership::new(mir, facts, loans);
+
+        // Only postconditions, execution promises, the requirements of calls, the completion of finalizers, asserted
+        // checks, what must hold at the end of some blocks, union payloads, borrows of elements, trusted evidence about
+        // the values that end, copies and partial moves of values that the body's trusted requirements speak of and what a
+        // finalizer or a destructor requires need proofs, so other bodies skip their clauses.
+        let needs_proofs = required
+            || own_clauses.needs_proofs()
+            || (is_cleanup_body(key) && !own_clauses.requires.is_empty())
+            || (transfers_values(mir)
+                && own_clauses
+                    .as_body_clauses(compile_time)
+                    .state_trusted_entry(constants)
+                    .map_err(FactQueryError::SemanticValueStore)?)
+            || !ended.finalizers.is_empty()
+            || !mir.asserted_checks().is_empty()
+            || !mir.required_proofs().is_empty()
+            || ownership.needs_proofs()
+            || calls_with_requirements(mir, compile_time)
+            || calls_with_trusted_requirements(mir)
+            || calls_with_trusted_guarantees(mir)
+            || key.is_type_requirement()
+            || !self.type_requirements(changed_types(mir, constants), cancellation)?.is_empty();
+
+        let mut own_clauses = if needs_proofs {
+            let mut own_clauses = self.with_input_types(own_clauses, key, cancellation)?;
+
+            own_clauses.constraints = self.constraint_conditions(key, cancellation)?;
+
+            // What the body receives tells it about the thread it runs on.
+            let held = self.held_thread_conditions(&own_clauses.inputs, cancellation)?;
+            let entry = [&own_clauses.requires[..], &held].concat();
+
+            own_clauses.constraints.extend(held);
+            own_clauses.constraints.extend(self.known_thread(key, &entry, cancellation)?);
+
+            own_clauses
+        } else {
+            OwnClauses::default()
+        };
+
+        // What a type requires can speak of values of other types, which require something too.
+        let found = loop {
+            if !needs_proofs {
+                break None;
+            }
+
+            let clauses = own_clauses.as_body_clauses(compile_time);
+            let callees = self.known_callees(analysis, &clauses, key, cancellation)?;
+
+            let types = self.check_unit(key, cancellation, |request| {
+                BodyTypes::new(
+                    request,
+                    mir,
+                    &clauses,
+                    predicates.values(),
+                    &callees,
+                    loans.shared_change_parts(),
+                )
+            })?;
+
+            let required = self.type_requirements(types.described().iter().copied(), cancellation)?;
+
+            if required == own_clauses.types {
+                break Some((types, callees));
+            }
+
+            own_clauses.types = required;
+        };
+
+        let clauses = own_clauses.as_body_clauses(compile_time);
+
+        let (types, callees) = if let Some((types, callees)) = found {
+            // Only trusted evidence and write sets speak of raw memory. Evidence can say that a value is finished, or in a
+            // finalizer or a destructor which values are parts of its receiver. A call of a trusted predicate stands for
+            // the trusted condition.
+            let types = if calls_with_trusted_requirements(mir)
+                || evaluates_trusted(constants, predicates.values())
+                || clauses.promise_trusted_conditions()
+                || clauses.require_trusted_of_values()
+                || clauses
+                    .state_trusted_entry(constants)
+                    .map_err(FactQueryError::SemanticValueStore)?
+                || limits_writes(clauses.promises)
+                || gets_trusted_evidence(mir, &callees)
+            {
+                self.with_trusted_types(types, analysis, &clauses, &callees, key, cancellation)?
+            } else {
+                types
+            };
+
+            (types, callees)
+        } else {
+            Default::default()
+        };
+
+        check(&BodyProofs {
+            own_clauses: &own_clauses,
+            has_postconditions,
+            compile_time,
+            ended: &ended,
+            reads_pointer_width: types.reads_pointer_width(),
+            ownership: &ownership,
+            obligations: &Obligations::new(mir, facts, terms, constants, clauses, types, &callees),
+        })
+    }
+}

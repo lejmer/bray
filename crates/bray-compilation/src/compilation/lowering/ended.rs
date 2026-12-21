@@ -158,9 +158,18 @@ impl Compilation {
             panic!("a finalizer has a callable type");
         };
 
+        let requires = callable
+            .phase_behaviors()
+            .invocation()
+            .predicate_requirements()
+            .iter()
+            .filter_map(|predicate| predicate.condition())
+            .collect();
+
         Ok(Some(FinalizerPromise {
             contract: Arc::new(contract),
             success,
+            requires,
             waits: callable.execution() == CallableExecution::Asynchronous && !can_wait,
         }))
     }

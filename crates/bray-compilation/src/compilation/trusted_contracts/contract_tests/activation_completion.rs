@@ -16,20 +16,20 @@ fn activation_retirement_does_not_preserve_dispatch_ownership() {
                 pos ready: bray.runtime.bootstrap.activation.callback.Ready,
             ) -> bray.runtime.bootstrap.activation.Progress
                 requires(
-                    trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
+                    trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
                     trusted bray.runtime.bootstrap.entry.native_entry(),
                     trusted bray.runtime.bootstrap.pool.protocol_access(),
                     trusted bray.runtime.bootstrap.activation.execution.retiring(pointer = cursor.pointer),
                 )
             {{
                 _ = trusted bray.runtime.bootstrap.activation.execution.invoke(cursor, callback, ready, {operation}, 0);
-                let (progress, _, _, _, _) = bray.runtime.bootstrap.activation.execution.invoke(cursor, callback, ready, 0, 0);
+                let (progress, _, _, _) = bray.runtime.bootstrap.activation.execution.invoke(cursor, callback, ready, 0, 0);
                 return progress;
             }}
             "#
         );
 
-        (caller, (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven), "let (progress, _, _, _, _) = bray.runtime.bootstrap.activation.execution.invoke", "selected")
+        (caller, (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven), "let (progress, _, _, _) = bray.runtime.bootstrap.activation.execution.invoke", "selected")
     });
 
     super::fixtures::assert_production_contracts(cases);
@@ -52,13 +52,13 @@ fn activation_deferred_retirement_preserves_dispatch_ownership() {
             pos ready: bray.runtime.bootstrap.activation.callback.Ready,
         )
             requires(
-                trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
+                trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
                 trusted bray.runtime.bootstrap.entry.native_entry(),
                 trusted bray.runtime.bootstrap.pool.protocol_access(),
                 trusted bray.runtime.bootstrap.activation.execution.retiring(pointer = cursor.pointer),
             )
         {
-            let (_, _, _, status, _) = trusted bray.runtime.bootstrap.activation.execution.invoke(cursor, callback, ready, 5, 0);
+            let (_, _, status, _) = trusted bray.runtime.bootstrap.activation.execution.invoke(cursor, callback, ready, 5, 0);
 
             if status == 0
             {
@@ -171,7 +171,7 @@ fn activation_completion_requires_the_exact_admitted_destination() {
                 pos other_destination: usize,
             )
                 requires(
-                    trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
+                    trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
                     trusted bray.runtime.bootstrap.entry.native_entry(),
                     trusted bray.runtime.bootstrap.pool.protocol_access(),
                 )

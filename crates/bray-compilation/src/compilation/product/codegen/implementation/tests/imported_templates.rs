@@ -369,6 +369,7 @@ fn imported_completed_results_retain_concrete_cleanup_lanes() {
         using example.dependency.templates.identity;
 
         struct Guard
+            requires(main_thread_execution())
         {
             destruct()
                 requires(main_thread_execution())

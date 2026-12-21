@@ -52,7 +52,8 @@ fn production_channel_rejects_fabrication_and_protocol_access() {
         r#"
         module app;
 
-        using std.channel;
+        using core.memory;
+        using internal std.channel;
         func genuine() -> Result<unit, std.channel.ChannelError>
         {
             let (sender, receiver) = try std.channel.bounded<u32>(capacity = 2);
@@ -64,11 +65,11 @@ fn production_channel_rejects_fabrication_and_protocol_access() {
             sender.close();
             return Ok(unit);
         }
-        func fabricated(pos pointer: DataPointer<std.channel.ChannelCore<u32>>)
+        func fabricated(pos shared: core.memory.SharedOwner<std.channel.ChannelCore<u32>>)
         {
             let sender: std.channel.Sender<u32> =
             {
-                owner = { instance = std.channel.owner.Marker {}, core = pointer },
+                owner = { instance = std.channel.owner.Marker {}, core = shared },
             };
             _ = sender.try_send(1);
         }
@@ -86,27 +87,32 @@ fn production_channel_rejects_fabrication_and_protocol_access() {
         "#,
     );
 
-    for (name, site) in [
+    let missing = DiagnosticKind::CheckingTrustedObligationNotProven;
+
+    for (name, rejection) in [
         ("genuine", None),
-        ("fabricated", Some("sender.try_send(1)")),
-        ("expose_protocol", Some("std.channel.channel_core<u32>(&sender.owner)")),
-        ("change_kind", Some("_ = receiver.try_receive()")),
+        ("fabricated", Some((missing, "sender.try_send(1)"))),
+        (
+            "expose_protocol",
+            Some((missing, "std.channel.channel_core<u32>(&sender.owner)")),
+        ),
+        (
+            "change_kind",
+            Some((DiagnosticKind::CheckingIncompleteLifecycleStorage, "sender.owner")),
+        ),
     ] {
         let key = source_function_body_key(&application, name);
         let source_id = key.source().syntax().source_id();
 
         let checked = application.lowered_unit(key).expect("fixture callable must lower successfully");
 
-        if let Some(site) = site {
+        if let Some((kind, site)) = rejection {
             let source = application.source(source_id).expect("the fixture source is retained");
 
             assert!(
-                checked
-                    .diagnostics()
-                    .by_kind(DiagnosticKind::CheckingTrustedObligationNotProven)
-                    .any(|diagnostic| {
-                        crate::test_support::diagnostic_at_call(diagnostic, source_id, source.text(), site)
-                    }),
+                checked.diagnostics().by_kind(kind).any(|diagnostic| {
+                    crate::test_support::diagnostic_at_call(diagnostic, source_id, source.text(), site)
+                }),
                 "{name}: {:?}",
                 checked.diagnostics()
             );

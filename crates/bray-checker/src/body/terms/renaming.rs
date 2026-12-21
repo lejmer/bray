@@ -237,18 +237,22 @@ impl TermAnalysis<'_> {
         let (before, behind) = projections.split_at(reference);
 
         // A place that only a declaration names, such as the field that a call lends, lies inside what the body tracks.
-        if paths.leading_to(storage, before).1 < before.len() {
-            return None;
-        }
+        let (_, tracked) = paths.leading_to(storage, before);
 
-        let path = paths.exact(storage, before)?;
+        let path = paths.exact(storage, &before[..tracked])?;
+
+        let holder = before[tracked..]
+            .iter()
+            .try_fold(self.read(state, path), |holder, projection| {
+                component(projection.kind()).map(|part| part_of(&holder, part))
+            })?;
 
         // A raw pointer says nothing about what it addresses.
         if self.behind_raw_pointer(behind) {
             return None;
         }
 
-        let borrowed = match borrow_name(&self.read(state, path)) {
+        let borrowed = match borrow_name(&holder) {
             Some(BodyValueName::Reborrow(operation)) => {
                 let place = self.borrowed_place(operation);
                 let projections = [place.projections(), &behind[1..]].concat();
@@ -256,6 +260,8 @@ impl TermAnalysis<'_> {
                 return self.referent(state, place.storage(), &projections);
             }
             Some(BodyValueName::Borrow(borrowed)) => Some(borrowed),
+            // Only what the body tracks has a name for what an unknown reference in it reaches.
+            _ if tracked < before.len() => return None,
             _ => None,
         };
 

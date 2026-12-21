@@ -343,7 +343,7 @@ fn physical_entry_origin_does_not_erase_a_local_lifetime_anchor() {
 
         bray_testing::assert_goal_state_diagnostic_outcome(
             checked.diagnostics(),
-            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            (!valid).then_some(DiagnosticKind::CheckingEscapingStorageDependency),
             &source,
         );
     }

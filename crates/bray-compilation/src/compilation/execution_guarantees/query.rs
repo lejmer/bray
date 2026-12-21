@@ -1468,11 +1468,6 @@ extern trusted func existing() -> DataPointer<u8>
                         requires(trusted live(marker = &self.prepared.instance))
                     {{
                     }}
-
-                    trusted destruct()
-                        requires(trusted live(marker = &self.prepared.instance))
-                    {{
-                    }}
                 }}
 
                 struct Outgoing

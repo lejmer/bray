@@ -25,7 +25,8 @@ fn inactive_exit_authority_requires_the_unchanged_whole_owner() {
                 {
                     identity = selected.identity,
                     native_thread = selected.native_thread,
-                    cleanup = none
+                    cleanup = none,
+                    domain_cleanup = none
                 };
                 inspect(&fake);
             "#,
@@ -75,7 +76,7 @@ fn activation_dispatch_requires_exact_native_ownership() {
             false,
         ),
         (
-            "requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor))",
+            "requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))",
             true,
         ),
     ].into_iter().enumerate().map(|(case, (requirements, valid))| {
@@ -97,13 +98,13 @@ fn activation_dispatch_requires_exact_native_ownership() {
                 )
                 {requirements}
             {{
-                let (progress, _, _, _, _) = bray.runtime.bootstrap.activation.execution.invoke(cursor, callback, ready, 0, 0);
+                let (progress, _, _, _) = bray.runtime.bootstrap.activation.execution.invoke(cursor, callback, ready, 0, 0);
                 return progress;
             }}
         "#
         );
 
-        (caller, (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven), "let (progress, _, _, _, _) = bray.runtime.bootstrap.activation.execution.invoke", "selected")
+        (caller, (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven), "let (progress, _, _, _) = bray.runtime.bootstrap.activation.execution.invoke", "selected")
     });
 
     super::fixtures::assert_production_contracts(cases);
@@ -379,7 +380,7 @@ fn activation_header_access_retains_ownership_and_excludes_overlapping_borrows()
                 pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
                 pos other: DataPointer<bray.runtime.bootstrap.activation.Header>,
             )
-                requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor))
+                requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
             {{
                 {body}
             }}

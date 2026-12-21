@@ -430,8 +430,11 @@ async func abandon(pos owner: Owner) { panic("body"); }
             ))
             .expect("fixture callable must lower successfully");
 
-        // The guarantee names the moved field itself, so moving it transfers the witness.
-        assert!(!nominal.diagnostics().has_errors(), "{nominal:#?}");
+        // The guarantee belongs to the complete struct, so its field can't take the witness along.
+        bray_testing::assert_goal_state_diagnostic_kind(
+            nominal.diagnostics(),
+            bray_diagnostics::DiagnosticKind::CheckingTrustedWitnessTransferNotProven,
+        );
 
         for name in ["retain_existing_exit", "take_existing_exit"] {
             let lowered = compilation

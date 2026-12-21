@@ -173,11 +173,6 @@ fn guarded_borrowed_fields_compose_through_construction_and_calls() {
         {
             marker: Marker;
             active: bool;
-
-            trusted destruct()
-                requires(trusted live(owner = &self.marker))
-            {
-            }
         }
 
         trusted predicate live(owner: &Marker);

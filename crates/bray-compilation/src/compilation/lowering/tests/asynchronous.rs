@@ -690,6 +690,7 @@ fn completed_result_cleanup_retains_its_separate_execution_phase() {
         module app;
 
         struct Guard
+            requires(same_thread_execution())
         {
             destruct()
                 requires(same_thread_execution())

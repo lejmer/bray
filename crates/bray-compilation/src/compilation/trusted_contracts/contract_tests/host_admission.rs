@@ -194,7 +194,7 @@ fn driver_view_keeps_its_source_acquisition_with_the_complete_owner() {
 
         bray_testing::assert_goal_state_diagnostic_outcome(
             lowered.diagnostics(),
-            (!valid).then_some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven),
+            (!valid).then_some(DiagnosticKind::CheckingIncompleteLifecycleStorage),
             &caller,
         );
     }
@@ -203,20 +203,27 @@ fn driver_view_keeps_its_source_acquisition_with_the_complete_owner() {
 #[test]
 #[ignore = "tier:proof"]
 fn production_storage_lease_requires_admission_evidence() {
-    for (admission, body, valid) in [
-        (true, "let status = retire(pointer);", true),
-        (false, "let status = retire(pointer);", false),
-        (false, "let address = activate(pointer, description);", false),
+    let missing = Some(DiagnosticKind::CheckingTrustedObligationNotProven);
+
+    for (admission, body, rejection) in [
+        (true, "let status = retire(pointer);", None),
+        (false, "let status = retire(pointer);", missing),
+        (false, "let address = activate(pointer, description);", missing),
         (
             false,
-            "trusted claim(description, pointer); let status = retire(pointer);",
-            false,
+            "_ = trusted admit_value(descriptor, pointer); let status = retire(pointer);",
+            missing,
         ),
-        (true, "lease = empty_lease(); let status = retire(pointer);", false),
+        // The pointer borrows the lease, so nothing can replace the lease behind it.
+        (
+            true,
+            "lease = empty_lease(); let status = retire(pointer);",
+            Some(DiagnosticKind::CheckingConflictingBorrow),
+        ),
         (
             true,
             "let address = activate(pointer, description); std.memory.write<u8>(address, 1);",
-            false,
+            missing,
         ),
     ] {
         let caller = format!(
@@ -251,14 +258,7 @@ fn production_storage_lease_requires_admission_evidence() {
             .lowered_unit(crate::test_support::source_function_body_key(&compilation, "probe"))
             .expect("fixture callable must lower successfully");
 
-        assert_eq!(!lowered.diagnostics().has_errors(), valid, "{caller}: {lowered:#?}");
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                lowered.diagnostics(),
-                bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
+        bray_testing::assert_goal_state_diagnostic_outcome(lowered.diagnostics(), rejection, &caller);
     }
 }
 
@@ -297,14 +297,14 @@ fn production_host_authority_cannot_be_constructed_from_fields() {
         ("let moved = lease; let host = host_value(&moved, &mut anchor);", None),
         (
             "let fake: HostLease = { acquisition = lease.acquisition, synchronization = lease.synchronization, owner = lease.owner, active = true }; let host = host_value(&fake, &mut anchor);",
-            Some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven),
+            Some(DiagnosticKind::CheckingIncompleteLifecycleStorage),
         ),
         (
             "let fake: HostLease = { acquisition = lease.acquisition, synchronization = lease.synchronization, owner = lease.owner, active = lease.active };",
-            Some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven),
+            Some(DiagnosticKind::CheckingIncompleteLifecycleStorage),
         ),
         (
-            "let mut fake: HostAnchor = { owner = anchor.owner }; let value = host_value(&lease, &mut fake);",
+            "let mut fake: HostAnchor = { acquisition = Acquisition {}, owner = anchor.owner }; let value = host_value(&lease, &mut fake);",
             Some(DiagnosticKind::CheckingTrustedObligationNotProven),
         ),
         (

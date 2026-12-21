@@ -91,7 +91,7 @@ impl Compilation {
         if key.is_static_initializer() {
             let lowered = self.lowered_unit_with_cancellation(key.clone(), cancellation)?;
 
-            diagnostics.add_range(lowered.result().diagnostics().iter().cloned());
+            diagnostics.add_range(lowered.diagnostics().iter().cloned());
 
             if diagnostics.has_errors() {
                 return Ok(DiagnosticResult::new(None, diagnostics));
@@ -139,7 +139,7 @@ impl Compilation {
     ) -> Result<(), FactQueryError> {
         let body = self.lowered_unit_with_cancellation(key.clone(), cancellation)?;
 
-        diagnostics.add_range(body.result().diagnostics().clone());
+        diagnostics.add_range(body.diagnostics().clone());
 
         Ok(())
     }

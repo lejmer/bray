@@ -95,7 +95,7 @@ impl Compilation {
 }
 
 /// Whether a unit is the body of a finalizer or a destructor.
-fn is_cleanup_body(key: &BoundUnitKey) -> bool {
+pub(super) fn is_cleanup_body(key: &BoundUnitKey) -> bool {
     key.kind() == BoundUnitKind::CallableBody
         && matches!(key.declared_owner().kind(), SymbolKind::Destructor | SymbolKind::Finalizer)
 }
