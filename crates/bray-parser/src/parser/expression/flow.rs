@@ -121,10 +121,14 @@ mod tests {
 
     #[test]
     fn parser_parses_with_expressions() {
-        let cases = [(
+        let cases = [
             "with value: Item = source { yield value; }",
-            "with value: Item = source { yield value; }",
-        )];
+            "with (stored, version): (&StoreView, Version) = store { yield version; }",
+            "with Point { x, y } = source { yield x; }",
+            "with Point { x, y }: Point = source { yield x; }",
+            "with { x, y } = source { yield x; }",
+        ]
+        .map(|text| (text, text));
 
         assert_expression_cases_to_eof_for_test(&cases);
     }

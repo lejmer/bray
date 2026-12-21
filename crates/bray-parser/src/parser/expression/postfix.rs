@@ -1,8 +1,9 @@
 use bray_diagnostics::DiagnosticNoteKind;
 use bray_syntax::{
     CallOperationSyntax, ConversionOperationSyntax, ElementIndexOperationSyntax, ExpressionSyntax,
-    GenericArgumentListSyntax, MemberAccessOperationSyntax, NullablePropagationOperationSyntax,
-    PrimaryExpressionSyntax, SliceIndexOperationSyntax, SyntaxKind, TargetSelectionOperationSyntax,
+    ExpressionSyntaxBuilder, GenericArgumentListSyntax, MemberAccessOperationSyntax,
+    NullablePropagationOperationSyntax, PrimaryExpressionSyntax, SliceIndexOperationSyntax, SyntaxKind,
+    TargetSelectionOperationSyntax,
 };
 
 use crate::parser::state::Parser;
@@ -36,7 +37,7 @@ impl Parser {
             };
 
             expression = match operation {
-                PostfixOperationStart::MemberAccess => self.parse_member_access_postfix(expression),
+                PostfixOperationStart::MemberAccess => self.parse_member_access_postfix(expression, at_boundary),
                 PostfixOperationStart::TargetSelection => self.parse_target_selection_postfix(expression),
                 PostfixOperationStart::Index if self.should_parse_slice_index_operation() => {
                     self.parse_slice_index_postfix(expression, at_boundary)
@@ -68,12 +69,19 @@ impl Parser {
         builder.build()
     }
 
-    fn parse_member_access_postfix(&mut self, expression: ExpressionSyntax) -> ExpressionSyntax {
+    /// Parses a member access after an expression, and the body of a construction when one follows, as in
+    /// `Holder<u32>.Entry { value = 1 }`.
+    fn parse_member_access_postfix(
+        &mut self,
+        expression: ExpressionSyntax,
+        at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
+    ) -> ExpressionSyntax {
         let start = expression.full_range().start();
         let mut builder = ExpressionSyntax::builder(self.syntax_source(), start);
 
         builder.push_expression(expression);
         builder.push_member_access_operation(self.parse_member_access_operation());
+        self.parse_construction_body_postfix(&mut builder, at_boundary);
 
         builder.build()
     }
@@ -124,12 +132,19 @@ impl Parser {
 
         builder.push_expression(expression);
         builder.push_generic_argument_list(self.parse_expression_generic_argument_list());
+        self.parse_construction_body_postfix(&mut builder, at_boundary);
 
+        builder.build()
+    }
+
+    fn parse_construction_body_postfix(
+        &mut self,
+        builder: &mut ExpressionSyntaxBuilder,
+        at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
+    ) {
         if self.at(SyntaxKind::OpenBraceToken) && !at_boundary(self) {
             builder.push_struct_construction_body(self.parse_struct_construction_body());
         }
-
-        builder.build()
     }
 
     /// Parses a generic argument list that follows an expression. Its syntax errors suggest that the `<` may have been
@@ -724,6 +739,8 @@ mod tests {
             ("Holder<u32> { value = 1 };", 1),
             ("Holder<u32> {};", 1),
             ("Holder<u32> { value = 1 }.value;", 1),
+            ("Holder<u32>.Entry { value = 1 };", 1),
+            ("Holder<u32>.Entry {}.value;", 1),
             ("Holder<u32>;", 0),
         ] {
             let sources = source_store([text]);

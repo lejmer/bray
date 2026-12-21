@@ -334,7 +334,10 @@ impl Sequence<T>
 
     static func empty() -> Self
     {
-        return Sequence { length = 0 };
+        return Sequence
+        {
+            length = 0
+        };
     }
 }
 
