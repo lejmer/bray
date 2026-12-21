@@ -3299,6 +3299,13 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::ConstantCallArgumentsMustSatisfyRequirements
         | DiagnosticNoteKind::BreakConstantCycle
         | DiagnosticNoteKind::ConstantOperationNeedsAcceptedOperands => constant_note_template(kind),
+        DiagnosticNoteKind::BorrowMentionedInput
+        | DiagnosticNoteKind::RemoveExternalWrite
+        | DiagnosticNoteKind::BorrowEntryShared
+        | DiagnosticNoteKind::NameOwnedEntryValue
+        | DiagnosticNoteKind::ResultBorrowRequiresDeclaration
+        | DiagnosticNoteKind::StoredBorrowRequiresOwnedInput
+        | DiagnosticNoteKind::KeepIsolatedStorageUnreached => dependency_note_template(kind),
         DiagnosticNoteKind::BreakStaticCycle
         | DiagnosticNoteKind::MarkStaticThreadLocal
         | DiagnosticNoteKind::EndStaticAnywhere
@@ -3372,13 +3379,6 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::EscapingStorageDependencyResolution => {
             MessageTemplate::new(NOTE_ESCAPING_STORAGE_DEPENDENCY_RESOLUTION)
         }
-        DiagnosticNoteKind::ResultBorrowRequiresDeclaration => {
-            MessageTemplate::new(NOTE_RESULT_BORROW_REQUIRES_DECLARATION)
-        }
-        DiagnosticNoteKind::StoredBorrowRequiresOwnedInput => {
-            MessageTemplate::new(NOTE_STORED_BORROW_REQUIRES_OWNED_INPUT)
-        }
-        DiagnosticNoteKind::KeepIsolatedStorageUnreached => MessageTemplate::new(NOTE_KEEP_ISOLATED_STORAGE_UNREACHED),
         DiagnosticNoteKind::AsynchronousCallableRequired => MessageTemplate::new(NOTE_ASYNCHRONOUS_CALLABLE_REQUIRED),
         DiagnosticNoteKind::ExecutableEntrypointRequired => MessageTemplate::new(NOTE_EXECUTABLE_ENTRYPOINT_REQUIRED),
         DiagnosticNoteKind::EntrypointDirectiveRequiresExecutableProduct => {
@@ -3449,10 +3449,6 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::NameChangedStorage => MessageTemplate::new(NOTE_NAME_CHANGED_STORAGE),
         DiagnosticNoteKind::StateConditionWithoutCycle => MessageTemplate::new(NOTE_STATE_CONDITION_WITHOUT_CYCLE),
         DiagnosticNoteKind::DeclareTrustedCapability => MessageTemplate::new(NOTE_DECLARE_TRUSTED_CAPABILITY),
-        DiagnosticNoteKind::BorrowMentionedInput => MessageTemplate::new(NOTE_BORROW_MENTIONED_INPUT),
-        DiagnosticNoteKind::RemoveExternalWrite => MessageTemplate::new(NOTE_REMOVE_EXTERNAL_WRITE),
-        DiagnosticNoteKind::BorrowEntryShared => MessageTemplate::new(NOTE_BORROW_ENTRY_SHARED),
-        DiagnosticNoteKind::NameOwnedEntryValue => MessageTemplate::new(NOTE_NAME_OWNED_ENTRY_VALUE),
         DiagnosticNoteKind::KeepUniqueValueInStatic => MessageTemplate::new(NOTE_KEEP_UNIQUE_VALUE_IN_STATIC),
         DiagnosticNoteKind::FinishBorrowBeforeAccess => MessageTemplate::new(NOTE_FINISH_BORROW_BEFORE_ACCESS),
         DiagnosticNoteKind::LetOneValueBorrowTheOther => MessageTemplate::new(NOTE_LET_ONE_VALUE_BORROW_THE_OTHER),
@@ -3531,6 +3527,24 @@ const fn array_generator_note_template(kind: DiagnosticNoteKind) -> MessageTempl
             "Use a range with as many elements as the array, or establish the number before the generator, for example with `assert(count == N)` for the range `0..count` and an array of length `N`.",
         )]),
         _ => panic!("only a note about array generators has a template here"),
+    }
+}
+
+/// Returns the notes about the clauses that say what a declaration keeps, writes and leaves alone.
+const fn dependency_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
+    match kind {
+        DiagnosticNoteKind::BorrowMentionedInput => MessageTemplate::new(NOTE_BORROW_MENTIONED_INPUT),
+        DiagnosticNoteKind::RemoveExternalWrite => MessageTemplate::new(NOTE_REMOVE_EXTERNAL_WRITE),
+        DiagnosticNoteKind::BorrowEntryShared => MessageTemplate::new(NOTE_BORROW_ENTRY_SHARED),
+        DiagnosticNoteKind::NameOwnedEntryValue => MessageTemplate::new(NOTE_NAME_OWNED_ENTRY_VALUE),
+        DiagnosticNoteKind::ResultBorrowRequiresDeclaration => {
+            MessageTemplate::new(NOTE_RESULT_BORROW_REQUIRES_DECLARATION)
+        }
+        DiagnosticNoteKind::StoredBorrowRequiresOwnedInput => {
+            MessageTemplate::new(NOTE_STORED_BORROW_REQUIRES_OWNED_INPUT)
+        }
+        DiagnosticNoteKind::KeepIsolatedStorageUnreached => MessageTemplate::new(NOTE_KEEP_ISOLATED_STORAGE_UNREACHED),
+        _ => panic!("only a note about dependency clauses has a template here"),
     }
 }
 
