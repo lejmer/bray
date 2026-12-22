@@ -126,6 +126,10 @@ impl InterfaceSemantics {
             left.owner < right.owner
         })?;
 
+        check_record_order(&self.trait_refinements, Kind::TraitRefinement, |left, right| {
+            left.owner < right.owner
+        })?;
+
         check_record_order(&self.callable_signatures, Kind::CallableSignature, |left, right| {
             left.owner < right.owner
         })?;

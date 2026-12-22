@@ -77,6 +77,8 @@ pub enum InterfaceSemanticRecordKind {
     CallFacts,
     /// What is true of every value of a type.
     TypeRequirements,
+    /// The trait application that a refinement refines.
+    TraitRefinement,
     /// Source-independent checked declaration-owned template.
     DeclarationTemplate,
     /// Public implementation subject and applied trait.
@@ -103,6 +105,7 @@ impl InterfaceSemanticRecordKind {
             Self::CallableContracts => "callable_contracts",
             Self::CallFacts => "call_facts",
             Self::TypeRequirements => "type_requirements",
+            Self::TraitRefinement => "trait_refinement",
             Self::DeclarationTemplate => "declaration_template",
             Self::Implementation => "implementation",
             Self::TargetProperty => "target_property",

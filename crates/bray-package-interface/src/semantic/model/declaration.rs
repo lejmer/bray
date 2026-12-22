@@ -313,6 +313,36 @@ impl<I: SemanticIds> TypeRequirementsRecord<I> {
     }
 }
 
+/// The trait application that one trait refinement refines.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct TraitRefinementRecord<I: SemanticIds = SymbolIds> {
+    pub(crate) owner: I::Symbol<AnySymbolId>,
+    pub(crate) application: I::TraitApplication,
+}
+
+/// A `TraitRefinementRecord` with artifact-local identities.
+pub type InterfaceTraitRefinement = TraitRefinementRecord<InterfaceIds>;
+
+/// A `TraitRefinementRecord` loaded into a compilation.
+pub type ImportedTraitRefinement = TraitRefinementRecord;
+
+impl<I: SemanticIds> TraitRefinementRecord<I> {
+    /// Creates the record.
+    pub const fn new(owner: I::Symbol<AnySymbolId>, application: I::TraitApplication) -> Self {
+        Self { owner, application }
+    }
+
+    /// Returns the refinement.
+    pub const fn owner(&self) -> &I::Symbol<AnySymbolId> {
+        &self.owner
+    }
+
+    /// Returns the refined application, in terms of the refinement's own parameters.
+    pub const fn application(&self) -> &I::TraitApplication {
+        &self.application
+    }
+}
+
 /// One checked template, addressed by its declaration, kind and ordinal.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 #[semantic(family = Template)]

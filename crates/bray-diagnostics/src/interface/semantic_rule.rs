@@ -103,6 +103,8 @@ define_interface_rules! {
         TraitMemberOwner => "trait_member_owner";
         /// A trait application names a symbol that is not a trait.
         TraitApplicationNotTrait => "trait_application_not_trait";
+        /// A refined trait application belongs to a declaration that is not a trait.
+        RefinementOwnerNotTrait => "refinement_owner_not_trait";
         /// A semantic record is not in strictly increasing key order after the previous record.
         RecordOrder => "record_order";
         /// Coherence records are not in strictly increasing order.

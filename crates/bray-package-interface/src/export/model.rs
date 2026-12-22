@@ -439,6 +439,7 @@ fn canonicalize_owner_addressed_semantics(mut semantics: InterfaceSemantics) -> 
     Arc::make_mut(&mut semantics.callable_contracts).sort();
     Arc::make_mut(&mut semantics.call_facts).sort();
     Arc::make_mut(&mut semantics.type_requirements).sort();
+    Arc::make_mut(&mut semantics.trait_refinements).sort();
     Arc::make_mut(&mut semantics.callable_signatures).sort();
     Arc::make_mut(&mut semantics.generic_declarations).sort();
     Arc::make_mut(&mut semantics.callable_parameter_defaults).sort();

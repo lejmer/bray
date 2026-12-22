@@ -34,6 +34,7 @@ impl InterfaceSemantics {
             self.callable_contracts.len(),
             self.call_facts.len(),
             self.type_requirements.len(),
+            self.trait_refinements.len(),
             self.callable_signatures.len(),
             self.generic_declarations.len(),
             self.callable_parameter_defaults.len(),

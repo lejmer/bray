@@ -41,6 +41,12 @@ impl InterfaceSemantics {
                 .map_err(|error| semantic_record_error(error, InterfaceSemanticRecordKind::TypeRequirements, index))?;
         }
 
+        for (index, record) in self.trait_refinements.iter().enumerate() {
+            self.validate_references(record, symbol_count, dependency_count)
+                .and_then(|()| validate_refinement_owner(&record.owner, surface))
+                .map_err(|error| semantic_record_error(error, InterfaceSemanticRecordKind::TraitRefinement, index))?;
+        }
+
         for (index, signature) in self.callable_signatures.iter().enumerate() {
             self.validate_references(signature, symbol_count, dependency_count)
                 .and_then(|()| self.validate_callable_signature(signature, surface))
@@ -504,6 +510,17 @@ fn has_own_arguments(
         Some(arguments) => semantics.substitution_at(*arguments)?.owner() == *declaration,
         None => true,
     })
+}
+
+fn validate_refinement_owner(
+    owner: &InterfaceSymbolReference,
+    surface: &PackageInterfaceSurface,
+) -> Result<(), InterfaceValidationError> {
+    if validate_symbol_kind(owner, surface)? != SymbolKind::Trait {
+        return Err(broken_declaration_rule(Rule::RefinementOwnerNotTrait, declaration_subject(owner)));
+    }
+
+    Ok(())
 }
 
 fn validate_callable_parameter_default(

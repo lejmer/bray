@@ -83,7 +83,7 @@ pub use semantic::{
     ImportedCallableParameterDefault, ImportedCallableSignature, ImportedConstraint, ImportedDeclarationTemplate,
     ImportedDeclaredType, ImportedGenericDeclaration, ImportedImplementation, ImportedPredicateDefinition,
     ImportedRuntimeRequirement, ImportedSemanticRecord, ImportedSemantics, ImportedSourceProvenance,
-    ImportedTargetProperty, ImportedTypeRequirements, InterfaceAbiDependency, InterfaceCallFacts,
+    ImportedTargetProperty, ImportedTraitRefinement, ImportedTypeRequirements, InterfaceAbiDependency, InterfaceCallFacts,
     InterfaceCallableContract, InterfaceCallableInstance, InterfaceCallableInstanceId,
     InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceCheckedTemplate,
     InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateDispatch, InterfaceCheckedTemplateInputKind,
@@ -97,7 +97,7 @@ pub use semantic::{
     InterfaceSemanticRecordKind, InterfaceSemanticTableKind, InterfaceSemantics, InterfaceSourceProvenance,
     InterfaceStaticReference, InterfaceSymbolResolver, InterfaceTargetPropertyDependency, InterfaceTraitApplication,
     InterfaceTraitApplicationId, InterfaceType, InterfaceTypeId, InterfaceTypeRepresentation,
-    InterfaceTypeRequirements, commit_interface_semantic_fragments, decode_semantics, encode_semantics,
+    InterfaceTraitRefinement, InterfaceTypeRequirements, commit_interface_semantic_fragments, decode_semantics, encode_semantics,
 };
 pub use surface::{
     CompilerKnownReferenceError, CompilerKnownSymbolReference, DependencyInterfaceId, ExportedLookupEdge,

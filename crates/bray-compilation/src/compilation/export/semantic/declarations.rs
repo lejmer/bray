@@ -5,9 +5,9 @@ use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundUnitKey, CheckedTemplateKind};
 use bray_diagnostics::DiagnosticResult;
 use bray_package_interface::{
-    ImportedCallFacts, ImportedTypeRequirements, InterfaceCallFacts, InterfaceCallableParameterDefault,
+    ImportedCallFacts, ImportedTraitRefinement, ImportedTypeRequirements, InterfaceCallFacts, InterfaceCallableParameterDefault,
     InterfaceCallableSignature, InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType,
-    InterfaceGenericDeclaration, InterfacePredicateDefinition, InterfaceTypeRepresentation, InterfaceTypeRequirements,
+    InterfaceGenericDeclaration, InterfacePredicateDefinition, InterfaceTraitRefinement, InterfaceTypeRepresentation, InterfaceTypeRequirements,
 };
 use bray_symbols::{
     AnySymbolId, CallableContractSet, CallableContractTemplate, CallableContractTemplateQuery, CallableContractsQuery,
@@ -21,6 +21,7 @@ use super::super::PackageInterfaceExportError;
 use super::super::template::export_checked_source_template;
 use crate::compilation::Compilation;
 use crate::compilation::binder::CompilationBindingContext;
+use crate::compilation::trait_refinement::refined_trait_application;
 
 use super::context::SemanticExporter;
 use super::defaults::{generic_parameters, push_declaration_template};
@@ -36,6 +37,7 @@ pub(super) struct ExportedDeclarations {
     pub(super) constraints: Vec<InterfaceConstraint>,
     pub(super) call_facts: Vec<InterfaceCallFacts>,
     pub(super) type_requirements: Vec<InterfaceTypeRequirements>,
+    pub(super) trait_refinements: Vec<InterfaceTraitRefinement>,
     pub(super) predicate_definitions: Vec<InterfacePredicateDefinition>,
     pub(super) declared_types: Vec<InterfaceDeclaredType>,
     pub(super) type_representations: Vec<InterfaceTypeRepresentation>,
@@ -372,6 +374,28 @@ pub(super) fn export_type_requirements(
         let record = ImportedTypeRequirements::new(symbol, requirements.value().clone());
 
         semantics.type_requirements.push(export.value(&record)?);
+    }
+
+    Ok(())
+}
+
+/// Exports which trait application a refinement refines.
+pub(super) fn export_trait_refinement(
+    binder: &CompilationBindingContext<'_>,
+    symbol: AnySymbolId,
+    export: &mut SemanticExporter<'_>,
+    semantics: &mut ExportedDeclarations,
+) -> Result<(), PackageInterfaceExportError> {
+    let AnySymbolId::Trait(refinement) = symbol else {
+        return Ok(());
+    };
+
+    let refined = refined_trait_application(binder, refinement).map_err(super::super::binding_query_export_error)?;
+
+    if let Some(refined) = refined {
+        let record = ImportedTraitRefinement::new(symbol, refined);
+
+        semantics.trait_refinements.push(export.value(&record)?);
     }
 
     Ok(())

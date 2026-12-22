@@ -29,6 +29,7 @@ pub(super) const fn format_english_interface_declaration_rule(rule: Rule) -> &'s
         Rule::ParameterOwner => "names a parameter that its declaration does not own",
         Rule::TraitMemberOwner => "names a trait member that the applied trait does not own",
         Rule::TraitApplicationNotTrait => "applies a symbol that is not a trait as a trait",
+        Rule::RefinementOwnerNotTrait => "gives a refined trait to a declaration that is not a trait",
         Rule::RecordOrder => "is not in strictly increasing key order after the previous record",
         Rule::CoherenceOrder => "lists coherence records out of strictly increasing order",
         Rule::ProvenanceOrder => "lists provenance records out of strictly increasing order",
