@@ -125,7 +125,7 @@ mod tests {
     use std::time::Instant;
 
     use super::{QUIET_PERIOD, UpdateJob, Updates};
-    use crate::test_support::{ProjectFixture, open_change};
+    use crate::test_support::{ProjectFixture, edit_change, open_change};
     use crate::workspace::WorkspaceChange;
 
     #[test]
@@ -200,10 +200,6 @@ mod tests {
     }
 
     fn edit() -> WorkspaceChange {
-        WorkspaceChange::Edited {
-            uri: String::from("file:///test.bray"),
-            version: 2,
-            edits: Vec::new(),
-        }
+        edit_change("file:///test.bray", 2, "")
     }
 }

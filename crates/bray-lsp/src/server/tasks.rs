@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, VecDeque};
 use bray_compilation::CancellationToken;
 use serde_json::Value;
 
+use super::documents::Cursor;
 use super::requests::PendingTask;
 use crate::query::Query;
 use crate::workspace::{CompilationRevision, DocumentSnapshot, Workspace};
@@ -23,17 +24,25 @@ struct InFlight {
     id: Option<Value>,
     uri: String,
     compilation_revision: CompilationRevision,
+    /// The cursor of a completion request.
+    cursor: Option<Cursor>,
     cancellation: CancellationToken,
 }
 
 impl Tasks {
-    /// Queues a client request on one document snapshot.
-    pub(super) fn queue_request(&mut self, id: Value, document: DocumentSnapshot, query: Query) {
+    /// Queues a client request on one document snapshot. A completion request also has the cursor that it is for.
+    pub(super) fn queue_request(
+        &mut self,
+        id: Value,
+        document: DocumentSnapshot,
+        query: Query,
+        cursor: Option<Cursor>,
+    ) {
         let task = self.next_task();
         let key = request_key(&id);
         let request = PendingTask::new(task, Some(id), document, query);
 
-        self.requests.insert(key, InFlight::new(&request));
+        self.requests.insert(key, InFlight::new(&request, cursor));
         self.pending.push_back(request);
     }
 
@@ -42,7 +51,7 @@ impl Tasks {
         self.cancel_diagnostics(&document.uri);
 
         let task = PendingTask::new(self.next_task(), None, document, Query::Diagnostics);
-        let in_flight = InFlight::new(&task);
+        let in_flight = InFlight::new(&task, None);
 
         self.diagnostics.insert(in_flight.uri.clone(), in_flight);
         self.pending.push_back(task);
@@ -86,14 +95,25 @@ impl Tasks {
         self.requests.remove(&request_key(id)).and_then(InFlight::stop)
     }
 
-    /// Stops everything that runs for one document, and returns the requests that have no answer yet.
-    pub(super) fn cancel_document(&mut self, uri: &str) -> Vec<Value> {
+    /// Stops the work for one document, and returns the requests that have no answer yet.
+    ///
+    /// Completions that still answer the new text go on. The client narrows a list by what the user has typed
+    /// meanwhile, so the answer to a request from the start of a word is still wanted later in that word.
+    pub(super) fn cancel_document(&mut self, uri: &str, text: Option<&str>) -> Vec<Value> {
         self.cancel_diagnostics(uri);
 
-        self.stop_requests(|request| request.uri == uri)
+        self.stop_requests(|request| {
+            let still_answers = text
+                .zip(request.cursor.as_ref())
+                .is_some_and(|(text, cursor)| cursor.in_text(text).is_some());
+
+            request.uri == uri && !still_answers
+        })
     }
 
     /// Stops everything whose compilation `workspace` has replaced, and returns the requests that have no answer yet.
+    ///
+    /// Completions go on, because an earlier compilation can answer them.
     pub(super) fn cancel_stale(&mut self, workspace: &Workspace) -> Vec<Value> {
         let stale = |task: &InFlight| !workspace.is_current(&task.compilation_revision);
 
@@ -101,7 +121,7 @@ impl Tasks {
             diagnostics.stop();
         }
 
-        self.stop_requests(stale)
+        self.stop_requests(|request| request.cursor.is_none() && stale(request))
     }
 
     pub(super) fn cancel_all(&mut self) {
@@ -138,13 +158,14 @@ impl Tasks {
 }
 
 impl InFlight {
-    fn new(task: &PendingTask) -> Self {
+    fn new(task: &PendingTask, cursor: Option<Cursor>) -> Self {
         // The worker takes the task, so the event loop owns what it needs to cancel it.
         Self {
             task: task.task,
             id: task.id.clone(),
             uri: task.document.uri.clone(),
             compilation_revision: task.document.compilation_revision.clone(),
+            cursor,
             cancellation: task.cancellation.clone(),
         }
     }

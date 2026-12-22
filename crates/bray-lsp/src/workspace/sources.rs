@@ -1,8 +1,8 @@
 use super::WorkspaceError;
 use crate::model::{ContentChange, Position, Range};
 use bray_source::{
-    LineIndex, LspPosition, SourceEdit, SourceId, SourceIdentity, SourceInput, SourceOrigin, SourceSnapshot,
-    SourceVersion, TextRange, TextSize,
+    LineIndex, LspPosition, SourceIdentity, SourceInput, SourceOrigin, SourceSnapshot, SourceVersion, TextRange,
+    TextSize,
 };
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -80,48 +80,31 @@ pub(super) fn append_open_source(sources: &mut Vec<WorkspaceSource>, uri: &str) 
         .ok_or(WorkspaceError::SourceIdentityExhausted { current: next_identity })
 }
 
-pub(super) fn apply_edits(
-    source: &mut WorkspaceSource,
-    version: SourceVersion,
-    edits: &[ContentChange],
-) -> Result<(), WorkspaceError> {
-    for change in edits {
-        let Some(range) = change.range else {
-            source.text = Arc::from(change.text.as_str());
+/// Applies the edits of one change notification in their order.
+pub(crate) fn edited_text(text: &Arc<str>, edits: &[ContentChange]) -> Result<Arc<str>, WorkspaceError> {
+    // Without an edit the text stays shared.
+    let mut edited = Arc::clone(text);
+
+    for edit in edits {
+        let Some(range) = edit.range else {
+            edited = Arc::from(edit.text.as_str());
 
             continue;
         };
 
-        let index = LineIndex::new(&source.text).map_err(WorkspaceError::SourceTooLarge)?;
-
-        let range = index
+        let range = LineIndex::new(&edited)
+            .map_err(WorkspaceError::SourceTooLarge)?
             .text_range_for_lsp_range(lsp_position(range.start), lsp_position(range.end))
+            .and_then(TextRange::to_usize_range)
             .ok_or(WorkspaceError::InvalidEdit)?;
 
-        let snapshot = SourceSnapshot::new(
-            SourceId::new(0),
-            source.identity,
-            SourceOrigin::lsp_document(&source.uri),
-            source.version,
-            // The snapshot shares the text only until the edit is applied.
-            Arc::clone(&source.text),
-        )
-        .map_err(WorkspaceError::SourceTooLarge)?;
-
-        let edit = SourceEdit::new(range, change.text.as_str());
-
-        source.text = snapshot
-            .apply_edit(SourceId::new(0), version, &edit)
-            .map_err(WorkspaceError::SourceEdit)?
-            .shared_text();
+        edited = [&edited[..range.start], &edit.text, &edited[range.end..]].concat().into();
     }
 
-    source.version = version;
-
-    Ok(())
+    Ok(edited)
 }
 
-pub(super) fn source_version(version: i64) -> Result<SourceVersion, WorkspaceError> {
+pub(crate) fn source_version(version: i64) -> Result<SourceVersion, WorkspaceError> {
     let version = u64::try_from(version).map_err(|_| WorkspaceError::InvalidVersion { actual: version })?;
 
     Ok(SourceVersion::new(version))
@@ -157,6 +140,6 @@ pub(crate) fn text_range(source: &SourceSnapshot, range: Range) -> Result<TextRa
         .ok_or(WorkspaceError::InvalidEdit)
 }
 
-const fn lsp_position(position: Position) -> LspPosition {
+pub(crate) const fn lsp_position(position: Position) -> LspPosition {
     LspPosition::new(position.line, position.character)
 }

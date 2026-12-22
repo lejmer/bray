@@ -6,9 +6,9 @@ use bray_source::SourceVersion;
 use bray_symbols::ProductIdentity;
 
 use super::WorkspaceError;
-use super::sources::{WorkspaceSource, append_open_source, apply_edits, source_index_for_uri, source_version};
+use super::sources::{WorkspaceSource, append_open_source, source_index_for_uri};
 use super::state::{DocumentOwner, ProductState, Workspace};
-use crate::model::{ContentChange, FileEvent};
+use crate::model::FileEvent;
 use crate::panic::contain;
 
 /// One change that the client reports to the workspace.
@@ -16,13 +16,14 @@ use crate::panic::contain;
 pub(crate) enum WorkspaceChange {
     Opened {
         uri: String,
-        version: i64,
-        text: String,
+        version: SourceVersion,
+        text: Arc<str>,
     },
     Edited {
         uri: String,
-        version: i64,
-        edits: Vec<ContentChange>,
+        version: SourceVersion,
+        /// The whole text after the edit.
+        text: Arc<str>,
     },
     Closed {
         uri: String,
@@ -82,8 +83,8 @@ impl Workspace {
     /// Applies one change to the source texts and returns the products whose compilations it makes stale.
     fn apply_change(&mut self, change: WorkspaceChange) -> Result<BTreeSet<ProductIdentity>, WorkspaceError> {
         let product = match change {
-            WorkspaceChange::Opened { uri, version, text } => self.open_source(uri, source_version(version)?, text)?,
-            WorkspaceChange::Edited { uri, version, edits } => self.edit_document(&uri, version, &edits)?,
+            WorkspaceChange::Opened { uri, version, text } => self.open_source(uri, version, text)?,
+            WorkspaceChange::Edited { uri, version, text } => self.edit_document(&uri, version, text)?,
             WorkspaceChange::Closed { uri } => self.close_document(&uri)?,
             WorkspaceChange::Files(changes) => return self.follow_file_changes(&changes),
         };
@@ -95,7 +96,7 @@ impl Workspace {
         &mut self,
         uri: String,
         version: SourceVersion,
-        text: impl Into<Arc<str>>,
+        text: Arc<str>,
     ) -> Result<ProductIdentity, WorkspaceError> {
         let product = self.product_for_uri(&uri)?.identity().clone();
 
@@ -112,7 +113,7 @@ impl Workspace {
 
         source.uri.clone_from(&uri);
         source.version = version;
-        source.text = text.into();
+        source.text = text;
         source.is_open = true;
 
         let owner = DocumentOwner::new(product.clone(), source.identity);
@@ -125,21 +126,14 @@ impl Workspace {
     fn edit_document(
         &mut self,
         uri: &str,
-        version: i64,
-        edits: &[ContentChange],
+        version: SourceVersion,
+        text: Arc<str>,
     ) -> Result<ProductIdentity, WorkspaceError> {
-        let version = source_version(version)?;
         let owner = self.documents.get(uri).ok_or(WorkspaceError::DocumentNotFound)?;
         let source = source_of(&mut self.products, owner)?;
 
-        if version <= source.version {
-            return Err(WorkspaceError::NonIncreasingVersion {
-                current: source.version.raw(),
-                actual: version.raw(),
-            });
-        }
-
-        apply_edits(source, version, edits)?;
+        source.version = version;
+        source.text = text;
 
         // The caller owns the Arc-backed product identity after the document borrow ends.
         Ok(owner.product.clone())
@@ -229,9 +223,8 @@ mod tests {
     use bray_source::{SourceOrigin, SourceSnapshot};
 
     use super::contained;
-    use crate::model::{ContentChange, Position, Range};
-    use crate::test_support::{ProjectFixture, apply, open_change, replace_change};
-    use crate::workspace::{DocumentSnapshot, Workspace, WorkspaceChange, WorkspaceError};
+    use crate::test_support::{ProjectFixture, apply, edit_change, open_change};
+    use crate::workspace::{DocumentSnapshot, Workspace, WorkspaceError};
 
     #[test]
     fn document_edits_create_revisioned_immutable_compilation_snapshots() {
@@ -243,17 +236,11 @@ mod tests {
 
         apply(
             &mut workspace,
-            vec![WorkspaceChange::Edited {
-                uri: uri.clone(),
-                version: 2,
-                edits: vec![ContentChange {
-                    range: Some(Range {
-                        start: Position { line: 0, character: 7 },
-                        end: Position { line: 0, character: 10 },
-                    }),
-                    text: String::from("new"),
-                }],
-            }],
+            vec![edit_change(
+                &uri,
+                2,
+                &fixture.source_text.replace("module app;", "module new;"),
+            )],
         );
 
         let changed = document(&workspace, &uri);
@@ -281,7 +268,7 @@ mod tests {
         apply(
             &mut workspace,
             (2..12)
-                .map(|version| replace_change(&uri, version, &format!("module app;\n// {version}\n")))
+                .map(|version| edit_change(&uri, version, &format!("module app;\n// {version}\n")))
                 .collect(),
         );
 
@@ -302,15 +289,12 @@ mod tests {
         let (mut workspace, uri) = fixture.open_workspace(fixture.source_text);
 
         let applied = workspace.apply(vec![
-            replace_change(&uri, 3, "module app;\n"),
-            replace_change(&uri, 2, "module stale;\n"),
+            edit_change("file:///unknown.bray", 2, "module unknown;\n"),
+            edit_change(&uri, 2, "module app;\n"),
         ]);
 
         assert!(
-            matches!(
-                applied.errors.as_slice(),
-                [WorkspaceError::NonIncreasingVersion { current: 3, actual: 2 }]
-            ),
+            matches!(applied.errors.as_slice(), [WorkspaceError::DocumentNotFound]),
             "{:?}",
             applied.errors
         );
@@ -346,7 +330,7 @@ mod tests {
 
         let affected = apply(
             &mut workspace,
-            vec![replace_change(
+            vec![edit_change(
                 &uri,
                 2,
                 &fixture.source_text.replace("module app;", "module changed;"),
@@ -430,7 +414,7 @@ mod tests {
 
         let (text, interface) = inputs(&workspace);
 
-        apply(&mut workspace, vec![replace_change(&uri, 2, "module app;\n")]);
+        apply(&mut workspace, vec![edit_change(&uri, 2, "module app;\n")]);
 
         let (updated_text, updated_interface) = inputs(&workspace);
 
