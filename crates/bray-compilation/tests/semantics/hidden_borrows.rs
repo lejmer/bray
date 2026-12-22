@@ -34,6 +34,17 @@ fn an_implementation_cannot_store_a_borrow_behind_one_that_its_trait_hides() {
             "impl &mut Node(Combine) { consume func combine(pos other: Self) { self.link = &other.value; } }",
             "self.link = &other.value",
         ),
+        // The implementation writes out what the trait calls `Self` or `T`.
+        (
+            "impl &mut Node(Combine) { consume func combine(pos other: &mut Node) { other.link = self.link; } }",
+            "other.link = self.link",
+        ),
+        (
+            "trait Join<T> { func join(pos a: T, pos b: T); }
+             struct Joiner {}
+             impl Joiner(Join<&mut Node>) { func join(pos a: &mut Node, pos b: &mut Node) { a.link = b.link; } }",
+            "a.link = b.link",
+        ),
         // A call that the implementation makes stores it.
         (
             "func link(pos left: &mut Node, pos right: &u32) { left.link = right; }

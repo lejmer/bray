@@ -133,6 +133,28 @@ impl Compilation {
         Ok(false)
     }
 
+    /// Returns what a callable can do with each of its inputs, where the declaration that its callers rely on states the
+    /// inputs `stated`.
+    ///
+    /// An input is lent only when that declaration says so. An implementation can write `&mut Node` where the trait
+    /// writes `T`, and generic code hands over the borrow like any other value of `T`.
+    pub(super) fn own_reach(
+        &self,
+        own: &ClauseInputs,
+        stated: &ClauseInputs,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<InputReach>, FactQueryError> {
+        let mut reach = self.input_reach(own, cancellation)?;
+
+        for (own, stated) in reach.iter_mut().zip(self.input_reach(stated, cancellation)?) {
+            if stated.lent.is_none() {
+                own.lent = None;
+            }
+        }
+
+        Ok(reach)
+    }
+
     /// Returns what a callable can do with each of its inputs, in the order of the declaration.
     pub(super) fn input_reach(
         &self,
@@ -143,29 +165,19 @@ impl Compilation {
         let mut reach = Vec::new();
 
         if let Some(receiver) = inputs.receiver() {
-            let ty = receiver.ty();
+            let subject = self.self_subject(receiver.ty(), cancellation)?;
 
-            reach.push(match (values.type_data(ty), receiver.mode()) {
-                (TypeData::Borrow { kind, target }, _) => InputReach {
-                    lent: Some((*kind, self.self_subject(*target, cancellation)?)),
-                    changes: Changes::Behind(ty),
+            reach.push(match receiver.mode() {
+                ReceiverMode::Shared => InputReach {
+                    lent: Some((BorrowKind::Shared, subject)),
+                    changes: Changes::Nothing,
                 },
-                (_, mode) => {
-                    let subject = self.self_subject(ty, cancellation)?;
-
-                    match mode {
-                        ReceiverMode::Shared => InputReach {
-                            lent: Some((BorrowKind::Shared, subject)),
-                            changes: Changes::Nothing,
-                        },
-                        ReceiverMode::Mutable => InputReach {
-                            lent: Some((BorrowKind::Mutable, subject)),
-                            changes: Changes::Whole(subject),
-                        },
-                        ReceiverMode::Consuming | ReceiverMode::ConsumingMutable => {
-                            InputReach { lent: None, changes: Changes::Behind(subject) }
-                        }
-                    }
+                ReceiverMode::Mutable => InputReach {
+                    lent: Some((BorrowKind::Mutable, subject)),
+                    changes: Changes::Whole(subject),
+                },
+                ReceiverMode::Consuming | ReceiverMode::ConsumingMutable => {
+                    InputReach { lent: None, changes: Changes::Behind(subject) }
                 }
             });
         }

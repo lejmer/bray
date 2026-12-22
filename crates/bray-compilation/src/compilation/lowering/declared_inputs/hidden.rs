@@ -67,14 +67,7 @@ impl Compilation {
             return Ok(Vec::new());
         }
 
-        let (signature, contract) = self.signature_and_contract(callable, cancellation)?;
-
-        let (own, _) = self.declared_types(callable, signature.value(), cancellation)?;
-
-        let (stated, _) = self.declared_types(member, contract.value(), cancellation)?;
-
-        let own = self.input_reach(&own, cancellation)?;
-        let stated = self.input_reach(&stated, cancellation)?;
+        let (own, stated) = self.own_and_stated_reach(callable, cancellation)?;
 
         // A callable value that the body reaches can know what the body doesn't, so the body counts as knowing it too.
         let mut callables = TypeContents::callables();
@@ -142,13 +135,11 @@ impl Compilation {
     ) -> Result<bool, FactQueryError> {
         let hidden = self.hidden_inputs(callable, cancellation)?;
 
-        let (signature, _) = self.signature_and_contract(callable, cancellation)?;
-
-        let (inputs, _) = self.declared_types(callable, signature.value(), cancellation)?;
+        let (inputs, _) = self.own_and_stated_reach(callable, cancellation)?;
 
         let mut places = TypeContents::stored_places();
 
-        for (position, input) in (0..).zip(&self.input_reach(&inputs, cancellation)?) {
+        for (position, input) in (0..).zip(&inputs) {
             if hidden.contains(&position)
                 && let Some(ty) = input.brought_type()
                 && self.may_contain(ty, &mut places)?
@@ -158,6 +149,27 @@ impl Compilation {
         }
 
         Ok(false)
+    }
+
+    /// Returns what a callable can do with each of its inputs, and what the declaration that its callers rely on says about
+    /// them.
+    fn own_and_stated_reach(
+        &self,
+        callable: CallableSymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<(Vec<InputReach>, Vec<InputReach>), FactQueryError> {
+        let member = self.contract_callable(callable, cancellation)?;
+
+        let (signature, contract) = self.signature_and_contract(callable, cancellation)?;
+
+        let (own, _) = self.declared_types(callable, signature.value(), cancellation)?;
+
+        let (stated, _) = self.declared_types(member, contract.value(), cancellation)?;
+
+        Ok((
+            self.own_reach(&own, &stated, cancellation)?,
+            self.input_reach(&stated, cancellation)?,
+        ))
     }
 
     /// Returns whether `own` has borrows that code can store a borrow behind, which `stores` looks for, where `stated`,

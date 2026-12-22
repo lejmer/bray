@@ -335,6 +335,12 @@ fn a_body_returns_what_lies_inside_its_inputs() {
             trait Next { type Output; mut func next() -> Output; }
             impl Own(Next) { type Output = (&Item); mut func next() -> &Item { return self.item; } }
         "#,
+        // Generic code that calls this hands over a value of `T`, so the borrow lies inside the input.
+        r#"
+            struct First {}
+            trait Pick<T> { func pick(pos a: T, pos b: T) -> T; }
+            impl First(Pick<&Item>) { func pick(pos a: &Item, pos b: &Item) -> &Item { return a; } }
+        "#,
     ] {
         assert_borrows(declaration, true);
     }
