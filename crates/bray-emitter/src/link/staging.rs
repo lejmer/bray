@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use bray_base::Cancellation;
 use bray_linker::{LinkInputKind, LinkedArtifactKind, StagingPathKey};
+use bray_native_artifact::{NativeContentDigest, NativeUnitKind};
 use bray_target::{NativeTarget, TargetOutputKind, TargetOutputName};
 use tempfile::{Builder, TempDir};
 
@@ -137,13 +138,48 @@ impl LinkStaging {
             .file_name(&format!("imported-{ordinal}"))
             .expect("generated imported unit name must be valid");
 
+        self.write_native_input(&name, bytes, cancellation)
+    }
+
+    /// File stem of the archive that holds a product's packed runtime objects.
+    pub const RUNTIME_OBJECT_ARCHIVE: &'static str = "runtime-objects";
+
+    /// Packs object files into one archive in this link transaction, in the given order.
+    ///
+    /// Opening a file costs more than reading a small object, so a linker takes many objects faster from one archive.
+    /// The archive has no symbol table, which a linker needs only to search for single members. Link it as a whole.
+    pub fn stage_object_archive<'object>(
+        &self,
+        name: &str,
+        target: NativeTarget,
+        objects: impl IntoIterator<Item = (NativeContentDigest, &'object [u8])>,
+        cancellation: &dyn Cancellation,
+    ) -> Result<PathBuf, LinkStagingError> {
+        let objects = objects
+            .into_iter()
+            .map(|(digest, bytes)| (NativeUnitKind::Object.file_name(digest, target), bytes))
+            .collect::<Vec<_>>();
+
+        let name = TargetOutputName::for_native(target.object_format(), TargetOutputKind::StaticLibrary)
+            .file_name(name)
+            .expect("generated object archive name must be valid");
+
+        self.write_native_input(&name, &object_archive(&objects), cancellation)
+    }
+
+    fn write_native_input(
+        &self,
+        name: &str,
+        contents: &[u8],
+        cancellation: &dyn Cancellation,
+    ) -> Result<PathBuf, LinkStagingError> {
         let path = self._transaction.path().join(name);
 
         let mut file = OpenOptions::new().write(true).create_new(true).open(&path).map_err(|error| {
             LinkStagingError::Storage(Box::new(crate::StorageError::io(&path, crate::StorageOperation::Create, error)))
         })?;
 
-        for chunk in bytes.chunks(64 * 1024) {
+        for chunk in contents.chunks(64 * 1024) {
             if cancellation.is_cancelled() {
                 return Err(LinkStagingError::Cancelled);
             }
@@ -226,6 +262,38 @@ pub enum LinkStagingError {
         artifact: ArtifactId,
         kind: io::ErrorKind,
     },
+}
+
+/// Encodes objects in the GNU archive format, which LLVM's linkers read for ELF and COFF.
+fn object_archive(objects: &[(String, &[u8])]) -> Vec<u8> {
+    fn member(archive: &mut Vec<u8>, name: &str, contents: &[u8]) {
+        // Fixed times, owners and permissions keep the archive reproducible.
+        let header = format!("{name:<16}{:<12}{:<6}{:<6}{:<8}{:<10}`\n", 0, 0, 0, 644, contents.len());
+
+        assert_eq!(header.len(), 60, "archive member {name} must fit the fixed header fields");
+
+        archive.extend_from_slice(header.as_bytes());
+        archive.extend_from_slice(contents);
+
+        // Members start at even offsets.
+        if !contents.len().is_multiple_of(2) {
+            archive.push(b'\n');
+        }
+    }
+
+    let names = objects.iter().fold(String::new(), |names, (name, _)| names + name + "/\n");
+    let mut archive = b"!<arch>\n".to_vec();
+    let mut name_offset = 0;
+
+    member(&mut archive, "//", names.as_bytes());
+
+    for (name, contents) in objects {
+        member(&mut archive, &format!("/{name_offset}"), contents);
+
+        name_offset += name.len() + "/\n".len();
+    }
+
+    archive
 }
 
 fn contributions_by_id(
@@ -532,6 +600,27 @@ mod tests {
             linked_kind(ArtifactKind::LinkedCompanion),
             Some(bray_linker::LinkedArtifactKind::DebugCompanion)
         );
+    }
+
+    #[test]
+    fn object_archives_keep_order_names_and_even_offsets() {
+        let archive = super::object_archive(&[
+            ("first-long-object-name.o".to_owned(), b"odd".as_slice()),
+            ("second.o".to_owned(), b"even".as_slice()),
+        ]);
+
+        let expected = [
+            "!<arch>\n",
+            "//              0           0     0     644     36        `\n",
+            "first-long-object-name.o/\nsecond.o/\n",
+            "/0              0           0     0     644     3         `\n",
+            "odd\n",
+            "/26             0           0     0     644     4         `\n",
+            "even",
+        ]
+        .concat();
+
+        assert_eq!(String::from_utf8(archive).expect("the fixture archive is text"), expected);
     }
 
     #[test]

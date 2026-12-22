@@ -232,6 +232,14 @@ fn runtime_artifact_with_roles_and_platform_services(
         RuntimeArtifactMetadata::try_new(contract, components, indexes.iter().map(|(reference, _)| reference.clone()))
             .unwrap_or_else(|error| panic!("test runtime metadata must validate: {error:?}"));
 
-    RuntimeArtifact::try_new(metadata, directory.to_path_buf(), indexes.map(|(_, index)| index))
+    let purpose = RuntimeArtifactPurpose::from(compilation.product_kind());
+
+    let (_, index) = indexes
+        .into_iter()
+        .zip(RuntimeArtifactPurpose::ALL)
+        .find_map(|(index, candidate)| (candidate == purpose).then_some(index))
+        .expect("every runtime purpose has a test index");
+
+    RuntimeArtifact::try_new(metadata, directory.to_path_buf(), purpose, index)
         .unwrap_or_else(|error| panic!("test runtime artifact must validate: {error:?}"))
 }

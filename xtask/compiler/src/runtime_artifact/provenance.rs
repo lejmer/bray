@@ -75,12 +75,13 @@ pub(super) fn load_runtime_provenance(
 
     let artifact = bray_tooling::load_runtime_artifact(
         &runtime.metadata,
+        bray_runtime_interface::RuntimeArtifactPurpose::Product,
         &target.identity(),
         SelectedTarget::for_native(target).runtime_abi(),
     )
     .map_err(|error| CommandError::EntrySmoke(format!("runtime provenance could not authenticate: {error:?}")))?;
 
-    Ok((bray_units, artifact.native_indexes()[0].index().units().to_vec()))
+    Ok((bray_units, artifact.native_index().index().units().to_vec()))
 }
 
 pub(super) fn audit_runtime_units(

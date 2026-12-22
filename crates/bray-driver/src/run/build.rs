@@ -76,7 +76,8 @@ pub fn run_build_request(
         }
     };
 
-    let runtime = requires_generation.then(|| spawn_runtime_resolution(configuration.runtime(), &selected_target));
+    let runtime =
+        requires_generation.then(|| spawn_runtime_resolution(configuration.runtime(), &selected_target, product_kind));
 
     let compilation = match configuration.backend() {
         DriverBackend::Llvm => load_llvm_compilation(request),

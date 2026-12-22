@@ -2,6 +2,7 @@ use bray_codegen::{ArtifactContent, BackendArtifactKind, CodegenFailure};
 use inkwell::module::Module;
 use inkwell::targets::FileType;
 
+use crate::bitcode::bitcode_bytes;
 use crate::machine::LlvmTargetMachine;
 
 pub(crate) fn serialize_artifact(
@@ -99,31 +100,14 @@ fn artifact_serialization_failure(artifact: BackendArtifactKind, failure: Codege
     }
 }
 
-/// Parses complete bitcode bytes, preserving LLVM's rejection report for external inputs.
-pub fn parse_bitcode<'context>(
-    bytes: &[u8],
-    context: &'context inkwell::context::Context,
-) -> Result<Module<'context>, CodegenFailure> {
-    let buffer = inkwell::memory_buffer::MemoryBuffer::create_from_memory_range(bytes, "bitcode module");
-
-    Module::parse_bitcode_from_buffer(&buffer, context).map_err(CodegenFailure::backend_library)
-}
-
-/// Serializes an LLVM module to bitcode bytes.
-pub fn bitcode_bytes(module: &Module<'_>) -> Vec<u8> {
-    module.write_bitcode_to_memory().as_slice().to_vec()
-}
-
 #[cfg(test)]
 mod tests {
     use bray_codegen::{BackendArtifactKind, CodegenTarget};
     use bray_target::NativeTarget;
-    use bray_testing::TemporaryFile;
     use inkwell::context::Context;
     use inkwell::memory_buffer::MemoryBuffer;
-    use inkwell::module::Module;
 
-    use super::{bitcode_bytes, native_unit, serialize_artifact};
+    use super::{native_unit, serialize_artifact};
 
     #[test]
     fn emitted_native_units_retain_their_hosted_runtime_dependency() {
@@ -225,21 +209,5 @@ mod tests {
 
             assert_eq!(module.print_to_string().to_string(), before, "{kind:?}");
         }
-    }
-
-    #[test]
-    fn serialized_bitcode_excludes_the_memory_buffer_terminator() {
-        let context = Context::create();
-        let module = context.create_module("bitcode.serialization");
-        let bytes = bitcode_bytes(&module);
-
-        assert_eq!(bytes.len() % 4, 0);
-
-        let file = TemporaryFile::write("serialization.bc", &bytes);
-
-        let buffer = MemoryBuffer::create_from_file(file.path())
-            .unwrap_or_else(|error| panic!("serialized bitcode must be readable: {error}"));
-
-        assert!(Module::parse_bitcode_from_buffer(&buffer, &context).is_ok());
     }
 }

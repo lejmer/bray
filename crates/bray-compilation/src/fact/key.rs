@@ -54,7 +54,7 @@ pub(crate) struct NativeProductQueryKey {
     product: ProductIdentity,
     configuration: crate::BuildConfiguration,
     linked_product: Option<bray_linker::LinkedProductKind>,
-    runtime: Option<Arc<[RuntimeNativeIndexQueryIdentity]>>,
+    runtime: Option<RuntimeNativeIndexQueryIdentity>,
     required_capabilities: Arc<[RuntimeCapability]>,
     linker_drivers: Arc<[LinkerDriverIdentity]>,
 }
@@ -64,7 +64,7 @@ impl NativeProductQueryKey {
         product: ProductIdentity,
         configuration: crate::BuildConfiguration,
         linked_product: Option<bray_linker::LinkedProductKind>,
-        runtime: Option<Arc<[RuntimeNativeIndexQueryIdentity]>>,
+        runtime: Option<RuntimeNativeIndexQueryIdentity>,
         required_capabilities: impl Into<Arc<[RuntimeCapability]>>,
         linker_drivers: impl Into<Arc<[LinkerDriverIdentity]>>,
     ) -> Self {
@@ -90,8 +90,8 @@ impl NativeProductQueryKey {
         self.linked_product
     }
 
-    pub(crate) fn runtime(&self) -> Option<&[RuntimeNativeIndexQueryIdentity]> {
-        self.runtime.as_deref()
+    pub(crate) const fn runtime(&self) -> Option<&RuntimeNativeIndexQueryIdentity> {
+        self.runtime.as_ref()
     }
 
     pub(crate) fn required_capabilities(&self) -> &[RuntimeCapability] {

@@ -7,7 +7,7 @@ mod model;
 mod resolver;
 mod wire;
 
-pub use index::{NativeArtifactIndex, NativeIndexError, ValidatedNativeArtifact};
+pub use index::{NativeArtifactIndex, NativeIndexError, NativePayload, ValidatedNativeArtifact};
 pub use inspection::{alternate_name, scan_object_archive_summary, scan_object_unit_summary, summarize_native_unit};
 pub use lifecycle::NativeStatic;
 pub use model::{

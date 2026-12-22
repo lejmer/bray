@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use bray_runtime_interface::RuntimeArtifactMetadata;
+use bray_runtime_interface::{RuntimeArtifactMetadata, RuntimeArtifactPurpose};
 use sha2::{Digest as _, Sha256};
 
 pub(super) fn content_identity(input: &str, paths: &[PathBuf]) -> Result<Option<String>, String> {
@@ -52,12 +52,15 @@ pub(super) fn current(output: &Path, metadata_path: &Path, input: &str) -> Resul
         }
     };
 
-    Ok(bray_tooling::load_runtime_artifact(
-        metadata_path,
-        metadata.contract().target(),
-        metadata.contract().abi_version(),
-    )
-    .is_ok())
+    Ok(RuntimeArtifactPurpose::ALL.into_iter().all(|purpose| {
+        bray_tooling::load_runtime_artifact(
+            metadata_path,
+            purpose,
+            metadata.contract().target(),
+            metadata.contract().abi_version(),
+        )
+        .is_ok()
+    }))
 }
 
 #[cfg(test)]

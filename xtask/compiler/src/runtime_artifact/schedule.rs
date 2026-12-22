@@ -11,7 +11,7 @@ use std::sync::Arc;
 use bray_base::Cancellation;
 use bray_compilation::{CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget};
 use bray_diagnostics::DiagnosticLlvmToolRole;
-use bray_emitter::{ArtifactKind, resolve_published_artifact};
+use bray_emitter::{ArtifactKind, LinkStaging, resolve_published_artifact};
 use bray_linker::{
     ExternalToolFailure, ExternalToolHost, ExternalToolInvocation, ExternalToolOutput, ExternalToolResponseFile,
     LinkSearchPath, LinkSearchPathKind, NativeExternalToolHost,
@@ -270,7 +270,7 @@ fn is_atomic(instruction: InstructionValue<'_>) -> bool {
 /// Links a program with the controller and with bitcode that calls it.
 struct ControlledLinkHost {
     native: NativeExternalToolHost,
-    /// The directory of the runtime's own objects, which the controlled runtime replaces.
+    /// The directory of the runtime's own objects, for targets that link them one by one.
     runtime: PathBuf,
     directory: PathBuf,
     archive: PathBuf,
@@ -280,11 +280,15 @@ impl ControlledLinkHost {
     fn response_file(&self, file: &ExternalToolResponseFile) -> ExternalToolResponseFile {
         let contents = str::from_utf8(file.contents()).expect("linker arguments are UTF-8");
         let mut arguments = Vec::new();
+        let mut replaces_runtime = false;
 
         for (index, line) in contents.lines().enumerate() {
             let path = PathBuf::from(line.trim_matches('"').replace(r"\\", r"\"));
 
-            if path.starts_with(&self.runtime) {
+            if path.starts_with(&self.runtime)
+                || path.file_stem().is_some_and(|stem| stem == LinkStaging::RUNTIME_OBJECT_ARCHIVE)
+            {
+                replaces_runtime = true;
                 continue;
             }
 
@@ -297,6 +301,11 @@ impl ControlledLinkHost {
                 arguments.push(line.to_owned());
             }
         }
+
+        assert!(
+            replaces_runtime,
+            "a program that links both runtimes runs outside the controller"
+        );
 
         arguments.push(argument(&self.archive));
 

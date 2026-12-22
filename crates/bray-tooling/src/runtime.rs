@@ -1,10 +1,10 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use bray_native_artifact::{NativeArtifactIndex, NativeContentDigest, NativeIndexError, ValidatedNativeArtifact};
+use bray_native_artifact::{NativeArtifactIndex, NativeIndexError, ValidatedNativeArtifact};
 use bray_runtime_interface::{
     RuntimeAbiVersion, RuntimeArtifact, RuntimeArtifactBuildError, RuntimeArtifactMetadata,
-    RuntimeArtifactMetadataDecodeError,
+    RuntimeArtifactMetadataDecodeError, RuntimeArtifactPurpose,
 };
 use bray_target::{NativeTarget, TargetIdentity};
 
@@ -60,8 +60,10 @@ pub enum RuntimeArtifactLoadError {
 }
 
 /// Loads and validates one target-compatible runtime artifact from its metadata path.
+/// Only the native index for the given product category is read.
 pub fn load_runtime_artifact(
     metadata_path: &Path,
+    purpose: RuntimeArtifactPurpose,
     expected_target: &TargetIdentity,
     expected_runtime_abi: RuntimeAbiVersion,
 ) -> Result<RuntimeArtifact, RuntimeArtifactLoadError> {
@@ -96,52 +98,27 @@ pub fn load_runtime_artifact(
 
     let directory = absolute_path.parent().unwrap_or_else(|| Path::new(""));
 
-    let load = |reference: &bray_runtime_interface::RuntimeNativeIndexMetadata| {
-        let path = directory.join(reference.file_name());
+    let reference = metadata.native_index(purpose);
+    let path = directory.join(reference.file_name());
 
-        let bytes = std::fs::read(&path).map_err(|error| RuntimeArtifactLoadError::NativeIndex {
-            path: path.clone(),
-            source: NativeIndexError::Read { path: path.clone(), kind: error.kind() },
-        })?;
-
-        let target =
-            NativeTarget::for_identity(expected_target).ok_or_else(|| RuntimeArtifactLoadError::InvalidArtifact {
-                path: metadata_path.to_path_buf(),
-                source: RuntimeArtifactBuildError::InvalidNativeTarget,
-            })?;
-
-        let digest = NativeContentDigest::new(reference.digest().bytes());
-
-        // The runtime accepts the producer that its own index records.
-        let index = NativeArtifactIndex::decode(&bytes, digest, target)
-            .map_err(|source| RuntimeArtifactLoadError::NativeIndex { path, source })?;
-
-        Ok(ValidatedNativeArtifact::new(index, &directory.join("native")))
-    };
-
-    // Each index decodes independently, and the test runner index is the larger one.
-    let indexes = std::thread::scope(|scope| {
-        let loading = metadata
-            .native_indexes()
-            .iter()
-            .map(|reference| scope.spawn(|| load(reference)))
-            .collect::<Vec<_>>();
-
-        // Join every thread before reporting a failure. On Windows, a process with LLVM loaded can hang if it exits
-        // while another thread is still exiting.
-        let results = loading.into_iter().map(|loading| loading.join()).collect::<Vec<_>>();
-
-        results
-            .into_iter()
-            .map(|result| result.unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
-            .collect::<Result<Vec<_>, RuntimeArtifactLoadError>>()
+    let bytes = std::fs::read(&path).map_err(|error| RuntimeArtifactLoadError::NativeIndex {
+        path: path.clone(),
+        source: NativeIndexError::Read { path: path.clone(), kind: error.kind() },
     })?;
 
-    let indexes: [_; 2] = indexes
-        .try_into()
-        .expect("validated runtime metadata contains exactly two native indexes");
+    let target =
+        NativeTarget::for_identity(expected_target).ok_or_else(|| RuntimeArtifactLoadError::InvalidArtifact {
+            path: metadata_path.to_path_buf(),
+            source: RuntimeArtifactBuildError::InvalidNativeTarget,
+        })?;
 
-    RuntimeArtifact::try_new(metadata, directory.to_path_buf(), indexes)
+    // The runtime accepts the producer that its own index records.
+    let index = NativeArtifactIndex::decode(&bytes, reference.digest(), target)
+        .map_err(|source| RuntimeArtifactLoadError::NativeIndex { path, source })?;
+
+    let native_index = ValidatedNativeArtifact::new(index, &directory.join("native"));
+
+    RuntimeArtifact::try_new(metadata, directory.to_path_buf(), purpose, native_index)
         .map_err(|source| RuntimeArtifactLoadError::InvalidArtifact { path: metadata_path.to_path_buf(), source })
 }
 
@@ -162,7 +139,12 @@ mod tests {
         let missing = directory.path().join("missing.brayrt");
 
         assert_eq!(
-            load_runtime_artifact(&missing, &target("x86_64-unknown-linux-gnu"), RuntimeAbiVersion::new(1, 0),),
+            load_runtime_artifact(
+                &missing,
+                RuntimeArtifactPurpose::Product,
+                &target("x86_64-unknown-linux-gnu"),
+                RuntimeAbiVersion::new(1, 0),
+            ),
             Err(RuntimeArtifactLoadError::MetadataRead { path: missing, kind: std::io::ErrorKind::NotFound })
         );
 
@@ -174,6 +156,7 @@ mod tests {
         assert!(matches!(
             load_runtime_artifact(
                 &malformed,
+                RuntimeArtifactPurpose::Product,
                 &target("x86_64-unknown-linux-gnu"),
                 RuntimeAbiVersion::new(1, 0),
             ),
@@ -198,6 +181,7 @@ mod tests {
         assert_eq!(
             load_runtime_artifact(
                 &metadata_path,
+                RuntimeArtifactPurpose::Product,
                 &target("x86_64-unknown-linux-gnu"),
                 RuntimeAbiVersion::new(1, 0),
             ),
@@ -209,7 +193,12 @@ mod tests {
         );
 
         assert_eq!(
-            load_runtime_artifact(&metadata_path, &target("x86_64-pc-windows-msvc"), RuntimeAbiVersion::new(2, 0),),
+            load_runtime_artifact(
+                &metadata_path,
+                RuntimeArtifactPurpose::Product,
+                &target("x86_64-pc-windows-msvc"),
+                RuntimeAbiVersion::new(2, 0),
+            ),
             Err(RuntimeArtifactLoadError::IncompatibleRuntimeAbi {
                 path: metadata_path,
                 expected: RuntimeAbiVersion::new(2, 0),
@@ -262,15 +251,20 @@ mod tests {
         )
         .expect("fixture contents must be written");
 
-        let artifact =
-            load_runtime_artifact(&metadata_path, &target("x86_64-pc-windows-msvc"), RuntimeAbiVersion::new(1, 0))
-                .expect("fixture `load_runtime_artifact` call must succeed");
-
         let directory = std::path::absolute(&directory).expect("fixture `std::path::absolute` call must succeed");
 
-        assert_eq!(artifact.native_indexes().len(), indexes.len());
+        for (purpose, (_, expected)) in RuntimeArtifactPurpose::ALL.into_iter().zip(&indexes) {
+            let artifact = load_runtime_artifact(
+                &metadata_path,
+                purpose,
+                &target("x86_64-pc-windows-msvc"),
+                RuntimeAbiVersion::new(1, 0),
+            )
+            .expect("fixture `load_runtime_artifact` call must succeed");
 
-        for (index, (_, expected)) in artifact.native_indexes().iter().zip(&indexes) {
+            let index = artifact.native_index();
+
+            assert_eq!(artifact.purpose(), purpose);
             assert_eq!(index.index(), expected.index());
 
             let archives = index
@@ -290,7 +284,13 @@ mod tests {
                     .file_name(archive.digest(), bray_target::NativeTarget::X86_64WindowsMsvc),
             );
 
-            assert_eq!(index.payload(archive.digest()), Some(Ok(expected_path.as_path())));
+            let payload = index
+                .payload(archive.digest())
+                .expect("the index lists its archive")
+                .expect("the archive must authenticate");
+
+            assert_eq!(payload.path(), expected_path);
+            assert_eq!(payload.contents(), None);
         }
     }
 

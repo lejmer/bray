@@ -188,9 +188,19 @@ impl LinkInputSpec {
     pub fn runtime_unit(runtime: &RuntimeArtifactId, unit: &RuntimeNativeUnit) -> Self {
         Self {
             kind: unit.kind().into(),
-            source: LinkInputSource::file(unit.path()),
+            source: LinkInputSource::file(unit.payload().path()),
             provenance: LinkInputProvenance::Runtime(runtime.clone()),
             mode: LinkInputMode::Ordinary,
+        }
+    }
+
+    /// Creates an input that links every member of an archive.
+    pub fn whole_archive(path: impl Into<PathBuf>, provenance: LinkInputProvenance) -> Self {
+        Self {
+            kind: LinkInputKind::Archive,
+            source: LinkInputSource::file(path),
+            provenance,
+            mode: LinkInputMode::WholeArchive,
         }
     }
 

@@ -2,7 +2,9 @@ use bray_diagnostics::{DiagnosticFailureField, DiagnosticFailureValue, Diagnosti
 
 use super::context::{failure_detail, key_failure_field, path_failure_field};
 
-pub(super) fn codegen_backend_failure_kind(error: &bray_codegen::CodegenFailure) -> DiagnosticNativeProductFailureKind {
+pub(in crate::compilation) fn codegen_backend_failure_kind(
+    error: &bray_codegen::CodegenFailure,
+) -> DiagnosticNativeProductFailureKind {
     use DiagnosticNativeProductFailureKind as Kind;
     use bray_codegen::CodegenFailure as Error;
 

@@ -44,7 +44,7 @@ pub use mapping::{
     demanded_runtime_references, demanded_runtime_references_for_mir, frame_creation_runtime_role,
     mapped_runtime_references, mapped_symbol_runtime_roles,
 };
-pub use optimization::{BackendBitcodeOptimizationOutcome, BackendBitcodeOptimizer, BackendBitcodeTargetContract};
+pub use optimization::{BackendBitcodeOptimizationOutcome, BackendBitcodeOptimizer};
 pub use options::{CodegenOptions, DebugInformationMode, OptimizationLevel, RuntimeObservationMode, SizePreference};
 pub use outcome::{
     BackendReport, CodegenFailure, CodegenOutcome, CodegenStatus, codegen_failure_diagnostic,

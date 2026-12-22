@@ -10,7 +10,7 @@ use bray_package_interface::encode_package_interface;
 use bray_target::TargetOutputDescription;
 use std::sync::Arc;
 
-use super::native::{package_native_implementation, product_staging_error, stage_selected_native_inputs};
+use super::native::{package_native_implementation, product_staging_error, stage_native_link_inputs};
 use super::publishing::{package_implementation_contribution, publisher, test_catalog_contribution};
 use super::{ProductEmissionError, ProductEmissionErrorKind};
 use crate::compilation::{Compilation, EmissionCodegenError, EmissionCodegenErrorKind, NativeProductPlan};
@@ -461,11 +461,7 @@ impl Compilation {
             let mut link_inputs = linking.inputs.clone();
 
             if let Some(native) = native {
-                link_inputs = link_inputs.with_additional_native_inputs(stage_selected_native_inputs(
-                    native,
-                    staging,
-                    cancellation,
-                )?);
+                link_inputs = stage_native_link_inputs(self, plan, native, link_inputs, staging, cancellation)?;
             }
 
             let link_plan = construct_link_plan(

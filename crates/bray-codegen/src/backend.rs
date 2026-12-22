@@ -1,9 +1,10 @@
 use std::sync::Arc;
 
-use bray_base::NonEmptySharedStr;
+use bray_base::{Cancellation, NonEmptySharedStr};
 
 use crate::{
-    BackendBitcodeTargetContract, BackendCapabilities, CodegenFailure, CodegenOutcome, CodegenRequest, CodegenTarget,
+    BackendArtifactKind, BackendBitcodeOptimizationOutcome, BackendCapabilities, CodegenFailure, CodegenOutcome,
+    CodegenRequest, CodegenTarget,
 };
 
 /// Stable compiler-facing identity of one backend implementation and compatible toolchain.
@@ -95,12 +96,16 @@ pub trait CodeGenerator: Send + Sync {
     /// Validates the complete target contract against backend-specific machine support.
     fn validate_target(&self, target: &CodegenTarget) -> Result<(), CodegenFailure>;
 
-    /// Returns the exact contract for combining this backend's serialized bitcode.
-    fn bitcode_target_contract(
+    /// Links bitcode units into one unit that is ready for thin link-time optimization.
+    ///
+    /// Every unit must come from this backend's toolchain revision and target the given machine.
+    fn merge_bitcode(
         &self,
         _target: &CodegenTarget,
-    ) -> Result<Option<BackendBitcodeTargetContract>, CodegenFailure> {
-        Ok(None)
+        _units: &[&[u8]],
+        _cancellation: &dyn Cancellation,
+    ) -> Result<BackendBitcodeOptimizationOutcome, CodegenFailure> {
+        Err(CodegenFailure::UnsupportedArtifact(BackendArtifactKind::BackendBitcode))
     }
 
     /// Generates every requested artifact for one validated codegen unit.

@@ -477,7 +477,7 @@ mod tests {
             )
             .expect("native spin hint emits its target instruction");
 
-            let bytes = crate::serialization::bitcode_bytes(&module);
+            let bytes = crate::bitcode::bitcode_bytes(&module);
 
             let summary = crate::summary::inspect_bitcode_unit_summary(&bytes, target)
                 .expect("native memory bitcode has a summary");

@@ -58,70 +58,65 @@ fn static_cleanup_retains_runtime_providers_without_ordering_co_emitted_trivial_
         false,
     );
 
-    let indexes = original
-        .native_indexes()
-        .iter()
-        .zip(RuntimeArtifactPurpose::ALL)
-        .map(|(artifact, purpose)| {
-            let original_index = artifact.index();
+    let original_index = original.native_index().index();
 
-            let units = original_index.units().iter().map(|unit| {
-                let NativeUnitSummary::Exact { definitions, references, roots } = unit.summary() else {
-                    return unit.clone();
-                };
+    let indexes = RuntimeArtifactPurpose::ALL.map(|purpose| {
+        let units = original_index.units().iter().map(|unit| {
+            let NativeUnitSummary::Exact { definitions, references, roots } = unit.summary() else {
+                return unit.clone();
+            };
 
-                let definitions = definitions
-                    .iter()
-                    .cloned()
-                    .chain([&provider, &companion].map(|provider| {
-                        NativeDefinition::new(
-                            NativeSymbolContract::required_name(
-                                NonEmptySharedStr::try_new(provider.symbol()).expect("host symbol must be valid"),
-                            ),
-                            NativeDefinitionSelection::Ordinary,
-                        )
-                    }))
-                    .collect::<Vec<_>>();
+            let definitions = definitions
+                .iter()
+                .cloned()
+                .chain([&provider, &companion].map(|provider| {
+                    NativeDefinition::new(
+                        NativeSymbolContract::required_name(
+                            NonEmptySharedStr::try_new(provider.symbol()).expect("host symbol must be valid"),
+                        ),
+                        NativeDefinitionSelection::Ordinary,
+                    )
+                }))
+                .collect::<Vec<_>>();
 
-                NativeUnit::new(
-                    unit.digest(),
-                    unit.kind(),
-                    NativeUnitSummary::Exact {
-                        definitions: definitions.into(),
-                        references: Arc::clone(references),
-                        roots: Arc::clone(roots),
-                    },
-                    unit.native_links().iter().cloned(),
-                )
-                .with_statics([provider.clone(), companion.clone()])
-            });
-
-            let index = NativeArtifactIndex::try_new(original_index.target(), original_index.producer(), units, [])
-                .expect("role provider index must validate");
-
-            let bytes = index.encode().expect("role provider index must encode");
-
-            let digest = NativeContentDigest::new(bray_base::sha256_reader(bytes.as_slice()).expect("index must hash"));
-
-            let imported = NativeArtifactIndex::import(
-                &bytes,
-                digest,
-                index.target(),
-                index.producer(),
-                &original.directory().join("native"),
+            NativeUnit::new(
+                unit.digest(),
+                unit.kind(),
+                NativeUnitSummary::Exact {
+                    definitions: definitions.into(),
+                    references: Arc::clone(references),
+                    roots: Arc::clone(roots),
+                },
+                unit.native_links().iter().cloned(),
             )
-            .expect("role provider payload must authenticate");
+            .with_statics([provider.clone(), companion.clone()])
+        });
 
-            let reference = bray_runtime_interface::RuntimeNativeIndexMetadata::try_new(
-                purpose,
-                format!("{}.json", purpose.as_str()),
-                digest,
-            )
-            .expect("provider index reference must validate");
+        let index = NativeArtifactIndex::try_new(original_index.target(), original_index.producer(), units, [])
+            .expect("role provider index must validate");
 
-            (reference, imported)
-        })
-        .collect::<Vec<_>>();
+        let bytes = index.encode().expect("role provider index must encode");
+
+        let digest = NativeContentDigest::new(bray_base::sha256_reader(bytes.as_slice()).expect("index must hash"));
+
+        let imported = NativeArtifactIndex::import(
+            &bytes,
+            digest,
+            index.target(),
+            index.producer(),
+            &original.directory().join("native"),
+        )
+        .expect("role provider payload must authenticate");
+
+        let reference = bray_runtime_interface::RuntimeNativeIndexMetadata::try_new(
+            purpose,
+            format!("{}.json", purpose.as_str()),
+            digest,
+        )
+        .expect("provider index reference must validate");
+
+        (reference, imported)
+    });
 
     let metadata = RuntimeArtifactMetadata::try_new(
         original.contract().clone(),
@@ -130,15 +125,13 @@ fn static_cleanup_retains_runtime_providers_without_ordering_co_emitted_trivial_
     )
     .expect("role provider metadata must validate");
 
+    let [(_, product_index), _] = indexes;
+
     let runtime = RuntimeArtifact::try_new(
         metadata,
         original.directory().to_path_buf(),
-        indexes
-            .into_iter()
-            .map(|(_, artifact)| artifact)
-            .collect::<Vec<_>>()
-            .try_into()
-            .expect("product and test runtime indexes must be present"),
+        RuntimeArtifactPurpose::Product,
+        product_index,
     )
     .expect("role provider runtime must validate");
 
@@ -398,7 +391,7 @@ fn runtime_native_references_select_ordinary_library_dependencies() {
     fs::write(&archive, b"test runtime archive").expect("fixture contents must be written");
 
     let original = runtime_artifact(&compilation, &archive);
-    let original_index = original.native_indexes()[0].index();
+    let original_index = original.native_index().index();
 
     let original_unit = original_index
         .units()
@@ -469,12 +462,11 @@ fn runtime_native_references_select_ordinary_library_dependencies() {
         )
         .expect("fixture runtime artifact metadata must be valid");
 
-        let runtime = RuntimeArtifact::try_new(metadata, directory.path().to_owned(), [imported.clone(), imported])
-            .expect("fixture runtime artifact must be valid");
+        let runtime =
+            RuntimeArtifact::try_new(metadata, directory.path().to_owned(), RuntimeArtifactPurpose::Product, imported)
+                .expect("fixture runtime artifact must be valid");
 
-        let runtime = runtime
-            .plan(RuntimeArtifactPurpose::Product, &requirements)
-            .expect("fixture `plan` call must succeed");
+        let runtime = runtime.plan(&requirements).expect("fixture `plan` call must succeed");
 
         let result = compilation.product_link_inputs(
             &[],
