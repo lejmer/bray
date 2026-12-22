@@ -204,7 +204,8 @@ impl Compilation {
         unfinished
             .into_iter()
             .map(|end| {
-                let waits = !can_wait && self.can_end_on_success(end.part, &premises, true, cancellation)?;
+                let waits =
+                    end.waits || (!can_wait && self.can_end_on_success(end.part, &premises, true, cancellation)?);
 
                 Ok((end, waits))
             })

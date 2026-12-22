@@ -13,6 +13,15 @@ use crate::{ExecutionCondition, ExecutionConditionKind};
 /// What a finalizer promises when its graceful step has nothing to do.
 const COMPLETE: [ExecutionProperty; 2] = [ExecutionProperty::Pure, ExecutionProperty::Total];
 
+/// What is known about a finalizer that can't return an error for a value.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Settled {
+    /// The finalizer has nothing to do, so it doesn't run.
+    Complete,
+    /// The finalizer runs and returns no error.
+    Succeeds,
+}
+
 /// The `when(...)` domains of declarations, whose entry conditions decide whether they apply.
 impl Obligations<'_> {
     /// Whether the body proves the entry conditions of a domain of the callable that `call` calls, when the conditions
@@ -97,48 +106,49 @@ impl Obligations<'_> {
     ) -> Result<bool, SemanticValueStoreError> {
         let mut facts = self.facts_at(location)?;
 
-        self.finalizer_domain_holds(location, owner, promise, &COMPLETE, |condition| {
+        let settled = self.settling_domain(location, owner, promise, true, |condition| {
             Ok(self.premises.decide(&mut facts, condition) == Some(true))
-        })
+        })?;
+
+        Ok(settled.is_some())
     }
 
-    /// Whether the finalizer of `owner` lets it end at `location`: it has nothing to do there, or it returns no error and
-    /// doesn't have to wait. An owner inside a nullable or a union may also not be there.
+    /// Returns what is known about the finalizer of `owner` at `location`, when it can't return an error there. An owner
+    /// inside a nullable or a union may also not be there.
     ///
-    /// A value that isn't settled is an error, so this also asks what holds on every path into a merge on the way.
+    /// Where a value has to be settled, anything else is an error, so this also asks what holds on every path into a
+    /// merge on the way.
     pub(super) fn finalizer_settles(
         &self,
         location: BodyLocation,
         owner: &MirPlace,
         promise: &FinalizerPromise,
-    ) -> Result<bool, SemanticValueStoreError> {
-        let properties: &[ExecutionProperty] = if promise.waits {
-            &COMPLETE
-        } else {
-            &[]
-        };
-
+    ) -> Result<Option<Settled>, SemanticValueStoreError> {
         let missing = self.missing(location, owner);
 
-        self.finalizer_domain_holds(location, owner, promise, properties, |condition| {
+        self.settling_domain(location, owner, promise, false, |condition| {
             let goal = missing.iter().rev().fold(condition.clone(), |goal, missing| {
                 ExecutionCondition::operation(BoundOperator::LogicalOr, vec![missing.clone(), goal])
             });
 
-            self.holds(location, &goal)
+            let types = self.premises.groups.types();
+            let counts = condition.observations().into_iter().any(|term| types.is_integer(term));
+
+            self.holds_with(location, &goal, counts)
         })
     }
 
-    /// Whether some declared domain of a finalizer that promises `properties` applies to `owner` at `location`, as
-    /// `holds` decides its entry, and its postconditions give a successful result.
-    fn finalizer_domain_holds(
+    /// Returns the most that a declared domain of a finalizer says about its step, among the domains that apply to
+    /// `owner` at `location`, as `holds` decides their entries, and whose postconditions give a successful result. With
+    /// `complete`, only the domains count in which the step has nothing to do.
+    fn settling_domain(
         &self,
         location: BodyLocation,
         owner: &MirPlace,
         promise: &FinalizerPromise,
-        properties: &[ExecutionProperty],
+        complete: bool,
         mut holds: impl FnMut(&ExecutionCondition) -> Result<bool, SemanticValueStoreError>,
-    ) -> Result<bool, SemanticValueStoreError> {
+    ) -> Result<Option<Settled>, SemanticValueStoreError> {
         let receiver = [self.premises.terms.operand_at(location, &MirOperand::Copy(owner.clone()))];
 
         let succeeded = promise.success.map(|variant| {
@@ -148,8 +158,12 @@ impl Obligations<'_> {
             ))
         });
 
+        let mut settled = None;
+
         for domain in promise.contract.domains.iter() {
-            if !properties.iter().all(|property| domain.properties.contains(property)) {
+            let completes = COMPLETE.iter().all(|property| domain.properties.contains(property));
+
+            if !completes && (complete || settled.is_some()) {
                 continue;
             }
 
@@ -194,10 +208,14 @@ impl Obligations<'_> {
                 }
             }
 
-            return Ok(true);
+            if completes {
+                return Ok(Some(Settled::Complete));
+            }
+
+            settled = Some(Settled::Succeeds);
         }
 
-        Ok(false)
+        Ok(settled)
     }
 }
 

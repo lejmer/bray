@@ -11,6 +11,7 @@ use bray_symbols::{PredicateDefinitionSymbolId, SemanticValueStoreError, TypeId,
 use super::accesses::BodyOwnership;
 use super::cleanup::{CleanupReceiver, PathCleanup, ValueEnd, cleanup_order, is_destructor_receiver, mutual_borrows};
 use super::dataflow::BodyLocation;
+use super::domains::Settled;
 use super::facts::BodyFacts;
 use super::initialization::{InitializationAnalysis, initialized_before};
 use super::loans::{BodyLoans, LoanAnalysis};
@@ -54,6 +55,8 @@ pub struct UnfinishedEnd {
     pub place: MirPlace,
     /// The type of the first part of the value that can't end there.
     pub part: TypeId,
+    /// Whether that part is known to end without an error, so that only the wait for it keeps the value from ending.
+    pub waits: bool,
 }
 
 /// Two owners that end at one scope exit while each may hold a borrow of the other.
@@ -335,12 +338,19 @@ impl ValueEnds<'_> {
         }
     }
 
-    /// Whether the finalizer of a value adds nothing that keeps the value from ending where it does: its step is
-    /// complete, or it returns no error there and doesn't have to wait.
-    fn settles(&self, at: BodyLocation, place: &MirPlace) -> Result<bool, SemanticValueStoreError> {
+    /// Returns what is known about the finalizer of a value that can't return an error where the value ends, with
+    /// whether the body can't wait for it.
+    fn settles(
+        &self,
+        at: BodyLocation,
+        place: &MirPlace,
+    ) -> Result<Option<(Settled, bool)>, SemanticValueStoreError> {
         match (self.types.finalizer)(place.ty()) {
-            Some(promise) => self.obligations.finalizer_settles(at, place, &promise),
-            None => Ok(false),
+            Some(promise) => Ok(self
+                .obligations
+                .finalizer_settles(at, place, &promise)?
+                .map(|settled| (settled, promise.waits))),
+            None => Ok(None),
         }
     }
 
@@ -663,7 +673,8 @@ impl ValueEnds<'_> {
     ) -> Result<(), SemanticValueStoreError> {
         // Only a lifecycle resolution runs the finalizer step. Task cancellation reaches into the value either way. A
         // value in an element loop or an owned target has no name the obligations know, so its finalizer step always runs.
-        let complete = phase == MirCleanupPhase::LifecycleResolution && self.depth == 0 && self.completes(at, place)?;
+        let mut complete =
+            phase == MirCleanupPhase::LifecycleResolution && self.depth == 0 && self.completes(at, place)?;
 
         // An unfinished value can't end where the code goes on normally. A finalizer step that is complete, or that is
         // known to return no error, leaves the parts. A part known to be `none`, or the payload of a variant that a union
@@ -674,7 +685,14 @@ impl ValueEnds<'_> {
             && !self.is_part(at, place)?
             && !self.is_finished(at, place)?
         {
-            let settled = complete || (self.depth == 0 && self.settles(at, place)?);
+            let settled = match complete || self.depth > 0 {
+                true => None,
+                false => self.settles(at, place)?,
+            };
+
+            complete |= matches!(settled, Some((Settled::Complete, _)));
+
+            let settled = complete || matches!(settled, Some((Settled::Succeeds, false)));
 
             for path in (self.types.unfinished_parts)(place.ty(), !settled) {
                 let part = MirPlace::new(
@@ -684,14 +702,24 @@ impl ValueEnds<'_> {
                 );
 
                 // A value in an element loop or an owned target has no name the obligations know.
-                let ends = self.depth == 0
-                    && (self.holds_nothing(at, flag, &part)?
-                        || self.settles(at, &part)?
-                        || self.obligations.holds_result_of(at, &part, self.types.waitless_futures));
+                let settled = match self.depth {
+                    0 => self.settles(at, &part)?,
+                    _ => None,
+                };
+
+                // The end of the whole value runs the finalizer of a part, also when it has nothing to do.
+                let ends = matches!(settled, Some((_, false)))
+                    || self.depth == 0
+                        && (self.holds_nothing(at, flag, &part)?
+                            || self.obligations.holds_result_of(at, &part, self.types.waitless_futures));
 
                 if !ends {
-                    self.unfinished
-                        .push(UnfinishedEnd { exit, place: place.clone(), part: part.ty() });
+                    self.unfinished.push(UnfinishedEnd {
+                        exit,
+                        place: place.clone(),
+                        part: part.ty(),
+                        waits: settled.is_some(),
+                    });
 
                     break;
                 }

@@ -406,10 +406,19 @@ mod tests {
 
     #[test]
     fn synchronous_cleanup_requires_live_async_completion_evidence() {
-        for (operation, valid) in [("", true), ("value.ready = false;", false)] {
+        for (operation, valid) in [
+            ("", true),
+            ("value.ready = false;", false),
+            ("while more() { value.ready = false; value.ready = true; }", true),
+            ("while more() { value.ready = false; }", false),
+            // The end of the whole value would still run the finalizer of the part.
+            ("let held: Value? = { ready = true };", false),
+            ("let held: Holder = { value = { ready = true } };", false),
+        ] {
             let source = format!(
                 r#"
                 module app;
+                extern func more() -> bool;
                 struct Value
                 {{
                     mut ready: bool;
@@ -418,6 +427,7 @@ mod tests {
                         if !self.ready {{ panic("unfinished"); }}
                     }}
                 }}
+                struct Holder {{ value: Value; }}
                 func root(pos mut value: Value) requires(value.ready)
                 {{
                     {operation}

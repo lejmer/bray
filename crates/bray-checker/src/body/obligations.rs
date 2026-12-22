@@ -543,8 +543,9 @@ impl<'body> Obligations<'body> {
         location: BodyLocation,
         part: &MirPlace,
     ) -> Result<bool, SemanticValueStoreError> {
+        // No integer decides whether a value is there, so the bounds of loops add nothing.
         for missing in self.missing(location, part) {
-            if self.holds(location, &missing)? {
+            if self.holds_with(location, &missing, false)? {
                 return Ok(true);
             }
         }
@@ -553,7 +554,7 @@ impl<'body> Obligations<'body> {
             return Ok(false);
         }
 
-        self.holds(location, &self.absence(location, part))
+        self.holds_with(location, &self.absence(location, part), false)
     }
 
     /// Returns the conditions at a location that each say that a part of a value isn't there: a nullable around it is
@@ -603,6 +604,17 @@ impl<'body> Obligations<'body> {
         location: BodyLocation,
         goal: &ExecutionCondition,
     ) -> Result<bool, SemanticValueStoreError> {
+        self.holds_with(location, goal, true)
+    }
+
+    /// Returns the same as [`Self::holds`]. Only with `bounds` does it also try how the integers that change in a loop
+    /// compare to what they were before it, which can take far longer than the rest.
+    pub(super) fn holds_with(
+        &self,
+        location: BodyLocation,
+        goal: &ExecutionCondition,
+        bounds: bool,
+    ) -> Result<bool, SemanticValueStoreError> {
         if self.premises.prove(&mut self.facts_at(location)?, goal) {
             return Ok(true);
         }
@@ -614,7 +626,7 @@ impl<'body> Obligations<'body> {
         let base = self.known()?.clone();
 
         let known = self.premises.find_with_merges(base, goals, |known| {
-            if holds(known) {
+            if !bounds || holds(known) {
                 Vec::new()
             } else {
                 goals.to_vec()
