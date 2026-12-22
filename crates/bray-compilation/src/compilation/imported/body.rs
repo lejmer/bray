@@ -168,7 +168,7 @@ impl super::super::Compilation {
         address: ImportedExecutableTemplateAddress,
         cancellation: &CancellationToken,
     ) -> Result<Arc<DiagnosticResult<Option<Arc<bray_ir::MirUnit>>>>, FactQueryError> {
-        let cell = self.state.imported_executable_templates.cell(address)?;
+        let cell = self.state.imported_executable_templates.cell(address);
 
         let result = cell.get_or_compute(
             &self.state.fact_runtime,
@@ -375,7 +375,7 @@ impl super::super::Compilation {
         address: ImportedSemanticAddress,
         cancellation: &CancellationToken,
     ) -> Result<Arc<DiagnosticResult<Option<Arc<CheckedTemplate>>>>, FactQueryError> {
-        let cell = self.state.imported_constant_callable_bodies.cell(address)?;
+        let cell = self.state.imported_constant_callable_bodies.cell(address);
 
         let result = cell.get_or_compute(
             &self.state.fact_runtime,

@@ -34,7 +34,7 @@ impl Compilation {
     ) -> Result<Arc<DiagnosticResult<EvaluatedConstantCall>>, FactQueryError> {
         let target = self.requested_target().profile().clone();
         let key = ConstantInstanceQueryKey::new(instance, target);
-        let cell = self.state.constant_instances.cell(key.clone())?;
+        let cell = self.state.constant_instances.cell(key.clone());
 
         let published = cell.get_or_compute(
             &self.state.fact_runtime,
@@ -435,7 +435,6 @@ mod tests {
             .state
             .constant_instances
             .cell(cache_key)
-            .unwrap_or_else(|error| panic!("constant instance cell must exist: {error:?}"))
             .set_test_observer(gate.observer())
             .unwrap_or_else(|error| panic!("constant instance observer must attach: {error:?}"));
 
@@ -1141,7 +1140,6 @@ const RESULT: Holder<i32> = Holder<i32>.make();
                 .state
                 .constant_instances
                 .cell(instance_semantic_key(&compilation, instance))
-                .unwrap_or_else(|error| panic!("constant instance cell must exist: {error:?}"))
                 .set_test_observer(gate.observer())
                 .unwrap_or_else(|error| panic!("constant instance observer must attach: {error:?}"));
         }

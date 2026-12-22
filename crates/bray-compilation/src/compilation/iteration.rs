@@ -62,7 +62,7 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<Arc<DiagnosticResult<Option<SelectedIterationSource>>>, FactQueryError> {
         let key = IterationSourceQueryKey::new(unit, expression);
-        let cell = self.state.iteration_sources.cell(key.clone())?;
+        let cell = self.state.iteration_sources.cell(key.clone());
 
         let result = cell.get_or_compute(
             &self.state.fact_runtime,

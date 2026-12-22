@@ -68,7 +68,7 @@ impl Compilation {
         }
 
         // The cache and runtime each own the domain identity after this request returns.
-        let cell = self.state.implementation_participation.cell(domain.clone())?;
+        let cell = self.state.implementation_participation.cell(domain.clone());
 
         let semantic_key = CompilationFactKey::ImplementationParticipation(domain.clone());
 
@@ -401,7 +401,6 @@ impl First
             .state
             .implementation_participation
             .cell(domain.clone())
-            .unwrap_or_else(|error| panic!("participation cell must exist: {error:?}"))
             .set_test_observer(gate.observer())
             .unwrap_or_else(|error| panic!("participation observer must attach: {error:?}"));
 

@@ -57,7 +57,7 @@ impl Compilation {
             return self.reuse_validated_foreign_contract(key, result, cancellation);
         }
 
-        let cell = self.state.foreign_callable_contracts.cell(function)?;
+        let cell = self.state.foreign_callable_contracts.cell(function);
 
         let result = self.query_with_cancellation(key, &cell, cancellation, |cancellation| {
             self.compute_foreign_callable_contract(function, cancellation)

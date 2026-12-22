@@ -85,7 +85,7 @@ where
             .map(|profile| (profile, crate::profile::profile_query_kind(&semantic_key)));
 
         // The map owns the immutable unit identity independently of the caller's request.
-        let cell = self.cells.cell(unit_key.clone())?;
+        let cell = self.cells.cell(unit_key.clone());
 
         let published = cell.get_or_compute_requested_with_priority(
             runtime,
@@ -134,7 +134,7 @@ where
         observer: FactCellTestObserver,
     ) -> Result<(), FactQueryError> {
         // Test observers attach to the same exact cell used by production publication.
-        self.cells.cell(key.clone())?.set_test_observer(observer)
+        self.cells.cell(key.clone()).set_test_observer(observer)
     }
 }
 

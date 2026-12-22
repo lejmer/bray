@@ -32,7 +32,7 @@ impl Compilation {
         FactQueryError,
     > {
         let key = self.valued_constraint_obligation(key, cancellation)?;
-        let cell = self.state.generic_constraint_satisfaction.cell(key)?;
+        let cell = self.state.generic_constraint_satisfaction.cell(key);
 
         let result = cell.get_or_compute(
             &self.state.fact_runtime,

@@ -83,11 +83,7 @@ impl Compilation {
             ),
         );
 
-        let cell = self
-            .state
-            .native_products
-            .cell(key.clone())
-            .map_err(|error| Arc::new(NativeProductPlanningError::from(error)))?;
+        let cell = self.state.native_products.cell(key.clone());
 
         let result = cell
             .get_or_compute_requested(

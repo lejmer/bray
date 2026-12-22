@@ -238,7 +238,7 @@ impl Compilation {
             artifacts.clone(),
         );
 
-        let cell = self.state.codegen_artifacts.cell(key.clone())?;
+        let cell = self.state.codegen_artifacts.cell(key.clone());
 
         let outcome = cell.get_or_compute_requested(
             &self.state.fact_runtime,

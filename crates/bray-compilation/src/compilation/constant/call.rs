@@ -444,7 +444,7 @@ impl Compilation {
         .with_checked_caller(request.has_checked_caller())
         .with_memory(request.memory());
 
-        let cell = self.state.constant_calls.cell(key.clone())?;
+        let cell = self.state.constant_calls.cell(key.clone());
 
         let published = cell.get_or_compute_with_cycle_key(
             &self.state.fact_runtime,

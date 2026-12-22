@@ -682,11 +682,7 @@ fn cancelling_lifecycle_expansion_owner_preserves_waiters_and_cached_result() {
 
     let unit = MirUnitId::new(0);
 
-    let cell = compilation
-        .state
-        .generated_lifecycle
-        .cell((instance.key().clone(), unit))
-        .expect("fixture `cell` call must succeed");
+    let cell = compilation.state.generated_lifecycle.cell((instance.key().clone(), unit));
 
     let (started_tx, started_rx) = mpsc::channel();
 
