@@ -30,12 +30,15 @@ using std.collection.ListWriteIterable;
 using std.collection.MoveCursorFinite;
 using std.collection.MoveCursorIterator;
 using std.collection.QueueDequeAdapter;
+using std.collection.ReadCursorFinite;
 using std.collection.ReadCursorIterator;
 using std.collection.StackDequeAdapter;
 using std.collection.WriteCursorIterator;
 using std.iteration;
+using std.iteration.EnumerateFinite;
 using std.iteration.EnumerateIterator;
 using std.iteration.IteratorDefaultOperations;
+using std.iteration.SkipFinite;
 using std.iteration.SkipIterator;
 using std.iteration.TakeIterator;
 using std.hash;
@@ -184,6 +187,77 @@ trusted func iterator_adapters_preserve_order() -> Result<unit, std.memory.Memor
 
     assert(value.0 == 0);
     assert(value.1 == 5);
+
+    return Ok(unit);
+}
+
+/// Counts the elements of a cursor that promises to end.
+func count_elements<I, E>(pos mut cursor: I) -> usize
+    with(I: Iterator, I: FiniteIterator, I(Iterator).Element == E, disposable<I>(), disposable<E>())
+{
+    let mut count: usize = 0;
+
+    while true
+    {
+        let item: E? = cursor(Iterator).next();
+
+        if item matches none
+        {
+            break;
+        }
+
+        count += 1;
+    }
+
+    return count;
+}
+
+@test
+trusted func iterator_adapters_end_with_the_cursor_in_them() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut values: std.collection.List<i32> = try std.collection.List<i32>();
+
+    try std.collection.push<i32>(&mut values, 4);
+    try std.collection.push<i32>(&mut values, 5);
+    try std.collection.push<i32>(&mut values, 6);
+
+    let cursor: std.collection.MoveCursor<i32> = values(Iterable).iterate();
+    let skipped: std.iteration.Skip<std.collection.MoveCursor<i32>, i32> = cursor.skip(count = 1);
+
+    let count: usize = count_elements<
+        std.iteration.Enumerate<std.iteration.Skip<std.collection.MoveCursor<i32>, i32>, i32>,
+        (usize, i32)
+    >(skipped.enumerate());
+
+    assert(count == 2);
+
+    return Ok(unit);
+}
+
+predicate all_positive(values: &std.collection.List<i32>) = all(
+    {
+        each value in move values
+        {
+            yield value.* > 0;
+        }
+    }
+);
+
+func smallest_is_positive(pos values: &std.collection.List<i32>) -> bool
+    requires(assert(all_positive(values = values)))
+{
+    return true;
+}
+
+@test
+trusted func a_predicate_iterates_over_a_list() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut values: std.collection.List<i32> = try std.collection.List<i32>();
+
+    try std.collection.push<i32>(&mut values, 4);
+    try std.collection.push<i32>(&mut values, 5);
+
+    assert(smallest_is_positive(&values));
 
     return Ok(unit);
 }

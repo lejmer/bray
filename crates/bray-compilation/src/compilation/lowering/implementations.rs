@@ -114,7 +114,7 @@ impl Compilation {
             guard: None,
         };
 
-        let (types, callees) = self.proof_types(&analysis, &mut own_clauses, false, cancellation)?;
+        let (types, callees) = self.proof_types(&analysis, &mut own_clauses, false, None, cancellation)?;
 
         let clauses = own_clauses.as_body_clauses(false);
 

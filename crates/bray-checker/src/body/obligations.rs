@@ -20,7 +20,7 @@ use super::dataflow::BodyLocation;
 use super::facts::BodyFacts;
 use super::known::{BodyInput, BodyPremises, CalleeBodies, ContractCall, ImpliedFacts, KnownFacts};
 use super::promises::{Breach, BrokenPromise, ExecutionPromise};
-use super::recursion::{CallSizes, CalledWith, InputChanges, InputSize, RecursiveCall, endless_call};
+use super::recursion::{CallSizes, CalledWith, CursorProgress, InputChanges, InputSize, RecursiveCall, endless_call};
 use super::repeated::without_repeated_cleanups;
 use super::terms::{BodyTerms, absent};
 use super::types::BodyTypes;
@@ -650,16 +650,17 @@ impl<'body> Obligations<'body> {
         self.premises.input_changes(self.known()?, calls)
     }
 
-    /// Returns one of some `returns` that may repeat forever, when no measure built from the `sizes` of the inputs gets
-    /// smaller on every return from the start of the body.
-    pub fn endless_return(
+    /// Returns a return of an element that may repeat forever, when nothing about the cursor that the body advances gets
+    /// smaller on every such return. `sizes` has the sizes of the cursor's own parts.
+    pub fn endless_element(
         &self,
         sizes: &[InputSize],
-        returns: &[BodyLocation],
+        progress: &CursorProgress,
     ) -> Result<Option<CallSizes>, SemanticValueStoreError> {
-        let returned = self.premises.returned_sizes(self.known()?, sizes, returns);
+        let returned = self.premises.element_sizes(self.known()?, sizes, progress);
+        let sizes = returned.first().map_or(0, CallSizes::callee_sizes);
 
-        Ok(endless_call(&returned, &[sizes.len()]).cloned())
+        Ok(endless_call(&returned, &[sizes]).cloned())
     }
 
     /// Whether a finalizer's graceful step for `owner` is complete at `location`, so cleanup there skips it. Some

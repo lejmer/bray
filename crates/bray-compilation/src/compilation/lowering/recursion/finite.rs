@@ -1,28 +1,44 @@
 //! Whether the cursors that promise to end do.
 
+use std::collections::BTreeSet;
+
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
-use bray_checker::body::{BodyFacts, BodyLocation, input_sizes};
+use bray_checker::body::{ConstantCallee, CursorProgress, input_sizes};
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
     DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
 };
-use bray_ir::{MirBlockId, MirImmediateValue, MirOperand, MirOperationKind, MirPlace, MirTerminatorKind, MirUnit};
+use bray_ir::{MirCallTarget, MirOperationId, MirOperationKind, MirUnit};
 use bray_lowering::EndCalls;
 use bray_source::SourceSpan;
 use bray_symbols::{
-    ConstantValueKind, GenericConstraintsQuery, GenericOwnerId, ImplementationSelection, SemanticValueStore, SymbolKey,
-    SymbolQueryRequest,
+    AnySymbolId, CallImplementation, CallableInstanceData, CheckedConstraintKind, GenericConstraintsQuery,
+    GenericOwnerId, GenericSubstitutionId, ImplementationInstanceData, ImplementationInstanceId,
+    ImplementationSelection, SymbolKey, SymbolQueryRequest, TypeId,
 };
 
 use super::super::super::Compilation;
-use super::super::super::binder::binding_query_error;
+use super::super::super::binder::{binding_query_error, visible_generic_parameters};
 use super::super::super::implementation::{
-    ImplementationHeader, implementation_fulfillments, implementation_requirement, selected_callable,
+    ImplementationHeader, callable_instance, fulfilled_callable, implementation_fulfillments,
+    implementation_requirement, selected_callable,
 };
+use super::super::super::substitution::identity_substitution;
 use super::super::super::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use super::super::clauses::source_span;
-use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
+use super::super::proofs::ProofUse;
+use crate::fact::{CancellationToken, FactQueryError};
+
+/// An implementation of `FiniteIterator`, and the `next` that it speaks of.
+#[derive(Clone, Copy)]
+struct CursorPromise<'a> {
+    header: &'a ImplementationHeader,
+    /// The constraints of the implementation.
+    evidence: &'a [CheckedConstraintKind],
+    /// The arguments that the implementation of `Iterator` gets for its generic parameters.
+    iterator: GenericSubstitutionId,
+}
 
 impl Compilation {
     /// Returns the errors for the implementations of `FiniteIterator` in this package whose cursors may not end.
@@ -64,12 +80,7 @@ impl Compilation {
         let values = self.semantic_value_store()?;
         let binding_context = self.binding_context(cancellation)?;
 
-        let protocol = self.available_compiler_known_symbols().iteration_protocol().ok_or_else(|| {
-            SemanticQueryFailure::contract(
-                SemanticQueryContext::Fact(CompilationFactKey::ProductSemantics),
-                SemanticQueryViolation::Missing(SemanticDataKind::IterationProtocol),
-            )
-        })?;
+        let protocol = self.iteration_protocol()?;
 
         // The cursor needs an `Iterator` implementation wherever it implements `FiniteIterator`, which all the
         // constraints of the implementation show.
@@ -109,8 +120,8 @@ impl Compilation {
             ));
         };
 
-        let iterator = values.implementation_instance_data(*witness).definition();
-        let fulfillments = implementation_fulfillments(&binding_context, iterator)?;
+        let iterator = values.implementation_instance_data(*witness);
+        let fulfillments = implementation_fulfillments(&binding_context, iterator.definition())?;
 
         let Some(next) = selected_callable(&binding_context, fulfillments.callables, protocol.iterator_next())? else {
             return Ok(None);
@@ -121,7 +132,13 @@ impl Compilation {
             return Ok(None);
         };
 
-        let Some(returned) = self.unending_return(&key, cancellation)? else {
+        let promise = CursorPromise {
+            header,
+            evidence: &evidence,
+            iterator: iterator.substitution(),
+        };
+
+        let Some(returned) = self.unending_return(&key, promise, cancellation)? else {
             return Ok(None);
         };
 
@@ -145,6 +162,7 @@ impl Compilation {
     fn unending_return(
         &self,
         key: &BoundUnitKey,
+        promise: CursorPromise<'_>,
         cancellation: &CancellationToken,
     ) -> Result<Option<SourceSpan>, FactQueryError> {
         // A body with errors of its own reports them.
@@ -154,13 +172,23 @@ impl Compilation {
 
         let constants = self.semantic_value_store()?;
         let sizes = input_sizes(&mir, constants, &|ty| self.integer_representation(constants, ty));
-        let returns = element_returns(&mir, constants);
+
+        let progress = CursorProgress {
+            steps: self.finite_steps(&mir, promise, cancellation)?,
+            remaining: self.declared_remaining(promise.header, cancellation)?,
+        };
+
+        let used = ProofUse::Cursor {
+            remaining: progress.remaining.map(|(callable, implementation, _)| {
+                ConstantCallee::Function(callable, Some(CallImplementation::Selected(implementation)))
+            }),
+        };
 
         let (_, endless) = self.analyze_body(mir, &EndCalls::new(), key, None, cancellation, |analysis| {
-            self.with_proofs_when(analysis, key, true, cancellation, |proofs| {
+            self.with_proofs_when(analysis, key, used, cancellation, |proofs| {
                 proofs
                     .obligations
-                    .endless_return(&sizes, &returns)
+                    .endless_element(&sizes, &progress)
                     .map_err(FactQueryError::SemanticValueStore)
             })
         })?;
@@ -168,6 +196,92 @@ impl Compilation {
         Ok(endless
             .as_ref()
             .map(|call| source_span(call.source().map_or_else(|| key.source().syntax(), |source| source.syntax()))))
+    }
+
+    /// Returns the calls of a body that take an element from a cursor whose type implements `FiniteIterator`.
+    fn finite_steps(
+        &self,
+        unit: &MirUnit,
+        promise: CursorPromise<'_>,
+        cancellation: &CancellationToken,
+    ) -> Result<BTreeSet<MirOperationId>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let context = self.binding_context(cancellation)?;
+        let next = self.iteration_protocol()?.iterator_next();
+        let mut steps = BTreeSet::new();
+
+        for (id, operation) in unit.operations_with_ids() {
+            let MirOperationKind::Call(call) = operation.kind() else {
+                continue;
+            };
+
+            let MirCallTarget::Direct(callee) = call.target() else {
+                continue;
+            };
+
+            let member = match callee.instance().definition().symbol() {
+                AnySymbolId::TraitCallableMember(member) => Some(member),
+                AnySymbolId::TraitCallableFulfillment(fulfillment) => fulfilled_callable(&context, fulfillment)?,
+                _ => None,
+            };
+
+            if member != Some(next) {
+                continue;
+            }
+
+            let Some(receiver) = call.arguments().first() else {
+                continue;
+            };
+
+            let receiver = unit.operand_type(receiver.value()).expect("an argument belongs to its body");
+
+            // The body speaks of the parameters of its own implementation, and the constraints of those of the promise.
+            let cursor = values
+                .substitute_type(values.unborrowed_type(receiver), promise.iterator)
+                .map_err(FactQueryError::SemanticValueStore)?;
+
+            if self.is_finite_cursor(&context, cursor, promise.evidence, cancellation)? {
+                steps.insert(id);
+            }
+        }
+
+        Ok(steps)
+    }
+
+    /// Returns the `remaining` function that an implementation of `FiniteIterator` declares, with the type of its result.
+    /// The default one returns `none`, so it shows nothing.
+    fn declared_remaining(
+        &self,
+        header: &ImplementationHeader,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<(CallableInstanceData, ImplementationInstanceId, TypeId)>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let context = self.binding_context(cancellation)?;
+        let fulfillments = implementation_fulfillments(&context, header.implementation())?;
+
+        let Some(declared) = selected_callable(&context, fulfillments.callables, self.finite_iterator_remaining()?)?
+        else {
+            return Ok(None);
+        };
+
+        let owner = GenericOwnerId::try_new(header.implementation().into_any())
+            .expect("an implementation can have generic parameters");
+
+        let substitution = identity_substitution(
+            values,
+            owner,
+            &visible_generic_parameters(self.symbol_graph()?, header.implementation().into_any()),
+        )?;
+
+        let implementation = values
+            .intern_implementation_instance(ImplementationInstanceData::new(header.implementation(), substitution))
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        let callable = callable_instance(values, declared.into(), [substitution])?;
+
+        let (_, result) = self.declared_inputs(declared.into(), cancellation)?;
+
+        Ok(Some((callable, implementation, result)))
     }
 
     /// Returns where an implementation is declared in the source of this package.
@@ -192,110 +306,5 @@ impl Compilation {
         let anchor = record.syntax_anchor();
 
         Ok(Some(SourceSpan::new(anchor.source_id(), anchor.range())))
-    }
-}
-
-/// Returns where a body may return an element, so every return but those of `none`. A return of a place that some
-/// blocks lead to stands for each of those ways in, which the last store to the place on the way decides.
-fn element_returns(unit: &MirUnit, constants: &SemanticValueStore) -> Vec<BodyLocation> {
-    let shape = BodyFacts::new(unit);
-    let mut found = Vec::new();
-
-    for (id, block) in unit.blocks_with_ids() {
-        let MirTerminatorKind::Return { value } = block.terminator().kind() else {
-            continue;
-        };
-
-        let place = match value {
-            Some(MirOperand::Copy(place) | MirOperand::Move(place)) if place.projections().is_empty() => place,
-            Some(value) if is_absent(unit, constants, value) => continue,
-            _ => {
-                found.push(BodyLocation::Terminator(id));
-                continue;
-            }
-        };
-
-        let gives_element =
-            |way| last_store(unit, &shape, way, place).is_none_or(|stored| !is_absent(unit, constants, stored));
-
-        if last_store_in(unit, id, place).is_some() || shape.predecessors(id).is_empty() {
-            if gives_element(id) {
-                found.push(BodyLocation::Terminator(id));
-            }
-        } else {
-            found.extend(
-                shape
-                    .predecessors(id)
-                    .iter()
-                    .filter(|way| gives_element(**way))
-                    .map(|way| BodyLocation::Terminator(*way)),
-            );
-        }
-    }
-
-    found
-}
-
-/// Returns what was last stored to a place by the end of a block, looking back through blocks with one way in.
-fn last_store<'unit>(
-    unit: &'unit MirUnit,
-    shape: &BodyFacts,
-    mut block: MirBlockId,
-    place: &MirPlace,
-) -> Option<&'unit MirOperand> {
-    let mut seen = std::collections::BTreeSet::new();
-
-    loop {
-        if let Some(stored) = last_store_in(unit, block, place) {
-            return Some(stored);
-        }
-
-        let [previous] = shape.predecessors(block) else {
-            return None;
-        };
-
-        if !seen.insert(block) {
-            return None;
-        }
-
-        block = *previous;
-    }
-}
-
-/// Returns what a block last stores to a place, if it stores to it.
-fn last_store_in<'unit>(unit: &'unit MirUnit, block: MirBlockId, place: &MirPlace) -> Option<&'unit MirOperand> {
-    unit.block(block)
-        .expect("a block belongs to its body")
-        .operations()
-        .iter()
-        .rev()
-        .find_map(
-            |id| match unit.operation(*id).expect("an operation belongs to its body").kind() {
-                MirOperationKind::Store { destination, value, .. } if destination == place => Some(value),
-                _ => None,
-            },
-        )
-}
-
-/// Whether an operand is `none`, written directly or read from a place that only ever holds `none`.
-fn is_absent(unit: &MirUnit, constants: &SemanticValueStore, operand: &MirOperand) -> bool {
-    match operand {
-        MirOperand::Immediate { value: MirImmediateValue::NullableAbsent, .. } => true,
-        MirOperand::Constant { value, .. } => {
-            matches!(constants.constant_value_data(*value).kind(), ConstantValueKind::NullableAbsent)
-        }
-        MirOperand::Copy(place) | MirOperand::Move(place) if place.projections().is_empty() => {
-            let mut stores = unit.operations().iter().filter_map(|operation| match operation.kind() {
-                MirOperationKind::Store { destination, value, .. } if destination == place => Some(value),
-                _ => None,
-            });
-
-            stores.next().is_some_and(|first| {
-                std::iter::once(first).chain(stores).all(|value| {
-                    !matches!(value, MirOperand::Copy(_) | MirOperand::Move(_)) && is_absent(unit, constants, value)
-                })
-            })
-        }
-        _ => false,
     }
 }

@@ -2025,7 +2025,7 @@ const NOTE_SHRINK_RECURSIVE_ARGUMENT: &[MessageTemplatePart] = &[MessageTemplate
 )];
 
 const NOTE_BOUND_LOOP_COUNTER: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "Compare a counter with a bound in the loop condition and move it toward the bound on every pass, as in `while i < n { i += 1; }`.",
+    "Compare a counter with a bound in the loop condition and move it toward the bound on every pass, as in `while i < n { i += 1; }`. A loop over a cursor ends when the cursor type implements `FiniteIterator`.",
 )];
 
 const NOTE_CHECK_BEFORE_PANICKING_OPERATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2240,7 +2240,10 @@ const NOTE_END_VALUE_BEFORE_AWAIT: &[MessageTemplatePart] = &[MessageTemplatePar
     "End the value before the `await`, or state `requires(same_thread_execution())` on this body so that it stays on one thread.",
 )];
 const NOTE_SHRINK_CURSOR_BEFORE_ELEMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "Before `next` returns an element, make an unsigned field of the cursor smaller, or a slice in it shorter.",
+    "Before `next` returns an element, bring the cursor closer to its end. Make an unsigned field smaller, make a slice \
+     shorter, add to an index that is below a limit, or take an element from a field whose type implements \
+     `FiniteIterator`. When the fields don't show how many elements are left, implement `remaining` as a `const` \
+     function that returns that number.",
 )];
 const NOTE_IMPLEMENT_FINITE_ITERATOR: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Implement `FiniteIterator` for the cursor type when its `next` returns `none` after a limited number of elements.",

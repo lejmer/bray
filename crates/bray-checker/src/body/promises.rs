@@ -12,6 +12,6 @@ pub use model::{
     ValueEnding, limits_writes,
 };
 pub(super) use model::{Cycle, Excuse};
-pub(super) use reach::remaining_cycles;
+pub(super) use reach::{remaining_cycles, stepped_cursor};
 pub use scan::PromiseScan;
 pub(super) use scan::selects_element;
