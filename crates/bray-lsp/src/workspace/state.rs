@@ -9,7 +9,7 @@ use bray_symbols::ProductIdentity;
 use bray_target::TargetIdentity;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 #[derive(Clone)]
 pub(crate) struct DocumentSnapshot {
@@ -48,6 +48,8 @@ pub(super) struct ProductState {
     pub(super) compilation: Arc<Compilation>,
     pub(super) sources: Vec<WorkspaceSource>,
     pub(super) generation: u64,
+    /// The encoded interface of `compilation`, once another product has needed it.
+    pub(super) interface: OnceLock<Arc<[u8]>>,
 }
 
 #[derive(Clone, Debug)]

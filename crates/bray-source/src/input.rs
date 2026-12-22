@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use crate::identity::SourceIdentity;
 use crate::origin::{SourceOrigin, SourceOriginKind};
@@ -66,7 +67,7 @@ enum SourceInputOrigin {
 
 #[derive(Debug, Eq, Hash, PartialEq)]
 pub(crate) enum SourceInputContent {
-    Text(String),
+    Text(Arc<str>),
     Bytes(Vec<u8>),
 }
 
@@ -76,7 +77,7 @@ impl SourceInput {
         identity: SourceIdentity,
         path: impl Into<PathBuf>,
         version: impl Into<SourceVersion>,
-        text: impl Into<String>,
+        text: impl Into<Arc<str>>,
     ) -> Self {
         Self::new(
             identity,
@@ -109,7 +110,7 @@ impl SourceInput {
         identity: SourceIdentity,
         name: impl Into<String>,
         version: impl Into<SourceVersion>,
-        text: impl Into<String>,
+        text: impl Into<Arc<str>>,
     ) -> Self {
         Self::new(
             identity,
@@ -124,7 +125,7 @@ impl SourceInput {
         identity: SourceIdentity,
         name: impl Into<String>,
         version: impl Into<SourceVersion>,
-        text: impl Into<String>,
+        text: impl Into<Arc<str>>,
     ) -> Self {
         Self::new(
             identity,
@@ -139,7 +140,7 @@ impl SourceInput {
         identity: SourceIdentity,
         uri: impl Into<String>,
         version: impl Into<SourceVersion>,
-        text: impl Into<String>,
+        text: impl Into<Arc<str>>,
     ) -> Self {
         Self::new(
             identity,

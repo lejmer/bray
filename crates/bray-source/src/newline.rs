@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 /// Source newline normalization policy.
 ///
 /// Bray preserves exact source text. LF and CRLF are accepted source line
@@ -30,7 +32,7 @@ impl SourceNewlinePolicy {
     }
 
     /// Applies newline normalization according to this policy.
-    pub fn normalize_text(self, text: String) -> String {
+    pub fn normalize_text(self, text: Arc<str>) -> Arc<str> {
         match self {
             Self::PreserveExactText => text,
         }
@@ -76,13 +78,15 @@ impl SourceLineBreakKind {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::{SourceLineBreakKind, SourceNewlinePolicy};
 
     #[test]
     fn newline_policy_preserves_exact_text() {
-        let text = String::from("a\r\nb\rc\n");
+        let text = Arc::from("a\r\nb\rc\n");
 
-        assert_eq!(SourceNewlinePolicy::DEFAULT.normalize_text(text), "a\r\nb\rc\n");
+        assert_eq!(SourceNewlinePolicy::DEFAULT.normalize_text(text).as_ref(), "a\r\nb\rc\n");
 
         assert!(SourceNewlinePolicy::DEFAULT.preserves_exact_text());
         assert_eq!(SourceNewlinePolicy::DEFAULT.as_str(), "preserve_exact_text");
