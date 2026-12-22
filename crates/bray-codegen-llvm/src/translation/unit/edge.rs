@@ -228,19 +228,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(route)
     }
 
-    pub(super) fn route_target(
-        &mut self,
-        target: bray_ir::MirBlockId,
-        name: &str,
-        moved_reports: &[MirPlace],
-    ) -> Result<BasicBlock<'context>, CodegenFailure> {
-        let route = self.begin_route(name, moved_reports);
-
-        self.finish_route(target)?;
-
-        Ok(route)
-    }
-
     pub(super) fn route_call_exit(
         &mut self,
         &(edge, state): &(&MirCallReportEdge, bray_runtime_abi::NativeRunState),

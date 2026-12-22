@@ -157,10 +157,6 @@ fn collect_terminator_values(terminator: &MirTerminatorKind, demands: &mut Const
             collect_edge_values(matched, demands);
             collect_edge_values(unmatched, demands);
         }
-        MirTerminatorKind::RangeIterate { cursor, exhausted, .. } => {
-            collect_place_values(cursor, demands);
-            collect_edge_values(exhausted, demands);
-        }
         MirTerminatorKind::Switch { discriminant, cases, otherwise } => {
             collect_operand_value(discriminant, demands);
             collect_edge_values(otherwise, demands);

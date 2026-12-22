@@ -162,10 +162,6 @@ impl MirTerminatorKind {
     /// Visits the storage places the terminator acts on before it selects a successor.
     pub fn for_each_place_effect(&self, mut visit: impl FnMut(MirStorageId, &[MirProjection], MirPlaceEffect)) {
         self.for_each_input(|operand| visit_operand(operand, &mut visit));
-
-        if let Self::RangeIterate { cursor, .. } = self {
-            visit_place(cursor, MirPlaceEffect::Update, &mut visit);
-        }
     }
 
     /// Visits every control-flow successor with its edge, in deterministic operand order.
@@ -176,10 +172,6 @@ impl MirTerminatorKind {
             | Self::PatternBranch { matched: then_edge, unmatched: else_edge, .. } => {
                 visit(MirSuccessor::edge(then_edge));
                 visit(MirSuccessor::edge(else_edge));
-            }
-            Self::RangeIterate { item, exhausted, .. } => {
-                visit(MirSuccessor::block(*item));
-                visit(MirSuccessor::edge(exhausted));
             }
             Self::Switch { cases, otherwise, .. } => {
                 for case in cases.iter() {

@@ -118,9 +118,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 llvm(self.builder.build_conditional_branch(condition, matched_route, unmatched_route))?;
             }
-            MirTerminatorKind::RangeIterate { cursor, element_type, item, exhausted } => {
-                self.translate_range_iteration(cursor, *element_type, *item, exhausted)?;
-            }
             MirTerminatorKind::Suspend {
                 kind, payload, resume_state, registration, wake, ..
             } => {

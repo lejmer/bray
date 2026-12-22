@@ -64,7 +64,6 @@ fn enters_cancellation_locally(mir: &MirUnit) -> bool {
             MirTerminatorKind::Goto(_)
             | MirTerminatorKind::Branch { .. }
             | MirTerminatorKind::PatternBranch { .. }
-            | MirTerminatorKind::RangeIterate { .. }
             | MirTerminatorKind::Switch { .. }
             | MirTerminatorKind::Return { .. }
             | MirTerminatorKind::Unreachable

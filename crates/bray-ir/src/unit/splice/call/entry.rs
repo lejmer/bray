@@ -389,8 +389,7 @@ fn body_is_compatible(
             MirTerminatorKind::PropagatePanic { .. } | MirTerminatorKind::PropagateCancellation { .. } => {
                 exits.failure.is_some()
             }
-            MirTerminatorKind::RangeIterate { .. }
-            | MirTerminatorKind::Suspend { .. }
+            MirTerminatorKind::Suspend { .. }
             | MirTerminatorKind::ForwardRunResult { .. }
             | MirTerminatorKind::InlineAssembly(_) => false,
             _ => true,

@@ -132,6 +132,105 @@ fn an_operation_that_can_fail_needs_a_proof_in_a_total_body() {
 }
 
 #[test]
+fn a_loop_over_a_range_proves_that_its_items_lie_in_the_range() {
+    assert_broken(
+        r#"
+            func last_of(pos items: &[i64]) -> i64 executes(total)
+            {
+                let mut last: i64 = 0;
+
+                for at in 0..items.length() { last = items[at]; }
+
+                return last;
+            }
+
+            func between(pos items: &[i64; 8], pos start: usize, pos end: usize) -> i64
+                requires(end <= 8)
+                executes(total)
+            {
+                let mut last: i64 = 0;
+
+                for at in start..end
+                {
+                    if at > start { last = items[at] ^ items[at - 1]; }
+                }
+
+                return last;
+            }
+
+            func below_zero(pos from: i32) -> i32 executes(total)
+            {
+                let mut sum: i32 = 0;
+
+                for step in from..0 { sum = -(step + 1); }
+
+                return sum;
+            }
+
+            func up_to_the_largest(pos start: u8) -> u8 executes(total)
+            {
+                let mut last: u8 = 0;
+
+                for step in start..255 { last = step + 1; }
+
+                return last;
+            }
+
+            func one_too_far(pos items: &[i64]) -> i64 executes(total)
+            {
+                let mut last: i64 = 0;
+
+                for at in 0..items.length() { last = items[at + 1]; }
+
+                return last;
+            }
+        "#,
+        &[("total", "last = items[at + 1]")],
+    );
+}
+
+#[test]
+fn a_default_value_keeps_what_its_loops_prove() {
+    assert_broken(
+        r#"
+            const func in_range(
+                pos count: i32,
+                complete: bool = all({ each item in 0..count { yield item < count; } }),
+            ) -> bool
+            {
+                return complete;
+            }
+
+            func counted(
+                pos count: usize,
+                steps: usize = { let mut at: usize = 0; while at < count { at += 1; } yield at; },
+            ) -> usize executes(total)
+            {
+                return steps;
+            }
+
+            func endless(
+                pos count: usize,
+                steps: usize = { let mut at: usize = 0; while at < count { at = 0; } yield at; },
+            ) -> usize executes(total)
+            {
+                return steps;
+            }
+
+            func ends(pos count: i32, pos size: usize) -> usize
+                requires(assert(in_range(count)))
+                executes(total)
+            {
+                return counted(size);
+            }
+
+            func never_ends(pos size: usize) -> usize executes(total) { return endless(size); }
+        "#,
+        &[("total", "endless(size)")],
+    );
+}
+
+#[test]
 fn a_panic_that_cannot_happen_keeps_total() {
     assert_broken(
         r#"

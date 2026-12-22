@@ -37,7 +37,7 @@ fn fixed_array_generators_reject_paths_without_exactly_one_yield() {
         ("yield 1; yield 2;", "{ yield 1; yield 2; }"),
         ("let unused = index;", "{ let unused"),
         ("if index == 0 { continue; } yield 1;", "continue"),
-        ("yield 1; yield 2; if index == 0 { return [0, 0]; }", "{ yield 1;"),
+        ("yield 1; yield 2; if index == 1 { return [0, 0]; }", "{ yield 1;"),
         ("for value in values.* { yield value.*; }", "{ for value"),
         ("while index == 0 { yield 1; break; }", "{ while"),
     ] {

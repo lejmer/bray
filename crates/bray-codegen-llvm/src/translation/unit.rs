@@ -15,7 +15,6 @@ mod outgoing;
 mod packed;
 mod panic;
 mod place;
-mod range;
 mod scalar;
 mod storage;
 mod support;

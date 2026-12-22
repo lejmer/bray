@@ -156,11 +156,6 @@ pub(super) fn remap_terminator(terminator: &mut MirTerminatorKind, mappings: &im
             remap_edge(matched, mappings);
             remap_edge(unmatched, mappings);
         }
-        MirTerminatorKind::RangeIterate { cursor, item, exhausted, .. } => {
-            cursor.remap_local_ids(mappings);
-            *item = mappings.block(*item);
-            remap_edge(exhausted, mappings);
-        }
         MirTerminatorKind::Switch { discriminant, cases, otherwise } => {
             discriminant.remap_local_ids(mappings);
 

@@ -44,16 +44,6 @@ pub(super) fn inspection_terminator(
 
             "pattern_branch"
         }
-        MirTerminatorKind::RangeIterate { cursor, element_type, item, exhausted } => {
-            parts.place("cursor", cursor, &context)?;
-            parts.r#type("element", *element_type, &context)?;
-
-            parts.target(String::from("item"), *item);
-
-            parts.edge("exhausted", exhausted, None, &context)?;
-
-            "range_iterate"
-        }
         MirTerminatorKind::Switch { discriminant, cases, otherwise } => {
             parts.operand("discriminant", discriminant, &context)?;
 
