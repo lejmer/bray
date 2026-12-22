@@ -342,6 +342,7 @@ where
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
     use std::sync::Arc;
 
     use bray_bound_tree::BoundSourceAnchor;
@@ -481,17 +482,9 @@ mod tests {
         assert_eq!(first, second);
         assert_eq!(first.cmp(&second), std::cmp::Ordering::Equal);
 
-        assert_eq!(
-            crate::fact::fact_fingerprint(&first, &()),
-            crate::fact::fact_fingerprint(&second, &())
-        );
-
         assert_ne!(first, different);
 
-        assert_ne!(
-            crate::fact::fact_fingerprint(&first, &()),
-            crate::fact::fact_fingerprint(&different, &())
-        );
+        assert_eq!(HashSet::from([&first, &second, &different]).len(), 2);
 
         let cloned = first.clone();
 

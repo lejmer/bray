@@ -1,12 +1,9 @@
 use std::collections::BTreeMap;
 use std::hash::Hash;
-use std::sync::Arc;
 
 use bray_base::StableDigestHasher;
 use bray_source::SourceId;
 use bray_symbols::ImportedInterfaceId;
-
-use super::CompilationFactKey;
 
 const COMPILER_SEMANTIC_REVISION: u32 = 1;
 
@@ -32,17 +29,10 @@ pub(crate) enum CompilationInputKey {
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub(crate) struct FactFingerprint([u8; 32]);
+pub(crate) struct InputFingerprint([u8; 32]);
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub(crate) struct CompilationInputs(BTreeMap<CompilationInputKey, FactFingerprint>);
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct FactDependencyRecord {
-    fingerprint: FactFingerprint,
-    facts: Arc<[(CompilationFactKey, FactFingerprint)]>,
-    inputs: Arc<[(CompilationInputKey, FactFingerprint)]>,
-}
+pub(crate) struct CompilationInputs(BTreeMap<CompilationInputKey, InputFingerprint>);
 
 impl CompilationInputs {
     pub(crate) fn insert<T>(&mut self, key: CompilationInputKey, value: &T)
@@ -52,7 +42,7 @@ impl CompilationInputs {
         self.0.insert(key.clone(), fingerprint(&key, value));
     }
 
-    pub(crate) fn get(&self, key: &CompilationInputKey) -> Option<FactFingerprint> {
+    pub(crate) fn get(&self, key: &CompilationInputKey) -> Option<InputFingerprint> {
         self.0.get(key).copied()
     }
 
@@ -120,34 +110,7 @@ impl CompilationInputKey {
     }
 }
 
-impl FactDependencyRecord {
-    pub(crate) fn new(
-        fingerprint: FactFingerprint,
-        facts: BTreeMap<CompilationFactKey, FactFingerprint>,
-        inputs: BTreeMap<CompilationInputKey, FactFingerprint>,
-    ) -> Self {
-        Self {
-            fingerprint,
-            // Published dependencies are immutable and shared across snapshots.
-            facts: facts.into_iter().collect(),
-            inputs: inputs.into_iter().collect(),
-        }
-    }
-
-    pub(crate) const fn fingerprint(&self) -> FactFingerprint {
-        self.fingerprint
-    }
-
-    pub(crate) fn facts(&self) -> &[(CompilationFactKey, FactFingerprint)] {
-        &self.facts
-    }
-
-    pub(crate) fn inputs(&self) -> &[(CompilationInputKey, FactFingerprint)] {
-        &self.inputs
-    }
-}
-
-pub(crate) fn fact_fingerprint<T>(key: &CompilationFactKey, value: &T) -> FactFingerprint
+pub(crate) fn fingerprint<T>(key: &CompilationInputKey, value: &T) -> InputFingerprint
 where
     T: Hash + ?Sized,
 {
@@ -157,66 +120,12 @@ where
     key.hash(&mut hasher);
     value.hash(&mut hasher);
 
-    FactFingerprint(hasher.finalize())
-}
-
-pub(crate) fn fingerprint<T>(key: &CompilationInputKey, value: &T) -> FactFingerprint
-where
-    T: Hash + ?Sized,
-{
-    let mut hasher = StableDigestHasher::new();
-
-    COMPILER_SEMANTIC_REVISION.hash(&mut hasher);
-    key.hash(&mut hasher);
-    value.hash(&mut hasher);
-
-    FactFingerprint(hasher.finalize())
+    InputFingerprint(hasher.finalize())
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-    use std::sync::Arc;
-
-    use super::{CompilationInputKey, CompilationInputs, FactDependencyRecord, fact_fingerprint};
-    use crate::fact::CompilationFactKey;
-
-    #[test]
-    fn published_dependencies_keep_order_and_share_snapshot_storage() {
-        let fingerprint = fact_fingerprint(&CompilationFactKey::SyntaxTree, &());
-
-        let facts = BTreeMap::from([
-            (CompilationFactKey::SyntaxTree, fingerprint),
-            (CompilationFactKey::DeclaredUnits, fingerprint),
-        ]);
-
-        let inputs = BTreeMap::from([
-            (CompilationInputKey::SelectedTarget, fingerprint),
-            (CompilationInputKey::PackageIdentity, fingerprint),
-        ]);
-
-        let expected_facts = facts.iter().map(|(key, value)| (key.clone(), *value)).collect::<Vec<_>>();
-
-        let expected_inputs = inputs.iter().map(|(key, value)| (key.clone(), *value)).collect::<Vec<_>>();
-
-        let record = FactDependencyRecord::new(fingerprint, facts, inputs);
-        let snapshot = record.clone();
-
-        assert_eq!(record.facts(), expected_facts);
-        assert_eq!(record.inputs(), expected_inputs);
-        assert_eq!(snapshot, record);
-        assert!(Arc::ptr_eq(&record.facts, &snapshot.facts));
-        assert!(Arc::ptr_eq(&record.inputs, &snapshot.inputs));
-    }
-
-    #[test]
-    fn fact_fingerprints_include_result_content() {
-        let key = CompilationFactKey::SyntaxTree;
-
-        assert_ne!(fact_fingerprint(&key, &11_u8), fact_fingerprint(&key, &12_u8));
-
-        assert_eq!(fact_fingerprint(&key, &11_u8), fact_fingerprint(&key, &11_u8));
-    }
+    use super::{CompilationInputKey, CompilationInputs};
 
     #[test]
     fn provider_artifacts_do_not_change_the_semantic_identity_namespace() {

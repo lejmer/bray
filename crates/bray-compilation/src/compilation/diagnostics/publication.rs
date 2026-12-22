@@ -66,7 +66,7 @@ impl Compilation {
 
         self.state.fact_runtime.check_request_cycle(&key)?;
         cancellation.check()?;
-        self.state.fact_runtime.record_completed_request(&key)?;
+        self.state.fact_runtime.record_answered_request(&key)?;
 
         Ok(Some(Arc::clone(contracts)))
     }

@@ -74,7 +74,7 @@ pub(in crate::compilation) struct CompilationState {
         FactCellMap<ModulePartId, Arc<DiagnosticResult<bray_symbols::ModuleContributionGate>>>,
     pub(in crate::compilation) callable_type_directives:
         FactCellMap<CallableTypeDirectiveKey, Arc<DiagnosticResult<DirectiveSurface>>>,
-    pub(in crate::compilation) bound_unit_identities: OnceLock<Result<BoundUnitIdentityMap, FactQueryError>>,
+    pub(in crate::compilation) bound_unit_identities: BoundUnitIdentityMap,
     pub(in crate::compilation) discovery_symbol_graph: FactCell<Result<SymbolGraph, FactQueryError>>,
     pub(in crate::compilation) symbol_graph: FactCell<Result<SymbolGraph, FactQueryError>>,
     pub(in crate::compilation) semantic_values: OnceLock<Result<SemanticValueStore, SemanticValueStoreCreateError>>,
