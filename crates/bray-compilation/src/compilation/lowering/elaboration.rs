@@ -105,7 +105,9 @@ impl Compilation {
 
         let lent = self.default_argument_change_errors(&unchecked, key, cancellation)?;
 
-        let other_errors = guarded.merged(&misaligned).merged(&lent);
+        let handed_over = self.hidden_callable_store_errors(&unchecked, key, cancellation)?;
+
+        let other_errors = guarded.merged(&misaligned).merged(&lent).merged(&handed_over);
 
         let Elaboration { checks, cleanup, reads_pointer_width, requiring } = match checked {
             Ok(_) if other_errors.has_errors() => return Ok(Err(other_errors)),
@@ -148,21 +150,14 @@ impl Compilation {
         let constants = self.semantic_value_store()?;
         let own = self.body_callable(key)?;
 
-        let called_values = self.called_values(&mir)?;
+        let called_values = self.called_values(&mir);
 
         let callee = |operation: &MirOperationKind| {
             let source = StaticGuardScope::callee(scope.guard, operation)
                 .map(CalleeSource::Declared)
                 .or_else(|| called_value(&called_values, operation))?;
 
-            let clauses = call_limit(operation).cloned();
-
-            // A value whose type states nothing for this call can keep and change everything.
-            if clauses.is_none() && matches!(source, CalleeSource::Value(_)) {
-                return None;
-            }
-
-            Some(Callee { source, clauses })
+            Some(Callee { source, clauses: call_limit(operation).cloned() })
         };
 
         let declared = self.declared_callees(&mir, own, &callee, cancellation)?;

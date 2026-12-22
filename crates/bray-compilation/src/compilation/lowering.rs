@@ -1,6 +1,7 @@
 mod borrow_types;
 mod borrows;
 mod bounds;
+mod callable_stores;
 mod callees;
 mod clauses;
 mod cleanup;

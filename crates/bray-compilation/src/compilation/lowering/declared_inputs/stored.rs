@@ -138,7 +138,7 @@ impl Compilation {
     ///
     /// An input is lent only when that declaration says so. An implementation can write `&mut Node` where the trait
     /// writes `T`, and generic code hands over the borrow like any other value of `T`.
-    pub(super) fn own_reach(
+    pub(in crate::compilation::lowering) fn own_reach(
         &self,
         own: &ClauseInputs,
         stated: &ClauseInputs,
@@ -156,7 +156,7 @@ impl Compilation {
     }
 
     /// Returns what a callable can do with each of its inputs, in the order of the declaration.
-    pub(super) fn input_reach(
+    pub(in crate::compilation::lowering) fn input_reach(
         &self,
         inputs: &ClauseInputs,
         cancellation: &CancellationToken,
@@ -242,7 +242,7 @@ impl Compilation {
 }
 
 /// What a callable can do with one of its inputs.
-pub(super) struct InputReach {
+pub(in crate::compilation::lowering) struct InputReach {
     /// The kind and target of the borrow that a call lends through the input.
     pub(super) lent: Option<(BorrowKind, TypeId)>,
     /// What the callable can change through the input.
@@ -252,7 +252,7 @@ pub(super) struct InputReach {
 impl InputReach {
     /// Returns the type of the value that brings the borrows which are already inside the input, behind the borrow that
     /// the call lends when there is one. It is unknown when the type of the input has an error.
-    pub(super) fn brought_type(&self) -> Option<TypeId> {
+    pub(in crate::compilation::lowering) fn brought_type(&self) -> Option<TypeId> {
         match (self.lent, self.changes) {
             (Some((_, target)), _) => Some(target),
             (None, Changes::Behind(ty) | Changes::Whole(ty)) => Some(ty),

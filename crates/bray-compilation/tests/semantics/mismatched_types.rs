@@ -272,3 +272,26 @@ fn different_values_point_at_the_first_one_and_explain_blocks_without_a_value() 
 
     assert_eq!(notes, [DiagnosticNoteKind::BlockEndGivesUnit]);
 }
+
+#[test]
+fn a_function_that_only_promises_more_than_its_place_can_be_converted() {
+    for (value, expected) in [
+        (
+            "lambda(pos value: &mut Holder) writes() {}",
+            &[DiagnosticNoteKind::ConvertCallableContract][..],
+        ),
+        ("lambda(pos value: &Holder) writes() {}", &[]),
+    ] {
+        let compilation = compilation(&format!(
+            "{DECLARATIONS}func check() {{ let shown: func(pos value: &mut Holder) -> unit = {value}; }}"
+        ));
+
+        let [diagnostic] = compilation.check_diagnostics().errors().collect::<Vec<_>>()[..] else {
+            panic!("the function has the wrong type: {:#?}", compilation.check_diagnostics());
+        };
+
+        let notes = diagnostic.notes().iter().map(|note| note.kind()).collect::<Vec<_>>();
+
+        assert_eq!(notes, expected, "{value}");
+    }
+}

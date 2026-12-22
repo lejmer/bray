@@ -4,8 +4,9 @@ use bray_checker::check_generic_arguments;
 use bray_diagnostics::DiagnosticBag;
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, CallableDefinitionId, CallableInstanceData, GenericDeclarationTemplateQuery, GenericOwnerId,
-    GenericSubstitutionData, GenericSubstitutionId, StaticSymbolId, SymbolQueryRequest,
+    AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableSignature, CallableSignatureQuery,
+    GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionData, GenericSubstitutionId, StaticSymbolId,
+    SymbolQueryRequest, TypeId,
 };
 use bray_syntax::GenericArgumentListSyntax;
 
@@ -156,19 +157,7 @@ impl Compilation {
                 };
 
                 if is_callable {
-                    let declared = binding_context
-                        .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallableSignatureQuery>::new(
-                            instance.definition().callable_symbol(),
-                        ))
-                        .map_err(binding_query_error)?;
-
-                    let clauses = values
-                        .substitute_value(declared.value().clauses(), instance.substitution())
-                        .map_err(FactQueryError::SemanticValueStore)?;
-
-                    let clauses = self.normalized_clauses(&clauses, cancellation)?;
-
-                    actual = actual.with_clauses(values, &clauses).map_err(FactQueryError::from)?;
+                    actual = self.with_declared_clauses(binding_context, actual, *instance, cancellation)?;
                 }
 
                 if needs_promises
@@ -226,6 +215,51 @@ impl Compilation {
         }
 
         Ok((entries, diagnostics))
+    }
+
+    /// Returns the type of a function as a value, with what its declaration says about every call, or nothing when the
+    /// declaration has an error.
+    pub(in crate::compilation) fn function_type(
+        &self,
+        instance: CallableInstanceData,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<TypeId>, FactQueryError> {
+        let context = self.binding_context(cancellation)?;
+
+        // The check of the declaration reports what is wrong with it.
+        let mut reported = DiagnosticBag::new();
+
+        let Some(signature) = self.resolve_callable_instance_signature(&context, instance, &mut reported)? else {
+            return Ok(None);
+        };
+
+        self.with_declared_clauses(&context, signature, instance, cancellation)
+            .map(|signature| Some(signature.callable_type()))
+    }
+
+    /// Adds what the declaration of a function says about every call to its type.
+    fn with_declared_clauses(
+        &self,
+        context: &CompilationBindingContext<'_>,
+        signature: CallableSignature,
+        instance: CallableInstanceData,
+        cancellation: &CancellationToken,
+    ) -> Result<CallableSignature, FactQueryError> {
+        let values = context.semantic_values();
+
+        let declared = context
+            .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(
+                instance.definition().callable_symbol(),
+            ))
+            .map_err(binding_query_error)?;
+
+        let clauses = values
+            .substitute_value(declared.value().clauses(), instance.substitution())
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        let clauses = self.normalized_clauses(&clauses, cancellation)?;
+
+        signature.with_clauses(values, &clauses).map_err(FactQueryError::from)
     }
 
     fn generic_reference_arity_diagnostic(

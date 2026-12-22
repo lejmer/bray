@@ -397,6 +397,35 @@ pub fn argument_change_diagnostics<C: CheckerRequestContext + ?Sized>(
     Ok(diagnostics)
 }
 
+/// Reports where a body hands generic code a function that may store a borrow where that code can't see it.
+pub fn hidden_callable_store_diagnostics<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    sources: &[&bray_ir::MirSourceAnchor],
+) -> DiagnosticBag {
+    let mut diagnostics = DiagnosticBag::new();
+
+    for source in sources {
+        let bray_ir::MirSourceAnchor::Source(source) = source else {
+            panic!("only source hands over a function, not {source:?}");
+        };
+
+        let span = request.source(source.source_anchor()).span();
+
+        diagnostics.add(
+            Diagnostic::new(
+                DiagnosticId::from_index(diagnostics.len()),
+                DiagnosticKind::CheckingHiddenCallableStore,
+                SeverityKind::Error,
+            )
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::HiddenCallableStore, span))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::LimitCallableWrites)),
+        );
+    }
+
+    diagnostics
+}
+
 /// A borrow of a part of a packed value whose place isn't aligned for its type.
 pub struct MisalignedBorrow<'unit> {
     /// Where the body borrows.

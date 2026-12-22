@@ -81,7 +81,7 @@ impl Compilation {
     /// selects on the target of a borrow. A step through a box, and an index or a range, end the part at the storage
     /// that holds what they name: the projections have no form for the target of a box, and the steps don't say which
     /// elements they select.
-    pub(super) fn part_projections(
+    pub(in crate::compilation::lowering) fn part_projections(
         &self,
         parts: &[InputPart<Arc<[AccessPathStep]>>],
         input: impl Fn(u32) -> Option<TypeId>,
