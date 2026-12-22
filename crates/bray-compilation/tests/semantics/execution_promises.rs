@@ -13,7 +13,7 @@ const DECLARATIONS: &str = r#"
     static START: i64 = 3;
 
     func touch(pos id: i64) {}
-    func same(pos value: i64) -> i64 executes(pure, total) { return value; }
+    func unchanged(pos value: i64) -> i64 executes(pure, total) { return value; }
 
     func guarded(pos value: i64, pos by: i64) -> i64 when(by > 0) { executes(pure, total) } { return value / by; }
 "#;
@@ -245,7 +245,7 @@ fn a_panic_that_cannot_happen_keeps_total() {
 fn a_call_keeps_what_its_callee_promises_for_the_given_arguments() {
     assert_broken(
         r#"
-            func promised(pos value: i64) -> i64 executes(pure, total) { return guarded(same(value), 2); }
+            func promised(pos value: i64) -> i64 executes(pure, total) { return guarded(unchanged(value), 2); }
             func forwarded(pos value: i64, pos by: i64) -> i64 when(by > 0) { executes(pure, total) }
             {
                 return guarded(value, by);
@@ -834,7 +834,7 @@ fn a_moved_value_ends_elsewhere() {
 fn an_async_body_keeps_promises_while_it_waits_for_nothing() {
     assert_broken(
         r#"
-            async func plain(pos value: Quiet) -> i64 executes(pure, total) { return same(value.id); }
+            async func plain(pos value: Quiet) -> i64 executes(pure, total) { return unchanged(value.id); }
             async func waits(pos value: Quiet) -> i64 executes(pure) { return await plain(value); }
             async func panics() executes(total) { panic("failed"); }
         "#,

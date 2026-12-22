@@ -206,11 +206,11 @@ func byte_buffer_mutation() -> Result<unit, std.memory.MemoryLayoutError>
 func byte_slice_comparison_boundaries()
 {
     let first: bytes<2> = [1, 2];
-    let same: bytes<2> = [1, 2];
+    let equal: bytes<2> = [1, 2];
     let different_value: bytes<2> = [1, 3];
     let different_length: bytes<1> = [1];
 
-    assert(std.bytes.equals(&first[..], &same[..]));
+    assert(std.bytes.equals(&first[..], &equal[..]));
     assert(!std.bytes.equals(&first[..], &different_value[..]));
     assert(!std.bytes.equals(&first[..], &different_length[..]));
 }

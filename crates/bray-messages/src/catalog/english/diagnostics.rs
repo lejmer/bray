@@ -2539,6 +2539,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::RequirementEvidenceRequired
         | DiagnosticNoteKind::CompileTimeRequirementEvidenceRequired
         | DiagnosticNoteKind::ExecutionRequirementEvidenceRequired
+        | DiagnosticNoteKind::StorageEvidenceRequired
         | DiagnosticNoteKind::LifecycleRequirementFromType
         | DiagnosticNoteKind::RequireConditionOfSubjectType
         | DiagnosticNoteKind::ConstantCallArgumentsMustSatisfyRequirements
@@ -3514,6 +3515,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         )]),
         DiagnosticNoteKind::CopyContractRequirements => MessageTemplate::new(NOTE_COPY_CONTRACT_REQUIREMENTS),
         DiagnosticNoteKind::ExecutionRequirementEvidenceRequired
+        | DiagnosticNoteKind::StorageEvidenceRequired
         | DiagnosticNoteKind::TrustedObligationEvidenceRequired
         | DiagnosticNoteKind::LifecycleRequirementFromType
         | DiagnosticNoteKind::RequireConditionOfSubjectType
@@ -3767,6 +3769,9 @@ const fn requirement_note_template(kind: DiagnosticNoteKind) -> MessageTemplate 
     match kind {
         DiagnosticNoteKind::ExecutionRequirementEvidenceRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
             "expose the execution condition in the enclosing callable's requirements, or prove a value branch that satisfies the condition",
+        )]),
+        DiagnosticNoteKind::StorageEvidenceRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Equal values can lie in different places. Borrow the same place for both, call a function whose `ensures` states `same(...)` for them, or state this condition in the `requires` of the enclosing declaration.",
         )]),
         DiagnosticNoteKind::TrustedObligationEvidenceRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
             "establish the condition with a live trusted producer, or expose the matching requirement in the enclosing declaration",

@@ -1,6 +1,5 @@
-use bray_symbols::SemanticValueStoreError;
+use bray_symbols::{PredicateDomain, SemanticValueStoreError};
 
-use super::collect::conjuncts;
 use super::completions::Completions;
 use super::model::{Assumptions, TrustedConditions};
 use crate::body::accesses::source;
@@ -25,7 +24,7 @@ impl BodyPremises<'_> {
 
         let promises = (0..)
             .zip(self.clauses.ensures)
-            .filter(|(_, promise)| promise.trusted)
+            .filter(|(_, promise)| promise.domain == PredicateDomain::Trusted)
             .collect::<Vec<_>>();
 
         let promised_values = !self.clauses.vouched.is_empty() && self.clauses.require_trusted_of_values();
@@ -105,7 +104,7 @@ impl BodyPremises<'_> {
 
                     // Naming the part that nothing proves tells more than naming all of a condition with several.
                     let missing = requirement.condition.and_then(|condition| {
-                        let parts = conjuncts(self.constants, condition);
+                        let parts = self.evident_parts(condition).collect::<Vec<_>>();
 
                         (parts.len() > 1).then(|| parts[part])
                     });

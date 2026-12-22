@@ -116,6 +116,7 @@ mod tests {
 
         for domain in [
             PredicateDomain::Value,
+            PredicateDomain::Storage,
             PredicateDomain::Trusted,
             PredicateDomain::Execution,
         ] {

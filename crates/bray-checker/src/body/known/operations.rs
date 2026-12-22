@@ -305,7 +305,7 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
             .ensures
             .iter()
             .enumerate()
-            .filter(|(_, promise)| !promise.trusted)
+            .filter(|(_, promise)| promise.domain == PredicateDomain::Value)
             .peekable();
 
         if promises.peek().is_none() {

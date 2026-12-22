@@ -171,7 +171,7 @@ fn array_generators_count_the_elements_of_arrays_and_slices() {
         {
             return [each value in values { yield value.* * 2; }];
         }",
-        "func same<T, const N: usize>(pos values: [T; N]) -> [T; N]
+        "func unchanged<T, const N: usize>(pos values: [T; N]) -> [T; N]
             with(disposable<T>())
         {
             return [each value in move values { yield value; }];

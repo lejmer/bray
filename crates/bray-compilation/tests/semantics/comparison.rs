@@ -116,7 +116,7 @@ fn a_type_meets_total_order_when_its_compare_always_returns_an_ordering() {
 fn tuples_compare_through_their_elements() {
     let errors = source_errors(&format!(
         r#"{VERSIONS}
-        func same<T>(pos left: &T, pos right: &T) -> bool with(T: Equatable<T>)
+        func alike<T>(pos left: &T, pos right: &T) -> bool with(T: Equatable<T>)
         {{
             return left == right;
         }}
@@ -133,7 +133,7 @@ fn tuples_compare_through_their_elements() {
 
             return left == right
                 && left <= right
-                && same<(u32, string)>(&pair, &other)
+                && alike<(u32, string)>(&pair, &other)
                 && ordered<(u32, string)>(&pair, &other);
         }}
     "#
@@ -150,7 +150,7 @@ fn boxes_compare_through_their_contents() {
         {{
         }}
 
-        func same<T>(pos left: &T, pos right: &T) -> bool with(T: Equatable<T>)
+        func alike<T>(pos left: &T, pos right: &T) -> bool with(T: Equatable<T>)
         {{
             return left == right;
         }}
@@ -160,7 +160,7 @@ fn boxes_compare_through_their_contents() {
             let name: box[Heap] string = box[Heap]("one");
             let other: box[Heap] string = box[Heap]("two");
 
-            return left.* == right.* && left.* <= right.* && same<box[Heap] string>(&name, &other);
+            return left.* == right.* && left.* <= right.* && alike<box[Heap] string>(&name, &other);
         }}
 
         func plain(pos first: &box[Heap] Plain, pos second: &box[Heap] Plain) -> bool
@@ -344,7 +344,7 @@ fn a_type_form_comparison_is_not_const_when_a_part_is_not() {
             }
         }
 
-        const func same(pos left: Loose, pos right: Loose) -> bool
+        const func alike(pos left: Loose, pos right: Loose) -> bool
         {
             let first: Loose? = left;
             let second: Loose? = right;

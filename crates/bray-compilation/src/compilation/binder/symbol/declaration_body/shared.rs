@@ -232,6 +232,7 @@ pub(super) fn contract_assertion(
             Some(bray_diagnostics::DiagnosticUncheckableCondition::TypeRequirement)
         }
         bray_symbols::PredicateDomain::Value => None,
+        bray_symbols::PredicateDomain::Storage => Some(bray_diagnostics::DiagnosticUncheckableCondition::Storage),
         bray_symbols::PredicateDomain::Trusted => Some(bray_diagnostics::DiagnosticUncheckableCondition::Trusted),
         bray_symbols::PredicateDomain::Execution => {
             Some(bray_diagnostics::DiagnosticUncheckableCondition::ExecutionRequirement)

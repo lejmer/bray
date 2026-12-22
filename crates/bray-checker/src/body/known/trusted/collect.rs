@@ -476,8 +476,8 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
         }
     }
 
-    /// Returns the conditions that a condition of a contract is made of. The inputs come with what they were when the
-    /// call started, when that is known apart.
+    /// Returns the conditions that a condition of a contract is made of, without those about storage, which no trusted
+    /// evidence establishes. The inputs come with what they were when the call started, when that is known apart.
     pub(super) fn parts_of(
         &self,
         condition: ConstantTermId,
@@ -486,8 +486,8 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
     ) -> Result<Vec<ConditionPart>, SemanticValueStoreError> {
         let constants = self.premises.constants;
 
-        conjuncts(constants, condition)
-            .into_iter()
+        self.premises
+            .evident_parts(condition)
             .map(|part| {
                 let others = RefCell::new(Vec::new());
 
@@ -709,8 +709,17 @@ pub(super) fn with_trusted(condition: &ExecutionCondition, value: bool) -> Execu
     })
 }
 
+impl BodyPremises<'_> {
+    /// Returns the parts of a trusted condition that trusted evidence establishes.
+    pub(super) fn evident_parts(&self, condition: ConstantTermId) -> impl Iterator<Item = ConstantTermId> {
+        let parts = conjuncts(self.constants, condition);
+
+        parts.into_iter().filter(|part| !self.names_storage(*part))
+    }
+}
+
 /// Returns the conditions that all have to hold for a condition to hold.
-pub(super) fn conjuncts(values: &SemanticValueStore, condition: ConstantTermId) -> Vec<ConstantTermId> {
+pub(in crate::body::known) fn conjuncts(values: &SemanticValueStore, condition: ConstantTermId) -> Vec<ConstantTermId> {
     match values.constant_term_data(condition) {
         ConstantTermData::Binary {
             operation: ConstantBinaryOperation::LogicalAnd,

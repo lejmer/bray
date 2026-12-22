@@ -13,14 +13,14 @@ fn returned_borrow_aliases_lower_inside_nested_scopes() {
                     value: bool;
                 }
 
-                func same(pos value: &Holder) -> &Holder
+                func unchanged(pos value: &Holder) -> &Holder
                 {
                     return value;
                 }
 
                 func inspect(pos value: &Holder) -> bool
                 {
-                    let alias = same(value);
+                    let alias = unchanged(value);
                     let second = alias;
                     let mut count: i32 = 0;
 

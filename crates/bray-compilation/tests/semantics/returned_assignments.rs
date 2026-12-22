@@ -135,28 +135,28 @@ fn returned_assignments_follow_parameter_array_and_alias_storage() {
                 }
             "#,
         r#"
-                func same<T>(pos value: &mut T) -> &mut T
+                func unchanged<T>(pos value: &mut T) -> &mut T
                 {
                     return value;
                 }
 
                 func replace(pos mut result: Holder, pos second: &bool) -> Holder
                 {
-                    let owner = same(&mut result);
+                    let owner = unchanged(&mut result);
                     owner.value = second;
 
                     return result;
                 }
             "#,
         r#"
-                func same(pos value: &mut Holder) -> &mut Holder
+                func unchanged(pos value: &mut Holder) -> &mut Holder
                 {
                     return value;
                 }
 
                 func replace(pos mut result: Holder, pos second: &bool) -> Holder
                 {
-                    same(&mut result).value = second;
+                    unchanged(&mut result).value = second;
 
                     return result;
                 }

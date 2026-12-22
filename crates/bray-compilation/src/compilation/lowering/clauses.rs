@@ -110,8 +110,7 @@ impl Compilation {
                 .filter_map(|predicate| predicate.condition())
                 .collect();
 
-            own.ensures = own_promises(guarantees.iter().copied(), is_trusted).collect();
-            own.vouched = vouched_promises(guarantees.iter().copied(), is_trusted).collect();
+            (own.ensures, own.vouched) = self.own_and_vouched(guarantees.iter().copied(), is_trusted)?;
             own.has_postconditions = !guarantees.is_empty();
         } else if let Some(callable) = self.body_callable(key)? {
             let clauses = self.own_predicate_clauses(callable, own.group, cancellation)?;
@@ -122,8 +121,7 @@ impl Compilation {
 
             let promises = predicates(&clauses, CallableContractClauseKind::Ensures).map(|(_, predicate)| predicate);
 
-            own.ensures = own_promises(promises.clone(), is_trusted).collect();
-            own.vouched = vouched_promises(promises.clone(), is_trusted).collect();
+            (own.ensures, own.vouched) = self.own_and_vouched(promises.clone(), is_trusted)?;
             own.has_postconditions = promises.count() > 0;
         } else if key.kind() == BoundUnitKind::ContractClause {
             return self.clause_premises(key, cancellation);
@@ -363,7 +361,7 @@ impl Compilation {
             None,
             CallableContractClauseKind::Requires,
             cancellation,
-            |predicate| predicate.condition().is_some(),
+            |predicate| Ok(predicate.condition().is_some()),
         )?;
 
         let unfollowed = unfollowed
@@ -391,7 +389,7 @@ impl Compilation {
         group: Option<SyntaxAnchor>,
         kind: CallableContractClauseKind,
         cancellation: &CancellationToken,
-        keep: impl Fn(&PredicateSemanticSummary) -> bool,
+        keep: impl Fn(&PredicateSemanticSummary) -> Result<bool, FactQueryError>,
     ) -> Result<Vec<SourceSpan>, FactQueryError> {
         let template = self
             .binding_context(cancellation)?
@@ -411,17 +409,73 @@ impl Compilation {
             .declaration_syntax_anchor(callable.into_any())
             .expect("the declaration of a checked body has source");
 
-        Ok(predicates(&clauses, kind)
-            .filter(|(_, predicate)| keep(predicate))
-            .map(|(clause, _)| {
-                let expression = source
-                    .expressions()
-                    .iter()
-                    .find(|expression| expression.ordinal() == clause.ordinal());
+        let mut sources = Vec::new();
 
-                source_span(expression.map_or(declaration, |expression| expression.expression().syntax()))
-            })
-            .collect())
+        for (clause, predicate) in predicates(&clauses, kind) {
+            if !keep(&predicate)? {
+                continue;
+            }
+
+            let expression = source
+                .expressions()
+                .iter()
+                .find(|expression| expression.ordinal() == clause.ordinal());
+
+            sources.push(source_span(
+                expression.map_or(declaration, |expression| expression.expression().syntax()),
+            ));
+        }
+
+        Ok(sources)
+    }
+
+    /// Returns the promises that a body has to prove, and the conditions of those that the author of a trusted declaration
+    /// vouches for.
+    fn own_and_vouched(
+        &self,
+        promises: impl Iterator<Item = PredicateSemanticSummary>,
+        is_trusted: bool,
+    ) -> Result<(Vec<Postcondition>, Vec<ConstantTermId>), FactQueryError> {
+        let (mut own, mut vouched) = (Vec::new(), Vec::new());
+
+        for promise in promises {
+            if self.is_own_promise(&promise, is_trusted)? {
+                own.push(postcondition(&promise));
+            } else if promise.domain() == PredicateDomain::Trusted {
+                vouched.extend(promise.condition());
+            }
+        }
+
+        Ok((own, vouched))
+    }
+
+    /// Whether the body itself has to prove a promise. A check at run time establishes an asserted one, and the author of
+    /// a trusted declaration vouches for its trusted promises. Nobody vouches for which storage a place names.
+    fn is_own_promise(&self, promise: &PredicateSemanticSummary, is_trusted: bool) -> Result<bool, FactQueryError> {
+        Ok(match promise.domain() {
+            PredicateDomain::Value => promise.assertion().is_none(),
+            PredicateDomain::Storage => true,
+            PredicateDomain::Trusted => {
+                !is_trusted
+                    || match promise.condition() {
+                        Some(condition) => self.names_storage(condition)?,
+                        None => false,
+                    }
+            }
+            PredicateDomain::Execution => false,
+        })
+    }
+
+    /// Whether a condition says something about which storage a place names.
+    fn names_storage(&self, condition: ConstantTermId) -> Result<bool, FactQueryError> {
+        let values = self.semantic_value_store()?;
+
+        let same = self
+            .available_compiler_known_symbols()
+            .implementation_symbols::<PredicateSymbolId>(ImplementationHook::SameStorageCondition)
+            .next();
+
+        Ok(same.is_some_and(|same| bray_checker::body::names_storage(values, same.into(), condition)))
     }
 
     /// Returns where the source states each promise in `ensures`.
@@ -440,7 +494,7 @@ impl Compilation {
                 own.group,
                 CallableContractClauseKind::Ensures,
                 cancellation,
-                |predicate| is_own_promise(predicate, is_trusted),
+                |predicate| self.is_own_promise(predicate, is_trusted),
             );
         }
 
@@ -730,39 +784,9 @@ pub(super) fn predicates(
         .filter_map(|clause| Some((clause, clause.predicate()?)))
 }
 
-/// Returns the conditions of the promises that a body has to prove.
-fn own_promises(
-    promises: impl Iterator<Item = PredicateSemanticSummary>,
-    is_trusted: bool,
-) -> impl Iterator<Item = Postcondition> {
-    promises
-        .filter(move |promise| is_own_promise(promise, is_trusted))
-        .map(|promise| postcondition(&promise))
-}
-
-/// Returns the conditions of the trusted promises that the author of a trusted declaration vouches for.
-fn vouched_promises(
-    promises: impl Iterator<Item = PredicateSemanticSummary>,
-    is_trusted: bool,
-) -> impl Iterator<Item = ConstantTermId> {
-    promises
-        .filter(move |promise| is_trusted && promise.domain() == PredicateDomain::Trusted)
-        .filter_map(|promise| promise.condition())
-}
-
 pub(super) fn postcondition(promise: &PredicateSemanticSummary) -> Postcondition {
     Postcondition {
         condition: promise.condition(),
-        trusted: promise.domain() == PredicateDomain::Trusted,
-    }
-}
-
-/// Whether the body itself has to prove a promise. A check at run time establishes an asserted one, and the author of a
-/// trusted declaration vouches for its trusted promises.
-fn is_own_promise(promise: &PredicateSemanticSummary, is_trusted: bool) -> bool {
-    match promise.domain() {
-        PredicateDomain::Value => promise.assertion().is_none(),
-        PredicateDomain::Trusted => !is_trusted,
-        PredicateDomain::Execution => false,
+        domain: promise.domain(),
     }
 }

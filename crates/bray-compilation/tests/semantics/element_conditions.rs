@@ -49,11 +49,11 @@ fn a_condition_on_an_element_holds_for_the_same_index() {
         r#"
             func use_copied_index(pos rows: &[Row], pos index: usize)
             {
-                let same = index;
+                let position = index;
 
                 if rows[index].count > 0
                 {
-                    need(rows[same].count);
+                    need(rows[position].count);
                 }
             }
         "#,

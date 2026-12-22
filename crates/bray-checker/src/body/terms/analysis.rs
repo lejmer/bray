@@ -23,7 +23,7 @@ use crate::body::operators::{binary_operator, unary_operator};
 use crate::body::parts::{overlay, part_of, pattern_component, step_component, with_elements, with_part};
 use crate::body::paths::{MovePathId, PathReach};
 use crate::body::shared::SharedList;
-use crate::execution_guarantees::{decode_condition, is_arithmetic};
+use crate::execution_guarantees::{ValueTypes, decode_condition, is_arithmetic};
 
 /// What a predicate helper evaluates, over the arguments of its call.
 #[derive(Clone, Debug)]
@@ -63,6 +63,9 @@ pub(super) enum Reading {
     /// They are one value with one owner. A copy is another value, and so is a constant each time the body uses it. A
     /// place that holds no value has the unknown term.
     Owners,
+    /// They lie in the same storage. A place keeps its term whatever the body writes there, and the term of a reference
+    /// stands for the storage that it leads to. The term of a value outside storage says only where its references lead.
+    Storage,
 }
 
 /// Finds the term of each storage read and value, so facts about one read apply to every read of the same value.
@@ -83,6 +86,8 @@ pub struct TermAnalysis<'body> {
     pub(super) reborrowed: Rc<HashSet<MovePathId>>,
     /// What each index of a sequence contains, for the terms that tell owners apart.
     pub(super) indices: Rc<HashMap<MirOperand, ExecutionCondition>>,
+    /// The types of the values, for the terms that name storage.
+    pub(super) types: Option<Arc<ValueTypes>>,
     /// Found when the solver first needs it, because most bodies need no terms.
     reach: Rc<OnceCell<Reach>>,
 }
@@ -119,6 +124,7 @@ impl<'body> TermAnalysis<'body> {
             body,
             reborrowed: Rc::new(reborrowed),
             indices: Rc::default(),
+            types: None,
             reach: Rc::default(),
         }
     }
@@ -126,6 +132,20 @@ impl<'body> TermAnalysis<'body> {
     /// Returns the analysis of the same body whose terms tell owners apart, given what each index contains.
     pub(super) fn of_owners(&self, indices: Rc<HashMap<MirOperand, ExecutionCondition>>) -> Self {
         Self { reading: Reading::Owners, indices, ..self.clone() }
+    }
+
+    /// Returns the analysis of the same body whose terms name storage, given what each index contains.
+    pub(super) fn of_storage(
+        &self,
+        indices: Rc<HashMap<MirOperand, ExecutionCondition>>,
+        types: Arc<ValueTypes>,
+    ) -> Self {
+        Self {
+            reading: Reading::Storage,
+            indices,
+            types: Some(types),
+            ..self.clone()
+        }
     }
 
     pub(super) fn reach(&self) -> &Reach {
@@ -327,6 +347,9 @@ impl<'body> TermAnalysis<'body> {
 
         self.settle(state, root);
 
+        let ty = self.facts.move_paths().ty(named);
+        let term = self.placed(ty, &self.part(state, root, &parts), term);
+
         self.replace(state, root, &parts, term);
     }
 
@@ -371,7 +394,7 @@ impl<'body> TermAnalysis<'body> {
     fn end_scopes(&self, state: &mut TermState, block: MirBlockId, is_at: impl Fn(usize, &[MirOperationId]) -> bool) {
         let ends = self.unit.scope_ends(block);
 
-        if self.reading == Reading::Contents || ends.is_empty() {
+        if self.reading != Reading::Owners || ends.is_empty() {
             return;
         }
 
@@ -481,7 +504,9 @@ impl<'body> TermAnalysis<'body> {
             (term != part_of(base, part)).then_some((part, term))
         });
 
-        ExecutionCondition::constructed(base.clone(), parts.collect())
+        let met = ExecutionCondition::constructed(base.clone(), parts.collect());
+
+        self.placed(paths.ty(path), current, met)
     }
 
     /// Returns the operator whose result a block receives in a parameter, where the paths around its right operand meet.
@@ -583,7 +608,7 @@ impl ForwardAnalysis for TermAnalysis<'_> {
             let path = self.facts.move_paths().root(storage);
 
             state.storages[path.index()] =
-                Some(if self.reading == Reading::Contents || starts_initialized(data.kind()) {
+                Some(if self.reading != Reading::Owners || starts_initialized(data.kind()) {
                     self.path_value(BodyValueName::Entry(path), path)
                 } else {
                     ExecutionCondition::unknown()

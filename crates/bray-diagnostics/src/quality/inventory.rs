@@ -175,6 +175,7 @@ impl DiagnosticKind {
                     &[],
                     [
                         DiagnosticNoteKind::EstablishPostcondition,
+                        DiagnosticNoteKind::StorageEvidenceRequired,
                         DiagnosticNoteKind::PromiseWhatTraitPromises,
                     ]
                 ),
@@ -1093,6 +1094,7 @@ impl DiagnosticKind {
                     &[ContractObligation],
                     [
                         DiagnosticNoteKind::RequirementEvidenceRequired,
+                        DiagnosticNoteKind::StorageEvidenceRequired,
                         DiagnosticNoteKind::CompileTimeRequirementEvidenceRequired,
                         DiagnosticNoteKind::LifecycleRequirementFromType,
                         DiagnosticNoteKind::RequireConditionOfSubjectType,

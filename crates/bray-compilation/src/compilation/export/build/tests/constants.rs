@@ -66,7 +66,7 @@ fn imported_constant_templates_preserve_materialization_checks() {
             destruct() { panic("cleanup"); }
         }
         const TEXT: string = "ready";
-        const func same<T>(pos value: T) -> T { return value; }
+        const func unchanged<T>(pos value: T) -> T { return value; }
     "#,
     );
 
@@ -78,7 +78,7 @@ fn imported_constant_templates_preserve_materialization_checks() {
         using example.package.api;
         const TEXT_COPY: string = example.package.api.TEXT;
         const BAD: example.package.api.Guard =
-            example.package.api.same<example.package.api.Guard>(
+            example.package.api.unchanged<example.package.api.Guard>(
                 example.package.api.Guard { value = 1, }
             );
     "#,

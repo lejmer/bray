@@ -15,7 +15,7 @@ func increment(pos counter: &mut Counter)
     counter.value += 1;
 }
 
-func same(pos counter: &mut Counter) -> &mut Counter
+func unchanged(pos counter: &mut Counter) -> &mut Counter
 {
     counter.value += 10;
 
@@ -47,8 +47,8 @@ func main() -> i32
         remaining -= 1;
     }
 
-    increment(same(local));
-    increment(same(local));
+    increment(unchanged(local));
+    increment(unchanged(local));
 
     let outer: &mut &mut Counter = &mut local;
 

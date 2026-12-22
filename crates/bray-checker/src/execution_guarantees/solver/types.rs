@@ -5,8 +5,8 @@ use bray_bound_tree::{BoundExpressionId, BoundOperator, CheckedExpressionTypes, 
 use bray_compiler_known::{ImplementationHook, RepresentationRole};
 use bray_symbols::{
     CallableInstanceData, ConstantValueData, ConstantValueKind, GenericArgument, GenericSubstitutionId,
-    NamedTypeSymbolId, PredicateDefinitionSymbolId, SemanticValueStore, TypeData, TypeId, UnionSymbolId,
-    UnionVariantSymbolId,
+    NamedTypeSymbolId, PredicateDefinitionSymbolId, PredicateSymbolId, SemanticValueStore, TypeData, TypeId,
+    UnionSymbolId, UnionVariantSymbolId,
 };
 use num_bigint::BigInt;
 
@@ -122,6 +122,8 @@ pub(crate) struct ValueTypes {
     pub(crate) memory: BTreeMap<PredicateDefinitionSymbolId, MemoryPredicate>,
     /// The other predicates of the language. None of them speaks of a value apart from the storage it names.
     pub(crate) built_in: BTreeSet<PredicateDefinitionSymbolId>,
+    /// The predicate that says that two places name the same storage.
+    pub(crate) same_storage: Option<PredicateDefinitionSymbolId>,
     /// Present when the size limit can say something about the values of this body.
     pub(crate) sizes: Option<Sizes>,
 }
@@ -141,6 +143,7 @@ impl Ord for ValueTypes {
                 &types.scalars,
                 &types.variants,
                 &types.memory,
+                types.same_storage,
                 &types.sizes,
             )
         }
@@ -299,6 +302,11 @@ impl ValueTypes {
             ("NulTerminatedRead", Contents),
             ("WideNulTerminatedRead", Contents),
         ];
+
+        self.same_storage = known
+            .implementation_symbols::<PredicateSymbolId>(ImplementationHook::SameStorageCondition)
+            .next()
+            .map(PredicateDefinitionSymbolId::from);
 
         self.built_in
             .extend(known.declarations().iter().filter_map(|symbol| match symbol {
@@ -464,6 +472,44 @@ impl ValueTypes {
         });
 
         Ok(())
+    }
+
+    /// Returns what a condition that holds says about contents by naming places that are the same storage: they contain
+    /// the same.
+    pub(crate) fn same_contents(
+        &self,
+        values: &SemanticValueStore,
+        condition: &ExecutionCondition,
+    ) -> Vec<ExecutionCondition> {
+        let Some(same) = self.same_storage else {
+            return Vec::new();
+        };
+
+        condition
+            .conjuncts()
+            .filter_map(|part| {
+                let K::Trusted(trusted) = part.kind() else {
+                    return None;
+                };
+
+                let K::Predicate(predicate, places) = trusted.kind() else {
+                    return None;
+                };
+
+                let ty = only_type_argument(values, predicate.substitution())?;
+
+                match &places[..] {
+                    [left, right]
+                        if predicate.definition() == same
+                            && !matches!(values.type_data(ty), TypeData::Borrow { .. }) =>
+                    {
+                        Some(ExecutionCondition::value_alias(left.clone(), right.clone()))
+                    }
+                    _ => None,
+                }
+            })
+            .filter(|alias| !alias.is_unknown())
+            .collect()
     }
 
     /// What the size limit adds to trusted evidence: its count, the bytes of the counted values and the size of an

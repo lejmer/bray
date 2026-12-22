@@ -23,7 +23,7 @@ const DECLARATIONS: &str = r#"
     func sets(pos cell: &mut Cell) writes(cell) { cell.value = 2; }
     func shows(pos cell: &Cell) writes(external) {}
     func looks(pos cell: &Cell) writes() {}
-    func same(pos value: i64) -> i64 executes(pure, total) { return value; }
+    func unchanged(pos value: i64) -> i64 executes(pure, total) { return value; }
     const func places(pos cell: &mut Cell, pos value: i64) { cell.value = value; }
 "#;
 
@@ -109,7 +109,7 @@ fn a_body_changes_only_what_its_clause_names() {
 fn a_body_calls_only_what_stays_in_its_write_set() {
     assert_exceeded(
         r#"
-            func given(pos cell: &mut Cell) writes(cell) { sets(cell); places(cell, same(3)); }
+            func given(pos cell: &mut Cell) writes(cell) { sets(cell); places(cell, unchanged(3)); }
             func other_input(pos cell: &mut Cell, pos other: &mut Cell) writes(cell) { sets(other); }
             func other_const(pos cell: &mut Cell, pos other: &mut Cell) writes(cell) { places(other, 3); }
             func unlimited(pos cell: &mut Cell) writes(cell) { anything(cell); }

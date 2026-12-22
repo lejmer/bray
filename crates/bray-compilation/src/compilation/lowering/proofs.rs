@@ -2,9 +2,9 @@
 
 use bray_bound_tree::BoundUnitKey;
 use bray_checker::body::{
-    BodyOwnership, BodyTypes, ConstantCallee, ContainedParts, KnownCallees, Obligations, calls_with_requirements,
-    calls_with_trusted_guarantees, calls_with_trusted_requirements, changed_types, cleanups_promise, evaluates_trusted,
-    gets_trusted_evidence, limits_writes, transfers_values, uses_raw_memory,
+    BodyOwnership, BodyTypes, ConstantCallee, ContainedParts, KnownCallees, Obligations,
+    calls_with_evident_requirements, calls_with_requirements, calls_with_trusted_guarantees, changed_types,
+    cleanups_promise, evaluates_trusted, gets_trusted_evidence, limits_writes, transfers_values, uses_raw_memory,
 };
 
 use super::super::Compilation;
@@ -97,7 +97,7 @@ impl Compilation {
             || !mir.required_proofs().is_empty()
             || ownership.needs_proofs()
             || calls_with_requirements(mir, compile_time)
-            || calls_with_trusted_requirements(mir)
+            || calls_with_evident_requirements(mir)
             || calls_with_trusted_guarantees(mir)
             || key.is_type_requirement()
             || !self.type_requirements(changed_types(mir, constants), cancellation)?.is_empty();
@@ -204,9 +204,9 @@ impl Compilation {
         // Only trusted evidence and write sets speak of raw memory. Evidence can say that a value is finished, or in a
         // finalizer or a destructor which values are parts of its receiver. A call of a trusted predicate stands for the
         // trusted condition.
-        let types = if calls_with_trusted_requirements(mir)
+        let types = if calls_with_evident_requirements(mir)
             || evaluates_trusted(constants, predicates.values())
-            || clauses.promise_trusted_conditions()
+            || clauses.promise_evident_conditions()
             || clauses.require_trusted_of_values()
             || clauses
                 .state_trusted_entry(constants)

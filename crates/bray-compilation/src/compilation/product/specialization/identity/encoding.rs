@@ -350,6 +350,7 @@ mod tests {
 
             for (domain, assertion) in [
                 bray_symbols::PredicateDomain::Value,
+                bray_symbols::PredicateDomain::Storage,
                 bray_symbols::PredicateDomain::Trusted,
                 bray_symbols::PredicateDomain::Execution,
             ]
@@ -402,7 +403,7 @@ mod tests {
                 }
             }
 
-            assert_eq!(identities.len(), 72);
+            assert_eq!(identities.len(), 96);
             by_interning_order.push(identities);
         }
 

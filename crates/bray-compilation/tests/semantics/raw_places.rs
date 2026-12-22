@@ -315,7 +315,7 @@ fn an_entry_for_what_a_pointer_leads_to_does_not_cover_the_pointer_itself() {
         ("pointer.*", Some("CheckingUndeclaredResultBorrow `return pointer`")),
     ] {
         let found = errors(&format!(
-            "func same(pos pointer: DataPointer<u32>) -> DataPointer<u32> borrows({entry}) {{ return pointer; }}"
+            "func unchanged(pos pointer: DataPointer<u32>) -> DataPointer<u32> borrows({entry}) {{ return pointer; }}"
         ));
 
         match expected {

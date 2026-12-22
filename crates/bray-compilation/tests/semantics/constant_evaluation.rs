@@ -11,7 +11,7 @@ const DECLARATIONS: &str = r#"
     static PAIR: Pair = { left = 1, right = 2 };
 
     func plain(pos value: u32) -> u32 executes(pure, total) { return value; }
-    const func same(pos value: u32) -> u32 { return value; }
+    const func unchanged(pos value: u32) -> u32 { return value; }
     const func left(pos pair: &Pair) -> u32 { return pair.left; }
 "#;
 
@@ -73,7 +73,7 @@ fn const_functions_do_only_what_the_compiler_can_evaluate() {
             {
                 let copy = (const lambda(pos input: u32) -> u32 { return input; });
 
-                return copy(same(value));
+                return copy(unchanged(value));
             }
 
             const func never(pos value: u32) -> u32
@@ -99,7 +99,7 @@ fn defaults_of_const_functions_are_constant() {
         r#"
             const func shifted(pos value: u32, by: u32 = plain(1)) -> u32 { return value + by; }
             const func counted(pos value: u32, by: u32 = COUNT) -> u32 { return value + by; }
-            const func evaluated(pos value: u32, by: u32 = same(1)) -> u32 { return value + by; }
+            const func evaluated(pos value: u32, by: u32 = unchanged(1)) -> u32 { return value + by; }
             func runtime(pos value: u32, by: u32 = plain(1)) -> u32 { return value + by; }
 
             const SHIFTED: u32 = evaluated(1);
@@ -140,7 +140,7 @@ fn conditions_call_only_const_functions() {
             func guarded(pos value: u32) when(plain(value) == 5) { executes(total) } {}
             func typed(pos op: func(pos value: u32) requires(plain(value) == 6)) {}
             func generic<const N: u32>() with(plain(N) == 7) {}
-            func evaluated(pos value: u32) requires(same(value) == 8) {}
+            func evaluated(pos value: u32) requires(unchanged(value) == 8) {}
 
             func local()
             {
@@ -195,15 +195,15 @@ fn conditions_need_defined_operations() {
 fn exact_numbers_must_fit_where_a_condition_hands_them_on() {
     assert_not_defined(
         r#"
-            func large(pos value: u32) requires(same(value + 1) == 1) {}
-            func small(pos value: u32) requires(same(value - 1) == 1) {}
-            func chosen(pos value: u32) requires(value < 10) requires(same(value + 1) == 1) {}
+            func large(pos value: u32) requires(unchanged(value + 1) == 1) {}
+            func small(pos value: u32) requires(unchanged(value - 1) == 1) {}
+            func chosen(pos value: u32) requires(value < 10) requires(unchanged(value + 1) == 1) {}
             func compared(pos value: u32) requires(value + 1 > 0) {}
             func called(pos value: u32) { compared(value); }
         "#,
         &[
-            "requires(same(value + 1) == 1)",
-            "requires(same(value - 1) == 1)",
+            "requires(unchanged(value + 1) == 1)",
+            "requires(unchanged(value - 1) == 1)",
         ],
     );
 }
@@ -240,7 +240,7 @@ fn static_initializers_read_no_other_static() {
             static WHOLE: &Pair = &PAIR;
             static TABLE: [&u32; 1] = [&COUNT];
             static PANICS: u32 = panic("no");
-            static EVALUATED: u32 = same(1 + 2);
+            static EVALUATED: u32 = unchanged(1 + 2);
         "#,
         &[
             "plain(1)",
@@ -317,7 +317,7 @@ fn constraints_compare_the_results_of_calls() {
         r#"
             const func paired(pos value: u32) -> Pair { return { left = value, right = value }; }
 
-            func called<const N: u32>() with(same(N) == 7) {}
+            func called<const N: u32>() with(unchanged(N) == 7) {}
             func part<const N: u32>() with(paired(N).left == 7) {}
             func holds() { called<7>(); part<7>(); }
             func fails() { called<8>(); }

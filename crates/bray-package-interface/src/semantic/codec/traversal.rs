@@ -722,12 +722,13 @@ mod tests {
                     PredicateDomain::Value,
                     PredicateDomain::Trusted,
                     PredicateDomain::Execution,
+                    PredicateDomain::Storage,
                 ]
                 .iter()
                 .map(words)
                 .collect()
             ),
-            [1, 2, 3]
+            [1, 2, 3, 4]
         );
 
         assert_eq!(

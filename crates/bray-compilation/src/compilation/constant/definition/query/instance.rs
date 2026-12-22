@@ -348,12 +348,12 @@ mod tests {
             ),
             (
                 r#"
-                    const func same<T>(pos value: T) -> T
+                    const func unchanged<T>(pos value: T) -> T
                     {
                         return value;
                     }
 
-                    const BAD: Guard = same<Guard>(Guard { value = 1 });
+                    const BAD: Guard = unchanged<Guard>(Guard { value = 1 });
                 "#,
                 DiagnosticKind::CheckingNonMaterializableConstant,
             ),
@@ -776,7 +776,7 @@ mod tests {
                 }
             }
 
-            const same: bool = Item { value = 3 }.equals(3);
+            const EQUAL: bool = Item { value = 3 }.equals(3);
             const different: bool = Item { value = 3 }.equals(4);
         "#,
         );

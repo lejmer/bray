@@ -101,6 +101,8 @@ pub fn unproven_requirement_diagnostics<C: CheckerRequestContext + ?Sized>(
             DiagnosticNoteKind::TrustedObligationEvidenceRequired
         } else if requirement.domain == PredicateDomain::Execution {
             DiagnosticNoteKind::ExecutionRequirementEvidenceRequired
+        } else if requirement.domain == PredicateDomain::Storage {
+            DiagnosticNoteKind::StorageEvidenceRequired
         } else if compile_time {
             DiagnosticNoteKind::CompileTimeRequirementEvidenceRequired
         } else {
@@ -110,7 +112,7 @@ pub fn unproven_requirement_diagnostics<C: CheckerRequestContext + ?Sized>(
         let mut diagnostic = Diagnostic::new(
             DiagnosticId::from_index(diagnostics.len()),
             match requirement.domain {
-                PredicateDomain::Value => DiagnosticKind::CheckingRequirementNotProven,
+                PredicateDomain::Value | PredicateDomain::Storage => DiagnosticKind::CheckingRequirementNotProven,
                 PredicateDomain::Trusted => DiagnosticKind::CheckingTrustedObligationNotProven,
                 PredicateDomain::Execution => DiagnosticKind::CheckingExecutionRequirementNotProven,
             },
@@ -357,16 +359,19 @@ pub fn unproven_postcondition_diagnostics<C: CheckerRequestContext + ?Sized>(
 
         let cause = DiagnosticArg::execution_proof_failure(DiagnosticExecutionProofFailure::Unproven);
 
-        let (kind, hint) = if promise.trusted {
-            (
+        let (kind, hint) = match promise.domain {
+            PredicateDomain::Trusted => (
                 DiagnosticKind::CheckingTrustedObligationNotProven,
                 DiagnosticNoteKind::TrustedObligationEvidenceRequired,
-            )
-        } else {
-            (
+            ),
+            PredicateDomain::Storage => (
+                DiagnosticKind::CheckingPostconditionNotProven,
+                DiagnosticNoteKind::StorageEvidenceRequired,
+            ),
+            PredicateDomain::Value | PredicateDomain::Execution => (
                 DiagnosticKind::CheckingPostconditionNotProven,
                 DiagnosticNoteKind::EstablishPostcondition,
-            )
+            ),
         };
 
         let diagnostic = Diagnostic::new(DiagnosticId::from_index(diagnostics.len()), kind, SeverityKind::Error)

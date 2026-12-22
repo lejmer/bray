@@ -254,7 +254,12 @@ impl TermAnalysis<'_> {
             .filter(|_| referent.exact)
             .and_then(|stored| self.contents(state, stored.clone()));
 
-        let whole = with_step(&whole, &referent.steps, stored.unwrap_or(changed));
+        let ty = projections[..projections.len() - referent.rest]
+            .last()
+            .map_or_else(|| self.facts.move_paths().ty(root), MirProjection::result_type);
+
+        let held = self.placed(ty, &old, stored.unwrap_or(changed));
+        let whole = with_step(&whole, &referent.steps, held);
 
         if referent.direct {
             self.settle(state, root);

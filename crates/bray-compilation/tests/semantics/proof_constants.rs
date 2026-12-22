@@ -65,7 +65,7 @@ fn a_constant_has_its_value_once_the_types_select_one() {
 fn an_open_constant_is_what_its_implementation_says_about_other_constants() {
     assert_unproven(
         r#"
-            func same<T, U>(pos value: u32)
+            func unchanged<T, U>(pos value: u32)
                 requires(value <= T.SIZE)
                 with(T: Size, U: Size)
             {

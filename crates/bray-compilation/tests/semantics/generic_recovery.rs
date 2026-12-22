@@ -201,7 +201,7 @@ fn a_borrowed_generic_argument_needs_no_parentheses() {
 
             func caller(pos cell: &Cell, pos slot: Result<&&mut u32, bool>, pos number: u32) -> bool
             {
-                let same = pass<&Cell>(cell);
+                let passed = pass<&Cell>(cell);
                 let other: Result<&Cell, bool> = Ok(cell);
                 let wrapped = pass<Result<&Cell, bool>>(Ok(cell));
                 let shifted = number >> 2;

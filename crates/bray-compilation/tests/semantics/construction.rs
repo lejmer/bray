@@ -421,7 +421,7 @@ fn empty_braces_construct_the_expected_struct() {
 
         const MADE: Marker = {};
 
-        func same<T>(pos value: T) -> T { return value; }
+        func unchanged<T>(pos value: T) -> T { return value; }
         func defaulted(marker: Marker = {}) {}
         func defaults(marker: Marker = Marker {}, reference: Reference = { marker = {} }) {}
 
@@ -430,7 +430,7 @@ fn empty_braces_construct_the_expected_struct() {
         func nested() -> Reference { return { marker = {} }; }
         func optional() -> Optional { return { marker = {} }; }
         func payload() -> Slot { return Slot.Closed({ marker = {} }); }
-        func argument() -> Marker { return same<Marker>({}); }
+        func argument() -> Marker { return unchanged<Marker>({}); }
         const func constant() -> Reference { return { marker = {} }; }
 
         func chosen(pos flag: bool) -> Marker
@@ -443,7 +443,7 @@ fn empty_braces_construct_the_expected_struct() {
             {};
             let nothing = {};
 
-            return same<unit>(nothing);
+            return unchanged<unit>(nothing);
         }
     "#;
 

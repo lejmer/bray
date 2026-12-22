@@ -17,3 +17,6 @@ mod proof;
 mod result;
 mod tested;
 mod values;
+
+pub(super) use collect::conjuncts;
+pub(super) use completions::Completions;

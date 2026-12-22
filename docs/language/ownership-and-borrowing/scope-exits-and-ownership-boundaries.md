@@ -76,7 +76,7 @@ Callers must satisfy the exposed dependency contract when they use the declarati
 This is valid because the returned borrow depends on the `item` parameter:
 
 ```bray
-func same(pos item: &u8) -> &u8
+func unchanged(pos item: &u8) -> &u8
 {
     return item;
 }

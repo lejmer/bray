@@ -7,7 +7,7 @@ fn a_confined_body_may_only_change_what_it_is_given() {
         r#"
             func changes(pos cell: &mut Cell) executes(confined, total) { cell.value = 4; }
             func calls_confined(pos cell: &mut Cell) executes(confined, total) { changes(cell); }
-            func calls_pure(pos cell: &mut Cell) executes(confined, total) { cell.value = same(5); }
+            func calls_pure(pos cell: &mut Cell) executes(confined, total) { cell.value = unchanged(5); }
             func calls_other(pos cell: &mut Cell) executes(confined) { touch(cell.value); }
             func ends_loud(pos value: Loud) executes(confined) {}
         "#,

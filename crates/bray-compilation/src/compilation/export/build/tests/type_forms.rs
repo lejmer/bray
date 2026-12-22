@@ -7,7 +7,7 @@ fn type_forms_compare_through_their_parts() {
     let program = r#"
         module app;
 
-        func same<T>(pos left: &T, pos right: &T) -> bool
+        func unchanged<T>(pos left: &T, pos right: &T) -> bool
             with(T: Equatable<T>)
         {
             return left.equals(right);
@@ -32,11 +32,11 @@ fn type_forms_compare_through_their_parts() {
             assert(left < right);
             assert(left == [1, 2]);
             assert(left[..] != right[..]);
-            assert(same<u32?>(&first, &second) == false);
-            assert(same<[u8; 2]>(&left, &right) == false);
-            assert(same<&u8>(&near, &far) == false);
+            assert(unchanged<u32?>(&first, &second) == false);
+            assert(unchanged<[u8; 2]>(&left, &right) == false);
+            assert(unchanged<&u8>(&near, &far) == false);
             assert(low > high);
-            assert(same<(u8, bool)>(&low, &high) == false);
+            assert(unchanged<(u8, bool)>(&low, &high) == false);
             assert(first < 7);
             assert(second == limit);
         }
@@ -73,7 +73,7 @@ fn boxes_compare_their_contents() {
     let program = r#"
         module app;
 
-        func same<T>(pos left: &T, pos right: &T) -> bool
+        func unchanged<T>(pos left: &T, pos right: &T) -> bool
             with(T: Equatable<T>)
         {
             return left.equals(right);
@@ -85,7 +85,7 @@ fn boxes_compare_their_contents() {
             let high: box[Heap] u32 = box[Heap](2);
 
             assert(low < high);
-            assert(same<box[Heap] u32>(&low, &high) == false);
+            assert(unchanged<box[Heap] u32>(&low, &high) == false);
         }
     "#;
 

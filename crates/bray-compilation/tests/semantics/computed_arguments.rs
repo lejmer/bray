@@ -100,7 +100,7 @@ fn a_call_is_a_constant_argument_wherever_a_type_is_written() {
             struct Pair { left: usize; right: usize; }
 
             const func count() -> usize { return 3; }
-            const func same<const N: usize>() -> usize { return N; }
+            const func unchanged<const N: usize>() -> usize { return N; }
             const func larger(pos value: usize) -> usize { return value + 1; }
             const func pair() -> Pair { return { left = 1, right = 2 }; }
             const SIZES: [usize; 2] = [3, 4];
@@ -110,7 +110,7 @@ fn a_call_is_a_constant_argument_wherever_a_type_is_written() {
             func parameter(pos value: &Sized<count()>) -> u32 { return value.value; }
             func result(pos value: Sized<3>) -> Sized<count()> { return value; }
             func argument(pos value: &Sized<larger(2)>) -> u32 { return parameter(value); }
-            func generic(pos value: &Sized<same<3>()>) -> u32 { return parameter(value); }
+            func generic(pos value: &Sized<unchanged<3>()>) -> u32 { return parameter(value); }
             func element(pos value: &Sized<SIZES[0]>) -> u32 { return parameter(value); }
             func field(pos value: &Sized<pair().right>) -> &Sized<2> { return value; }
             func nested(pos value: &Sized<larger(larger(1))>) -> u32 { return parameter(value); }

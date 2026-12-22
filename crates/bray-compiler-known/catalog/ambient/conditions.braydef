@@ -7,6 +7,12 @@ scope Ambient at ambient {
         surface { predicate disposable<T>(); }
     }
 
+    declaration SameStorageCondition {
+        implementation SameStorageCondition;
+
+        surface { predicate same<T>(first: T, second: T); }
+    }
+
     declaration SelfContainedCondition {
         implementation SelfContainedCondition;
 

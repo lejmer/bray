@@ -25,12 +25,12 @@ func string_operations()
 func string_queries_and_slices()
 {
     let value: string = "AéZ";
-    let same: string = "AéZ";
+    let equal: string = "AéZ";
     let different: string = "AéY";
 
     assert(!value.is_empty());
     assert("".is_empty());
-    assert(value == same);
+    assert(value == equal);
     assert(value != different);
 
     let slice: string = value.slice(start = 1, end = 2);

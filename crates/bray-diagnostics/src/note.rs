@@ -232,6 +232,8 @@ pub enum DiagnosticNoteKind {
     CompileTimeRequirementEvidenceRequired,
     /// Prove the compound execution condition from entry authority or a value branch.
     ExecutionRequirementEvidenceRequired,
+    /// Show with a borrow or a promise that two places name the same storage.
+    StorageEvidenceRequired,
     /// Require of a type's own finalizer or destructor only what the type requires of every value.
     LifecycleRequirementFromType,
     /// A type must itself require what a trait that it implements requires.
@@ -450,6 +452,7 @@ impl DiagnosticNoteKind {
             Self::RequirementEvidenceRequired => "requirement_evidence_required",
             Self::CompileTimeRequirementEvidenceRequired => "compile_time_requirement_evidence_required",
             Self::ExecutionRequirementEvidenceRequired => "execution_requirement_evidence_required",
+            Self::StorageEvidenceRequired => "storage_evidence_required",
             Self::LifecycleRequirementFromType => "lifecycle_requirement_from_type",
             Self::RequireConditionOfSubjectType => "require_condition_of_subject_type",
             Self::ConstantCallArgumentsMustSatisfyRequirements => "constant_call_arguments_must_satisfy_requirements",

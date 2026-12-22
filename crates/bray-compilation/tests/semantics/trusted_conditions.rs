@@ -1016,11 +1016,11 @@ trusted func seal() -> Marker ensures(trusted live(owner = &result)) { return Ma
 
 func inspect(pos marker: &Marker) requires(trusted live(owner = marker)) {}
 
-const func same(pos owner: &Owner) -> &Owner executes(pure, total) { return owner; }
+const func unchanged(pos owner: &Owner) -> &Owner executes(pure, total) { return owner; }
 const func marker(pos owner: &Owner) -> &Marker executes(pure, total) { return &owner.mark; }
 const func other(pos owner: &Owner) -> &Marker executes(pure, total) { return &owner.other; }
 const func later(pos left: &Owner, pos right: &Owner) -> &Owner executes(pure, total) { return right; }
-const func nested(pos owner: &Owner) -> &Marker executes(pure, total) { return marker(same(owner)); }
+const func nested(pos owner: &Owner) -> &Marker executes(pure, total) { return marker(unchanged(owner)); }
 
 const func chosen(pos owner: &Owner) -> &Marker executes(pure, total)
 {
