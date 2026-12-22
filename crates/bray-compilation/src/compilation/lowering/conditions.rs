@@ -43,7 +43,8 @@ impl CompletionPremises {
 }
 
 impl Compilation {
-    /// Returns the errors of the body check for a predicate, a constraint or a clause of a contract.
+    /// Returns the errors of the body check for a predicate, a constraint, a clause of a contract, or the initializer of a
+    /// constant.
     ///
     /// Such a unit never runs, so its MIR serves only the check.
     pub(super) fn condition_errors(
@@ -53,14 +54,18 @@ impl Compilation {
     ) -> Result<DiagnosticBag, FactQueryError> {
         let key = unit.key();
 
-        if !unit.states_conditions() || !self.condition_needs_check(key, cancellation)? {
+        if unit.states_conditions() {
+            if !self.condition_needs_check(key, cancellation)? {
+                return Ok(DiagnosticBag::new());
+            }
+
+            let blocks = self.check_unit(key, cancellation, |request| Ok(predicate_block_diagnostics(request)))?;
+
+            if !blocks.is_empty() {
+                return Ok(blocks);
+            }
+        } else if !self.initializer_needs_check(key, cancellation)? {
             return Ok(DiagnosticBag::new());
-        }
-
-        let blocks = self.check_unit(key, cancellation, |request| Ok(predicate_block_diagnostics(request)))?;
-
-        if !blocks.is_empty() {
-            return Ok(blocks);
         }
 
         let mir = match self.unchecked_mir(key, cancellation)? {
@@ -74,6 +79,22 @@ impl Compilation {
             .elaborate_lowered_body(mir, key, storage.result().value(), cancellation)?
             .err()
             .unwrap_or_default())
+    }
+
+    /// Whether the check of a constant's initializer finds errors that nothing else reports. One with a term
+    /// contains only what the evaluation can compute, and always ends.
+    pub(in crate::compilation) fn initializer_needs_check(
+        &self,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        if !key.computes_constant() {
+            return Ok(false);
+        }
+
+        let term = self.symbolic_constant_term_with_cancellation(key.clone(), cancellation)?;
+
+        Ok(term.result().value().is_none() && !term.result().diagnostics().has_errors())
     }
 
     /// Whether a condition does more than read its inputs and compare numbers, so the body check could reject it.

@@ -1,18 +1,18 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundUnit, BoundUnitRoot,
-    BoundWalkControl, BoundWalkEvent, CheckedExpressionTypes, CheckedSemanticSelections, CheckedTemplateOperation,
-    ExpressionTypeEntry, ExpressionTypeResult, SelectedOperation, SemanticSelection, walk_bound_unit_view,
+    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundUnit, BoundUnitKey, BoundUnitRoot,
+    BoundWalkControl, BoundWalkEvent, CheckedSemanticSelections, CheckedTemplateOperation,
+    DeclaredValueTypeConstraintKind, DeclaredValueTypeTerm, SelectedOperation, SemanticSelection, walk_bound_unit_view,
 };
-use bray_checker::ConstantReferenceResolution;
+use bray_checker::resolve_type_expression_template;
 use bray_symbols::{
-    AnyConstantDefinitionId, AnyLocalSymbolId, AnySymbolId, ConstantDefinition, ConstantDefinitionState,
-    ConstantInstanceKey, ConstantValueId, GenericSubstitutionId, TypeId,
+    AnyConstantDefinitionId, AnyLocalSymbolId, AnySymbolId, ConstantDefinition, ConstantDefinitionState, TypeId,
 };
 
+use crate::compilation::Compilation;
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
-use crate::fact::FactQueryError;
+use crate::fact::{CancellationToken, FactQueryError};
 
 pub(super) fn imported_constant_definition(
     definition: AnyConstantDefinitionId,
@@ -54,38 +54,28 @@ pub(super) fn imported_constant_definition(
         )
     })?;
 
-    let CheckedTemplateOperation::Constant { term, .. } = result.operation() else {
-        return Err(SemanticQueryFailure::contract(
-            SemanticQueryContext::Symbol(definition.into_any()),
-            SemanticQueryViolation::Unsupported(SemanticDataKind::ConstantDefinition),
-        )
-        .into());
+    let term = match result.operation() {
+        CheckedTemplateOperation::Constant { term, .. } if template.nodes().len() == 1 => Some(*term),
+        _ => None,
     };
 
-    Ok(ConstantDefinitionState::Defined(ConstantDefinition::new(result.ty(), *term)))
+    Ok(ConstantDefinitionState::Defined(ConstantDefinition::new(result.ty(), term)))
 }
 
-pub(super) struct ConcreteReferenceContext<'parameters> {
-    pub(super) substitution: Option<GenericSubstitutionId>,
-    pub(super) selected_implementation: Option<bray_symbols::ImplementationInstanceId>,
-    pub(super) contextual_self: Option<(bray_symbols::SelfTypeContext, bray_symbols::TypeId)>,
-    pub(super) parameters: &'parameters BTreeMap<AnySymbolId, ConstantValueId>,
-    pub(super) current_constant: Option<ConstantInstanceKey>,
-}
-
-pub(in crate::compilation) fn collect_constant_references(
+/// Resolves every constant that a unit names, and leaves out those that `resolve` has no result for.
+pub(in crate::compilation) fn collect_constant_references<R>(
     bound: &BoundUnit,
     selections: &CheckedSemanticSelections,
     resolve: impl FnMut(
         BoundExpressionId,
         BoundReferenceTarget,
         Option<bray_symbols::ConstantTermId>,
-    ) -> Result<ConstantReferenceResolution, FactQueryError>,
-) -> Result<Vec<(BoundExpressionId, ConstantReferenceResolution)>, FactQueryError> {
+    ) -> Result<Option<R>, FactQueryError>,
+) -> Result<Vec<(BoundExpressionId, R)>, FactQueryError> {
     collect_constant_references_from(bound, selections, bound.root(), resolve)
 }
 
-pub(in crate::compilation) fn collect_constant_references_from(
+pub(in crate::compilation) fn collect_constant_references_from<R>(
     bound: &BoundUnit,
     selections: &CheckedSemanticSelections,
     root: impl Into<AnyBoundNodeId>,
@@ -93,8 +83,8 @@ pub(in crate::compilation) fn collect_constant_references_from(
         BoundExpressionId,
         BoundReferenceTarget,
         Option<bray_symbols::ConstantTermId>,
-    ) -> Result<ConstantReferenceResolution, FactQueryError>,
-) -> Result<Vec<(BoundExpressionId, ConstantReferenceResolution)>, FactQueryError> {
+    ) -> Result<Option<R>, FactQueryError>,
+) -> Result<Vec<(BoundExpressionId, R)>, FactQueryError> {
     let mut references = Vec::new();
     let mut non_value_heads = BTreeSet::new();
     let mut failure = None;
@@ -169,7 +159,7 @@ pub(in crate::compilation) fn collect_constant_references_from(
         };
 
         match resolve(expression, target, instance) {
-            Ok(resolution) => references.push((expression, resolution)),
+            Ok(resolution) => references.extend(resolution.map(|resolution| (expression, resolution))),
             Err(error) => {
                 failure = Some(error);
 
@@ -195,81 +185,54 @@ pub(in crate::compilation) fn collect_constant_references_from(
     Ok(references)
 }
 
-pub(in crate::compilation::constant) fn instantiate_expression_types(
-    context: &crate::compilation::checker::CompilationCheckerContext<'_>,
-    types: &CheckedExpressionTypes,
-    substitution: GenericSubstitutionId,
-    contextual_self: Option<(bray_symbols::SelfTypeContext, bray_symbols::TypeId)>,
-) -> Result<bray_diagnostics::DiagnosticResult<CheckedExpressionTypes>, FactQueryError> {
-    let mut normalizer = bray_checker::TypeNormalizer::new(context, Some(substitution));
+impl Compilation {
+    /// Returns the type that an initializer has to have. It falls back to the type of the expression when the declared
+    /// type has errors.
+    pub(in crate::compilation) fn initializer_type(
+        &self,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<TypeId, FactQueryError> {
+        let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
 
-    let entries = types
-        .entries()
-        .iter()
-        .map(|entry| {
-            let result = entry.result();
+        let BoundUnitRoot::Expression(root) = bound.result().value().root() else {
+            panic!("an initializer is one expression: {key:?}");
+        };
 
-            let ty = bray_checker::CheckerRequestContext::semantic_values(context)
-                .substitute_type(result.ty(), substitution)
-                .map_err(FactQueryError::SemanticValueStore)?;
+        let declared = self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
+        let declared = declared.result().value();
 
-            let ty = match contextual_self {
-                Some((self_context, subject)) => bray_checker::CheckerRequestContext::semantic_values(context)
-                    .substitute_contextual_self(ty, self_context, subject)
-                    .map_err(FactQueryError::SemanticValueStore)?,
-                None => ty,
-            };
+        let receiver = declared
+            .constraints()
+            .iter()
+            .find(|constraint| {
+                constraint.kind() == DeclaredValueTypeConstraintKind::Initializer
+                    && constraint.left() == DeclaredValueTypeTerm::Expression(root)
+            })
+            .expect("an initializer has a declared type")
+            .right();
 
-            let ty = normalizer.normalize_type(ty)?;
+        let template = declared
+            .evidence()
+            .iter()
+            .find(|evidence| evidence.term() == receiver)
+            .expect("the receiver of an initializer has a declared type")
+            .template();
 
-            Ok(ExpressionTypeEntry::new(
-                entry.expression(),
-                ExpressionTypeResult::new(ty, result.status()),
-            ))
-        })
-        .collect::<Result<Vec<_>, FactQueryError>>()?;
+        let constants = self.checked_constant_terms_for_templates_with_cancellation([template], cancellation)?;
 
-    Ok(bray_diagnostics::DiagnosticResult::new(
-        CheckedExpressionTypes::new(types.unit(), types.kind(), entries),
-        normalizer.take_diagnostics(),
-    ))
-}
+        if let Some(ty) = resolve_type_expression_template(self.semantic_value_store()?, template, constants.value()) {
+            return Ok(ty);
+        }
 
-fn expression_root(bound: &BoundUnit) -> Result<BoundExpressionId, FactQueryError> {
-    match bound.root() {
-        BoundUnitRoot::Expression(root) => Ok(root),
-        BoundUnitRoot::CallableBody { .. }
-        | BoundUnitRoot::AnonymousCallable { .. }
-        | BoundUnitRoot::ExpressionSequence(_) => Err(SemanticQueryFailure::contract(
-            SemanticQueryContext::Unit(bound.key().clone()),
-            SemanticQueryViolation::Unsupported(SemanticDataKind::BoundExpression),
-        )
-        .into()),
-    }
-}
+        let semantics = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
 
-/// Returns the type of the expression that a constant expression unit holds.
-pub(in crate::compilation::constant) fn checked_root_type(
-    bound: &BoundUnit,
-    types: &CheckedExpressionTypes,
-) -> Result<TypeId, FactQueryError> {
-    let root = expression_root(bound)?;
-
-    types.expression(root).map(ExpressionTypeResult::ty).ok_or_else(|| {
-        SemanticQueryFailure::contract(
-            SemanticQueryContext::Expression { unit: bound.key().clone(), expression: root },
-            SemanticQueryViolation::Missing(SemanticDataKind::Type),
-        )
-        .into()
-    })
-}
-
-pub(super) const fn selected_implementation_for_reference(
-    definition: AnyConstantDefinitionId,
-    selected_implementation: Option<bray_symbols::ImplementationInstanceId>,
-) -> Option<bray_symbols::ImplementationInstanceId> {
-    match definition {
-        AnyConstantDefinitionId::TraitMember(_) => selected_implementation,
-        AnyConstantDefinitionId::Constant(_) | AnyConstantDefinitionId::TraitFulfillment(_) => None,
+        Ok(semantics
+            .result()
+            .value()
+            .types()
+            .expression(root)
+            .expect("a checked initializer has a type")
+            .ty())
     }
 }

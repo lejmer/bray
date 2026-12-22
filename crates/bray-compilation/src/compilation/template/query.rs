@@ -1,8 +1,9 @@
-use bray_bound_tree::{BoundUnitKey, CheckedTemplate, CheckedTemplateKind};
+use bray_bound_tree::{BoundUnit, BoundUnitKey, CheckedTemplateKind};
 use bray_declarations::SyntaxAnchor;
-use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
+use bray_diagnostics::{DiagnosticBag, DiagnosticId, DiagnosticResult};
+use bray_source::SourceSpan;
 
-use super::{SourceTemplateInput, SourceTemplateRequest, build_source_template};
+use super::{SourceTemplate, SourceTemplateInput, SourceTemplateRequest, build_source_template};
 use crate::compilation::Compilation;
 use crate::fact::FactQueryError;
 
@@ -14,7 +15,7 @@ impl Compilation {
         expression: SyntaxAnchor,
         mut inputs: Vec<SourceTemplateInput>,
         cancellation: &crate::fact::CancellationToken,
-    ) -> Result<DiagnosticResult<Option<CheckedTemplate>>, FactQueryError> {
+    ) -> Result<DiagnosticResult<Option<SourceTemplate>>, FactQueryError> {
         let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
 
         let semantics = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
@@ -52,16 +53,23 @@ impl Compilation {
             return Ok(DiagnosticResult::new(None, diagnostics));
         }
 
-        assert!(
-            !body.result().value().is_recovered(),
-            "complete checked source template retains its body behavior: {key:?}"
-        );
+        if body.result().value().is_recovered() {
+            assert!(kind.is_initializer(), "a checked body keeps its behavior: {key:?}");
+
+            self.report_incomplete_initializer(bound.result().value(), &mut diagnostics);
+
+            return Ok(DiagnosticResult::new(None, diagnostics));
+        }
 
         let behavior = body.result().value();
 
-        // The body check holds the default of a `const` function's parameter to constant evaluation.
-        let constant_eligible = key.kind() == bray_bound_tree::BoundUnitKind::RuntimeDefault
-            && self.unit_requires_constant_evaluation(&key, cancellation)?;
+        // The body check holds these to constant evaluation.
+        let constant_eligible = match key.kind() {
+            bray_bound_tree::BoundUnitKind::RuntimeDefault => {
+                self.unit_requires_constant_evaluation(&key, cancellation)?
+            }
+            _ => self.initializer_needs_check(&key, cancellation)?,
+        };
 
         let native_behavior = bray_bound_tree::CheckedTemplateBehavior::new(
             bray_bound_tree::CheckedTemplateExecution::new(execution.value().iter().map(|requirement| {
@@ -84,10 +92,17 @@ impl Compilation {
             return Ok(DiagnosticResult::new(None, diagnostics));
         }
 
-        if key.is_static_initializer() {
-            let lowered = self.lowered_unit_with_cancellation(key.clone(), cancellation)?;
-
-            diagnostics.add_range(lowered.diagnostics().iter().cloned());
+        if matches!(
+            key.kind(),
+            bray_bound_tree::BoundUnitKind::ConstantTemplate | bray_bound_tree::BoundUnitKind::EmbeddedConstant
+        ) {
+            match self.lowered_unit_with_cancellation(key.clone(), cancellation) {
+                Ok(lowered) => diagnostics.add_range(lowered.diagnostics().iter().cloned()),
+                // The check of a function that the initializer calls needs the value of the constant. The evaluation
+                // finds the same cycle and reports it.
+                Err(FactQueryError::Cycle(_)) => {}
+                Err(error) => return Err(error),
+            }
 
             if diagnostics.has_errors() {
                 return Ok(DiagnosticResult::new(None, diagnostics));
@@ -104,6 +119,13 @@ impl Compilation {
 
         let semantics = semantics.result().value();
 
+        let declared_type = match key.kind() {
+            bray_bound_tree::BoundUnitKind::ConstantTemplate
+            | bray_bound_tree::BoundUnitKind::EmbeddedConstant
+            | bray_bound_tree::BoundUnitKind::RuntimeDefault => Some(self.initializer_type(&key, cancellation)?),
+            _ => None,
+        };
+
         let template = build_source_template(
             &context,
             SourceTemplateRequest {
@@ -115,6 +137,7 @@ impl Compilation {
                 literals: semantics.literals(),
                 storage: storage.result().value(),
                 expression,
+                declared_type,
                 inputs,
                 behavior: native_behavior,
             },
@@ -123,6 +146,28 @@ impl Compilation {
         let (template, template_diagnostics) = template.into_parts();
 
         Ok(DiagnosticResult::new(template, diagnostics.merged(&template_diagnostics)))
+    }
+
+    /// Reports an initializer that contains code without a meaning there, such as a `return`. A syntax error already has
+    /// its own report.
+    fn report_incomplete_initializer(&self, bound: &BoundUnit, diagnostics: &mut DiagnosticBag) {
+        let whole = bound.key().source().syntax();
+
+        if whole.is_recovered() {
+            return;
+        }
+
+        let cause = bound
+            .tree()
+            .expressions()
+            .find(|(_, expression)| expression.is_recovered())
+            .map_or(whole, |(_, expression)| expression.origin().source_anchor().syntax());
+
+        diagnostics.add(bray_checker::constant_eligibility_diagnostic(
+            DiagnosticId::from_index(diagnostics.len()),
+            bound,
+            SourceSpan::new(cause.source_id(), cause.range()),
+        ));
     }
 
     /// Adds the errors of a callable body that constant evaluation reads. Only a body that keeps what its declaration

@@ -1003,6 +1003,9 @@ impl DiagnosticKind {
             Self::CheckingCyclicConstantDefinition => {
                 Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::BreakConstantCycle))
             }
+            Self::CheckingConstantEvaluationPanics => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::ConstantMustNotPanic))
+            }
             Self::CheckingNoCompatiblePropagationBoundary => Self::quality_source(
                 &[PropagationProblem],
                 note_components!(&[PropagationProblem], DiagnosticNoteKind::PropagationBoundaryMustMatch),

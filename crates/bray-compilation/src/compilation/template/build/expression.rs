@@ -179,6 +179,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
 
         let node = self.push_node(operation, node_ty);
 
+        self.sources.resize(self.nodes.len(), expression_id);
         self.expression_nodes.insert(expression_id, (node, None));
 
         Ok(node)
@@ -213,8 +214,10 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
             return Ok(CheckedTemplateOperation::Constant { term, usage: Default::default() });
         }
 
-        if self.kind == CheckedTemplateKind::ConstantCallableBody
-            && matches!(self.context.semantic_values().type_data(ty), TypeData::Callable(_))
+        if matches!(
+            self.kind,
+            CheckedTemplateKind::ConstantCallableBody | CheckedTemplateKind::ConstantDefinition
+        ) && matches!(self.context.semantic_values().type_data(ty), TypeData::Callable(_))
         {
             return Ok(self.callable_value(expression_id));
         }
@@ -230,7 +233,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
 
                 Ok(CheckedTemplateOperation::Convert { value, target: ty })
             }
-            BoundExpression::StructConstruction(_) => {
+            BoundExpression::StructConstruction(_) | BoundExpression::BoxConstruction(_) => {
                 let Some(SemanticSelection::Operation(SelectedOperation::Construction(construction))) =
                     self.selections.expression(expression_id)
                 else {
@@ -247,6 +250,11 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                 self.reference(expression_id, *target, ty)
             }
             BoundExpression::Unary(unary) => self.operator(expression_id, unary.operator(), unary.operands()),
+            BoundExpression::Binary(binary)
+                if let Some(components) = self.unit.view().complex_literal_components(expression_id) =>
+            {
+                self.complex_literal(binary.operator(), components, ty)
+            }
             BoundExpression::Binary(binary) => self.operator(expression_id, binary.operator(), binary.operands()),
             BoundExpression::Block(block) => {
                 let value = self.block_value(block.block(), ty)?;
@@ -366,14 +374,24 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                         panic!("checked assertion retains its condition");
                     };
 
-                    // The body check proved the condition, as it proves that no panic runs.
-                    let before = self.expression(*condition)?;
-                    let value = self.unit_node(ty);
+                    let condition = self.expression(*condition)?;
+                    let unit = self.unit_node(ty);
 
-                    Ok(CheckedTemplateOperation::Sequence { before, value })
+                    if !self.kind.is_initializer() {
+                        // The body check proved the condition, as it proves that no panic runs.
+                        return Ok(CheckedTemplateOperation::Sequence { before: condition, value: unit });
+                    }
+
+                    Ok(CheckedTemplateOperation::Conditional {
+                        condition,
+                        when_true: unit,
+                        when_false: self.unreachable_node(ty),
+                        state_outputs: Default::default(),
+                    })
                 }
                 BoundStructuredExpressionKind::Panic => {
-                    // A templated body is total for valid inputs, so the body check proved that no panic runs.
+                    // The evaluation of an initializer reports the panic that it gets to. Any other templated body is
+                    // total for valid inputs, so the body check proved that no panic runs.
                     self.path = TemplatePath::Unreachable;
 
                     Ok(CheckedTemplateOperation::Unreachable)

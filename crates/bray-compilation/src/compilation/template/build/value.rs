@@ -28,6 +28,52 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
         })
     }
 
+    /// Builds the value of a complex literal, such as `1.0 - 2.0i`.
+    pub(super) fn complex_literal(
+        &mut self,
+        operator: BoundOperator,
+        [real, imaginary]: [BoundExpressionId; 2],
+        ty: TypeId,
+    ) -> Result<CheckedTemplateOperation, FactQueryError> {
+        let real = match self.unit.view().expression(real) {
+            Some(bray_bound_tree::BoundExpression::Unary(negated)) => {
+                self.real_literal(negated.operands()[0])?.negated()
+            }
+            _ => self.real_literal(real)?,
+        };
+
+        let imaginary = self.real_literal(imaginary)?;
+
+        let imaginary = if operator == BoundOperator::Subtract {
+            imaginary.negated()
+        } else {
+            imaginary
+        };
+
+        let value = self
+            .context
+            .semantic_values()
+            .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Complex { real, imaginary }))?;
+
+        Ok(CheckedTemplateOperation::Constant {
+            term: self.constant_value_term(value)?,
+            usage: Default::default(),
+        })
+    }
+
+    fn real_literal(&self, literal: BoundExpressionId) -> Result<bray_symbols::RealConstantBits, FactQueryError> {
+        let value = self
+            .literals
+            .expression(literal)
+            .ok_or_else(|| incomplete("missing_literal_value"))?;
+
+        let ConstantValueKind::Real(value) = self.context.semantic_values().constant_value_data(value).kind() else {
+            panic!("a checked part of a complex literal is a real number: {literal:?}");
+        };
+
+        Ok(*value)
+    }
+
     pub(super) fn payloadless_variant(
         &mut self,
         expression: BoundExpressionId,

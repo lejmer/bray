@@ -1,10 +1,7 @@
-use std::collections::BTreeMap;
-
-use bray_bound_tree::BoundUnitKey;
-use bray_checker::semantic_unit_context;
+use bray_bound_tree::{BoundUnitKey, CheckedTemplateKind};
 use bray_checker::{
-    ConstantChecker, ConstantEvaluationInput, ConstantEvaluator, DefaultConstantChecker, DefaultConstantEvaluator,
-    evaluate_generic_constraint_template,
+    ConstantChecker, ConstantForm, ConstantTermInput, DefaultConstantChecker, evaluate_generic_constraint_template,
+    semantic_unit_context,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSpan;
@@ -12,6 +9,7 @@ use bray_symbols::{ConstantValueKind, GenericSubstitutionId, ProofOutcome};
 
 use super::super::Compilation;
 use super::super::checker::{CompilationCheckerContext, checker_result};
+use super::super::template::generic_template_inputs;
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -52,17 +50,12 @@ impl Compilation {
                 )
             })?;
 
-        let references = self.concrete_call_references(
+        let (references, reference_diagnostics) = self.symbolic_references(
             bound.result().value(),
             semantics.result().value().selections(),
-            substitution,
-            None,
-            &BTreeMap::new(),
-            bray_checker::ConstantEvaluationLimits::default(),
+            root,
             cancellation,
         )?;
-
-        let (references, reference_diagnostics) = references;
 
         let context =
             CompilationCheckerContext::new(self.binding_context_for(bound.result().value().key(), cancellation)?);
@@ -74,20 +67,26 @@ impl Compilation {
         let resolver = super::super::constant::CompilationConstantCallResolver::new(self, cancellation)
             .with_substitution(substitution);
 
-        let input = ConstantEvaluationInput::for_expression(semantics.result().value(), root, references, &resolver)
-            .with_patterns(patterns.result().value());
+        let input = ConstantTermInput::for_expression(semantics.result().value(), root, references, &resolver);
 
         let values = self.semantic_value_store()?;
 
-        let evaluated = if values.substitution_is_concrete(substitution) {
-            checker_result(DefaultConstantEvaluator.evaluate_constant(request, &input))?.map(Some)
-        } else {
-            checker_result(DefaultConstantChecker.check_constant_term(request, &input))?.map(|term| {
-                match values.constant_term_data(term) {
-                    bray_symbols::ConstantTermData::Value(value) => Some(*value),
-                    _ => None,
-                }
-            })
+        let condition = checker_result(DefaultConstantChecker.check_constant_term(request, &input))?;
+        let span = expression.syntax();
+        let span = SourceSpan::new(span.source_id(), span.range());
+
+        let evaluated = match condition.value() {
+            _ if condition.diagnostics().has_errors() => {
+                DiagnosticResult::new(ProofOutcome::Recovered, condition.diagnostics().clone())
+            }
+            ConstantForm::Term(term) => {
+                self.predicate_term_outcome(expression.owner(), *term, substitution, Some(span), cancellation)?
+            }
+            // Only running the code of the clause decides it, which needs every argument.
+            ConstantForm::Code(_) if !values.substitution_is_concrete(substitution) => {
+                DiagnosticResult::without_diagnostics(ProofOutcome::Unknown)
+            }
+            ConstantForm::Code(_) => self.run_source_predicate(&key, expression, substitution, span, cancellation)?,
         };
 
         // A clause that can fail has an error where it is written, whatever its arguments are.
@@ -101,20 +100,61 @@ impl Compilation {
             evaluated.diagnostics(),
         ]);
 
-        if diagnostics.has_errors() {
-            return Ok(DiagnosticResult::new(ProofOutcome::Recovered, diagnostics));
-        }
-
-        let outcome = match *evaluated.value() {
-            Some(value) => constant_predicate_outcome(
-                values,
-                value,
-                SemanticQueryContext::Expression { unit: key, expression: root },
-            )?,
-            None => ProofOutcome::Unknown,
+        let outcome = if diagnostics.has_errors() {
+            ProofOutcome::Recovered
+        } else {
+            *evaluated.value()
         };
 
         Ok(DiagnosticResult::new(outcome, diagnostics))
+    }
+
+    /// Decides a constraint by running its code for arguments that are all known.
+    fn run_source_predicate(
+        &self,
+        key: &BoundUnitKey,
+        expression: bray_symbols::DeclarationExpressionTemplate,
+        substitution: GenericSubstitutionId,
+        span: SourceSpan,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticResult<ProofOutcome>, FactQueryError> {
+        let symbols = self.symbol_graph()?;
+        let parameters = crate::compilation::binder::visible_generic_parameters(symbols, expression.owner());
+
+        let built = self.checked_source_template(
+            key.clone(),
+            CheckedTemplateKind::GenericConstraint,
+            expression.syntax(),
+            generic_template_inputs(self, parameters)?,
+            cancellation,
+        )?;
+
+        let Some(template) = built.value() else {
+            return Ok(DiagnosticResult::new(ProofOutcome::Recovered, built.diagnostics().clone()));
+        };
+
+        let context = CompilationCheckerContext::new(self.binding_context_for(key, cancellation)?);
+        let resolver = super::super::constant::CompilationConstantTemplateResolver::new(self, cancellation);
+
+        let evaluated = checker_result(evaluate_generic_constraint_template(
+            &context,
+            &template.template,
+            substitution,
+            self.target_property_type(bray_target::TargetPropertyKind::ScalarBool)?,
+            &resolver,
+            Some(span),
+        ))?;
+
+        let outcome = match evaluated.value() {
+            Some(value) => constant_predicate_outcome(
+                self.semantic_value_store()?,
+                *value,
+                SemanticQueryContext::Unit(key.clone()),
+            )?,
+            None => ProofOutcome::Recovered,
+        };
+
+        Ok(DiagnosticResult::new(outcome, evaluated.diagnostics().clone()))
     }
 
     /// Whether the check of a `with(...)` clause itself finds an error.
@@ -126,20 +166,17 @@ impl Compilation {
         }
     }
 
-    /// Decides an imported predicate constraint whose generic arguments are still partly open. It holds or fails when its
-    /// condition reads only the arguments that are known, and is unknown otherwise.
-    fn open_predicate_constraint_outcome(
+    /// Decides the condition of a predicate constraint. It holds or fails when it reads only arguments that are known, and
+    /// is unknown otherwise.
+    fn predicate_term_outcome(
         &self,
-        owner: bray_symbols::GenericOwnerId,
-        condition: Option<bray_symbols::ConstantTermId>,
+        owner: bray_symbols::AnySymbolId,
+        condition: bray_symbols::ConstantTermId,
         substitution: GenericSubstitutionId,
+        span: Option<SourceSpan>,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<ProofOutcome>, FactQueryError> {
         let values = self.semantic_value_store()?;
-
-        let Some(condition) = condition else {
-            return Ok(DiagnosticResult::without_diagnostics(ProofOutcome::Unknown));
-        };
 
         let condition = values
             .substitute_constant_term(condition, substitution)
@@ -154,14 +191,14 @@ impl Compilation {
         let boolean = self.target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
 
         let evaluated = checker_result(bray_checker::evaluate_constant_term(
-            &context, condition, boolean, &resolver, None,
+            &context, condition, boolean, &resolver, span,
         ))?;
 
         let Some(value) = evaluated.value() else {
             return Ok(DiagnosticResult::new(ProofOutcome::Recovered, evaluated.diagnostics().clone()));
         };
 
-        let outcome = constant_predicate_outcome(values, value.value(), SemanticQueryContext::Symbol(owner.symbol()))?;
+        let outcome = constant_predicate_outcome(values, value.value(), SemanticQueryContext::Symbol(owner))?;
 
         Ok(DiagnosticResult::new(outcome, evaluated.diagnostics().clone()))
     }
@@ -179,7 +216,12 @@ impl Compilation {
         let values = self.semantic_value_store()?;
 
         if !values.substitution_is_concrete(substitution) {
-            return self.open_predicate_constraint_outcome(owner, condition, substitution, cancellation);
+            return match condition {
+                Some(condition) => {
+                    self.predicate_term_outcome(owner.symbol(), condition, substitution, None, cancellation)
+                }
+                None => Ok(DiagnosticResult::without_diagnostics(ProofOutcome::Unknown)),
+            };
         }
 
         let binding_context = self.binding_context(cancellation)?;
@@ -198,7 +240,7 @@ impl Compilation {
         let template_result = super::super::binder::imported_declaration_template_at(
             &binding_context,
             address,
-            bray_bound_tree::CheckedTemplateKind::GenericConstraint,
+            CheckedTemplateKind::GenericConstraint,
             ordinal,
         )
         .map_err(super::super::binder::binding_query_error)?;

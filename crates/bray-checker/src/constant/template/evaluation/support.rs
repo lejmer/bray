@@ -1,4 +1,3 @@
-use bray_bound_tree::CheckedTemplateKind;
 use bray_compiler_known::{IntegerRepresentation, RepresentationRole};
 use bray_diagnostics::DiagnosticConstantOperation;
 use bray_symbols::{
@@ -10,17 +9,11 @@ use crate::CheckerRequestContext;
 use crate::constant::diagnostic::ConstantDiagnostic;
 use crate::constant::operation::ConstantOperationError;
 
+/// Reports a value that a constant can't have, because it owns a resource or an identity.
 pub(super) fn check_definition_materialization<C: CheckerRequestContext + ?Sized>(
     evaluator: &mut TemplateEvaluator<'_, C>,
     value: ConstantValueId,
 ) -> Result<(), TemplateEvaluationFailure> {
-    if evaluator
-        .template
-        .is_some_and(|template| template.kind() != CheckedTemplateKind::ConstantDefinition)
-    {
-        return Ok(());
-    }
-
     let result = crate::constant::materialization::nonmaterializable_value_tree(
         evaluator.context,
         value,

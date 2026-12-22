@@ -11,7 +11,7 @@ use super::{
 };
 use crate::profile::CompilationProfileOutcome;
 
-use super::runtime::EvaluationGuard;
+use super::runtime::{EvaluationGuard, FactWait};
 
 #[derive(Debug)]
 pub(crate) struct FactCell<T> {
@@ -290,6 +290,7 @@ impl<T> FactCell<T> {
     {
         // Cache coordination failures can outlive this request and therefore own exact keys.
         let mut compute = Some(compute);
+        let mut superseded = None;
 
         let profile = runtime
             .profile()
@@ -321,6 +322,12 @@ impl<T> FactCell<T> {
                 )
             });
 
+            let may_start = |state: &FactCellState| match state {
+                FactCellState::Vacant => true,
+                FactCellState::Computing { task, .. } => superseded == Some(*task),
+                FactCellState::Ready => false,
+            };
+
             match &*state {
                 FactCellState::Ready => {
                     record_cache_outcome(&mut query_request, true);
@@ -331,7 +338,64 @@ impl<T> FactCell<T> {
 
                     return Ok(value);
                 }
-                FactCellState::Vacant => {
+                FactCellState::Computing {
+                    task,
+                    key: computing_key,
+                    cancellation: shared_cancellation,
+                    priority: shared_priority,
+                } if superseded != Some(*task) => {
+                    assert_eq!(computing_key.as_ref(), &key, "computing fact key mismatch");
+
+                    let task = *task;
+                    let shared_cancellation = shared_cancellation.clone();
+                    let shared_priority = shared_priority.clone();
+
+                    let current_task = runtime.current_task_context()?.map(|context| context.identity());
+
+                    if current_task == Some(task) {
+                        return Err(FactQueryError::Cycle(runtime.same_task_cycle(&key)?));
+                    }
+
+                    record_cache_outcome(&mut query_request, false);
+
+                    drop(state);
+
+                    runtime.promote_priority(&shared_priority, priority);
+
+                    let waiting = match runtime.wait_for(&key, task)? {
+                        FactWait::Registered(waiting) => waiting,
+                        FactWait::Ended => continue,
+                        // Computing the fact here ends the deadlock. A fact that needs itself then meets its own
+                        // evaluation on this thread and reports the cycle.
+                        FactWait::Deadlock => {
+                            superseded = Some(task);
+
+                            continue;
+                        }
+                    };
+
+                    // Establish the wait edge first so fact cycles remain distinct from the
+                    // cancellation interest graph that mirrors active demand.
+                    let _interest = shared_cancellation.register(cancellation)?;
+
+                    let storage = Arc::clone(&self.storage);
+                    let _waker = CancellationWaker::register(Arc::new(move || storage.wake()));
+
+                    #[cfg(test)]
+                    self.observe(FactCellTestEvent::Waiting)?;
+
+                    let wait_span = profile
+                        .map(|(profile, _)| profile.start_query(bray_profile::ProfileOperation::DependencyWait, &key));
+
+                    self.wait_for_evaluation(runtime, &key, task, cancellation)?;
+
+                    if let Some(span) = wait_span {
+                        span.finish(CompilationProfileOutcome::Completed);
+                    }
+
+                    drop(waiting);
+                }
+                FactCellState::Vacant | FactCellState::Computing { .. } => {
                     drop(state);
 
                     let shared_priority = QueryPriorityDemand::new(priority);
@@ -347,7 +411,7 @@ impl<T> FactCell<T> {
                             .lock()
                             .expect("fact state must remain available during execution admission");
 
-                        if !matches!(*state, FactCellState::Vacant) {
+                        if !may_start(&state) {
                             return Ok(None);
                         }
 
@@ -367,10 +431,13 @@ impl<T> FactCell<T> {
                             priority: shared_priority.clone(),
                         };
 
+                        // Who waits for a superseded evaluation waits for this one from now on.
+                        self.storage.changed.notify_all();
+
                         drop(state);
 
                         let mut publication = PublicationGuard::new(self, task, cell_key);
-                        let evaluation = publication.evaluation.insert(runtime.begin(context)?);
+                        let evaluation = publication.evaluation.insert(runtime.begin(context, superseded)?);
 
                         #[cfg(test)]
                         self.observe(FactCellTestEvent::Computing)?;
@@ -412,7 +479,7 @@ impl<T> FactCell<T> {
                         .expect("computed fact must retain its evaluation until publication")
                         .prepare(&value)?;
 
-                    let value = self.publish(value, publication.task, Arc::clone(&publication.key), commit)?;
+                    let value = self.publish(value, Arc::clone(&publication.key), commit);
 
                     if let Some((profile, query)) = profile {
                         profile.record_query_publication(query, std::mem::size_of::<T>());
@@ -425,134 +492,86 @@ impl<T> FactCell<T> {
 
                     return Ok(value);
                 }
-                FactCellState::Computing {
-                    task,
-                    key: computing_key,
-                    cancellation: shared_cancellation,
-                    priority: shared_priority,
-                } => {
-                    assert_eq!(computing_key.as_ref(), &key, "computing fact key mismatch");
-
-                    let task = *task;
-                    let shared_cancellation = shared_cancellation.clone();
-                    let shared_priority = shared_priority.clone();
-
-                    let current_task = runtime.current_task_context()?.map(|context| context.identity());
-
-                    if current_task == Some(task) {
-                        return Err(FactQueryError::Cycle(runtime.same_task_cycle(&key)?));
-                    }
-
-                    record_cache_outcome(&mut query_request, false);
-
-                    drop(state);
-
-                    runtime.promote_priority(&shared_priority, priority);
-
-                    let Some(waiting) = runtime.wait_for(&key, task)? else {
-                        continue;
-                    };
-
-                    // Establish the wait edge first so fact cycles remain distinct from the
-                    // cancellation interest graph that mirrors active demand.
-                    let _interest = shared_cancellation.register(cancellation)?;
-
-                    let storage = Arc::clone(&self.storage);
-                    let _waker = CancellationWaker::register(Arc::new(move || storage.wake()));
-
-                    #[cfg(test)]
-                    self.observe(FactCellTestEvent::Waiting)?;
-
-                    let wait_span = profile
-                        .map(|(profile, _)| profile.start_query(bray_profile::ProfileOperation::DependencyWait, &key));
-
-                    let mut state = self.storage.state.lock().unwrap_or_else(|_| {
-                        panic!("query runtime SynchronizationPoisoned contract failed: component={:?}, fact={:?}, task={:?}", SynchronizationComponent::FactCell, Some(&key), Some(task))
-                    });
-
-                    let waits = |state: &FactCellState| {
-                        matches!(
-                            state,
-                            FactCellState::Computing {
-                                task: current_task,
-                                key: current_key,
-                                ..
-                            } if *current_task == task && current_key.as_ref() == &key
-                        ) && !cancellation.is_cancelled()
-                    };
-
-                    if waits(&state) {
-                        // A waiting task holds no slot, so the owner and its helpers can always
-                        // run. The wait keeps its interest until the evaluation ends or the
-                        // request is cancelled. The waker notifies under the cell lock, so a
-                        // cancellation after the check still ends the wait. The cell lock is
-                        // released before the slot is taken back.
-                        runtime.wait_without_slot(|| {
-                            while waits(&state) {
-                                state = self
-                                    .storage
-                                    .changed
-                                    .wait(state)
-                                    .unwrap_or_else(|_| panic!("query runtime SynchronizationPoisoned contract failed: component={:?}, fact={:?}, task={:?}", SynchronizationComponent::FactCell, Some(&key), Some(task)));
-                            }
-
-                            drop(state);
-                        })?;
-                    } else {
-                        drop(state);
-                    }
-
-                    if let Some(span) = wait_span {
-                        span.finish(CompilationProfileOutcome::Completed);
-                    }
-
-                    drop(waiting);
-                }
             }
         }
     }
 
-    fn publish(
+    /// Waits until the evaluation of `key` by `task` has ended or the request is cancelled.
+    fn wait_for_evaluation(
         &self,
-        value: T,
+        runtime: &FactRuntime,
+        key: &CompilationFactKey,
         task: FactTaskIdentity,
-        key: Arc<CompilationFactKey>,
-        commit: EvaluationCommit<'_>,
-    ) -> Result<&T, FactQueryError> {
-        // Publication failures leave the cell lock boundary and therefore own exact keys.
+        cancellation: &CancellationToken,
+    ) -> Result<(), FactQueryError> {
         let mut state = self.storage.state.lock().unwrap_or_else(|_| {
             panic!(
                 "query runtime SynchronizationPoisoned contract failed: component={:?}, fact={:?}, task={:?}",
                 SynchronizationComponent::FactCell,
-                Some(key.as_ref()),
+                Some(key),
                 Some(task)
             )
         });
 
-        assert!(
+        let waits = |state: &FactCellState| {
             matches!(
-                &*state,
-                FactCellState::Computing { task: active_task, key: active_key, .. }
-                    if *active_task == task && active_key.as_ref() == key.as_ref()
-            ),
-            "publication for task {task:?}, fact {key:?} contradicts {state:?}"
-        );
+                state,
+                FactCellState::Computing {
+                    task: current_task,
+                    key: current_key,
+                    ..
+                } if *current_task == task && current_key.as_ref() == key
+            ) && !cancellation.is_cancelled()
+        };
 
-        assert!(
-            self.storage.publication.set(FactCellPublication { key, value }).is_ok(),
-            "fact may only publish once for task {task:?}"
-        );
+        if !waits(&state) {
+            return Ok(());
+        }
 
-        commit.commit();
+        // A waiting task holds no slot, so the owner and its helpers can always
+        // run. The wait keeps its interest until the evaluation ends or the
+        // request is cancelled. The waker notifies under the cell lock, so a
+        // cancellation after the check still ends the wait. The cell lock is
+        // released before the slot is taken back.
+        runtime.wait_without_slot(|| {
+            while waits(&state) {
+                state = self.storage.changed.wait(state).unwrap_or_else(|_| {
+                    panic!(
+                        "query runtime SynchronizationPoisoned contract failed: component={:?}, fact={:?}, task={:?}",
+                        SynchronizationComponent::FactCell,
+                        Some(key),
+                        Some(task)
+                    )
+                });
+            }
 
-        *state = FactCellState::Ready;
+            drop(state);
+        })
+    }
 
-        // Release publication exposes the immutable key, value, and dependency record together.
-        self.storage.published.store(true, Ordering::Release);
+    /// Publishes a value. When two threads computed the fact, the first one publishes, and both use its value.
+    fn publish(&self, value: T, key: Arc<CompilationFactKey>, commit: EvaluationCommit<'_>) -> &T {
+        // Publication failures leave the cell lock boundary and therefore own exact keys.
+        let mut state = self.storage.state.lock().unwrap_or_else(|_| {
+            panic!(
+                "query runtime SynchronizationPoisoned contract failed: component={:?}, fact={:?}",
+                SynchronizationComponent::FactCell,
+                Some(key.as_ref()),
+            )
+        });
 
-        self.storage.changed.notify_all();
+        if self.storage.publication.set(FactCellPublication { key, value }).is_ok() {
+            commit.commit();
 
-        Ok(&self.storage.publication.get().expect("fact was just published").value)
+            *state = FactCellState::Ready;
+
+            // Release publication exposes the immutable key, value, and dependency record together.
+            self.storage.published.store(true, Ordering::Release);
+
+            self.storage.changed.notify_all();
+        }
+
+        &self.storage.publication.get().expect("the fact is published").value
     }
 
     fn published_value(&self, key: &CompilationFactKey) -> &T {
@@ -702,6 +721,7 @@ mod tests {
     use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticResult, SeverityKind};
 
     use super::{FactCell, FactCellPublication, FactCellState, FactCellTestEvent, FactCellTestObserver};
+    use crate::fact::runtime::FactWait;
     use crate::fact::task::FactTaskContext;
     use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, FactRuntime, FactTaskIdentity};
     use crate::test_support::{FactTestGate, profile_context};
@@ -892,8 +912,7 @@ mod tests {
                     observed_release.store(
                         observed_runtime
                             .wait_for(&CompilationFactKey::SyntaxTree, task)
-                            .expect("abandoned owner observation")
-                            .is_none(),
+                            .is_ok_and(|wait| matches!(wait, FactWait::Ended)),
                         Ordering::SeqCst,
                     );
                 }
@@ -1381,7 +1400,7 @@ mod tests {
     }
 
     #[test]
-    fn propagated_task_context_reports_indirect_worker_wait_cycles() {
+    fn propagated_task_context_resolves_indirect_worker_waits() {
         let runtime = runtime(3);
         let cancellation = CancellationToken::new();
 
@@ -1467,12 +1486,59 @@ mod tests {
             (parent_result, child_result)
         });
 
-        let Err(FactQueryError::Cycle(cycle)) = parent_result else {
-            panic!("indirect propagated task cycle should be reported");
+        // The worker computes what it can't wait for, and its value is the first one.
+        assert_eq!(parent_result, Ok(&6));
+        assert_eq!(child_result, Ok(5));
+    }
+
+    #[test]
+    fn nested_evaluations_on_two_threads_that_wait_for_each_other_do_not_hang() {
+        let runtime = runtime(2);
+        let cancellation = CancellationToken::new();
+
+        let [first, first_inner, second, second_inner] = std::array::from_fn(|_| FactCell::new());
+
+        let started = Barrier::new(2);
+
+        // Each side evaluates its outer fact, and an inner fact in it needs the outer fact of the other side.
+        let evaluate = |side: usize| {
+            let (outer, inner, other) = match side {
+                0 => (&first, &first_inner, &second),
+                _ => (&second, &second_inner, &first),
+            };
+
+            let keys = [
+                CompilationFactKey::SyntaxTree,
+                CompilationFactKey::DeclarationTable,
+            ];
+
+            let inner_keys = [
+                CompilationFactKey::CheckDiagnostics,
+                CompilationFactKey::SemanticDiagnostics,
+            ];
+
+            outer
+                .get_or_compute(&runtime, keys[side].clone(), &cancellation, || {
+                    started.wait();
+
+                    inner
+                        .get_or_compute(&runtime, inner_keys[side].clone(), &cancellation, || {
+                            other
+                                .get_or_compute(&runtime, keys[1 - side].clone(), &cancellation, || Ok(1_u32))
+                                .copied()
+                        })
+                        .copied()
+                })
+                .copied()
         };
 
-        assert_eq!(cycle.facts(), &[parent_key.clone(), child_key, parent_key]);
-        assert_eq!(child_result, Ok(4));
+        let results = std::thread::scope(|scope| {
+            let [first, second] = [0, 1].map(|side| scope.spawn(move || evaluate(side)));
+
+            [join(first), join(second)]
+        });
+
+        assert_eq!(results, [Ok(1), Ok(1)]);
     }
 
     #[test]
@@ -1485,7 +1551,7 @@ mod tests {
         let parent_context = task_context(&runtime, parent_key.clone());
         let parent_identity = parent_context.identity();
 
-        let parent_evaluation = match runtime.begin(parent_context.clone()) {
+        let parent_evaluation = match runtime.begin(parent_context.clone(), None) {
             Ok(evaluation) => evaluation,
             Err(error) => panic!("parent evaluation should begin: {error:?}"),
         };
@@ -1493,7 +1559,7 @@ mod tests {
         let child_context = task_context(&runtime, child_key.clone());
         let child_identity = child_context.identity();
 
-        let child_evaluation = match runtime.begin(child_context.clone()) {
+        let child_evaluation = match runtime.begin(child_context.clone(), None) {
             Ok(evaluation) => evaluation,
             Err(error) => panic!("child evaluation should begin: {error:?}"),
         };
@@ -1502,14 +1568,15 @@ mod tests {
 
         let (release_sender, release_receiver) = mpsc::sync_channel(1);
 
-        let cycle = std::thread::scope(|scope| {
+        let is_deadlock = std::thread::scope(|scope| {
             let first_runtime = &runtime;
             let first_context = parent_context.clone();
             let first_child_key = child_key.clone();
 
             let first = scope.spawn(move || {
                 first_context.run(|| {
-                    let Some(waiting) = first_runtime.wait_for(&first_child_key, child_identity)? else {
+                    let FactWait::Registered(waiting) = first_runtime.wait_for(&first_child_key, child_identity)?
+                    else {
                         return Err(FactQueryError::SymbolCapacity { index: 0 });
                     };
 
@@ -1537,7 +1604,8 @@ mod tests {
 
             let second = scope.spawn(move || {
                 second_context.run(|| {
-                    let Some(waiting) = second_runtime.wait_for(&second_child_key, child_identity)? else {
+                    let FactWait::Registered(waiting) = second_runtime.wait_for(&second_child_key, child_identity)?
+                    else {
                         return Err(FactQueryError::SymbolCapacity { index: 0 });
                     };
 
@@ -1549,10 +1617,8 @@ mod tests {
 
             assert_eq!(join(second), Ok(()));
 
-            let cycle = child_context.run(|| match runtime.wait_for(&parent_key, parent_identity) {
-                Err(FactQueryError::Cycle(cycle)) => Ok(cycle),
-                Ok(_) | Err(_) => Err(FactQueryError::SymbolCapacity { index: 0 }),
-            });
+            let is_deadlock =
+                child_context.run(|| Ok(matches!(runtime.wait_for(&parent_key, parent_identity)?, FactWait::Deadlock)));
 
             if release_sender.send(()).is_err() {
                 panic!("first propagated wait should be released");
@@ -1560,15 +1626,10 @@ mod tests {
 
             assert_eq!(join(first), Ok(()));
 
-            cycle
+            is_deadlock
         });
 
-        let cycle = match cycle {
-            Ok(cycle) => cycle,
-            Err(error) => panic!("reverse wait should report the preserved edge: {error:?}"),
-        };
-
-        assert_eq!(cycle.facts(), &[parent_key, child_key, CompilationFactKey::CheckDiagnostics]);
+        assert_eq!(is_deadlock, Ok(true));
 
         drop(parent_evaluation);
         drop(child_evaluation);
@@ -1582,7 +1643,7 @@ mod tests {
         let first_context = task_context(&runtime, key.clone());
         let observed_owner = first_context.identity();
 
-        let first = match runtime.begin(first_context) {
+        let first = match runtime.begin(first_context, None) {
             Ok(evaluation) => evaluation,
             Err(error) => panic!("first evaluation should begin: {error:?}"),
         };
@@ -1591,12 +1652,16 @@ mod tests {
 
         let second_context = task_context(&runtime, key.clone());
 
-        let second = match runtime.begin(second_context) {
+        let second = match runtime.begin(second_context, None) {
             Ok(evaluation) => evaluation,
             Err(error) => panic!("second evaluation should begin: {error:?}"),
         };
 
-        assert!(runtime.wait_for(&key, observed_owner).is_ok_and(|waiting| waiting.is_none()));
+        assert!(
+            runtime
+                .wait_for(&key, observed_owner)
+                .is_ok_and(|wait| matches!(wait, FactWait::Ended))
+        );
 
         drop(second);
     }
@@ -1667,7 +1732,7 @@ mod tests {
     }
 
     #[test]
-    fn failed_cache_publication_discards_dependencies() {
+    fn the_first_publication_of_a_fact_wins() {
         let runtime = FactRuntime::default();
         let cancellation = CancellationToken::new();
 
@@ -1678,92 +1743,77 @@ mod tests {
         let child_key = CompilationFactKey::DeclarationTable;
 
         let weak_parent = Arc::downgrade(&parent);
+        let published_key = Arc::new(parent_key.clone());
 
+        // Another thread that computed the fact publishes it first.
         let observer = FactCellTestObserver::new(move |event| {
             if event != FactCellTestEvent::Computed {
                 return;
             }
 
-            let Some(parent) = weak_parent.upgrade() else {
-                return;
-            };
+            let parent = weak_parent.upgrade().expect("the fact is being computed");
+            let mut state = parent.storage.state.lock().expect("fact state must remain available");
 
-            let mut state = match parent.storage.state.lock() {
-                Ok(state) => state,
-                Err(_) => panic!("test fact state should remain available"),
-            };
+            let publication = FactCellPublication { key: Arc::clone(&published_key), value: 3_u32 };
 
-            *state = FactCellState::Vacant;
+            assert!(parent.storage.publication.set(publication).is_ok());
+
+            *state = FactCellState::Ready;
         });
 
         assert_eq!(parent.set_test_observer(observer), Ok(()));
 
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            parent.get_or_compute(&runtime, parent_key.clone(), &cancellation, || {
-                child.get_or_compute(&runtime, child_key, &cancellation, || Ok(1_u32))?;
+        let result = parent.get_or_compute(&runtime, parent_key.clone(), &cancellation, || {
+            child.get_or_compute(&runtime, child_key, &cancellation, || Ok(1_u32))?;
 
-                Ok(2_u32)
-            })
-        }));
+            Ok(2_u32)
+        });
 
-        assert!(result.is_err());
+        assert_eq!(result, Ok(&3));
 
-        runtime.assert_no_dependency_record_after_unwind(&parent_key);
-        assert!(parent.get().is_none());
+        // The record belongs to the publication that won.
+        assert_eq!(runtime.dependencies(&parent_key), Ok(None));
     }
 
     #[test]
     fn cross_thread_cycles_do_not_deadlock() {
         let runtime = runtime(2);
         let cancellation = CancellationToken::new();
+        let cells = [FactCell::new(), FactCell::new()];
 
-        let first = FactCell::new();
-        let second = FactCell::new();
+        let keys = [
+            CompilationFactKey::SyntaxTree,
+            CompilationFactKey::DeclarationTable,
+        ];
 
-        let barrier = Barrier::new(2);
+        let started = Barrier::new(2);
 
-        let first_key = CompilationFactKey::SyntaxTree;
-        let second_key = CompilationFactKey::DeclarationTable;
+        // Each fact needs the other one, so neither has a value, whichever thread finds that out.
+        let evaluate = |side: usize| {
+            cells[side]
+                .get_or_compute(&runtime, keys[side].clone(), &cancellation, || {
+                    started.wait();
 
-        let (first_result, second_result) = std::thread::scope(|scope| {
-            let first_handle = scope.spawn(|| {
-                first
-                    .get_or_compute(&runtime, first_key.clone(), &cancellation, || {
-                        barrier.wait();
+                    cells[1 - side]
+                        .get_or_compute(&runtime, keys[1 - side].clone(), &cancellation, || {
+                            cells[side]
+                                .get_or_compute(&runtime, keys[side].clone(), &cancellation, || Ok(1_u32))
+                                .copied()
+                        })
+                        .copied()
+                })
+                .copied()
+        };
 
-                        second
-                            .get_or_compute(&runtime, second_key.clone(), &cancellation, || Ok(20_u32))
-                            .copied()
-                    })
-                    .copied()
-            });
+        let results = std::thread::scope(|scope| {
+            let [first, second] = [0, 1].map(|side| scope.spawn(move || evaluate(side)));
 
-            let second_handle = scope.spawn(|| {
-                second
-                    .get_or_compute(&runtime, second_key.clone(), &cancellation, || {
-                        barrier.wait();
-
-                        first
-                            .get_or_compute(&runtime, first_key.clone(), &cancellation, || Ok(10_u32))
-                            .copied()
-                    })
-                    .copied()
-            });
-
-            (join(first_handle), join(second_handle))
+            [join(first), join(second)]
         });
 
-        let results = [first_result, second_result];
-
-        assert_eq!(results.iter().filter(|result| result.is_ok()).count(), 1);
-
-        assert_eq!(
-            results
-                .iter()
-                .filter(|result| matches!(result, Err(FactQueryError::Cycle(_))))
-                .count(),
-            1
-        );
+        for result in results {
+            assert!(matches!(result, Err(FactQueryError::Cycle(_))), "{result:?}");
+        }
     }
 
     #[test]

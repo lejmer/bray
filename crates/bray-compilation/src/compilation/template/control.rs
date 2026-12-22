@@ -64,7 +64,12 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
         let node = &self.nodes[usize::try_from(value.raw()).expect("checked sequence value fits host")];
 
-        if before == value || matches!(node.operation(), CheckedTemplateOperation::Unreachable) {
+        if before == value {
+            return value;
+        }
+
+        // An initializer reports the first failure on the way to the unreachable point. No other body gets there.
+        if matches!(node.operation(), CheckedTemplateOperation::Unreachable) && !self.kind.is_initializer() {
             return value;
         }
 

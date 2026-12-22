@@ -40,7 +40,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         expression: BoundExpressionId,
         call: &bray_bound_tree::SelectedCall,
     ) -> Result<CheckedTemplateOperation, FactQueryError> {
-        if self.kind == bray_bound_tree::CheckedTemplateKind::ConstantCallableBody
+        if self.runs_code()
             && call.implementation_hook() == Some(bray_compiler_known::ImplementationHook::RangeNext)
             && let Some(receiver) = call.receiver()
             && let Some(cursor) = self.borrowed_path(receiver.expression())?
@@ -88,7 +88,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             }
         };
 
-        let in_body = self.kind == bray_bound_tree::CheckedTemplateKind::ConstantCallableBody;
+        let in_body = self.runs_code();
 
         let dispatch = if let Some(requirement) = call.resolution().trait_dispatch() {
             Some(bray_bound_tree::CheckedTemplateDispatch::Requirement(requirement))
@@ -473,7 +473,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             .compilation()
             .constant_body_template(body.clone(), self.context.cancellation())?;
 
-        let Some(body) = body.result().value().as_ref() else {
+        let Some(super::SourceTemplate { template: body, .. }) = body.result().value() else {
             self.diagnostics.add_range(body.result().diagnostics().clone());
 
             return Ok(CheckedTemplateOperation::Unreachable);
@@ -487,7 +487,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             return Err(incomplete("anonymous const default lacks its checked provider"));
         }
 
-        let in_body = self.kind == bray_bound_tree::CheckedTemplateKind::ConstantCallableBody;
+        let in_body = self.runs_code();
         let mut inputs = self.call_inputs(call, in_body)?;
 
         self.observe_input_states(&mut inputs)?;

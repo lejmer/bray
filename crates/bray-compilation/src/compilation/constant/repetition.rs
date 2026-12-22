@@ -1,15 +1,19 @@
 use std::collections::BTreeMap;
 
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpressionId, BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, CheckedExpressionSemantics,
-    walk_bound_unit_view,
+    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundUnit, BoundWalkControl,
+    BoundWalkEvent, CheckedExpressionSemantics, walk_bound_unit_view,
 };
 use bray_checker::{
-    CheckerRequestContext, CheckerUnitView, ConstantChecker, ConstantEvaluationInput, DefaultConstantChecker,
-    DefaultPatternChecker, PatternCheckInput, PatternChecker, PatternSubjectType,
+    CheckerRequestContext, CheckerUnitView, ConstantChecker, ConstantForm, ConstantTermInput, DefaultConstantChecker,
 };
-use bray_diagnostics::DiagnosticBag;
-use bray_symbols::ConstantTermId;
+use bray_declarations::SyntaxAnchor;
+use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
+use bray_symbols::{
+    AnyLocalSymbolId, AnySymbolId, ConstantExpressionExpectedType, ConstantExpressionOccurrence,
+    ConstantExpressionOccurrenceKey, ConstantTermId, TypeId,
+};
+use bray_syntax::ArrayExpressionSyntax;
 
 use super::CompilationConstantCallResolver;
 use crate::compilation::Compilation;
@@ -26,69 +30,25 @@ impl Compilation {
         request: CheckerUnitView<'_, CompilationCheckerContext<'_>>,
         repetitions: &[(BoundExpressionId, BoundExpressionId)],
         semantics: &CheckedExpressionSemantics,
-        pattern_subjects: Vec<PatternSubjectType>,
         cancellation: &CancellationToken,
     ) -> Result<(RepeatedArrayLengths, DiagnosticBag), FactQueryError> {
         let bound = request.unit();
-        let key = bound.key();
         let context = request.context();
         let resolver = CompilationConstantCallResolver::new(self, cancellation);
-
-        let mut has_patterns = false;
-
-        for (_, count) in repetitions {
-            let outcome = walk_bound_unit_view(bound.view(), *count, |event| {
-                has_patterns |= matches!(event, BoundWalkEvent::Enter(AnyBoundNodeId::Pattern(_)));
-
-                BoundWalkControl::Continue
-            });
-
-            assert_eq!(outcome, BoundWalkOutcome::Completed, "a bound count forms a complete tree");
-        }
-
         let mut diagnostics = DiagnosticBag::new();
 
-        let patterns = if has_patterns {
-            let declared = self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
-
-            let pattern_input = PatternCheckInput::new()
-                .with_subject_types(pattern_subjects)
-                .with_declared_pattern_types(declared.result().value());
-
-            let (pattern_input, pattern_diagnostics) = self.add_constant_pattern_evidence(
-                request,
-                semantics.types(),
-                semantics.selections(),
-                pattern_input,
-                cancellation,
-            )?;
-
-            let result =
-                checker_result(DefaultPatternChecker.check_patterns(request, semantics.types(), &pattern_input))?;
-
-            diagnostics.extend(pattern_diagnostics.iter().cloned());
-            diagnostics.extend(result.diagnostics().iter().cloned());
-
-            Some(result.into_parts().0)
-        } else {
-            None
-        };
-
-        let mut input =
-            ConstantEvaluationInput::new(semantics.types(), semantics.selections()).with_call_resolver(&resolver);
-
-        if let Some(patterns) = &patterns {
-            input = input.with_patterns(patterns);
-        }
+        let mut input = ConstantTermInput::new(semantics.types(), semantics.selections()).with_call_resolver(&resolver);
 
         let mut lengths = BTreeMap::new();
 
         for &(expression, count) in repetitions {
             cancellation.check()?;
 
-            if semantics.types().expression(count).is_none_or(|ty| ty.is_recovered()) {
+            let Some(count_type) = semantics.types().expression(count).filter(|ty| !ty.is_recovered()) else {
                 continue;
-            }
+            };
+
+            let count_type = count_type.ty();
 
             let (references, reference_diagnostics) =
                 self.symbolic_references(bound, semantics.selections(), count, cancellation)?;
@@ -104,16 +64,38 @@ impl Compilation {
 
             let result = checker_result(DefaultConstantChecker.check_constant_term(request, &input))?;
 
-            let term = *result.value();
-            let failed = result.diagnostics().has_errors();
+            let (term, term_diagnostics) = result.into_parts();
 
-            diagnostics.extend(result.diagnostics().iter().cloned());
+            let failed = term_diagnostics.has_errors();
 
-            if failed {
-                lengths.insert(expression, None);
+            diagnostics.extend(term_diagnostics.iter().cloned());
 
-                continue;
-            }
+            let term = match term {
+                ConstantForm::Term(term) if !failed => term,
+                ConstantForm::Term(_) => {
+                    lengths.insert(expression, None);
+
+                    continue;
+                }
+                // The body around the count can't run before it is checked, so the count runs on its own.
+                ConstantForm::Code(inexpressible) => {
+                    let evaluated = if names_enclosing_local(bound, count) {
+                        DiagnosticResult::new(None, DiagnosticBag::from(inexpressible))
+                    } else {
+                        self.separate_count(bound, expression, count_type, cancellation)?
+                    };
+
+                    diagnostics.extend(evaluated.diagnostics().iter().cloned());
+
+                    let Some(term) = *evaluated.value() else {
+                        lengths.insert(expression, None);
+
+                        continue;
+                    };
+
+                    term
+                }
+            };
 
             let source = request.source(
                 bound
@@ -134,4 +116,87 @@ impl Compilation {
 
         Ok((lengths, diagnostics))
     }
+
+    /// Evaluates the count of `array` as a constant expression with its own unit, like the length in an array type.
+    fn separate_count(
+        &self,
+        bound: &BoundUnit,
+        array: BoundExpressionId,
+        ty: TypeId,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticResult<Option<ConstantTermId>>, FactQueryError> {
+        let owner = self
+            .symbol_graph()?
+            .symbol_for_key(bound.key().declared_owner())
+            .expect("a unit has the declaration around it");
+
+        let syntax = bound
+            .view()
+            .expression(array)
+            .expect("a bound array forms a complete tree")
+            .origin()
+            .source_anchor()
+            .syntax()
+            .find_descendant::<ArrayExpressionSyntax>(bray_binder::BindingQueryContext::syntax(
+                &self.binding_context(cancellation)?,
+            ))
+            .and_then(|array| array.expressions().nth(1))
+            .expect("a repeated array has a count");
+
+        let occurrence = ConstantExpressionOccurrence::new(
+            ConstantExpressionOccurrenceKey::new(owner, SyntaxAnchor::from_node(&syntax)),
+            ConstantExpressionExpectedType::Resolved(ty),
+        );
+
+        let (term, diagnostics) = self
+            .embedded_unit_term(self.embedded_constant_key(occurrence)?, cancellation)?
+            .into_parts();
+
+        Ok(DiagnosticResult::new((!diagnostics.has_errors()).then_some(term), diagnostics))
+    }
+}
+
+/// Whether a count names a parameter or a variable of the body around it, which has no value before the body runs.
+fn names_enclosing_local(bound: &BoundUnit, count: BoundExpressionId) -> bool {
+    let range = bound
+        .view()
+        .expression(count)
+        .expect("a bound count forms a complete tree")
+        .origin()
+        .source_anchor()
+        .syntax()
+        .range();
+
+    let mut is_found = false;
+
+    walk_bound_unit_view(bound.view(), count, |event| {
+        let BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression)) = event else {
+            return BoundWalkControl::Continue;
+        };
+
+        let Some(BoundExpression::Name(name)) = bound.view().expression(expression) else {
+            return BoundWalkControl::Continue;
+        };
+
+        is_found = match name.target() {
+            BoundReferenceTarget::Local(AnyLocalSymbolId::Constant(_)) => false,
+            BoundReferenceTarget::Local(local) => bound
+                .local_symbols()
+                .syntax_anchor(local)
+                .is_none_or(|declaration| !range.contains_range(declaration.range())),
+            // A value from before a call is as unknown as the input that it comes from.
+            BoundReferenceTarget::Entry(_) => true,
+            BoundReferenceTarget::Surface(symbol) => {
+                matches!(symbol, AnySymbolId::CallableParameter(_) | AnySymbolId::ReceiverParameter(_))
+            }
+        };
+
+        if is_found {
+            BoundWalkControl::Stop
+        } else {
+            BoundWalkControl::Continue
+        }
+    });
+
+    is_found
 }

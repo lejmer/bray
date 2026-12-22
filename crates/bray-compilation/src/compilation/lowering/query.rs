@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use bray_bound_tree::{BoundReferenceTarget, BoundUnit, BoundUnitKey, CheckedExpressionTypes};
+use bray_bound_tree::{BoundReferenceTarget, BoundUnit, BoundUnitKey, BoundUnitKind, CheckedExpressionTypes};
 use bray_checker::ConstantReferenceResolution;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_ir::{MirOperand, MirUnit};
@@ -296,14 +296,16 @@ impl Compilation {
         Ok(Ok((mir, diagnostics)))
     }
 
-    /// Whether a body has to prove even the asserted requirements of its calls, because it runs at compile time. A static
-    /// initializer still checks them, while the initializer of each instance runs.
+    /// Whether a body has to prove even the asserted requirements of its calls, because it runs at compile time. The
+    /// evaluation of an initializer checks them.
     pub(super) fn proves_requirements(
         &self,
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
-        Ok(!key.is_static_initializer() && self.unit_requires_constant_evaluation(key, cancellation)?)
+        let is_initializer = matches!(key.kind(), BoundUnitKind::ConstantTemplate | BoundUnitKind::EmbeddedConstant);
+
+        Ok(!is_initializer && self.unit_requires_constant_evaluation(key, cancellation)?)
     }
 
     /// Returns the declarations that calls and iterations call, and whether the body's own declaration, that declare `T` where the trait member
@@ -451,21 +453,19 @@ impl Compilation {
         let references =
             crate::compilation::constant::collect_constant_references(unit, selections, |_, target, instance| {
                 if let Some(instance) = instance {
-                    return self.resolve_constant_term_reference(
-                        instance,
-                        None,
-                        Default::default(),
-                        cancellation,
-                        &mut diagnostics,
-                    );
+                    return self
+                        .resolve_constant_term_reference(instance, None, cancellation, &mut diagnostics)
+                        .map(Some);
                 }
 
                 let symbol = match target {
                     BoundReferenceTarget::Surface(symbol) => symbol,
                     BoundReferenceTarget::Local(AnyLocalSymbolId::Constant(constant)) => {
-                        return self.block_constant_reference(unit, constant, cancellation, &mut diagnostics);
+                        return self
+                            .block_constant_reference(unit, constant, cancellation, &mut diagnostics)
+                            .map(Some);
                     }
-                    BoundReferenceTarget::Local(_) => return Ok(ConstantReferenceResolution::Invalid),
+                    BoundReferenceTarget::Local(_) => return Ok(None),
                     BoundReferenceTarget::Entry(_) => panic!("a constant reference names a declaration, not `old`"),
                 };
 
@@ -475,16 +475,17 @@ impl Compilation {
                         .intern_constant_term(ConstantTermData::Parameter(parameter))
                         .map_err(FactQueryError::SemanticValueStore)?;
 
-                    return Ok(ConstantReferenceResolution::Term(term));
+                    return Ok(Some(ConstantReferenceResolution::Term(term)));
                 }
 
                 if bray_symbols::AnyConstantDefinitionId::try_from_any(symbol).is_none() {
-                    return Ok(ConstantReferenceResolution::Invalid);
+                    return Ok(None);
                 }
 
                 let term = self.constant_reference_term(symbol)?;
 
-                self.resolve_constant_term_reference(term, None, Default::default(), cancellation, &mut diagnostics)
+                self.resolve_constant_term_reference(term, None, cancellation, &mut diagnostics)
+                    .map(Some)
             })?;
 
         for (expression, resolution) in references {

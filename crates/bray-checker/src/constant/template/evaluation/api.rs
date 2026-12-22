@@ -1,12 +1,39 @@
 use super::evaluator::TemplateEvaluator;
-use super::support::{TemplateEvaluationFailure, recovery_value};
+use super::support::{TemplateEvaluationFailure, check_definition_materialization, recovery_value, template_index};
 use crate::constant::call::{ConstantTemplateResolver, EvaluatedConstantCall};
 use crate::constant::limits::EvaluationBudget;
 use crate::{CheckerOutcome, CheckerQueryError, CheckerRequestContext, ConstantCallRequest};
-use bray_bound_tree::{CheckedTemplate, CheckedTemplateKind};
+use bray_bound_tree::{CheckedTemplate, CheckedTemplateKind, CheckedTemplateNodeId};
 use bray_diagnostics::{Diagnostic, DiagnosticId};
 use bray_source::SourceSpan;
 use bray_symbols::{ConstantValueId, GenericSubstitutionId, TypeId};
+
+/// The source code that a template comes from.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct TemplateSource<'a> {
+    whole: Option<SourceSpan>,
+    nodes: &'a [SourceSpan],
+}
+
+impl<'a> TemplateSource<'a> {
+    /// Creates the source of a template whose nodes come from `nodes`, in their order.
+    pub const fn new(whole: SourceSpan, nodes: &'a [SourceSpan]) -> Self {
+        Self { whole: Some(whole), nodes }
+    }
+
+    /// Returns the code of a node, or else of the whole template.
+    fn span(self, node: Option<CheckedTemplateNodeId>) -> Option<SourceSpan> {
+        node.and_then(|node| self.nodes.get(template_index(node.raw())))
+            .copied()
+            .or(self.whole)
+    }
+}
+
+impl From<Option<SourceSpan>> for TemplateSource<'_> {
+    fn from(whole: Option<SourceSpan>) -> Self {
+        Self { whole, nodes: &[] }
+    }
+}
 
 /// Evaluates caller requirements once before a fixed operation or checked callable body.
 pub fn evaluate_constant_call<C>(
@@ -182,10 +209,10 @@ where
         context,
         template,
         CheckedTemplateKind::GenericConstraint,
-        substitution,
+        Some(substitution),
         result_type,
         resolver,
-        diagnostic_span,
+        diagnostic_span.into(),
         crate::ConstantEvaluationLimits::default(),
         None,
     ) {
@@ -204,7 +231,7 @@ pub fn evaluate_constant_definition_template<C>(
     instance: bray_symbols::ConstantInstanceKey,
     result_type: TypeId,
     resolver: &dyn ConstantTemplateResolver<UpstreamError = C::UpstreamError>,
-    diagnostic_span: Option<SourceSpan>,
+    source: TemplateSource<'_>,
     limits: crate::ConstantEvaluationLimits,
 ) -> CheckerOutcome<Option<EvaluatedConstantCall>, C::UpstreamError>
 where
@@ -214,12 +241,36 @@ where
         context,
         template,
         CheckedTemplateKind::ConstantDefinition,
-        instance.substitution(),
+        Some(instance.substitution()),
         result_type,
         resolver,
-        diagnostic_span,
+        source,
         limits,
         Some(instance),
+    )
+}
+
+/// Evaluates a constant expression that a type or a block contains. It depends on no generic argument.
+pub fn evaluate_constant_expression_template<C>(
+    context: &C,
+    template: &CheckedTemplate,
+    result_type: TypeId,
+    resolver: &dyn ConstantTemplateResolver<UpstreamError = C::UpstreamError>,
+    source: TemplateSource<'_>,
+) -> CheckerOutcome<Option<EvaluatedConstantCall>, C::UpstreamError>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    evaluate_closed_template(
+        context,
+        template,
+        CheckedTemplateKind::ConstantDefinition,
+        None,
+        result_type,
+        resolver,
+        source,
+        crate::ConstantEvaluationLimits::default(),
+        None,
     )
 }
 
@@ -235,7 +286,7 @@ pub fn evaluate_static_initializer_template<C>(
     substitution: GenericSubstitutionId,
     result_type: TypeId,
     resolver: &dyn ConstantTemplateResolver<UpstreamError = C::UpstreamError>,
-    diagnostic_span: Option<SourceSpan>,
+    source: TemplateSource<'_>,
     limits: crate::ConstantEvaluationLimits,
 ) -> CheckerOutcome<Option<EvaluatedConstantCall>, C::UpstreamError>
 where
@@ -254,10 +305,10 @@ where
         context,
         template,
         kind,
-        substitution,
+        Some(substitution),
         result_type,
         resolver,
-        diagnostic_span,
+        source,
         limits,
         None,
     )
@@ -271,10 +322,10 @@ fn evaluate_closed_template<C>(
     context: &C,
     template: &CheckedTemplate,
     kind: CheckedTemplateKind,
-    substitution: GenericSubstitutionId,
+    substitution: Option<GenericSubstitutionId>,
     result_type: TypeId,
     resolver: &dyn ConstantTemplateResolver<UpstreamError = C::UpstreamError>,
-    diagnostic_span: Option<SourceSpan>,
+    source: TemplateSource<'_>,
     limits: crate::ConstantEvaluationLimits,
     constant_instance: Option<bray_symbols::ConstantInstanceKey>,
 ) -> CheckerOutcome<Option<EvaluatedConstantCall>, C::UpstreamError>
@@ -283,8 +334,7 @@ where
 {
     let mut budget = EvaluationBudget::from_limits(limits);
 
-    let mut evaluator =
-        TemplateEvaluator::new(context, Some(template), Some(substitution), resolver, limits, &mut budget);
+    let mut evaluator = TemplateEvaluator::new(context, Some(template), substitution, resolver, limits, &mut budget);
 
     let selected_implementation = constant_instance.and_then(|instance| instance.selected_implementation());
 
@@ -303,7 +353,7 @@ where
         evaluator.evaluate_result(kind, ty)
     })();
 
-    complete_closed_evaluation(evaluator, evaluated, result_type, diagnostic_span)
+    complete_closed_evaluation(evaluator, evaluated, result_type, source)
 }
 
 /// Evaluates one closed checked term in its instantiated result type.
@@ -323,7 +373,13 @@ where
 
     let evaluated = evaluator.evaluate_typed_term(term, result_type);
 
-    complete_closed_evaluation(evaluator, evaluated, result_type, diagnostic_span)
+    let evaluated = evaluated.and_then(|value| {
+        check_definition_materialization(&mut evaluator, value)?;
+
+        Ok(value)
+    });
+
+    complete_closed_evaluation(evaluator, evaluated, result_type, diagnostic_span.into())
 }
 
 /// Completes the evaluation of a template or a term that no call requested.
@@ -331,7 +387,7 @@ fn complete_closed_evaluation<C>(
     mut evaluator: TemplateEvaluator<'_, C>,
     evaluated: Result<ConstantValueId, TemplateEvaluationFailure>,
     result_type: TypeId,
-    diagnostic_span: Option<SourceSpan>,
+    source: TemplateSource<'_>,
 ) -> CheckerOutcome<Option<EvaluatedConstantCall>, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
@@ -340,6 +396,7 @@ where
 
     let context = evaluator.context;
     let limits = evaluator.limits;
+    let diagnostic_span = source.span(evaluator.failed);
 
     crate::diagnostic::anchor_diagnostics(
         &mut evaluator.diagnostics,
@@ -409,23 +466,20 @@ mod tests {
     };
     use bray_source::{SourceId, SourceSpan, TextRange, TextSize};
     use bray_symbols::{
-        CallableInstanceData, ConstantProjection, ConstantProjectionKind, ConstantTermData, ConstantValueData,
-        ConstantValueKind, FunctionSymbolId, GenericOwnerId, GenericSubstitutionData, StaticInstanceKey,
-        StaticReferenceSelection, StaticSymbolId, StructFieldSymbolId, SymbolId, SymbolOrdinal, TypeData,
+        CallableInstanceData, ConstantTermData, ConstantValueData, ConstantValueKind, FunctionSymbolId, GenericOwnerId,
+        GenericSubstitutionData, StaticReferenceSelection, StaticSymbolId, StructFieldSymbolId, SymbolId,
+        SymbolOrdinal, TypeData,
     };
     use bray_testing::assert_goal_state_diagnostic_kind;
 
-    use super::{
-        evaluate_constant_call, evaluate_constant_definition_template, evaluate_generic_constraint_template,
-        evaluate_static_initializer_template,
-    };
+    use super::{evaluate_constant_call, evaluate_generic_constraint_template, evaluate_static_initializer_template};
     use crate::constant::call::{
         ConstantCallRequest, ConstantCallResolution, ConstantCallResolver, ConstantTemplateResolver,
         EvaluatedConstantCall,
     };
     use crate::constant::limits::{ConstantEvaluationLimits, ConstantEvaluationUsage};
-    use crate::test_support::{TestCheckerContext, semantic_values};
-    use crate::{CheckerQueryResult, ConstantReferenceResolution};
+    use crate::test_support::{TestCheckerContext, UnusedTemplateResolver, semantic_values};
+    use crate::{CheckerQueryResult, ConstantReferenceResolution, TemplateSource};
 
     /// Creates a template whose last node is its result.
     fn template<const N: usize>(
@@ -930,7 +984,7 @@ mod tests {
             substitution,
             ty,
             &UnusedTemplateResolver,
-            None,
+            TemplateSource::default(),
             ConstantEvaluationLimits::default(),
         )
         .into_result()
@@ -950,131 +1004,6 @@ mod tests {
         assert_eq!(fields[0].0, second);
         assert_eq!(fields[1].0, first);
     }
-
-    #[test]
-    fn imported_definition_template_rejects_discarded_nested_static_borrow() {
-        let values = semantic_values();
-
-        let unit = values.intern_type(TypeData::tuple([])).expect("fixture type must be interned");
-
-        let borrowed = values
-            .intern_type(TypeData::Borrow {
-                kind: bray_symbols::BorrowKind::Shared,
-                target: unit,
-            })
-            .expect("fixture type must be interned");
-
-        let tuple = values
-            .intern_type(TypeData::tuple([borrowed, unit]))
-            .expect("fixture type must be interned");
-
-        let static_symbol = StaticSymbolId::from_symbol_id(SymbolId::new(998));
-
-        let owner = GenericOwnerId::try_new(static_symbol.into()).expect("fixture generic owner id must be valid");
-
-        let substitution = values
-            .intern_generic_substitution(
-                GenericSubstitutionData::try_new(owner, [], [])
-                    .expect("fixture generic substitution data must be valid"),
-            )
-            .expect("fixture generic substitution must be interned");
-
-        let target = bray_target::TargetIdentity::try_new("test").expect("fixture target identity must be valid");
-
-        let instance = StaticInstanceKey::new(static_symbol, substitution, [], target);
-
-        let borrowed_value = values
-            .intern_constant_value(ConstantValueData::new(
-                borrowed,
-                ConstantValueKind::StaticAddress(StaticReferenceSelection::closed(instance)),
-            ))
-            .expect("fixture constant value must be interned");
-
-        let unit_value = values
-            .intern_constant_value(ConstantValueData::new(unit, ConstantValueKind::Tuple(Arc::from([]))))
-            .expect("fixture constant value must be interned");
-
-        let tuple_value = values
-            .intern_constant_value(ConstantValueData::new(
-                tuple,
-                ConstantValueKind::Tuple(Arc::from([borrowed_value, unit_value])),
-            ))
-            .expect("fixture constant value must be interned");
-
-        let term = values
-            .intern_constant_term(ConstantTermData::Value(tuple_value))
-            .expect("fixture constant term must be interned");
-
-        let term = values
-            .intern_constant_term(ConstantTermData::typed(term, tuple))
-            .expect("fixture constant term must be interned");
-
-        let term = values
-            .intern_constant_term(ConstantTermData::Projection(ConstantProjection::new(
-                term,
-                ConstantProjectionKind::TupleElement(SymbolOrdinal::new(1)),
-            )))
-            .expect("fixture constant term must be interned");
-
-        let behavior = CheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), []);
-
-        let template = template(
-            CheckedTemplateKind::ConstantDefinition,
-            behavior,
-            [CheckedTemplateNode::new(
-                CheckedTemplateOperation::Constant { term, usage: Default::default() },
-                unit,
-            )],
-        );
-
-        let span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(0), TextSize::new(1)));
-
-        let definition = bray_symbols::ConstantSymbolId::from_symbol_id(SymbolId::new(999));
-
-        let substitution = values
-            .intern_generic_substitution(
-                GenericSubstitutionData::try_new(
-                    GenericOwnerId::try_new(definition.into()).expect("constant owns a generic environment"),
-                    [],
-                    [],
-                )
-                .expect("fixture substitution is valid"),
-            )
-            .expect("fixture substitution must intern");
-
-        let outcome = evaluate_constant_definition_template(
-            &TestCheckerContext::new(false),
-            &template,
-            bray_symbols::ConstantInstanceKey::new(
-                bray_symbols::AnyConstantDefinitionId::Constant(definition),
-                substitution,
-                None,
-            ),
-            unit,
-            &UnusedTemplateResolver,
-            Some(span),
-            ConstantEvaluationLimits::default(),
-        )
-        .into_result()
-        .expect("fixture `into_result` call must succeed");
-
-        assert!(outcome.value().is_none());
-
-        assert_goal_state_diagnostic_kind(
-            outcome.diagnostics(),
-            bray_diagnostics::DiagnosticKind::CheckingNonMaterializableConstant,
-        );
-
-        let diagnostic = outcome
-            .diagnostics()
-            .by_kind(bray_diagnostics::DiagnosticKind::CheckingNonMaterializableConstant)
-            .next()
-            .expect("fixture iterator must provide its expected item");
-
-        assert_eq!(diagnostic.primary_span(), Some(span));
-    }
-
-    struct UnusedTemplateResolver;
 
     struct TypedCallResolver {
         result: bray_symbols::ConstantValueId,
@@ -1123,7 +1052,6 @@ mod tests {
         fn resolve_constant(
             &self,
             _instance: bray_symbols::ConstantInstanceKey,
-            _limits: ConstantEvaluationLimits,
         ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<ConstantReferenceResolution>> {
             unreachable!("typed call template must not resolve constants")
         }
@@ -1133,7 +1061,6 @@ mod tests {
             _requirement: bray_symbols::ImplementationRequirementKey,
             _member: bray_symbols::TraitConstantMemberSymbolId,
             _implementation: Option<bray_symbols::ImplementationInstanceId>,
-            _limits: ConstantEvaluationLimits,
         ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<ConstantReferenceResolution>> {
             panic!("this fixture does not evaluate trait constant references");
         }
@@ -1144,71 +1071,6 @@ mod tests {
             _substitution: bray_symbols::GenericSubstitutionId,
         ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<StaticReferenceSelection>> {
             unreachable!("typed call template must not resolve statics")
-        }
-
-        fn requirement_entry(
-            &self,
-            _target: &crate::ConstantCallTarget,
-            _index: usize,
-        ) -> CheckerQueryResult<crate::ConstantContractEntry> {
-            panic!("this fixture has no failing callable requirements")
-        }
-    }
-
-    impl ConstantCallResolver for UnusedTemplateResolver {
-        type UpstreamError = std::convert::Infallible;
-
-        fn is_constant_callable(&self, _callable: CallableInstanceData) -> CheckerQueryResult<bool> {
-            unreachable!("closed test template must not resolve calls")
-        }
-
-        fn contract(
-            &self,
-            _target: &crate::ConstantCallTarget,
-            _selected_implementation: Option<bray_symbols::ImplementationInstanceId>,
-            _implementation_witnesses: &[bray_symbols::ImplementationInstanceId],
-        ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<Option<crate::ConstantCallContract>>> {
-            panic!("this fixture evaluates checked nodes without semantic contract queries")
-        }
-
-        fn resolve(&self, _request: &ConstantCallRequest) -> CheckerQueryResult<ConstantCallResolution> {
-            unreachable!("closed test template must not resolve calls")
-        }
-    }
-
-    impl ConstantTemplateResolver for UnusedTemplateResolver {
-        fn requirement_template(
-            &self,
-            _target: &crate::ConstantCallTarget,
-            _index: usize,
-        ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<Option<bray_bound_tree::CheckedTemplate>>> {
-            panic!("this fixture does not invoke a contracted callable");
-        }
-
-        fn resolve_constant(
-            &self,
-            _instance: bray_symbols::ConstantInstanceKey,
-            _limits: ConstantEvaluationLimits,
-        ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<ConstantReferenceResolution>> {
-            unreachable!("closed test template must not resolve constants")
-        }
-
-        fn resolve_trait_constant(
-            &self,
-            _requirement: bray_symbols::ImplementationRequirementKey,
-            _member: bray_symbols::TraitConstantMemberSymbolId,
-            _implementation: Option<bray_symbols::ImplementationInstanceId>,
-            _limits: ConstantEvaluationLimits,
-        ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<ConstantReferenceResolution>> {
-            panic!("this fixture does not evaluate trait constant references");
-        }
-
-        fn resolve_static(
-            &self,
-            _declaration: StaticSymbolId,
-            _substitution: bray_symbols::GenericSubstitutionId,
-        ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<StaticReferenceSelection>> {
-            unreachable!("closed test template must not resolve statics")
         }
 
         fn requirement_entry(

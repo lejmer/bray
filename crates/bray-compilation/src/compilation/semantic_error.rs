@@ -146,11 +146,6 @@ pub(crate) enum SemanticQueryContext {
     CompilerKnownDeclarationName(&'static str),
     CompilerKnownRepresentation(bray_compiler_known::RepresentationRole),
     Declaration(bray_declarations::DeclarationId),
-    LocalReference {
-        unit: BoundUnitKey,
-        expression: BoundExpressionId,
-        local: bray_symbols::AnyLocalSymbolId,
-    },
     Source(SourceId),
     Type(TypeId),
     ImplementationDomain(ImplementationCoherenceDomainKey),
@@ -159,9 +154,7 @@ pub(crate) enum SemanticQueryContext {
 impl SemanticQueryContext {
     fn source(&self) -> Option<SourceSpan> {
         match self {
-            Self::Unit(unit) | Self::Expression { unit, .. } | Self::LocalReference { unit, .. } => {
-                Some(unit_source(unit))
-            }
+            Self::Unit(unit) | Self::Expression { unit, .. } => Some(unit_source(unit)),
             Self::Fact(_)
             | Self::SymbolQuery(_)
             | Self::Symbol(_)
@@ -274,7 +267,6 @@ pub(crate) enum SemanticDataKind {
     ImportedTemplate,
     IterationProtocol,
     IterationSource,
-    LiteralValue,
     MemberName,
     OperationSelection,
     RuntimeDefault,

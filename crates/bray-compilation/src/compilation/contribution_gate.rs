@@ -1,10 +1,11 @@
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_binder::malformed_directive_argument_diagnostic;
 use bray_bound_tree::{BoundReferenceTarget, BoundUnitKey, BoundUnitKind};
-use bray_checker::semantic_unit_context;
-use bray_checker::{ConstantEvaluationInput, ConstantEvaluator, ConstantReferenceResolution, DefaultConstantEvaluator};
+use bray_checker::{
+    ConstantChecker, ConstantForm, ConstantTermInput, DefaultConstantChecker, evaluate_constant_term,
+    semantic_unit_context,
+};
 use bray_compiler_known::RepresentationRole;
 use bray_declarations::ModulePartId;
 use bray_diagnostics::{
@@ -14,7 +15,7 @@ use bray_diagnostics::{
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnyConstantDefinitionId, AnySymbolId, ConstantValueData, ConstantValueId, ConstantValueKind,
+    AnyConstantDefinitionId, AnySymbolId, ConstantInstanceKey, ConstantValueData, ConstantValueId, ConstantValueKind,
     DirectiveArgumentTemplate, DirectiveKind, DirectiveSurface, DirectiveTemplate, IntegerConstant, IntegerSign,
     ModuleContributionGate, ModuleSymbol, NamedTypeSymbolId, ProductKind, StructSymbolId, TargetDependency,
     TargetInput, TargetLayoutDependency, TargetPropertyDependency, TargetTrailingLayout, TypeId,
@@ -24,11 +25,11 @@ use bray_target::{TargetPropertyKind, TargetPropertyValue};
 use super::Compilation;
 use super::binder::bind_module_part_directives_for_selection;
 use super::checker::checker_result;
-use super::constant::collect_constant_references;
+use super::constant::{CompilationConstantTemplateResolver, collect_constant_references};
 use super::diagnostics::source_diagnostic;
 use super::directive::{directive_source_snippet, first_directive};
 use super::semantic_error::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
-use super::substitution::named_type;
+use super::substitution::{empty_substitution, named_type};
 
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
@@ -356,48 +357,75 @@ impl Compilation {
 
         let semantic_context = semantic_unit_context(context.symbols(), bound.result().value());
 
-        let mut dependencies_by_expression = BTreeMap::new();
+        let mut dependencies = Vec::new();
 
         let references = collect_constant_references(
             bound.result().value(),
             semantics.result().value().selections(),
-            |expression, target, _| {
-                let (resolution, dependency) = self.target_gate_reference(target)?;
+            |_, target, _| {
+                let Some(dependency) = self.target_gate_reference(target)? else {
+                    return Ok(None);
+                };
 
-                if let Some(dependency) = dependency {
-                    dependencies_by_expression.insert(expression, dependency);
-                }
+                let values = self.semantic_value_store()?;
+                let property = AnyConstantDefinitionId::Constant(dependency.property());
+                let substitution = empty_substitution(values, property.into_any())?;
 
-                Ok(resolution)
+                let term = values
+                    .intern_constant_term(ConstantInstanceKey::new(property, substitution, None).into())
+                    .map_err(FactQueryError::SemanticValueStore)?;
+
+                dependencies.push(dependency);
+
+                Ok(Some(term))
             },
         )?;
 
-        let input =
-            ConstantEvaluationInput::new(semantics.result().value().types(), semantics.result().value().selections())
-                .with_patterns(patterns.result().value())
-                .with_references(references);
+        let input = ConstantTermInput::new(semantics.result().value().types(), semantics.result().value().selections())
+            .with_references(references);
 
         let unit = bray_checker::CheckerUnitView::new(bound.result().value(), &semantic_context, &context);
+        let term = checker_result(DefaultConstantChecker.check_constant_term(unit, &input))?;
 
-        let evaluated = checker_result(DefaultConstantEvaluator.evaluate_constant_with_references(unit, &input))?;
-
-        let diagnostics = DiagnosticBag::merged_all([
+        let mut diagnostics = DiagnosticBag::merged_all([
             semantics.result().diagnostics(),
             patterns.result().diagnostics(),
-            evaluated.diagnostics(),
+            term.diagnostics(),
         ]);
 
-        let enabled = self.target_gate_is_enabled(evaluated.value().value(), &diagnostics)?;
+        let enabled = match term.into_parts().0 {
+            _ if diagnostics.has_errors() => false,
+            ConstantForm::Term(term) => {
+                let syntax = key.source().syntax();
+                let resolver = CompilationConstantTemplateResolver::new(self, cancellation);
 
-        let dependencies: Vec<_> = if diagnostics.has_errors() {
-            dependencies_by_expression.into_values().collect()
-        } else {
-            evaluated
-                .value()
-                .evaluated_references()
-                .iter()
-                .filter_map(|expression| dependencies_by_expression.get(expression).cloned())
-                .collect()
+                let evaluated = checker_result(evaluate_constant_term(
+                    &context,
+                    term,
+                    self.target_property_type(TargetPropertyKind::ScalarBool)?,
+                    &resolver,
+                    Some(SourceSpan::new(syntax.source_id(), syntax.range())),
+                ))?;
+
+                diagnostics = diagnostics.merged(evaluated.diagnostics());
+
+                match evaluated.value() {
+                    Some(value) => {
+                        let read = value.usage().targets().as_slice();
+
+                        // The gate depends on the properties that the evaluation read.
+                        dependencies.retain(|dependency| read.contains(&TargetInput::Property(dependency.property())));
+
+                        self.target_gate_is_enabled(value.value(), &diagnostics)?
+                    }
+                    None => false,
+                }
+            }
+            ConstantForm::Code(inexpressible) => {
+                diagnostics.add(inexpressible);
+
+                false
+            }
         };
 
         Ok(DiagnosticResult::new(
@@ -409,23 +437,20 @@ impl Compilation {
     fn target_gate_reference(
         &self,
         target: BoundReferenceTarget,
-    ) -> Result<(ConstantReferenceResolution, Option<TargetPropertyDependency>), FactQueryError> {
+    ) -> Result<Option<TargetPropertyDependency>, FactQueryError> {
         let BoundReferenceTarget::Surface(AnySymbolId::Constant(symbol)) = target else {
-            return Ok((ConstantReferenceResolution::Invalid, None));
+            return Ok(None);
         };
 
         let provider = self.available_compiler_known_symbols().provider();
 
         let Some(property) = provider.symbol_target_property(symbol) else {
-            return Ok((ConstantReferenceResolution::Invalid, None));
+            return Ok(None);
         };
 
         let value = self.target_property_value(property)?;
 
-        Ok((
-            ConstantReferenceResolution::Value(value),
-            Some(TargetPropertyDependency::new(symbol, value)),
-        ))
+        Ok(Some(TargetPropertyDependency::new(symbol, value)))
     }
 
     fn target_gate_is_enabled(

@@ -1183,6 +1183,7 @@ fn predicate_generator_runtime_checks_preserve_private_loop_state() {
         .expect("generator predicate has its checked template");
 
     let template = template.result().value().as_ref().expect("predicate template is executable");
+    let template = &template.template;
 
     assert!(
         template.nodes().iter().any(|node| matches!(

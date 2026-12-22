@@ -107,8 +107,6 @@ pub enum DiagnosticSemanticData {
     IterationProtocol,
     /// Iteration sources.
     IterationSource,
-    /// Literal values.
-    LiteralValue,
     /// Member names.
     MemberName,
     /// Operation selections.
@@ -160,7 +158,6 @@ impl DiagnosticSemanticData {
             Self::ImportedTemplate => "imported_template",
             Self::IterationProtocol => "iteration_protocol",
             Self::IterationSource => "iteration_source",
-            Self::LiteralValue => "literal_value",
             Self::MemberName => "member_name",
             Self::OperationSelection => "operation_selection",
             Self::RuntimeDefault => "runtime_default",

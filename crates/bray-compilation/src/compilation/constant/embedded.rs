@@ -2,9 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_bound_tree::{BoundSourceAnchor, BoundUnitKey};
-use bray_checker::semantic_unit_context;
 use bray_checker::{
-    CheckedConstantTerms, ConstantEvaluationInput, ConstantEvaluator, DefaultConstantEvaluator, EvaluatedConstantCall,
+    CheckedConstantTerms, EvaluatedConstantCall, TemplateSource, evaluate_constant_expression_template,
+    evaluate_constant_term,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSpan;
@@ -16,8 +16,7 @@ use bray_symbols::{
 use super::super::Compilation;
 use super::super::checker::checker_result;
 
-use super::CompilationConstantCallResolver;
-use super::definition::checked_root_type;
+use super::CompilationConstantTemplateResolver;
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::fact::{
     CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult, SynchronizationComponent,
@@ -134,13 +133,37 @@ impl Compilation {
     ) -> Result<Arc<DiagnosticResult<ConstantTermId>>, FactQueryError> {
         let key = self.embedded_constant_key(occurrence)?;
 
-        match self.symbolic_constant_term_with_cancellation(key, cancellation) {
-            Ok(published) => Ok(Arc::clone(published.result())),
+        match self.embedded_unit_term(key, cancellation) {
+            Ok(term) => Ok(Arc::new(term)),
             Err(FactQueryError::Cycle(_)) => self
                 .failed_embedded_constant(occurrence, cyclic_constant_diagnostics(occurrence))
                 .map(Arc::new),
             Err(error) => Err(error),
         }
+    }
+
+    /// Returns the term of a constant expression in a type or a block. The value stands in for a term that can't express
+    /// it.
+    pub(in crate::compilation) fn embedded_unit_term(
+        &self,
+        key: BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticResult<ConstantTermId>, FactQueryError> {
+        // Published query keys share the Arc-backed unit identity.
+        let published = self.symbolic_constant_term_with_cancellation(key.clone(), cancellation)?;
+
+        if let Some(term) = *published.result().value() {
+            return Ok(DiagnosticResult::new(term, published.result().diagnostics().clone()));
+        }
+
+        let evaluated = self.embedded_constant_evaluation(key, cancellation)?;
+
+        let term = self
+            .semantic_value_store()?
+            .intern_constant_term(ConstantTermData::Value(evaluated.result().value().value()))
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        Ok(DiagnosticResult::new(term, evaluated.result().diagnostics().clone()))
     }
 
     /// Returns the result of a constant expression that has no value. Its term is an error value, so that nothing that
@@ -211,59 +234,57 @@ impl Compilation {
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<EvaluatedConstantCall>, FactQueryError> {
-        let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
-        let semantics = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
         let term = self.symbolic_constant_term_with_cancellation(key.clone(), cancellation)?;
+        let ty = self.initializer_type(key, cancellation)?;
 
         if term.result().diagnostics().has_errors() {
-            let ty = checked_root_type(bound.result().value(), semantics.result().value().types())?;
-
             return Ok(DiagnosticResult::new(
                 self.error_constant(ty)?,
                 term.result().diagnostics().clone(),
             ));
         }
 
-        let patterns = self.patterns_with_cancellation(key.clone(), cancellation)?;
         let context = self.checker_context_for(key, cancellation)?;
-        let semantic_context = semantic_unit_context(context.symbols(), bound.result().value());
+        let resolver = CompilationConstantTemplateResolver::new(self, cancellation);
+        let syntax = key.source().syntax();
 
-        let (references, dependency_diagnostics) = self.concrete_embedded_references(
-            bound.result().value(),
-            semantics.result().value().selections(),
-            bray_checker::ConstantEvaluationLimits::default(),
-            cancellation,
-        )?;
+        let span = SourceSpan::new(syntax.source_id(), syntax.range());
 
-        if dependency_diagnostics.has_errors() {
-            let ty = checked_root_type(bound.result().value(), semantics.result().value().types())?;
+        let mut evaluated = match *term.result().value() {
+            Some(term) => checker_result(evaluate_constant_term(&context, term, ty, &resolver, Some(span)))?,
+            None => DiagnosticResult::without_diagnostics(None),
+        };
 
-            return Ok(DiagnosticResult::new(self.error_constant(ty)?, dependency_diagnostics));
+        // A term doesn't know which code it comes from, so the template also finds the code that fails.
+        if evaluated.value().is_none() {
+            let template = self.constant_body_template(key.clone(), cancellation)?;
+            let diagnostics = template.result().diagnostics();
+
+            evaluated = match template.result().value() {
+                Some(built) => {
+                    let (value, evaluated) = checker_result(evaluate_constant_expression_template(
+                        &context,
+                        &built.template,
+                        ty,
+                        &resolver,
+                        TemplateSource::new(span, &built.sources),
+                    ))?
+                    .into_parts();
+
+                    DiagnosticResult::new(value, diagnostics.merged(&evaluated))
+                }
+                None => DiagnosticResult::new(None, diagnostics.clone()),
+            };
         }
 
-        let resolver = CompilationConstantCallResolver::new(self, cancellation);
+        let (value, diagnostics) = evaluated.into_parts();
 
-        let input =
-            ConstantEvaluationInput::new(semantics.result().value().types(), semantics.result().value().selections())
-                .with_patterns(patterns.result().value())
-                .with_references(references)
-                .with_call_resolver(&resolver)
-                .for_definition();
+        let value = match value {
+            Some(value) => value,
+            None => self.error_constant(ty)?,
+        };
 
-        let unit = bray_checker::CheckerUnitView::new(bound.result().value(), &semantic_context, &context);
-
-        let evaluated = checker_result(DefaultConstantEvaluator.evaluate_constant_with_references(unit, &input))?;
-
-        let diagnostics = DiagnosticBag::merged_all([
-            term.result().diagnostics(),
-            &dependency_diagnostics,
-            evaluated.diagnostics(),
-        ]);
-
-        Ok(DiagnosticResult::new(
-            EvaluatedConstantCall::new(evaluated.value().value(), evaluated.value().usage().clone()),
-            diagnostics,
-        ))
+        Ok(DiagnosticResult::new(value, term.result().diagnostics().merged(&diagnostics)))
     }
 
     /// Returns the errors of evaluating a constant expression, or none while it depends on a generic parameter.
@@ -272,17 +293,17 @@ impl Compilation {
         key: BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticBag, FactQueryError> {
-        let term = self.symbolic_constant_term_with_cancellation(key.clone(), cancellation)?;
+        let term = self.embedded_unit_term(key.clone(), cancellation)?;
         let values = self.semantic_value_store()?;
 
-        if term.result().diagnostics().has_errors()
+        if term.diagnostics().has_errors()
             || matches!(
-                values.constant_term_data(*term.result().value()),
-                ConstantTermData::Value(_) | ConstantTermData::IntegerLiteral { .. }
+                values.constant_term_data(*term.value()),
+                ConstantTermData::IntegerLiteral { .. }
             )
-            || !values.constant_term_is_closed(*term.result().value())
+            || !values.constant_term_is_closed(*term.value())
         {
-            return Ok(term.result().diagnostics().clone());
+            return Ok(term.diagnostics().clone());
         }
 
         Ok(self

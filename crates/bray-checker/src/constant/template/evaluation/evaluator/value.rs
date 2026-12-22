@@ -1,9 +1,11 @@
 use super::super::support::{
     TemplateEvaluationFailure, integer_index, operation_failure, target_integer_width, template_index,
 };
+use super::super::term::decides;
 use crate::CheckerRequestContext;
 use crate::constant::conversion::convert_scalar;
 use crate::constant::diagnostic::diagnostic_operation;
+use crate::constant::integer::fits_integer_representation;
 use crate::constant::operation::{fold_binary, fold_unary};
 use crate::constant::operator::{binary_operator, unary_operator};
 use crate::representation::type_representation_for_context;
@@ -25,7 +27,7 @@ where
         operand: CheckedTemplateNodeId,
         ty: TypeId,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
-        if self.static_initializer
+        if self.initializes_static()
             && matches!(
                 self.template().nodes()[template_index(operand.raw())].operation(),
                 CheckedTemplateOperation::Declaration { .. }
@@ -93,7 +95,7 @@ where
         operand: CheckedTemplateNodeId,
         ty: TypeId,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
-        if !self.static_initializer || kind != bray_symbols::BorrowKind::Shared {
+        if !self.initializes_static() || kind != bray_symbols::BorrowKind::Shared {
             panic!(
                 "constant static address requires a shared borrow in a static initializer, kind: {kind:?}, operand: {operand:?}"
             );
@@ -286,22 +288,18 @@ where
         ty: TypeId,
         machine: bool,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
-        let left = self.evaluate_node(left)?;
+        let left = self.evaluate_exact(left)?;
 
         let left_data = self
             .context
             .semantic_values()
             .constant_value_data(self.context.semantic_values().observed_constant_value(left));
 
-        match (operation, left_data.kind()) {
-            (ConstantBinaryOperation::LogicalAnd, ConstantValueKind::Boolean(false))
-            | (ConstantBinaryOperation::LogicalOr, ConstantValueKind::Boolean(true)) => {
-                return Ok(left);
-            }
-            _ => {}
+        if decides(operation, left_data.kind()) {
+            return Ok(left);
         }
 
-        let right = self.evaluate_node(right)?;
+        let right = self.evaluate_exact(right)?;
 
         let right_data = self
             .context
@@ -346,6 +344,27 @@ where
         .map_err(|error| operation_failure(diagnostic_operation(binary_operator(operation)), error))?;
 
         Ok(self.intern_value(ty, kind))
+    }
+
+    /// Reports an integer value that its type can't represent.
+    pub(super) fn check_representable(&mut self, value: ConstantValueId) -> Result<(), TemplateEvaluationFailure> {
+        let data = self.context.semantic_values().constant_value_data(value);
+
+        let ConstantValueKind::Integer(integer) = data.kind() else {
+            return Ok(());
+        };
+
+        let Some(representation) = type_representation_for_context(self.context, data.ty())
+            .and_then(bray_compiler_known::RepresentationRole::integer_representation)
+        else {
+            return Ok(());
+        };
+
+        if fits_integer_representation(integer, representation, || self.budget.pointer_width_bits(self.context)) {
+            return Ok(());
+        }
+
+        Err(self.conversion_failure(crate::constant::operation::ConstantOperationError::NotRepresentable, data.ty()))
     }
 
     pub(in crate::constant::template::evaluation) fn conversion_failure(

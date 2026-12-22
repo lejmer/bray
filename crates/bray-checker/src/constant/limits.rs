@@ -2,7 +2,7 @@ use bray_bound_tree::BoundExpressionId;
 use bray_symbols::{TargetInput, TargetInputs};
 
 use super::diagnostic::{ConstantDiagnostic, ConstantLimitKind};
-use super::{ConstantEvaluationInput, evaluation::EvaluationFailure};
+use super::{ConstantTermInput, term::TermFailure};
 
 /// Deterministic resource limits for one constant-evaluation request.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -169,7 +169,7 @@ pub(super) struct EvaluationBudget {
 }
 
 impl EvaluationBudget {
-    pub(super) fn new<Upstream>(input: &ConstantEvaluationInput<'_, Upstream>) -> Self {
+    pub(super) fn new<Upstream>(input: &ConstantTermInput<'_, Upstream>) -> Self {
         Self::from_limits(input.limits())
     }
 
@@ -188,45 +188,24 @@ impl EvaluationBudget {
         }
     }
 
-    pub(super) fn charge_step(&mut self, expression: BoundExpressionId) -> Result<(), EvaluationFailure> {
+    pub(super) fn charge_step(&mut self, expression: BoundExpressionId) -> Result<(), TermFailure> {
         self.try_charge_step()
-            .map_err(|diagnostic| EvaluationFailure::Source { expression, diagnostic })
+            .map_err(|diagnostic| TermFailure::Source { expression, diagnostic })
     }
 
-    pub(super) fn charge_elements(
-        &mut self,
-        expression: BoundExpressionId,
-        count: usize,
-    ) -> Result<(), EvaluationFailure> {
+    pub(super) fn charge_elements(&mut self, expression: BoundExpressionId, count: usize) -> Result<(), TermFailure> {
         self.try_charge_elements(count)
-            .map_err(|diagnostic| EvaluationFailure::Source { expression, diagnostic })
+            .map_err(|diagnostic| TermFailure::Source { expression, diagnostic })
     }
 
-    pub(super) fn charge_literal(
-        &mut self,
-        expression: BoundExpressionId,
-        bytes: usize,
-    ) -> Result<(), EvaluationFailure> {
+    pub(super) fn charge_literal(&mut self, expression: BoundExpressionId, bytes: usize) -> Result<(), TermFailure> {
         self.try_charge_literal(bytes)
-            .map_err(|diagnostic| EvaluationFailure::Source { expression, diagnostic })
+            .map_err(|diagnostic| TermFailure::Source { expression, diagnostic })
     }
 
-    pub(super) fn charge_expansion(
-        &mut self,
-        expression: BoundExpressionId,
-        count: usize,
-    ) -> Result<(), EvaluationFailure> {
+    pub(super) fn charge_expansion(&mut self, expression: BoundExpressionId, count: usize) -> Result<(), TermFailure> {
         self.try_charge_expansion(count)
-            .map_err(|diagnostic| EvaluationFailure::Source { expression, diagnostic })
-    }
-
-    pub(super) fn charge_usage(
-        &mut self,
-        expression: BoundExpressionId,
-        usage: &ConstantEvaluationUsage,
-    ) -> Result<(), EvaluationFailure> {
-        self.try_charge_usage(usage)
-            .map_err(|diagnostic| EvaluationFailure::Source { expression, diagnostic })
+            .map_err(|diagnostic| TermFailure::Source { expression, diagnostic })
     }
 
     pub(super) fn try_charge_step(&mut self) -> Result<(), ConstantDiagnostic> {

@@ -100,11 +100,9 @@ fn negative_integer_literals_publish_representable_mir_constants() {
 }
 
 #[test]
-fn compile_time_units_are_classified_without_demanding_runtime_queries() {
+fn a_constant_that_a_term_expresses_is_not_lowered() {
     let compilation = compilation(UNIT_ROOT_LOWERING_SOURCE);
     let key = declared_unit_key(&compilation, BoundUnitKind::ConstantTemplate);
-
-    assert_eq!(compilation.state.expression_semantics.is_published(&key), Ok(false));
 
     let result = compilation
         .lowered_unit(key.clone())
@@ -116,7 +114,8 @@ fn compile_time_units_are_classified_without_demanding_runtime_queries() {
 
     assert_eq!(unit.key(), &key);
 
-    assert_eq!(compilation.state.expression_semantics.is_published(&key), Ok(false));
+    // The body check would need the storage plan.
+    assert_eq!(compilation.state.storage_plans.is_published(&key), Ok(false));
 }
 
 #[test]

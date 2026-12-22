@@ -148,6 +148,20 @@ pub enum RealConstantBits {
 }
 
 impl RealConstantBits {
+    /// Returns the value with the other sign.
+    pub fn negated(self) -> Self {
+        match self {
+            Self::Binary16(bits) => Self::Binary16(bits ^ (1 << 15)),
+            Self::Binary32(bits) => Self::Binary32(bits ^ (1 << 31)),
+            Self::Binary64(bits) => Self::Binary64(bits ^ (1 << 63)),
+            Self::Binary128(mut bytes) => {
+                bytes[0] ^= 1 << 7;
+
+                Self::Binary128(bytes)
+            }
+        }
+    }
+
     /// Returns the bits in big-endian byte order. Their length identifies the format.
     pub fn to_be_bytes(self) -> Vec<u8> {
         match self {

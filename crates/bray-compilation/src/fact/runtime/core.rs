@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque, hash_map::Entry};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::hash::Hash;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -241,21 +241,24 @@ impl FactRuntime {
         Ok(FactTaskContext::with_cycle_key(self.identity(), identity, key, cycle_key))
     }
 
-    pub(crate) fn begin(&self, context: FactTaskContext) -> Result<EvaluationGuard<'_>, FactQueryError> {
+    /// Starts an evaluation. It takes the fact over from `superseded`, an evaluation that it can't wait for.
+    pub(crate) fn begin(
+        &self,
+        context: FactTaskContext,
+        superseded: Option<FactTaskIdentity>,
+    ) -> Result<EvaluationGuard<'_>, FactQueryError> {
         // Runtime ownership outlives this borrowed view of the shared task context.
         let key = context.key().clone();
         let task = context.identity();
 
         let mut state = self.state_for(Some(&key), Some(task))?;
 
-        match state.owners.entry(key.clone()) {
-            Entry::Vacant(entry) => {
-                entry.insert(task);
-            }
-            Entry::Occupied(entry) => {
-                panic!("fact {key:?} already has owner {:?}, cannot begin task {task:?}", entry.get())
-            }
-        }
+        let previous = state.owners.insert(key.clone(), task);
+
+        assert!(
+            previous.is_none() || previous == superseded,
+            "fact {key:?} already has owner {previous:?}, cannot begin task {task:?}"
+        );
 
         let evaluation = EvaluationGuard { runtime: self, key, context, active: true };
 
@@ -314,64 +317,60 @@ impl FactRuntime {
         current_cycle(self.identity(), key)
     }
 
+    /// Registers that the current thread waits for the evaluation of `key` by `observed_owner`.
     pub(crate) fn wait_for(
         &self,
         key: &CompilationFactKey,
         observed_owner: FactTaskIdentity,
-    ) -> Result<Option<WaitingGuard<'_>>, FactQueryError> {
-        let requester = self.current_task_context()?;
-        let requester_identity = requester.as_ref().map(FactTaskContext::identity);
-        let mut state = self.state_for(Some(key), requester_identity)?;
+    ) -> Result<FactWait<'_>, FactQueryError> {
+        // Everything that the current thread evaluates waits, because it needs what the innermost evaluation returns.
+        let requesters = capture_evaluations()?;
+        let requester = requesters.last().map(FactTaskContext::identity);
+        let mut state = self.state_for(Some(key), requester)?;
 
-        let Some(owner) = state.owners.get(key).copied() else {
-            return Ok(None);
-        };
+        if state.owners.get(key) != Some(&observed_owner) {
+            return Ok(FactWait::Ended);
+        }
 
-        if owner != observed_owner {
-            return Ok(None);
+        if waits_for_any(&state, observed_owner, &requesters) {
+            return Ok(FactWait::Deadlock);
         }
 
         // The guard owns the exact observed edge after the caller releases its cache lock.
-        let edge = WaitEdge { fact: key.clone(), owner };
-
-        let Some(requester) = requester else {
-            return Ok(Some(WaitingGuard { runtime: self, task: None, edge }));
+        let mut guard = WaitingGuard {
+            runtime: self,
+            tasks: Vec::with_capacity(requesters.len()),
+            edge: WaitEdge { fact: key.clone(), owner: observed_owner },
         };
 
-        let requester_identity = requester.identity();
+        let mut failure = None;
 
-        // The registry and guard retain independent edge keys while the wait is active.
-        let waiting = state.waiting.entry(requester_identity).or_default();
-        let count = waiting.entry(edge.clone()).or_default();
+        for requester in &requesters {
+            // The registry and guard retain independent edge keys while the wait is active.
+            let waiting = state.waiting.entry(requester.identity()).or_default();
+            let count = waiting.entry(guard.edge.clone()).or_default();
 
-        *count = count.checked_add(1).ok_or_else(|| FactRuntimeFailure::CapacityExhausted {
-            resource: CapacityResource::SchedulerWaitRegistrations,
-            fact: Some(key.clone()),
-            task: Some(requester_identity),
-        })?;
+            let Some(increased) = count.checked_add(1) else {
+                failure = Some(FactRuntimeFailure::CapacityExhausted {
+                    resource: CapacityResource::SchedulerWaitRegistrations,
+                    fact: Some(key.clone()),
+                    task: Some(requester.identity()),
+                });
 
-        let cycle = cross_task_cycle(&state, requester_identity, requester.key().clone(), owner, key);
+                break;
+            };
 
-        let cycle = match cycle {
-            Ok(cycle) => cycle,
-            Err(error) => {
-                remove_wait(&mut state, requester_identity, &edge);
-
-                return Err(error);
-            }
-        };
-
-        if let Some(cycle) = cycle {
-            remove_wait(&mut state, requester_identity, &edge);
-
-            return Err(FactQueryError::Cycle(cycle));
+            *count = increased;
+            guard.tasks.push(requester.identity());
         }
 
-        Ok(Some(WaitingGuard {
-            runtime: self,
-            task: Some(requester_identity),
-            edge,
-        }))
+        // The guard takes the lock when a failure drops it.
+        drop(state);
+
+        match failure {
+            Some(failure) => Err(failure.into()),
+            None => Ok(FactWait::Registered(guard)),
+        }
     }
 
     fn state_for(
@@ -404,12 +403,6 @@ impl FactRuntime {
     {
         let fingerprint = fact_fingerprint(key, value);
         let state = self.state_for(Some(key), Some(context.identity()))?;
-
-        assert_eq!(
-            state.owners.get(key).copied(),
-            Some(context.identity()),
-            "fact {key:?} must be owned by its publishing task"
-        );
 
         let dependencies = context.finish()?;
 
@@ -477,7 +470,7 @@ impl FactRuntime {
         remove_evaluation(&mut state, context.identity(), key);
     }
 
-    fn finish_waiting(&self, task: FactTaskIdentity, edge: &WaitEdge) {
+    fn finish_waiting(&self, tasks: &[FactTaskIdentity], edge: &WaitEdge) {
         // Preserve an existing unwind if wait cleanup also encounters poisoned state.
         let Ok(mut state) = self.state.lock() else {
             assert!(std::thread::panicking(), "query guard state must remain unpoisoned");
@@ -485,7 +478,9 @@ impl FactRuntime {
             return;
         };
 
-        remove_wait(&mut state, task, edge);
+        for task in tasks {
+            remove_wait(&mut state, *task, edge);
+        }
     }
 
     #[cfg(test)]
@@ -613,70 +608,28 @@ impl Default for FactRuntime {
     }
 }
 
-fn cross_task_cycle(
-    state: &RuntimeState,
-    requester: FactTaskIdentity,
-    requester_key: CompilationFactKey,
-    owner: FactTaskIdentity,
-    requested_key: &CompilationFactKey,
-) -> Result<Option<FactCycle>, FactQueryError> {
-    // Cycle reporting owns its path after the runtime lock is released.
-    let mut facts = vec![requester_key, requested_key.clone()];
+/// Whether the task `owner` waits, directly or through other tasks, for one of `requesters`.
+fn waits_for_any(state: &RuntimeState, owner: FactTaskIdentity, requesters: &[FactTaskContext]) -> bool {
+    let mut pending = vec![owner];
+    let mut visited = BTreeSet::from([owner]);
 
-    if owner == requester {
-        return Ok(Some(FactCycle::new(facts)));
-    }
-
-    let mut pending = VecDeque::from([owner]);
-    let mut visited = HashSet::from([owner]);
-    let mut predecessors = HashMap::new();
-
-    while let Some(current) = pending.pop_front() {
-        let Some(waited_keys) = state.waiting.get(&current) else {
-            continue;
-        };
-
-        for edge in waited_keys.keys() {
-            if state.owners.get(&edge.fact).copied() != Some(edge.owner) {
-                continue;
-            }
-
-            let next_owner = edge.owner;
-
-            if !visited.insert(next_owner) {
-                continue;
-            }
-
-            // Predecessors retain graph edges while the breadth-first search continues.
-            predecessors.insert(next_owner, (current, edge.fact.clone()));
-
-            if next_owner == requester {
-                let mut path = Vec::new();
-                let mut cursor = requester;
-
-                while cursor != owner {
-                    let Some((previous, edge)) = predecessors.get(&cursor) else {
-                        panic!(
-                            "query runtime InvalidWaitGraph contract failed: requester={:?}, owner={:?}, missing_predecessor={:?}, requested={:?}",
-                            requester, owner, cursor, requested_key
-                        );
-                    };
-
-                    path.push(edge.clone());
-                    cursor = *previous;
-                }
-
-                path.reverse();
-                facts.extend(path);
-
-                return Ok(Some(FactCycle::new(facts)));
-            }
-
-            pending.push_back(next_owner);
+    while let Some(current) = pending.pop() {
+        if requesters.iter().any(|requester| requester.identity() == current) {
+            return true;
         }
+
+        let owners = state
+            .waiting
+            .get(&current)
+            .into_iter()
+            .flat_map(BTreeMap::keys)
+            .filter(|edge| state.owners.get(&edge.fact) == Some(&edge.owner))
+            .map(|edge| edge.owner);
+
+        pending.extend(owners.filter(|owner| visited.insert(*owner)));
     }
 
-    Ok(None)
+    false
 }
 
 fn remove_evaluation(state: &mut RuntimeState, task: FactTaskIdentity, key: &CompilationFactKey) {
@@ -783,16 +736,27 @@ impl Drop for EvaluationCommit<'_> {
     }
 }
 
+/// What a request finds when it wants to wait for the evaluation of a fact.
+pub(crate) enum FactWait<'a> {
+    /// The request waits as long as it holds the guard.
+    Registered(WaitingGuard<'a>),
+    /// The observed evaluation doesn't own the fact any more.
+    Ended,
+    /// The evaluation waits for the current thread, so it can't end while that thread waits.
+    Deadlock,
+}
+
 pub(crate) struct WaitingGuard<'a> {
     runtime: &'a FactRuntime,
-    task: Option<FactTaskIdentity>,
+    /// The evaluations that wait, none when nothing is evaluated around the request.
+    tasks: Vec<FactTaskIdentity>,
     edge: WaitEdge,
 }
 
 impl Drop for WaitingGuard<'_> {
     fn drop(&mut self) {
-        if let Some(task) = self.task {
-            self.runtime.finish_waiting(task, &self.edge);
+        if !self.tasks.is_empty() {
+            self.runtime.finish_waiting(&self.tasks, &self.edge);
         }
     }
 }
@@ -1180,7 +1144,7 @@ mod tests {
             panic!("poison runtime evaluation state");
         }));
 
-        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| runtime.begin(context)))
+        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| runtime.begin(context, None)))
             .err()
             .expect("compiler invariant must panic");
 

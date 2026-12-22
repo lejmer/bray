@@ -5,7 +5,6 @@ use bray_source::SourceSpan;
 use bray_symbols::{ConstantTermId, GenericSubstitutionId, LocalConstantSymbolId, SelfTypeContext, TypeId};
 
 use super::CompilationConstantTemplateResolver;
-use super::definition::checked_root_type;
 use crate::compilation::Compilation;
 use crate::compilation::checker::checker_result;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -19,12 +18,13 @@ impl Compilation {
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<ConstantTermId, FactQueryError> {
-        let published =
-            self.symbolic_constant_term_with_cancellation(block_constant_key(unit, constant), cancellation)?;
+        let (term, found) = self
+            .embedded_unit_term(block_constant_key(unit, constant), cancellation)?
+            .into_parts();
 
-        diagnostics.extend(published.result().diagnostics().iter().cloned());
+        diagnostics.extend(found.iter().cloned());
 
-        Ok(*published.result().value())
+        Ok(term)
     }
 
     /// Returns the type of a constant that a block declares.
@@ -34,13 +34,7 @@ impl Compilation {
         constant: LocalConstantSymbolId,
         cancellation: &CancellationToken,
     ) -> Result<TypeId, FactQueryError> {
-        let key = block_constant_key(unit, constant);
-
-        // Independently cached results retain the same Arc-backed unit identity.
-        let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
-        let semantics = self.expression_semantics_with_cancellation(key, cancellation)?;
-
-        checked_root_type(bound.result().value(), semantics.result().value().types())
+        self.initializer_type(&block_constant_key(unit, constant), cancellation)
     }
 
     /// Resolves a constant that a block declares to its value, or to its term while it depends on a generic parameter.
@@ -53,24 +47,19 @@ impl Compilation {
     ) -> Result<ConstantReferenceResolution, FactQueryError> {
         let key = block_constant_key(unit, constant);
 
-        let resolved = self
-            .symbolic_constant_term_with_cancellation(key.clone(), cancellation)
-            .and_then(|term| {
-                let term = term.result();
+        let resolved = self.embedded_unit_term(key.clone(), cancellation).and_then(|term| {
+            if !term.diagnostics().has_errors() && !self.semantic_value_store()?.constant_term_is_closed(*term.value())
+            {
+                return Ok(ConstantReferenceResolution::Term(*term.value()));
+            }
 
-                if !term.diagnostics().has_errors()
-                    && !self.semantic_value_store()?.constant_term_is_closed(*term.value())
-                {
-                    return Ok(ConstantReferenceResolution::Term(*term.value()));
-                }
+            // Published query keys share the Arc-backed unit identity.
+            let evaluated = self.embedded_constant_evaluation(key.clone(), cancellation)?;
 
-                // Published query keys share the Arc-backed unit identity.
-                let evaluated = self.embedded_constant_evaluation(key.clone(), cancellation)?;
+            *diagnostics = diagnostics.merged(evaluated.result().diagnostics());
 
-                *diagnostics = diagnostics.merged(evaluated.result().diagnostics());
-
-                Ok(ConstantReferenceResolution::Evaluated(evaluated.result().value().clone()))
-            });
+            Ok(ConstantReferenceResolution::Evaluated(evaluated.result().value().clone()))
+        });
 
         match resolved {
             Err(FactQueryError::Cycle(_)) => {

@@ -431,8 +431,7 @@ impl Compilation {
 
         let mut diagnostics = DiagnosticBag::new();
 
-        let resolved =
-            self.resolve_constant_term_reference(term, hint, Default::default(), cancellation, &mut diagnostics)?;
+        let resolved = self.resolve_constant_term_reference(term, hint, cancellation, &mut diagnostics)?;
 
         if diagnostics.has_errors() {
             return Err(CodegenPreparationError::Diagnostics(diagnostics));
