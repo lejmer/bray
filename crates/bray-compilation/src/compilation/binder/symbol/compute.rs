@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use crate::compilation::binder::BindingQueryResult;
-use bray_binder::{BindingQueryContext, ClausePath, SymbolQueryProvider};
+use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
     AnySymbolId, CallableContractTypeQuery, CallableSignatureQuery, CallableSymbolId, ConstantDeclaredTypeQuery,
@@ -22,7 +22,7 @@ use bray_syntax::{
 use super::super::context::CompilationBindingContext;
 use super::binding::CompilationSymbolQueryEvaluator;
 use super::cache::CompilationSymbolSemantics;
-use super::clause_path::{ClauseInputs, resolve_access_clauses, resolve_clause_path};
+use super::clause_path::{ClauseInputs, resolve_access_clauses};
 use super::environment::type_binder;
 use super::surface::{declaration_callable_surface, declaration_child, declaration_syntax};
 use crate::compilation::binder::symbol_query_contract_binding_error as query_contract;
@@ -640,57 +640,28 @@ impl CompilationSymbolQueryEvaluator<ImplementationCoherenceQuery> for Compilati
     }
 }
 
-/// What a `borrows(...)` or `writes(...)` clause allows, or nothing when no clause limits it.
-type AccessLimit = Option<Arc<[bray_symbols::AccessPath]>>;
-
-/// Returns what a callable may borrow and write where the static guard at `guard` holds: what its declaration and each
+/// Returns the clauses of a callable where the static guard at `guard` holds. They allow what its declaration and each
 /// `when(...)` group on the way to that guard all allow.
-pub(in crate::compilation) fn guarded_access_paths(
+pub(in crate::compilation) fn guarded_access_clauses(
     context: &CompilationBindingContext<'_>,
     callable: CallableSymbolId,
     guard: bray_declarations::SyntaxAnchor,
-) -> BindingQueryResult<(AccessLimit, AccessLimit)> {
+) -> BindingQueryResult<bray_symbols::AccessClauses> {
     let signature = context.resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))?;
-    let signature = signature.value();
+    let inputs = ClauseInputs::of_signature(signature.value(), context.semantic_values);
+    let mut clauses = signature.value().clauses().clone();
 
-    let inputs = ClauseInputs::of_signature(signature, context.semantic_values);
-
-    let mut borrows = signature.clauses().borrows().map(Arc::from);
-    let mut writes = signature.clauses().writes().map(Arc::from);
-
-    let narrow = |limit: &mut AccessLimit, entries: Option<Arc<[ClausePath]>>| -> BindingQueryResult<()> {
-        let Some(entries) = entries else {
-            return Ok(());
-        };
-
-        let mut resolved = Vec::with_capacity(entries.len());
-
-        for entry in entries.iter() {
-            // The base check reports an entry that names nothing.
-            if let Ok(path) = resolve_clause_path(context, &inputs, entry)? {
-                resolved.push(path);
-            }
-        }
-
-        *limit = Some(match limit.take() {
-            None => resolved.into(),
-            Some(outer) => outer
-                .iter()
-                .filter(|path| resolved.iter().any(|inner| inner.covers(path)))
-                .chain(resolved.iter().filter(|path| outer.iter().any(|outer| outer.covers(path))))
-                .cloned()
-                .collect(),
-        });
-
-        Ok(())
-    };
+    // The base check reports an entry that names nothing.
+    let mut reported = bray_diagnostics::DiagnosticBag::new();
 
     for group in super::surface::guarded_access_path_clauses(context, callable.into_any(), guard)? {
-        narrow(&mut borrows, group.borrows)?;
-        narrow(&mut writes, group.writes)?;
+        // Only the unconditional postconditions count.
+        let group = bray_binder::AccessPathClauses { isolated: Arc::default(), ..group };
+
+        clauses = resolve_access_clauses(context, callable.into_any(), &inputs, &clauses, &group, &mut reported)?;
     }
 
-    Ok((borrows, writes))
+    Ok(clauses)
 }
 
 fn bind_callable_signature(
@@ -746,7 +717,15 @@ fn bind_callable_signature(
     diagnostics.add_range(clause_diagnostics);
 
     let inputs = ClauseInputs::of_signature(&signature, context.semantic_values);
-    let clauses = resolve_access_clauses(context, &inputs, &access_paths, &mut diagnostics)?;
+
+    let clauses = resolve_access_clauses(
+        context,
+        symbol,
+        &inputs,
+        &bray_symbols::AccessClauses::default(),
+        &access_paths,
+        &mut diagnostics,
+    )?;
 
     let invocation = if surface.has_body && !native_body {
         bray_symbols::CallableInvocation::Bray

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use bray_base::shared_slice;
 use bray_bound_tree::StorageAccessId;
-use bray_symbols::{StaticReferenceSelection, TypeId, UnionPayloadFieldSymbolId, UnionVariantSymbolId};
+use bray_symbols::{StaticReferenceSelection, StaticSymbolId, TypeId, UnionPayloadFieldSymbolId, UnionVariantSymbolId};
 
 use crate::{MirFieldReference, MirOperand, MirSourceAnchor, MirStorageId};
 
@@ -37,6 +37,16 @@ pub enum MirStorageKind {
     Static(StaticReferenceSelection),
     /// One provider-owned native static address selected by checked semantics.
     NativeStatic(StaticReferenceSelection),
+}
+
+impl MirStorageKind {
+    /// Returns the declaration of a static.
+    pub const fn static_declaration(&self) -> Option<StaticSymbolId> {
+        match self {
+            Self::Static(selection) | Self::NativeStatic(selection) => Some(selection.template().declaration()),
+            _ => None,
+        }
+    }
 }
 
 /// One typed storage allocation owned by a MIR unit.

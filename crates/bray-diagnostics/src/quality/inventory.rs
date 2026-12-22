@@ -146,8 +146,8 @@ impl DiagnosticKind {
             Self::CheckingWriteSetExceeded => {
                 Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::NameChangedStorage))
             }
-            Self::CheckingConstantWritesExternal => {
-                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::RemoveExternalWrite))
+            Self::CheckingConstantWritesOutside => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::RemoveOutsideWrite))
             }
             Self::CheckingContractAssertionNotCheckable => Self::quality_source(
                 &[DiagnosticArgName::UncheckableCondition],

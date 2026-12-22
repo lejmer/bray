@@ -535,19 +535,17 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
         changed.iter().all(|origin| match origin {
             Origin::Allocation(_) | Origin::Storage(_) => true,
             Origin::Reached(path) => {
-                let storage = self
-                    .premises
-                    .facts
-                    .move_paths()
-                    .place(self.premises.unit.unit(), *path)
-                    .storage();
+                let place = self.premises.facts.move_paths().place(self.premises.unit.unit(), *path);
 
-                match self.premises.unit.storage(storage).map(MirStorage::kind) {
+                match self.premises.unit.storage(place.storage()).map(MirStorage::kind) {
                     Some(MirStorageKind::Parameter(position)) => permitted.includes(*position),
-                    _ => false,
+                    Some(kind) => kind
+                        .static_declaration()
+                        .is_some_and(|declaration| permitted.includes_static(declaration, place.projections())),
+                    None => false,
                 }
             }
-            Origin::Given(_) | Origin::Outside => permitted.reaches_outside(),
+            Origin::Given(_) | Origin::Outside => permitted.includes_external(),
             Origin::Anywhere => false,
         })
     }

@@ -147,3 +147,61 @@ fn an_entry_through_a_raw_pointer_from_a_callable_value_leaves_out_what_the_call
 
     assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
 }
+
+#[test]
+fn an_entry_that_names_a_static_or_external_ties_the_result_to_no_input() {
+    for entries in [
+        "DEFAULT",
+        "&DEFAULT",
+        "&DEFAULT.left",
+        "app.DEFAULT.left",
+        "external",
+        "inner, &DEFAULT",
+    ] {
+        let names_input = entries.starts_with("inner");
+
+        let result = if names_input {
+            "inner"
+        } else {
+            "&DEFAULT.left"
+        };
+
+        let source = format!(
+            r#"
+            static DEFAULT: Pair = {{ left = {{ id = 1 }}, right = {{ id = 2 }} }};
+            func left(pos inner: &Inner) -> &Inner borrows({entries}) {{ return {result}; }}
+            func caller(pos pair: &mut Pair) -> i32
+            {{
+                let part = left(&pair.left);
+
+                pair.left.id = 2;
+
+                return part.id;
+            }}
+            "#
+        );
+
+        if names_input {
+            assert_goal_state_diagnostic_kind(
+                checked(&source).check_diagnostics(),
+                DiagnosticKind::CheckingConflictingBorrow,
+            );
+        } else {
+            assert_accepted(&source);
+        }
+    }
+}
+
+#[test]
+fn an_entry_cannot_borrow_a_static_mutably() {
+    assert_goal_state_diagnostic_kind(
+        checked(
+            r#"
+            static DEFAULT: Inner = { id = 1 };
+            func shared() -> &Inner borrows(&mut DEFAULT) { return &DEFAULT; }
+            "#,
+        )
+        .check_diagnostics(),
+        DiagnosticKind::CheckingBorrowsEntryMutableThroughShared,
+    );
+}

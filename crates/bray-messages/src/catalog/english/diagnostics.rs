@@ -2139,8 +2139,8 @@ const NOTE_BORROW_MENTIONED_INPUT: &[MessageTemplatePart] = &[MessageTemplatePar
     "Take the parameter as a borrow if callers need the condition about it afterwards, or state the condition about the result instead.",
 )];
 
-const NOTE_REMOVE_EXTERNAL_WRITE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "Remove `external` from the `writes(...)` clause, or remove `const` from the function.",
+const NOTE_REMOVE_OUTSIDE_WRITE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Remove the entry from the `writes(...)` clause, or remove `const` from the function.",
 )];
 
 const NOTE_BORROW_ENTRY_SHARED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2412,7 +2412,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::AddTrustBoundary
         | DiagnosticNoteKind::RemoveTrustBoundary
         | DiagnosticNoteKind::BorrowMentionedInput
-        | DiagnosticNoteKind::RemoveExternalWrite
+        | DiagnosticNoteKind::RemoveOutsideWrite
         | DiagnosticNoteKind::BorrowEntryShared
         | DiagnosticNoteKind::NameOwnedEntryValue
         | DiagnosticNoteKind::KeepUniqueValueInStatic
@@ -3163,8 +3163,8 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingWriteSetExceeded => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this callable can change more than its declaration allows",
         )]),
-        DiagnosticKind::CheckingConstantWritesExternal => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "a const function cannot change storage outside the program",
+        DiagnosticKind::CheckingConstantWritesOutside => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "a const function can change only what its parameters and `self` lead to",
         )]),
         DiagnosticKind::CheckingContractConditionNotPortable => MessageTemplate::new(&[MessageTemplatePart::Text(
             "cannot represent this contract condition in a package interface",
@@ -3446,7 +3446,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::BreakConstantCycle
         | DiagnosticNoteKind::ConstantOperationNeedsAcceptedOperands => constant_note_template(kind),
         DiagnosticNoteKind::BorrowMentionedInput
-        | DiagnosticNoteKind::RemoveExternalWrite
+        | DiagnosticNoteKind::RemoveOutsideWrite
         | DiagnosticNoteKind::BorrowEntryShared
         | DiagnosticNoteKind::NameOwnedEntryValue
         | DiagnosticNoteKind::ResultBorrowRequiresDeclaration
@@ -3713,7 +3713,7 @@ const fn requirement_note_template(kind: DiagnosticNoteKind) -> MessageTemplate 
 const fn dependency_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
     match kind {
         DiagnosticNoteKind::BorrowMentionedInput => MessageTemplate::new(NOTE_BORROW_MENTIONED_INPUT),
-        DiagnosticNoteKind::RemoveExternalWrite => MessageTemplate::new(NOTE_REMOVE_EXTERNAL_WRITE),
+        DiagnosticNoteKind::RemoveOutsideWrite => MessageTemplate::new(NOTE_REMOVE_OUTSIDE_WRITE),
         DiagnosticNoteKind::BorrowEntryShared => MessageTemplate::new(NOTE_BORROW_ENTRY_SHARED),
         DiagnosticNoteKind::NameOwnedEntryValue => MessageTemplate::new(NOTE_NAME_OWNED_ENTRY_VALUE),
         DiagnosticNoteKind::ResultBorrowRequiresDeclaration => {

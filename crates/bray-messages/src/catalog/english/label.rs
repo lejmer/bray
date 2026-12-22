@@ -356,7 +356,7 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::WriteSetLimit => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this limits what a call can change",
         )]),
-        DiagnosticLabelKind::ConstantExternalWrite => MessageTemplate::new(&[MessageTemplatePart::Text(
+        DiagnosticLabelKind::ConstantOutsideWrite => MessageTemplate::new(&[MessageTemplatePart::Text(
             "name only parameters and `self` here",
         )]),
         DiagnosticLabelKind::ForbiddenPredicateBlock => MessageTemplate::new(&[MessageTemplatePart::Text(

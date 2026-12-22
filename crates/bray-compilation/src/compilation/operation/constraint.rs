@@ -127,7 +127,9 @@ fn static_guards(
     Ok(guards)
 }
 
-pub(super) fn enclosing_generic_constraints(
+/// Returns the constraints of a declaration and of the declarations around it, with the types that they make equal
+/// replaced by the same one.
+pub(in crate::compilation) fn enclosing_generic_constraints(
     binding_context: &CompilationBindingContext<'_>,
     owner: AnySymbolId,
     diagnostics: &mut DiagnosticBag,

@@ -319,7 +319,7 @@ impl<'body> PromiseScan<'body> {
 
                 self.changed_by_memory(memory, state, analysis)
             }
-            _ if writes.is_unlimited() || writes.reaches_outside() && !permitted.reaches_outside() => {
+            _ if writes.is_unlimited() || !permitted.includes_outside(writes) => {
                 return self.operation(id, kind, &PromisedEffect::Writes(permitted.clone()));
             }
             _ => {
@@ -394,8 +394,14 @@ impl<'body> PromiseScan<'body> {
                 LoanOrigin::Lent(position) | LoanOrigin::Contents(position) | LoanOrigin::Pointer(position) => {
                     loans.changes_part(loan).unwrap_or_else(|| permitted.includes(position))
                 }
-                // No clause can name a static yet.
-                LoanOrigin::Borrow(_) => false,
+                LoanOrigin::Borrow(_) => {
+                    let place = loans.loan(loan).place();
+
+                    self.unit
+                        .storage(place.storage())
+                        .and_then(|storage| storage.kind().static_declaration())
+                        .is_some_and(|declaration| permitted.includes_static(declaration, place.projections()))
+                }
             })
     }
 

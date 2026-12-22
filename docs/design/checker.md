@@ -205,8 +205,9 @@ What a callee can store follows from its declaration too. Lowering records for e
 result can keep it and whether the callee can store it. The callee can store it when an input that the write set allows
 reaches, through mutable borrows, a part whose type is a borrow of the same target, shared or of the same kind. Guarded
 storage is changeable behind a borrow of either kind, so a part inside it counts behind a shared borrow too. The types
-of the trait declaration decide this for a fulfillment, and a type parameter is no such part. The caller then adds the
-loan to what each changeable input leads to, and the callee's body may store the borrow in storage of its caller.
+of the trait declaration decide this for a fulfillment. A type parameter is no such part, unless a constraint says which
+type it is. The caller then adds the loan to what each changeable input leads to, and the callee's body may store the
+borrow in storage of its caller.
 
 No body may store a borrow in storage outside it that the same borrow reaches, because the caller can't see that. The
 check of a body gives each part of an owned input a loan of its own for this and asks the known conditions whether two

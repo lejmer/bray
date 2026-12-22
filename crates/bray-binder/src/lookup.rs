@@ -14,8 +14,8 @@ pub(crate) use category::{ResolvedName, ResolvedTypeName, ResolvedValueName, cla
 pub(crate) use diagnostic::{NameReference, lookup_diagnostic, runtime_value_diagnostic, unresolved_name};
 pub use implementation::{BoundImplementationUsing, bind_implementation_using, bind_named_trait_implementation_path};
 pub use path::{
-    ImportedPathRoot, NameAccess, access_path_tokens, bind_owner_surface_path, bind_surface_path_with_member_lookup,
-    member_name_candidates, module_path_candidates, using_covers_path,
+    ImportedPathRoot, NameAccess, NamedPath, access_path_tokens, bind_owner_static, bind_owner_surface_path,
+    bind_surface_path_with_member_lookup, member_name_candidates, module_path_candidates, using_covers_path,
 };
 pub(crate) use path::{
     PathBindingContext, bind_module_path, bind_owner_path, bind_source_path, lookup_dependency_declared,

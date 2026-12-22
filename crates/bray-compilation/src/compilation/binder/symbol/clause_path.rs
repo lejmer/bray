@@ -1,17 +1,20 @@
 use std::sync::Arc;
 
-use bray_binder::{AccessPathClauses, ClauseBound, ClausePath, ClauseStep, SymbolQueryProvider};
+use bray_binder::{
+    AccessPathClauses, ClauseBound, ClausePath, ClauseRoot, ClauseStep, SymbolQueryProvider, bind_owner_static,
+};
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{Diagnostic, DiagnosticBag};
 use bray_symbols::{
     AccessClauses, AccessPath, AccessPathRoot, AccessPathStep, AnySymbolId, BorrowKind, CallableSignatureTemplate,
     CallableTypeData, GenericArgument, GenericArgumentTemplate, GenericSubstitutionId, ImplementationSubjectQuery,
     Isolation, MemberLookupResult, NamedTypeSymbolId, ReceiverMode, ReceiverParameterSignature, SelfTypeContext,
-    SemanticValueStore, StructFieldTypeQuery, StructSymbolId, SymbolOrdinal, SymbolQueryRequest, TypeData,
-    TypeExpressionTemplate,
+    SemanticValueStore, StaticDeclaredTypeQuery, StructFieldTypeQuery, StructSymbolId, SymbolOrdinal,
+    SymbolQueryRequest, TypeData, TypeExpressionTemplate,
 };
 
 use super::super::context::CompilationBindingContext;
+use super::super::value_type::static_reference_type;
 use super::binding::binder_error;
 use crate::compilation::binder::BindingQueryResult;
 use crate::compilation::foreign::compiler_known_representation;
@@ -33,14 +36,15 @@ enum Shape {
     Other,
 }
 
-/// Resolves the steps of a clause entry with the types of the declaration's inputs. The error reports a step that
-/// doesn't apply to the value before it.
-pub(super) fn resolve_clause_path(
+/// Resolves a clause entry of the declaration `owner` with the types of the declaration's inputs. The error reports a
+/// name that isn't found, or a step that doesn't apply to the value before it.
+fn resolve_clause_path(
     context: &CompilationBindingContext<'_>,
+    owner: AnySymbolId,
     inputs: &ClauseInputs,
     entry: &ClausePath,
 ) -> BindingQueryResult<Result<AccessPath, Diagnostic>> {
-    Ok(walk(context, inputs, entry)?.map(|(path, _)| path))
+    Ok(walk(context, owner, inputs, entry)?.map(|(path, _)| path))
 }
 
 /// The inputs that the entries of a callable's clauses can name.
@@ -51,6 +55,14 @@ pub(in crate::compilation) struct ClauseInputs {
 }
 
 impl ClauseInputs {
+    /// Creates the inputs from a receiver and the types of the parameters, in order.
+    pub(in crate::compilation) const fn new(
+        receiver: Option<ReceiverParameterSignature>,
+        parameters: Vec<TypeExpressionTemplate>,
+    ) -> Self {
+        Self { receiver, parameters }
+    }
+
     /// Returns the inputs of a declaration.
     pub(in crate::compilation) fn of_signature(
         signature: &CallableSignatureTemplate,
@@ -94,44 +106,78 @@ impl ClauseInputs {
 
 /// Resolves the clauses of a declaration, a lambda or a callable type with the types of its inputs. Entries that don't
 /// name anything are reported and left out.
+///
+/// Every clause sets a limit, so only what all clauses of one kind and the `outer` ones name is left.
 pub(super) fn resolve_access_clauses(
     context: &CompilationBindingContext<'_>,
+    owner: AnySymbolId,
     inputs: &ClauseInputs,
+    outer: &AccessClauses,
     clauses: &AccessPathClauses,
     diagnostics: &mut DiagnosticBag,
 ) -> BindingQueryResult<AccessClauses> {
-    let mut resolve = |entries: &Option<Arc<[ClausePath]>>| -> BindingQueryResult<_> {
-        let Some(entries) = entries else {
-            return Ok(None);
-        };
+    let mut resolve = |limit: Option<&[AccessPath]>, clauses: &[Vec<ClausePath>], is_write| -> BindingQueryResult<_> {
+        let mut limit = limit.map(<[AccessPath]>::to_vec);
 
-        let mut resolved = Vec::with_capacity(entries.len());
+        for entries in clauses {
+            let mut resolved = Vec::with_capacity(entries.len());
 
-        for entry in entries.iter() {
-            match resolve_clause_path(context, inputs, entry)? {
-                Ok(path) => resolved.push(path),
-                Err(diagnostic) => diagnostics.add(diagnostic),
+            for entry in entries {
+                match resolve_clause_path(context, owner, inputs, entry)? {
+                    Ok(path) if is_write && is_outside(&path) => diagnostics.add(entry.constant_outside_write()),
+                    Ok(path) => resolved.push(path),
+                    Err(diagnostic) => diagnostics.add(diagnostic),
+                }
             }
+
+            limit = Some(within_both(limit.as_deref(), &resolved));
         }
 
-        Ok(Some(resolved.into()))
+        Ok(limit.map(Arc::from))
     };
 
-    let borrows = resolve(&clauses.borrows)?;
-    let writes = resolve(&clauses.writes)?;
-    let mut isolated = Vec::with_capacity(clauses.isolated.len());
+    let borrows = resolve(outer.borrows(), &clauses.borrows, false)?;
+    let writes = resolve(outer.writes(), &clauses.writes, clauses.is_constant)?;
+    let mut isolated = outer.isolated().to_vec();
 
     for (storage, from) in clauses.isolated.iter() {
-        match (
-            resolve_clause_path(context, inputs, storage)?,
-            resolve_clause_path(context, inputs, from)?,
-        ) {
+        let resolve = |entry| {
+            Ok(match resolve_clause_path(context, owner, inputs, entry)? {
+                // Only what the inputs lead to can be isolated.
+                Ok(path) if matches!(path.root(), AccessPathRoot::Static(_)) => Err(entry.unsupported()),
+                resolved => resolved,
+            })
+        };
+
+        match (resolve(storage)?, resolve(from)?) {
             (Ok(storage), Ok(from)) => isolated.push(Isolation::new(storage, from)),
             (storage, from) => diagnostics.add_range(storage.err().into_iter().chain(from.err())),
         }
     }
 
     Ok(AccessClauses::new(borrows, writes, isolated))
+}
+
+/// Whether an entry names storage that no input of a call leads to.
+fn is_outside(path: &AccessPath) -> bool {
+    matches!(path.root(), AccessPathRoot::External | AccessPathRoot::Static(_))
+}
+
+/// Returns the entries that name what lies within the storage that both lists name, where a missing list names
+/// everything.
+fn within_both(limit: Option<&[AccessPath]>, entries: &[AccessPath]) -> Vec<AccessPath> {
+    let within = |entry: &&AccessPath, limit: &[AccessPath]| limit.iter().any(|allowed| allowed.covers(entry));
+    let limit_within = limit.unwrap_or_default().iter().filter(|entry| within(entry, entries));
+    let entries_within = entries.iter().filter(|entry| limit.is_none_or(|limit| within(entry, limit)));
+    let mut kept = Vec::new();
+
+    for entry in limit_within.chain(entries_within) {
+        if !kept.contains(entry) {
+            kept.push(entry.clone());
+        }
+    }
+
+    kept
 }
 
 /// The borrows on the way from the root of an entry to what it names.
@@ -158,12 +204,30 @@ impl Way {
 /// error.
 fn walk(
     context: &CompilationBindingContext<'_>,
+    owner: AnySymbolId,
     inputs: &ClauseInputs,
     entry: &ClausePath,
 ) -> BindingQueryResult<Result<(AccessPath, Option<TypeExpressionTemplate>), Diagnostic>> {
     let mut way = Way::default();
 
-    let mut ty = match entry.root() {
+    let (root, steps) = match entry.root() {
+        ClauseRoot::Known(root) => (*root, entry.steps()),
+        ClauseRoot::Named(names) => {
+            let (found, diagnostics) = bind_owner_static(context, owner, names)?.into_parts();
+
+            match found {
+                // The steps start after the first name.
+                Some((symbol, length)) => (AccessPathRoot::Static(symbol), &entry.steps()[length - 1..]),
+                None => {
+                    let reported = diagnostics.into_iter().next();
+
+                    return Ok(Err(reported.unwrap_or_else(|| entry.unsupported())));
+                }
+            }
+        }
+    };
+
+    let mut ty = match root {
         AccessPathRoot::Receiver => inputs.receiver.as_ref().map(|receiver| {
             match receiver.mode() {
                 ReceiverMode::Shared => way.pass(BorrowKind::Shared),
@@ -178,9 +242,25 @@ fn walk(
             .get(usize::try_from(position.raw()).expect("a position fits"))
             .cloned(),
         AccessPathRoot::External => None,
+        AccessPathRoot::Static(symbol) => {
+            // Nothing borrows a static mutably.
+            way.pass(BorrowKind::Shared);
+
+            let is_generic = context.static_symbol(symbol)?.is_some_and(|symbol| {
+                !symbol.generic_type_parameters().is_empty() || !symbol.generic_const_parameters().is_empty()
+            });
+
+            if is_generic {
+                return Ok(Err(entry.unsupported()));
+            }
+
+            let declared = context.resolve_symbol_query(SymbolQueryRequest::<StaticDeclaredTypeQuery>::new(symbol))?;
+
+            Some(static_reference_type(context, symbol, declared.value().clone())?)
+        }
     };
 
-    let parameter_borrow = match (entry.root(), &ty) {
+    let parameter_borrow = match (root, &ty) {
         (AccessPathRoot::Parameter(_), Some(ty)) => match shape(context, ty)? {
             Shape::Borrow(kind, _) => Some(kind),
             _ => None,
@@ -188,9 +268,9 @@ fn walk(
         _ => None,
     };
 
-    let mut steps = Vec::with_capacity(entry.steps().len());
+    let mut resolved_steps = Vec::with_capacity(steps.len());
 
-    for step in entry.steps() {
+    for step in steps {
         let Some(current) = ty.take() else {
             return Ok(Err(entry.unsupported()));
         };
@@ -251,7 +331,7 @@ fn walk(
                 }
             },
             ClauseStep::Element(index) => {
-                if let Err(diagnostic) = check_bound(context, inputs, Some(index))? {
+                if let Err(diagnostic) = check_bound(context, owner, inputs, Some(index))? {
                     return Ok(Err(diagnostic));
                 }
 
@@ -262,7 +342,7 @@ fn walk(
             }
             ClauseStep::Range(start, end) => {
                 for bound in [start, end] {
-                    if let Err(diagnostic) = check_bound(context, inputs, bound.as_ref())? {
+                    if let Err(diagnostic) = check_bound(context, owner, inputs, bound.as_ref())? {
                         return Ok(Err(diagnostic));
                     }
                 }
@@ -277,11 +357,11 @@ fn walk(
             }
         };
 
-        steps.push(resolved);
+        resolved_steps.push(resolved);
         ty = next;
     }
 
-    let path = AccessPath::new(entry.root(), steps);
+    let path = AccessPath::new(root, resolved_steps);
 
     let path = match (entry.borrow(), parameter_borrow) {
         (Some(BorrowKind::Mutable), _) if way.shared || parameter_borrow == Some(BorrowKind::Shared) => {
@@ -299,6 +379,7 @@ fn walk(
 /// Checks that an index or a bound is an integer literal or a path to a `usize` value.
 fn check_bound(
     context: &CompilationBindingContext<'_>,
+    owner: AnySymbolId,
     inputs: &ClauseInputs,
     bound: Option<&ClauseBound>,
 ) -> BindingQueryResult<Result<(), Diagnostic>> {
@@ -306,7 +387,7 @@ fn check_bound(
         return Ok(Ok(()));
     };
 
-    Ok(match walk(context, inputs, path)? {
+    Ok(match walk(context, owner, inputs, path)? {
         Ok((_, Some(ty))) if matches!(shape(context, &ty)?, Shape::Index) => Ok(()),
         Ok(_) => Err(path.unsupported()),
         Err(diagnostic) => Err(diagnostic),

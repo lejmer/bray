@@ -3434,6 +3434,49 @@ fn an_imported_callable_type_keeps_its_borrows_clause() {
 }
 
 #[test]
+fn an_imported_write_set_keeps_the_static_parts_that_it_names() {
+    let provider = compilation(
+        r#"
+        module api;
+
+        using core.atomic;
+
+        struct Stats { hits: core.atomic.Atomic<usize>; misses: core.atomic.Atomic<usize>; }
+
+        static STATS: Stats = { hits = core.atomic.initialize<usize>(0), misses = core.atomic.initialize<usize>(0) };
+
+        func hit() writes(STATS.hits) { core.atomic.store<usize, 0>(&STATS.hits, 1); }
+        "#,
+    );
+
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+
+    for (clause, valid) in [
+        ("example.package.api.STATS.hits", true),
+        ("example.package.api.STATS", true),
+        ("example.package.api.STATS.misses", false),
+        ("external", false),
+        ("", false),
+    ] {
+        let consumer = execution_consumer(
+            &provider,
+            &format!(
+                "module app; using example.package.api; func caller() writes({clause}) {{ example.package.api.hit(); }}"
+            ),
+        );
+
+        if valid {
+            bray_testing::assert_diagnostic_free(consumer.check_diagnostics(), true, clause);
+        } else {
+            bray_testing::assert_goal_state_diagnostic_kind(
+                consumer.check_diagnostics(),
+                bray_diagnostics::DiagnosticKind::CheckingWriteSetExceeded,
+            );
+        }
+    }
+}
+
+#[test]
 fn recursion_through_imported_generic_code_ends_when_every_call_goes_deeper() {
     let provider = compilation(
         r#"

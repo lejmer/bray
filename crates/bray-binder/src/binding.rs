@@ -26,9 +26,9 @@ pub(crate) use error::BindingResult;
 pub(crate) use expression::{EntryScope, ExpressionBinder};
 pub(crate) use name::symbol_name;
 pub use type_expression::{
-    AccessPathClauses, CallableTypeQualifiers, ClauseBound, ClauseName, ClausePath, ClauseStep, TypeExpressionBinder,
-    TypeExpressionImports, TypeExpressionScope, TypeParameterBinding, bind_access_path_clauses, bind_callable_abi,
-    callable_execution_properties, generic_argument_count_diagnostic, is_isolation,
+    AccessPathClauses, CallableTypeQualifiers, ClauseBound, ClauseName, ClausePath, ClauseRoot, ClauseStep,
+    TypeExpressionBinder, TypeExpressionImports, TypeExpressionScope, TypeParameterBinding, bind_access_path_clauses,
+    bind_callable_abi, callable_execution_properties, generic_argument_count_diagnostic, is_isolation,
 };
 
 #[cfg(test)]

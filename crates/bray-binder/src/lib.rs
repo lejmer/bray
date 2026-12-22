@@ -14,11 +14,12 @@ mod unit;
 
 pub use binder::BinderDependency;
 pub use binding::{
-    AccessPathClauses, BindingError, CallableTypeQualifiers, ClauseBound, ClauseName, ClausePath, ClauseStep,
-    TypeExpressionBinder, TypeExpressionImports, TypeExpressionScope, TypeParameterBinding, bind_access_path_clauses,
-    bind_callable_abi, bind_callable_type_directives, bind_directive_template, bind_expression_candidates,
-    bind_expression_candidates_with_syntax, bind_member_callable_template, callable_execution_properties,
-    generic_argument_count_diagnostic, is_isolation, malformed_directive_argument_diagnostic, qualified_union_variant,
+    AccessPathClauses, BindingError, CallableTypeQualifiers, ClauseBound, ClauseName, ClausePath, ClauseRoot,
+    ClauseStep, TypeExpressionBinder, TypeExpressionImports, TypeExpressionScope, TypeParameterBinding,
+    bind_access_path_clauses, bind_callable_abi, bind_callable_type_directives, bind_directive_template,
+    bind_expression_candidates, bind_expression_candidates_with_syntax, bind_member_callable_template,
+    callable_execution_properties, generic_argument_count_diagnostic, is_isolation,
+    malformed_directive_argument_diagnostic, qualified_union_variant,
 };
 pub use entry::{
     BoundUnitBindingError, bind_anonymous_callable, bind_callable_body, bind_callable_type_clause,
@@ -26,10 +27,10 @@ pub use entry::{
     bind_predicate_clause_expressions, bind_predicate_definition, bind_runtime_default, bind_target_gate,
 };
 pub use lookup::{
-    BoundImplementationUsing, ImportedPathRoot, NameAccess, access_path_tokens, bind_implementation_using,
-    bind_named_trait_implementation_path, bind_owner_surface_path, bind_surface_path_with_member_lookup,
-    can_access_symbol, check_member_access, member_name_candidates, module_path_candidates, using_covers_path,
-    using_scope_contains,
+    BoundImplementationUsing, ImportedPathRoot, NameAccess, NamedPath, access_path_tokens, bind_implementation_using,
+    bind_named_trait_implementation_path, bind_owner_static, bind_owner_surface_path,
+    bind_surface_path_with_member_lookup, can_access_symbol, check_member_access, member_name_candidates,
+    module_path_candidates, using_covers_path, using_scope_contains,
 };
 pub use query::{
     BindingQueryContext, BindingQueryError, BindingQueryResult, BindingSymbolQueryEvaluator, InherentTypeMemberLookup,

@@ -143,7 +143,9 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
 
         diagnostics.add_range(clause_diagnostics);
 
-        resolve_access_clauses(context, &ClauseInputs::of_type(callable), &clauses, &mut diagnostics)?
+        let inputs = ClauseInputs::of_type(callable);
+
+        resolve_access_clauses(context, owner, &inputs, &AccessClauses::default(), &clauses, &mut diagnostics)?
     } else {
         AccessClauses::default()
     };
