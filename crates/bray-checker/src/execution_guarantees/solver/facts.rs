@@ -58,6 +58,12 @@ impl FactGroups {
         self.graphs.lock().expect(POISONED).values().map(Graph::calculated_ranges).sum()
     }
 
+    /// Returns how often the graphs followed the links between a pair of sums.
+    #[cfg(test)]
+    pub(crate) fn compared_pairs(&self) -> usize {
+        self.graphs.lock().expect(POISONED).values().map(Graph::compared_pairs).sum()
+    }
+
     fn group(&self, facts: &[Fact]) -> SharedGroup {
         let mut key = facts.iter().map(fact_key).collect::<Vec<_>>();
 

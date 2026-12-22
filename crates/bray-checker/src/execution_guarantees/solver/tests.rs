@@ -195,6 +195,30 @@ fn a_run_of_operations_calculates_each_range_once() {
 }
 
 #[test]
+fn a_run_of_sums_compares_each_pair_a_few_times() {
+    const LENGTH: usize = 32;
+
+    let cache = super::FactGroups::new(types());
+    let mut facts = super::Facts::new([]);
+    let mut result = value(SMALL);
+
+    for slot in 1..=u32::try_from(LENGTH).expect("the run is short") {
+        let sum = is(Add, &result, &value(SMALL));
+
+        result = value(LARGE + slot);
+
+        assert_eq!(
+            facts.decide(&is(LessEqual, &sum, &integer(4 * i64::from(slot) + 4)), &cache),
+            Some(true)
+        );
+
+        facts.add(&(is(Operator::Equal, &result, &sum), true));
+    }
+
+    assert!(cache.compared_pairs() <= 6 * LENGTH * LENGTH, "{}", cache.compared_pairs());
+}
+
+#[test]
 fn a_growing_chain_of_facts_is_learned_once() {
     const LENGTH: usize = 9;
 

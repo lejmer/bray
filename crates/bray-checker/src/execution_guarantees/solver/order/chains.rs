@@ -1,10 +1,12 @@
 use std::collections::{BTreeSet, VecDeque};
 
-use hashbrown::HashMap;
+use hashbrown::{HashMap, HashSet};
 use num_bigint::BigInt;
 
 use super::super::range::Range;
+use super::heights::Heights;
 use super::limits::{Limit, LimitByLevel};
+use super::links::{LinkChange, Links};
 use super::terms::Term;
 
 /// The known limits between sums, with everything that chains of them say. Every limit that a chain gives a sum and zero
@@ -14,8 +16,9 @@ use super::terms::Term;
 pub(super) struct Chains {
     /// The most by which each sum exceeds zero, and the most by which zero exceeds each sum.
     ends: [Vec<LimitByLevel>; 2],
-    /// What each sum is limited by, and what it limits. Limits that involve zero aren't here.
-    links: [Vec<Vec<(usize, LimitByLevel)>>; 2],
+    links: Links,
+    /// Values for which the links hold, when these limits go on from other ones.
+    heights: Option<Heights>,
     /// Which sums links connect, as a sum that each one leads to.
     parents: Vec<usize>,
     /// The level, the end and the sum of each range that got smaller.
@@ -29,7 +32,7 @@ pub(super) struct Chains {
 #[derive(Clone)]
 enum Change {
     End(usize, usize, LimitByLevel),
-    Link(usize, usize, Option<LimitByLevel>),
+    Link(LinkChange),
     /// A sum that didn't lead to another one before.
     Parent(usize),
 }
@@ -38,7 +41,8 @@ impl Chains {
     pub(super) fn new() -> Self {
         Self {
             ends: [Vec::new(), Vec::new()],
-            links: [Vec::new(), Vec::new()],
+            links: Links::default(),
+            heights: None,
             parents: Vec::new(),
             pending: BTreeSet::new(),
             routes: HashMap::new(),
@@ -48,7 +52,11 @@ impl Chains {
 
     /// Goes on from other limits, which stay as they are.
     pub(super) fn after(other: &Self) -> Self {
-        Self { changes: Vec::new(), ..other.clone() }
+        Self {
+            changes: Vec::new(),
+            heights: Some(Heights::of(&other.links)),
+            ..other.clone()
+        }
     }
 
     pub(super) fn add_sum(&mut self) {
@@ -59,10 +67,10 @@ impl Chains {
         }
 
         self.parents.push(self.parents.len());
+        self.links.add_sum();
 
-        for side in [0, 1] {
-            self.ends[side].push(zero.clone());
-            self.links[side].push(Vec::new());
+        for ends in &mut self.ends {
+            ends.push(zero.clone());
         }
     }
 
@@ -75,18 +83,8 @@ impl Chains {
         for change in self.changes.drain(changes..).rev() {
             match change {
                 Change::End(end, sum, old) => self.ends[end][sum] = old,
-                Change::Link(left, right, old) => {
-                    for (links, from, to) in [(0, left, right), (1, right, left)] {
-                        let links = &mut self.links[links][from];
-
-                        match &old {
-                            Some(old) => find(links, to).expect("the link was there before").clone_from(old),
-                            None => {
-                                links.pop();
-                            }
-                        }
-                    }
-
+                Change::Link(change) => {
+                    self.links.undo(change);
                     self.routes.clear();
                 }
                 Change::Parent(sum) => self.parents[sum] = sum,
@@ -95,10 +93,14 @@ impl Chains {
 
         self.pending.clear();
         self.parents.truncate(sums);
+        self.links.truncate(sums);
 
-        for side in [0, 1] {
-            self.ends[side].truncate(sums);
-            self.links[side].truncate(sums);
+        if let Some(heights) = &mut self.heights {
+            heights.truncate(sums);
+        }
+
+        for ends in &mut self.ends {
+            ends.truncate(sums);
         }
     }
 
@@ -116,27 +118,15 @@ impl Chains {
             return false;
         }
 
-        let old = find(&mut self.links[0][left], right).cloned();
-
-        if old.as_ref().is_some_and(|known| known.is_within(level, limit)) {
+        let Some(change) = self.links.tighten(left, right, level, limit) else {
             return false;
+        };
+
+        if let Some(heights) = &mut self.heights {
+            heights.add(left, right);
         }
 
-        let mut new = old.clone().unwrap_or_default();
-
-        new.tighten(level, limit.clone());
-
-        // Both tables keep the limit, so that chains can be followed in both directions.
-        for (links, from, to) in [(0, left, right), (1, right, left)] {
-            let links = &mut self.links[links][from];
-
-            match find(links, to) {
-                Some(known) => known.clone_from(&new),
-                None => links.push((to, new.clone())),
-            }
-        }
-
-        self.changes.push(Change::Link(left, right, old));
+        self.changes.push(Change::Link(change));
         self.routes.clear();
 
         let (left_root, right_root) = (self.root(left), self.root(right));
@@ -148,11 +138,20 @@ impl Chains {
             self.changes.push(Change::Parent(last));
         }
 
+        if left == right {
+            return true;
+        }
+
         // What limits one of them limits the other one now, too.
         for (end, sum, through) in [(0, left, right), (1, right, left)] {
-            for (from, known) in self.ends[end][through].clone().iter() {
+            // The range can't be borrowed while the other one changes.
+            let ends = std::mem::take(&mut self.ends[end][through]);
+
+            for (from, known) in ends.iter() {
                 self.tighten(end, sum, level.max(*from), &known.plus(limit));
             }
+
+            self.ends[end][through] = ends;
         }
 
         true
@@ -225,15 +224,15 @@ impl Chains {
                     }
 
                     // The links can't be borrowed while the ends that they lead to change.
-                    let links = std::mem::take(&mut self.links[1 - end][sum]);
+                    let links = std::mem::take(&mut self.links);
 
-                    for (other, link) in &links {
+                    for (other, link) in links.of(1 - end, sum) {
                         for (from, link) in link.iter() {
-                            self.tighten(end, *other, level.max(*from), &limit.plus(link));
+                            self.tighten(end, other, level.max(*from), &limit.plus(link));
                         }
                     }
 
-                    self.links[1 - end][sum] = links;
+                    self.links = links;
 
                     changed.insert((end, sum));
                 }
@@ -263,48 +262,26 @@ impl Chains {
         &self.ends[end][sum]
     }
 
-    /// Whether no chain of links leads back to its start with less than it began with.
+    /// Whether no chain of links leads back to its start with less than it began with. Only links that go on from other
+    /// ones are checked.
     pub(super) fn is_possible(&mut self) -> bool {
-        let links = &self.links[0];
-        let mut reached = vec![Limit::new(BigInt::ZERO); links.len()];
-        let mut pending = (0..links.len()).filter(|sum| !links[*sum].is_empty()).collect::<Vec<_>>();
-        let mut rounds = 0;
+        self.heights.as_mut().is_none_or(|heights| heights.exist(&self.links))
+    }
 
-        while !pending.is_empty() {
-            if rounds > links.len() {
-                return false;
-            }
+    /// Returns the sums that links connect a sum with in one direction, and the sum itself.
+    pub(super) fn connected(&self, side: usize, sum: usize) -> HashSet<usize> {
+        let mut found = HashSet::from([sum]);
+        let mut pending = vec![sum];
 
-            let mut next = Vec::new();
-
-            for from in pending {
-                for (to, limit) in last_limits(&links[from]) {
-                    let candidate = reached[from].plus(limit);
-
-                    if candidate.offset < reached[to].offset {
-                        reached[to] = candidate;
-                        next.push(to);
-                    }
+        while let Some(sum) = pending.pop() {
+            for (other, _) in self.links.of(side, sum) {
+                if found.insert(other) {
+                    pending.push(other);
                 }
             }
-
-            next.sort_unstable();
-            next.dedup();
-            pending = next;
-            rounds += 1;
         }
 
-        let strict = links
-            .iter()
-            .enumerate()
-            .flat_map(|(from, links)| {
-                last_limits(links)
-                    .filter(|(_, limit)| !limit.inclusive)
-                    .map(move |(to, limit)| (from, to, limit.clone()))
-            })
-            .collect::<Vec<_>>();
-
-        strict.into_iter().all(|(from, to, limit)| self.allows(from, to, &limit))
+        found
     }
 
     /// Whether `left` can exceed `right` by at most `limit`, as far as the links back say.
@@ -333,7 +310,7 @@ impl Chains {
 
     /// The most by which `left` exceeds `right`, as far as chains that avoid zero say.
     pub(super) fn linked(&mut self, left: usize, right: usize) -> Option<&Limit> {
-        if self.links[0][left].is_empty() || self.links[1][right].is_empty() || self.root(left) != self.root(right) {
+        if !self.links.has(0, left) || !self.links.has(1, right) || self.root(left) != self.root(right) {
             return None;
         }
 
@@ -346,8 +323,6 @@ impl Chains {
             (left, right)
         };
 
-        let links = &self.links[usize::from(is_reversed)];
-
         self.routes
             .entry((first, is_reversed))
             .or_insert_with(|| {
@@ -359,7 +334,7 @@ impl Chains {
                         continue;
                     }
 
-                    for (to, limit) in last_limits(&links[from]) {
+                    for (to, limit) in self.links.last(usize::from(is_reversed), from) {
                         let candidate = start.plus(limit);
 
                         if reached.get(&to).is_none_or(|known| candidate < *known) {
@@ -389,7 +364,7 @@ impl Chains {
 
     /// Whether links connect a sum with other ones.
     pub(super) fn has_links(&self, sum: usize) -> bool {
-        self.links.iter().any(|links| !links[sum].is_empty())
+        self.links.has(0, sum) || self.links.has(1, sum)
     }
 
     pub(super) fn root(&self, mut sum: usize) -> usize {
@@ -399,14 +374,4 @@ impl Chains {
 
         sum
     }
-}
-
-fn find(links: &mut [(usize, LimitByLevel)], sum: usize) -> Option<&mut LimitByLevel> {
-    links.iter_mut().find(|(other, _)| *other == sum).map(|(_, limit)| limit)
-}
-
-fn last_limits(links: &[(usize, LimitByLevel)]) -> impl Iterator<Item = (usize, &Limit)> {
-    links
-        .iter()
-        .map(|(sum, limit)| (*sum, limit.last().expect("a link has a limit")))
 }
