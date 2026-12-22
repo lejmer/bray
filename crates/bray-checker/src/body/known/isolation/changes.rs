@@ -46,7 +46,7 @@ impl Isolations<'_, '_> {
     pub(super) fn gives_address_of(&self, location: BodyLocation, storage: MirStorageId) -> bool {
         let leads_there = |operation, operand: &MirOperand| {
             self.names
-                .may_reach(BodyLocation::Operation(operation), Some(operand))
+                .may_reach(BodyLocation::Operation(operation), Some(operand), self.paths)
                 .into_iter()
                 .any(|loan| self.loans().loan(loan).place().storage() == storage)
         };
@@ -184,14 +184,15 @@ impl Isolations<'_, '_> {
         })
     }
 
-    /// Whether the body may have run an operation that `is_relevant` accepts when it gets to a location.
+    /// Whether the body may have run an operation that `is_relevant` accepts when it gets to a location on the paths that
+    /// count.
     fn may_run(&self, location: BodyLocation, is_relevant: impl Fn(MirOperationId) -> bool) -> bool {
         let own = self.premises.facts.block(location);
         let mut before = BTreeSet::new();
         let mut pending = self.premises.facts.predecessors(own).to_vec();
 
         while let Some(block) = pending.pop() {
-            if before.insert(block) {
+            if self.is_reached(block) && before.insert(block) {
                 pending.extend(self.premises.facts.predecessors(block));
             }
         }

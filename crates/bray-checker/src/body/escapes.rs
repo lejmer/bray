@@ -5,13 +5,13 @@ use bray_ir::{
     MirBlockId, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirSourceAnchor, MirStorageKind,
     MirSuccessor, MirTerminatorKind, MirUnit,
 };
-use bray_symbols::{AccessPath, AccessPathRoot, ConstantTermId, SemanticValueStoreError, StaticSymbolId, TypeId};
+use bray_symbols::{AccessPath, AccessPathRoot, SemanticValueStoreError, StaticSymbolId, TypeId};
 
 use super::BodyFacts;
 use super::accesses::{BodyOwnership, source};
 use super::apart::stored_behind_other_element;
 use super::completion::{Completion, completion_at};
-use super::dataflow::{BodyLocation, ForwardAnalysis, solve_forward};
+use super::dataflow::{BodyLocation, ForwardAnalysis, ForwardResults, solve_forward};
 use super::dense::DenseSet;
 use super::loans::{BodyLoans, LoanAnalysis, LoanId, LoanOrigin, LoanState, Loans, UnseenStores};
 use super::obligations::Obligations;
@@ -169,7 +169,7 @@ pub fn escaping_borrows(
     }
 
     // A lent borrow that is stored outside is already an error there.
-    for (loan, location) in first_broken_isolations(ownership, &analysis) {
+    for (loan, location) in first_broken_isolations(ownership, &analysis, held, facts.order().iter()) {
         if !escaping.contains_key(&(loan, BorrowExit::Storage)) {
             escaping.insert((loan, BorrowExit::Isolation), location);
         }
@@ -212,38 +212,53 @@ fn undeclared_in_result(
     kept.chain(led_to).chain(unnamed).collect()
 }
 
-/// Finds the borrows that a result of a body keeps although its declaration doesn't allow that when some conditions hold
-/// at the entry of the body. Only what control can get to then counts.
-pub fn escaping_results_from(
-    ownership: &BodyOwnership<'_>,
-    obligations: &Obligations<'_>,
-    entry: &[ConstantTermId],
-) -> Result<Vec<EscapingBorrow>, SemanticValueStoreError> {
+/// The paths through a body that control can take when some conditions hold at its entry.
+pub struct EntryPaths {
+    /// The blocks that control never gets to then.
+    pub(super) unreached: BTreeSet<MirBlockId>,
+    /// What holds each loan on those paths.
+    pub(super) held: ForwardResults<LoanState>,
+}
+
+impl EntryPaths {
+    pub(super) fn new(unit: &MirUnit, facts: &BodyFacts, loans: &Loans<'_>, unreached: BTreeSet<MirBlockId>) -> Self {
+        let analysis = ReachedPaths {
+            analysis: &LoanAnalysis::new(unit, facts, loans),
+            unreached: &unreached,
+        };
+
+        let held = solve_forward(unit, facts, &analysis);
+
+        Self { unreached, held }
+    }
+}
+
+/// Finds the borrows that a body keeps in its result, or in storage that is isolated from them, although its declaration
+/// doesn't allow that on some paths.
+pub fn escaping_borrows_on(ownership: &BodyOwnership<'_>, paths: &EntryPaths) -> Vec<EscapingBorrow> {
     let BodyOwnership { unit, facts, loans: BodyLoans { loans, .. }, .. } = ownership;
 
-    let unreached = obligations.unreached_from(entry)?;
-
-    let analysis = ReachedPaths {
-        analysis: &LoanAnalysis::new(unit, facts, loans),
-        unreached: &unreached,
-    };
-
-    let held = solve_forward(unit, facts, &analysis);
+    let analysis = LoanAnalysis::new(unit, facts, loans);
+    let blocks = facts.order().iter().filter(|block| !paths.unreached.contains(block));
     let mut escaping = BTreeMap::new();
 
-    for block in facts.order().iter().filter(|block| !unreached.contains(block)) {
-        held.replay(&analysis, unit, *block, |location, state| {
+    for block in blocks.clone() {
+        paths.held.replay(&analysis, unit, *block, |location, state| {
             let Some(Completion { result: Some(result) }) = completion_at(unit, location) else {
                 return;
             };
 
-            for loan in undeclared_in_result(unit, analysis.analysis, loans, state, result) {
+            for loan in undeclared_in_result(unit, &analysis, loans, state, result) {
                 escaping.entry((loan, BorrowExit::Result)).or_insert(location);
             }
         });
     }
 
     drop_vouched_results(ownership, &mut escaping);
+
+    for (loan, location) in first_broken_isolations(ownership, &analysis, &paths.held, blocks) {
+        escaping.insert((loan, BorrowExit::Isolation), location);
+    }
 
     let mut found = Vec::with_capacity(escaping.len());
 
@@ -255,7 +270,7 @@ pub fn escaping_results_from(
         }
     }
 
-    Ok(found)
+    found
 }
 
 /// Follows a forward analysis only along the paths that don't go through some blocks.
@@ -456,9 +471,11 @@ fn first_stores(
 
 /// Finds where each loan that breaks an `isolated(...)` postcondition of the body's declaration first gets into what the
 /// other input reaches.
-fn first_broken_isolations(
+fn first_broken_isolations<'blocks>(
     ownership: &BodyOwnership<'_>,
     analysis: &LoanAnalysis<'_>,
+    held: &ForwardResults<LoanState>,
+    blocks: impl Iterator<Item = &'blocks MirBlockId>,
 ) -> BTreeMap<LoanId, BodyLocation> {
     let mut found = BTreeMap::new();
 
@@ -466,21 +483,18 @@ fn first_broken_isolations(
         return found;
     }
 
-    for block in ownership.facts.order() {
-        ownership
-            .loans
-            .held
-            .replay(analysis, ownership.unit, *block, |location, state| {
-                let BodyLocation::Operation(id) = location else {
-                    return;
-                };
+    for block in blocks {
+        held.replay(analysis, ownership.unit, *block, |location, state| {
+            let BodyLocation::Operation(id) = location else {
+                return;
+            };
 
-                let operation = ownership.unit.operation(id).expect("a block lists operations of its body");
+            let operation = ownership.unit.operation(id).expect("a block lists operations of its body");
 
-                for (loan, _) in analysis.after(state, id, operation).broken_isolations(&ownership.loans.loans) {
-                    found.entry(loan).or_insert(location);
-                }
-            });
+            for (loan, _) in analysis.after(state, id, operation).broken_isolations(&ownership.loans.loans) {
+                found.entry(loan).or_insert(location);
+            }
+        });
     }
 
     found

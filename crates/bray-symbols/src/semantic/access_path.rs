@@ -126,8 +126,8 @@ impl<I: SemanticIds> Isolation<I> {
     }
 }
 
-/// What the unconditional `borrows(...)` and `writes(...)` clauses of a declaration, a lambda or a callable type name, and
-/// the `isolated(...)` conditions of its unconditional `requires(...)` and `ensures(...)` clauses.
+/// What the `borrows(...)` and `writes(...)` clauses of a declaration, a lambda or a callable type name, and the
+/// `isolated(...)` conditions of its `requires(...)` and `ensures(...)` clauses, for every call or in a `when(...)` group.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub struct AccessClauses<I: SemanticIds = SymbolIds> {
     borrows: Option<Arc<[AccessPath<I>]>>,
@@ -178,17 +178,8 @@ impl<I: SemanticIds> AccessClauses<I> {
         &self.isolated
     }
 
-    /// Returns only the `borrows(...)` and `writes(...)` clauses.
-    #[must_use]
-    pub fn without_isolated(self) -> Self {
-        Self {
-            required: Arc::new([]),
-            isolated: Arc::new([]),
-            ..self
-        }
-    }
-
-    /// Returns the clauses that allow only what these and `other` both allow, with the `isolated(...)` conditions of these.
+    /// Returns the clauses that allow only what these and `other` both allow. They require what these require and promise
+    /// what either promises. The promises of `other` that these don't have come first.
     pub fn narrowed_by(&self, other: &Self) -> Self {
         let both = |left: &Option<Arc<[AccessPath<I>]>>, right: &Option<Arc<[AccessPath<I>]>>| {
             let (Some(left), Some(right)) = (left, right) else {
@@ -211,7 +202,13 @@ impl<I: SemanticIds> AccessClauses<I> {
             borrows: both(&self.borrows, &other.borrows),
             writes: both(&self.writes, &other.writes),
             required: Arc::clone(&self.required),
-            isolated: Arc::clone(&self.isolated),
+            isolated: other
+                .isolated
+                .iter()
+                .filter(|isolation| !self.isolated.contains(isolation))
+                .chain(self.isolated.iter())
+                .cloned()
+                .collect(),
         }
     }
 

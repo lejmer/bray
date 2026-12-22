@@ -380,7 +380,7 @@ fn push_contract_expressions(
         matches!(
             kind,
             DeclarationPredicateClauseKind::Requires | DeclarationPredicateClauseKind::Ensures
-        ) && bray_binder::is_isolation(expression)
+        ) && expression.is_isolation()
     };
 
     for expression in expressions.into_iter().filter(|expression| !is_isolation(expression)) {

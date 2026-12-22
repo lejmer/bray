@@ -479,9 +479,7 @@ impl Compilation {
             return Ok(AccessClauses::default());
         };
 
-        guarded_access_clauses(&self.binding_context(cancellation)?, callable, group)
-            .map(AccessClauses::without_isolated)
-            .map_err(binding_query_error)
+        guarded_access_clauses(&self.binding_context(cancellation)?, callable, group).map_err(binding_query_error)
     }
 
     /// Returns what a call can keep and change on an entry domain of a declaration or a lambda whose guards limit it.

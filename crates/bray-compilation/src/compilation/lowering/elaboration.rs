@@ -461,12 +461,12 @@ impl Compilation {
             Some((exposed, calls)) => {
                 self.analyze_body(exposed, &calls, key, BodyScope::default(), cancellation, |analysis| {
                     self.with_proofs(analysis, key, cancellation, |proofs| {
-                        self.contract_errors(key, proofs, changed, cancellation)
+                        self.contract_errors(key, analysis.scope, proofs, changed, cancellation)
                     })
                 })?
                 .1
             }
-            None => self.contract_errors(key, proofs, changed, cancellation)?,
+            None => self.contract_errors(key, analysis.scope, proofs, changed, cancellation)?,
         };
 
         let errors = errors.merged(&missing);
@@ -505,6 +505,7 @@ impl Compilation {
     fn contract_errors(
         &self,
         key: &BoundUnitKey,
+        scope: BodyScope<'_>,
         proofs: &BodyProofs<'_>,
         changed: Option<BTreeMap<u32, DiagnosticOwnedInputChange>>,
         cancellation: &CancellationToken,
@@ -551,7 +552,7 @@ impl Compilation {
         }
 
         if !isolation_promises.is_empty() {
-            errors = errors.merged(&self.isolation_promise_errors(key, &isolation_promises, cancellation)?);
+            errors = errors.merged(&self.isolation_promise_errors(key, scope, &isolation_promises, cancellation)?);
         }
 
         if !values.is_empty() {

@@ -18,6 +18,7 @@ use bray_symbols::{
 use super::accesses::source;
 use super::callees::{KnownCallees, promised_facts};
 use super::dataflow::BodyLocation;
+use super::escapes::EntryPaths;
 use super::facts::BodyFacts;
 use super::filled_arrays::SourceElements;
 use super::known::{
@@ -462,6 +463,11 @@ impl<'body> Obligations<'body> {
         Ok(self.premises.at(self.known()?, location))
     }
 
+    /// Returns the `isolated(...)` postconditions of the body's declaration that nothing proves on some paths.
+    pub fn unproven_isolation_promises(&self, paths: &EntryPaths) -> Vec<DeclaredIsolation> {
+        self.premises.unproven_isolation_promises(Some(paths))
+    }
+
     /// Returns the requirements of the body's calls and the promises of its own declaration that nothing proves. Those that
     /// a contract asserts are checked at run time and need no proof.
     pub fn unproven_clauses(&self) -> Result<UnprovenClauses, SemanticValueStoreError> {
@@ -487,7 +493,7 @@ impl<'body> Obligations<'body> {
         unproven.requirements.extend(storage.requirements);
         unproven.postconditions.extend(storage.postconditions);
         unproven.isolations = self.premises.unproven_isolations();
-        unproven.isolation_promises = self.premises.unproven_isolation_promises();
+        unproven.isolation_promises = self.premises.unproven_isolation_promises(None);
 
         if calls_with_evident_requirements(unit)
             || clauses.promise_evident_conditions()

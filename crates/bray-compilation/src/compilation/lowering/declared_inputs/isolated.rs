@@ -9,6 +9,7 @@ use bray_ir::{MirOperationKind, MirUnit};
 use bray_symbols::{AccessPath, CallableSignatureQuery, Isolation, SymbolQueryRequest, TypeData, TypeId};
 
 use super::super::callees::called;
+use super::super::limited::BodyScope;
 use super::callable::{Callee, CalleeInputs, input_position};
 use super::stored::raw_pointer_target;
 use crate::compilation::Compilation;
@@ -51,11 +52,12 @@ impl Compilation {
         Ok(types)
     }
 
-    /// Returns the errors for the `isolated(...)` postconditions of a body's declaration that the body doesn't establish
-    /// and its author doesn't vouch for.
+    /// Returns the errors for the `isolated(...)` postconditions of a body's declaration that the body doesn't establish in
+    /// a `scope` and its author doesn't vouch for.
     pub(in crate::compilation::lowering) fn isolation_promise_errors(
         &self,
         key: &BoundUnitKey,
+        scope: BodyScope<'_>,
         unproven: &[DeclaredIsolation],
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticBag, FactQueryError> {
@@ -81,9 +83,10 @@ impl Compilation {
         };
 
         let node = self.execution_declaration_node(key.source())?;
-        let sources = isolation_postcondition_sources(node);
+        let sources = isolation_postcondition_sources(node, scope.group());
+        let declared = scope.clauses().map_or(declared, |clauses| clauses.isolated().to_vec());
 
-        // What the declarations around this one state comes first and has no source here.
+        // What the trait and the declarations around this one state comes first and has no source here.
         let stated = declared.iter().rev().zip(sources.iter().rev());
 
         let sources = unproven

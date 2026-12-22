@@ -578,7 +578,7 @@ where
         _ => None,
     };
 
-    conditions.is_some_and(|conditions| conditions.iter().all(crate::is_isolation))
+    conditions.is_some_and(|conditions| conditions.iter().all(ExpressionSyntax::is_isolation))
 }
 
 fn anchored_expression_sequence<C>(
@@ -595,22 +595,10 @@ where
         SyntaxKind::WhenClause => anchored_descendant::<_, bray_syntax::WhenClauseSyntax>(binding_context, anchor)
             .map(|clause| vec![clause.condition()]),
         // The declaration's clauses bind `isolated`, because its arguments are access paths.
-        SyntaxKind::RequiresClause => {
-            anchored_descendant::<_, RequiresClauseSyntax>(binding_context, anchor).map(|clause| {
-                clause
-                    .expressions()
-                    .filter(|expression| !crate::is_isolation(expression))
-                    .collect()
-            })
-        }
-        SyntaxKind::EnsuresClause => {
-            anchored_descendant::<_, EnsuresClauseSyntax>(binding_context, anchor).map(|clause| {
-                clause
-                    .expressions()
-                    .filter(|expression| !crate::is_isolation(expression))
-                    .collect()
-            })
-        }
+        SyntaxKind::RequiresClause => anchored_descendant::<_, RequiresClauseSyntax>(binding_context, anchor)
+            .map(|clause| clause.expressions().filter(|expression| !expression.is_isolation()).collect()),
+        SyntaxKind::EnsuresClause => anchored_descendant::<_, EnsuresClauseSyntax>(binding_context, anchor)
+            .map(|clause| clause.expressions().filter(|expression| !expression.is_isolation()).collect()),
         SyntaxKind::WithClause => anchored_descendant::<_, WithClauseSyntax>(binding_context, anchor).map(|clause| {
             clause
                 .expressions()

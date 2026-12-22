@@ -6,27 +6,29 @@ use super::evidence::{IsolatedStorage, Leads};
 use super::storage::Isolations;
 use crate::body::completion::{changed_inputs, completion_at};
 use crate::body::dataflow::BodyLocation;
+use crate::body::escapes::EntryPaths;
 use crate::body::known::find::BodyPremises;
 use crate::body::loans::{DeclaredIsolation, EndChanges, InputPath};
 use crate::body::terms::BodyTerms;
 
 impl BodyPremises<'_> {
     /// Returns the `isolated(...)` postconditions of the body's declaration that don't hold wherever the body completes
-    /// normally, as far as the body shows.
-    pub(in crate::body) fn unproven_isolation_promises(&self) -> Vec<DeclaredIsolation> {
+    /// normally, as far as the body shows. When there are `paths`, only the completions on them count.
+    pub(in crate::body) fn unproven_isolation_promises(&self, paths: Option<&EntryPaths>) -> Vec<DeclaredIsolation> {
         let promised = self.terms.loans().rules.body.map_or(&[][..], |declared| &declared.isolated);
 
         if promised.is_empty() {
             return Vec::new();
         }
 
-        let isolations = Isolations::new(self);
+        let isolations = Isolations::new(self, paths);
         let changed = changed_inputs(self.unit, self.facts, self.constants);
 
         let completions = self
             .facts
             .order()
             .iter()
+            .filter(|block| isolations.is_reached(**block))
             .flat_map(|block| {
                 let operations = self.block(*block).operations().iter();
 
@@ -89,7 +91,7 @@ impl Isolations<'_, '_> {
             .and_then(|from| self.input_storage(from.position))
             .map(|storage| MirOperand::Move(MirPlace::new(storage, [], self.storage_type(storage))));
 
-        let reached = self.names.may_reach(location, operand.as_ref());
+        let reached = self.names.may_reach(location, operand.as_ref(), self.paths);
 
         let leads = from.map(|from| (from, self.leads_at(location, from.position)));
 

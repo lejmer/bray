@@ -75,6 +75,7 @@ mod generic_selection;
 mod generic_static_clauses;
 mod growing_types;
 mod guarded_clauses;
+mod guarded_isolation;
 mod guarded_value_clauses;
 mod hidden_borrows;
 mod hidden_callables;

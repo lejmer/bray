@@ -6,8 +6,9 @@ use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::BoundUnitKey;
-use bray_checker::body::escaping_results_from;
+use bray_checker::body::escaping_borrows_on;
 use bray_checker::escaping_borrow_diagnostics;
+use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticBag;
 use bray_ir::{MirOperationKind, MirUnit};
 use bray_lowering::EndCalls;
@@ -60,6 +61,15 @@ impl<'a> BodyScope<'a> {
     pub(super) fn known(self, key: &BoundUnitKey) -> KnownConditions {
         KnownConditions::of_unit(key).with_guards(self.guards().iter().copied())
     }
+
+    /// Returns the innermost `when(...)` group of the body's own declaration that the clauses are from, when they are from
+    /// one.
+    pub(super) fn group(self) -> Option<SyntaxAnchor> {
+        match self.limit {
+            Some(limit) => limit.group,
+            None => self.guard.and_then(|guard| guard.chain.last().copied()),
+        }
+    }
 }
 
 /// The conditions on the inputs of a call that its guards ask for, and the clauses that limit the call then.
@@ -70,6 +80,8 @@ type GuardedClauses = (Arc<[ConstantTermId]>, AccessClauses);
 pub(super) struct EntryLimit {
     pub(super) entry: Arc<[ConstantTermId]>,
     pub(super) clauses: AccessClauses,
+    /// The `when(...)` group that states it, unless the trait of the declaration does.
+    pub(super) group: Option<SyntaxAnchor>,
     /// The clause that states it, or the declaration when its trait states it.
     pub(super) source: SourceSpan,
 }
@@ -296,8 +308,11 @@ impl Compilation {
     ) -> Result<DiagnosticBag, FactQueryError> {
         let BodyProofs { ownership, obligations, own_clauses, .. } = *proofs;
 
-        let escaping =
-            escaping_results_from(ownership, obligations, &limit.entry).map_err(FactQueryError::SemanticValueStore)?;
+        let paths = obligations
+            .paths_from(&limit.entry)
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        let escaping = escaping_borrows_on(ownership, &paths);
 
         if !escaping.is_empty() {
             let symbols = self.symbol_graph()?;
@@ -310,6 +325,12 @@ impl Compilation {
                     |_| false,
                 )
             });
+        }
+
+        let unproven = obligations.unproven_isolation_promises(&paths);
+
+        if !unproven.is_empty() {
+            return self.isolation_promise_errors(key, analysis.scope, &unproven, cancellation);
         }
 
         // The check of the whole declaration reports a cleanup that it can't plan.
@@ -361,7 +382,8 @@ impl Compilation {
             limits.push(EntryLimit {
                 entry: conditions.into_parts().0.entry.into(),
                 clauses: self.unit_access_clauses(key, domain, cancellation)?,
-                source,
+                group: domain.group(),
+                source: domain.write_set.unwrap_or(source),
             });
         }
 
@@ -384,6 +406,7 @@ impl Compilation {
             limits.push(EntryLimit {
                 entry: domain.entry,
                 clauses: signature.value().clauses().narrowed_by(&domain.clauses),
+                group: None,
                 source: source_span(key.source()),
             });
         }

@@ -195,6 +195,7 @@ impl Compilation {
                 .map(|domain| EntryLimit {
                     entry: Arc::clone(&domain.entry),
                     clauses: declared.narrowed_by(&domain.clauses),
+                    group: None,
                     source: source_span(key.source()),
                 })
                 .collect();

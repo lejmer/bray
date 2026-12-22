@@ -7,8 +7,8 @@ use bray_diagnostics::{
 };
 use bray_source::SourceSpan;
 use bray_syntax::{
-    EnsuresClauseSyntax, ExecutesClauseSyntax, SourceSyntaxNode, SyntaxKind, SyntaxNodeView, SyntaxWalkControl,
-    SyntaxWalkEvent, walk_direct_child_nodes, walk_syntax_node,
+    EnsuresClauseSyntax, ExecutesClauseSyntax, ExpressionSyntax, SourceSyntaxNode, SyntaxKind, SyntaxNodeView,
+    SyntaxWalkControl, SyntaxWalkEvent, walk_direct_child_nodes, walk_syntax_node,
 };
 
 use super::{DeclaredExecutionProperty, ExecutionDeclaration, ExecutionDomain, ExecutionProperty};
@@ -44,6 +44,12 @@ pub fn declared_execution_properties(
                 SyntaxKind::EnsuresClause => {
                     domain.postconditions.push(anchor);
 
+                    let is_guarded = !domain.guards.is_empty() || !domain.static_guards.is_empty();
+
+                    if let Some(isolation) = isolated_entries(node).next().filter(|_| is_guarded) {
+                        domain.access_clause.get_or_insert(isolation);
+                    }
+
                     assertions.extend(
                         asserted_entries(node)
                             .map(|entry| ((domain.static_guards.clone(), domain.guards.clone()), entry)),
@@ -59,7 +65,13 @@ pub fn declared_execution_properties(
                 SyntaxKind::BorrowsClause | SyntaxKind::WritesClause
                     if !domain.guards.is_empty() || !domain.static_guards.is_empty() =>
                 {
-                    domain.access_clause.get_or_insert(node.source().span(node.range()));
+                    let clause = node.source().span(node.range());
+
+                    domain.access_clause.get_or_insert(clause);
+
+                    if node.kind() == SyntaxKind::WritesClause {
+                        domain.write_set.get_or_insert(clause);
+                    }
                 }
                 // The signature or the callable type states these clauses.
                 SyntaxKind::WritesClause => {
@@ -147,6 +159,16 @@ fn asserted_entries(clause: SyntaxNodeView<'_>) -> impl Iterator<Item = SourceSp
         .flat_map(|clause| clause.expressions().collect::<Vec<_>>())
         .filter_map(|entry| entry.primary_expression()?.assertion_expressions().next())
         .map(|assertion| assertion.source().span(assertion.range()))
+}
+
+/// Returns each `isolated(...)` condition among the entries of an `ensures(...)` clause.
+fn isolated_entries(clause: SyntaxNodeView<'_>) -> impl Iterator<Item = SourceSpan> {
+    clause
+        .cast::<EnsuresClauseSyntax>()
+        .into_iter()
+        .flat_map(|clause| clause.expressions().collect::<Vec<_>>())
+        .filter(ExpressionSyntax::is_isolation)
+        .map(|entry| entry.source().span(entry.range()))
 }
 
 /// Returns where a declaration, a lambda or a callable type states `const`.

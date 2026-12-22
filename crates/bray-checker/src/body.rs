@@ -63,7 +63,8 @@ pub use diagnostic::{
 pub use elaboration::{CleanupTypes, MutualBorrow, UnfinishedEnd, cleanup_plan, mutually_borrowing_owners};
 pub use emptied::{MovedTypes, UnrestoredMove, unrestored_moves};
 pub use escapes::{
-    BorrowExit, BorrowLimit, DefaultResult, EscapingBorrow, default_result, escaping_borrows, escaping_results_from,
+    BorrowExit, BorrowLimit, DefaultResult, EntryPaths, EscapingBorrow, default_result, escaping_borrows,
+    escaping_borrows_on,
 };
 pub use facts::BodyFacts;
 pub use filled_arrays::{SourceCount, SourceElements};
