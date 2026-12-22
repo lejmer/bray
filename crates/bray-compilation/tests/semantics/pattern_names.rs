@@ -410,3 +410,22 @@ fn pattern_binding_reports_ambiguous_lexical_and_subject_candidates() {
 
     assert!(bound.value().local_symbols().bindings().is_empty());
 }
+
+#[test]
+fn a_struct_pattern_on_another_type_still_binds_its_names() {
+    let header = "module app; union Choice { Empty; Full(value: u32); }";
+
+    for (body, pattern) in [
+        ("func f() { match 5 { case { x } {} } }", "{ x }"),
+        ("func f() { match 5 { case { x, .. } {} } }", "{ x, .. }"),
+        ("func f(pos choice: Choice) { match choice { case { x } {} } }", "{ x }"),
+    ] {
+        let errors = crate::support::fixtures::source_errors(&format!("{header} {body}"));
+
+        assert_eq!(
+            errors,
+            [(DiagnosticKind::CheckingIncompatiblePattern, pattern.to_owned())],
+            "{body}"
+        );
+    }
+}
