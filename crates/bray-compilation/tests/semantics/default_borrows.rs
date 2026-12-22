@@ -264,10 +264,24 @@ fn a_default_cannot_change_an_argument_that_the_function_takes_by_value() {
 }
 
 #[test]
+fn a_default_can_pass_a_constant_argument() {
+    for source in [
+        "func use(pos value: usize = pick<0>()) {} func call() { use(); }",
+        "func use(pos value: usize = { yield pick<FIVE>(); }) {} func call() { use(); }",
+        "func use(pos first: usize, pos value: usize = pick<0>()) {} func call() { use(1); }",
+        "struct Picked { value: usize = pick<0>(); } func call() { let picked: Picked = {}; }",
+        "union Picked { Value(value: usize = pick<0>()); } func call() { let picked = Picked.Value(); }",
+    ] {
+        assert_checked(
+            &format!("const FIVE: usize = 5; func pick<const N: usize>() -> usize {{ return N; }} {source}"),
+            None,
+        );
+    }
+}
+
+#[test]
 fn the_help_says_how_a_default_gets_an_argument_that_it_changes() {
-    let application = compilation(
-        "module app; func use(pos mut index: usize, pos seen: &mut usize = &mut index) {}",
-    );
+    let application = compilation("module app; func use(pos mut index: usize, pos seen: &mut usize = &mut index) {}");
 
     let diagnostics = application.check_diagnostics();
 
