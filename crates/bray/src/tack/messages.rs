@@ -199,7 +199,10 @@ mod tests {
         }
 
         fn message_arguments(&self, locales: &[&str]) -> Vec<OsString> {
-            let mut arguments = vec!["--message-catalogs".into(), self.bundle().into_os_string()];
+            // The toolchain makes its root absolute, which also replaces `/` separators on Windows.
+            let bundle = std::path::absolute(self.bundle()).expect("the bundle path must be valid");
+
+            let mut arguments = vec!["--message-catalogs".into(), bundle.into_os_string()];
 
             for locale in locales {
                 arguments.extend(["--locale".into(), OsString::from(locale)]);
