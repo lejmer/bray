@@ -1,12 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    BorrowCapabilityOrigin, BoundBlockId, BoundBlockItem, BoundCallableBodyKind, BoundExpressionId, BoundPatternId,
-    BoundReferenceTarget, CheckedExpressionSemantics, CheckedExpressionTypes, CheckedLiteralValues, CheckedPatterns,
-    CheckedSemanticSelections, DeclaredValueTypeTemplates, DeclaredValueTypeTerm, ExpressionTypeResult,
-    PlannedBorrowCapability, SelectedIterationSource, SemanticSelection, StorageAccess, StorageAccessId,
-    StorageAccessPurpose, StorageAccessRoot, StorageBinding, StorageBindingTarget, StorageIdentity, StoragePlan,
-    StoragePlanBuilder,
+    BorrowCapabilityOrigin, BoundBlockId, BoundBlockItem, BoundCallableBodyKind, BoundExpression, BoundExpressionId,
+    BoundPatternId, BoundReferenceTarget, CheckedExpressionSemantics, CheckedExpressionTypes, CheckedLiteralValues,
+    CheckedPatterns, CheckedSemanticSelections, DeclaredValueTypeTemplates, DeclaredValueTypeTerm, EntryInput,
+    ExpressionTypeResult, PlannedBorrowCapability, SelectedIterationSource, SemanticSelection, StorageAccess,
+    StorageAccessId, StorageAccessPurpose, StorageAccessRoot, StorageBinding, StorageBindingTarget, StorageIdentity,
+    StoragePlan, StoragePlanBuilder,
 };
 use bray_symbols::{
     AnySymbolId, BorrowKind, CallableSignatureQuery, CallableSymbolId, PredicateDefinitionSymbolId, ReceiverMode,
@@ -488,6 +488,14 @@ where
         Ok(Some(storage))
     }
 
+    /// Whether this unit is a postcondition that names what an input held when the body started.
+    fn names_entry(&self, input: EntryInput) -> bool {
+        matches!(self.request.semantic_context(), SemanticUnitContext::ContractClause(_))
+            && self.request.unit().tree().expressions().any(|(_, expression)| {
+                matches!(expression, BoundExpression::Name(name) if name.target() == BoundReferenceTarget::Entry(input))
+            })
+    }
+
     fn bind_entry(
         &mut self,
         target: StorageBindingTarget,
@@ -496,6 +504,12 @@ where
     ) -> Result<(), PlanError<C::UpstreamError>> {
         if self.builder().binding(target).is_some() {
             return Ok(());
+        }
+
+        if let Some(input) = target.reference_target().and_then(EntryInput::try_new)
+            && self.names_entry(input)
+        {
+            self.bind_entry(StorageBindingTarget::Entry(input), StorageIdentity::Entry(input), entry)?;
         }
 
         // A function's parameter is a binding of its own, like a local, and a borrow is a value that it holds. So the

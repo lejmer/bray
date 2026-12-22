@@ -233,6 +233,7 @@ impl ExecutionPlace {
                 BoundReferenceTarget::Local(parameter.into())
             }
             bray_bound_tree::StorageIdentity::PostconditionResult(result) => BoundReferenceTarget::Local(result.into()),
+            bray_bound_tree::StorageIdentity::Entry(input) => BoundReferenceTarget::Entry(input),
             kind => {
                 if let Some(reference) = storage
                     .binding_targets(bray_bound_tree::StorageBinding::Identity(identity))

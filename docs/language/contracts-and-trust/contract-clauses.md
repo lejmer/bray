@@ -40,7 +40,7 @@ Each condition in a `requires(...)` or `ensures(...)` list can rely on the condi
 `&&` relies on its left side.
 
 An `ensures(...)` clause describes the state when the declaration completes normally. It can't mention an owned
-parameter that the body changes or moves.
+parameter that the body changes or moves, except through `old`.
 
 Inside an `ensures(...)` clause for a declaration that completes with a value, `result` is the implicit postcondition
 binding for that normal completion value.
@@ -51,6 +51,19 @@ Inside callable contract clauses, `external` names storage outside the program. 
 or `writes(...)` entry and an argument of a predicate. [Write sets](../callables/effects-and-capabilities.md#write-sets)
 describe what it covers. Like `result`, it is not available in ordinary expression contexts, and it is not a reserved
 word.
+
+Inside an `ensures(...)` clause, `old` names the inputs of the declaration as they were when its body started. Its
+members are the parameters and `self`. In `ensures(self.count == old.self.count + 1)`, `old.self.count` is the value
+that `self.count` had when the body started. No other path has `self` as a member.
+
+Everything that a path from `old` reaches is read as it was when the body started. This includes storage behind a
+borrow, and what a predicate or a const function reads through an argument that comes from `old`. A trusted predicate
+without a body states its condition when the declaration completes, also about such an argument.
+
+`old` can name an owned parameter that the body changes or moves. A constructor has no `old.self`.
+
+`old` is available only in `ensures(...)`, and not in an asserted postcondition. Like `result`, it is not a reserved
+word. In an `ensures(...)` clause, it hides a parameter with the same name.
 
 `result` is not available in `requires(...)`, `with(...)`, predicate declaration bodies, guard expressions, ordinary
 expression contexts, or declarations whose normal completion does not produce a value.

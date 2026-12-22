@@ -51,6 +51,7 @@ impl Compilation {
                         .block_constant_term(bound, constant, cancellation, &mut diagnostics)
                         .map(ConstantReferenceResolution::Term),
                     BoundReferenceTarget::Local(_) => Ok(ConstantReferenceResolution::Invalid),
+                    BoundReferenceTarget::Entry(_) => panic!("a constant reference names a declaration, not `old`"),
                 }
             })?;
 
@@ -290,6 +291,7 @@ impl Compilation {
                     ),
                     None => self.block_constant_reference(bound, constant, cancellation, &mut dependency_diagnostics),
                 },
+                BoundReferenceTarget::Entry(_) => panic!("a constant reference names a declaration, not `old`"),
                 BoundReferenceTarget::Local(_) => Err(SemanticQueryFailure::contract(
                     SemanticQueryContext::Expression { unit: unit.clone(), expression },
                     SemanticQueryViolation::Unsupported(SemanticDataKind::ConstantDefinition),

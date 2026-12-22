@@ -69,7 +69,8 @@ condition is available as for any requirement.
 
 An asserted postcondition is checked when the declaration completes normally, unless the body establishes it. A false
 condition panics before control returns to the caller. After normal completion, the caller can rely on it as on any
-postcondition.
+postcondition. An asserted postcondition can't use `old`, because a check at runtime would need a copy of the earlier
+value.
 
 A declaration that promises [`total`](execution-guarantees.md#total-execution) can't panic, so its body has to
 establish the condition. An asserted postcondition is therefore an error where the promise always covers it:

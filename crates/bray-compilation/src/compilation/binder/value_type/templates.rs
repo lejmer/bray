@@ -155,12 +155,14 @@ impl<'binding> DeclaredValueTypeBinding<'binding> {
 
         match expression {
             BoundExpression::Name(name) => {
-                self.bind_reference_type(name.target())?;
+                let target = name.target().declared();
+
+                self.bind_reference_type(target)?;
 
                 self.add_constraint(
                     DeclaredValueTypeConstraintKind::DefinitionUse,
                     DeclaredValueTypeTerm::Expression(id),
-                    DeclaredValueTypeTerm::Value(name.target()),
+                    DeclaredValueTypeTerm::Value(target),
                 );
             }
             BoundExpression::Conversion(conversion) => {

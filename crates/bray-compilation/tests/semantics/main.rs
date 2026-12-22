@@ -62,6 +62,7 @@ mod loop_results;
 mod memory_operations;
 mod mismatched_types;
 mod nullable_and_union_patterns;
+mod old_values;
 mod operators;
 mod overloads;
 mod packed_borrows;

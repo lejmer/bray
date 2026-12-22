@@ -121,6 +121,7 @@ pub fn storage_identity_transfers_at_unit_exit(storage: &StoragePlan, identity: 
             | StorageIdentity::AnonymousParameter(_)
             | StorageIdentity::PredicateParameter(_)
             | StorageIdentity::PostconditionResult(_)
+            | StorageIdentity::Entry(_)
             | StorageIdentity::Temporary(_)
             | StorageIdentity::Evaluated(_)
             | StorageIdentity::InvocationInput { .. }

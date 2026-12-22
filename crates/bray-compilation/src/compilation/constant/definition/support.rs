@@ -135,16 +135,18 @@ pub(in crate::compilation) fn collect_constant_references_from(
         }
 
         let target = match bound_expression {
-            BoundExpression::Name(name) => match name.target() {
-                BoundReferenceTarget::Surface(AnySymbolId::GenericConstParameter(_)) => Some(name.target()),
+            BoundExpression::Name(name) => match name.target().declared() {
+                BoundReferenceTarget::Surface(AnySymbolId::GenericConstParameter(_)) => Some(name.target().declared()),
                 BoundReferenceTarget::Surface(
                     AnySymbolId::CallableParameter(_) | AnySymbolId::ReceiverParameter(_),
-                ) => Some(name.target()),
+                ) => Some(name.target().declared()),
                 BoundReferenceTarget::Surface(symbol) if AnyConstantDefinitionId::try_from_any(symbol).is_some() => {
-                    Some(name.target())
+                    Some(name.target().declared())
                 }
-                BoundReferenceTarget::Local(AnyLocalSymbolId::Constant(_)) => Some(name.target()),
-                BoundReferenceTarget::Surface(_) | BoundReferenceTarget::Local(_) => None,
+                BoundReferenceTarget::Local(AnyLocalSymbolId::Constant(_)) => Some(name.target().declared()),
+                BoundReferenceTarget::Surface(_) | BoundReferenceTarget::Local(_) | BoundReferenceTarget::Entry(_) => {
+                    None
+                }
             },
             BoundExpression::MemberAccess(_) | BoundExpression::TraitQualifiedMember(_) => {
                 match selections.expression(expression) {

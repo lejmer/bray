@@ -63,7 +63,7 @@ pub use node::{
     BoundReferenceTarget, BoundResolvedCall, BoundSliceBounds, BoundStructConstructionExpression,
     BoundStructFieldInitializer, BoundStructuredExpression, BoundStructuredExpressionKind,
     BoundTraitQualifiedMemberExpression, BoundTypeReference, BoundUnaryExpression, BoundUnqualifiedVariantExpression,
-    BoundUnresolvedReferenceExpression, BoundUnresolvedReferenceKind, IterationSourceMode,
+    BoundUnresolvedReferenceExpression, BoundUnresolvedReferenceKind, EntryInput, IterationSourceMode,
 };
 pub use origin::{BoundNodeOrdinal, BoundNodeOrigin, BoundSynthesisRole};
 pub use pattern::{

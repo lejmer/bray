@@ -387,7 +387,7 @@ impl Compilation {
 fn names_value_of_unknown_type(unit: &BoundUnit, semantics: &CheckedExpressionSemantics) -> bool {
     unit.tree().expressions().any(|(id, expression)| {
         matches!(expression, BoundExpression::Name(name) if matches!(
-            name.target(),
+            name.target().declared(),
             BoundReferenceTarget::Local(_) | BoundReferenceTarget::Surface(AnySymbolId::CallableParameter(_))
         )) && semantics.types().expression(id).is_some_and(ExpressionTypeResult::is_recovered)
     })

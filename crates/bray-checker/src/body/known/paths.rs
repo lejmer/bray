@@ -69,7 +69,26 @@ impl BodyPremises<'_> {
                 (current, None) => decode_condition(self.constants, clause.condition, &current),
                 (current, Some(entry)) => decode_completion(self.constants, clause.condition, &current, &entry),
             })
+            .chain(self.old_names().map(Ok))
             .collect()
+    }
+
+    /// Says how the inputs that a postcondition names through `old` belong to the inputs that it names directly.
+    fn old_names(&self) -> impl Iterator<Item = ExecutionCondition> {
+        self.inputs.iter().zip(self.clauses.inputs).filter_map(|(input, ty)| {
+            let old = input.old.as_ref()?;
+
+            if input.entry == input.start {
+                return Some(ExecutionCondition::value_alias(old.clone(), input.start.clone()));
+            }
+
+            // The elements of a slice can change, but its length can't.
+            self.terms.borrows_slice(*ty).then(|| {
+                let [old, current] = [old, &input.start].map(|slice| self.length(slice, *ty));
+
+                Some(ExecutionCondition::value_alias(old?, current?))
+            })?
+        })
     }
 
     /// Returns the clauses of the declaration that held when the body started.

@@ -2,7 +2,7 @@ use bray_ir::{MirOperand, MirPlace, MirStorageKind, MirUnit};
 
 use crate::ExecutionCondition;
 use crate::body::obligations::BodyClauses;
-use crate::body::parts::with_elements;
+use crate::body::parts::{ELEMENTS, part_of, with_elements};
 use crate::body::terms::{BodyTerms, TermsAt};
 
 /// An input of a body, as the clauses of its declaration speak of it.
@@ -14,6 +14,8 @@ pub(in crate::body) struct BodyInput {
     /// Where the body keeps it, when a reference in it leads to something that can change until the body completes.
     /// What the body owns itself stays as it was, because a clause can't mention an input that the body changes.
     reference: Option<MirPlace>,
+    /// What it held when the declaration started, where a postcondition names that through `old`.
+    pub(super) old: Option<ExecutionCondition>,
 }
 
 impl BodyInput {
@@ -21,15 +23,9 @@ impl BodyInput {
     pub(in crate::body) fn of(unit: &MirUnit, terms: &BodyTerms<'_>, clauses: &BodyClauses<'_>) -> Vec<Self> {
         let result = clauses.completion.map(|completion| completion.result);
 
-        // A body has no storage for a parameter that it never uses.
-        let mut inputs = (0..)
-            .zip(clauses.inputs.iter().copied().chain(result))
-            .map(|(position, ty)| {
-                let entry = BodyTerms::unused_input(position, ty);
-
-                Self { start: entry.clone(), entry, reference: None }
-            })
-            .collect::<Vec<_>>();
+        let types = clauses.inputs.iter().copied().chain(result).collect::<Vec<_>>();
+        let mut places = vec![None; types.len()];
+        let mut old_places = vec![None; clauses.inputs.len()];
 
         for (storage, data) in unit.storages_with_ids() {
             let (MirStorageKind::Parameter(position) | MirStorageKind::BorrowedParameter(position)) = data.kind()
@@ -37,26 +33,47 @@ impl BodyInput {
                 continue;
             };
 
-            let input = usize::try_from(*position)
+            // What a postcondition names through `old` comes after the inputs, in the same order.
+            *usize::try_from(*position)
                 .ok()
-                .and_then(|position| inputs.get_mut(position))
-                .unwrap_or_else(|| panic!("parameter {position} of {:?} is an input it declares", unit.key()));
+                .and_then(|position| places.iter_mut().chain(&mut old_places).nth(position))
+                .unwrap_or_else(|| panic!("parameter {position} of {:?} is an input it declares", unit.key())) =
+                Some(MirPlace::new(storage, [], data.ty()));
+        }
 
-            let place = MirPlace::new(storage, [], data.ty());
+        let starts = |place: Option<MirPlace>| place.map(|place| terms.operand_at_entry(&MirOperand::Move(place)));
+        let mut old = old_places.into_iter().map(starts);
+        let mut inputs = Vec::with_capacity(types.len());
 
-            input.start = terms.operand_at_entry(&MirOperand::Move(place.clone()));
-            input.reference = terms.carries_references(data.ty()).then_some(place);
+        for ((position, ty), place) in (0..).zip(types).zip(places) {
+            let old = old.next().flatten();
+            let entry = old.clone().unwrap_or_else(|| BodyTerms::unused_input(position, ty));
+
+            // A body has no storage for a parameter that it never uses.
+            let Some(place) = place else {
+                inputs.push(Self { start: entry.clone(), entry, reference: None, old });
+
+                continue;
+            };
+
+            let start = terms.operand_at_entry(&MirOperand::Move(place.clone()));
 
             let changeable = clauses
                 .completion
-                .is_some_and(|completion| completion.changeable.contains(position));
+                .is_some_and(|completion| completion.changeable.contains(&position));
 
-            if !changeable {
-                input.entry = input.start.clone();
-            } else if terms.borrows_slice(data.ty()) {
+            let entry = if !changeable {
+                start.clone()
+            } else if terms.borrows_slice(place.ty()) {
                 // Only the elements can differ. It stays the same slice, with the same length.
-                input.entry = with_elements(&input.start, input.entry.clone());
-            }
+                with_elements(&start, part_of(&entry, ELEMENTS))
+            } else {
+                entry
+            };
+
+            let reference = terms.carries_references(place.ty()).then_some(place);
+
+            inputs.push(Self { entry, start, reference, old });
         }
 
         inputs

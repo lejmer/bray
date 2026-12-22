@@ -112,7 +112,9 @@ impl ExpressionBinder {
         let namespace = match binder.unit_view().expression(receiver) {
             Some(BoundExpression::Name(name)) => match name.target() {
                 BoundReferenceTarget::Surface(AnySymbolId::Module(module)) => Some(module),
-                BoundReferenceTarget::Local(_) | BoundReferenceTarget::Surface(_) => None,
+                BoundReferenceTarget::Local(_) | BoundReferenceTarget::Surface(_) | BoundReferenceTarget::Entry(_) => {
+                    None
+                }
             },
             _ => None,
         };
@@ -139,6 +141,17 @@ impl ExpressionBinder {
                 | MemberLookupResult::Inaccessible(_)
                 | MemberLookupResult::Malformed(_) => self.push_error_at(binder, origin),
             };
+        }
+
+        if let Some(token) = syntax.self_token() {
+            if !binder.expression_is_recovered(receiver) {
+                binder.add_diagnostic(super::old::self_member(bray_source::SourceSpan::new(
+                    syntax.source().source_id(),
+                    token.range(),
+                )));
+            }
+
+            return self.push_error_at(binder, origin);
         }
 
         let selector = member_selector(syntax);

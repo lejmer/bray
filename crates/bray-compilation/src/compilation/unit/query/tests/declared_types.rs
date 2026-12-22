@@ -1,7 +1,7 @@
 use crate::Compilation;
 use crate::test_support::{compilation, source_callable_body_key};
 use bray_bound_tree::{
-    BoundReferenceTarget, BoundUnitKind, DeclaredValueTypeConstraintKind, DeclaredValueTypeTemplates,
+    BoundUnitKind, DeclaredValueTypeConstraintKind, DeclaredValueTypeTemplates,
     DeclaredValueTypeTerm,
 };
 use bray_symbols::{SymbolKind, TypeExpressionTemplate};
@@ -303,8 +303,7 @@ fn has_constraint_kind(analysis: &DeclaredValueTypeTemplates, kind: DeclaredValu
 
 fn has_value_kind(analysis: &DeclaredValueTypeTemplates, kind: SymbolKind) -> bool {
     analysis.evidence().iter().any(|entry| match entry.term() {
-        DeclaredValueTypeTerm::Value(BoundReferenceTarget::Local(symbol)) => symbol.kind() == kind,
-        DeclaredValueTypeTerm::Value(BoundReferenceTarget::Surface(symbol)) => symbol.kind() == kind,
+        DeclaredValueTypeTerm::Value(target) => target.symbol_kind() == kind,
         DeclaredValueTypeTerm::Expression(_)
         | DeclaredValueTypeTerm::Pattern(_)
         | DeclaredValueTypeTerm::BoxStoragePolicy(_)

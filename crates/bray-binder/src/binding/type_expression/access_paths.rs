@@ -409,6 +409,11 @@ fn bind_entry(
         }
         (root, Ok(steps)) => Some(ClausePath { root, steps, borrow: None, span, spelling }),
         (_, Err(Unbound::Reported)) => None,
+        (_, Err(Unbound::SelfMember(member))) => {
+            diagnostics.add(crate::binding::expression::self_member(member));
+
+            None
+        }
         (_, Err(Unbound::NoForm)) => {
             diagnostics.add(unsupported(span, spelling));
 
@@ -421,6 +426,8 @@ fn bind_entry(
 enum Unbound {
     /// A step has no form in a clause.
     NoForm,
+    /// The path has `self` as a member, which only `old` in a postcondition has.
+    SelfMember(SourceSpan),
     /// A path in a bound has an error that is already reported.
     Reported,
 }
@@ -455,7 +462,9 @@ fn clause_steps(
                     .and_then(|text| text.parse().ok())
                     .map(ClauseStep::TupleElement)
                     .ok_or(Unbound::NoForm),
-                (None, None) => Err(Unbound::NoForm),
+                (None, None) => Err(member.self_token().map_or(Unbound::NoForm, |token| {
+                    Unbound::SelfMember(SourceSpan::new(source.source_id(), token.range()))
+                })),
             }
         } else if let Some(target) = child.cast::<TargetSelectionOperationSyntax>() {
             name(target.dot_star_token()).map(ClauseStep::Target).ok_or(Unbound::NoForm)

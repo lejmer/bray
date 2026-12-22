@@ -1,6 +1,6 @@
 use bray_bound_tree::{BoundReferenceTarget, StorageProjection};
 use bray_diagnostics::{DiagnosticCondition as Condition, DiagnosticConditionProjection as Projection};
-use bray_symbols::{AnySymbolId, ConstantValueKind};
+use bray_symbols::{AnySymbolId, ConstantValueKind, SymbolName};
 
 use crate::diagnostic::declaration_path;
 use crate::{CheckerQueryResult, CheckerRequestContext, ExecutionCondition, PlaceRoot, ValueName, ValueOrigin};
@@ -86,8 +86,26 @@ fn condition<C: CheckerRequestContext + ?Sized>(
         crate::ExecutionConditionKind::Present(value) => Condition::Present(Box::new(condition(scope, value, budget)?)),
         crate::ExecutionConditionKind::Constructed(base, _)
         | crate::ExecutionConditionKind::Trusted(base)
-        | crate::ExecutionConditionKind::Borrowed(base)
-        | crate::ExecutionConditionKind::Entry { condition: base, .. } => condition(scope, base, budget)?,
+        | crate::ExecutionConditionKind::Borrowed(base) => condition(scope, base, budget)?,
+        // The part speaks of the inputs as they were when the declaration started, which `old` names.
+        crate::ExecutionConditionKind::Entry { condition: base, .. } => {
+            let old = SymbolName::try_new("old").expect("`old` is a name");
+
+            let arguments = scope
+                .arguments
+                .iter()
+                .map(|argument| match argument {
+                    Condition::Named(path) => {
+                        let old = bray_diagnostics::DiagnosticName::of(&old);
+
+                        Condition::Named(std::iter::once(old).chain(path.iter().cloned()).collect())
+                    }
+                    argument => argument.clone(),
+                })
+                .collect::<Vec<_>>();
+
+            condition(&Scope { context: scope.context, arguments: &arguments }, base, budget)?
+        }
         crate::ExecutionConditionKind::Observation { owner, .. } => condition(scope, owner, budget)?,
         crate::ExecutionConditionKind::Predicate(predicate, substitution, arguments) => {
             application(scope, predicate.into_any(), *substitution, arguments, budget)?
@@ -218,7 +236,9 @@ fn named_value<C: CheckerRequestContext + ?Sized>(
         ValueOrigin::Initial(PlaceRoot::Static(selection)) => {
             Condition::Named(declaration_path(scope.context(), selection.template().declaration().into())?)
         }
-        ValueOrigin::Initial(PlaceRoot::Binding(BoundReferenceTarget::Local(_)) | PlaceRoot::Storage(_)) => {
+        ValueOrigin::Initial(
+            PlaceRoot::Binding(BoundReferenceTarget::Local(_) | BoundReferenceTarget::Entry(_)) | PlaceRoot::Storage(_),
+        ) => {
             panic!("a portable condition reads only callable arguments and the result: {value:?}")
         }
     };

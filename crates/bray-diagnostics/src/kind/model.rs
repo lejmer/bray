@@ -323,6 +323,14 @@ define_diagnostic_kinds! {
     BindingNamedPanicArgument,
     /// `Self` appears where no enclosing type, trait or implementation supplies it.
     BindingSelfOutsideType,
+    /// `old` appears in a postcondition without the input that it should name.
+    BindingOldWithoutInput,
+    /// `old` is called like a function.
+    BindingOldCalled,
+    /// An asserted postcondition uses `old`.
+    BindingOldInAssertedPostcondition,
+    /// A path has `self` after a name other than `old`.
+    BindingSelfMemberOutsideOld,
     /// An expression's established type is incompatible with its expected type.
     CheckingIncompatibleExpressionType,
     /// Values that need one type have different types.
@@ -955,6 +963,10 @@ impl DiagnosticKind {
             Self::BindingNamedPanicArgument => 6021,
             Self::BindingSelfOutsideType => 6025,
             Self::BindingRuntimeValueInConstant => 6026,
+            Self::BindingOldWithoutInput => 6027,
+            Self::BindingOldCalled => 6028,
+            Self::BindingOldInAssertedPostcondition => 6029,
+            Self::BindingSelfMemberOutsideOld => 6030,
             Self::CheckingIncompatibleExpressionType => 7001,
             Self::CheckingDifferentValueTypes => 7184,
             Self::CheckingCapacityExceeded => 7114,
@@ -1354,6 +1366,10 @@ impl DiagnosticKind {
             Self::BindingPanicArgumentCountMismatch => "binding_panic_argument_count_mismatch",
             Self::BindingNamedPanicArgument => "binding_named_panic_argument",
             Self::BindingSelfOutsideType => "binding_self_outside_type",
+            Self::BindingOldWithoutInput => "binding_old_without_input",
+            Self::BindingOldCalled => "binding_old_called",
+            Self::BindingOldInAssertedPostcondition => "binding_old_in_asserted_postcondition",
+            Self::BindingSelfMemberOutsideOld => "binding_self_member_outside_old",
             Self::CheckingIncompatibleExpressionType => "checking_incompatible_expression_type",
             Self::CheckingDifferentValueTypes => "checking_different_value_types",
             Self::CheckingCapacityExceeded => "checking_capacity_exceeded",

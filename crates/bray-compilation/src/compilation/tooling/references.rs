@@ -201,7 +201,7 @@ impl Compilation {
                 cancellation.check()?;
 
                 let target = match expression {
-                    BoundExpression::Name(reference) => Some(reference.target()),
+                    BoundExpression::Name(reference) => Some(reference.target().declared()),
                     BoundExpression::PatternReference(_) => expressions
                         .as_ref()
                         .and_then(|expressions| expressions.result().value().selections().expression(expression_id))

@@ -263,6 +263,12 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::GenericApplication => {
             MessageTemplate::new(&[MessageTemplatePart::Text("generic application")])
         }
+        DiagnosticLabelKind::EarlierValue => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this stands for the inputs before the call",
+        )]),
+        DiagnosticLabelKind::SelfMember => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "only `old` in `ensures(...)` has this member",
+        )]),
         DiagnosticLabelKind::PanicArguments => MessageTemplate::new(&[MessageTemplatePart::Text("panic arguments")]),
         DiagnosticLabelKind::DirectiveArgument => MessageTemplate::new(DIRECTIVE_ARGUMENT),
         DiagnosticLabelKind::ModuleExport => MessageTemplate::new(MODULE_EXPORT),

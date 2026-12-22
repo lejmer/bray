@@ -180,8 +180,8 @@ where
         BoundReferenceTarget::Surface(symbol) if PredicateDefinitionSymbolId::try_from_any(symbol).is_some() => {
             Ok(bind_predicate_candidate(context, symbol, state, generic, None, diagnostics, candidates)?.absence())
         }
-        BoundReferenceTarget::Local(_) | BoundReferenceTarget::Surface(_) => {
-            bind_callable_value(DeclaredValueTypeTerm::Value(target), state, candidates);
+        BoundReferenceTarget::Local(_) | BoundReferenceTarget::Surface(_) | BoundReferenceTarget::Entry(_) => {
+            bind_callable_value(DeclaredValueTypeTerm::Value(target.declared()), state, candidates);
 
             Ok(CandidateAbsence::UnresolvedReference)
         }

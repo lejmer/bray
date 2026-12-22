@@ -155,6 +155,7 @@ impl Compilation {
                             &mut dependency_diagnostics,
                         );
                     }
+                    BoundReferenceTarget::Entry(_) => panic!("a constant reference names a declaration, not `old`"),
                     BoundReferenceTarget::Local(local) => {
                         return Err(SemanticQueryFailure::contract(
                             SemanticQueryContext::LocalReference {

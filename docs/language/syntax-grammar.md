@@ -322,7 +322,7 @@ access-expression =
     access-root-expression { access-postfix-operation } ;
 
 access-root-expression =
-      identifier
+      identifier [ "." "self" ]
     | "self"
     | internal-access-expression
     | grouped-access-expression ;

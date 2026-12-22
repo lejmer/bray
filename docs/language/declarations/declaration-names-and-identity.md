@@ -56,7 +56,7 @@ The following are selected through dedicated semantic relationships rather than 
 - implementation fulfillments, which correspond to trait member identities,
 - lifecycle members selected through their declaration form,
 - tuple elements selected by ordinal,
-- contextual `Self`, `self`, and `result` bindings.
+- contextual `Self`, `self`, `result`, and `old` bindings.
 
 Directives and `using` declarations do not introduce ordinary names.
 

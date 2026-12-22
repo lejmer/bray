@@ -91,7 +91,7 @@ impl ExpressionBinder {
 }
 
 /// Returns the call operation when it is the expression's only postfix operation.
-fn sole_call_postfix(syntax: &ExpressionSyntax) -> Option<CallOperationSyntax> {
+pub(super) fn sole_call_postfix(syntax: &ExpressionSyntax) -> Option<CallOperationSyntax> {
     let mut call = None;
     let mut other = false;
 
@@ -109,7 +109,7 @@ fn sole_call_postfix(syntax: &ExpressionSyntax) -> Option<CallOperationSyntax> {
 }
 
 /// Returns the callee identifier when the callee is a bare name.
-fn bare_callee_name(syntax: &ExpressionSyntax) -> Option<SyntaxToken> {
+pub(super) fn bare_callee_name(syntax: &ExpressionSyntax) -> Option<SyntaxToken> {
     let primary = match syntax.primary_expression() {
         Some(primary) => primary,
         None => {

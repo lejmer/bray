@@ -3323,6 +3323,69 @@ fn imported_trait_postconditions_bind_implementations_like_local_ones() {
 }
 
 #[test]
+fn imported_postconditions_keep_what_they_say_about_earlier_values() {
+    use bray_diagnostics::DiagnosticKind::CheckingPostconditionNotProven;
+
+    let provider = compilation(
+        r#"
+        module api;
+
+        struct Counter
+        {
+            mut count: usize;
+
+            mut func add() requires(self.count < 10) ensures(self.count == old.self.count + 1) { self.count += 1; }
+        }
+
+        trait Growing
+        {
+            func grow(pos value: &mut usize) requires(value.* < 10) ensures(value.* == old.value.* + 1);
+        }
+        "#,
+    );
+
+    assert!(provider.check_diagnostics().is_empty(), "{:?}", provider.check_diagnostics());
+
+    for (count, step, expected) in [
+        (2, 1, None),
+        (3, 1, Some(CheckingPostconditionNotProven)),
+        (2, 2, Some(CheckingPostconditionNotProven)),
+    ] {
+        let source = format!(
+            r#"
+            module app;
+
+            using example.package.api;
+
+            func add_two(pos counter: &mut example.package.api.Counter)
+                requires(counter.count == 0)
+                ensures(counter.count == {count})
+            {{
+                counter.add();
+                counter.add();
+            }}
+
+            struct Step {{}}
+
+            impl Step(example.package.api.Growing)
+            {{
+                func grow(pos value: &mut usize) {{ value.* += {step}; }}
+            }}
+            "#
+        );
+
+        let consumer = crate::test_support::compilation_with_dependencies(
+            &source,
+            [super::fixtures::implementation_dependency(export(
+                &provider,
+            ))],
+        );
+
+        bray_testing::assert_goal_state_diagnostic_outcome(consumer.check_diagnostics(), expected, &source);
+    }
+}
+
+#[test]
 fn an_imported_callable_type_keeps_its_borrows_clause() {
     let provider = compilation(
         r#"

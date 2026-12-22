@@ -32,6 +32,9 @@ condition unavailable when that operation can affect its truth.
 
 Conditions over immutable copied scalar values can remain available independently.
 
+A value that a condition names through `old` no longer changes. Such a condition becomes unavailable only through the
+other values it mentions.
+
 Conditions over mutable storage do not remain available across arbitrary mutation of that storage.
 
 Conditions over a borrow cannot remain available beyond the borrow.

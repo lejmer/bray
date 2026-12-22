@@ -44,6 +44,7 @@ Allowed in predicate expressions:
 - references to predicate parameters,
 - `self` where applicable,
 - `result` in postcondition predicate contexts,
+- `old` in `ensures(...)` clauses that aren't asserted,
 - constants and constant-valued members,
 - field access through observable access paths,
 - tuple, array, nullable, and union inspection by observation,

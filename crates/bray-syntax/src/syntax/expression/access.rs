@@ -132,6 +132,14 @@ define_source_syntax_node! {
                 slot: "member_access_operation.identifier_token";
             },
             {
+                /// Returns the `self` member token, which can only follow the first name of a path.
+                self_token;
+                /// Appends the `self` member token.
+                push_self_token;
+                kind: SyntaxKind::SelfValueKeyword;
+                slot: "member_access_operation.self_token";
+            },
+            {
                 /// Returns the tuple-element index token.
                 tuple_element_index_token;
                 /// Appends the tuple-element index token.

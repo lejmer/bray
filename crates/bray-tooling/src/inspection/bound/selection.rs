@@ -353,6 +353,7 @@ fn reference_target(
     symbols: &SymbolGraph,
 ) -> Result<InspectionSelectionTarget, TypeInspectionError> {
     match target {
+        BoundReferenceTarget::Entry(input) => reference_target(input.into(), locals, symbols),
         BoundReferenceTarget::Local(local) => Ok(local_target(local, locals)),
         BoundReferenceTarget::Surface(symbol) => Ok(InspectionSelectionTarget::Surface {
             symbol: InspectionSymbolIdentity::from_symbol(symbols, symbol),

@@ -1012,6 +1012,24 @@ const BINDING_SELF_OUTSIDE_TYPE: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" is used outside a type, trait or implementation"),
 ];
 
+const NOTE_NAME_INPUT_AFTER_OLD: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "name an input after it, such as `old.self` or `old.` and the name of a parameter",
+)];
+
+const NOTE_WRITE_PATH_FROM_OLD: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("write "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+    MessageTemplatePart::Text(" instead"),
+];
+
+const NOTE_KEEP_EARLIER_VALUE_IN_BODY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "a check at runtime would need a copy of the earlier value, so keep that value in a local at the start of the body and assert the condition there",
+)];
+
+const NOTE_SELF_MEMBER_BELONGS_TO_OLD: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "`old.self` is available only in `ensures(...)`, where it is what `self` was when the body started",
+)];
+
 const NOTE_SELF_REQUIRES_ENCLOSING_TYPE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Self refers to the enclosing type, trait or implementation, so use it only inside one",
 )];
@@ -2468,6 +2486,10 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::GenericArgumentRequiresType
         | DiagnosticNoteKind::GenericApplicationRequiresDeclaredName
         | DiagnosticNoteKind::SelfRequiresEnclosingType
+        | DiagnosticNoteKind::NameInputAfterOld
+        | DiagnosticNoteKind::WritePathFromOld
+        | DiagnosticNoteKind::KeepEarlierValueInBody
+        | DiagnosticNoteKind::SelfMemberBelongsToOld
         | DiagnosticNoteKind::ExplicitDiscardAcknowledgesResult
         | DiagnosticNoteKind::TypeInferenceNeedsConstraint
         | DiagnosticNoteKind::BlockEndGivesUnit
@@ -3172,6 +3194,18 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         }
         DiagnosticKind::BindingNamedPanicArgument => MessageTemplate::new(BINDING_NAMED_PANIC_ARGUMENT),
         DiagnosticKind::BindingSelfOutsideType => MessageTemplate::new(BINDING_SELF_OUTSIDE_TYPE),
+        DiagnosticKind::BindingOldWithoutInput => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "`old` doesn't name a value by itself",
+        )]),
+        DiagnosticKind::BindingOldCalled => {
+            MessageTemplate::new(&[MessageTemplatePart::Text("`old` isn't a function")])
+        }
+        DiagnosticKind::BindingOldInAssertedPostcondition => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "an asserted postcondition can't use `old`",
+        )]),
+        DiagnosticKind::BindingSelfMemberOutsideOld => {
+            MessageTemplate::new(&[MessageTemplatePart::Text("`self` isn't a member here")])
+        }
         DiagnosticKind::BindingGenericApplicationRequiresName => {
             MessageTemplate::new(BINDING_GENERIC_APPLICATION_REQUIRES_NAME)
         }
@@ -3388,6 +3422,10 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             MessageTemplate::new(NOTE_PANIC_MESSAGE_REQUIRES_POSITIONAL_ARGUMENT)
         }
         DiagnosticNoteKind::SelfRequiresEnclosingType => MessageTemplate::new(NOTE_SELF_REQUIRES_ENCLOSING_TYPE),
+        DiagnosticNoteKind::NameInputAfterOld => MessageTemplate::new(NOTE_NAME_INPUT_AFTER_OLD),
+        DiagnosticNoteKind::WritePathFromOld => MessageTemplate::new(NOTE_WRITE_PATH_FROM_OLD),
+        DiagnosticNoteKind::KeepEarlierValueInBody => MessageTemplate::new(NOTE_KEEP_EARLIER_VALUE_IN_BODY),
+        DiagnosticNoteKind::SelfMemberBelongsToOld => MessageTemplate::new(NOTE_SELF_MEMBER_BELONGS_TO_OLD),
         DiagnosticNoteKind::GenericApplicationRequiresDeclaredName => {
             MessageTemplate::new(NOTE_GENERIC_APPLICATION_REQUIRES_DECLARED_NAME)
         }

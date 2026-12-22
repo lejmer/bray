@@ -207,6 +207,17 @@ impl Parser {
         builder.build()
     }
 
+    /// Parses the `.self` after the first name of a path.
+    pub(in crate::parser::expression) fn parse_self_member_operation(&mut self) -> MemberAccessOperationSyntax {
+        let start = self.peek().full_range().start();
+        let mut builder = MemberAccessOperationSyntax::builder(self.syntax_source(), start);
+
+        builder.push_dot_token(self.expect(SyntaxKind::DotToken));
+        builder.push_self_token(self.expect(SyntaxKind::SelfValueKeyword));
+
+        builder.build()
+    }
+
     pub(in crate::parser::expression) fn parse_target_selection_operation(&mut self) -> TargetSelectionOperationSyntax {
         let start = self.peek().full_range().start();
         let mut builder = TargetSelectionOperationSyntax::builder(self.syntax_source(), start);
@@ -375,6 +386,28 @@ mod tests {
 
             assert_eq!(targets, [target], "{text}");
             assert!(diagnostics.is_empty(), "{text}: {diagnostics:?}");
+        }
+    }
+
+    #[test]
+    fn only_the_first_name_of_a_path_takes_self_as_a_member() {
+        for (text, valid) in [
+            ("old.self;", true),
+            ("old.self.count;", true),
+            ("old.count.self;", false),
+            ("old.self.self;", false),
+            ("self.self;", false),
+            ("values[0].self;", false),
+            ("values.*.self;", false),
+            ("get().self;", false),
+        ] {
+            let sources = source_store([text]);
+            let mut parser = Parser::new(source(&sources, 0));
+            let mut boundary = |parser: &mut Parser| parser.at(SyntaxKind::SemicolonToken);
+
+            parser.parse_expression_until(&mut boundary);
+
+            assert_eq!(parser.finish().is_empty(), valid, "{text}");
         }
     }
 

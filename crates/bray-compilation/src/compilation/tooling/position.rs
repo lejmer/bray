@@ -212,7 +212,7 @@ impl Compilation {
         // A named callee still has its declared signature. A call that the parser recovered without its `)` binds
         // no call at all, but the name before it still selects the callee.
         let symbol = match callee.map(|callee| bound.value().tree().expression(callee)) {
-            Some(Some(BoundExpression::Name(name))) => Some(name.target()),
+            Some(Some(BoundExpression::Name(name))) => Some(name.target().declared()),
             Some(_) => None,
             None => self.callee_name_before(call, cancellation)?,
         };

@@ -8,6 +8,7 @@ mod flow;
 mod fold;
 mod generator;
 mod literal;
+mod old;
 mod postfix;
 mod primary;
 mod selection;
@@ -15,3 +16,5 @@ mod support;
 
 pub(crate) use core::ExpressionBinder;
 pub(in crate::binding) use literal::literal_kind;
+pub(crate) use old::EntryScope;
+pub(in crate::binding) use old::self_member;

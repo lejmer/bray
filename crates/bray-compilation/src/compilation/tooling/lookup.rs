@@ -211,7 +211,7 @@ impl Compilation {
         };
 
         let target = match node {
-            BoundExpression::Name(reference) => Some(reference.target()),
+            BoundExpression::Name(reference) => Some(reference.target().declared()),
             BoundExpression::PatternReference(_) => {
                 // The semantic result owns its Arc-backed unit key independently of `bound`.
                 let key = bound.key().clone();
@@ -236,6 +236,7 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<Option<BoundSourceAnchor>, FactQueryError> {
         match symbol {
+            BoundReferenceTarget::Entry(input) => self.definition_for_symbol(input.into(), syntax, cancellation),
             BoundReferenceTarget::Surface(symbol) => Ok(self
                 .symbol_graph()?
                 .declaration_syntax_anchor(symbol)

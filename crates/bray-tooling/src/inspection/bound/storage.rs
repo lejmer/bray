@@ -1,7 +1,7 @@
 //! Typed storage-plan inspection records.
 
 use bray_bound_tree::{
-    BorrowCapabilityOrigin, BoundExecutionSite, PlannedBorrowCapability, StorageAccess, StorageAccessPlan,
+    BorrowCapabilityOrigin, BoundExecutionSite, EntryInput, PlannedBorrowCapability, StorageAccess, StorageAccessPlan,
     StorageAccessRoot, StorageAlternative, StorageBinding, StorageBindingTarget, StorageIdentity, StoragePlan,
     StorageProjection,
 };
@@ -228,6 +228,15 @@ impl InspectionStorageProvenance {
             StorageIdentity::PostconditionResult(symbol) => Ok(Self::LocalSymbol {
                 symbol_kind: "postcondition_result",
                 id: symbol.ordinal(),
+            }),
+            StorageIdentity::Entry(input) => Ok(match input {
+                EntryInput::Receiver(symbol) => Self::SurfaceSymbol {
+                    symbol: InspectionSymbolIdentity::from_symbol(symbols, symbol.into()),
+                },
+                EntryInput::Parameter(symbol) => Self::SurfaceSymbol {
+                    symbol: InspectionSymbolIdentity::from_symbol(symbols, symbol.into()),
+                },
+                EntryInput::Local(symbol) => Self::LocalSymbol { symbol_kind: "local_binding", id: symbol.ordinal() },
             }),
             StorageIdentity::CompilerCreated(origin) => {
                 let synthesis = origin.synthesized_origin();
@@ -622,6 +631,20 @@ impl From<StorageBindingTarget> for InspectionStorageBindingTarget {
             StorageBindingTarget::PostconditionResult(symbol) => Self::LocalSymbol {
                 symbol_kind: "postcondition_result",
                 id: symbol.ordinal(),
+            },
+            StorageBindingTarget::Entry(input) => match input {
+                EntryInput::Receiver(symbol) => Self::SurfaceSymbol {
+                    symbol_kind: "entry_receiver_parameter",
+                    id: symbol.symbol_id().raw(),
+                },
+                EntryInput::Parameter(symbol) => Self::SurfaceSymbol {
+                    symbol_kind: "entry_callable_parameter",
+                    id: symbol.symbol_id().raw(),
+                },
+                EntryInput::Local(symbol) => Self::LocalSymbol {
+                    symbol_kind: "entry_local_binding",
+                    id: symbol.ordinal(),
+                },
             },
             StorageBindingTarget::InvocationResult(occurrence) => {
                 Self::InvocationResult { occurrence: occurrence.into() }
