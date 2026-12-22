@@ -231,7 +231,7 @@ impl Compilation {
         .run()?
         .into_parts();
 
-        let written = self.written_body_type_diagnostics(bound, declared, &semantics, cancellation)?;
+        let written = self.written_body_type_diagnostics(request, declared, &semantics, cancellation)?;
 
         let diagnostics = DiagnosticBag::merged_all([candidates.diagnostics(), &diagnostics, &written]);
 

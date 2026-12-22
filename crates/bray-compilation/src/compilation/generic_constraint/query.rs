@@ -44,6 +44,33 @@ impl Compilation {
         Ok(Arc::clone(result))
     }
 
+    /// Decides the constraint at `ordinal` of an obligation's declaration.
+    pub(in crate::compilation) fn one_generic_constraint_satisfaction(
+        &self,
+        key: GenericConstraintObligationKey,
+        ordinal: bray_symbols::SymbolOrdinal,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticResult<ProofOutcome>, FactQueryError> {
+        let key = self.valued_constraint_obligation(key, cancellation)?;
+
+        let template = self
+            .binding_context(cancellation)?
+            .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(key.owner()))
+            .map_err(super::super::binder::binding_query_error)?;
+
+        // A constraint that only follows from the written ones has no template to evaluate.
+        let Some(constraint) = template
+            .value()
+            .constraints()
+            .iter()
+            .find(|constraint| constraint.ordinal() == ordinal)
+        else {
+            return Ok(DiagnosticResult::without_diagnostics(ProofOutcome::Unknown));
+        };
+
+        self.evaluate_constraint(key.owner(), constraint, key.substitution(), cancellation)
+    }
+
     /// Gives the constant arguments of an obligation their values, which decide its constraints.
     fn valued_constraint_obligation(
         &self,

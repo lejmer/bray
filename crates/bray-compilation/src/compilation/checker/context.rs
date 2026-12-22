@@ -9,13 +9,14 @@ use bray_checker::{
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSnapshot;
 use bray_symbols::{
-    GenericOwnerId, ImplementationInstanceId, ImplementationRequirementKey, SymbolQueryContract, SymbolQueryRequest,
-    TraitSymbolId, TypeId,
+    CheckedConstraintKind, GenericOwnerId, ImplementationInstanceId, ImplementationRequirementKey, SymbolQueryContract,
+    SymbolQueryRequest, TraitSymbolId, TypeId,
 };
 use bray_target::TargetProfile;
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::CompilationBindingContext;
+use crate::compilation::generic_constraint::enclosing_header_type_constraints;
 use crate::fact::{CancellationToken, FactQueryError};
 
 pub(super) type CheckerQueryError = bray_checker::CheckerQueryError<FactQueryError>;
@@ -140,7 +141,15 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
             symbol = containing;
         }
 
-        Ok(false)
+        let declaration = self
+            .symbols()
+            .symbol_for_key(context.key().declared_owner())
+            .expect("a checked unit retains its declaration");
+
+        let header =
+            enclosing_header_type_constraints(&self.binding_context, declaration).map_err(checker_query_error)?;
+
+        self.states_copyability(header, copyable, ty)
     }
 
     fn generic_owner_establishes_copyability(
@@ -165,10 +174,23 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
             return Ok(false);
         }
 
+        self.states_copyability(
+            constraints.value().constraints().iter().map(|constraint| constraint.kind()),
+            copyable,
+            ty,
+        )
+    }
+
+    fn states_copyability(
+        &self,
+        constraints: impl IntoIterator<Item = CheckedConstraintKind>,
+        copyable: TraitSymbolId,
+        ty: TypeId,
+    ) -> CheckerQueryResult<bool> {
         let mut normalizer = bray_checker::TypeNormalizer::new(self, None);
 
-        for constraint in constraints.value().constraints() {
-            let Some((subject, application)) = constraint.trait_satisfaction_requirement() else {
+        for constraint in constraints {
+            let CheckedConstraintKind::TraitSatisfaction { subject, application } = constraint else {
                 continue;
             };
 

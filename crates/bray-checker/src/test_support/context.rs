@@ -90,6 +90,13 @@ impl CheckerRequestContext for TestCheckerContext {
         Ok(Vec::new())
     }
 
+    fn declaration_placement_constraints(
+        &self,
+        _declaration: bray_symbols::AnySymbolId,
+    ) -> CheckerQueryResult<Vec<bray_symbols::CheckedConstraint>, Self::UpstreamError> {
+        Ok(Vec::new())
+    }
+
     fn generic_constraint_scope(
         &self,
         context: &SemanticUnitContext,
@@ -221,6 +228,16 @@ impl CheckerRequestContext for TestCheckerContext {
         );
 
         Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(term))
+    }
+
+    fn generic_constraint(
+        &self,
+        _obligation: bray_symbols::GenericConstraintObligationKey,
+        _ordinal: bray_symbols::SymbolOrdinal,
+    ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<bray_symbols::ProofOutcome>> {
+        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(
+            bray_symbols::ProofOutcome::Unknown,
+        ))
     }
 
     fn generic_constraints(

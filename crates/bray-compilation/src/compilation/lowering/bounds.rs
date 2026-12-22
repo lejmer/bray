@@ -4,12 +4,13 @@ use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_ir::{MirStorageKind, MirUnit};
 use bray_symbols::{
-    AnySymbolId, CallableSignatureQuery, GenericOwnerId, GenericTypeConstraintsQuery, SelfTypeContext,
-    SymbolQueryRequest, TraitSymbolId, TypeData,
+    AnySymbolId, CallableSignatureQuery, CheckedConstraintKind, GenericOwnerId, GenericTypeConstraintsQuery,
+    SelfTypeContext, SymbolQueryRequest, TraitSymbolId, TypeData,
 };
 
 use super::super::Compilation;
 use super::super::binder::{CompilationBindingContext, binding_query_error};
+use super::super::generic_constraint::enclosing_header_type_constraints;
 use super::super::operation::trait_declaration;
 use super::borrows::TypeContents;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -50,10 +51,12 @@ impl Compilation {
 
         let context = self.binding_context(cancellation)?;
 
-        let mut owner = context
+        let declaration = context
             .symbols()
             .symbol_for_key(key.declared_owner())
             .expect("a lowered body retains its declaration");
+
+        let mut owner = declaration;
 
         let mut traits = BTreeSet::new();
         let mut pending = Vec::new();
@@ -67,6 +70,17 @@ impl Compilation {
 
             owner = container;
         }
+
+        pending.extend(
+            enclosing_header_type_constraints(&context, declaration)?
+                .into_iter()
+                .filter_map(|constraint| match constraint {
+                    CheckedConstraintKind::TraitSatisfaction { application, .. } => {
+                        Some(context.semantic_values().trait_application_data(application).definition())
+                    }
+                    _ => None,
+                }),
+        );
 
         while let Some(definition) = pending.pop() {
             if !traits.insert(definition) {
