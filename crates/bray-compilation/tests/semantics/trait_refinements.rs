@@ -1,6 +1,7 @@
 use bray_bound_tree::BoundCallResult;
+use bray_compilation::Compilation;
 use bray_diagnostics::DiagnosticKind;
-use bray_ir::{MirAggregateKind, MirOperationKind};
+use bray_ir::{MirAggregateKind, MirOperationKind, MirUnit};
 use bray_symbols::TypeData;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -171,6 +172,23 @@ fn an_implementation_member_can_return_t_where_the_trait_member_returns_t_option
     );
 }
 
+/// Whether a body calls something that returns a `T?`.
+pub(super) fn calls_optional_result(compilation: &Compilation, mir: &MirUnit) -> bool {
+    let values = compilation
+        .semantic_value_store()
+        .expect("fixture compilation must provide its semantic value store");
+
+    mir.operations().iter().any(|operation| {
+        matches!(
+            operation.kind(),
+            MirOperationKind::Call(call) if matches!(
+                call.result(),
+                BoundCallResult::Immediate(ty) if matches!(values.type_data(ty), TypeData::Nullable(_))
+            )
+        )
+    })
+}
+
 #[test]
 fn a_member_that_returns_t_for_t_optional_shares_the_trait_member_result_at_runtime() {
     let compilation = compilation(MEASURES);
@@ -181,24 +199,12 @@ fn a_member_that_returns_t_for_t_optional_shares_the_trait_member_result_at_runt
         compilation.check_diagnostics()
     );
 
-    let values = compilation
-        .semantic_value_store()
-        .expect("fixture compilation must provide its semantic value store");
-
     // Whether the MIR of `key` calls a callable that returns a `u32?`, and builds the present state of one.
     let shape = |key| {
         let lowered = compilation.lowered_unit(key).expect("fixture bodies must lower");
         let mir = lowered_mir(&lowered);
 
-        let calls_optional = mir.operations().iter().any(|operation| {
-            matches!(
-                operation.kind(),
-                MirOperationKind::Call(call) if matches!(
-                    call.result(),
-                    BoundCallResult::Immediate(ty) if matches!(values.type_data(ty), TypeData::Nullable(_))
-                )
-            )
-        });
+        let calls_optional = calls_optional_result(&compilation, mir);
 
         let builds_present = mir.operations().iter().any(|operation| {
             matches!(
@@ -861,4 +867,20 @@ fn a_body_that_breaks_a_guarded_borrows_promise_is_reported() {
         errors,
         [(DiagnosticKind::CheckingUndeclaredResultBorrow, "return item".to_owned())]
     );
+}
+
+#[test]
+fn an_asynchronous_member_returns_what_its_trait_member_returns() {
+    let errors = source_errors(
+        r#"
+            module app;
+
+            trait Source { async func next() -> i32?; }
+            struct Always {}
+            impl Always(Source) { async func next() -> i32 { return 3; } }
+        "#,
+    );
+
+    assert_eq!(errors.len(), 1, "{errors:#?}");
+    assert_eq!(errors[0].0, DiagnosticKind::CheckingIncompatibleTraitFulfillment);
 }
