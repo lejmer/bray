@@ -3,10 +3,10 @@ use std::borrow::Cow;
 use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundNameExpression, BoundReferenceTarget, EntryInput};
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticNameKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticSnippet, DiagnosticSnippetSource, SeverityKind,
+    DiagnosticNote, DiagnosticNoteKind, DiagnosticSnippet, DiagnosticSnippetSource, SeverityKind,
 };
 use bray_source::SourceSpan;
-use bray_symbols::{LocalScopeId, MemberLookupResult};
+use bray_symbols::LocalScopeId;
 use bray_syntax::{
     AccessExpressionSyntax, ExpressionSyntax, MemberAccessOperationSyntax, SourceSyntaxNode, SyntaxToken,
     SyntaxWalkControl, walk_direct_child_nodes,
@@ -17,7 +17,7 @@ use super::ExpressionBinder;
 use super::fold::{bare_callee_name, sole_call_postfix};
 use crate::BindingQueryContext;
 use crate::binder::Binder;
-use crate::lookup::{NameAccess, NameReference, lookup_diagnostic};
+use crate::lookup::{NameAccess, NameReference, unresolved_name};
 
 const OLD: &str = "old";
 
@@ -145,10 +145,7 @@ impl ExpressionBinder {
         let Some(input) = input_named(binder, entry.scope, spelling) else {
             let reference = NameReference::new(spelling, source, name.range());
 
-            binder.add_diagnostic(
-                lookup_diagnostic(&reference, DiagnosticNameKind::Value, &MemberLookupResult::<(), ()>::NotFound)
-                    .expect("a name that isn't found has a diagnostic"),
-            );
+            binder.add_diagnostic(unresolved_name(&reference));
 
             return self.push_error(binder, Some(syntax)).map(Some);
         };

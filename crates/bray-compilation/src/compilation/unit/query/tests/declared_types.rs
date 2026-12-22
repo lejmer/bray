@@ -1,8 +1,7 @@
 use crate::Compilation;
 use crate::test_support::{compilation, source_callable_body_key};
 use bray_bound_tree::{
-    BoundUnitKind, DeclaredValueTypeConstraintKind, DeclaredValueTypeTemplates,
-    DeclaredValueTypeTerm,
+    BoundUnitKind, DeclaredValueTypeConstraintKind, DeclaredValueTypeTemplates, DeclaredValueTypeTerm,
 };
 use bray_symbols::{SymbolKind, TypeExpressionTemplate};
 use std::sync::Arc;

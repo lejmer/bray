@@ -148,6 +148,11 @@ pub(crate) fn lookup_diagnostic<T, C>(
     Some(diagnostic)
 }
 
+/// Reports a name that nothing has.
+pub(crate) fn unresolved_name(reference: &NameReference) -> Diagnostic {
+    name_diagnostic(reference, DiagnosticKind::BindingUnresolvedName)
+}
+
 /// Reports a parameter or a local that a constant expression names, with the place that declares it. `self` has none.
 pub(crate) fn runtime_value_diagnostic(reference: &NameReference, declaration: Option<SourceSpan>) -> Diagnostic {
     let diagnostic = name_diagnostic(reference, DiagnosticKind::BindingRuntimeValueInConstant)

@@ -2,11 +2,10 @@ use std::sync::Arc;
 
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel,
-    DiagnosticLabelKind, DiagnosticNameKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticResult, DiagnosticSnippet,
-    SeverityKind,
+    DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticResult, DiagnosticSnippet, SeverityKind,
 };
 use bray_source::SourceSpan;
-use bray_symbols::{AccessPathRoot, BorrowKind, MemberLookupResult, SymbolOrdinal};
+use bray_symbols::{AccessPathRoot, BorrowKind, SymbolOrdinal};
 use bray_syntax::{
     AccessExpressionSyntax, BorrowsClauseSyntax, CallOperationSyntax, DependencyEntrySyntax,
     ElementIndexOperationSyntax, EnsuresClauseSyntax, ExpressionSyntax, MemberAccessOperationSyntax,
@@ -14,7 +13,7 @@ use bray_syntax::{
     TargetSelectionOperationSyntax, WritesClauseSyntax, walk_direct_child_nodes,
 };
 
-use crate::lookup::{NameReference, lookup_diagnostic};
+use crate::lookup::{NameReference, unresolved_name};
 
 /// What the `borrows(...)` and `writes(...)` clauses of a declaration name, with nothing for a clause that it lacks, and
 /// the `isolated(...)` postconditions of its `ensures(...)` clauses.
@@ -385,10 +384,7 @@ fn bind_entry(
     let Some(entry) = entry else {
         let reference = NameReference::new(root.text(source.text()).unwrap_or_default(), source, root.range());
 
-        diagnostics.add(
-            lookup_diagnostic(&reference, DiagnosticNameKind::Value, &MemberLookupResult::<(), ()>::NotFound)
-                .expect("a name that isn't found has a diagnostic"),
-        );
+        diagnostics.add(unresolved_name(&reference));
 
         return None;
     };
