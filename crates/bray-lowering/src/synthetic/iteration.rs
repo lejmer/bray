@@ -288,10 +288,9 @@ pub fn lower_iteration_callable(
         };
 
         let (completed, value) = match hook {
-            ImplementationHook::RangeSharedIterate => (
-                entry,
-                MirOperand::Copy(input.project(MirProjectionKind::Dereference, result)),
-            ),
+            ImplementationHook::RangeSharedIterate => {
+                (entry, MirOperand::Copy(input.project(MirProjectionKind::Dereference, result)))
+            }
             ImplementationHook::RangeMoveIterate => (entry, MirOperand::Move(input)),
             ImplementationHook::RangeNext => lowering.range_next(entry, &cursor(), result)?,
             ImplementationHook::GeneratorSharedIterate | ImplementationHook::GeneratorMoveIterate => {

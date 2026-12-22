@@ -64,7 +64,10 @@ impl Lowerer<'_> {
     }
 
     /// Lowers the steps of a built-in cursor as part of an expression.
-    pub(in crate::lowering::expression::control) fn iteration_lowering(&mut self, id: BoundExpressionId) -> IterationLowerer<'_> {
+    pub(in crate::lowering::expression::control) fn iteration_lowering(
+        &mut self,
+        id: BoundExpressionId,
+    ) -> IterationLowerer<'_> {
         let source = self.expression_source(id);
 
         IterationLowerer {

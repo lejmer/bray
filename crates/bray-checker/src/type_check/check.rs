@@ -35,11 +35,20 @@ where
 
     session.apply_input(input);
 
-    if session.propagate().is_cancelled()
-        || session.apply_defaults().is_cancelled()
-        || session.propagate().is_cancelled()
-    {
-        return CheckerOutcome::Cancelled;
+    loop {
+        if session.propagate().is_cancelled() {
+            return CheckerOutcome::Cancelled;
+        }
+
+        let propagated = session.revision();
+
+        if session.apply_next_defaults().is_cancelled() {
+            return CheckerOutcome::Cancelled;
+        }
+
+        if session.revision() == propagated {
+            break;
+        }
     }
 
     finish_expression_types_with_deferred(request, session, &BTreeSet::new(), &[], &[])

@@ -22,6 +22,7 @@ impl IterationLowerer<'_> {
     /// Ends a block by taking the next item of a range. The item goes to one block and the end of the range to another.
     pub(crate) fn range_step(&mut self, block: MirBlockId, cursor: &MirPlace) -> Result<RangeStep, LoweringError> {
         let source = self.source.clone();
+
         let (next, available) = self.range_position(block, cursor)?;
 
         let item = self.builder.push_block(source.clone(), MirBlockKind::Ordinary)?;
@@ -92,12 +93,8 @@ impl IterationLowerer<'_> {
     /// Reads the item at `next` and moves the range past it. The item is below the end of the range, so the position
     /// after it fits its type.
     fn take_range_item(&mut self, block: MirBlockId, next: &MirPlace) -> Result<MirOperand, LoweringError> {
-        let value = self.materialize_synthetic_place(
-            block,
-            self.source.clone(),
-            MirOperand::Copy(next.clone()),
-            next.ty(),
-        )?;
+        let value =
+            self.materialize_synthetic_place(block, self.source.clone(), MirOperand::Copy(next.clone()), next.ty())?;
 
         self.advance(block, next)?;
 

@@ -75,9 +75,9 @@ impl Lowerer<'_> {
 
                 let cursor = self.expression_type(id);
 
-                let (block, value) =
-                    self.iteration_lowering(id)
-                        .generator_cursor(block, value, generator, cursor, hook)?;
+                let (block, value) = self
+                    .iteration_lowering(id)
+                    .generator_cursor(block, value, generator, cursor, hook)?;
 
                 Ok(Some(LoweredExpression::continuing(
                     block,
@@ -176,9 +176,13 @@ impl Lowerer<'_> {
             // Consuming a borrowed generator selects the shared protocol on the borrowed generator.
             let generator = self.input.semantic_values().unborrowed_type(selection.source_type());
 
-            let (continuation, value) =
-                self.iteration_lowering(id)
-                    .generator_cursor(current, source_operand, generator, selection.cursor_type(), hook)?;
+            let (continuation, value) = self.iteration_lowering(id).generator_cursor(
+                current,
+                source_operand,
+                generator,
+                selection.cursor_type(),
+                hook,
+            )?;
 
             current = continuation;
 

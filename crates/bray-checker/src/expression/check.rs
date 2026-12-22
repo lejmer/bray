@@ -197,10 +197,24 @@ where
         return Ok(SessionProgress::Cancelled);
     }
 
+    let mut converged = session.revision();
+
     apply_await_completion_evidence(request, session);
 
-    if session.apply_defaults().is_cancelled() || converge(request, &prepared, session)?.is_cancelled() {
-        return Ok(SessionProgress::Cancelled);
+    loop {
+        if session.apply_next_defaults().is_cancelled() {
+            return Ok(SessionProgress::Cancelled);
+        }
+
+        if session.revision() == converged {
+            break;
+        }
+
+        if converge(request, &prepared, session)?.is_cancelled() {
+            return Ok(SessionProgress::Cancelled);
+        }
+
+        converged = session.revision();
     }
 
     Ok(SessionProgress::Complete(prepared))

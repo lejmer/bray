@@ -220,6 +220,24 @@ where
     Some(())
 }
 
+/// Whether an expression still has no type and takes a default one when nothing expects a type for it.
+pub(super) fn takes_default<C>(
+    request: CheckerUnitView<'_, C>,
+    expression: BoundExpressionId,
+    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    inference: &mut TypeInferenceContext,
+) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    variables
+        .get(&expression)
+        .is_some_and(|variable| inference.evidence(*variable).is_none())
+        && (is_empty_braces(request, expression)
+            || numeric_literal(request, expression, variables).is_some()
+            || complex_literal(request, expression, variables).is_some())
+}
+
 /// Gives literals and empty braces that nothing expects a type for the type that they have by themselves.
 pub(super) fn apply_defaults<C>(
     request: CheckerUnitView<'_, C>,
