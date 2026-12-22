@@ -58,7 +58,7 @@ fn threads_can_share_the_type_of_a_product_static() {
     );
 
     assert_eq!(
-        errors("static Empty<T>: T?\n    with(disposable<T>(), transferable<&T>()) = none;"),
+        errors("static Empty<T>: T?\n    with(disposable<T>(), transferable<T>()) = none;"),
         []
     );
 }

@@ -112,7 +112,7 @@ impl Compilation {
             | TypeData::Nullable(element) => vec![*element],
             TypeData::OwnedIndirection { storage, target } => vec![*storage, *target],
             TypeData::Named { definition, substitution } => {
-                if let Some((_, content)) = self.memory_field(*definition, *substitution)? {
+                if let Some((_, content)) = self.basic_content_of(*definition, *substitution)? {
                     return Ok(vec![content]);
                 }
 
@@ -122,12 +122,7 @@ impl Compilation {
                         | RepresentationRole::DevicePointer
                         | RepresentationRole::FunctionPointer,
                     ) => Vec::new(),
-                    Some(
-                        RepresentationRole::Atomic
-                        | RepresentationRole::Uninit
-                        | RepresentationRole::Future
-                        | RepresentationRole::Task,
-                    ) => self.type_arguments(*substitution)?,
+                    Some(RepresentationRole::Future) => self.type_arguments(*substitution)?,
                     _ => match self.type_fields(*definition, *substitution, cancellation)? {
                         Some(fields) => fields.into_iter().map(|part| part.ty).collect(),
                         // The arguments of a type that doesn't show its parts say what they can be.

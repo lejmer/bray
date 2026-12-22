@@ -154,7 +154,7 @@ fn a_condition_about_a_type_parameter_holds_where_a_with_clause_states_it() {
         func shared<T>(pos value: &T) with(transferable<&T>()) { send(value); }
         func other<T>(pos value: T) with(self_contained<T>(), disposable<T>()) { send(value); }";
 
-    assert_unsatisfied_calls(declarations, &[3, 5, 7]);
+    assert_unsatisfied_calls(declarations, &[3, 7]);
 }
 
 #[test]

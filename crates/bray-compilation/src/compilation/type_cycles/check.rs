@@ -18,8 +18,8 @@ use bray_symbols::{
 };
 
 use super::super::Compilation;
+use super::super::basic_types::ContentLocation;
 use super::super::binder::binding_query_error;
-use super::super::memory_fields::MemoryField;
 use super::super::substitution::open_named_type;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -208,12 +208,10 @@ impl Compilation {
         let lies_elsewhere = match values.type_data(ty) {
             TypeData::Slice(_) | TypeData::Generator(_) | TypeData::OwnedIndirection { .. } => true,
             TypeData::Named { definition, .. } => {
-                self.memory_field_kind(*definition)
-                    .is_some_and(|field| field != MemoryField::Guarded)
-                    || matches!(
-                        self.available_compiler_known_symbols().type_representation(values, ty),
-                        Some(RepresentationRole::Future | RepresentationRole::Task)
-                    )
+                self.basic_type(*definition)
+                    .is_some_and(|basic| basic.location != ContentLocation::Inside)
+                    || self.available_compiler_known_symbols().type_representation(values, ty)
+                        == Some(RepresentationRole::Future)
             }
             _ => false,
         };

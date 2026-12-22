@@ -7,7 +7,7 @@ use bray_ir::{MirOperationKind, MirProjection, MirProjectionKind, MirUnit};
 use bray_symbols::{BorrowKind, DeclaredStorageShape, TypeData, TypeId};
 
 use super::super::Compilation;
-use super::super::memory_fields::MemoryField;
+use super::super::basic_types::BasicType;
 use super::borrows::{BodyBorrowTypes, TypeContents};
 use crate::compilation::binder::binding_query_error;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -129,7 +129,7 @@ impl Compilation {
             .available_compiler_known_symbols()
             .type_representation(values, ty)
             .is_some()
-            || matches!(self.memory_field(definition, substitution)?, Some((MemoryField::Guarded, _)))
+            || self.basic_type(definition).is_some_and(BasicType::has_open_storage)
         {
             return Ok(false);
         }

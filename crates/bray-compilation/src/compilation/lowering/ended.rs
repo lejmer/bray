@@ -298,7 +298,7 @@ impl Compilation {
 
         Ok(match values.type_data(ty) {
             TypeData::Tuple(_) => true,
-            TypeData::Named { definition, substitution } => {
+            TypeData::Named { definition, .. } => {
                 let representation =
                     self.declared_type_representation_with_cancellation(*definition, &self.state.cancellation)?;
 
@@ -308,7 +308,7 @@ impl Compilation {
                         self.available_compiler_known_symbols()
                             .type_representation(values, ty)
                             .is_none()
-                            && self.memory_field(*definition, *substitution)?.is_none()
+                            && self.basic_type(*definition).is_none()
                     }
                 }
             }

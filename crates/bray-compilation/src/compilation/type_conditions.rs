@@ -11,15 +11,14 @@ use bray_diagnostics::{
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, BorrowKind, CallableExecution, ExecutionProperty, GenericConstraintTemplate,
-    GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionId, GenericTypeConstraintsQuery,
-    ImplementationSymbolId, NamedTypeSymbolId, SelfTypeContext, SymbolQueryRequest, TraitApplicationId,
-    TypeAssociatedLifecycleSlot, TypeCondition, TypeData, TypeId, TypeWalk,
+    AnySymbolId, CallableExecution, ExecutionProperty, GenericConstraintTemplate, GenericDeclarationTemplateQuery,
+    GenericOwnerId, GenericSubstitutionId, GenericTypeConstraintsQuery, ImplementationSymbolId, NamedTypeSymbolId,
+    SelfTypeContext, SymbolQueryRequest, TraitApplicationId, TypeAssociatedLifecycleSlot, TypeCondition, TypeData,
+    TypeId, TypeWalk,
 };
 
 use super::Compilation;
 use super::binder::binding_query_error;
-use super::memory_fields::MemoryField;
 use super::stated_conditions::stated_conditions;
 use super::substitution::open_named_type;
 use super::type_parts::TypePart;
@@ -282,13 +281,6 @@ impl Compilation {
     }
 }
 
-/// Whether a question is about a value itself or about a shared borrow of it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Access {
-    Owned,
-    Shared,
-}
-
 /// A search for whether type conditions hold. A type that is reached again through its own parts is taken to satisfy the
 /// condition, so only its other parts can keep the condition from holding.
 struct ConditionSearch<'compilation> {
@@ -327,7 +319,7 @@ impl<'compilation> ConditionSearch<'compilation> {
         while let Some(ty) = walk.next_type() {
             self.cancellation.check()?;
 
-            if self.premises.contains(&(condition, ty)) {
+            if self.states(self.premises.iter().copied(), condition, ty)? {
                 continue;
             }
 
@@ -349,11 +341,8 @@ impl<'compilation> ConditionSearch<'compilation> {
         match values.type_data(ty) {
             // An invalid type was reported where it is written.
             TypeData::Error | TypeData::ExactInteger { .. } | TypeData::Callable(_) => Ok(holds_alone(true)),
-            TypeData::Borrow { kind, target } => match condition {
-                TypeCondition::Transferable => match kind {
-                    BorrowKind::Mutable => Ok(Some(vec![*target])),
-                    BorrowKind::Shared => self.types_needed_to_share(*target),
-                },
+            TypeData::Borrow { target, .. } => match condition {
+                TypeCondition::Transferable => Ok(Some(vec![*target])),
                 TypeCondition::SelfContained => Ok(None),
                 // A borrow doesn't end what it reaches.
                 TypeCondition::Disposable => Ok(holds_alone(true)),
@@ -381,7 +370,7 @@ impl<'compilation> ConditionSearch<'compilation> {
                 self.trait_states(definition.into(), condition, subject).map(holds_alone)
             }
             TypeData::Named { definition, substitution } => {
-                self.types_needed_by_named(condition, ty, *definition, *substitution, Access::Owned)
+                self.types_needed_by_named(condition, ty, *definition, *substitution)
             }
             TypeData::ContextualSelf(SelfTypeContext::NamedType(_) | SelfTypeContext::Implementation(_)) => {
                 Ok(Some(vec![self.compilation.self_subject(ty, self.cancellation)?]))
@@ -393,55 +382,13 @@ impl<'compilation> ConditionSearch<'compilation> {
         }
     }
 
-    /// Returns the types that must be transferable for threads to share a value of `ty`, which is for a shared borrow of
-    /// it to be transferable.
-    fn types_needed_to_share(&self, ty: TypeId) -> Result<NeededTypes, FactQueryError> {
-        let values = self.compilation.semantic_value_store()?;
-        let condition = TypeCondition::Transferable;
-
-        match values.type_data(ty) {
-            TypeData::Error | TypeData::ExactInteger { .. } | TypeData::Callable(_) => Ok(holds_alone(true)),
-            TypeData::Borrow { target, .. } => Ok(Some(vec![self.shared(*target)?])),
-            TypeData::Tuple(elements) => elements
-                .iter()
-                .map(|element| self.shared(*element))
-                .collect::<Result<_, _>>()
-                .map(Some),
-            TypeData::Array { element, .. }
-            | TypeData::FlexibleArray(element)
-            | TypeData::Slice(element)
-            | TypeData::Nullable(element)
-            | TypeData::OwnedIndirection { target: element, .. }
-            | TypeData::Generator(element) => Ok(Some(vec![self.shared(*element)?])),
-            TypeData::TraitView(application) => {
-                let definition = values.trait_application_data(*application).definition();
-                let subject = values.intern_type(TypeData::ContextualSelf(SelfTypeContext::Trait(definition)))?;
-
-                self.trait_states(definition.into(), condition, self.shared(subject)?)
-                    .map(holds_alone)
-            }
-            TypeData::Named { definition, substitution } => {
-                self.types_needed_by_named(condition, ty, *definition, *substitution, Access::Shared)
-            }
-            TypeData::ContextualSelf(SelfTypeContext::NamedType(_) | SelfTypeContext::Implementation(_)) => {
-                let subject = self.compilation.self_subject(ty, self.cancellation)?;
-
-                Ok(Some(vec![self.shared(subject)?]))
-            }
-            TypeData::TypeParameter(_)
-            | TypeData::ContextualSelf(SelfTypeContext::Trait(_))
-            | TypeData::TypeValuedMemberProjection { .. } => Ok(None),
-        }
-    }
-
-    /// Returns the types that must satisfy a condition for a named type, or a shared borrow of it, to satisfy it.
+    /// Returns the types that must satisfy a condition for a named type to satisfy it.
     fn types_needed_by_named(
         &self,
         condition: TypeCondition,
         ty: TypeId,
         definition: NamedTypeSymbolId,
         substitution: GenericSubstitutionId,
-        access: Access,
     ) -> Result<NeededTypes, FactQueryError> {
         let values = self.compilation.semantic_value_store()?;
         let available = self.compilation.available_compiler_known_symbols();
@@ -450,75 +397,41 @@ impl<'compilation> ConditionSearch<'compilation> {
             return Ok(None);
         }
 
-        if let Some((field, content)) = self.compilation.memory_field(definition, substitution)?
-            && !memory_field_follows_its_fields(field, condition)
-        {
-            return self.types_needed_by_memory_field(field, condition, content, access);
+        let role = available.type_representation(values, ty);
+
+        match role {
+            // The type doesn't show what the value reaches. A raw pointer ends nothing.
+            Some(RepresentationRole::RawPointer | RepresentationRole::DevicePointer) => {
+                return Ok(holds_alone(condition == TypeCondition::Disposable));
+            }
+            // Someone has to finish these. They can hold borrows that their type doesn't show, but a task takes only what
+            // can move to another thread.
+            Some(RepresentationRole::Future | RepresentationRole::Task)
+                if condition != TypeCondition::Transferable || role == Some(RepresentationRole::Future) =>
+            {
+                return Ok(holds_alone(self.errors_only && condition == TypeCondition::Disposable));
+            }
+            _ => {}
         }
 
-        if let Some(role) = available.type_representation(values, ty) {
-            let argument = || {
-                available
-                    .unary_representation_argument(values, role, ty)
-                    .expect("a protected representation keeps its payload type")
-            };
-
-            let needed = match role {
-                RepresentationRole::RawPointer | RepresentationRole::DevicePointer => {
-                    holds_alone(condition == TypeCondition::Disposable)
+        if let Some((basic, content)) = self.compilation.basic_content_of(definition, substitution)? {
+            return Ok(match condition {
+                TypeCondition::Disposable if !basic.ends_content => holds_alone(true),
+                // A trait view can hide another owner of the same memory, and owners that reach each other never end.
+                TypeCondition::SelfContained
+                    if basic.ends_content && basic.shares_content && self.may_hold_trait_view(content)? =>
+                {
+                    None
                 }
-                RepresentationRole::Atomic => Some(vec![argument()]),
-                RepresentationRole::Uninit if access == Access::Shared => Some(vec![self.shared(argument())?]),
-                RepresentationRole::Uninit => Some(vec![argument()]),
-                RepresentationRole::Future => holds_alone(self.errors_only && condition == TypeCondition::Disposable),
-                RepresentationRole::Task => match condition {
-                    TypeCondition::Transferable if access == Access::Shared => Some(vec![self.shared(argument())?]),
-                    TypeCondition::Transferable => Some(vec![argument()]),
-                    TypeCondition::Disposable => holds_alone(self.errors_only),
-                    TypeCondition::SelfContained => None,
-                },
-                role if role.numeric_kind().is_some() => holds_alone(true),
-                RepresentationRole::ScalarBool
-                | RepresentationRole::ScalarChar
-                | RepresentationRole::Unit
-                | RepresentationRole::Never
-                | RepresentationRole::String
-                | RepresentationRole::PanicReport
-                | RepresentationRole::FunctionPointer => holds_alone(true),
-                _ => return self.types_needed_by_fields(condition, ty, definition, substitution, access),
-            };
-
-            return Ok(needed);
+                _ => Some(vec![content]),
+            });
         }
 
-        self.types_needed_by_fields(condition, ty, definition, substitution, access)
-    }
-
-    /// Returns the types that must satisfy a condition for a memory field type whose content has type `content`.
-    fn types_needed_by_memory_field(
-        &self,
-        field: MemoryField,
-        condition: TypeCondition,
-        content: TypeId,
-        access: Access,
-    ) -> Result<NeededTypes, FactQueryError> {
-        if condition == TypeCondition::Transferable {
-            return Ok(Some(match (field, access) {
-                (MemoryField::Guarded, _) | (MemoryField::OwnedPointer, Access::Owned) => vec![content],
-                (MemoryField::OwnedPointer, Access::Shared) => vec![self.shared(content)?],
-                (MemoryField::SharedPointer | MemoryField::SharedOwner, _) => vec![content, self.shared(content)?],
-            }));
+        if role.is_some_and(holds_plain_data) {
+            return Ok(holds_alone(true));
         }
 
-        // A trait view can hide another owner of the same memory, and owners that reach each other never end.
-        if condition == TypeCondition::SelfContained
-            && field == MemoryField::SharedOwner
-            && self.may_hold_trait_view(content)?
-        {
-            return Ok(None);
-        }
-
-        Ok(Some(vec![content]))
+        self.types_needed_by_fields(condition, ty, definition, substitution)
     }
 
     /// Returns whether a part of a value of a type may be a trait view. An open type may be one.
@@ -549,7 +462,6 @@ impl<'compilation> ConditionSearch<'compilation> {
         ty: TypeId,
         definition: NamedTypeSymbolId,
         substitution: GenericSubstitutionId,
-        access: Access,
     ) -> Result<NeededTypes, FactQueryError> {
         if condition == TypeCondition::Disposable && !self.ends_anywhere(ty)? {
             return Ok(None);
@@ -560,14 +472,7 @@ impl<'compilation> ConditionSearch<'compilation> {
             return Ok(holds_alone(condition == TypeCondition::Disposable));
         };
 
-        fields
-            .into_iter()
-            .map(|part| match access {
-                Access::Owned => Ok(part.ty),
-                Access::Shared => self.shared(part.ty),
-            })
-            .collect::<Result<_, _>>()
-            .map(Some)
+        Ok(Some(fields.into_iter().map(|part| part.ty).collect()))
     }
 
     /// Whether the finalizer of a type, if it has one, can run anywhere: it is synchronous and returns no error.
@@ -634,7 +539,7 @@ impl<'compilation> ConditionSearch<'compilation> {
         }))
     }
 
-    /// Whether a trait states a type condition about `subject`, which is `Self` or a shared borrow of it.
+    /// Whether a trait states a type condition about `Self`.
     fn trait_states(
         &self,
         definition: AnySymbolId,
@@ -649,26 +554,37 @@ impl<'compilation> ConditionSearch<'compilation> {
             .resolve_symbol_query(SymbolQueryRequest::<GenericTypeConstraintsQuery>::new(owner))
             .map_err(binding_query_error)?;
 
-        Ok(constraints
-            .value()
-            .constraints()
-            .iter()
-            .any(|constraint| constraint.condition_requirement() == Some((condition, subject))))
+        self.states(stated_conditions(constraints.value().constraints()), condition, subject)
     }
 
-    fn shared(&self, target: TypeId) -> Result<TypeId, FactQueryError> {
-        Ok(self
-            .compilation
-            .semantic_value_store()?
-            .intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target })?)
+    /// Whether some stated conditions say that a condition holds for a type. A borrow is transferable exactly when what it
+    /// borrows is, so both say the same.
+    fn states(
+        &self,
+        stated: impl IntoIterator<Item = (TypeCondition, TypeId)>,
+        condition: TypeCondition,
+        ty: TypeId,
+    ) -> Result<bool, FactQueryError> {
+        let values = self.compilation.semantic_value_store()?;
+
+        Ok(stated.into_iter().any(|(stated, subject)| {
+            stated == condition
+                && (subject == ty || condition == TypeCondition::Transferable && values.unborrowed_type(subject) == ty)
+        }))
     }
 }
 
-/// Whether a condition holds for a memory field type if it holds for the fields of that type. Guarded storage holds its
-/// content in a field, and a shared pointer ends nothing.
-const fn memory_field_follows_its_fields(field: MemoryField, condition: TypeCondition) -> bool {
-    matches!(
-        (condition, field),
-        (TypeCondition::SelfContained, MemoryField::Guarded) | (TypeCondition::Disposable, MemoryField::SharedPointer)
-    )
+/// Whether values of a built-in type hold only plain data, or functions, whatever the condition is.
+fn holds_plain_data(role: RepresentationRole) -> bool {
+    role.numeric_kind().is_some()
+        || matches!(
+            role,
+            RepresentationRole::ScalarBool
+                | RepresentationRole::ScalarChar
+                | RepresentationRole::Unit
+                | RepresentationRole::Never
+                | RepresentationRole::String
+                | RepresentationRole::PanicReport
+                | RepresentationRole::FunctionPointer
+        )
 }
