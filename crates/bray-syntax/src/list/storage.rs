@@ -3,7 +3,7 @@ use bray_source::{SourceSnapshot, TextSize};
 use crate::builder::{GreenNodeBuilder, require_token_kind};
 use crate::green::GreenNode;
 use crate::syntax::skipped_syntax_nodes;
-use crate::{SkippedSyntax, SyntaxKind, SyntaxToken};
+use crate::{SkippedSyntax, SyntaxKind, SyntaxToken, SyntaxTokenView};
 
 #[derive(Clone, Eq, Hash, PartialEq)]
 pub(crate) struct SyntaxList {
@@ -45,7 +45,7 @@ impl SyntaxList {
     }
 
     pub(crate) fn tokens(&self) -> impl Iterator<Item = SyntaxToken> + '_ {
-        self.node.syntax_tokens(self.start)
+        self.node.syntax_tokens(self.start).map(SyntaxTokenView::to_token)
     }
 
     pub(crate) fn skipped_syntax(&self) -> impl Iterator<Item = SkippedSyntax> + '_ {

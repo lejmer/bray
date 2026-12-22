@@ -260,7 +260,7 @@ fn syntax_tree_elements(
                     .and_then(SyntaxInspectionElement::children_mut)
                     .expect("syntax token must belong to an entered node");
 
-                parent.push(SyntaxInspectionElement::token(snapshot, line_index, &token));
+                parent.push(SyntaxInspectionElement::token(snapshot, line_index, &token.to_token()));
             }
             SyntaxWalkEvent::ExitNode(_) => finish_node(&mut stack, &mut root),
         }

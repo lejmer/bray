@@ -4,6 +4,7 @@ use std::sync::Arc;
 use bray_base::shared_slice;
 use bray_source::{TextRange, TextSize};
 
+use crate::green::GreenToken;
 use crate::text::text_from_writer;
 use crate::{SyntaxKind, SyntaxTrivia};
 
@@ -254,11 +255,47 @@ fn required_text(source_text: &str, range: TextRange) -> &str {
     }
 }
 
+/// Borrowed view of a syntax token during traversal.
+///
+/// Reading a view allocates nothing. [`SyntaxTokenView::to_token`] creates the token with its trivia.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SyntaxTokenView<'syntax> {
+    token: &'syntax GreenToken,
+    start: TextSize,
+}
+
+impl<'syntax> SyntaxTokenView<'syntax> {
+    pub(crate) const fn new(token: &'syntax GreenToken, start: TextSize) -> Self {
+        Self { token, start }
+    }
+
+    /// Returns the token kind.
+    pub fn kind(self) -> SyntaxKind {
+        self.token.kind()
+    }
+
+    /// Returns the source range of the token text, without trivia.
+    pub fn range(self) -> TextRange {
+        self.token.range(self.start)
+    }
+
+    /// Returns whether syntax recovery inserted this token.
+    pub fn is_missing(self) -> bool {
+        self.token.presence().is_missing()
+    }
+
+    /// Creates the token with its leading and trailing trivia.
+    pub fn to_token(self) -> SyntaxToken {
+        self.token.syntax_token(self.start)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use bray_source::{TextRange, TextSize};
 
     use super::{SyntaxToken, SyntaxTokenPresence};
+    use crate::green::{GreenElement, GreenNode};
     use crate::{SyntaxKind, SyntaxTrivia};
 
     #[test]
@@ -402,4 +439,32 @@ mod tests {
     }
 
     fn assert_send_sync<T: Send + Sync>() {}
+
+    #[test]
+    fn token_views_describe_the_token_that_they_create() {
+        let range = TextRange::new(TextSize::new(5), TextSize::new(9));
+
+        let token = SyntaxToken::with_trivia(
+            SyntaxKind::FuncKeyword,
+            range,
+            [SyntaxTrivia::whitespace(TextRange::new(
+                TextSize::new(3),
+                TextSize::new(5),
+            ))],
+            [SyntaxTrivia::whitespace(TextRange::new(
+                TextSize::new(9),
+                TextSize::new(10),
+            ))],
+        );
+
+        let node = GreenNode::new(SyntaxKind::SourceUnit, [GreenElement::from(token.clone())]);
+        let view = node.child_tokens(TextSize::new(3)).next().expect("the node has one token");
+
+        assert_eq!(
+            (view.kind(), view.range(), view.is_missing()),
+            (SyntaxKind::FuncKeyword, range, false)
+        );
+
+        assert_eq!(view.to_token(), token);
+    }
 }

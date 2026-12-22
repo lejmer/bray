@@ -293,7 +293,7 @@ fn signatures(compilation: &Compilation) -> BTreeMap<SyntaxAnchor, String> {
                 }
                 SyntaxWalkEvent::Token(token) => {
                     if let Some((_, tokens)) = open.last_mut() {
-                        tokens.push(token);
+                        tokens.push(token.to_token());
                     }
                 }
                 SyntaxWalkEvent::ExitNode(node) => {

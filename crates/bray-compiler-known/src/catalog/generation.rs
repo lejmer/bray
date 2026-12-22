@@ -384,7 +384,7 @@ fn collect_surface_elements(
 
                 CatalogSurfaceElement::EnterNode(node.kind())
             }
-            SyntaxWalkEvent::Token(token) => match token.text(source_text) {
+            SyntaxWalkEvent::Token(token) => match token.to_token().text(source_text) {
                 Some(spelling) => CatalogSurfaceElement::Token(CatalogSurfaceToken::new(token.kind(), spelling)),
                 None => {
                     failure = Some(CatalogDiagnosticKind::InvalidDeclarationSurface);

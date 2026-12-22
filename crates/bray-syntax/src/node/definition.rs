@@ -348,7 +348,7 @@ macro_rules! define_source_syntax_node {
 
             /// Returns descendant syntax tokens in source order.
             pub fn tokens(&self) -> impl Iterator<Item = $crate::SyntaxToken> + '_ {
-                self.node.syntax_tokens(self.start)
+                self.node.syntax_tokens(self.start).map($crate::SyntaxTokenView::to_token)
             }
 
             $($node_recovery_methods)*

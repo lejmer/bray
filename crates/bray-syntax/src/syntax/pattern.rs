@@ -1,5 +1,5 @@
 use crate::node::define_source_syntax_node;
-use crate::{PathSyntax, SyntaxKind, SyntaxToken};
+use crate::{PathSyntax, SyntaxKind, SyntaxToken, SyntaxTokenView};
 
 macro_rules! define_pattern_root_syntax {
     (
@@ -424,6 +424,7 @@ impl CasePatternSyntax {
         self.node
             .child_tokens(self.start)
             .filter(|token| token.kind() == SyntaxKind::PipeToken)
+            .map(SyntaxTokenView::to_token)
     }
 }
 
