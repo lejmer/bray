@@ -1,10 +1,11 @@
 use std::collections::{BTreeSet, HashMap};
+use std::sync::Arc;
 
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{MirAsyncOperation, MirCall, MirCallTarget, MirFrameInitializer, MirOperationKind, MirUnit};
 use bray_symbols::{
     BorrowKind, CallableAbi, CallableSymbolId, DeclaredStorageShape, GenericArgument, GenericSubstitutionId,
-    NamedTypeSymbolId, SelfTypeContext, SemanticValueStore, TypeData, TypeId,
+    NamedTypeSymbolId, SelfTypeContext, SemanticValueStore, TypeCondition, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -37,6 +38,11 @@ enum Content {
     StoredBorrow,
     /// A mutable borrow of something that has a place for a borrow whatever its type parameters stand for.
     StoredLentBorrow,
+    /// A mutable borrow that the type itself shows, of something that can contain a borrow. The borrows of a type that
+    /// the declaration doesn't know don't count.
+    ShownStore,
+    /// A callable, in the value or behind it. The code that it runs can know the types that type parameters stand for.
+    Callable,
     /// A part whose type the body doesn't know.
     UnknownPart,
     /// A part whose type the body doesn't know, or a raw pointer in the value.
@@ -88,9 +94,24 @@ pub(super) struct TypeContents {
     targets: Option<Box<TypeContents>>,
     /// Which types behind any borrow have guarded storage that can take in a borrow.
     guarded: Option<Box<TypeContents>>,
+    /// The conditions that the declarations around a body state about types that the body doesn't know.
+    premises: Arc<[(TypeCondition, TypeId)]>,
 }
 
 impl TypeContents {
+    /// Returns the same search for a body whose declarations state these conditions. A type that they say is
+    /// self-contained holds no borrow.
+    pub(super) fn with_premises(self, premises: &Arc<[(TypeCondition, TypeId)]>) -> Self {
+        let within = |search: Option<Box<Self>>| search.map(|search| Box::new(search.with_premises(premises)));
+
+        Self {
+            targets: within(self.targets),
+            guarded: within(self.guarded),
+            premises: Arc::clone(premises),
+            ..self
+        }
+    }
+
     /// Answers whether a value of a body can contain a borrow.
     pub(super) fn borrows() -> Self {
         Self::of(Content::Borrow)
@@ -158,6 +179,21 @@ impl TypeContents {
     /// Answers whether code that gets a value can store a borrow in what the value leads to.
     pub(super) fn stored_borrows() -> Self {
         Self::changing(Content::StoredBorrow, Self::borrows())
+    }
+
+    /// Answers whether code that gets a value can store a borrow behind a borrow that the type of the value shows.
+    pub(super) fn shown_stores() -> Self {
+        Self::changing(Content::ShownStore, Self::borrows())
+    }
+
+    /// Answers whether a borrow in a value leads to a value with borrows that code can store a borrow behind.
+    pub(super) fn deeper_stores() -> Self {
+        Self::behind(Self::shown_stores())
+    }
+
+    /// Answers whether a value leads to a callable.
+    pub(super) fn callables() -> Self {
+        Self::of(Content::Callable)
     }
 
     /// Answers whether code that gets a value has a place to store a borrow in what the value leads to, whatever the
@@ -229,6 +265,7 @@ impl TypeContents {
             content,
             targets: None,
             guarded: None,
+            premises: Arc::new([]),
         }
     }
 
@@ -292,8 +329,9 @@ impl Compilation {
                 let makes_unknown = |ty: TypeId| !values.type_is_concrete(ty);
 
                 // What a callable captured isn't part of its type. One with a foreign ABI is only the address of code.
-                callable.abi() == CallableAbi::Bray
-                    && matches!(known.content, Content::RawPointer | Content::Whole { .. })
+                matches!(known.content, Content::Callable)
+                    || callable.abi() == CallableAbi::Bray
+                        && matches!(known.content, Content::RawPointer | Content::Whole { .. })
                     || matches!(known.content, Content::BorrowingCallable)
                         && self.may_contain(callable.result(), &mut TypeContents::borrows())?
                     || matches!(known.content, Content::OutsideCode)
@@ -397,6 +435,7 @@ impl Compilation {
                     Content::StoredLentBorrow
                     | Content::OutsideCode
                     | Content::BorrowingCallable
+                    | Content::Callable
                     | Content::UnknownPart
                     | Content::UnknownPartOrPointer
                     | Content::Guarded
@@ -434,21 +473,28 @@ impl Compilation {
             TypeData::TypeParameter(_)
             | TypeData::ContextualSelf(SelfTypeContext::Trait(_))
             | TypeData::TypeValuedMemberProjection { .. } => match known.content {
+                Content::SharedChange
+                | Content::OpenStorage
+                | Content::UnknownPart
+                | Content::UnknownPartOrPointer => true,
                 Content::Borrow
                 | Content::Reference
                 | Content::MutableBorrow
                 | Content::StoredBorrow
-                | Content::RawPointer
-                | Content::UnknownPart
-                | Content::UnknownPartOrPointer
-                | Content::SharedChange
-                | Content::OpenStorage => true,
+                | Content::RawPointer => !self.type_condition_holds(
+                    TypeCondition::SelfContained,
+                    ty,
+                    &known.premises,
+                    &self.state.cancellation,
+                )?,
                 Content::LentBorrow
                 | Content::LentReference
                 | Content::StoredLentBorrow
+                | Content::ShownStore
                 | Content::Completion
                 | Content::OutsideCode
                 | Content::BorrowingCallable
+                | Content::Callable
                 | Content::Place { .. }
                 | Content::ChangeablePlace => false,
                 Content::Behind => !matches!(values.type_data(ty), TypeData::TypeParameter(_)),
@@ -497,10 +543,13 @@ impl Compilation {
             // What lies behind a borrow is no part of the value.
             Content::Completion | Content::UnknownPart | Content::UnknownPartOrPointer | Content::OpenStorage => false,
             Content::Whole { .. } => kind == BorrowKind::Mutable && self.may_contain_within(target, visiting, known)?,
-            Content::OutsideCode | Content::BorrowingCallable | Content::RawPointer => {
+            Content::OutsideCode | Content::BorrowingCallable | Content::Callable | Content::RawPointer => {
                 self.may_contain_within(target, visiting, known)?
             }
-            Content::StoredBorrow | Content::StoredLentBorrow | Content::ChangeablePlace => {
+            Content::StoredBorrow
+            | Content::StoredLentBorrow
+            | Content::ShownStore
+            | Content::ChangeablePlace => {
                 let targets = known
                     .targets
                     .as_mut()

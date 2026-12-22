@@ -795,36 +795,34 @@ fn a_value_of_an_unknown_type_takes_in_a_borrow_only_through_a_trait() {
         func fill<T>(pos slot: &mut Slot<T>, pos piece: View) {}
     "#;
 
-    for (body, kind) in [
-        (
+    assert_rejected(
+        &format!(
             r#"
+                {VIEWS}
+
                 func store<T>(pos out: &mut T, pos item: &Item) with(T: Sink)
-                {
-                    let piece: View = { item = item };
+                {{
+                    let piece: View = {{ item = item }};
 
                     out.put(piece);
-                }
-            "#,
-            DiagnosticKind::CheckingStoredLentBorrow,
+                }}
+            "#
         ),
-        (
-            r#"
-                func store<T>(pos seed: T, pos item: &Item) -> T with(T: Make)
-                {
-                    let piece: View = { item = item };
-
-                    return seed.make(piece);
-                }
-            "#,
-            // `Self` in a trait has no place for the borrow, so the result doesn't keep it. Without a write clause the
-            // implementation can still store it in what its receiver reaches.
-            DiagnosticKind::CheckingStoredLentBorrow,
-        ),
-    ] {
-        assert_rejected(&format!("{VIEWS}{body}"), kind, Some("pos item: &Item"));
-    }
+        DiagnosticKind::CheckingStoredLentBorrow,
+        Some("pos item: &Item"),
+    );
 
     for body in [
+        // `Self` in a trait has no place for the borrow, so the result doesn't keep it. The implementation can't store it
+        // behind a borrow in its receiver either, because the trait doesn't show one.
+        r#"
+            func store<T>(pos seed: T, pos item: &Item) -> T with(T: Make, disposable<T>())
+            {
+                let piece: View = { item = item };
+
+                return seed.make(piece);
+            }
+        "#,
         r#"
             func store<T>(pos out: &mut T, pos item: &Item) with(T: Reader)
             {

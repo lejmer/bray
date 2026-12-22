@@ -164,7 +164,12 @@ impl Compilation {
             ends_receiver,
         };
 
-        self.inputs_of_terms(&own, &contract, false, places, completions, cancellation)
+        let stores_behind = self.stores_behind(stated_by, &contract.inputs, cancellation)?;
+
+        Ok(DeclaredInputs {
+            stores_behind,
+            ..self.inputs_of_terms(&own, &contract, false, places, completions, cancellation)?
+        })
     }
 
     /// Returns what a callable says about the borrows it gets, from its `own` terms and from those of the declaration
@@ -392,6 +397,7 @@ impl Compilation {
             stored,
             leads_to_lent,
             leads_to_stored: leads_to_stored.into(),
+            stores_behind: vec![true; reach.len()].into(),
             completes_later,
             lists_borrows: contract.clauses.borrows().is_some() || own.clauses.borrows().is_some(),
             parts: parts.into(),
@@ -544,7 +550,7 @@ impl Compilation {
 
     /// Returns the callable whose declaration states what the callers of a callable rely on: the trait's member for a
     /// fulfillment, and otherwise the callable itself.
-    fn contract_callable(
+    pub(super) fn contract_callable(
         &self,
         callable: CallableSymbolId,
         cancellation: &CancellationToken,

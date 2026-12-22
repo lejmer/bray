@@ -61,6 +61,7 @@ mod generic_selection;
 mod growing_types;
 mod guarded_clauses;
 mod guarded_value_clauses;
+mod hidden_borrows;
 mod immutable_fields;
 mod indexing;
 mod isolated_postconditions;

@@ -21,7 +21,7 @@ use super::held::{Held, HeldValue};
 use super::model::LoanId;
 use super::places::Loans;
 use super::rows::built_parts;
-use super::state::{LoanState, is_behind_reference, reference_depth};
+use super::state::{LoanState, UnseenStores, is_behind_reference, reference_depth};
 
 /// The loans of one body and what may hold each of them, at every point of the body.
 pub struct BodyLoans<'body> {
@@ -232,18 +232,19 @@ impl<'body> LoanAnalysis<'body> {
         state.stored_outside().clone()
     }
 
-    /// Returns the borrows of the body that an operation stores outside the body in storage that they reach themselves.
-    pub(in crate::body) fn circular(
+    /// Returns the borrows that an operation stores in storage that they reach themselves, or where the callers of the
+    /// body can't see it.
+    pub(in crate::body) fn unseen_stores(
         &self,
         state: &LoanState,
         id: MirOperationId,
         operation: &MirOperation,
-    ) -> DenseSet<LoanId> {
-        let mut state = state.with_nothing_circular(self.loans);
+    ) -> UnseenStores {
+        let mut state = state.with_nothing_unseen(self.loans);
 
         self.apply_operation(&mut state, id, operation);
 
-        state.into_circular()
+        state.into_unseen()
     }
 
     /// Returns the state after an operation.
@@ -455,6 +456,7 @@ impl<'body> LoanAnalysis<'body> {
                 stored,
                 leads_to_lent: declared.as_ref().is_none_or(|declared| declared.leads_to_lent(position)),
                 leads_to_stored: declared.as_ref().is_none_or(|declared| declared.leads_to_stored(position)),
+                stores_behind: declared.as_ref().is_none_or(|declared| declared.stores_behind(position)),
             }
         });
 
@@ -512,6 +514,7 @@ impl<'body> LoanAnalysis<'body> {
                 stored: declared.stored(position),
                 leads_to_lent: declared.leads_to_lent(position),
                 leads_to_stored: declared.leads_to_stored(position),
+                stores_behind: declared.stores_behind(position),
             });
 
             self.hand_over(state, inputs, declared.writes.as_ref(), &declared.isolated, Some(operation))
@@ -544,6 +547,7 @@ impl<'body> LoanAnalysis<'body> {
                             leads_to_lent: false,
                             // An operation puts no operand into other storage that its result leads to.
                             leads_to_stored: is_lent,
+                            stores_behind: true,
                         }
                     });
 

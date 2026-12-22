@@ -65,14 +65,7 @@ impl Compilation {
     ) -> Result<Vec<bool>, FactQueryError> {
         let reach = self.input_reach(declaration, cancellation)?;
 
-        let types = reach
-            .iter()
-            .map(|input| match (input.lent, input.changes) {
-                (Some((_, target)), _) => Some(target),
-                (None, Changes::Behind(ty) | Changes::Whole(ty)) => Some(ty),
-                (None, Changes::Nothing) => None,
-            })
-            .collect::<Vec<_>>();
+        let types = reach.iter().map(InputReach::brought_type).collect::<Vec<_>>();
 
         let mut callables = TypeContents::borrowing_callables();
         let mut reaches_callable = has_place;
@@ -242,6 +235,18 @@ pub(super) struct InputReach {
     pub(super) lent: Option<(BorrowKind, TypeId)>,
     /// What the callable can change through the input.
     pub(super) changes: Changes,
+}
+
+impl InputReach {
+    /// Returns the type of the value that brings the borrows which are already inside the input, behind the borrow that
+    /// the call lends when there is one. It is unknown when the type of the input has an error.
+    pub(super) fn brought_type(&self) -> Option<TypeId> {
+        match (self.lent, self.changes) {
+            (Some((_, target)), _) => Some(target),
+            (None, Changes::Behind(ty) | Changes::Whole(ty)) => Some(ty),
+            (None, Changes::Nothing) => None,
+        }
+    }
 }
 
 /// What a callable can change through an input.
