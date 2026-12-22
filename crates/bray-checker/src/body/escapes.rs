@@ -2,12 +2,15 @@ use std::collections::BTreeMap;
 
 use bray_bound_tree::BoundSourceAnchor;
 use bray_ir::{MirSourceAnchor, MirStorageKind, MirUnit};
+use bray_symbols::SemanticValueStoreError;
 
 use super::accesses::{BodyOwnership, source};
+use super::apart::stored_behind_other_element;
 use super::completion::{Completion, completion_at};
 use super::dataflow::{BodyLocation, solve_forward};
 use super::dense::DenseSet;
 use super::loans::{BodyLoans, LoanAnalysis, LoanId, LoanOrigin, Loans};
+use super::obligations::Obligations;
 
 /// A borrow that would last longer than it may.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -52,7 +55,10 @@ pub enum BorrowLimit {
 
 /// Finds the borrows that leave a body although the storage they reach ends with it, or although its declaration only
 /// borrows them for the call, and the borrows that are in use after the scope of the storage they reach.
-pub fn escaping_borrows(ownership: &BodyOwnership<'_>) -> Vec<EscapingBorrow> {
+pub fn escaping_borrows(
+    ownership: &BodyOwnership<'_>,
+    obligations: &Obligations<'_>,
+) -> Result<Vec<EscapingBorrow>, SemanticValueStoreError> {
     let BodyOwnership {
         unit,
         facts,
@@ -64,6 +70,7 @@ pub fn escaping_borrows(ownership: &BodyOwnership<'_>) -> Vec<EscapingBorrow> {
     let analysis = LoanAnalysis::new(unit, facts, loans);
     let mut escaping = BTreeMap::new();
     let mut stored = DenseSet::empty(loans.len());
+    let mut divided = false;
 
     for loan in &conflicts.outliving {
         let LoanOrigin::Borrow(operation) = loans.loan(*loan).origin() else {
@@ -92,13 +99,19 @@ pub fn escaping_borrows(ownership: &BodyOwnership<'_>) -> Vec<EscapingBorrow> {
         held.replay(&analysis, unit, *block, |location, state| {
             if let BodyLocation::Terminator(_) = location {
                 stored.union_with(state.stored_outside());
+                divided |= state.stored_outside().iter().any(|loan| state.split().contains(loan));
             }
 
             let Some(Completion { result: Some(result) }) = completion_at(unit, location) else {
                 return;
             };
 
-            for loan in analysis.operand(state, result).iter().filter(|loan| !loans.may_return(*loan)) {
+            let (own, behind) = (analysis.operand(state, result), analysis.behind_operand(state, result));
+
+            let kept = own.iter().filter(|loan| !loans.may_return(*loan));
+            let led_to = behind.iter().filter(|loan| !loans.may_return_behind(*loan));
+
+            for loan in kept.chain(led_to) {
                 // A borrow that already got out of its scope is reported there.
                 if !conflicts.outliving.contains(&loan) {
                     escaping.entry((loan, BorrowExit::Result)).or_insert(location);
@@ -109,12 +122,14 @@ pub fn escaping_borrows(ownership: &BodyOwnership<'_>) -> Vec<EscapingBorrow> {
 
     drop_vouched_results(ownership, &mut escaping);
 
-    // Only a borrow of something behind an input can reach storage outside the body.
-    let reborrows = stored.iter().any(|loan| {
-        let made = loans.loan(loan);
+    // Only a borrow of something behind an input can reach storage outside the body. A borrow that came in can't get into
+    // storage that it reaches unless several borrows were made from it.
+    let may_be_circular = divided
+        || stored.iter().any(|loan| {
+            let borrow = loans.loan(loan);
 
-        made.is_made_by_body() && made.is_behind_reference()
-    });
+            borrow.is_made_by_body() && borrow.is_behind_reference()
+        });
 
     let stored = stored
         .iter()
@@ -127,8 +142,8 @@ pub fn escaping_borrows(ownership: &BodyOwnership<'_>) -> Vec<EscapingBorrow> {
         }
     }
 
-    if reborrows {
-        for (loan, location) in first_circles(ownership) {
+    if may_be_circular {
+        for (loan, location) in first_circles(ownership, obligations)? {
             // One store is one error, whatever it does wrong and however many borrows it is about.
             let is_reported = escaping
                 .iter()
@@ -158,7 +173,7 @@ pub fn escaping_borrows(ownership: &BodyOwnership<'_>) -> Vec<EscapingBorrow> {
         }
     }
 
-    found
+    Ok(found)
 }
 
 /// Drops the borrows inside inputs that the result holds only because it holds a borrow of a raw place whose pointer came
@@ -185,6 +200,7 @@ fn drop_vouched_results(ownership: &BodyOwnership<'_>, escaping: &mut BTreeMap<(
         held.replay(&analysis, unit, *block, |location, state| {
             if let Some(Completion { result: Some(result) }) = completion_at(unit, location) {
                 kept.union_with(&analysis.operand(state, result));
+                kept.union_with(&analysis.behind_operand(state, result));
             }
         });
     }
@@ -194,13 +210,16 @@ fn drop_vouched_results(ownership: &BodyOwnership<'_>, escaping: &mut BTreeMap<(
 
 /// Finds where each borrow of the body first gets into storage outside the body that it reaches itself. Callers count on
 /// that not happening.
-fn first_circles(ownership: &BodyOwnership<'_>) -> BTreeMap<LoanId, BodyLocation> {
+fn first_circles(
+    ownership: &BodyOwnership<'_>,
+    obligations: &Obligations<'_>,
+) -> Result<BTreeMap<LoanId, BodyLocation>, SemanticValueStoreError> {
     let BodyOwnership { unit, facts, loans, .. } = ownership;
 
-    let loans = loans.loans.with_separate_inputs(facts);
+    let loans = loans.loans.with_separate_inputs();
     let analysis = LoanAnalysis::new(unit, facts, &loans);
     let held = solve_forward(unit, facts, &analysis);
-    let mut found = BTreeMap::new();
+    let mut circles = Vec::new();
 
     for block in facts.order() {
         held.replay(&analysis, unit, *block, |location, state| {
@@ -210,13 +229,21 @@ fn first_circles(ownership: &BodyOwnership<'_>) -> BTreeMap<LoanId, BodyLocation
 
             let operation = unit.operation(id).expect("a block lists operations of its body");
 
-            for loan in analysis.circular(state, id, operation).iter() {
-                found.entry(loan).or_insert(location);
-            }
+            let circular = analysis.circular(state, id, operation);
+
+            circles.extend(circular.iter().map(|loan| (loans.whole_input(loan), id)));
         });
     }
 
-    found
+    let mut found = BTreeMap::new();
+
+    for (loan, store) in circles {
+        if !stored_behind_other_element(ownership, obligations, loan, store)? {
+            found.entry(loan).or_insert(BodyLocation::Operation(store));
+        }
+    }
+
+    Ok(found)
 }
 
 /// Finds where each of these loans is first stored outside the body.

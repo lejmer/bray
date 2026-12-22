@@ -7,7 +7,7 @@ use bray_ir::{
 };
 use bray_symbols::{SemanticValueStoreError, UnionVariantSymbolId};
 
-use super::apart::{Overlap, conflict_overlap, overlap_by_shape};
+use super::apart::{Overlap, conflict_overlap, overlap_by_shape, stores_beside_borrowed_element};
 use super::conflicts::{LoanConflicts, loan_conflicts};
 use super::dataflow::BodyLocation;
 use super::facts::BodyFacts;
@@ -36,8 +36,8 @@ impl<'body> BodyOwnership<'body> {
         }
     }
 
-    /// Whether an access is only valid with a proof: one into the payload of a union, or one that conflicts with a
-    /// borrow unless they reach different elements.
+    /// Whether an access is only valid with a proof: one into the payload of a union, one that conflicts with a borrow
+    /// unless they reach different elements, or one that stores a borrow of what one element leads to behind another.
     pub fn needs_proofs(&self) -> bool {
         let reaches_borrowed_elements = self.conflicts.accesses.iter().any(|conflict| {
             let (_, accessed) = self.facts.move_paths().named(conflict.storage, &conflict.projections);
@@ -47,7 +47,9 @@ impl<'body> BodyOwnership<'body> {
             overlap_by_shape(borrowed, &accessed) == Overlap::UnknownElements
         });
 
-        reaches_borrowed_elements || accesses_union_payload(self.unit)
+        reaches_borrowed_elements
+            || accesses_union_payload(self.unit)
+            || stores_beside_borrowed_element(self.unit, self.facts, &self.loans.loans)
     }
 
     /// Returns whether something that may hold a loan can still be used after a block starts.

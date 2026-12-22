@@ -40,6 +40,12 @@ pub struct DeclaredInputs {
     pub inputs: Box<[InputBorrows]>,
     /// For each input, what the result can depend on among the borrows already inside it.
     pub stored: Box<[StoredBorrows]>,
+    /// For each input, whether the references in the result can lead to the borrow that the call lends through it, because
+    /// a type behind them has a place for it. Nothing when no type there has a place for any borrow.
+    pub leads_to_lent: Option<Box<[bool]>>,
+    /// For each input, whether the references in the result can lead to a borrow stored directly in the input. Otherwise
+    /// they lead only to what such borrows reach.
+    pub leads_to_stored: Box<[bool]>,
     /// Whether the result can contain a future or a task. Its completion value may then hold what the result keeps.
     pub completes_later: bool,
     /// Whether a clause of the declaration lists the lent borrows that the result depends on. Otherwise the type of the
@@ -83,6 +89,31 @@ impl DeclaredInputs {
             .copied()
             // A variadic argument has no parameter.
             .unwrap_or(InputBorrows::Owned)
+    }
+
+    /// Returns whether the references in the result can lead to the borrow that a call lends through the input at a
+    /// position.
+    pub(in crate::body) fn leads_to_lent(&self, position: u32) -> bool {
+        let Some(leads_to_lent) = &self.leads_to_lent else {
+            return false;
+        };
+
+        usize::try_from(position)
+            .ok()
+            .and_then(|position| leads_to_lent.get(position))
+            .copied()
+            // A variadic argument has no parameter.
+            .unwrap_or(true)
+    }
+
+    /// Returns whether the references in the result can lead to a borrow stored directly in the input at a position.
+    pub(in crate::body) fn leads_to_stored(&self, position: u32) -> bool {
+        usize::try_from(position)
+            .ok()
+            .and_then(|position| self.leads_to_stored.get(position))
+            .copied()
+            // A variadic argument has no parameter.
+            .unwrap_or(true)
     }
 
     /// Returns what the result can depend on among the borrows already inside the input at a position.
@@ -137,6 +168,11 @@ pub struct BorrowRules<'body> {
     /// Whether code that gets a value of a type can store a borrow that the body itself can name in what the value leads
     /// to.
     pub stores_named: &'body dyn Fn(TypeId) -> bool,
+    /// Whether code that gets a value of a type can store a borrow in what the value leads to, whatever the types are that
+    /// the body doesn't know.
+    pub stores_known: &'body dyn Fn(TypeId) -> bool,
+    /// Whether a value of a type can contain more than one borrow, without what lies behind its borrows.
+    pub holds_several: &'body dyn Fn(TypeId) -> bool,
     /// Whether a value of a type has guarded storage that can take in a borrow, in it or behind a borrow in it. Code
     /// that gets only a shared borrow of the value can still store a borrow there.
     pub guards_borrows: &'body dyn Fn(TypeId) -> bool,
@@ -184,6 +220,8 @@ impl BorrowRules<'static> {
         names_borrows: &|_| false,
         leads_to_borrows: &|_| false,
         stores_named: &|_| false,
+        stores_known: &|_| false,
+        holds_several: &|_| false,
         guards_borrows: &|_| false,
         changes_shared: &|_| false,
         raw_pointer_target: &|_| None,

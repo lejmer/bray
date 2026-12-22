@@ -290,6 +290,56 @@ fn elements_keep_what_the_iteration_borrowed() {
 }
 
 #[test]
+fn a_borrow_in_an_element_outlives_the_collection() {
+    let pick = |held: &str, source: &str, returned: &str| {
+        format!(
+            "func pick(pos outer: &i32) -> &i32
+            {{
+                let own: i32 = 1;
+                let held: [&i32; 2] = {held};
+
+                for value in {source}
+                {{
+                    return {returned};
+                }}
+
+                return outer;
+            }}"
+        )
+    };
+
+    for source in ["held", "held[1..]", "move held"] {
+        let returned = if source == "move held" {
+            "value"
+        } else {
+            "value.*"
+        };
+
+        assert_outcome(&pick("[outer, outer]", source, returned), None);
+
+        assert_outcome(
+            &pick("[outer, &own]", source, returned),
+            Some(DiagnosticKind::CheckingEscapingStorageDependency),
+        );
+    }
+
+    assert_outcome(
+        "func pick(pos outer: &i32) -> &&i32
+        {
+            let held: [&i32; 1] = [outer];
+
+            for value in held
+            {
+                return value;
+            }
+
+            panic(\"no element\");
+        }",
+        Some(DiagnosticKind::CheckingEscapingStorageDependency),
+    );
+}
+
+#[test]
 fn constant_evaluation_iterates_over_arrays_and_slices() {
     for body in [
         "for value in values { total += value.*; }",

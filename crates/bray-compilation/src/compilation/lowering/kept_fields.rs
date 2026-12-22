@@ -8,7 +8,8 @@ use bray_symbols::{BorrowKind, DeclaredStorageShape, TypeData, TypeId};
 
 use super::super::Compilation;
 use super::super::basic_types::BasicType;
-use super::borrows::{BodyBorrowTypes, TypeContents};
+use super::borrow_types::BodyBorrowTypes;
+use super::borrows::TypeContents;
 use crate::compilation::binder::binding_query_error;
 use crate::fact::{CancellationToken, FactQueryError};
 

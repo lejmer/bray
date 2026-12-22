@@ -1,3 +1,4 @@
+mod borrow_types;
 mod borrows;
 mod bounds;
 mod callees;

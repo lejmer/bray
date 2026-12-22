@@ -55,12 +55,12 @@ impl Compilation {
     /// Returns for each input of a declaration whether the result can depend on the borrows stored directly in it. It can
     /// when the result type `has_place` for a borrow, and when the inputs reach a callable value whose result can contain
     /// a borrow. Otherwise it can depend only on the borrows within values of types that the declaration doesn't know, so
-    /// it keeps those stored directly in an input that holds such a value outside its borrows. Raw memory counts as such
-    /// a value.
+    /// it keeps those stored directly in an input that holds such an `unknown` value outside its borrows.
     pub(super) fn keeps_stored(
         &self,
         declaration: &ClauseInputs,
         has_place: bool,
+        unknown: &mut TypeContents,
         cancellation: &CancellationToken,
     ) -> Result<Vec<bool>, FactQueryError> {
         let reach = self.input_reach(declaration, cancellation)?;
@@ -85,12 +85,10 @@ impl Compilation {
             return Ok(vec![true; types.len()]);
         }
 
-        let mut unknown = TypeContents::unknown_parts_or_pointers();
-
         types
             .iter()
             .map(|ty| match ty {
-                Some(ty) => self.may_contain(*ty, &mut unknown),
+                Some(ty) => self.may_contain(*ty, unknown),
                 None => Ok(true),
             })
             .collect()

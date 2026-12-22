@@ -183,9 +183,11 @@ its location. Loans follow the places they borrow, and the overlap facts decide 
 elements or ranges of one sequence are apart when the known conditions prove it where the access happens. The positions
 of the borrowed elements keep the values that they had when the loan was made.
 
-A field, a tuple element and the value of a nullable have their own loans, so code that takes out one part keeps only
-what that part may hold. A loan that comes from a call may lie anywhere in the call's result. The elements of an array
-share their loans.
+A field, a tuple element, the value of a nullable and an array element at a fixed position have their own loans, so code
+that takes out one part keeps only what that part may hold. The parts of a value that the body never names share one
+set, and so do the elements at positions that the body calculates. A loan that comes from a call may lie anywhere in the
+call's result. The types in the callee's declaration say whether the references in the result can lead to a borrow that
+the call got, or only to what such a borrow reaches.
 
 ### Calls
 
@@ -202,11 +204,17 @@ storage is changeable behind a borrow of either kind, so a part inside it counts
 of the trait declaration decide this for a fulfillment, and a type parameter is no such part. The caller then adds the
 loan to what each changeable input leads to, and the callee's body may store the borrow in storage of its caller.
 
-Where owners end together, one that may hold a borrow of another ends first. The loans only say what an owner may hold,
-so owners passed to one call can seem to depend on each other, and then the later declared one ends first. Owners that
-may hold borrows of each other that the body made are an error when the end of either may run cleanup code, since
-neither order is safe then. A body makes such a pair through a call that can store each borrow it lends in the other
-owner, or through storage that changes behind a shared borrow.
+No body may store a borrow in storage outside it that the same borrow reaches, because the caller can't see that. The
+check of a body gives each part of an owned input a loan of its own for this and asks the known conditions whether two
+elements differ. A caller relies on it only for a borrow that lies in one place of what it hands over. When a callee may
+have split a borrow into several parts, or the body put a shared one into several places, the caller records that the
+storage may hold a borrow of itself.
+
+Where owners end together, one that may hold a borrow of another that the body made ends first. The loans only say what
+an owner may hold, so owners passed to one call can seem to depend on each other, and then the later declared one ends
+first. Owners that may hold borrows of each other that the body made are an error when the end of either may run cleanup
+code, since neither order is safe then. A body makes such a pair through a call that can store each borrow it lends in
+the other owner, or through storage that changes behind a shared borrow.
 
 ### Raw moves
 
