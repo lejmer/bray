@@ -277,11 +277,6 @@ fn collect_terminator_types(terminator: &MirTerminatorKind, types: &mut BTreeSet
             collect_edge_types(matched, types);
             collect_edge_types(unmatched, types);
         }
-        MirTerminatorKind::RangeIterate { cursor, element_type, exhausted, .. } => {
-            collect_place_types(cursor, types);
-            types.insert(*element_type);
-            collect_edge_types(exhausted, types);
-        }
         MirTerminatorKind::Switch { discriminant, cases, otherwise } => {
             collect_operand_types(discriminant, types);
 

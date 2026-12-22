@@ -555,15 +555,6 @@
       }
     },
     {
-      "name": "RangeIterate",
-      "disposition": "translated",
-      "production": {
-        "path": "crates/bray-codegen-llvm/src/translation/unit/control.rs",
-        "item": "UnitTranslator::translate_terminator",
-        "handles": "MirTerminatorKind::RangeIterate"
-      }
-    },
-    {
       "name": "Switch",
       "disposition": "translated",
       "production": {

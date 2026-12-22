@@ -317,7 +317,6 @@ impl MirTerminatorKind {
             Self::Panic { report, .. }
             | Self::PropagatePanic { report, .. }
             | Self::PropagateCancellation { report, .. } => visit_operand(report, &mut visit),
-            Self::RangeIterate { cursor, .. } => visit_place_operands(cursor, &mut visit),
             Self::CheckCallOutcome { panicked, cancelled, .. } => {
                 for edge in [panicked, cancelled] {
                     visit_place_operands(edge.report(), &mut visit);
@@ -442,10 +441,6 @@ pub fn for_each_terminator_storage(terminator: &MirTerminatorKind, mut visit: im
         | MirTerminatorKind::PatternBranch { matched: then_edge, unmatched: else_edge, .. } => {
             visit_edge_storage(then_edge, &mut visit);
             visit_edge_storage(else_edge, &mut visit);
-        }
-        MirTerminatorKind::RangeIterate { cursor, exhausted, .. } => {
-            visit(cursor.storage());
-            visit_edge_storage(exhausted, &mut visit);
         }
         MirTerminatorKind::Switch { cases, otherwise, .. } => {
             for case in cases.iter() {

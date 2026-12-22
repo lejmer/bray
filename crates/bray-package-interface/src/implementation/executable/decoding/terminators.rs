@@ -116,13 +116,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     ),
                 )))
             }
-            16 => Ok(MirTerminatorKind::RangeIterate {
-                cursor: self.place()?,
-                element_type: self.ty()?,
-                item: self.block_id()?,
-                exhausted: self.edge()?,
-            }),
-            17 => Ok(MirTerminatorKind::CheckCallOutcome {
+            16 => Ok(MirTerminatorKind::CheckCallOutcome {
                 completed: self.edge()?,
                 panicked: self.report_edge()?,
                 cancelled: self.report_edge()?,

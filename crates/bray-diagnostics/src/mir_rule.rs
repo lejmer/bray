@@ -239,13 +239,6 @@ define_mir_validation_rules! {
     CleanupStartPhase => "cleanup_start_phase";
     /// A cleanup broadcast block ends with a terminator that broadcast does not allow.
     CleanupBroadcastTerminator => "cleanup_broadcast_terminator";
-    /// A protected frame unit returns a report.
-    /// A range iteration item block is not an ordinary block.
-    RangeItemBlockKind => "range_item_block_kind";
-    /// A range iteration item block does not have exactly one parameter.
-    RangeItemParameterCount => "range_item_parameter_count";
-    /// A range iteration item parameter type differs from the element type.
-    RangeItemParameterType => "range_item_parameter_type";
     /// Inline assembly inputs have another type than declared.
     AssemblyInputsType => "assembly_inputs_type";
     /// Inline assembly has another alternate count than its contract has labels.

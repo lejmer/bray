@@ -356,7 +356,6 @@ fn terminator_runtime_references(terminator: &MirTerminatorKind) -> [Option<MirR
         MirTerminatorKind::Goto(_)
         | MirTerminatorKind::Branch { .. }
         | MirTerminatorKind::PatternBranch { .. }
-        | MirTerminatorKind::RangeIterate { .. }
         | MirTerminatorKind::Switch { .. }
         | MirTerminatorKind::InlineAssembly(_)
         | MirTerminatorKind::Return { .. }

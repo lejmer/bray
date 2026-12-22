@@ -120,15 +120,8 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
 
                 self.callable_references(assembly.symbols())?;
             }
-            MirTerminatorKind::RangeIterate { cursor, element_type, item, exhausted } => {
-                self.wire.write_u32(16);
-                self.place(cursor)?;
-                self.ty(*element_type)?;
-                self.wire.write_u32(item.slot());
-                self.edge(exhausted)?;
-            }
             MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, returned_input } => {
-                self.wire.write_u32(17);
+                self.wire.write_u32(16);
                 self.edge(completed)?;
                 self.report_edge(panicked)?;
                 self.report_edge(cancelled)?;

@@ -342,21 +342,42 @@ impl Compilation {
         Ok(errors)
     }
 
-    /// Adds what a default value keeps for every input to what is known about it.
+    /// Adds which of the possible promises a default value keeps for every input to what is known about it. The
+    /// `obligations` are those of a body that makes all of `promises`.
     pub(super) fn with_default_properties(
         &self,
         facts: CallFacts,
         analysis: &BodyAnalysis<'_>,
         key: &BoundUnitKey,
+        promises: &[ExecutionPromise],
+        obligations: &Obligations<'_>,
         cancellation: &CancellationToken,
     ) -> Result<CallFacts, FactQueryError> {
         // A default doesn't look into what its calls promise for some inputs only.
         let promised = BTreeMap::new();
 
         self.with_promise_scan(analysis, key, &promised, cancellation, |scan, rule| {
+            let mut broken = BTreeSet::new();
+
+            // Together with another promise, a breach of both is only found once, so each one is checked alone.
+            for promise in promises {
+                let breaches = scan.breaches(std::slice::from_ref(promise));
+
+                let is_broken = !obligations
+                    .broken_promises(&breaches)
+                    .map_err(FactQueryError::SemanticValueStore)?
+                    .is_empty();
+
+                if is_broken {
+                    broken.insert(promise.effect.clone());
+                }
+            }
+
+            let is_constant = !broken.contains(&PromisedEffect::Constant);
+
             Ok(facts
-                .with_properties(scan.kept_properties(rule)?)
-                .with_constness(scan.is_constant()))
+                .with_properties(scan.kept_properties(&broken, rule)?)
+                .with_constness(is_constant))
         })
     }
 
@@ -445,6 +466,18 @@ impl Compilation {
 
         check(&PromiseScan::new(mir, facts, loans, terms, &code), &mut rule)
     }
+}
+
+/// Returns everything that a body could promise for every input.
+pub(super) fn possible_promises() -> Vec<ExecutionPromise> {
+    ExecutionProperty::ALL
+        .into_iter()
+        .flat_map(PromisedEffect::of)
+        .chain([PromisedEffect::Constant])
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .map(|effect| ExecutionPromise { entry: Vec::new(), effect })
+        .collect()
 }
 
 /// The entry conditions of the domains in which a callee promises a property.

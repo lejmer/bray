@@ -87,8 +87,13 @@ impl<'body> PromiseScan<'body> {
         found
     }
 
-    /// Returns the properties that nothing in the body could break, whether or not it ever happens.
-    pub fn kept_properties<E>(&self, rule: &mut EndingRule<'_, E>) -> Result<Vec<ExecutionProperty>, E> {
+    /// Returns the properties that the body keeps when only the limits in `broken` are broken, apart from the ends of
+    /// values. Those have to keep a property for every value.
+    pub fn kept_properties<E>(
+        &self,
+        broken: &BTreeSet<PromisedEffect>,
+        rule: &mut EndingRule<'_, E>,
+    ) -> Result<Vec<ExecutionProperty>, E> {
         let mut kept = Vec::new();
 
         for property in ExecutionProperty::ALL {
@@ -99,7 +104,7 @@ impl<'body> PromiseScan<'body> {
             let mut is_kept = true;
 
             for effect in PromisedEffect::of(property) {
-                is_kept = is_kept && self.keeps_always(&effect, rule)?;
+                is_kept = is_kept && !broken.contains(&effect) && self.ends_keep(&effect, rule)?;
             }
 
             if is_kept {
@@ -110,24 +115,9 @@ impl<'body> PromiseScan<'body> {
         Ok(kept)
     }
 
-    /// Whether the compiler can evaluate the body, whatever the inputs are.
-    pub fn is_constant(&self) -> bool {
-        let promise = ExecutionPromise {
-            entry: Vec::new(),
-            effect: PromisedEffect::Constant,
-        };
-
-        self.breaches(&[promise]).is_empty()
-    }
-
-    /// Whether nothing in the body could break a limit, whether or not it ever happens.
-    fn keeps_always<E>(&self, effect: &PromisedEffect, rule: &mut EndingRule<'_, E>) -> Result<bool, E> {
-        let promise = ExecutionPromise { entry: Vec::new(), effect: effect.clone() };
+    /// Whether every end of a value in the body keeps a limit.
+    fn ends_keep<E>(&self, effect: &PromisedEffect, rule: &mut EndingRule<'_, E>) -> Result<bool, E> {
         let reached = self.reached_blocks(effect).into_iter().collect::<BTreeSet<_>>();
-
-        if !self.breaches(&[promise]).is_empty() {
-            return Ok(false);
-        }
 
         for id in self.unit.cleanup_candidates() {
             let kind = self.unit.operation(*id).expect("a candidate belongs to its body").kind();

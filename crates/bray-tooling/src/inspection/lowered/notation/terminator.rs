@@ -3,7 +3,7 @@ use std::fmt::Write;
 use super::super::model::{InspectionMirSource, InspectionMirTerminator};
 use super::support::{
     attribute_text, cleanup_edge_text_for, edge_for, edge_text, edge_text_for, operand_for, operand_text,
-    optional_operand, place_for, semantic_for, semantic_text, source_annotation, symbol_for, type_for,
+    optional_operand, semantic_for, semantic_text, source_annotation, symbol_for,
 };
 
 pub(super) fn render(
@@ -62,21 +62,6 @@ fn terminator_text(terminator: &InspectionMirTerminator) -> String {
             pattern_text(terminator),
             edge_text_for(terminator, "matched"),
             edge_text_for(terminator, "unmatched")
-        ),
-        "iterate" => format!(
-            "iterate {} using {} element {} -> item {} exhausted {}",
-            place_for(terminator, "cursor"),
-            symbol_for(terminator, "next"),
-            type_for(terminator, "element").unwrap_or("<missing>"),
-            edge_text_for(terminator, "item"),
-            edge_text_for(terminator, "exhausted")
-        ),
-        "range_iterate" => format!(
-            "iterate range {} element {} -> item {} exhausted {}",
-            place_for(terminator, "cursor"),
-            type_for(terminator, "element").unwrap_or("<missing>"),
-            edge_text_for(terminator, "item"),
-            edge_text_for(terminator, "exhausted")
         ),
         "inline_assembly" => generic_terminator(terminator, "inline_assembly"),
         "return" => format!("return{}", optional_operand(terminator, "value")),

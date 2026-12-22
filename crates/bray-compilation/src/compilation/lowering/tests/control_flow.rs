@@ -368,11 +368,12 @@ fn half_open_ranges_lower_to_aggregate_cursors_and_direct_advancement() {
             .any(|operation| matches!(operation.kind(), MirOperationKind::Call(_)))
     );
 
-    assert!(
-        mir.blocks()
-            .iter()
-            .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::RangeIterate { .. }))
-    );
+    // The cursor advances in place, without a call.
+    assert!(mir.operations().iter().any(|operation| matches!(
+        operation.kind(),
+        MirOperationKind::Store { kind: bray_ir::MirStoreKind::Assign, destination, .. }
+            if matches!(destination.projections(), [bound] if *bound.kind() == bray_ir::MirProjectionKind::TupleField(0))
+    )));
 }
 
 #[test]

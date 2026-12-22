@@ -12,7 +12,6 @@ use bray_symbols::BorrowKind;
 
 use super::model::{Cycle, PromisedEffect};
 use super::scan::PromiseScan;
-use crate::body::dataflow::BodyLocation;
 use crate::body::loans::is_behind_reference;
 use crate::body::terms::changes;
 
@@ -108,7 +107,7 @@ impl PromiseScan<'_> {
         false
     }
 
-    /// Returns the cycles among some blocks of a body that no range bounds.
+    /// Returns the cycles among some blocks of a body that no finite cursor bounds.
     pub(super) fn unbounded_cycles(&self, blocks: &[MirBlockId]) -> Vec<Cycle> {
         let edges = blocks.iter().map(|block| {
             let mut targets = Vec::new();
@@ -122,8 +121,8 @@ impl PromiseScan<'_> {
     }
 }
 
-/// Returns the cycles that some edges of a body leave. A range, or a cursor that implements `FiniteIterator`, gives a
-/// limited number of items, so only the cycles that don't ask one for its next item can go on.
+/// Returns the cycles that some edges of a body leave. A cursor that implements `FiniteIterator` gives a limited number
+/// of items, so only the cycles that don't ask one for its next item can go on.
 pub(in crate::body) fn remaining_cycles(unit: &MirUnit, edges: Cycle) -> Vec<Cycle> {
     let mut remaining = Vec::new();
     let mut pending = vec![edges];
@@ -181,17 +180,12 @@ struct CursorStep<'unit> {
     exhausted: MirBlockId,
     cursor: &'unit MirPlace,
     /// What lends the cursor to the step, the one change to it that the step makes.
-    step: BodyLocation,
+    step: MirOperationId,
 }
 
-/// Returns the step of a range, or of a cursor that implements `FiniteIterator`, that a block's terminator ends.
+/// Returns the step of a cursor that implements `FiniteIterator` that a block's terminator ends.
 fn cursor_step(unit: &MirUnit, block: MirBlockId) -> Option<CursorStep<'_>> {
     match terminator(unit, block) {
-        MirTerminatorKind::RangeIterate { cursor, exhausted, .. } => Some(CursorStep {
-            exhausted: exhausted.target(),
-            cursor,
-            step: BodyLocation::Terminator(block),
-        }),
         MirTerminatorKind::PatternBranch {
             subject: MirOperand::Copy(item) | MirOperand::Move(item),
             predicate: MirPatternPredicate::NullablePresent,
@@ -221,7 +215,7 @@ fn cursor_step(unit: &MirUnit, block: MirBlockId) -> Option<CursorStep<'_>> {
             call.is_finite_step().then_some(CursorStep {
                 exhausted: unmatched.target(),
                 cursor: place,
-                step: BodyLocation::Operation(borrow),
+                step: borrow,
             })
         }
         _ => None,
@@ -304,7 +298,7 @@ impl CursorStep<'_> {
             let data = unit.block(*member).expect("a cycle has blocks of its body");
 
             for id in data.operations() {
-                if self.step != BodyLocation::Operation(*id) {
+                if self.step != *id {
                     let operation = unit.operation(*id).expect("a block lists operations of its body");
 
                     operation.kind().for_each_place_effect(&mut visit);
@@ -313,10 +307,7 @@ impl CursorStep<'_> {
 
             let kind = data.terminator().kind();
 
-            if self.step != BodyLocation::Terminator(*member) {
-                kind.for_each_place_effect(&mut visit);
-            }
-
+            kind.for_each_place_effect(&mut visit);
             kind.for_each_successor_edge(|successor| successor.for_each_place_effect(&mut visit));
         }
 

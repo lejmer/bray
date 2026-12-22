@@ -30,11 +30,6 @@ pub(super) fn validate_terminator(
             validate_local_edge(unit, block_id, block.kind(), matched)?;
             validate_local_edge(unit, block_id, block.kind(), unmatched)?;
         }
-        MirTerminatorKind::RangeIterate { cursor, element_type, item, exhausted, .. } => {
-            validate_place(unit, cursor, block_id, None)?;
-            validate_iteration_item(unit, site, *item, *element_type)?;
-            validate_edge_to(unit, block_id, exhausted, |kind| kind == MirBlockKind::Ordinary)?;
-        }
         MirTerminatorKind::Switch { discriminant, cases, otherwise } => {
             validate_operand(unit, discriminant, block_id, None)?;
 
@@ -216,29 +211,6 @@ fn validate_inline_assembly(
 
     if find_value(unit, *parameter, site)?.ty() != assembly.output_type() {
         return Err(site.error(Rule::AssemblyNormalParameterType).about(assembly.normal()));
-    }
-
-    Ok(())
-}
-
-fn validate_iteration_item(
-    unit: &MirUnit,
-    site: MirValidationSite,
-    item: MirBlockId,
-    element_type: bray_symbols::TypeId,
-) -> Result<(), MirValidationError> {
-    let block = find_block(unit, item, site)?;
-
-    if block.kind() != MirBlockKind::Ordinary {
-        return Err(site.error(Rule::RangeItemBlockKind).about(item));
-    }
-
-    let [parameter] = block.parameters() else {
-        return Err(site.error(Rule::RangeItemParameterCount).about(item));
-    };
-
-    if find_value(unit, *parameter, site)?.ty() != element_type {
-        return Err(site.error(Rule::RangeItemParameterType).about(item));
     }
 
     Ok(())

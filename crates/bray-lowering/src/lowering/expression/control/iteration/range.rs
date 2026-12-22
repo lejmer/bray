@@ -1,6 +1,9 @@
 use bray_bound_tree::{BoundExecutionSite, BoundExpressionId, IterationSourceMode, SelectedCall, StorageAccessPurpose};
 use bray_compiler_known::{ImplementationHook, RepresentationRole};
-use bray_ir::{MirBlockId, MirBlockKind, MirEdge, MirImmediateValue, MirOperand, MirPlace, MirTerminatorKind};
+use bray_ir::{
+    MirBinaryOperator, MirBlockId, MirBlockKind, MirEdge, MirImmediateValue, MirOperand, MirOperationKind, MirPlace,
+    MirProjectionKind, MirStoreKind, MirTerminatorKind,
+};
 use bray_symbols::BorrowKind;
 
 use super::super::super::super::LoweringError;
@@ -101,35 +104,58 @@ impl Lowerer<'_> {
             .unwrap_or_else(|| panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = id));
 
         let source = self.expression_source(id);
+        let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
 
-        let item = self
-            .builder
-            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        // Source can't name the bounds of a range. Its representation is a pair of them.
+        let [next, end] = [0, 1]
+            .map(|bound| Self::retained_place(&cursor).project(MirProjectionKind::TupleField(bound), element_type));
 
-        let exhausted = self
-            .builder
-            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
-
-        let item_value = self
-            .builder
-            .push_block_parameter(item, Self::retained_source(&source), element_type)?;
-
-        self.builder.set_terminator(
+        let present = self.push_typed_value_operation(
+            id,
             current,
-            source,
-            MirTerminatorKind::RangeIterate {
-                cursor,
-                element_type,
-                item,
-                exhausted: MirEdge::new(exhausted, []),
+            Self::retained_source(&source),
+            MirOperationKind::Binary {
+                operator: MirBinaryOperator::LessThan,
+                left: MirOperand::Copy(Self::retained_place(&next)),
+                right: MirOperand::Copy(end),
             },
-        );
+            boolean,
+        )?;
 
-        Ok(RangeStep {
+        let (item, exhausted) = self.branch_on_boolean(current, &source, present)?;
+
+        let value = self.materialize_synthetic_place(
             item,
-            value: MirOperand::Value(item_value),
-            exhausted,
-        })
+            Self::retained_source(&source),
+            MirOperand::Copy(Self::retained_place(&next)),
+            element_type,
+        )?;
+
+        // The item is below the end, so the next one fits its type.
+        let following = self.push_typed_value_operation(
+            id,
+            item,
+            Self::retained_source(&source),
+            MirOperationKind::Binary {
+                operator: MirBinaryOperator::Add,
+                left: MirOperand::Copy(Self::retained_place(&value)),
+                right: crate::operand::integer_constant(self.input.semantic_values(), element_type, 1)?,
+            },
+            element_type,
+        )?;
+
+        self.builder.push_operation(
+            item,
+            source,
+            MirOperationKind::Store {
+                kind: MirStoreKind::Assign,
+                destination: next,
+                value: following,
+            },
+            None,
+        )?;
+
+        Ok(RangeStep { item, value: MirOperand::Copy(value), exhausted })
     }
 
     pub(super) fn is_range_type(&self, ty: bray_symbols::TypeId) -> bool {
@@ -163,7 +189,7 @@ pub(super) const fn is_range_iterate_hook(hook: Option<ImplementationHook>) -> b
 pub(super) struct RangeStep {
     /// Reached with the next item.
     pub(super) item: MirBlockId,
-    /// The item, which only its own block gets.
+    /// The item, which only its own block sets.
     pub(super) value: MirOperand,
     /// Reached when the range has no items left.
     pub(super) exhausted: MirBlockId,

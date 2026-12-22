@@ -425,17 +425,6 @@ pub enum MirTerminatorKind {
         /// Destination when the predicate does not match.
         unmatched: MirEdge,
     },
-    /// Advance one compiler-known half-open range cursor.
-    RangeIterate {
-        /// Mutable range cursor storage retained across iteration steps.
-        cursor: MirPlace,
-        /// Checked integer element type produced on the item edge.
-        element_type: TypeId,
-        /// Item block receiving the produced element as its sole parameter.
-        item: MirBlockId,
-        /// Destination reached on natural exhaustion.
-        exhausted: MirEdge,
-    },
     /// Dispatch on a checked value using canonical constant cases.
     Switch {
         /// Checked discriminant.
@@ -560,7 +549,6 @@ impl MirTerminatorKind {
                 visit(matched)?;
                 visit(unmatched)?;
             }
-            Self::RangeIterate { exhausted, .. } => visit(exhausted)?,
             Self::Switch { cases, otherwise, .. } => {
                 // A rewritten terminator owns its cases independently of any retained snapshot.
                 for case in Arc::make_mut(cases) {
@@ -609,7 +597,6 @@ impl MirTerminatorKind {
                 visit(matched);
                 visit(unmatched);
             }
-            Self::RangeIterate { exhausted, .. } => visit(exhausted),
             Self::Switch { cases, otherwise, .. } => {
                 for case in cases.iter() {
                     visit(&case.edge);
@@ -668,7 +655,6 @@ impl MirTerminatorKind {
             Self::Goto(_)
             | Self::Branch { .. }
             | Self::PatternBranch { .. }
-            | Self::RangeIterate { .. }
             | Self::Switch { .. }
             | Self::InlineAssembly(_)
             | Self::Return { .. }

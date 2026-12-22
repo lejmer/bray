@@ -767,7 +767,7 @@ mod tests {
     }
 
     #[test]
-    fn mir_notation_keeps_branch_and_range_edges_explicit() {
+    fn mir_notation_keeps_branch_edges_explicit() {
         let source = concat!(
             "module app;\n",
             "\n",
@@ -796,7 +796,6 @@ mod tests {
 
         let (text, diagnostics) = output.into_parts();
 
-        assert!(text.contains("iterate range"));
         assert!(text.contains("branch"));
         assert!(text.contains("-> bb"));
         assert!(diagnostics.is_empty(), "{diagnostics:?}");

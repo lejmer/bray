@@ -175,11 +175,6 @@ pub(super) const fn format_english_mir_validation_rule(rule: Rule) -> &'static s
         Rule::CleanupBroadcastTerminator => {
             "ends a cancellation cleanup block with something other than a jump, branch, switch, inline assembly, cleanup continuation, call outcome check, call report, plain return, unreachable mark, panic propagation or cancellation propagation"
         }
-        Rule::RangeItemBlockKind => "iterates a range into an item block that is not an ordinary block",
-        Rule::RangeItemParameterCount => "iterates a range into an item block that does not have exactly one parameter",
-        Rule::RangeItemParameterType => {
-            "iterates a range into an item block whose parameter type differs from the element type"
-        }
         Rule::AssemblyInputsType => "gives inline assembly inputs whose type differs from the declared input type",
         Rule::AssemblyLabelCount => "gives inline assembly a different number of alternate blocks than its labels",
         Rule::AssemblySymbolCount => "gives inline assembly a different number of symbols than its symbol operands",

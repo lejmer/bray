@@ -23,6 +23,7 @@ use super::super::Compilation;
 use super::borrows::{TypeContents, declared_callee};
 use super::clauses::{postcondition, predicates};
 use super::elaboration::BodyAnalysis;
+use super::promises::possible_promises;
 use crate::compilation::binder::{
     binding_query_error, contract_target_inputs, imported_call_facts, imported_target_inputs,
 };
@@ -223,6 +224,13 @@ impl Compilation {
             None => (DeclaredContract::default(), self.default_inputs(key, cancellation)?),
         };
 
+        // A default value states no promises, so its body tells which ones it keeps.
+        let promises = if key.kind() == BoundUnitKind::RuntimeDefault {
+            possible_promises()
+        } else {
+            Vec::new()
+        };
+
         let clauses = BodyClauses {
             constraints: &constraints,
             inputs: &inputs,
@@ -231,7 +239,7 @@ impl Compilation {
             ensures: &contract.ensures,
             vouched: &[],
             completion: None,
-            promises: &[],
+            promises: &promises,
             compile_time: false,
         };
 
@@ -276,7 +284,7 @@ impl Compilation {
             let mut facts = obligations.call_facts(boolean).map_err(FactQueryError::SemanticValueStore)?;
 
             if key.kind() == BoundUnitKind::RuntimeDefault {
-                facts = self.with_default_properties(facts, analysis, key, cancellation)?;
+                facts = self.with_default_properties(facts, analysis, key, &promises, &obligations, cancellation)?;
             }
 
             if !has_evidence {
