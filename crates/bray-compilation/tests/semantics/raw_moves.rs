@@ -355,6 +355,34 @@ trusted func swap<T>(pos values: &mut [T], pos left: usize, pos right: usize)
 }
 
 #[test]
+fn an_index_that_can_panic_needs_the_moved_elements_back() {
+    let swap = |guard: &str| {
+        format!(
+            r#"
+trusted func swap<T>(pos values: &mut [T], pos left: usize, pos right: usize) uses(raw_memory, unchecked_init)
+{{
+    if left == right || {guard} {{ return; }}
+
+    let first: T = trusted core.memory.read<T>(core.memory.address_of_mut<T>(&mut values[left]));
+    let second: T = trusted core.memory.read<T>(core.memory.address_of_mut<T>(&mut values[right]));
+
+    trusted core.memory.write<T>(core.memory.address_of_mut<T>(&mut values[left]), second);
+    trusted core.memory.write<T>(core.memory.address_of_mut<T>(&mut values[right]), first);
+}}
+"#
+        )
+    };
+
+    assert_accepted(&[&swap("left >= values.length() || right >= values.length()")]);
+
+    // The second index can panic while the first element is away.
+    assert_unrestored(&[(
+        &swap("left >= values.length()"),
+        "core.memory.read<T>(core.memory.address_of_mut<T>(&mut values[left]))",
+    )]);
+}
+
+#[test]
 fn contracts_answer_for_memory_that_only_raw_pointers_reach() {
     let take = |input: &str, pointer: &str| {
         format!(
