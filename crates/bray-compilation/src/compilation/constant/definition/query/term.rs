@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
-use bray_bound_tree::{BoundUnitKey, BoundUnitKind, CheckedTemplateKind};
+use bray_bound_tree::{BoundUnit, BoundUnitKey, BoundUnitKind, CheckedExpressionSemantics, CheckedTemplateKind};
 use bray_checker::{
-    ConstantChecker, ConstantEvaluationInput, DefaultConstantChecker, resolve_type_expression_template,
+    ConstantChecker, ConstantForm, ConstantTermInput, DefaultConstantChecker, resolve_type_expression_template,
     semantic_unit_context,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
@@ -16,11 +16,12 @@ use bray_symbols::{
     TypeId,
 };
 
-use super::super::support::{checked_root_type, imported_constant_definition};
+use super::super::support::imported_constant_definition;
 use crate::compilation::Compilation;
 use crate::compilation::binder::{binding_query_error, imported_declaration_template};
 use crate::compilation::checker::checker_result;
 use crate::compilation::constant::call::CompilationConstantCallResolver;
+use crate::compilation::generic_constraint::selected_callables;
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult};
 
@@ -53,11 +54,11 @@ impl Compilation {
         }
     }
 
-    /// Returns the checked symbolic term for one constant definition initializer.
+    /// Returns the checked symbolic term for one constant definition initializer, or `None` when no term expresses it.
     pub fn symbolic_constant_term(
         &self,
         definition: AnyConstantDefinitionId,
-    ) -> Result<Arc<DiagnosticResult<ConstantTermId>>, FactQueryError> {
+    ) -> Result<Arc<DiagnosticResult<Option<ConstantTermId>>>, FactQueryError> {
         let key = self.constant_template_key(definition)?.ok_or_else(|| {
             SemanticQueryFailure::contract(
                 SemanticQueryContext::Symbol(definition.into_any()),
@@ -85,7 +86,7 @@ impl Compilation {
                 .map_err(FactQueryError::SemanticValueStore)?;
 
             return Ok(DiagnosticResult::without_diagnostics(ConstantDefinitionState::Defined(
-                ConstantDefinition::new(ty, term),
+                ConstantDefinition::new(ty, Some(term)),
             )));
         }
 
@@ -142,11 +143,16 @@ impl Compilation {
         };
 
         let term = self.symbolic_constant_term_with_cancellation(key.clone(), cancellation)?;
-        let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
-        let expressions = self.expression_semantics_with_cancellation(key, cancellation)?;
-        let ty = checked_root_type(bound.result().value(), expressions.result().value().types())?;
+        let ty = self.initializer_type(&key, cancellation)?;
 
-        let diagnostics = term.result().diagnostics().clone();
+        let mut diagnostics = term.result().diagnostics().clone();
+
+        // Building the template checks the code of an initializer that no term expresses.
+        if term.result().value().is_none() && !diagnostics.has_errors() {
+            let template = self.constant_body_template(key, cancellation)?;
+
+            diagnostics = diagnostics.merged(template.result().diagnostics());
+        }
 
         let state = if diagnostics.has_errors() {
             ConstantDefinitionState::Error(ErrorConstantDefinition::new(ty))
@@ -191,11 +197,45 @@ impl Compilation {
         ))
     }
 
+    /// Whether the value of an expression depends on the generic arguments of the declaration around it. `terms` are the
+    /// terms of the constants that the expression names.
+    fn depends_on_arguments(
+        &self,
+        bound: &BoundUnit,
+        semantics: &CheckedExpressionSemantics,
+        terms: &[ConstantTermId],
+    ) -> Result<bool, FactQueryError> {
+        let values = self.semantic_value_store()?;
+
+        if terms.iter().any(|term| !values.constant_term_is_closed(*term)) {
+            return Ok(true);
+        }
+
+        Ok(bound.tree().expressions().any(|(expression, _)| {
+            let has_open_type = semantics
+                .types()
+                .expression(expression)
+                .is_some_and(|ty| !values.type_is_concrete(ty.ty()));
+
+            let runs_open_callable = semantics.selections().expression(expression).is_some_and(|selection| {
+                selected_callables(selection)
+                    .iter()
+                    .any(|(callable, _)| !values.substitution_is_concrete(callable.substitution()))
+            });
+
+            has_open_type || runs_open_callable
+        }))
+    }
+
+    /// Returns the checked term of an initializer or of a constant expression in a type or a block.
+    ///
+    /// It has no term when its value can only come from running its template. An expression in a type or a block then
+    /// depends on no generic argument, because the type or the code around it needs a term to wait for the argument.
     pub(in crate::compilation) fn symbolic_constant_term_with_cancellation(
         &self,
         key: BoundUnitKey,
         cancellation: &CancellationToken,
-    ) -> Result<Arc<PublishedUnitResult<ConstantTermId>>, FactQueryError> {
+    ) -> Result<Arc<PublishedUnitResult<Option<ConstantTermId>>>, FactQueryError> {
         if !matches!(key.kind(), BoundUnitKind::ConstantTemplate | BoundUnitKind::EmbeddedConstant) {
             return Err(SemanticQueryFailure::contract(
                 SemanticQueryContext::Unit(key),
@@ -230,16 +270,20 @@ impl Compilation {
                     &reference_diagnostics,
                 ]);
 
-                // Evaluating an expression with an error would only report that error again in other words.
-                if diagnostics.has_errors() {
-                    let ty = checked_root_type(bound.result().value(), semantics.result().value().types())?;
+                let failed = |diagnostics| {
+                    let ty = self.initializer_type(&key, cancellation)?;
 
                     let term = self
                         .semantic_value_store()?
                         .intern_constant_term(ConstantTermData::Value(self.error_constant(ty)?.value()))
                         .map_err(FactQueryError::SemanticValueStore)?;
 
-                    return Ok((DiagnosticResult::new(term, diagnostics), Box::new([])));
+                    Ok((DiagnosticResult::new(Some(term), diagnostics), Box::default()))
+                };
+
+                // Evaluating an expression with an error would only report that error again in other words.
+                if diagnostics.has_errors() {
+                    return failed(diagnostics);
                 }
 
                 let context = self.checker_context_for(&key, cancellation)?;
@@ -247,23 +291,46 @@ impl Compilation {
                 let semantic_context = semantic_unit_context(context.symbols(), bound.result().value());
 
                 let resolver = CompilationConstantCallResolver::new(self, cancellation);
+                let terms = references.iter().map(|(_, term)| *term).collect::<Vec<_>>();
 
-                let input = ConstantEvaluationInput::new(
-                    semantics.result().value().types(),
-                    semantics.result().value().selections(),
-                )
-                .with_patterns(patterns.result().value())
-                .with_references(references)
-                .with_call_resolver(&resolver)
-                .for_definition();
+                let input =
+                    ConstantTermInput::new(semantics.result().value().types(), semantics.result().value().selections())
+                        .with_result_type(self.initializer_type(&key, cancellation)?)
+                        .with_references(references)
+                        .with_call_resolver(&resolver);
+
+                let input = if key.is_static_initializer() {
+                    input
+                } else {
+                    input.for_definition()
+                };
 
                 let unit = bray_checker::CheckerUnitView::new(bound.result().value(), &semantic_context, &context);
 
                 let checked = checker_result(DefaultConstantChecker.check_constant_term(unit, &input))?;
 
-                let diagnostics = diagnostics.merged(checked.diagnostics());
+                let (term, term_diagnostics) = checked.into_parts();
 
-                Ok((DiagnosticResult::new(*checked.value(), diagnostics), Box::new([])))
+                let mut diagnostics = diagnostics.merged(&term_diagnostics);
+
+                let term = match term {
+                    ConstantForm::Term(term) => Some(term),
+                    ConstantForm::Code(inexpressible)
+                        if key.kind() == BoundUnitKind::EmbeddedConstant
+                            && self.depends_on_arguments(
+                                bound.result().value(),
+                                semantics.result().value(),
+                                &terms,
+                            )? =>
+                    {
+                        diagnostics.add(inexpressible);
+
+                        return failed(diagnostics);
+                    }
+                    ConstantForm::Code(_) => None,
+                };
+
+                Ok((DiagnosticResult::new(term, diagnostics), Box::default()))
             },
         )
     }

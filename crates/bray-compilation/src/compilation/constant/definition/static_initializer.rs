@@ -1,6 +1,8 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::CheckedTemplateKind;
-use bray_checker::{ConstantEvaluationLimits, EvaluatedConstantCall, evaluate_static_initializer_template};
+use bray_checker::{
+    ConstantEvaluationLimits, EvaluatedConstantCall, TemplateSource, evaluate_static_initializer_template,
+};
 use bray_diagnostics::DiagnosticResult;
 use bray_source::SourceSpan;
 use bray_symbols::{StaticInstanceKey, StaticInstanceTemplateQuery, StaticStorageDuration, SymbolQueryRequest};
@@ -29,6 +31,8 @@ impl Compilation {
             StaticStorageDuration::ExactThread => CheckedTemplateKind::ThreadLocalStaticInitializer,
         };
 
+        let mut sources: Box<[SourceSpan]> = Box::new([]);
+
         let (template, span) = if let Some(key) = self.static_initializer_key(declaration)? {
             let declared = binding
                 .resolve_symbol_query(SymbolQueryRequest::<StaticInstanceTemplateQuery>::new(declaration))
@@ -45,6 +49,13 @@ impl Compilation {
                 let expression = key.source().syntax();
 
                 self.checked_source_template(key, kind, expression, inputs, cancellation)?
+                    .map(|built| {
+                        built.map(|built| {
+                            sources = built.sources;
+
+                            built.template
+                        })
+                    })
             };
 
             (template, Some(span))
@@ -85,7 +96,7 @@ impl Compilation {
                 instance.substitution(),
                 result_type,
                 &resolver,
-                span,
+                span.map_or_else(TemplateSource::default, |span| TemplateSource::new(span, &sources)),
                 limits,
             ))?;
 

@@ -1,12 +1,13 @@
 use crate::constant::operator::binary_operator;
 use bray_compiler_known::IntegerRepresentation;
 use bray_symbols::{
-    AnyConstantDefinitionId, ConstantInstanceKey, ConstantProjection, ConstantProjectionKind, ConstantTermData,
-    ConstantTermId, ConstantValueId, ConstantValueKind, ImplementationInstanceId, TargetSizedIntegerType, TypeId,
+    AnyConstantDefinitionId, ConstantBinaryOperation, ConstantInstanceKey, ConstantProjection, ConstantProjectionKind,
+    ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind, ImplementationInstanceId,
+    TargetSizedIntegerType, TypeId,
 };
 
 use super::evaluator::TemplateEvaluator;
-use super::support::{TemplateEvaluationFailure, check_definition_materialization, integer_index, operation_failure};
+use super::support::{TemplateEvaluationFailure, integer_index, operation_failure};
 use crate::CheckerRequestContext;
 use crate::constant::ConstantReferenceResolution;
 use crate::constant::call::ConstantCallRequest;
@@ -27,10 +28,6 @@ where
         let value = self.evaluate_term(term, ty)?;
         let values = self.context.semantic_values();
         let data = values.constant_value_data(value);
-
-        if data.ty() == ty && matches!(values.constant_term_data(term), ConstantTermData::Value(_)) {
-            return Ok(value);
-        }
 
         let Some(role) = crate::representation::type_representation_for_context(self.context, ty)
             .filter(|role| role.integer_representation().is_some())
@@ -203,11 +200,7 @@ where
         term: ConstantTermId,
         ty: TypeId,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
-        let value = evaluate_term(self, term, ty)?;
-
-        check_definition_materialization(self, value)?;
-
-        Ok(value)
+        evaluate_term(self, term, ty)
     }
 }
 
@@ -242,6 +235,11 @@ where
         }
         ConstantTermData::Binary { operation, left, right } => {
             let left = evaluator.evaluate_term(*left, ty)?;
+
+            if decides(*operation, evaluator.context.semantic_values().constant_value_data(left).kind()) {
+                return Ok(left);
+            }
+
             let right = evaluator.evaluate_term(*right, ty)?;
 
             let left = evaluator.context.semantic_values().constant_value_data(left);
@@ -441,6 +439,15 @@ where
     }
 }
 
+/// Whether the left operand of `&&` or `||` decides the result, so that the right one isn't evaluated.
+pub(super) const fn decides(operation: ConstantBinaryOperation, left: &ConstantValueKind) -> bool {
+    matches!(
+        (operation, left),
+        (ConstantBinaryOperation::LogicalAnd, ConstantValueKind::Boolean(false))
+            | (ConstantBinaryOperation::LogicalOr, ConstantValueKind::Boolean(true))
+    )
+}
+
 fn evaluate_projection<C>(
     evaluator: &mut TemplateEvaluator<'_, C>,
     projection: &ConstantProjection,
@@ -522,11 +529,9 @@ fn evaluate_constant_reference<C: CheckerRequestContext + ?Sized>(
 ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
     let data = evaluator.context.semantic_values().constant_term_data(reference);
 
-    let limits = evaluator.budget.remaining_limits(evaluator.limits);
-
     let result = match data {
         ConstantTermData::TraitConstant { requirement, member } => {
-            evaluator.resolver.resolve_trait_constant(*requirement, *member, None, limits)
+            evaluator.resolver.resolve_trait_constant(*requirement, *member, None)
         }
         ConstantTermData::DefinitionApplication { definition, substitution, selected_implementation } => {
             let witness = selected_implementation.or_else(|| {
@@ -537,7 +542,7 @@ fn evaluate_constant_reference<C: CheckerRequestContext + ?Sized>(
 
             evaluator
                 .resolver
-                .resolve_constant(ConstantInstanceKey::new(*definition, *substitution, witness), limits)
+                .resolve_constant(ConstantInstanceKey::new(*definition, *substitution, witness))
         }
         _ => unreachable!("constant reference evaluation receives a selected declaration or trait member"),
     }

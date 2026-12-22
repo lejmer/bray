@@ -5,7 +5,6 @@ mod diagnostic;
 pub(crate) use diagnostic::diagnostic_operation;
 pub use diagnostic::{constant_cycle_diagnostic, constant_eligibility_diagnostic};
 mod equality;
-mod evaluation;
 pub(crate) mod floating;
 mod input;
 mod integer;
@@ -19,6 +18,7 @@ mod operation;
 pub(crate) mod operator;
 mod sequence;
 mod template;
+mod term;
 
 pub(crate) use array::known_array_length;
 pub use call::{
@@ -26,10 +26,7 @@ pub use call::{
     ConstantContractEntry, ConstantTemplateResolver, EvaluatedConstantCall, contract_argument_names,
 };
 pub(crate) use equality::constant_values_equal;
-pub use evaluation::EvaluatedConstant;
-pub(crate) use evaluation::check_constant_term;
-pub(crate) use evaluation::{evaluate_constant, evaluate_constant_with_references};
-pub use input::{ConstantEvaluationInput, ConstantReferenceResolution};
+pub use input::{ConstantReferenceResolution, ConstantTermInput};
 pub use integer::ConstantSpelling;
 pub(crate) use integer::{fits_integer_representation, from_big_integer, integer_to_usize, to_big_integer};
 pub use limits::{ConstantEvaluationLimits, ConstantEvaluationUsage};
@@ -41,12 +38,14 @@ pub(crate) use literal::{
 pub use machine::{fold_machine_integer_binary, fold_machine_integer_truncate, fold_machine_integer_unary};
 pub(crate) use operation::{fold_binary, fold_numeric_sign};
 pub use template::{
-    CheckedConstantTerms, CheckedConstantTermsBuildError, evaluate_constant_call,
-    evaluate_constant_definition_template, evaluate_constant_term, evaluate_generic_constraint_template,
-    evaluate_static_initializer_template, resolve_callable_signature_template, resolve_trait_application_template,
-    resolve_type_expression_template,
+    CheckedConstantTerms, CheckedConstantTermsBuildError, TemplateSource, evaluate_constant_call,
+    evaluate_constant_definition_template, evaluate_constant_expression_template, evaluate_constant_term,
+    evaluate_generic_constraint_template, evaluate_static_initializer_template, resolve_callable_signature_template,
+    resolve_trait_application_template, resolve_type_expression_template,
 };
 pub(crate) use template::{checked_constant_terms, checked_substituted_type};
+pub use term::ConstantForm;
+pub(crate) use term::check_constant_term;
 
 pub use intrinsic::evaluate_constant_intrinsic;
 

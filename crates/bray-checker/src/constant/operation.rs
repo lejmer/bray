@@ -2,7 +2,7 @@ use std::num::NonZeroU16;
 
 use bray_bound_tree::BoundOperator;
 use bray_compiler_known::{IntegerRepresentation, RepresentationRole};
-use bray_symbols::{ConstantValueKind, IntegerConstant, RealConstantBits};
+use bray_symbols::{ConstantValueKind, IntegerConstant};
 use num_bigint::BigInt;
 
 use super::floating::{fold_complex_binary, fold_real_binary};
@@ -52,11 +52,11 @@ pub(crate) fn fold_numeric_sign(operator: BoundOperator, operand: &ConstantValue
             ConstantValueKind::Integer(value.clone())
         }
         (BoundOperator::Subtract, ConstantValueKind::Integer(value)) => ConstantValueKind::Integer(value.negated()),
-        (BoundOperator::Subtract, ConstantValueKind::Real(value)) => ConstantValueKind::Real(negate_real(*value)),
+        (BoundOperator::Subtract, ConstantValueKind::Real(value)) => ConstantValueKind::Real(value.negated()),
         (BoundOperator::Add, ConstantValueKind::Real(value)) => ConstantValueKind::Real(*value),
         (BoundOperator::Subtract, ConstantValueKind::Complex { real, imaginary }) => ConstantValueKind::Complex {
-            real: negate_real(*real),
-            imaginary: negate_real(*imaginary),
+            real: real.negated(),
+            imaginary: imaginary.negated(),
         },
         (BoundOperator::Add, ConstantValueKind::Complex { real, imaginary }) => {
             ConstantValueKind::Complex { real: *real, imaginary: *imaginary }
@@ -301,19 +301,6 @@ fn shift_count(value: &BigInt, maximum: u64) -> Result<usize, ConstantOperationE
         actual: u64::try_from(value).unwrap_or(u64::MAX),
         maximum,
     })
-}
-
-pub(super) fn negate_real(value: RealConstantBits) -> RealConstantBits {
-    match value {
-        RealConstantBits::Binary16(bits) => RealConstantBits::Binary16(bits ^ (1 << 15)),
-        RealConstantBits::Binary32(bits) => RealConstantBits::Binary32(bits ^ (1 << 31)),
-        RealConstantBits::Binary64(bits) => RealConstantBits::Binary64(bits ^ (1 << 63)),
-        RealConstantBits::Binary128(mut bytes) => {
-            bytes[0] ^= 1 << 7;
-
-            RealConstantBits::Binary128(bytes)
-        }
-    }
 }
 
 #[cfg(test)]

@@ -26,10 +26,15 @@ impl PromiseScan<'_> {
         let blocks = self.reached_blocks(&PromisedEffect::Constant);
 
         let mut add = |location, excuse| {
+            let cause = match excuse {
+                Excuse::Ends(_) => Cause::UnboundedLoop,
+                _ => Cause::Unproven,
+            };
+
             found.push(Breach {
                 location,
                 effect: PromisedEffect::Constant,
-                cause: Cause::Unproven,
+                cause,
                 excuse,
             });
         };
@@ -48,9 +53,11 @@ impl PromiseScan<'_> {
             let kind = data.terminator().kind();
 
             let stops = match kind {
-                // Nothing catches a panic while the compiler evaluates a body.
+                // Nothing catches a panic while the compiler evaluates a body. The evaluation of a constant reports the
+                // panic that it reaches.
                 MirTerminatorKind::Panic { report, .. } => {
-                    !self.panic_escapes(*block) || !ends_normally && !self.reports_assertion(report)
+                    !self.panic_escapes(*block)
+                        || !ends_normally && !self.initializes_constant() && !self.reports_assertion(report)
                 }
                 kind => stops_the_body(kind),
             };
@@ -136,6 +143,11 @@ impl PromiseScan<'_> {
             MirOperationKind::Host(_) => false,
             _ => true,
         }
+    }
+
+    fn initializes_constant(&self) -> bool {
+        matches!(self.unit.key(), MirUnitKey::Bound(key)
+            if key.computes_constant())
     }
 
     pub(super) fn initializes_static(&self) -> bool {

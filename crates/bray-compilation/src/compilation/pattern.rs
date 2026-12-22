@@ -1,25 +1,23 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundPatternId, BoundPatternTarget, BoundReferenceTarget,
-    BoundUnit, BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, CheckedExpressionTypes, CheckedPatterns,
-    CheckedSemanticSelections, walk_bound_unit_view,
+    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundPatternId, BoundPatternTarget, BoundUnit,
+    BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, CheckedExpressionTypes, CheckedSemanticSelections,
+    walk_bound_unit_view,
 };
 use bray_checker::{
-    CheckerOutcome, CheckerUnitView, ConstantEvaluationInput, ConstantEvaluator, ConstantReferenceResolution,
-    DefaultConstantEvaluator, DefaultPatternChecker, GuardConstantEvidence, PatternCheckInput, PatternChecker,
-    PatternConstantEvidence,
+    CheckerUnitView, ConstantChecker, ConstantForm, ConstantReferenceResolution, ConstantTermInput,
+    DefaultConstantChecker, GuardConstantEvidence, PatternCheckInput, PatternConstantEvidence, evaluate_constant_term,
 };
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    AnyLocalSymbolId, AnySymbolId, ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind,
-    LocalConstantSymbolId, TypeId,
+    AnyLocalSymbolId, AnySymbolId, ConstantTermData, ConstantTermId, ConstantValueId, LocalConstantSymbolId, TypeId,
 };
 
 use super::Compilation;
 use super::checker::CompilationCheckerContext;
-use super::constant::{CompilationConstantCallResolver, collect_constant_references_from};
-use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
+use super::constant::{CompilationConstantCallResolver, CompilationConstantTemplateResolver};
+use crate::compilation::{SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -59,15 +57,12 @@ impl Compilation {
             return Ok((input, diagnostics));
         }
 
-        let patterns = super::checker::checker_result(DefaultPatternChecker.check_patterns(request, types, &input))?;
         let mut guards = Vec::new();
 
         for guard in sites.guards {
             cancellation.check()?;
 
-            if let Some(value) =
-                self.evaluate_closed_guard(request, types, selections, guard, patterns.value(), cancellation)?
-            {
+            if let Some(value) = self.evaluate_closed_guard(request, types, selections, guard, cancellation)? {
                 guards.push(GuardConstantEvidence::new(guard, value));
             }
         }
@@ -128,92 +123,50 @@ impl Compilation {
         types: &CheckedExpressionTypes,
         selections: &CheckedSemanticSelections,
         expression: BoundExpressionId,
-        patterns: &CheckedPatterns,
         cancellation: &CancellationToken,
     ) -> Result<Option<ConstantValueId>, FactQueryError> {
-        let mut dependency_diagnostics = DiagnosticBag::new();
+        let (references, reference_diagnostics) =
+            match self.symbolic_references(request.unit(), selections, expression, cancellation) {
+                Ok(references) => references,
+                // The constant that needs its own value has the error.
+                Err(FactQueryError::Cycle(_)) => return Ok(None),
+                Err(error) => return Err(error),
+            };
 
-        let references =
-            collect_constant_references_from(request.unit(), selections, expression, |reference, target, instance| {
-                if let Some(instance) = instance {
-                    return self.resolve_constant_term_reference(
-                        instance,
-                        None,
-                        Default::default(),
-                        cancellation,
-                        &mut dependency_diagnostics,
-                    );
-                }
-
-                let symbol = match target {
-                    BoundReferenceTarget::Surface(symbol) => symbol,
-                    BoundReferenceTarget::Local(AnyLocalSymbolId::Constant(constant)) => {
-                        return self.block_constant_reference(
-                            request.unit(),
-                            constant,
-                            cancellation,
-                            &mut dependency_diagnostics,
-                        );
-                    }
-                    BoundReferenceTarget::Entry(_) => panic!("a constant reference names a declaration, not `old`"),
-                    BoundReferenceTarget::Local(local) => {
-                        return Err(SemanticQueryFailure::contract(
-                            SemanticQueryContext::LocalReference {
-                                unit: request.unit().key().clone(),
-                                expression: reference,
-                                local,
-                            },
-                            SemanticQueryViolation::Unsupported(SemanticDataKind::ConstantTerm),
-                        )
-                        .into());
-                    }
-                };
-
-                if let AnySymbolId::GenericConstParameter(parameter) = symbol {
-                    let term = self
-                        .semantic_value_store()?
-                        .intern_constant_term(ConstantTermData::Parameter(parameter))
-                        .map_err(FactQueryError::SemanticValueStore)?;
-
-                    return Ok(ConstantReferenceResolution::Term(term));
-                }
-
-                let Some((_, resolution)) =
-                    self.resolve_surface_constant(symbol, cancellation, &mut dependency_diagnostics)?
-                else {
-                    return Ok(ConstantReferenceResolution::Invalid);
-                };
-
-                Ok(resolution)
-            })?;
-
-        if dependency_diagnostics.has_errors() {
+        if reference_diagnostics.has_errors() {
             return Ok(None);
         }
 
         let resolver = CompilationConstantCallResolver::new(self, cancellation);
 
-        let input = ConstantEvaluationInput::new(types, selections)
+        let input = ConstantTermInput::new(types, selections)
             .with_root(expression)
-            .with_patterns(patterns)
             .with_references(references)
             .with_call_resolver(&resolver);
 
-        let result = match DefaultConstantEvaluator.evaluate_constant(request, &input) {
-            CheckerOutcome::Complete(result) => result,
-            CheckerOutcome::Cancelled => return Err(FactQueryError::Cancelled),
-            CheckerOutcome::UpstreamFailure(error) => return Err(error),
+        let term = super::checker::checker_result(DefaultConstantChecker.check_constant_term(request, &input))?;
+        let values = self.semantic_value_store()?;
+
+        // A guard that no term expresses gives no evidence, like one that reads the matched value.
+        let ConstantForm::Term(term) = *term.value() else {
+            return Ok(None);
         };
 
-        if result.diagnostics().has_errors() {
+        if !values.constant_term_is_closed(term) {
             return Ok(None);
         }
 
-        let value = *result.value();
+        let resolver = CompilationConstantTemplateResolver::new(self, cancellation);
+        let boolean = self.target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
 
-        let data = self.semantic_value_store()?.constant_value_data(value);
+        let evaluated =
+            super::checker::checker_result(evaluate_constant_term(request.context(), term, boolean, &resolver, None))?;
 
-        Ok((!matches!(data.kind(), ConstantValueKind::Error)).then_some(value))
+        Ok(evaluated
+            .value()
+            .as_ref()
+            .filter(|_| !evaluated.diagnostics().has_errors())
+            .map(|evaluated| evaluated.value()))
     }
 }
 

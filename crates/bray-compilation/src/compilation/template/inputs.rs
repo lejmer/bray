@@ -227,8 +227,7 @@ impl Compilation {
         if let Some(key) = self.declared_unit_key(provider.symbol(), bray_bound_tree::BoundUnitKind::RuntimeDefault)? {
             let result = self.constant_body_template(key, cancellation)?;
 
-            // Both publications retain the same immutable, Arc-backed operation graph.
-            return Ok(result.result().as_ref().clone());
+            return Ok(super::template_result(result.result()));
         }
 
         let context = self.binding_context(cancellation)?;

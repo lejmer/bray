@@ -72,8 +72,7 @@ fn imported_constant_templates_preserve_materialization_checks() {
 
     assert!(provider.check_diagnostics().is_empty(), "{:?}", provider.check_diagnostics());
 
-    let consumer = execution_consumer(
-        &provider,
+    let consumer = crate::test_support::compilation_with_dependencies(
         r#"
         module app;
         using example.package.api;
@@ -83,6 +82,7 @@ fn imported_constant_templates_preserve_materialization_checks() {
                 example.package.api.Guard { value = 1, }
             );
     "#,
+        [implementation_dependency(export(&provider))],
     );
 
     bray_testing::assert_goal_state_diagnostic_kind(

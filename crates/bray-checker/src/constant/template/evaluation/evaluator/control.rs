@@ -1,5 +1,6 @@
 use super::super::support::{TemplateEvaluationFailure, check_definition_materialization, template_index};
 use crate::constant::call::ConstantTemplateResolver;
+use crate::constant::diagnostic::ConstantDiagnostic;
 use crate::constant::limits::{ConstantEvaluationLimits, EvaluationBudget};
 use crate::{CheckerQueryError, CheckerRequestContext};
 use bray_bound_tree::{
@@ -35,7 +36,8 @@ where
     pub(in crate::constant::template::evaluation) checked_materialization: BTreeSet<ConstantValueId>,
     pub(in crate::constant::template::evaluation) diagnostics: DiagnosticBag,
     pub(in crate::constant::template::evaluation) upstream_failure: Option<C::UpstreamError>,
-    pub(in crate::constant::template::evaluation) static_initializer: bool,
+    /// The first node without a value.
+    pub(in crate::constant::template::evaluation) failed: Option<CheckedTemplateNodeId>,
 }
 
 impl<'evaluation, C> TemplateEvaluator<'evaluation, C>
@@ -68,7 +70,7 @@ where
             checked_materialization: BTreeSet::new(),
             diagnostics: DiagnosticBag::new(),
             upstream_failure: None,
-            static_initializer: false,
+            failed: None,
         }
     }
 
@@ -200,18 +202,10 @@ where
             panic!("constant template must match requested kind {kind:?}");
         }
 
-        self.static_initializer = matches!(
-            kind,
-            CheckedTemplateKind::ProductStaticInitializer | CheckedTemplateKind::ThreadLocalStaticInitializer
-        );
-
         let value = self.evaluate_node(self.template().result())?;
         let data = self.context.semantic_values().constant_value_data(value);
 
-        if !matches!(
-            kind,
-            CheckedTemplateKind::ConstantCallableBody | CheckedTemplateKind::RuntimeDefault
-        ) {
+        if kind == CheckedTemplateKind::ConstantDefinition {
             check_definition_materialization(self, value)?;
         }
 
@@ -222,10 +216,48 @@ where
         Ok(value)
     }
 
+    /// Whether the template gives the initial value of a static.
+    pub(super) fn initializes_static(&self) -> bool {
+        matches!(
+            self.template().kind(),
+            CheckedTemplateKind::ProductStaticInitializer | CheckedTemplateKind::ThreadLocalStaticInitializer
+        )
+    }
+
     pub(in crate::constant::template::evaluation) fn evaluate_node(
         &mut self,
         node: CheckedTemplateNodeId,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
+        let value = self.evaluate_exact(node)?;
+
+        // Only the operands of arithmetic and conversions are exact. Everything else gets a value of the node's type.
+        if self.template().kind().is_initializer()
+            && matches!(
+                self.template().nodes()[template_index(node.raw())].operation(),
+                CheckedTemplateOperation::Unary { .. }
+                    | CheckedTemplateOperation::Binary { .. }
+                    | CheckedTemplateOperation::Convert { .. }
+            )
+        {
+            self.check_representable(value).inspect_err(|_| {
+                self.failed.get_or_insert(node);
+            })?;
+        }
+
+        Ok(value)
+    }
+
+    /// Evaluates a node whose integer value may lie outside its type, because arithmetic on constants is exact.
+    pub(super) fn evaluate_exact(
+        &mut self,
+        node: CheckedTemplateNodeId,
+    ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
+        self.compute_node(node).inspect_err(|_| {
+            self.failed.get_or_insert(node);
+        })
+    }
+
+    fn compute_node(&mut self, node: CheckedTemplateNodeId) -> Result<ConstantValueId, TemplateEvaluationFailure> {
         self.observe_cancellation()?;
 
         let index = template_index(node.raw());
@@ -272,6 +304,10 @@ where
                 panic!("checked loop state is read only under its kernel binding")
             }
             operation @ CheckedTemplateOperation::Loop { .. } => self.evaluate_loop(owner, operation),
+            // The check of an initializer leaves it to the evaluation to find a panic.
+            CheckedTemplateOperation::Unreachable if self.template().kind().is_initializer() => {
+                Err(TemplateEvaluationFailure::Diagnostic(ConstantDiagnostic::Panic))
+            }
             CheckedTemplateOperation::Unreachable => panic!(
                 "constant evaluation reached a path excluded by checked control flow and invocation requirements"
             ),
@@ -312,7 +348,7 @@ where
                 self.evaluate_term(term, ty)
             }
             CheckedTemplateOperation::Unary { operation, operand } => {
-                let operand = self.evaluate_node(*operand)?;
+                let operand = self.evaluate_exact(*operand)?;
 
                 self.evaluate_unary(*operation, operand, ty)
             }
@@ -349,7 +385,7 @@ where
                 ty,
             ),
             CheckedTemplateOperation::Convert { value, target } => {
-                let value = self.evaluate_node(*value)?;
+                let value = self.evaluate_exact(*value)?;
                 let target = self.instantiate_type(*target)?;
 
                 self.evaluate_conversion(value, target)

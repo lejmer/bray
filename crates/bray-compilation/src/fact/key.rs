@@ -200,7 +200,6 @@ impl SymbolQueryKey {
 pub(crate) struct ConstantInstanceQueryKey {
     instance: ConstantInstanceKey,
     target: TargetProfile,
-    limits: bray_checker::ConstantEvaluationLimits,
 }
 
 /// The complete compilation-local identity of one selected constant call.
@@ -442,12 +441,8 @@ impl ConstantCallQueryKey {
 }
 
 impl ConstantInstanceQueryKey {
-    pub(crate) const fn new(
-        instance: ConstantInstanceKey,
-        target: TargetProfile,
-        limits: bray_checker::ConstantEvaluationLimits,
-    ) -> Self {
-        Self { instance, target, limits }
+    pub(crate) const fn new(instance: ConstantInstanceKey, target: TargetProfile) -> Self {
+        Self { instance, target }
     }
 
     pub(crate) const fn instance(&self) -> ConstantInstanceKey {
@@ -456,10 +451,6 @@ impl ConstantInstanceQueryKey {
 
     pub(crate) const fn target(&self) -> &TargetProfile {
         &self.target
-    }
-
-    pub(crate) const fn limits(&self) -> bray_checker::ConstantEvaluationLimits {
-        self.limits
     }
 }
 

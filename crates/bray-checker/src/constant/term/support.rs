@@ -2,24 +2,21 @@ use bray_bound_tree::{BoundExpressionId, ExpressionTypeStatus};
 use bray_compiler_known::IntegerRepresentation;
 use bray_diagnostics::DiagnosticConstantOperation;
 use bray_symbols::{
-    ConstantTermData, ConstantTermId, ConstantValueData, ConstantValueId, ConstantValueKind, GenericArgument, TypeData,
-    TypeId,
+    ConstantTermData, ConstantTermId, ConstantValueData, ConstantValueId, ConstantValueKind, TypeData, TypeId,
 };
 
 use crate::CheckerRequestContext;
 use crate::constant::diagnostic::ConstantDiagnostic;
-use crate::constant::integer::fits_integer_representation;
 use crate::constant::literal::ConstantLiteralError;
 use crate::constant::operation::ConstantOperationError;
-use crate::representation::type_representation;
 
-use super::engine::Evaluator;
+use super::engine::TermBuilder;
 
-impl<'view, 'input, 'types, C> Evaluator<'view, 'input, 'types, C>
+impl<'view, 'input, 'types, C> TermBuilder<'view, 'input, 'types, C>
 where
     C: CheckerRequestContext + ?Sized,
 {
-    pub(super) fn expression_type(&self, expression: BoundExpressionId) -> Result<TypeId, EvaluationFailure> {
+    pub(super) fn expression_type(&self, expression: BoundExpressionId) -> Result<TypeId, TermFailure> {
         let Some(result) = self.input.expression_types().expression(expression) else {
             panic!(
                 "The selected expression has no checked type. in expression_type, expression: {:?}",
@@ -28,7 +25,7 @@ where
         };
 
         if result.status() == ExpressionTypeStatus::Recovered {
-            return Err(EvaluationFailure::invalid_expression(expression));
+            return Err(TermFailure::invalid_expression(expression));
         }
 
         Ok(result.ty())
@@ -75,7 +72,7 @@ where
         term: ConstantTermId,
         source_type: TypeId,
         target_type: TypeId,
-    ) -> Result<ConstantTermId, EvaluationFailure> {
+    ) -> Result<ConstantTermId, TermFailure> {
         if source_type == target_type {
             return Ok(term);
         }
@@ -109,26 +106,8 @@ where
 
         match self.term_value(term) {
             Some(value) => Ok(self.intern_value_term(target_type, ConstantValueKind::NullablePresent(value))),
-            None => self.intern_typed_term(target_type, ConstantTermData::NullablePresent(term)),
+            None => Ok(self.intern_term(ConstantTermData::NullablePresent(term))),
         }
-    }
-
-    pub(super) fn intern_typed_term(
-        &self,
-        ty: TypeId,
-        data: ConstantTermData,
-    ) -> Result<ConstantTermId, EvaluationFailure> {
-        let term = self.intern_term(data);
-
-        self.type_term(term, ty)
-    }
-
-    pub(super) fn type_term(&self, term: ConstantTermId, ty: TypeId) -> Result<ConstantTermId, EvaluationFailure> {
-        if !self.input.retains_nested_term_types() {
-            return Ok(term);
-        }
-
-        Ok(self.intern_term(ConstantTermData::typed(term, ty)))
     }
 
     pub(super) fn term_value(&self, term: ConstantTermId) -> Option<ConstantValueId> {
@@ -165,149 +144,8 @@ where
         &self,
         term: ConstantTermId,
         expression: BoundExpressionId,
-    ) -> Result<ConstantValueId, EvaluationFailure> {
-        self.term_value(term)
-            .ok_or_else(|| EvaluationFailure::invalid_expression(expression))
-    }
-
-    pub(super) fn finalize_closed_value(
-        &mut self,
-        term: ConstantTermId,
-        expression: Option<BoundExpressionId>,
-    ) -> Result<ConstantValueId, EvaluationFailure> {
-        let Some(value) = self.term_value(term) else {
-            return match expression {
-                Some(expression) => Err(EvaluationFailure::invalid_expression(expression)),
-                None => {
-                    panic!("constant term {term:?} must be closed before materialization without a source expression")
-                }
-            };
-        };
-
-        if let Some(expression) = expression {
-            if self.input.destination() == crate::constant::input::ConstantDestination::Definition {
-                self.check_closed_materialization(value, expression)?;
-            }
-
-            self.validate_closed_value(value, expression)?;
-        }
-
-        Ok(value)
-    }
-
-    fn check_closed_materialization(
-        &mut self,
-        value: ConstantValueId,
-        expression: BoundExpressionId,
-    ) -> Result<(), EvaluationFailure> {
-        let result = crate::constant::materialization::nonmaterializable_value_tree(
-            self.request.context(),
-            value,
-            &mut self.checked_materialization,
-            &mut self.diagnostics,
-        );
-
-        if let Some(ty) = result.map_err(|error| self.record_query_failure(error))? {
-            return Err(EvaluationFailure::Source {
-                expression,
-                diagnostic: ConstantDiagnostic::NonMaterializable(ty),
-            });
-        }
-
-        Ok(())
-    }
-
-    fn validate_closed_value(
-        &mut self,
-        value: ConstantValueId,
-        expression: BoundExpressionId,
-    ) -> Result<(), EvaluationFailure> {
-        self.observe_cancellation()?;
-
-        let data = self.request.semantic_values().constant_value_data(value);
-
-        match data.kind() {
-            ConstantValueKind::Integer(integer) => {
-                let representation = self.integer_constant_representation(data.ty(), expression)?;
-
-                if !fits_integer_representation(integer, representation, || self.pointer_width_bits()) {
-                    return Err(EvaluationFailure::operation(
-                        expression,
-                        DiagnosticConstantOperation::Conversion,
-                        ConstantOperationError::NotRepresentable,
-                    ));
-                }
-            }
-            ConstantValueKind::Borrowed(value) | ConstantValueKind::NullablePresent(value) => {
-                self.validate_closed_value(*value, expression)?;
-            }
-            ConstantValueKind::Tuple(values) | ConstantValueKind::Array(values) => {
-                for value in values.iter() {
-                    self.validate_closed_value(*value, expression)?;
-                }
-            }
-            ConstantValueKind::Product(fields) => {
-                for field in fields.iter() {
-                    self.validate_closed_value(field.1, expression)?;
-                }
-            }
-            ConstantValueKind::Union { fields, .. } => {
-                for field in fields.iter() {
-                    self.validate_closed_value(field.1, expression)?;
-                }
-            }
-            ConstantValueKind::Error
-            | ConstantValueKind::Boolean(_)
-            | ConstantValueKind::Character(_)
-            | ConstantValueKind::Real(_)
-            | ConstantValueKind::Complex { .. }
-            | ConstantValueKind::String(_)
-            | ConstantValueKind::StaticAddress(_)
-            | ConstantValueKind::Unit
-            | ConstantValueKind::NullableAbsent => {}
-        }
-
-        Ok(())
-    }
-
-    fn integer_constant_representation(
-        &self,
-        ty: TypeId,
-        expression: BoundExpressionId,
-    ) -> Result<IntegerRepresentation, EvaluationFailure> {
-        let role =
-            type_representation(self.request, ty).ok_or_else(|| EvaluationFailure::invalid_expression(expression))?;
-
-        if let Some(representation) = role.integer_representation() {
-            return Ok(representation);
-        }
-
-        if !matches!(
-            role,
-            bray_compiler_known::RepresentationRole::Atomic | bray_compiler_known::RepresentationRole::Uninit
-        ) {
-            return Err(EvaluationFailure::invalid_expression(expression));
-        }
-
-        let values = self.request.semantic_values();
-
-        let data = values.type_data(ty);
-
-        let TypeData::Named { substitution, .. } = data else {
-            return Err(EvaluationFailure::invalid_expression(expression));
-        };
-
-        let substitution = values.generic_substitution_data(*substitution);
-
-        let [binding] = substitution.bindings() else {
-            return Err(EvaluationFailure::invalid_expression(expression));
-        };
-
-        let GenericArgument::Type(value_type) = binding.argument() else {
-            return Err(EvaluationFailure::invalid_expression(expression));
-        };
-
-        self.integer_constant_representation(value_type, expression)
+    ) -> Result<ConstantValueId, TermFailure> {
+        self.term_value(term).ok_or_else(|| TermFailure::invalid_expression(expression))
     }
 
     /// Returns the target pointer width and records that the result depends on it.
@@ -331,26 +169,25 @@ where
         std::num::NonZeroU16::MIN
     }
 
-    pub(super) fn observe_cancellation(&self) -> Result<(), EvaluationFailure> {
+    pub(super) fn observe_cancellation(&self) -> Result<(), TermFailure> {
         if self.request.is_cancelled() {
-            Err(EvaluationFailure::Cancelled)
+            Err(TermFailure::Cancelled)
         } else {
             Ok(())
         }
     }
 }
 
-pub(in crate::constant) enum EvaluationFailure {
+pub(in crate::constant) enum TermFailure {
     Cancelled,
     Upstream,
-    Propagate(ConstantTermId),
     Source {
         expression: BoundExpressionId,
         diagnostic: ConstantDiagnostic,
     },
 }
 
-impl EvaluationFailure {
+impl TermFailure {
     pub(super) const fn invalid_expression(expression: BoundExpressionId) -> Self {
         Self::Source {
             expression,

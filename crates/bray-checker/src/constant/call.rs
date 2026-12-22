@@ -277,11 +277,11 @@ pub trait ConstantTemplateResolver: ConstantCallResolver {
         index: usize,
     ) -> CheckerQueryResult<DiagnosticResult<Option<bray_bound_tree::CheckedTemplate>>, Self::UpstreamError>;
 
-    /// Evaluates one constant declaration retained by a checked body template.
+    /// Evaluates one constant declaration retained by a checked body template. It has limits of its own, so that every
+    /// use shares the result.
     fn resolve_constant(
         &self,
         instance: ConstantInstanceKey,
-        limits: ConstantEvaluationLimits,
     ) -> CheckerQueryResult<DiagnosticResult<ConstantReferenceResolution>, Self::UpstreamError>;
 
     /// Evaluates a trait constant after its subject and trait arguments are instantiated.
@@ -290,7 +290,6 @@ pub trait ConstantTemplateResolver: ConstantCallResolver {
         requirement: bray_symbols::ImplementationRequirementKey,
         member: bray_symbols::TraitConstantMemberSymbolId,
         selected_implementation: Option<ImplementationInstanceId>,
-        limits: ConstantEvaluationLimits,
     ) -> CheckerQueryResult<DiagnosticResult<ConstantReferenceResolution>, Self::UpstreamError>;
 
     /// Resolves one exact static reference retained by a checked initializer template.

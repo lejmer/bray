@@ -87,12 +87,12 @@ pub(super) fn export_constant_semantics(
         return export_static_semantics(compilation, binder, declaration, export, semantics);
     }
 
-    let Some(definition) = bray_symbols::AnyConstantDefinitionId::try_from_any(symbol) else {
+    let Some(constant) = bray_symbols::AnyConstantDefinitionId::try_from_any(symbol) else {
         return Ok(());
     };
 
     let definition = compilation
-        .constant_definition(definition)
+        .constant_definition(constant)
         .map_err(super::super::fact_query_export_error)?;
 
     if definition.diagnostics().has_errors() {
@@ -105,8 +105,21 @@ pub(super) fn export_constant_semantics(
 
     let kind = CheckedTemplateKind::ConstantDefinition;
 
-    let checked = export
-        .checked_constant_template(kind, CheckedConstantExpression { term: definition.term(), ty: definition.ty() })?;
+    let checked = if let Some(term) = definition.term() {
+        export.checked_constant_template(kind, CheckedConstantExpression { term, ty: definition.ty() })?
+    } else {
+        let key = compilation
+            .constant_template_key(constant)
+            .map_err(super::super::fact_query_export_error)?
+            .ok_or_else(|| incomplete(symbol))?;
+
+        let expression = key.source().syntax();
+
+        let inputs = generic_template_inputs(compilation, generic_parameters(binder, symbol)?)
+            .map_err(super::super::fact_query_export_error)?;
+
+        export_checked_source_template(compilation, export, key, kind, expression, inputs)?
+    };
 
     push_declaration_template(export, symbol, bray_symbols::SymbolOrdinal::new(0), checked, semantics)
 }

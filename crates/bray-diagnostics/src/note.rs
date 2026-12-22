@@ -291,6 +291,8 @@ pub enum DiagnosticNoteKind {
     KeepUniqueValueInStatic,
     /// Compute one constant in a cycle without reading the others.
     BreakConstantCycle,
+    /// Suggests how a constant whose evaluation panics gets a value.
+    ConstantMustNotPanic,
     /// Give a compile-time operator operands that its built-in form accepts.
     ConstantOperationNeedsAcceptedOperands,
     FinishBorrowBeforeAccess,
@@ -477,6 +479,7 @@ impl DiagnosticNoteKind {
             Self::WriteMovedValueBack => "write_moved_value_back",
             Self::KeepUniqueValueInStatic => "keep_unique_value_in_static",
             Self::BreakConstantCycle => "break_constant_cycle",
+            Self::ConstantMustNotPanic => "constant_must_not_panic",
             Self::ConstantOperationNeedsAcceptedOperands => "constant_operation_needs_accepted_operands",
             Self::FinishBorrowBeforeAccess => "finish_borrow_before_access",
             Self::ShowElementsDiffer => "show_elements_differ",

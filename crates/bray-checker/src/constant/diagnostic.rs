@@ -13,6 +13,8 @@ use super::operation::ConstantOperationError;
 pub(super) enum ConstantDiagnostic {
     InvalidExpression(Option<bray_diagnostics::DiagnosticExpressionCategory>),
     NonMaterializable(TypeId),
+    /// The evaluation gets to a panic or to an assertion that doesn't hold.
+    Panic,
     /// The constant arguments of a call don't establish its requirement at position `index`.
     Precondition {
         index: usize,
@@ -55,6 +57,7 @@ impl ConstantDiagnostic {
                 DiagnosticKind::CheckingInvalidConstantExpression
             }
             Self::NonMaterializable(_) => DiagnosticKind::CheckingNonMaterializableConstant,
+            Self::Panic => DiagnosticKind::CheckingConstantEvaluationPanics,
             Self::Literal(ConstantLiteralError::NotRepresentable) => {
                 DiagnosticKind::CheckingConstantLiteralNotRepresentable
             }
@@ -164,6 +167,7 @@ impl ConstantDiagnostic {
             }
             | Self::Limit { .. } => Some(DiagnosticNoteKind::ConstantEvaluationMustFitLimits),
             Self::Cycle { .. } => Some(DiagnosticNoteKind::BreakConstantCycle),
+            Self::Panic => Some(DiagnosticNoteKind::ConstantMustNotPanic),
             Self::Operation { error: ConstantOperationError::DivisionByZero, .. } => None,
         };
 
@@ -196,6 +200,7 @@ impl ConstantDiagnostic {
             Self::Precondition { .. }
             | Self::InvalidExpression(_)
             | Self::NonMaterializable(_)
+            | Self::Panic
             | Self::Literal(_)
             | Self::Cycle { .. } => diagnostic,
         }

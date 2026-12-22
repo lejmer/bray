@@ -410,6 +410,8 @@ define_diagnostic_kinds! {
     CheckingConstantIntegerSizeLimitExceeded,
     /// Constant definitions form a direct or transitive dependency cycle.
     CheckingCyclicConstantDefinition,
+    /// The evaluation of a constant panics.
+    CheckingConstantEvaluationPanics,
     /// A constant operation divides or takes a remainder by zero.
     CheckingConstantDivisionByZero,
     /// A constant operation result cannot be represented by its selected type.
@@ -1010,6 +1012,7 @@ impl DiagnosticKind {
             Self::CheckingConstantLiteralSizeLimitExceeded => 7007,
             Self::CheckingConstantIntegerSizeLimitExceeded => 7020,
             Self::CheckingCyclicConstantDefinition => 7008,
+            Self::CheckingConstantEvaluationPanics => 7189,
             Self::CheckingConstantDivisionByZero => 7018,
             Self::CheckingConstantValueNotRepresentable => 7019,
             Self::CheckingNoApplicableCandidate => 7009,
@@ -1413,6 +1416,7 @@ impl DiagnosticKind {
             Self::CheckingConstantLiteralSizeLimitExceeded => "checking_constant_literal_size_limit_exceeded",
             Self::CheckingConstantIntegerSizeLimitExceeded => "checking_constant_integer_size_limit_exceeded",
             Self::CheckingCyclicConstantDefinition => "checking_cyclic_constant_definition",
+            Self::CheckingConstantEvaluationPanics => "checking_constant_evaluation_panics",
             Self::CheckingConstantDivisionByZero => "checking_constant_division_by_zero",
             Self::CheckingConstantValueNotRepresentable => "checking_constant_value_not_representable",
             Self::CheckingNoApplicableCandidate => "checking_no_applicable_candidate",

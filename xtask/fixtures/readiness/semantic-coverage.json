@@ -40,7 +40,7 @@
     },
     {
       "name": "constant-semantics",
-      "production": [{ "path": "crates/bray-compilation/src/compilation/constant/definition/query/instance.rs", "item": "Compilation::constant_instance_with_limits" }],
+      "production": [{ "path": "crates/bray-compilation/src/compilation/constant/definition/query/instance.rs", "item": "Compilation::constant_instance_with_cancellation" }],
       "diagnostic_source_tests": ["constant_instance_cycles_publish_one_deterministic_diagnostic"],
       "valid_source_tests": ["constant_instances_demand_only_referenced_definitions_and_reuse_publications"],
       "boundary_tests": ["missing_imported_constant_bodies_publish_structured_diagnostics"],

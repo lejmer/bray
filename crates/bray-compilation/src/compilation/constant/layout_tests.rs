@@ -109,27 +109,13 @@ const SIZE: usize = std.memory.size_of<u64>();
 "#,
     );
 
-    for (name, rejected) in [("SUCCESS", true), ("FAILURE", false), ("SIZE", false)] {
-        let key = named_constant_key(&compilation, name);
-
+    for (name, elements) in [("SUCCESS", 3), ("FAILURE", 1), ("SIZE", 0)] {
         let evaluated = compilation
-            .constant_instance_with_limits(
-                key,
-                bray_checker::ConstantEvaluationLimits::new(10_000, 2, 10_000),
-                &crate::CancellationToken::new(),
-            )
-            .expect("limited layout evaluation completes");
+            .constant_instance(named_constant_key(&compilation, name))
+            .expect("layout evaluation completes");
 
-        assert_eq!(
-            evaluated
-                .diagnostics()
-                .by_kind(bray_diagnostics::DiagnosticKind::CheckingConstantAggregateLimitExceeded)
-                .next()
-                .is_some(),
-            rejected,
-            "{name}: {:?}",
-            evaluated.diagnostics()
-        );
+        assert!(evaluated.diagnostics().is_empty(), "{name}: {:?}", evaluated.diagnostics());
+        assert_eq!(evaluated.value().usage().aggregate_elements(), elements, "{name}");
     }
 }
 

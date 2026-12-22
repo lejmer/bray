@@ -226,7 +226,7 @@ pub(super) fn export_generic_semantics(
         let unit = source.unit_syntax().ok_or_else(|| incomplete(symbol))?;
         let expression = source.expression().ok_or_else(|| incomplete(symbol))?;
 
-        let checked_expression = checked_constraint_expression(compilation, generic.value(), unit, expression)?;
+        let checked_expression = checked_constraint_expression(compilation, unit, expression)?;
 
         let template = export.checked_constant_template(CheckedTemplateKind::GenericConstraint, checked_expression)?;
 
@@ -441,7 +441,7 @@ fn export_runtime_default(
             .expect("missing checked source default retains its diagnostics")
     })?;
 
-    let checked = export.value(template)?;
+    let checked = export.value(&template.template)?;
 
     push_declaration_template(export, provider, bray_symbols::SymbolOrdinal::new(0), checked, semantics)
 }

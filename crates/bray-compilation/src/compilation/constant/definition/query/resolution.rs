@@ -1,5 +1,5 @@
 use bray_binder::BindingQueryContext;
-use bray_checker::{ConstantEvaluationLimits, ConstantReferenceResolution};
+use bray_checker::ConstantReferenceResolution;
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
     AnyConstantDefinitionId, AnySymbolId, ConstantDefinitionState, ConstantInstanceKey, ConstantTermData,
@@ -96,7 +96,6 @@ impl Compilation {
         &self,
         term: ConstantTermId,
         hint: Option<bray_symbols::ImplementationInstanceId>,
-        limits: ConstantEvaluationLimits,
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<ConstantReferenceResolution, FactQueryError> {
@@ -112,7 +111,6 @@ impl Compilation {
 
                 self.resolve_constant_instance_reference(
                     ConstantInstanceKey::new(*definition, *substitution, witness),
-                    limits,
                     cancellation,
                     diagnostics,
                 )
@@ -162,7 +160,7 @@ impl Compilation {
                     return Ok(ConstantReferenceResolution::Invalid);
                 };
 
-                self.resolve_constant_instance_reference(instance, limits, cancellation, diagnostics)
+                self.resolve_constant_instance_reference(instance, cancellation, diagnostics)
             }
             _ => panic!("selected constant reference {term:?} must retain its definition or trait requirement"),
         }
@@ -171,7 +169,6 @@ impl Compilation {
     pub(in crate::compilation) fn resolve_constant_instance_reference(
         &self,
         instance: ConstantInstanceKey,
-        limits: ConstantEvaluationLimits,
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<ConstantReferenceResolution, FactQueryError> {
@@ -228,7 +225,7 @@ impl Compilation {
             return Ok(ConstantReferenceResolution::Term(term));
         }
 
-        match self.constant_instance_with_limits(instance, limits, cancellation) {
+        match self.constant_instance_with_cancellation(instance, cancellation) {
             Ok(result) => {
                 *diagnostics = diagnostics.merged(result.diagnostics());
 
@@ -276,9 +273,9 @@ impl Compilation {
             )));
         }
 
-        let term_data = self.semantic_value_store()?.constant_term_data(term);
+        let values = self.semantic_value_store()?;
 
-        if let ConstantTermData::Value(value) = term_data {
+        if let Some(ConstantTermData::Value(value)) = term.map(|term| values.constant_term_data(term)) {
             return Ok(Some((ty, ConstantReferenceResolution::Value(*value))));
         }
 

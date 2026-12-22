@@ -417,12 +417,12 @@ impl<'compilation> FailedConstantSearch<'compilation> {
         for constant in constants {
             let key = block_constant_key(bound, constant);
             let written_at = span_of(key.source().syntax());
-            let term = compilation.symbolic_constant_term_with_cancellation(key.clone(), self.cancellation)?;
+            let term = compilation.embedded_unit_term(key.clone(), self.cancellation)?;
             let ty = compilation.block_constant_type(bound, constant, self.cancellation)?;
             let values = self.checker.semantic_values();
 
             // A constant that depends on no parameter is checked on its own.
-            if values.constant_term_is_closed(*term.result().value()) && values.type_is_concrete(ty) {
+            if values.constant_term_is_closed(*term.value()) && values.type_is_concrete(ty) {
                 let own = compilation.embedded_constant_value_diagnostics(key, self.cancellation)?;
 
                 if own.has_errors() {
@@ -612,7 +612,7 @@ fn first_failure(diagnostics: &DiagnosticBag, written_at: Option<SourceSpan>) ->
 
 /// Returns the callables that an expression runs. A call through a constraint has the requirement that selects the
 /// implementation.
-fn selected_callables(
+pub(in crate::compilation) fn selected_callables(
     selection: &SemanticSelection,
 ) -> Vec<(CallableInstanceData, Option<ImplementationRequirementKey>)> {
     let mut callables = Vec::new();

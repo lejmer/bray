@@ -406,6 +406,14 @@ impl BoundUnitKey {
         self.0.kind()
     }
 
+    /// Whether the unit computes the value of a constant: of a declared one, or of an expression in a type or a block.
+    pub fn computes_constant(&self) -> bool {
+        match self.kind() {
+            BoundUnitKind::ConstantTemplate => !self.is_static_initializer(),
+            kind => kind == BoundUnitKind::EmbeddedConstant,
+        }
+    }
+
     /// Whether this unit prepares one owned static instance rather than a named constant value.
     pub fn is_static_initializer(&self) -> bool {
         self.kind() == BoundUnitKind::ConstantTemplate

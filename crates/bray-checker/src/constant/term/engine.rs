@@ -1,5 +1,3 @@
-use std::collections::{BTreeMap, BTreeSet};
-
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundOperator, BoundStructuredExpressionKind, SelectedOperation,
     SemanticSelection,
@@ -7,137 +5,44 @@ use bray_bound_tree::{
 use bray_compiler_known::{IntegerRepresentation, NumericRepresentationKind};
 use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticId};
 use bray_symbols::{
-    AnyLocalSymbolId, ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind, RealConstantBits,
-    TargetSizedIntegerType, TypeId,
+    ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind, RealConstantBits, TargetSizedIntegerType,
+    TypeData, TypeId,
 };
 
 use crate::constant::diagnostic::ConstantDiagnostic;
-use crate::constant::input::ConstantDestination;
 use crate::constant::integer::integer_to_usize;
 use crate::constant::limits::EvaluationBudget;
 use crate::constant::literal::{check_byte_string_literal, normalize_integer_literal, parse_literal};
-use crate::constant::operation::negate_real;
 use crate::diagnostic::{diagnostic_id, expression_category, expression_span};
 use crate::representation::type_representation;
 use crate::unit::assert_unit_inputs;
 
-use super::flow::EvaluationFlow;
-use super::result::EvaluatedConstant;
-use super::support::EvaluationFailure;
+use super::support::TermFailure;
 
 use crate::{
-    CheckerOutcome, CheckerQueryError, CheckerRequestContext, CheckerUnitRoot, CheckerUnitView,
-    ConstantEvaluationInput, ConstantReferenceResolution,
+    CheckerOutcome, CheckerQueryError, CheckerRequestContext, CheckerUnitRoot, CheckerUnitView, ConstantTermInput,
 };
 
-pub(crate) fn evaluate_constant<C>(
-    request: CheckerUnitView<'_, C>,
-    input: &ConstantEvaluationInput<'_, C::UpstreamError>,
-) -> CheckerOutcome<ConstantValueId, C::UpstreamError>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    match evaluate_constant_with_references(request, input) {
-        CheckerOutcome::Complete(result) => {
-            let (evaluated, diagnostics) = result.into_parts();
-
-            CheckerOutcome::complete(evaluated.value(), diagnostics)
-        }
-        CheckerOutcome::Cancelled => CheckerOutcome::Cancelled,
-        CheckerOutcome::UpstreamFailure(error) => CheckerOutcome::UpstreamFailure(error),
-    }
+/// The form that gives a checked constant expression its value.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub enum ConstantForm {
+    /// A term stands for the value.
+    Term(ConstantTermId),
+    /// No term stands for the value, so the code of the expression has to run. The diagnostic says which part of the
+    /// expression a term can't express.
+    Code(Diagnostic),
 }
 
-pub(crate) fn evaluate_constant_with_references<C>(
-    request: CheckerUnitView<'_, C>,
-    input: &ConstantEvaluationInput<'_, C::UpstreamError>,
-) -> CheckerOutcome<EvaluatedConstant, C::UpstreamError>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    let mut evaluated = match evaluate_checked(request, input, false) {
-        Ok(evaluated) => evaluated,
-        Err(EvaluationAbort::Cancelled) => return CheckerOutcome::Cancelled,
-        Err(EvaluationAbort::Upstream(error)) => {
-            return CheckerOutcome::UpstreamFailure(error);
-        }
-    };
-
-    let value = match evaluated
-        .evaluator
-        .finalize_closed_value(evaluated.term, evaluated.diagnostic_anchor)
-    {
-        Ok(value) => value,
-        Err(EvaluationFailure::Upstream) => {
-            return CheckerOutcome::UpstreamFailure(evaluated.evaluator.take_upstream_failure());
-        }
-        Err(EvaluationFailure::Cancelled) => return CheckerOutcome::Cancelled,
-        Err(EvaluationFailure::Propagate(term)) => {
-            panic!(
-                "Closed evaluation unexpectedly retained a propagating term. in evaluate_constant_with_references, term: {:?}",
-                term
-            );
-        }
-        Err(EvaluationFailure::Source { expression, diagnostic }) => {
-            let value = evaluated.evaluator.recovery_value(evaluated.result_type);
-
-            let evaluated_references = evaluated.evaluator.evaluated_references;
-            let mut diagnostics = evaluated.evaluator.diagnostics;
-
-            let diagnostic = match source_failure_diagnostic(
-                request,
-                input,
-                expression,
-                diagnostic,
-                diagnostic_id(diagnostics.len()),
-            ) {
-                Ok(diagnostic) => diagnostic,
-                Err(CheckerQueryError::Cancelled) => return CheckerOutcome::Cancelled,
-                Err(CheckerQueryError::Upstream(error)) => {
-                    return CheckerOutcome::UpstreamFailure(error);
-                }
-            };
-
-            diagnostics.add(diagnostic);
-
-            let usage = evaluated.evaluator.budget.usage(input.limits());
-
-            return CheckerOutcome::complete(EvaluatedConstant::new(value, evaluated_references, usage), diagnostics);
-        }
-    };
-
-    let usage = evaluated.evaluator.budget.usage(input.limits());
-
-    CheckerOutcome::complete(
-        EvaluatedConstant::new(value, evaluated.evaluator.evaluated_references, usage),
-        evaluated.evaluator.diagnostics,
-    )
-}
-
+/// Builds the term of the request's constant expression, or explains why no term expresses it.
 pub(crate) fn check_constant_term<C>(
     request: CheckerUnitView<'_, C>,
-    input: &ConstantEvaluationInput<'_, C::UpstreamError>,
-) -> CheckerOutcome<ConstantTermId, C::UpstreamError>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    match evaluate_checked(request, input, true) {
-        Ok(evaluated) => CheckerOutcome::complete(evaluated.term, evaluated.evaluator.diagnostics),
-        Err(EvaluationAbort::Cancelled) => CheckerOutcome::Cancelled,
-        Err(EvaluationAbort::Upstream(error)) => CheckerOutcome::UpstreamFailure(error),
-    }
-}
-
-fn evaluate_checked<'view, 'input, 'types, C>(
-    request: CheckerUnitView<'view, C>,
-    input: &'input ConstantEvaluationInput<'types, C::UpstreamError>,
-    retain_target_literals: bool,
-) -> Result<EvaluationState<'view, 'input, 'types, C>, EvaluationAbort<C::UpstreamError>>
+    input: &ConstantTermInput<'_, C::UpstreamError>,
+) -> CheckerOutcome<ConstantForm, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
 {
     if request.is_cancelled() {
-        return Err(EvaluationAbort::Cancelled);
+        return CheckerOutcome::Cancelled;
     }
 
     let root = match (input.root(), request.root()) {
@@ -147,7 +52,7 @@ where
 
     assert!(
         request.view().expression(root).is_some(),
-        "The requested expression root is absent from the unit. in evaluate_checked, expression: {root:?}"
+        "The requested expression root is absent from the unit. in check_constant_term, expression: {root:?}"
     );
 
     assert_unit_inputs(
@@ -164,77 +69,80 @@ where
         ],
     );
 
-    if let Some(patterns) = input.patterns() {
-        assert_unit_inputs(request, [("patterns", (patterns.unit(), patterns.kind()))]);
-    }
-
-    let mut evaluator = Evaluator::new(request, input, retain_target_literals);
+    let mut builder = TermBuilder::new(request, input);
 
     let result_type = input
         .expression_types()
         .expression(root)
         .map(|result| result.ty())
-        .unwrap_or_else(|| panic!("evaluate_checked requires checked expression type or node, expression: {root:?}"));
+        .unwrap_or_else(|| {
+            panic!("check_constant_term requires checked expression type or node, expression: {root:?}")
+        });
 
-    let evaluated = match evaluator.evaluate_flow(root) {
-        Ok(EvaluationFlow::Value(term)) => Ok(term),
-        Ok(EvaluationFlow::Return(_) | EvaluationFlow::Propagate(_) | EvaluationFlow::Yield { .. }) => {
-            Err(EvaluationFailure::invalid_expression(root))
+    let mut diagnostics = DiagnosticBag::new();
+
+    let term = builder.build(root).and_then(|term| match input.result_type() {
+        Some(target) if request.semantic_values().type_data(target) == &TypeData::Nullable(result_type) => {
+            builder.adapt_nullable_present(term, result_type, target)
         }
-        Err(failure) => Err(failure),
-    };
+        _ => Ok(term),
+    });
 
-    match evaluated {
-        Ok(term) => Ok(EvaluationState {
-            evaluator,
-            diagnostic_anchor: Some(root),
-            result_type,
-            term,
-        }),
-        Err(EvaluationFailure::Cancelled) => Err(EvaluationAbort::Cancelled),
-        Err(EvaluationFailure::Upstream) => Err(EvaluationAbort::Upstream(evaluator.take_upstream_failure())),
-        Err(EvaluationFailure::Propagate(term)) => {
-            let term = evaluator.materialize_propagation(term, result_type).unwrap_or(term);
+    let failure = match term {
+        Ok(term) => {
+            // The evaluation of a closed term checks its value.
+            let depends_on_arguments =
+                input.is_definition() && !request.semantic_values().constant_term_is_closed(term);
 
-            Ok(EvaluationState {
-                evaluator,
-                diagnostic_anchor: None,
-                result_type,
-                term,
-            })
-        }
-        Err(EvaluationFailure::Source { expression, diagnostic }) => {
-            let diagnostic = source_failure_diagnostic(
-                request,
-                input,
-                expression,
-                diagnostic,
-                diagnostic_id(evaluator.diagnostics.len()),
-            )
-            .map_err(|error| match error {
-                CheckerQueryError::Cancelled => EvaluationAbort::Cancelled,
-                CheckerQueryError::Upstream(error) => EvaluationAbort::Upstream(error),
-            })?;
-
-            evaluator.diagnostics.add(diagnostic);
-
-            {
-                let term = evaluator.recovery_term(result_type);
-
-                Ok(EvaluationState {
-                    evaluator,
-                    diagnostic_anchor: Some(expression),
+            let checked = if depends_on_arguments {
+                crate::constant::materialization::nonmaterializable_type(
+                    request.context(),
                     result_type,
-                    term,
-                })
+                    &mut diagnostics,
+                )
+            } else {
+                Ok(None)
+            };
+
+            match checked {
+                Ok(None) => return CheckerOutcome::complete(ConstantForm::Term(term), diagnostics),
+                Ok(Some(ty)) => TermFailure::Source {
+                    expression: root,
+                    diagnostic: ConstantDiagnostic::NonMaterializable(ty),
+                },
+                Err(error) => builder.record_query_failure(error),
             }
         }
+        Err(failure) => failure,
+    };
+
+    let (expression, problem) = match failure {
+        TermFailure::Cancelled => return CheckerOutcome::Cancelled,
+        TermFailure::Upstream => return CheckerOutcome::UpstreamFailure(builder.take_upstream_failure()),
+        TermFailure::Source { expression, diagnostic } => (expression, diagnostic),
+    };
+
+    let id = diagnostic_id(diagnostics.len());
+
+    let diagnostic = match source_failure_diagnostic(request, input, expression, problem, id) {
+        Ok(diagnostic) => diagnostic,
+        Err(CheckerQueryError::Cancelled) => return CheckerOutcome::Cancelled,
+        Err(CheckerQueryError::Upstream(error)) => return CheckerOutcome::UpstreamFailure(error),
+    };
+
+    // Running the code may still give the expression a value.
+    if matches!(problem, ConstantDiagnostic::InvalidExpression(None)) {
+        return CheckerOutcome::complete(ConstantForm::Code(diagnostic), diagnostics);
     }
+
+    diagnostics.add(diagnostic);
+
+    CheckerOutcome::complete(ConstantForm::Term(builder.recovery_term(result_type)), diagnostics)
 }
 
 fn source_failure_diagnostic<C>(
     request: CheckerUnitView<'_, C>,
-    input: &ConstantEvaluationInput<'_, C::UpstreamError>,
+    input: &ConstantTermInput<'_, C::UpstreamError>,
     expression: BoundExpressionId,
     problem: ConstantDiagnostic,
     id: DiagnosticId,
@@ -265,55 +173,29 @@ where
     })
 }
 
-struct EvaluationState<'view, 'input, 'types, C>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    evaluator: Evaluator<'view, 'input, 'types, C>,
-    diagnostic_anchor: Option<BoundExpressionId>,
-    result_type: TypeId,
-    term: ConstantTermId,
-}
-
-enum EvaluationAbort<Upstream> {
-    Cancelled,
-    Upstream(Upstream),
-}
-
-pub(super) struct Evaluator<'view, 'input, 'types, C>
+pub(super) struct TermBuilder<'view, 'input, 'types, C>
 where
     C: CheckerRequestContext + ?Sized,
 {
     pub(super) request: CheckerUnitView<'view, C>,
-    pub(super) input: &'input ConstantEvaluationInput<'types, C::UpstreamError>,
+    pub(super) input: &'input ConstantTermInput<'types, C::UpstreamError>,
     pub(super) budget: EvaluationBudget,
-    pub(super) diagnostics: DiagnosticBag,
-    pub(super) locals: BTreeMap<AnyLocalSymbolId, ConstantTermId>,
-    pub(super) checked_materialization: BTreeSet<ConstantValueId>,
-    evaluated_references: BTreeSet<BoundExpressionId>,
     pub(super) upstream_failure: Option<C::UpstreamError>,
-    retain_target_literals: bool,
 }
 
-impl<'view, 'input, 'types, C> Evaluator<'view, 'input, 'types, C>
+impl<'view, 'input, 'types, C> TermBuilder<'view, 'input, 'types, C>
 where
     C: CheckerRequestContext + ?Sized,
 {
     pub(super) fn new(
         request: CheckerUnitView<'view, C>,
-        input: &'input ConstantEvaluationInput<'types, C::UpstreamError>,
-        retain_target_literals: bool,
+        input: &'input ConstantTermInput<'types, C::UpstreamError>,
     ) -> Self {
         Self {
             request,
             input,
             budget: EvaluationBudget::new(input),
-            diagnostics: DiagnosticBag::new(),
-            locals: BTreeMap::new(),
-            checked_materialization: BTreeSet::new(),
-            evaluated_references: BTreeSet::new(),
             upstream_failure: None,
-            retain_target_literals,
         }
     }
 
@@ -325,31 +207,18 @@ where
         error
     }
 
-    pub(super) fn evaluate(&mut self, expression: BoundExpressionId) -> Result<ConstantTermId, EvaluationFailure> {
-        match self.evaluate_flow(expression)? {
-            EvaluationFlow::Value(value) => Ok(value),
-            EvaluationFlow::Propagate(value) => Err(EvaluationFailure::Propagate(value)),
-            EvaluationFlow::Yield { .. } | EvaluationFlow::Return(_) => {
-                Err(EvaluationFailure::invalid_expression(expression))
-            }
-        }
-    }
-
-    pub(super) fn record_query_failure(&mut self, error: CheckerQueryError<C::UpstreamError>) -> EvaluationFailure {
+    pub(super) fn record_query_failure(&mut self, error: CheckerQueryError<C::UpstreamError>) -> TermFailure {
         match error {
-            CheckerQueryError::Cancelled => EvaluationFailure::Cancelled,
+            CheckerQueryError::Cancelled => TermFailure::Cancelled,
             CheckerQueryError::Upstream(error) => {
                 self.upstream_failure = Some(error);
 
-                EvaluationFailure::Upstream
+                TermFailure::Upstream
             }
         }
     }
 
-    pub(super) fn evaluate_direct(
-        &mut self,
-        expression: BoundExpressionId,
-    ) -> Result<ConstantTermId, EvaluationFailure> {
+    pub(super) fn build(&mut self, expression: BoundExpressionId) -> Result<ConstantTermId, TermFailure> {
         self.observe_cancellation()?;
         self.budget.charge_step(expression)?;
 
@@ -363,43 +232,37 @@ where
             self.input.semantic_selections().expression(expression)
             && target.constant_reference().is_some()
         {
-            return self.evaluate_reference(expression, None, ty?);
+            return self.reference_term(expression);
         }
 
         match bound {
-            BoundExpression::Literal(literal) => self.evaluate_literal(expression, *literal, ty?),
-            BoundExpression::Name(name) => self.evaluate_reference(expression, Some(name.target()), ty?),
-            BoundExpression::PatternReference(reference) => self.evaluate_reference(
-                expression,
-                Some(bray_bound_tree::BoundReferenceTarget::Local(reference.binding().into())),
-                ty?,
-            ),
-            BoundExpression::Unary(unary) => {
-                self.evaluate_operator(expression, unary.operator(), unary.operands(), ty?)
-            }
+            BoundExpression::Literal(literal) => self.build_literal(expression, *literal, ty?),
+            BoundExpression::Name(_) => self.reference_term(expression),
+            BoundExpression::Unary(unary) => self.build_operator(expression, unary.operator(), unary.operands(), ty?),
             BoundExpression::Binary(binary) if self.request.view().complex_literal_components(expression).is_some() => {
-                self.evaluate_complex_literal(expression, binary, ty?)
+                self.build_complex_literal(expression, binary, ty?)
             }
             BoundExpression::Binary(binary) => {
-                self.evaluate_operator(expression, binary.operator(), binary.operands(), ty?)
+                self.build_operator(expression, binary.operator(), binary.operands(), ty?)
             }
-            BoundExpression::Conversion(conversion) => self.evaluate_conversion(expression, *conversion, ty?),
-            BoundExpression::Structured(structured) => self.evaluate_structured(expression, structured, ty?),
-            BoundExpression::MemberAccess(member) => self.evaluate_member_projection(expression, member, ty?),
+            BoundExpression::Conversion(conversion) => self.build_conversion(expression, *conversion, ty?),
+            BoundExpression::Structured(structured) => self.build_structured(expression, structured, ty?),
+            BoundExpression::MemberAccess(member) => self.build_member_projection(expression, member, ty?),
             BoundExpression::Call(_)
                 if matches!(
                     self.input.semantic_selections().expression(expression),
                     Some(SemanticSelection::Operation(SelectedOperation::Construction(_)))
                 ) =>
             {
-                self.evaluate_construction(expression, ty?)
+                self.build_construction(expression, ty?)
             }
-            BoundExpression::Call(_) => self.evaluate_selected_call(expression, ty?),
+            BoundExpression::Call(_) => self.build_selected_call(expression),
             BoundExpression::StructConstruction(_)
             | BoundExpression::BoxConstruction(_)
             | BoundExpression::LeadingDotVariant(_)
-            | BoundExpression::UnqualifiedVariant(_) => self.evaluate_construction(expression, ty?),
+            | BoundExpression::UnqualifiedVariant(_) => self.build_construction(expression, ty?),
             BoundExpression::Block(_)
+            | BoundExpression::PatternReference(_)
             | BoundExpression::UnresolvedReference(_)
             | BoundExpression::Assignment(_)
             | BoundExpression::ErrorCall(_)
@@ -411,25 +274,21 @@ where
             | BoundExpression::For(_)
             | BoundExpression::Match(_)
             | BoundExpression::Generator(_)
-            | BoundExpression::Error(_) => Err(EvaluationFailure::invalid_expression(expression)),
+            | BoundExpression::Error(_) => Err(TermFailure::invalid_expression(expression)),
         }
     }
 
-    pub(super) const fn retain_open_terms(&self) -> bool {
-        self.retain_target_literals
-    }
-
-    pub(super) fn evaluate_literal(
+    pub(super) fn build_literal(
         &mut self,
         expression: BoundExpressionId,
         literal: bray_bound_tree::BoundLiteralExpression,
         ty: TypeId,
-    ) -> Result<ConstantTermId, EvaluationFailure> {
+    ) -> Result<ConstantTermId, TermFailure> {
         let source = self.request.source(literal.origin().source_anchor());
 
         let Some(spelling) = source.text_for_range(literal.spelling_range()) else {
             panic!(
-                "A bound anchor does not cover a valid UTF-8 range in its source revision. in evaluate_literal, span: {:?}",
+                "A bound anchor does not cover a valid UTF-8 range in its source revision. in build_literal, span: {:?}",
                 bray_source::SourceSpan::new(source.span().source_id(), literal.spelling_range(),)
             );
         };
@@ -439,17 +298,17 @@ where
         if literal.kind() == bray_bound_tree::BoundLiteralKind::ByteString {
             let kind = check_byte_string_literal(self.request.semantic_values(), ty, spelling)
                 .unwrap_or_else(|error| {
-                    panic!("evaluate_literal must satisfy its checked construction contract: {error:?}")
+                    panic!("build_literal must satisfy its checked construction contract: {error:?}")
                 })
-                .map_err(|error| EvaluationFailure::literal(expression, error))?;
+                .map_err(|error| TermFailure::literal(expression, error))?;
 
             return Ok(self.intern_value_term(ty, kind));
         }
 
         let representation =
-            type_representation(self.request, ty).ok_or_else(|| EvaluationFailure::invalid_expression(expression))?;
+            type_representation(self.request, ty).ok_or_else(|| TermFailure::invalid_expression(expression))?;
 
-        if self.retain_target_literals && literal.kind() == bray_bound_tree::BoundLiteralKind::Integer {
+        if literal.kind() == bray_bound_tree::BoundLiteralKind::Integer {
             let target_type = match representation.integer_representation() {
                 Some(IntegerRepresentation::TargetSigned) => Some(TargetSizedIntegerType::Isize),
                 Some(IntegerRepresentation::TargetUnsigned) => Some(TargetSizedIntegerType::Usize),
@@ -457,137 +316,63 @@ where
             };
 
             if let Some(target_type) = target_type {
-                let value = normalize_integer_literal(spelling)
-                    .map_err(|error| EvaluationFailure::literal(expression, error))?;
+                let value =
+                    normalize_integer_literal(spelling).map_err(|error| TermFailure::literal(expression, error))?;
 
                 return Ok(self.intern_term(ConstantTermData::IntegerLiteral { ty: target_type, value }));
             }
         }
 
         let kind = parse_literal(literal.kind(), spelling, representation, || self.pointer_width_bits())
-            .map_err(|error| EvaluationFailure::literal(expression, error))?;
+            .map_err(|error| TermFailure::literal(expression, error))?;
 
         Ok(self.intern_value_term(ty, kind))
     }
 
-    pub(super) fn evaluate_reference(
-        &mut self,
-        expression: BoundExpressionId,
-        target: Option<bray_bound_tree::BoundReferenceTarget>,
-        ty: TypeId,
-    ) -> Result<ConstantTermId, EvaluationFailure> {
-        if let Some(bray_bound_tree::BoundReferenceTarget::Local(local)) = target
-            && !matches!(local, AnyLocalSymbolId::Constant(_))
-        {
-            return self
-                .locals
-                .get(&local)
-                .copied()
-                .ok_or_else(|| EvaluationFailure::invalid_expression(expression));
-        }
-
-        self.evaluated_references.insert(expression);
-
-        match self.input.reference(expression) {
-            Some(ConstantReferenceResolution::Value(value)) => self.reference_value(value, ty),
-            Some(ConstantReferenceResolution::Evaluated(result)) => {
-                self.budget.charge_usage(expression, result.usage())?;
-
-                self.reference_value(result.value(), ty)
-            }
-            Some(ConstantReferenceResolution::Term(term)) => self.type_term(term, ty),
-            Some(ConstantReferenceResolution::Cycle { definition }) => Err(EvaluationFailure::Source {
-                expression,
-                diagnostic: ConstantDiagnostic::Cycle { definition },
-            }),
-            Some(ConstantReferenceResolution::Invalid) => Err(EvaluationFailure::Source {
-                expression,
-                diagnostic: ConstantDiagnostic::InvalidExpression(None),
-            }),
-            None => Err(EvaluationFailure::invalid_expression(expression)),
-        }
+    /// Returns the term of the constant that an expression names.
+    fn reference_term(&self, expression: BoundExpressionId) -> Result<ConstantTermId, TermFailure> {
+        self.input
+            .reference(expression)
+            .ok_or_else(|| TermFailure::invalid_expression(expression))
     }
 
-    fn reference_value(&self, value: ConstantValueId, ty: TypeId) -> Result<ConstantTermId, EvaluationFailure> {
-        let data = self.request.semantic_values().constant_value_data(value);
-        let term = self.intern_term(ConstantTermData::Value(value));
-
-        self.adapt_nullable_present(term, data.ty(), ty)
-    }
-
-    pub(super) fn evaluate_structured(
+    pub(super) fn build_structured(
         &mut self,
         expression: BoundExpressionId,
         structured: &bray_bound_tree::BoundStructuredExpression,
         ty: TypeId,
-    ) -> Result<ConstantTermId, EvaluationFailure> {
+    ) -> Result<ConstantTermId, TermFailure> {
         let operands = structured.operands();
 
         match structured.kind() {
-            BoundStructuredExpressionKind::Condition => {
+            BoundStructuredExpressionKind::Condition | BoundStructuredExpressionKind::TrustBoundary => {
                 let [operand] = operands else {
-                    return Err(EvaluationFailure::invalid_expression(expression));
+                    return Err(TermFailure::invalid_expression(expression));
                 };
 
-                self.evaluate(*operand)
-            }
-            BoundStructuredExpressionKind::PatternTest | BoundStructuredExpressionKind::PatternBinding => {
-                self.evaluate_pattern_test(expression, structured, ty)
+                self.build(*operand)
             }
             BoundStructuredExpressionKind::Unit => Ok(self.intern_value_term(ty, ConstantValueKind::Unit)),
             BoundStructuredExpressionKind::Absence => Ok(self.intern_value_term(ty, ConstantValueKind::NullableAbsent)),
             BoundStructuredExpressionKind::Tuple | BoundStructuredExpressionKind::Range => {
-                let terms = self.evaluate_elements(expression, operands)?;
+                let terms = self.build_elements(expression, operands)?;
 
                 match self.closed_elements(&terms)? {
                     Some(values) => Ok(self.intern_value_term(ty, ConstantValueKind::tuple(values))),
-                    None => self.intern_typed_term(ty, ConstantTermData::tuple(terms)),
+                    None => Ok(self.intern_term(ConstantTermData::tuple(terms))),
                 }
             }
             BoundStructuredExpressionKind::Array => {
-                let terms = self.evaluate_elements(expression, operands)?;
+                let terms = self.build_elements(expression, operands)?;
 
                 match self.closed_elements(&terms)? {
                     Some(values) => Ok(self.intern_value_term(ty, ConstantValueKind::array(values))),
-                    None => self.intern_typed_term(ty, ConstantTermData::array(terms)),
+                    None => Ok(self.intern_term(ConstantTermData::array(terms))),
                 }
             }
-            BoundStructuredExpressionKind::RepeatedArray => self.evaluate_repeated_array(expression, operands, ty),
-            BoundStructuredExpressionKind::ElementIndex => self.evaluate_index(expression, structured, ty),
-            BoundStructuredExpressionKind::SliceIndex => self.evaluate_index(expression, structured, ty),
-            BoundStructuredExpressionKind::ResultPropagation => Err(EvaluationFailure::invalid_expression(expression)),
-            BoundStructuredExpressionKind::Borrow
-                if self.input.destination() == ConstantDestination::StaticInitializer
-                    && structured.borrow_kind() == Some(bray_symbols::BorrowKind::Shared)
-                    && operands.len() == 1 =>
-            {
-                let operand = operands[0];
-
-                let is_static_name = self.request.view().expression(operand).is_some_and(|operand| {
-                    matches!(
-                        operand,
-                        BoundExpression::Name(name)
-                            if matches!(
-                                name.target(),
-                                bray_bound_tree::BoundReferenceTarget::Surface(
-                                    bray_symbols::AnySymbolId::Static(_)
-                                )
-                            )
-                    )
-                });
-
-                let selection = self.input.semantic_selections().expression(operand);
-
-                let Some(bray_bound_tree::SemanticSelection::StaticReference(selection)) = selection else {
-                    return Err(EvaluationFailure::invalid_expression(expression));
-                };
-
-                if !is_static_name {
-                    return Err(EvaluationFailure::invalid_expression(expression));
-                }
-
-                Ok(self.intern_value_term(ty, ConstantValueKind::StaticAddress(selection.clone())))
-            }
+            BoundStructuredExpressionKind::RepeatedArray => self.build_repeated_array(expression, operands, ty),
+            BoundStructuredExpressionKind::ElementIndex => self.build_index(expression, structured, ty),
+            BoundStructuredExpressionKind::SliceIndex => self.build_index(expression, structured, ty),
             BoundStructuredExpressionKind::Borrow
                 if structured.borrow_kind() == Some(bray_symbols::BorrowKind::Shared) =>
             {
@@ -595,14 +380,17 @@ where
                     panic!("checked shared borrow has one operand");
                 };
 
-                let operand = self.evaluate(*operand)?;
+                let operand = self.build(*operand)?;
 
                 match self.term_value(operand) {
                     Some(value) => Ok(self.intern_value_term(ty, ConstantValueKind::Borrowed(value))),
-                    None => self.intern_typed_term(ty, ConstantTermData::typed(operand, ty)),
+                    None => Ok(self.intern_term(ConstantTermData::typed(operand, ty))),
                 }
             }
-            BoundStructuredExpressionKind::NullablePropagation
+            BoundStructuredExpressionKind::PatternTest
+            | BoundStructuredExpressionKind::PatternBinding
+            | BoundStructuredExpressionKind::ResultPropagation
+            | BoundStructuredExpressionKind::NullablePropagation
             | BoundStructuredExpressionKind::ArrayGenerator
             | BoundStructuredExpressionKind::GeneralGenerator
             | BoundStructuredExpressionKind::Conditional
@@ -610,26 +398,25 @@ where
             | BoundStructuredExpressionKind::Loop
             | BoundStructuredExpressionKind::With
             | BoundStructuredExpressionKind::Borrow
-            | BoundStructuredExpressionKind::TrustBoundary
             | BoundStructuredExpressionKind::Assertion
             | BoundStructuredExpressionKind::Catch
             | BoundStructuredExpressionKind::BooleanAllFold
             | BoundStructuredExpressionKind::BooleanAnyFold
-            | BoundStructuredExpressionKind::Panic => Err(EvaluationFailure::invalid_expression(expression)),
+            | BoundStructuredExpressionKind::Panic => Err(TermFailure::invalid_expression(expression)),
         }
     }
 
-    pub(super) fn evaluate_elements(
+    pub(super) fn build_elements(
         &mut self,
         owner: BoundExpressionId,
         operands: &[BoundExpressionId],
-    ) -> Result<Vec<ConstantTermId>, EvaluationFailure> {
+    ) -> Result<Vec<ConstantTermId>, TermFailure> {
         self.budget.charge_elements(owner, operands.len())?;
 
-        operands.iter().copied().map(|operand| self.evaluate(operand)).collect()
+        operands.iter().copied().map(|operand| self.build(operand)).collect()
     }
 
-    fn closed_elements(&self, terms: &[ConstantTermId]) -> Result<Option<Vec<ConstantValueId>>, EvaluationFailure> {
+    fn closed_elements(&self, terms: &[ConstantTermId]) -> Result<Option<Vec<ConstantValueId>>, TermFailure> {
         let mut values = Vec::with_capacity(terms.len());
 
         for term in terms {
@@ -643,21 +430,21 @@ where
         Ok(Some(values))
     }
 
-    pub(super) fn evaluate_repeated_array(
+    pub(super) fn build_repeated_array(
         &mut self,
         expression: BoundExpressionId,
         operands: &[BoundExpressionId],
         ty: TypeId,
-    ) -> Result<ConstantTermId, EvaluationFailure> {
+    ) -> Result<ConstantTermId, TermFailure> {
         let [value, count] = operands else {
-            return Err(EvaluationFailure::invalid_expression(expression));
+            return Err(TermFailure::invalid_expression(expression));
         };
 
-        let value = self.evaluate(*value)?;
-        let count = self.evaluate(*count)?;
+        let value = self.build(*value)?;
+        let count = self.build(*count)?;
 
         let (Some(closed_value), Some(closed_count)) = (self.term_value(value), self.term_value(count)) else {
-            return self.intern_typed_term(ty, ConstantTermData::RepeatedArray { value, count });
+            return Ok(self.intern_term(ConstantTermData::RepeatedArray { value, count }));
         };
 
         let count = self.array_count(expression, closed_count)?;
@@ -672,47 +459,47 @@ where
         &self,
         expression: BoundExpressionId,
         value: ConstantValueId,
-    ) -> Result<usize, EvaluationFailure> {
+    ) -> Result<usize, TermFailure> {
         let data = self.request.semantic_values().constant_value_data(value);
 
         let ConstantValueKind::Integer(integer) = data.kind() else {
-            return Err(EvaluationFailure::invalid_expression(expression));
+            return Err(TermFailure::invalid_expression(expression));
         };
 
-        integer_to_usize(integer).ok_or_else(|| EvaluationFailure::invalid_expression(expression))
+        integer_to_usize(integer).ok_or_else(|| TermFailure::invalid_expression(expression))
     }
 
-    pub(super) fn evaluate_complex_literal(
+    pub(super) fn build_complex_literal(
         &mut self,
         expression: BoundExpressionId,
         binary: &bray_bound_tree::BoundBinaryExpression,
         ty: TypeId,
-    ) -> Result<ConstantTermId, EvaluationFailure> {
+    ) -> Result<ConstantTermId, TermFailure> {
         if !matches!(binary.operator(), BoundOperator::Add | BoundOperator::Subtract) {
-            return Err(EvaluationFailure::invalid_expression(expression));
+            return Err(TermFailure::invalid_expression(expression));
         }
 
         let Some(representation) = type_representation(self.request, ty) else {
-            return Err(EvaluationFailure::invalid_expression(expression));
+            return Err(TermFailure::invalid_expression(expression));
         };
 
         if representation.numeric_kind() != Some(NumericRepresentationKind::Complex) {
-            return Err(EvaluationFailure::invalid_expression(expression));
+            return Err(TermFailure::invalid_expression(expression));
         }
 
         let [real, imaginary] = binary.operands() else {
-            return Err(EvaluationFailure::invalid_expression(expression));
+            return Err(TermFailure::invalid_expression(expression));
         };
 
-        let real = self.evaluate(*real)?;
+        let real = self.build(*real)?;
         let real = self.closed_value(real, expression)?;
-        let imaginary = self.evaluate(*imaginary)?;
+        let imaginary = self.build(*imaginary)?;
         let imaginary = self.closed_value(imaginary, expression)?;
         let real = self.real_component(expression, real)?;
         let mut imaginary = self.real_component(expression, imaginary)?;
 
         if binary.operator() == BoundOperator::Subtract {
-            imaginary = negate_real(imaginary);
+            imaginary = imaginary.negated();
         }
 
         Ok(self.intern_value_term(ty, ConstantValueKind::Complex { real, imaginary }))
@@ -722,20 +509,20 @@ where
         &self,
         expression: BoundExpressionId,
         value: ConstantValueId,
-    ) -> Result<RealConstantBits, EvaluationFailure> {
+    ) -> Result<RealConstantBits, TermFailure> {
         let data = self.request.semantic_values().constant_value_data(value);
 
         match data.kind() {
             ConstantValueKind::Real(value) => Ok(*value),
-            _ => Err(EvaluationFailure::invalid_expression(expression)),
+            _ => Err(TermFailure::invalid_expression(expression)),
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::{ConstantForm, ConstantTermId};
     use std::num::{NonZeroU16, NonZeroU32};
-    use std::sync::Mutex;
 
     use bray_bound_tree::{
         BoundBinaryExpression, BoundConversionExpression, BoundExpression, BoundExpressionId, BoundLiteralExpression,
@@ -765,15 +552,13 @@ mod tests {
 
     use crate::representation::representation_type;
     use crate::test_support::{
-        TestCheckerContext, callable_instance, compiler_known_symbol, push_expression, semantic_values,
-        trait_callable_instance, tuple_type,
+        TestCheckerContext, UnusedTemplateResolver, callable_instance, compiler_known_symbol, push_expression,
+        semantic_values, trait_callable_instance, tuple_type,
     };
     use crate::{
         CheckerOutcome, CheckerQueryResult, CheckerUnitView, ConstantCallRequest, ConstantCallResolution,
-        ConstantCallResolver, ConstantChecker, ConstantEvaluationInput, ConstantEvaluationLimits,
-        ConstantEvaluationUsage, ConstantEvaluator, ConstantReferenceResolution, DeclaredUnitContext,
-        DefaultConstantChecker, DefaultConstantEvaluator, EvaluatedConstantCall, ExpressionTypeExpectation,
-        ExpressionTypeInput, SemanticUnitContext,
+        ConstantCallResolver, ConstantChecker, ConstantEvaluationLimits, ConstantTermInput, DeclaredUnitContext,
+        DefaultConstantChecker, ExpressionTypeExpectation, ExpressionTypeInput, SemanticUnitContext,
     };
 
     #[test]
@@ -786,7 +571,7 @@ mod tests {
 
         let expected = representation(&unit, &context, RepresentationRole::ScalarU16);
 
-        let (types, result) = evaluate(&unit, root, &context, expected, None);
+        let (types, result) = build(&unit, root, &context, expected, None);
 
         let value = constant_value(*result.value());
 
@@ -814,7 +599,7 @@ mod tests {
         let context = context.with_selected_target(target_profile_32());
         let expected = representation(&unit, &context, RepresentationRole::ScalarUsize);
 
-        let (_, result) = evaluate(&unit, root, &context, expected, None);
+        let (_, result) = build(&unit, root, &context, expected, None);
 
         assert_goal_state_diagnostic_kind(
             result.diagnostics(),
@@ -946,12 +731,12 @@ mod tests {
             panic!("regression selections must be valid");
         };
 
-        let input = ConstantEvaluationInput::new(&types, &selections);
+        let input = ConstantTermInput::new(&types, &selections);
         let entry = checker_entry(&unit);
 
         let request = CheckerUnitView::new(&unit, &entry, &context);
 
-        let Some(result) = DefaultConstantEvaluator.evaluate_constant(request, &input).into_result() else {
+        let Some(result) = evaluate_constant(request, &input).into_result() else {
             panic!("regression evaluation must complete");
         };
 
@@ -970,7 +755,7 @@ mod tests {
 
     #[test]
     fn operation_failures_publish_exact_constant_diagnostics() {
-        let division = evaluate_binary_failure(
+        let division = build_binary_failure(
             BoundUnitId::new(114),
             "module example;\nconst value: u16 = 1 / 0;\n",
             BoundOperator::Divide,
@@ -979,7 +764,7 @@ mod tests {
 
         assert_goal_state_diagnostic_kind(division.diagnostics(), DiagnosticKind::CheckingConstantDivisionByZero);
 
-        let oversized = evaluate_binary_failure(
+        let oversized = build_binary_failure(
             BoundUnitId::new(115),
             "module example;\nconst value: u16 = 255 + 1;\n",
             BoundOperator::Add,
@@ -991,7 +776,7 @@ mod tests {
             DiagnosticKind::CheckingConstantIntegerSizeLimitExceeded,
         );
 
-        let invalid = evaluate_unary_failure(
+        let invalid = build_unary_failure(
             BoundUnitId::new(116),
             "module example;\nconst value: u16 = !1;\n",
             BoundOperator::LogicalNot,
@@ -1064,13 +849,12 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("conversion selection must be valid: {error:?}"));
 
-        let input = ConstantEvaluationInput::new(&types, &selections);
+        let input = ConstantTermInput::new(&types, &selections);
         let entry = checker_entry(&unit);
 
         let request = CheckerUnitView::new(&unit, &entry, &context);
 
-        let result = DefaultConstantEvaluator
-            .evaluate_constant(request, &input)
+        let result = evaluate_constant(request, &input)
             .into_result()
             .unwrap_or_else(|| panic!("conversion evaluation must complete"));
 
@@ -1078,7 +862,7 @@ mod tests {
     }
 
     #[test]
-    fn selected_trait_operations_preserve_and_evaluate_the_exact_fulfillment() {
+    fn selected_trait_operations_preserve_the_exact_fulfillment() {
         let (seed, _, seed_context) = literal_unit(
             BoundUnitId::new(109),
             "module example;\nconst value: i32 = 0;\n",
@@ -1154,168 +938,51 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("trait operation selection must be valid: {error:?}"));
 
-        let result_value = semantic_values()
-            .intern_constant_value(ConstantValueData::new(
-                expected,
-                ConstantValueKind::Integer(bray_symbols::IntegerConstant::new(
-                    bray_symbols::IntegerSign::NonNegative,
-                    [3],
-                )),
-            ))
-            .unwrap_or_else(|error| panic!("selected call result must intern: {error:?}"));
-
-        let resolver = CapturingCallResolver::new(result_value);
-        let input = ConstantEvaluationInput::new(&types, &selections).with_call_resolver(&resolver);
         let entry = checker_entry(&unit);
-
         let request = CheckerUnitView::new(&unit, &entry, &context);
+        let resolver = ConstantCallables(true);
+        let input = ConstantTermInput::new(&types, &selections).with_call_resolver(&resolver);
 
-        let result = DefaultConstantEvaluator
-            .evaluate_constant(request, &input)
+        let checked = DefaultConstantChecker
+            .check_constant_term(request, &input)
             .into_result()
-            .unwrap_or_else(|| panic!("selected trait operation must evaluate"));
+            .unwrap_or_else(|| panic!("selected trait operation must have a term"));
 
-        assert!(result.diagnostics().is_empty());
-        assert_eq!(*result.value(), result_value);
+        assert!(checked.diagnostics().is_empty());
 
-        let requests = resolver.requests();
+        let term = held_term(checked.value());
+        let values = semantic_values();
 
-        let [request] = requests.as_slice() else {
-            panic!("selected trait operation must request exactly one call");
+        let ConstantTermData::Call { callable, implementation, arguments, .. } = values.constant_term_data(term) else {
+            panic!("a selected trait operation is a call");
         };
 
-        assert_eq!(request.callable(), fulfillment);
-        assert_eq!(request.selected_implementation(), Some(witness));
-        assert_eq!(request.result_type(), expected);
+        assert_eq!(*values.callable_instance_data(*callable), fulfillment);
+        assert_eq!(*implementation, Some(bray_symbols::CallImplementation::Selected(witness)));
+        assert_eq!(arguments.len(), 2);
 
-        let [left, right] = request.arguments() else {
-            panic!("the selected addition must receive two operands");
-        };
-
-        for (operand, magnitude) in [(*left, 1), (*right, 2)] {
-            let value = constant_value(operand);
-
-            assert_eq!(value.ty(), expected);
-
-            assert_eq!(
-                value.kind(),
-                &ConstantValueKind::Integer(bray_symbols::IntegerConstant::new(
-                    bray_symbols::IntegerSign::NonNegative,
-                    [magnitude],
-                ))
-            );
-        }
-
-        let cycle_resolver = CycleCallResolver;
-
-        let cycle_input = ConstantEvaluationInput::new(&types, &selections).with_call_resolver(&cycle_resolver);
-
-        let request = CheckerUnitView::new(&unit, &entry, &context);
-
-        let cycle = DefaultConstantEvaluator
-            .evaluate_constant(request, &cycle_input)
-            .into_result()
-            .unwrap_or_else(|| panic!("recursive selected call must recover"));
-
-        assert_eq!(
-            cycle
-                .diagnostics()
-                .by_kind(DiagnosticKind::CheckingCyclicConstantDefinition)
-                .count(),
-            1
-        );
-
-        let limited_input = ConstantEvaluationInput::new(&types, &selections)
-            .with_call_resolver(&resolver)
-            .with_limits(ConstantEvaluationLimits::default().with_call_depth(0));
-
-        let request = CheckerUnitView::new(&unit, &entry, &context);
-
-        let limited = DefaultConstantEvaluator
-            .evaluate_constant(request, &limited_input)
-            .into_result()
-            .unwrap_or_else(|| panic!("exhausted selected call must recover"));
-
-        assert_eq!(
-            limited
-                .diagnostics()
-                .by_kind(DiagnosticKind::CheckingConstantEvaluationStepLimitExceeded)
-                .count(),
-            1
-        );
-
-        assert_eq!(resolver.requests().len(), 1);
-
-        let transitive_resolver =
-            CapturingCallResolver::new(result_value).with_usage(ConstantEvaluationUsage::new(100, 0, 0));
-
-        let transitive_input = ConstantEvaluationInput::new(&types, &selections)
-            .with_call_resolver(&transitive_resolver)
-            .with_limits(ConstantEvaluationLimits::new(50, 50, 50));
-
-        let request = CheckerUnitView::new(&unit, &entry, &context);
-
-        let transitive = DefaultConstantEvaluator
-            .evaluate_constant(request, &transitive_input)
-            .into_result()
-            .unwrap_or_else(|| panic!("transitive limit exhaustion must recover"));
-
-        assert_eq!(
-            transitive
-                .diagnostics()
-                .by_kind(DiagnosticKind::CheckingConstantEvaluationStepLimitExceeded)
-                .count(),
-            1
-        );
-
-        let ineligible_resolver = IneligibleCallResolver;
-
-        let ineligible_input =
-            ConstantEvaluationInput::new(&types, &selections).with_call_resolver(&ineligible_resolver);
-
+        let resolver = ConstantCallables(false);
+        let input = ConstantTermInput::new(&types, &selections).with_call_resolver(&resolver);
         let request = CheckerUnitView::new(&unit, &entry, &context);
 
         let ineligible = DefaultConstantChecker
-            .check_constant_term(request, &ineligible_input)
+            .check_constant_term(request, &input)
             .into_result()
             .unwrap_or_else(|| panic!("ineligible selected call must recover"));
 
-        assert_eq!(
-            ineligible
-                .diagnostics()
-                .by_kind(DiagnosticKind::CheckingInvalidConstantExpression)
-                .count(),
-            1
-        );
+        assert!(ineligible.diagnostics().is_empty());
+
+        let ConstantForm::Code(diagnostic) = ineligible.value() else {
+            panic!("no term stands for a call of an ordinary function");
+        };
+
+        assert_eq!(diagnostic.kind(), DiagnosticKind::CheckingInvalidConstantExpression);
     }
 
-    struct CapturingCallResolver {
-        result: bray_symbols::ConstantValueId,
-        usage: ConstantEvaluationUsage,
-        requests: Mutex<Vec<ConstantCallRequest>>,
-    }
+    /// Says for every function whether it is `const`.
+    struct ConstantCallables(bool);
 
-    impl CapturingCallResolver {
-        fn new(result: bray_symbols::ConstantValueId) -> Self {
-            Self {
-                result,
-                usage: ConstantEvaluationUsage::default(),
-                requests: Mutex::new(Vec::new()),
-            }
-        }
-
-        fn with_usage(mut self, usage: ConstantEvaluationUsage) -> Self {
-            self.usage = usage;
-
-            self
-        }
-
-        fn requests(&self) -> Vec<ConstantCallRequest> {
-            self.requests.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
-        }
-    }
-
-    impl ConstantCallResolver for CapturingCallResolver {
+    impl ConstantCallResolver for ConstantCallables {
         type UpstreamError = std::convert::Infallible;
 
         fn contract(
@@ -1325,73 +992,15 @@ mod tests {
             _implementation_witnesses: &[bray_symbols::ImplementationInstanceId],
         ) -> crate::CheckerQueryResult<bray_diagnostics::DiagnosticResult<Option<crate::ConstantCallContract>>>
         {
-            panic!("this fixture evaluates checked nodes without semantic contract queries")
+            panic!("building a term reads no contract")
         }
 
         fn is_constant_callable(&self, _callable: bray_symbols::CallableInstanceData) -> CheckerQueryResult<bool> {
-            Ok(true)
-        }
-
-        fn resolve(&self, request: &ConstantCallRequest) -> CheckerQueryResult<ConstantCallResolution> {
-            self.requests
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .push(request.clone());
-
-            Ok(ConstantCallResolution::Evaluated(
-                bray_diagnostics::DiagnosticResult::without_diagnostics(EvaluatedConstantCall::new(
-                    self.result,
-                    self.usage.clone(),
-                )),
-            ))
-        }
-    }
-
-    struct CycleCallResolver;
-
-    impl ConstantCallResolver for CycleCallResolver {
-        type UpstreamError = std::convert::Infallible;
-
-        fn contract(
-            &self,
-            _target: &crate::ConstantCallTarget,
-            _selected_implementation: Option<bray_symbols::ImplementationInstanceId>,
-            _implementation_witnesses: &[bray_symbols::ImplementationInstanceId],
-        ) -> crate::CheckerQueryResult<bray_diagnostics::DiagnosticResult<Option<crate::ConstantCallContract>>>
-        {
-            panic!("this fixture evaluates checked nodes without semantic contract queries")
-        }
-
-        fn is_constant_callable(&self, _callable: bray_symbols::CallableInstanceData) -> CheckerQueryResult<bool> {
-            Ok(true)
+            Ok(self.0)
         }
 
         fn resolve(&self, _request: &ConstantCallRequest) -> CheckerQueryResult<ConstantCallResolution> {
-            Ok(ConstantCallResolution::Cycle)
-        }
-    }
-
-    struct IneligibleCallResolver;
-
-    impl ConstantCallResolver for IneligibleCallResolver {
-        type UpstreamError = std::convert::Infallible;
-
-        fn contract(
-            &self,
-            _target: &crate::ConstantCallTarget,
-            _selected_implementation: Option<bray_symbols::ImplementationInstanceId>,
-            _implementation_witnesses: &[bray_symbols::ImplementationInstanceId],
-        ) -> crate::CheckerQueryResult<bray_diagnostics::DiagnosticResult<Option<crate::ConstantCallContract>>>
-        {
-            panic!("this fixture evaluates checked nodes without semantic contract queries")
-        }
-
-        fn is_constant_callable(&self, _callable: bray_symbols::CallableInstanceData) -> CheckerQueryResult<bool> {
-            Ok(false)
-        }
-
-        fn resolve(&self, _request: &ConstantCallRequest) -> CheckerQueryResult<ConstantCallResolution> {
-            panic!("ineligible calls must not be evaluated")
+            panic!("building a term evaluates no call")
         }
     }
 
@@ -1440,7 +1049,7 @@ mod tests {
 
         let expected = representation(&unit, &context, RepresentationRole::ScalarC64);
 
-        let (_, result) = evaluate(&unit, root, &context, expected, None);
+        let (_, result) = build(&unit, root, &context, expected, None);
 
         let value = constant_value(*result.value());
 
@@ -1495,7 +1104,7 @@ mod tests {
 
         let limits = ConstantEvaluationLimits::new(16, 1, 64);
 
-        let (_, result) = evaluate(&unit, root, &context, expected, Some(limits));
+        let (_, result) = build(&unit, root, &context, expected, Some(limits));
 
         assert_goal_state_diagnostic_kind(result.diagnostics(), DiagnosticKind::CheckingConstantAggregateLimitExceeded);
 
@@ -1535,7 +1144,7 @@ mod tests {
         ];
 
         for (limits, diagnostic_kind) in cases {
-            let (_, result) = evaluate(&unit, root, &context, expected, Some(limits));
+            let (_, result) = build(&unit, root, &context, expected, Some(limits));
 
             let value = constant_value(*result.value());
 
@@ -1572,123 +1181,20 @@ mod tests {
         let types = checked_types(&unit, root, &context, expected);
         let selections = empty_selections(&unit, &types);
 
-        let input = ConstantEvaluationInput::new(&types, &selections);
+        let input = ConstantTermInput::new(&types, &selections);
         let cancelled = TestCheckerContext::new(true);
 
         let entry = checker_entry(&unit);
 
         let request = CheckerUnitView::new(&unit, &entry, &cancelled);
 
-        let outcome = DefaultConstantEvaluator.evaluate_constant(request, &input);
+        let outcome = evaluate_constant(request, &input);
 
         assert!(matches!(outcome, CheckerOutcome::Cancelled));
     }
 
     #[test]
-    fn constant_references_reuse_values_and_recover_dependency_cycles() {
-        let (seed, seed_root, seed_context) = literal_unit(
-            BoundUnitId::new(95),
-            "module example;\nconst value: u16 = 1;\n",
-            BoundLiteralKind::Integer,
-        );
-
-        let expected = representation(&seed, &seed_context, RepresentationRole::ScalarU16);
-
-        let (_, seed_result) = evaluate(&seed, seed_root, &seed_context, expected, None);
-
-        let referenced_value = *seed_result.value();
-
-        let (unit, root, context) = reference_unit(BoundUnitId::new(96), expected);
-
-        let result = evaluate_reference(
-            &unit,
-            root,
-            &context,
-            expected,
-            ConstantReferenceResolution::Cycle { definition: None },
-        );
-
-        let value = constant_value(*result.value());
-
-        assert_goal_state_diagnostic_kind(result.diagnostics(), DiagnosticKind::CheckingCyclicConstantDefinition);
-
-        assert_eq!(
-            result
-                .diagnostics()
-                .by_kind(DiagnosticKind::CheckingCyclicConstantDefinition)
-                .count(),
-            1
-        );
-
-        assert_eq!(value.kind(), &ConstantValueKind::Error);
-
-        let (unit, root, context) = reference_unit(BoundUnitId::new(97), expected);
-
-        let result = evaluate_reference(
-            &unit,
-            root,
-            &context,
-            expected,
-            ConstantReferenceResolution::Value(referenced_value),
-        );
-
-        assert!(result.diagnostics().is_empty());
-        assert_eq!(*result.value(), referenced_value);
-
-        let recovery_type = semantic_values()
-            .intern_type(bray_symbols::TypeData::Error)
-            .expect("fixture type must be interned");
-
-        let recovery = semantic_values()
-            .intern_error_constant_value(recovery_type)
-            .expect("fixture error constant value must be interned");
-
-        let recovered =
-            evaluate_reference(&unit, root, &context, expected, ConstantReferenceResolution::Value(recovery));
-
-        assert_eq!(
-            constant_value(*recovered.value()).as_ref(),
-            &bray_symbols::ConstantValueData::new(expected, ConstantValueKind::Error)
-        );
-
-        let (unit, root, context) = reference_unit(BoundUnitId::new(98), expected);
-
-        let result = evaluate_reference_with_limits(
-            &unit,
-            root,
-            &context,
-            expected,
-            ConstantReferenceResolution::Evaluated(EvaluatedConstantCall::new(
-                referenced_value,
-                ConstantEvaluationUsage::new(4, 0, 0),
-            )),
-            ConstantEvaluationLimits::new(3, 16, 16),
-        );
-
-        assert_eq!(
-            result
-                .diagnostics()
-                .by_kind(DiagnosticKind::CheckingConstantEvaluationStepLimitExceeded)
-                .count(),
-            1
-        );
-
-        let types = checked_types(&unit, root, &context, expected);
-        let selections = empty_selections(&unit, &types);
-
-        assert!(
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                ConstantEvaluationInput::<std::convert::Infallible>::new(&types, &selections).with_references([
-                    (root, ConstantReferenceResolution::Cycle { definition: None }),
-                    (root, ConstantReferenceResolution::Value(referenced_value)),
-                ])
-            }))
-            .is_err()
-        );
-    }
-
-    #[test]
-    fn open_target_properties_are_valid_terms_but_not_closed_values() {
+    fn target_properties_are_open_terms() {
         let (seed, _, seed_context) = literal_unit(
             BoundUnitId::new(102),
             "module example;\nconst value: u16 = 1;\n",
@@ -1709,8 +1215,7 @@ mod tests {
         let types = checked_types(&unit, root, &context, expected);
         let selections = empty_selections(&unit, &types);
 
-        let input = ConstantEvaluationInput::new(&types, &selections)
-            .with_references([(root, ConstantReferenceResolution::Term(target_property))]);
+        let input = ConstantTermInput::new(&types, &selections).with_references([(root, target_property)]);
 
         let entry = checker_entry(&unit);
 
@@ -1720,26 +1225,8 @@ mod tests {
             panic!("open constant checking must complete");
         };
 
-        assert_eq!(*checked.value(), target_property);
+        assert_eq!(checked.value(), &ConstantForm::Term(target_property));
         assert!(checked.diagnostics().is_empty());
-
-        let request = CheckerUnitView::new(&unit, &entry, &context);
-
-        let Some(closed) = DefaultConstantEvaluator.evaluate_constant(request, &input).into_result() else {
-            panic!("closed constant evaluation must complete with recovery");
-        };
-
-        assert_goal_state_diagnostic_kind(closed.diagnostics(), DiagnosticKind::CheckingInvalidConstantExpression);
-
-        assert_eq!(
-            closed
-                .diagnostics()
-                .by_kind(DiagnosticKind::CheckingInvalidConstantExpression)
-                .count(),
-            1
-        );
-
-        assert_eq!(constant_value(*closed.value()).kind(), &ConstantValueKind::Error);
     }
 
     #[test]
@@ -1830,8 +1317,7 @@ mod tests {
             .intern_constant_term(ConstantTermData::Parameter(parameter))
             .unwrap_or_else(|error| panic!("parameter term must intern: {error:?}"));
 
-        let input = ConstantEvaluationInput::new(&types, &selections)
-            .with_references([(reference, ConstantReferenceResolution::Term(parameter))]);
+        let input = ConstantTermInput::new(&types, &selections).with_references([(reference, parameter)]);
 
         let entry = checker_entry(&unit);
 
@@ -1842,7 +1328,8 @@ mod tests {
             .into_result()
             .unwrap_or_else(|| panic!("open aggregate checking must complete"));
 
-        let term = semantic_values().constant_term_data(*result.value());
+        let term = held_term(result.value());
+        let term = semantic_values().constant_term_data(term);
 
         let ConstantTermData::Tuple(elements) = term else {
             panic!("open tuple must remain an aggregate term");
@@ -1962,13 +1449,12 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("construction selection must be valid: {error:?}"));
 
-        let input = ConstantEvaluationInput::new(&types, &selections);
+        let input = ConstantTermInput::new(&types, &selections);
         let entry = checker_entry(&unit);
 
         let request = CheckerUnitView::new(&unit, &entry, &context);
 
-        let result = DefaultConstantEvaluator
-            .evaluate_constant(request, &input)
+        let result = evaluate_constant(request, &input)
             .into_result()
             .unwrap_or_else(|| panic!("product evaluation must complete"));
 
@@ -2053,8 +1539,7 @@ mod tests {
             .intern_constant_term(ConstantTermData::Parameter(parameter))
             .unwrap_or_else(|error| panic!("parameter term must intern: {error:?}"));
 
-        let input = ConstantEvaluationInput::new(&types, &selections)
-            .with_references([(operand, ConstantReferenceResolution::Term(parameter))]);
+        let input = ConstantTermInput::new(&types, &selections).with_references([(operand, parameter)]);
 
         let entry = checker_entry(&unit);
 
@@ -2065,7 +1550,8 @@ mod tests {
             .into_result()
             .unwrap_or_else(|| panic!("open conversion checking must complete"));
 
-        let data = semantic_values().constant_term_data(*result.value());
+        let term = held_term(result.value());
+        let data = semantic_values().constant_term_data(term);
 
         assert!(result.diagnostics().is_empty());
 
@@ -2092,42 +1578,65 @@ mod tests {
         })
     }
 
-    fn evaluate_reference(
-        unit: &BoundUnit,
-        root: BoundExpressionId,
-        context: &TestCheckerContext,
-        expected: TypeId,
-        resolution: ConstantReferenceResolution,
-    ) -> bray_diagnostics::DiagnosticResult<bray_symbols::ConstantValueId> {
-        evaluate_reference_with_limits(unit, root, context, expected, resolution, ConstantEvaluationLimits::default())
+    fn held_term(form: &ConstantForm) -> ConstantTermId {
+        match form {
+            ConstantForm::Term(term) => *term,
+            ConstantForm::Code(diagnostic) => panic!("a term stands for the checked expression: {diagnostic:?}"),
+        }
     }
 
-    fn evaluate_reference_with_limits(
-        unit: &BoundUnit,
-        root: BoundExpressionId,
-        context: &TestCheckerContext,
-        expected: TypeId,
-        resolution: ConstantReferenceResolution,
-        limits: ConstantEvaluationLimits,
-    ) -> bray_diagnostics::DiagnosticResult<bray_symbols::ConstantValueId> {
-        let types = checked_types(unit, root, context, expected);
-        let selections = empty_selections(unit, &types);
-
-        let input = ConstantEvaluationInput::new(&types, &selections)
-            .with_references([(root, resolution)])
-            .with_limits(limits);
-
-        let entry = checker_entry(unit);
-
-        let request = CheckerUnitView::new(unit, &entry, context);
-
-        let outcome = DefaultConstantEvaluator.evaluate_constant(request, &input);
-
-        let Some(result) = outcome.into_result() else {
-            panic!("constant-reference evaluation must complete");
+    /// Evaluates the term of the request's expression.
+    fn evaluate_constant(
+        request: CheckerUnitView<'_, TestCheckerContext>,
+        input: &ConstantTermInput<'_, std::convert::Infallible>,
+    ) -> CheckerOutcome<bray_symbols::ConstantValueId, std::convert::Infallible> {
+        let term = match DefaultConstantChecker.check_constant_term(request, input) {
+            CheckerOutcome::Complete(term) => term,
+            CheckerOutcome::Cancelled => return CheckerOutcome::Cancelled,
+            CheckerOutcome::UpstreamFailure(error) => match error {},
         };
 
-        result
+        let root = input.root().unwrap_or_else(|| match request.root() {
+            crate::CheckerUnitRoot::Expression(root) => root,
+            root => panic!("a constant has one expression, found {root:?}"),
+        });
+
+        let ty = input.expression_types().expression(root).expect("the constant is checked").ty();
+
+        let (term, mut diagnostics) = term.into_parts();
+
+        let value = match term {
+            _ if diagnostics.has_errors() => None,
+            ConstantForm::Code(inexpressible) => {
+                diagnostics.add(inexpressible);
+
+                None
+            }
+            ConstantForm::Term(term) => {
+                let resolver = UnusedTemplateResolver;
+                let span = crate::diagnostic::expression_span(request, root);
+
+                match crate::evaluate_constant_term(request.context(), term, ty, &resolver, Some(span)) {
+                    CheckerOutcome::Complete(evaluated) => {
+                        let (value, problems) = evaluated.into_parts();
+
+                        diagnostics = diagnostics.merged(&problems);
+
+                        value.map(|value| value.value())
+                    }
+                    CheckerOutcome::Cancelled => return CheckerOutcome::Cancelled,
+                    CheckerOutcome::UpstreamFailure(error) => match error {},
+                }
+            }
+        };
+
+        let value = value.unwrap_or_else(|| {
+            semantic_values()
+                .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Error))
+                .expect("a failed constant has a recovery value")
+        });
+
+        CheckerOutcome::complete(value, diagnostics)
     }
 
     fn literal_unit(
@@ -2266,7 +1775,7 @@ mod tests {
         symbols.finish()
     }
 
-    fn evaluate(
+    fn build(
         unit: &BoundUnit,
         root: BoundExpressionId,
         context: &TestCheckerContext,
@@ -2279,7 +1788,7 @@ mod tests {
         let types = checked_types(unit, root, context, expected);
         let selections = empty_selections(unit, &types);
 
-        let mut input = ConstantEvaluationInput::new(&types, &selections);
+        let mut input = ConstantTermInput::new(&types, &selections);
 
         if let Some(limits) = limits {
             input = input.with_limits(limits);
@@ -2289,7 +1798,7 @@ mod tests {
 
         let request = CheckerUnitView::new(unit, &entry, context);
 
-        let outcome = DefaultConstantEvaluator.evaluate_constant(request, &input);
+        let outcome = evaluate_constant(request, &input);
 
         let Some(result) = outcome.into_result() else {
             panic!("constant evaluation must complete");
@@ -2298,7 +1807,7 @@ mod tests {
         (types, result)
     }
 
-    fn evaluate_binary_failure(
+    fn build_binary_failure(
         unit_id: BoundUnitId,
         source: &str,
         operator: BoundOperator,
@@ -2359,18 +1868,17 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("binary selection must be valid: {error:?}"));
 
-        let input = ConstantEvaluationInput::new(&types, &selections).with_limits(limits);
+        let input = ConstantTermInput::new(&types, &selections).with_limits(limits);
         let entry = checker_entry(&unit);
 
         let request = CheckerUnitView::new(&unit, &entry, &context);
 
-        DefaultConstantEvaluator
-            .evaluate_constant(request, &input)
+        evaluate_constant(request, &input)
             .into_result()
             .unwrap_or_else(|| panic!("binary evaluation must complete"))
     }
 
-    fn evaluate_unary_failure(
+    fn build_unary_failure(
         unit_id: BoundUnitId,
         source: &str,
         operator: BoundOperator,
@@ -2425,13 +1933,12 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("unary selection must be valid: {error:?}"));
 
-        let input = ConstantEvaluationInput::new(&types, &selections).with_limits(limits);
+        let input = ConstantTermInput::new(&types, &selections).with_limits(limits);
         let entry = checker_entry(&unit);
 
         let request = CheckerUnitView::new(&unit, &entry, &context);
 
-        DefaultConstantEvaluator
-            .evaluate_constant(request, &input)
+        evaluate_constant(request, &input)
             .into_result()
             .unwrap_or_else(|| panic!("unary evaluation must complete"))
     }
@@ -2460,7 +1967,7 @@ mod tests {
     ) -> bray_diagnostics::DiagnosticResult<bray_symbols::ConstantTermId> {
         let types = checked_types(unit, root, context, expected);
         let selections = empty_selections(unit, &types);
-        let input = ConstantEvaluationInput::new(&types, &selections);
+        let input = ConstantTermInput::new(&types, &selections);
         let entry = checker_entry(unit);
 
         let request = CheckerUnitView::new(unit, &entry, context);
@@ -2471,7 +1978,7 @@ mod tests {
             panic!("constant checking must complete");
         };
 
-        result
+        result.map(|form| held_term(&form))
     }
 
     fn empty_selections(

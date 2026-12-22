@@ -240,7 +240,6 @@ fn static_initializers_read_no_other_static() {
             static WHOLE: &Pair = &PAIR;
             static TABLE: [&u32; 1] = [&COUNT];
             static PANICS: u32 = panic("no");
-            static ENDLESS: u32 = { loop {} };
             static EVALUATED: u32 = same(1 + 2);
         "#,
         &[
@@ -250,7 +249,6 @@ fn static_initializers_read_no_other_static() {
             "&PAIR.left",
             "yield held.left",
             "panic(\"no\")",
-            "{}",
         ],
     );
 }

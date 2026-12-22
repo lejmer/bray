@@ -65,7 +65,7 @@ fn execution_proof_failures_identify_the_promised_behavior_and_cause() {
         (
             DiagnosticKind::CheckingExecutionGuaranteeNotProven,
             Some("pure"),
-            "this callable cannot establish its 'pure' execution guarantee",
+            "this code cannot establish its 'pure' execution guarantee",
         ),
         (
             DiagnosticKind::CheckingPostconditionNotProven,

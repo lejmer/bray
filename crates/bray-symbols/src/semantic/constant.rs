@@ -4,12 +4,12 @@ use crate::{AnyConstantDefinitionId, ConstantTermId, GenericSubstitutionId, Impl
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ConstantDefinition {
     ty: TypeId,
-    term: ConstantTermId,
+    term: Option<ConstantTermId>,
 }
 
 impl ConstantDefinition {
     /// Creates a checked constant definition template.
-    pub const fn new(ty: TypeId, term: ConstantTermId) -> Self {
+    pub const fn new(ty: TypeId, term: Option<ConstantTermId>) -> Self {
         Self { ty, term }
     }
 
@@ -18,8 +18,9 @@ impl ConstantDefinition {
         self.ty
     }
 
-    /// Returns the checked open or closed definition term.
-    pub const fn term(self) -> ConstantTermId {
+    /// Returns the open or closed term of the initializer. An initializer that no term expresses, such as one with a loop,
+    /// has only its template.
+    pub const fn term(self) -> Option<ConstantTermId> {
         self.term
     }
 }

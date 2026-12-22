@@ -2,9 +2,7 @@ use std::collections::BTreeMap;
 
 use bray_bound_tree::BoundUnitKey;
 use bray_checker::semantic_unit_context;
-use bray_checker::{
-    CheckerUnitView, ConstantChecker, ConstantEvaluationInput, ConstantEvaluationLimits, DefaultConstantChecker,
-};
+use bray_checker::{CheckerUnitView, ConstantChecker, ConstantForm, ConstantTermInput, DefaultConstantChecker};
 use bray_diagnostics::DiagnosticBag;
 use bray_package_interface::{
     InterfaceConstantTermId, InterfaceConstantValueId, InterfaceGenericSubstitutionId,
@@ -89,7 +87,6 @@ pub(super) fn index(length: usize) -> Result<u32, PackageInterfaceExportError> {
 
 pub(super) fn checked_constraint_expression(
     compilation: &Compilation,
-    generic: &bray_symbols::GenericDeclarationTemplate,
     unit: bray_declarations::SyntaxAnchor,
     expression: bray_symbols::DeclarationExpressionTemplate,
 ) -> Result<CheckedConstantExpression, PackageInterfaceExportError> {
@@ -127,22 +124,11 @@ pub(super) fn checked_constraint_expression(
         .declaration_expression(expression.syntax())
         .ok_or_else(|| incomplete(expression.owner()))?;
 
-    let values = compilation
-        .semantic_value_store()
-        .map_err(super::super::fact_query_export_error)?;
-
-    let substitution =
-        crate::compilation::substitution::identity_substitution(values, generic.owner(), generic.parameters())
-            .map_err(super::super::fact_query_export_error)?;
-
     let (references, reference_diagnostics) = compilation
-        .concrete_call_references(
+        .symbolic_references(
             bound.result().value(),
             semantics.result().value().selections(),
-            substitution,
-            None,
-            &BTreeMap::new(),
-            ConstantEvaluationLimits::default(),
+            root,
             cancellation,
         )
         .map_err(super::super::fact_query_export_error)?;
@@ -163,8 +149,7 @@ pub(super) fn checked_constraint_expression(
 
     let resolver = crate::compilation::constant::CompilationConstantCallResolver::new(compilation, cancellation);
 
-    let input = ConstantEvaluationInput::for_expression(semantics.result().value(), root, references, &resolver)
-        .with_patterns(patterns.result().value());
+    let input = ConstantTermInput::for_expression(semantics.result().value(), root, references, &resolver);
 
     let checked = checker_result(DefaultConstantChecker.check_constant_term(request, &input))
         .map_err(super::super::fact_query_export_error)?;
@@ -172,6 +157,10 @@ pub(super) fn checked_constraint_expression(
     if checked.diagnostics().has_errors() {
         return Err(incomplete(expression.owner()));
     }
+
+    let ConstantForm::Term(term) = checked.into_parts().0 else {
+        return Err(incomplete(expression.owner()));
+    };
 
     let ty = semantics
         .result()
@@ -181,7 +170,7 @@ pub(super) fn checked_constraint_expression(
         .ok_or_else(|| incomplete(expression.owner()))?
         .ty();
 
-    Ok(CheckedConstantExpression { term: *checked.value(), ty })
+    Ok(CheckedConstantExpression { term, ty })
 }
 
 pub(super) fn incomplete(symbol: AnySymbolId) -> PackageInterfaceExportError {

@@ -113,7 +113,7 @@ impl<'unit> LoweringInput<'unit> {
 
         assert!(
             // The unit key is shared, so asking what kind of unit it is copies no more than a reference.
-            CompileTimeUnit::try_new(unit.key().clone()).is_none_or(|unit| unit.states_conditions()),
+            CompileTimeUnit::try_new(unit.key().clone()).is_none_or(|unit| unit.is_checked()),
             "lowering input received a unit that is only evaluated {:?}",
             unit.key()
         );

@@ -10,7 +10,7 @@ use bray_symbols::{
     GenericDeclarationTemplateQuery, GenericOwnerId, SymbolOrdinal, SymbolQueryRequest,
 };
 
-use super::{SourceTemplateInput, callable_template_inputs, generic_template_inputs};
+use super::{SourceTemplateInput, callable_template_inputs, generic_template_inputs, template_result};
 use crate::compilation::{
     Compilation,
     binder::{binding_query_error, imported_declaration_template_at},
@@ -224,13 +224,15 @@ impl Compilation {
         let key = BoundUnitKey::contract_clause(owner, self.bound_source(expression.unit_syntax())?)
             .expect("callable owns its selected contract clause");
 
-        self.checked_source_template(
+        let built = self.checked_source_template(
             key,
             CheckedTemplateKind::CallableContract,
             expression.expression().syntax(),
             callable_template_inputs(self, signature.value(), generic)?,
             cancellation,
-        )
+        )?;
+
+        Ok(template_result(&built))
     }
 
     pub(in crate::compilation) fn constant_requirement_template(
@@ -325,7 +327,10 @@ impl Compilation {
             crate::compilation::binder::visible_generic_parameters(self.symbol_graph()?, lexical),
         )?);
 
-        self.checked_source_template(key, CheckedTemplateKind::CallableContract, expression, inputs, cancellation)
+        let built =
+            self.checked_source_template(key, CheckedTemplateKind::CallableContract, expression, inputs, cancellation)?;
+
+        Ok(template_result(&built))
     }
 }
 

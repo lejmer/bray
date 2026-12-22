@@ -167,13 +167,8 @@ impl ExpressionCheck<'_, '_> {
             let (repeated_lengths, count_diagnostics) = if sites.repetitions.is_empty() {
                 Default::default()
             } else {
-                self.compilation.repeated_array_lengths(
-                    request,
-                    &sites.repetitions,
-                    &semantics,
-                    selected.pattern_subjects(request.unit()),
-                    self.cancellation,
-                )?
+                self.compilation
+                    .repeated_array_lengths(request, &sites.repetitions, &semantics, self.cancellation)?
             };
 
             let next = SelectedOperations { resolutions, iteration_sources, repeated_lengths };

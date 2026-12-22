@@ -525,7 +525,6 @@ const fn format_english_semantic_data(data: bray_diagnostics::DiagnosticSemantic
         Data::ImportedTemplate => "imported templates",
         Data::IterationProtocol => "iteration protocols",
         Data::IterationSource => "iteration sources",
-        Data::LiteralValue => "literal values",
         Data::MemberName => "member names",
         Data::OperationSelection => "operation selections",
         Data::RuntimeDefault => "runtime defaults",

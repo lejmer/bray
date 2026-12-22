@@ -55,7 +55,6 @@ const fn semantic_data_kind(kind: SemanticDataKind) -> bray_diagnostics::Diagnos
         SemanticDataKind::ImportedTemplate => Data::ImportedTemplate,
         SemanticDataKind::IterationProtocol => Data::IterationProtocol,
         SemanticDataKind::IterationSource => Data::IterationSource,
-        SemanticDataKind::LiteralValue => Data::LiteralValue,
         SemanticDataKind::MemberName => Data::MemberName,
         SemanticDataKind::OperationSelection => Data::OperationSelection,
         SemanticDataKind::RuntimeDefault => Data::RuntimeDefault,

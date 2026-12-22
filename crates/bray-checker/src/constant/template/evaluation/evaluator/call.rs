@@ -42,7 +42,7 @@ where
 
         let result = self
             .resolver
-            .resolve_constant(instance, self.budget.remaining_limits(self.limits))
+            .resolve_constant(instance)
             .map_err(|error| self.record_query_failure(error))?;
 
         self.diagnostics = self.diagnostics.merged(result.diagnostics());
@@ -191,7 +191,7 @@ where
         let request = request
             .with_implementation_witnesses(witnesses)
             .with_observation(state_inputs.is_some())
-            .with_checked_caller(self.template().kind().is_body());
+            .with_checked_caller(self.template().is_checked_body());
 
         self.resolve_call_outputs(&request, result_type, Some((owner, state_inputs.unwrap_or(&[]))))
     }

@@ -73,13 +73,6 @@ pub(super) fn semantic_query_context(context: &SemanticQueryContext) -> Vec<Diag
 
             "declaration"
         }
-        Context::LocalReference { unit, expression, local } => {
-            push_bound_unit_key(&mut fields, unit);
-            push_bound_expression(&mut fields, *expression);
-            push_local_symbol(&mut fields, *local);
-
-            "local_reference"
-        }
         Context::Source(source) => {
             fields.push(count_field("source", u64::from(source.raw())));
 
@@ -151,7 +144,6 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
             fields.extend([
                 identity_field("constant_definition", &instance.definition()),
                 identity_field("constant_substitution", &instance.substitution()),
-                identity_field("constant_evaluation_limits", &key.limits()),
             ]);
 
             push_selected_implementation(fields, instance.selected_implementation());
@@ -593,24 +585,6 @@ fn push_bound_expression(fields: &mut Vec<DiagnosticFailureField>, expression: b
     fields.extend([
         count_field("expression_unit", u64::from(expression.unit().raw())),
         count_field("expression", u64::from(expression.ordinal())),
-    ]);
-}
-
-fn push_local_symbol(fields: &mut Vec<DiagnosticFailureField>, local: bray_symbols::AnyLocalSymbolId) {
-    use bray_symbols::AnyLocalSymbolId as Local;
-
-    let ordinal = match local {
-        Local::Binding(local) => local.ordinal(),
-        Local::Constant(local) => local.ordinal(),
-        Local::AnonymousCallable(local) => local.ordinal(),
-        Local::AnonymousCallableParameter(local) => local.ordinal(),
-        Local::PostconditionResult(local) => local.ordinal(),
-    };
-
-    fields.extend([
-        key_field("local_kind", local.kind().as_str()),
-        count_field("local_region", u64::from(local.region().raw())),
-        count_field("local", u64::from(ordinal)),
     ]);
 }
 

@@ -47,18 +47,19 @@ mod test_support;
 
 pub use asynchronous::plan_storage_cleanup;
 pub use atomic::atomic_target_representation;
+pub(crate) use constant::ConstantLiteralError;
 pub use constant::{
     CheckedConstantTerms, CheckedConstantTermsBuildError, ConstantCallContract, ConstantCallRequest,
-    ConstantCallResolution, ConstantCallResolver, ConstantCallTarget, ConstantContractEntry, ConstantEvaluationInput,
-    ConstantEvaluationLimits, ConstantEvaluationUsage, ConstantMemoryLayout, ConstantReferenceResolution,
-    ConstantSpelling, ConstantTemplateResolver, EvaluatedConstantCall, constant_cycle_diagnostic,
+    ConstantCallResolution, ConstantCallResolver, ConstantCallTarget, ConstantContractEntry, ConstantEvaluationLimits,
+    ConstantEvaluationUsage, ConstantForm, ConstantMemoryLayout, ConstantReferenceResolution, ConstantSpelling,
+    ConstantTemplateResolver, ConstantTermInput, EvaluatedConstantCall, TemplateSource, constant_cycle_diagnostic,
     constant_eligibility_diagnostic, contract_argument_names, evaluate_constant_call,
-    evaluate_constant_definition_template, evaluate_constant_intrinsic, evaluate_constant_layout_intrinsic,
-    evaluate_constant_term, evaluate_generic_constraint_template, evaluate_static_initializer_template,
-    fold_machine_integer_binary, fold_machine_integer_truncate, fold_machine_integer_unary,
-    resolve_callable_signature_template, resolve_trait_application_template, resolve_type_expression_template,
+    evaluate_constant_definition_template, evaluate_constant_expression_template, evaluate_constant_intrinsic,
+    evaluate_constant_layout_intrinsic, evaluate_constant_term, evaluate_generic_constraint_template,
+    evaluate_static_initializer_template, fold_machine_integer_binary, fold_machine_integer_truncate,
+    fold_machine_integer_unary, resolve_callable_signature_template, resolve_trait_application_template,
+    resolve_type_expression_template,
 };
-pub(crate) use constant::{ConstantLiteralError, EvaluatedConstant};
 pub use context::{
     CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource,
     GenericConstraintScope, ImplementationHookResolution,
@@ -100,10 +101,10 @@ pub use selection::{
 };
 pub use semantic_context::{DeclaredUnitContext, SemanticUnitContext, semantic_unit_context};
 pub use service::{
-    BodyBehaviorCollector, ConstantChecker, ConstantEvaluator, DefaultBodyBehaviorCollector, DefaultConstantChecker,
-    DefaultConstantEvaluator, DefaultExpressionSemanticChecker, DefaultMemoryOperationChecker, DefaultPatternChecker,
-    DefaultSemanticSelector, DefaultStoragePlanner, DefaultTargetValidityChecker, ExpressionSemanticChecker,
-    MemoryOperationChecker, PatternChecker, SemanticSelector, StoragePlanner, TargetValidityChecker,
+    BodyBehaviorCollector, ConstantChecker, DefaultBodyBehaviorCollector, DefaultConstantChecker,
+    DefaultExpressionSemanticChecker, DefaultMemoryOperationChecker, DefaultPatternChecker, DefaultSemanticSelector,
+    DefaultStoragePlanner, DefaultTargetValidityChecker, ExpressionSemanticChecker, MemoryOperationChecker,
+    PatternChecker, SemanticSelector, StoragePlanner, TargetValidityChecker,
 };
 pub use target::{
     TargetAbiValue, TargetAggregateAbi, TargetCallableAbiRequirement, TargetValidity, TargetValidityContext,

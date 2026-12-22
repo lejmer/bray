@@ -9,6 +9,7 @@ use bray_bound_tree::{
 };
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
+use bray_source::SourceSpan;
 use bray_symbols::TypeId;
 use std::collections::BTreeMap;
 
@@ -37,15 +38,25 @@ pub(in crate::compilation) struct SourceTemplateRequest<'a> {
     pub(in crate::compilation) literals: &'a CheckedLiteralValues,
     pub(in crate::compilation) storage: &'a bray_bound_tree::StoragePlan,
     pub(in crate::compilation) expression: SyntaxAnchor,
+    /// The type that receives the value of an initializer.
+    pub(in crate::compilation) declared_type: Option<bray_symbols::TypeId>,
     pub(in crate::compilation) inputs: Vec<SourceTemplateInput>,
     pub(in crate::compilation) behavior: CheckedTemplateBehavior,
+}
+
+/// A template that this package builds from source code.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub(in crate::compilation) struct SourceTemplate {
+    pub(in crate::compilation) template: CheckedTemplate,
+    /// The code that each node comes from.
+    pub(in crate::compilation) sources: Box<[SourceSpan]>,
 }
 
 /// Builds the template that `request` describes, or reports why the expression has no constant value.
 pub(in crate::compilation) fn build_source_template(
     context: &CompilationBindingContext<'_>,
     request: SourceTemplateRequest,
-) -> Result<DiagnosticResult<Option<CheckedTemplate>>, FactQueryError> {
+) -> Result<DiagnosticResult<Option<SourceTemplate>>, FactQueryError> {
     let checker_context = context
         .compilation()
         .checker_context_for(request.unit.key(), context.cancellation())?;
@@ -94,11 +105,13 @@ pub(in crate::compilation) fn build_source_template(
             _ => root,
         };
 
-        let result_type = request
-            .types
-            .expression(root)
-            .expect("checked template root retains its type")
-            .ty();
+        let result_type = request.declared_type.unwrap_or_else(|| {
+            request
+                .types
+                .expression(root)
+                .expect("checked template root retains its type")
+                .ty()
+        });
 
         let region = crate::compilation::template::control::ExitTarget::Boundary(
             bray_bound_tree::SelectedPropagationBoundary::Callable,
@@ -107,6 +120,7 @@ pub(in crate::compilation) fn build_source_template(
         builder.open_region(region, result_type);
 
         let result = builder.expression(root)?;
+        let result = builder.converted(result, result_type);
 
         builder.finish_exit(region, result)?
     };
@@ -140,6 +154,24 @@ pub(in crate::compilation) fn build_source_template(
         return Ok(DiagnosticResult::new(None, builder.diagnostics));
     }
 
+    let whole = SourceSpan::new(request.expression.source_id(), request.expression.range());
+
+    let mut sources = builder
+        .sources
+        .iter()
+        .map(|expression| {
+            let expression = builder
+                .unit
+                .view()
+                .expression(*expression)
+                .expect("a template node comes from an expression of its unit");
+
+            builder.checker.source(expression.origin().source_anchor()).span()
+        })
+        .collect::<Vec<_>>();
+
+    sources.resize(builder.nodes.len(), whole);
+
     let template = CheckedTemplate::from_checked_parts(
         request.kind,
         builder.inputs,
@@ -148,6 +180,8 @@ pub(in crate::compilation) fn build_source_template(
         result,
         request.behavior,
     );
+
+    let template = SourceTemplate { template, sources: sources.into() };
 
     Ok(DiagnosticResult::new(Some(template), builder.diagnostics))
 }
@@ -166,6 +200,8 @@ pub(in crate::compilation) struct SourceTemplateBuilder<'context, 'compilation, 
     pub(in crate::compilation::template) inputs: Vec<CheckedTemplateInput>,
     pub(in crate::compilation::template) input_ids: BTreeMap<BoundReferenceTarget, CheckedTemplateInputId>,
     pub(in crate::compilation::template) nodes: Vec<CheckedTemplateNode>,
+    /// The innermost expression that each node comes from. The nodes that no expression has completed yet are missing.
+    pub(super) sources: Vec<BoundExpressionId>,
     pub(in crate::compilation::template) temporaries: Vec<bray_bound_tree::CheckedTemplateTemporary>,
     pub(super) expression_nodes: BTreeMap<BoundExpressionId, (CheckedTemplateNodeId, Option<CheckedTemplateNodeId>)>,
     pub(in crate::compilation::template) bindings: BTreeMap<BoundReferenceTarget, CheckedTemplateNodeId>,
@@ -192,6 +228,12 @@ pub(in crate::compilation) struct SourceTemplateBuilder<'context, 'compilation, 
 }
 
 impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation, 'unit> {
+    /// Whether the template computes a value by running code, which can change its own storage. The other templates only
+    /// observe values.
+    pub(in crate::compilation::template) fn runs_code(&self) -> bool {
+        self.kind == CheckedTemplateKind::ConstantCallableBody || self.kind.is_initializer()
+    }
+
     pub(super) fn new(
         context: &'context CompilationBindingContext<'compilation>,
         request: &SourceTemplateRequest<'unit>,
@@ -267,6 +309,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
             inputs,
             input_ids,
             nodes,
+            sources: Vec::new(),
             temporaries: Vec::new(),
             expression_nodes: BTreeMap::new(),
             bindings,

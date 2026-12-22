@@ -146,7 +146,8 @@ pub(in crate::compilation) struct CompilationState {
     pub(in crate::compilation) storage_cleanup: UnitQueryCache<bray_bound_tree::CheckedStorageCleanup>,
     pub(in crate::compilation) memory_operations: UnitQueryCache<CheckedMemoryOperations>,
     pub(in crate::compilation) visible_bodies: UnitQueryCache<Option<VisibleBody>>,
-    pub(in crate::compilation) constant_body_templates: UnitQueryCache<Option<bray_bound_tree::CheckedTemplate>>,
+    pub(in crate::compilation) constant_body_templates:
+        UnitQueryCache<Option<crate::compilation::template::SourceTemplate>>,
     pub(in crate::compilation) contract_clause_entries:
         UnitQueryCache<crate::compilation::binder::ContractClauseEntries>,
     pub(in crate::compilation) selected_body_behavior: UnitQueryCache<bray_bound_tree::BodyBehaviorContributions>,
@@ -174,7 +175,7 @@ pub(in crate::compilation) struct CompilationState {
     >,
     pub(in crate::compilation) declared_units:
         FactCell<Result<crate::compilation::unit::DeclaredUnitIndex, FactQueryError>>,
-    pub(in crate::compilation) symbolic_constant_terms: UnitQueryCache<ConstantTermId>,
+    pub(in crate::compilation) symbolic_constant_terms: UnitQueryCache<Option<ConstantTermId>>,
     pub(in crate::compilation) embedded_constant_values: UnitQueryCache<bray_checker::EvaluatedConstantCall>,
     pub(in crate::compilation) embedded_constant_expectations:
         Mutex<BTreeMap<ConstantExpressionOccurrenceKey, ConstantExpressionExpectedType>>,

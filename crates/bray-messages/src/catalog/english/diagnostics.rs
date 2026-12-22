@@ -1839,6 +1839,9 @@ const CHECKING_CYCLIC_CONSTANT_DEFINITION: &[MessageTemplatePart] = &[MessageTem
     "constant definition depends on itself through a cycle",
 )];
 
+const CHECKING_CONSTANT_EVALUATION_PANICS: &[MessageTemplatePart] =
+    &[MessageTemplatePart::Text("evaluating this constant panics")];
+
 const CHECKING_CONSTANT_DIVISION_BY_ZERO: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("compile-time "),
     MessageTemplatePart::Arg(DiagnosticArgName::ConstantOperation),
@@ -2165,6 +2168,10 @@ const NOTE_KEEP_UNIQUE_VALUE_IN_STATIC: &[MessageTemplatePart] = &[MessageTempla
     "A constant is copied wherever it is used, so its value can't have its own storage or cleanup. Declare a `static` to keep one such value, or create it at run time.",
 )];
 
+const NOTE_CONSTANT_MUST_NOT_PANIC: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "A constant needs a value. Change its initializer, or the values that the initializer uses, so that no panic runs and every assertion holds.",
+)];
+
 const NOTE_BREAK_CONSTANT_CYCLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Compute one of the constants in the cycle without reading the others, for example from literals.",
 )];
@@ -2427,6 +2434,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::NameOwnedEntryValue
         | DiagnosticNoteKind::KeepUniqueValueInStatic
         | DiagnosticNoteKind::BreakConstantCycle
+        | DiagnosticNoteKind::ConstantMustNotPanic
         | DiagnosticNoteKind::ConstantOperationNeedsAcceptedOperands
         | DiagnosticNoteKind::UseBuiltInImplementation
         | DiagnosticNoteKind::FinishBorrowBeforeAccess
@@ -2955,7 +2963,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Text(" is not supported here yet"),
         ]),
         DiagnosticKind::CheckingExecutionGuaranteeNotProven => MessageTemplate::new(&[
-            MessageTemplatePart::Text("this callable cannot establish its "),
+            MessageTemplatePart::Text("this code cannot establish its "),
             MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
             MessageTemplatePart::Text(" execution guarantee"),
         ]),
@@ -3076,6 +3084,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplate::new(CHECKING_CONSTANT_INTEGER_SIZE_LIMIT_EXCEEDED)
         }
         DiagnosticKind::CheckingCyclicConstantDefinition => MessageTemplate::new(CHECKING_CYCLIC_CONSTANT_DEFINITION),
+        DiagnosticKind::CheckingConstantEvaluationPanics => MessageTemplate::new(CHECKING_CONSTANT_EVALUATION_PANICS),
         DiagnosticKind::CheckingConstantDivisionByZero => MessageTemplate::new(CHECKING_CONSTANT_DIVISION_BY_ZERO),
         DiagnosticKind::CheckingConstantValueNotRepresentable => {
             MessageTemplate::new(CHECKING_CONSTANT_VALUE_NOT_REPRESENTABLE)
@@ -3452,6 +3461,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::ConstantEvaluationMustFitLimits
         | DiagnosticNoteKind::ConstantCallArgumentsMustSatisfyRequirements
         | DiagnosticNoteKind::BreakConstantCycle
+        | DiagnosticNoteKind::ConstantMustNotPanic
         | DiagnosticNoteKind::ConstantOperationNeedsAcceptedOperands => constant_note_template(kind),
         DiagnosticNoteKind::BorrowMentionedInput
         | DiagnosticNoteKind::RemoveOutsideWrite
@@ -3820,6 +3830,7 @@ const fn constant_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             )])
         }
         DiagnosticNoteKind::BreakConstantCycle => MessageTemplate::new(NOTE_BREAK_CONSTANT_CYCLE),
+        DiagnosticNoteKind::ConstantMustNotPanic => MessageTemplate::new(NOTE_CONSTANT_MUST_NOT_PANIC),
         DiagnosticNoteKind::ConstantOperationNeedsAcceptedOperands => {
             MessageTemplate::new(NOTE_CONSTANT_OPERATION_NEEDS_ACCEPTED_OPERANDS)
         }

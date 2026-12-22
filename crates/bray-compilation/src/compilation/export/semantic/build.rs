@@ -171,7 +171,7 @@ fn constant_callable_bodies(
             );
         };
 
-        let template = export.value(template)?;
+        let template = export.value(&template.template)?;
 
         let InterfaceSymbolReference::Local(owner) = export.symbol_reference(symbol)? else {
             return Err(super::super::export_contract_error(

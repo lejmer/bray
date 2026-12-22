@@ -1,19 +1,12 @@
 use std::collections::BTreeMap;
 
 use bray_bound_tree::{
-    BoundExpressionId, CheckedExpressionSemantics, CheckedExpressionTypes, CheckedPatterns, CheckedSemanticSelections,
+    BoundExpressionId, CheckedExpressionSemantics, CheckedExpressionTypes, CheckedSemanticSelections,
 };
 use bray_source::SourceSpan;
-use bray_symbols::{ConstantTermId, ConstantValueId};
+use bray_symbols::{ConstantTermId, ConstantValueId, TypeId};
 
 use super::{ConstantCallResolver, ConstantEvaluationLimits, EvaluatedConstantCall};
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum ConstantDestination {
-    General,
-    Definition,
-    StaticInitializer,
-}
 
 /// The caller-resolved result of one constant reference dependency.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -34,24 +27,23 @@ pub enum ConstantReferenceResolution {
 }
 
 /// Checked semantic inputs for one constant-expression checking or evaluation request.
-pub struct ConstantEvaluationInput<'input, Upstream = std::convert::Infallible> {
+pub struct ConstantTermInput<'input, Upstream = std::convert::Infallible> {
     expression_types: &'input CheckedExpressionTypes,
     semantic_selections: &'input CheckedSemanticSelections,
-    patterns: Option<&'input CheckedPatterns>,
     root: Option<BoundExpressionId>,
-    references: BTreeMap<BoundExpressionId, ConstantReferenceResolution>,
+    references: BTreeMap<BoundExpressionId, ConstantTermId>,
     call_resolver: Option<&'input dyn ConstantCallResolver<UpstreamError = Upstream>>,
-    destination: ConstantDestination,
-    retain_nested_term_types: bool,
+    result_type: Option<TypeId>,
+    is_definition: bool,
     limits: ConstantEvaluationLimits,
 }
 
-impl<'input, Upstream> ConstantEvaluationInput<'input, Upstream> {
+impl<'input, Upstream> ConstantTermInput<'input, Upstream> {
     /// Creates an expression-rooted input from one semantic snapshot and its resolved dependencies.
     pub fn for_expression(
         semantics: &'input CheckedExpressionSemantics,
         root: BoundExpressionId,
-        references: impl IntoIterator<Item = (BoundExpressionId, ConstantReferenceResolution)>,
+        references: impl IntoIterator<Item = (BoundExpressionId, ConstantTermId)>,
         resolver: &'input dyn ConstantCallResolver<UpstreamError = Upstream>,
     ) -> Self {
         Self::new(semantics.types(), semantics.selections())
@@ -68,12 +60,11 @@ impl<'input, Upstream> ConstantEvaluationInput<'input, Upstream> {
         Self {
             expression_types,
             semantic_selections,
-            patterns: None,
             root: None,
             references: BTreeMap::new(),
             call_resolver: None,
-            destination: ConstantDestination::General,
-            retain_nested_term_types: false,
+            result_type: None,
+            is_definition: false,
             limits: ConstantEvaluationLimits::default(),
         }
     }
@@ -81,13 +72,6 @@ impl<'input, Upstream> ConstantEvaluationInput<'input, Upstream> {
     /// Selects one expression inside the checked unit as the evaluation root.
     pub const fn with_root(mut self, root: BoundExpressionId) -> Self {
         self.root = Some(root);
-
-        self
-    }
-
-    /// Supplies checked pattern structure for constant match evaluation.
-    pub const fn with_patterns(mut self, patterns: &'input CheckedPatterns) -> Self {
-        self.patterns = Some(patterns);
 
         self
     }
@@ -102,32 +86,32 @@ impl<'input, Upstream> ConstantEvaluationInput<'input, Upstream> {
         self
     }
 
-    /// Requires every produced value to be freely materializable.
-    pub const fn for_definition(mut self) -> Self {
-        self.destination = ConstantDestination::Definition;
+    /// Supplies the type that receives the value, such as a nullable type for an expression of its contained type.
+    pub const fn with_result_type(mut self, ty: TypeId) -> Self {
+        self.result_type = Some(ty);
 
         self
     }
 
-    /// Supplies resolved constant dependencies for reference occurrences in this expression unit.
-    /// Repeated occurrences must have the same resolution.
+    /// Requires every produced value to be freely materializable.
+    pub const fn for_definition(mut self) -> Self {
+        self.is_definition = true;
+
+        self
+    }
+
+    /// Supplies the terms of the constants that the expression names. A name without a term is not a constant.
     pub fn with_references(
         mut self,
-        references: impl IntoIterator<Item = (BoundExpressionId, ConstantReferenceResolution)>,
+        references: impl IntoIterator<Item = (BoundExpressionId, ConstantTermId)>,
     ) -> Self {
-        for (expression, resolution) in references {
-            match self.references.entry(expression) {
-                std::collections::btree_map::Entry::Vacant(entry) => {
-                    entry.insert(resolution);
-                }
-                std::collections::btree_map::Entry::Occupied(entry) => {
-                    assert_eq!(
-                        entry.get(),
-                        &resolution,
-                        "constant reference {expression:?} must have one resolution"
-                    );
-                }
-            }
+        for (expression, term) in references {
+            let previous = self.references.insert(expression, term);
+
+            assert!(
+                previous.is_none_or(|previous| previous == term),
+                "constant reference {expression:?} must have one term"
+            );
         }
 
         self
@@ -154,25 +138,20 @@ impl<'input, Upstream> ConstantEvaluationInput<'input, Upstream> {
         self.root
     }
 
-    pub(crate) const fn patterns(&self) -> Option<&CheckedPatterns> {
-        self.patterns
-    }
-
-    /// Returns the caller-resolved dependency for one constant reference occurrence.
-    pub fn reference(&self, expression: BoundExpressionId) -> Option<ConstantReferenceResolution> {
-        self.references.get(&expression).cloned()
+    pub(crate) fn reference(&self, expression: BoundExpressionId) -> Option<ConstantTermId> {
+        self.references.get(&expression).copied()
     }
 
     pub(crate) const fn call_resolver(&self) -> Option<&dyn ConstantCallResolver<UpstreamError = Upstream>> {
         self.call_resolver
     }
 
-    pub(crate) const fn destination(&self) -> ConstantDestination {
-        self.destination
+    pub(crate) const fn result_type(&self) -> Option<TypeId> {
+        self.result_type
     }
 
-    pub(crate) const fn retains_nested_term_types(&self) -> bool {
-        self.retain_nested_term_types
+    pub(crate) const fn is_definition(&self) -> bool {
+        self.is_definition
     }
 
     /// Returns the deterministic resource limits for this request.

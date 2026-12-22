@@ -1,5 +1,5 @@
 use crate::behavior::collect_selected_behavior;
-use crate::constant::{check_constant_term, evaluate_constant};
+use crate::constant::check_constant_term;
 use crate::expression::check_expression_semantics;
 use crate::memory::check_memory_operations;
 use crate::pattern::check_patterns;
@@ -8,7 +8,7 @@ use crate::storage::plan_storage;
 use crate::target::check_target_validity;
 use crate::{
     CallableSelectionRequest, CandidateSelection, CheckerOutcome, CheckerQueryResult, CheckerRequestContext,
-    CheckerUnitView, ConstantEvaluationInput, ExpressionCheckInput, ExpressionTypeInput,
+    CheckerUnitView, ConstantForm, ConstantTermInput, ExpressionCheckInput, ExpressionTypeInput,
     IterationSourceSelectionRequest, NestedCallableEvidence, OperationSelectionRequest, PatternCheckInput,
     PatternSubjectType, TargetValidity, TargetValidityRequest, VariableSource, VariableTypes,
 };
@@ -19,8 +19,7 @@ use bray_bound_tree::{
     SelectedIterationSource, SelectedOperation, StoragePlan,
 };
 use bray_symbols::{
-    CallableSignatureQuery, ConstantTermId, ConstantValueId, DeclarationDirectivesQuery, GenericConstraintsQuery,
-    GenericTypeConstraintsQuery,
+    CallableSignatureQuery, DeclarationDirectivesQuery, GenericConstraintsQuery, GenericTypeConstraintsQuery,
 };
 use bray_symbols::{StructFieldTypeQuery, UnionPayloadFieldTypeQuery};
 
@@ -31,10 +30,6 @@ pub struct DefaultExpressionSemanticChecker;
 /// The standard Bray pattern and match-coverage checker.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DefaultPatternChecker;
-
-/// The standard Bray constant evaluator implementation.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct DefaultConstantEvaluator;
 
 /// The standard Bray constant-expression checker implementation.
 #[derive(Clone, Copy, Debug, Default)]
@@ -253,43 +248,17 @@ where
 
 impl<C> SemanticSelector<C> for DefaultSemanticSelector where C: CheckerRequestContext + ?Sized {}
 
-/// Closed constant-expression evaluation over one checked bound semantic unit.
-pub trait ConstantEvaluator<C>: Sync
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    /// Evaluates the request's constant-expression root to a closed value.
-    fn evaluate_constant(
-        &self,
-        request: CheckerUnitView<'_, C>,
-        input: &ConstantEvaluationInput<'_, C::UpstreamError>,
-    ) -> CheckerOutcome<ConstantValueId, C::UpstreamError> {
-        evaluate_constant(request, input)
-    }
-
-    /// Evaluates the request's constant-expression root and reports references reached.
-    fn evaluate_constant_with_references(
-        &self,
-        request: CheckerUnitView<'_, C>,
-        input: &ConstantEvaluationInput<'_, C::UpstreamError>,
-    ) -> CheckerOutcome<crate::EvaluatedConstant, C::UpstreamError> {
-        crate::constant::evaluate_constant_with_references(request, input)
-    }
-}
-
-impl<C> ConstantEvaluator<C> for DefaultConstantEvaluator where C: CheckerRequestContext + ?Sized {}
-
 /// Constant-expression validation and open-term construction over one checked bound unit.
 pub trait ConstantChecker<C>: Sync
 where
     C: CheckerRequestContext + ?Sized,
 {
-    /// Checks the request's constant-expression root and returns its checked term.
+    /// Checks the request's constant-expression root and returns the form that gives it its value.
     fn check_constant_term(
         &self,
         request: CheckerUnitView<'_, C>,
-        input: &ConstantEvaluationInput<'_, C::UpstreamError>,
-    ) -> CheckerOutcome<ConstantTermId, C::UpstreamError> {
+        input: &ConstantTermInput<'_, C::UpstreamError>,
+    ) -> CheckerOutcome<ConstantForm, C::UpstreamError> {
         check_constant_term(request, input)
     }
 }

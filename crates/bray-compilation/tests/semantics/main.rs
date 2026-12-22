@@ -36,6 +36,7 @@ mod confined_execution;
 mod const_bodies;
 mod const_changes;
 mod constant_evaluation;
+mod constant_initializers;
 mod constant_patterns;
 mod constants_in_functions;
 mod construction;

@@ -35,7 +35,7 @@ pub enum CheckedTemplateKind {
 }
 
 impl CheckedTemplateKind {
-    /// Returns whether the flow checker checks the code of this template.
+    /// Returns whether the flow checker checks the code of every template of this category.
     pub const fn is_body(self) -> bool {
         match self {
             Self::RuntimeDefault
@@ -46,6 +46,14 @@ impl CheckedTemplateKind {
                 false
             }
         }
+    }
+
+    /// Returns whether this template computes the value of a constant or of a static.
+    pub const fn is_initializer(self) -> bool {
+        matches!(
+            self,
+            Self::ConstantDefinition | Self::ProductStaticInitializer | Self::ThreadLocalStaticInitializer
+        )
     }
 
     /// Returns whether this template category can be owned by the supplied declaration kind.
@@ -390,6 +398,11 @@ impl<I: SemanticIds> CheckedTemplate<I> {
     /// Returns the declaration-owned semantic category.
     pub const fn kind(&self) -> CheckedTemplateKind {
         self.kind
+    }
+
+    /// Returns whether the flow checker checked the code of this template.
+    pub const fn is_checked_body(&self) -> bool {
+        self.kind.is_body() || self.behavior.execution().constant_eligible()
     }
 
     /// Returns explicit generic and contextual inputs in binding order.

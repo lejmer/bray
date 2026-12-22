@@ -27,5 +27,5 @@ pub(in crate::compilation::export) fn export_checked_source_template(
         );
     };
 
-    export.value(template)
+    export.value(&template.template)
 }

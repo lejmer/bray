@@ -1,5 +1,6 @@
 mod context;
 mod fixtures;
+mod resolver;
 
 pub(crate) use context::TestCheckerContext;
 pub(crate) use fixtures::{
@@ -9,6 +10,8 @@ pub(crate) use fixtures::{
     literal_expression, nullable_type, push_block, push_callable, recovered_tree, semantic_values, symbol_name,
     test_source_origins, trait_callable_instance, tuple_type, type_data, unselected_name_expression,
 };
+
+pub(crate) use resolver::UnusedTemplateResolver;
 
 pub(crate) use bray_bound_tree::testing::{
     checked_expression_types, checked_expression_types_from_entries, push_expression,

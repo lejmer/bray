@@ -67,6 +67,12 @@ impl PromiseSource {
             }
             Self::Property(obligation, source) => guarantee_diagnostic(obligation, source, failure),
             Self::WriteSet(source) => exceeded_write_set(source, &failure),
+            // A constant has to end like a `const` function, so it gets the same error.
+            Self::Constant(source) if failure.cause == DiagnosticExecutionProofFailure::UnboundedLoop => {
+                let total = ExecutionObligation::Property(ExecutionProperty::Total, None);
+
+                guarantee_diagnostic(total, source, failure)
+            }
             Self::Constant(_) => {
                 let id = DiagnosticId::new(failure.source.start().bytes());
                 let diagnostic = constant_eligibility_diagnostic(id, unit, failure.source);
@@ -166,7 +172,7 @@ impl Compilation {
 
         if key.kind().states_conditions() {
             own.add_observation(source_span(key.source().syntax()));
-        } else if key.is_static_initializer() {
+        } else if matches!(key.kind(), BoundUnitKind::ConstantTemplate | BoundUnitKind::EmbeddedConstant) {
             let source = PromiseSource::Constant(source_span(key.source().syntax()));
 
             own.add(&[], [PromisedEffect::Constant], source);

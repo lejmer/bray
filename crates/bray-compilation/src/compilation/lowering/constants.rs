@@ -186,8 +186,7 @@ impl Compilation {
 
         let mut diagnostics = DiagnosticBag::new();
 
-        let resolved =
-            self.resolve_constant_instance_reference(instance, Default::default(), cancellation, &mut diagnostics)?;
+        let resolved = self.resolve_constant_instance_reference(instance, cancellation, &mut diagnostics)?;
 
         if diagnostics.has_errors() {
             return Ok(None);
@@ -207,7 +206,11 @@ impl Compilation {
                     return Ok(None);
                 };
 
-                let value = values.substitute_constant_term(definition.term(), instance.substitution());
+                let Some(term) = definition.term() else {
+                    return Ok(None);
+                };
+
+                let value = values.substitute_constant_term(term, instance.substitution());
 
                 let value = match named.contextual_self {
                     Some((context, subject)) => value

@@ -11,6 +11,7 @@ use bray_symbols::{CallableConstness, CallableSignatureQuery, SymbolQueryRequest
 use super::super::Compilation;
 use super::super::binder::binding_query_error;
 use super::super::checker::{checker_query_error, checker_result};
+use super::super::template::template_result;
 
 use crate::fact::{CancellationToken, CompilationFactKey, ConstantCallQueryKey, FactQueryError};
 
@@ -22,7 +23,6 @@ pub(in crate::compilation) struct CompilationConstantCallResolver<'compilation> 
     cancellation: &'compilation CancellationToken,
     substitution: Option<bray_symbols::GenericSubstitutionId>,
     implementation_witnesses: &'compilation [bray_symbols::ImplementationInstanceId],
-    contextual_self: Option<(bray_symbols::SelfTypeContext, bray_symbols::TypeId)>,
 }
 
 impl<'compilation> CompilationConstantCallResolver<'compilation> {
@@ -35,9 +35,9 @@ impl<'compilation> CompilationConstantCallResolver<'compilation> {
             cancellation,
             substitution: None,
             implementation_witnesses: &[],
-            contextual_self: None,
         }
     }
+
     pub(in crate::compilation) const fn with_implementation_witnesses(
         mut self,
         witnesses: &'compilation [bray_symbols::ImplementationInstanceId],
@@ -47,43 +47,17 @@ impl<'compilation> CompilationConstantCallResolver<'compilation> {
         self
     }
 
-    pub(in crate::compilation) const fn with_contextual_self(
-        mut self,
-        contextual_self: Option<(bray_symbols::SelfTypeContext, bray_symbols::TypeId)>,
-    ) -> Self {
-        self.contextual_self = contextual_self;
-
-        self
-    }
-
     fn substitute_implementation(
         &self,
         values: &bray_symbols::SemanticValueStore,
         witness: bray_symbols::ImplementationInstanceId,
     ) -> CheckerQueryResult<bray_symbols::ImplementationInstanceId> {
-        let witness = self
+        Ok(self
             .substitution
             .map(|parent| values.substitute_implementation_instance(witness, parent))
             .transpose()
             .map_err(|error| checker_call_query_error(error.into()))?
-            .unwrap_or(witness);
-
-        let Some((context, subject)) = self.contextual_self else {
-            return Ok(witness);
-        };
-
-        let data = values.implementation_instance_data(witness);
-
-        let substitution = values
-            .substitute_contextual_self_in_substitution(data.substitution(), context, subject)
-            .map_err(|error| checker_call_query_error(error.into()))?;
-
-        values
-            .intern_implementation_instance(bray_symbols::ImplementationInstanceData::new(
-                data.definition(),
-                substitution,
-            ))
-            .map_err(|error| checker_call_query_error(error.into()))
+            .unwrap_or(witness))
     }
 
     pub(in crate::compilation) const fn with_substitution(
@@ -155,13 +129,6 @@ impl ConstantCallResolver for CompilationConstantCallResolver<'_> {
             .transpose()
             .map_err(|error| checker_call_query_error(error.into()))?
             .unwrap_or(selected);
-
-        let selected = match self.contextual_self {
-            Some((context, subject)) => values
-                .substitute_contextual_self_in_substitution(selected, context, subject)
-                .map_err(|error| checker_call_query_error(error.into()))?,
-            None => selected,
-        };
 
         let target = match request.target() {
             bray_checker::ConstantCallTarget::Declaration(callable) => {
@@ -293,12 +260,11 @@ impl ConstantTemplateResolver for CompilationConstantTemplateResolver<'_> {
     fn resolve_constant(
         &self,
         instance: bray_symbols::ConstantInstanceKey,
-        limits: bray_checker::ConstantEvaluationLimits,
     ) -> CheckerQueryResult<DiagnosticResult<ConstantReferenceResolution>> {
         match self
             .calls
             .compilation
-            .constant_instance_with_limits(instance, limits, self.calls.cancellation)
+            .constant_instance_with_cancellation(instance, self.calls.cancellation)
         {
             Ok(result) => Ok(DiagnosticResult::new(
                 ConstantReferenceResolution::Evaluated(result.value().clone()),
@@ -322,7 +288,6 @@ impl ConstantTemplateResolver for CompilationConstantTemplateResolver<'_> {
         requirement: bray_symbols::ImplementationRequirementKey,
         member: bray_symbols::TraitConstantMemberSymbolId,
         selected_implementation: Option<bray_symbols::ImplementationInstanceId>,
-        limits: bray_checker::ConstantEvaluationLimits,
     ) -> CheckerQueryResult<DiagnosticResult<ConstantReferenceResolution>> {
         let context = self
             .calls
@@ -371,13 +336,7 @@ impl ConstantTemplateResolver for CompilationConstantTemplateResolver<'_> {
         let result = self
             .calls
             .compilation
-            .resolve_constant_term_reference(
-                term,
-                selected_implementation,
-                limits,
-                self.calls.cancellation,
-                &mut diagnostics,
-            )
+            .resolve_constant_term_reference(term, selected_implementation, self.calls.cancellation, &mut diagnostics)
             .map_err(checker_call_query_error)?;
 
         Ok(DiagnosticResult::new(result, diagnostics))
@@ -633,7 +592,7 @@ impl Compilation {
                     let body = self.constant_body_template(key.clone(), cancellation)?;
 
                     return Ok((
-                        body.result().as_ref().clone(),
+                        template_result(body.result()),
                         Some(bray_source::SourceSpan::new(
                             key.source().syntax().source_id(),
                             key.source().syntax().range(),
@@ -673,11 +632,9 @@ impl Compilation {
 
                 return Ok((body, span));
             }
-            bray_checker::ConstantCallTarget::Anonymous(key, _) => self
-                .constant_body_template(key.clone(), cancellation)?
-                .result()
-                .as_ref()
-                .clone(),
+            bray_checker::ConstantCallTarget::Anonymous(key, _) => {
+                template_result(self.constant_body_template(key.clone(), cancellation)?.result())
+            }
             bray_checker::ConstantCallTarget::Default(provider, _) => {
                 self.checked_default_template(*provider, cancellation)?
             }

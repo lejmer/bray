@@ -2,20 +2,19 @@ use std::sync::Arc;
 
 use bray_bound_tree::CheckedTemplateKind;
 use bray_checker::{
-    ConstantEvaluationInput, ConstantEvaluationLimits, ConstantEvaluator, DefaultConstantEvaluator,
-    EvaluatedConstantCall, evaluate_constant_definition_template, semantic_unit_context,
+    ConstantEvaluationLimits, EvaluatedConstantCall, TemplateSource, evaluate_constant_definition_template,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
+use bray_source::SourceSpan;
 use bray_symbols::{
     AnyConstantDefinitionId, ConstantDefinitionState, ConstantInstanceKey, ConstantValueId, ErrorConstantDefinition,
     GenericSubstitutionId, TypeId,
 };
 
-use super::super::support::{checked_root_type, instantiate_expression_types};
 use crate::compilation::Compilation;
 use crate::compilation::binder::{binding_query_error, imported_declaration_template};
 use crate::compilation::checker::checker_result;
-use crate::compilation::constant::call::{CompilationConstantCallResolver, CompilationConstantTemplateResolver};
+use crate::compilation::constant::call::CompilationConstantTemplateResolver;
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::fact::{CancellationToken, CompilationFactKey, ConstantInstanceQueryKey, FactQueryError};
 
@@ -33,24 +32,15 @@ impl Compilation {
         instance: ConstantInstanceKey,
         cancellation: &CancellationToken,
     ) -> Result<Arc<DiagnosticResult<EvaluatedConstantCall>>, FactQueryError> {
-        self.constant_instance_with_limits(instance, ConstantEvaluationLimits::default(), cancellation)
-    }
-
-    pub(in crate::compilation) fn constant_instance_with_limits(
-        &self,
-        instance: ConstantInstanceKey,
-        limits: ConstantEvaluationLimits,
-        cancellation: &CancellationToken,
-    ) -> Result<Arc<DiagnosticResult<EvaluatedConstantCall>>, FactQueryError> {
         let target = self.requested_target().profile().clone();
-        let key = ConstantInstanceQueryKey::new(instance, target, limits);
+        let key = ConstantInstanceQueryKey::new(instance, target);
         let cell = self.state.constant_instances.cell(key.clone())?;
 
         let published = cell.get_or_compute(
             &self.state.fact_runtime,
             CompilationFactKey::ConstantInstance(Arc::new(key)),
             cancellation,
-            || self.compute_constant_instance(instance, limits, cancellation).map(Arc::new),
+            || self.compute_constant_instance(instance, cancellation).map(Arc::new),
         )?;
 
         Ok(Arc::clone(published))
@@ -59,7 +49,6 @@ impl Compilation {
     fn compute_constant_instance(
         &self,
         instance: ConstantInstanceKey,
-        limits: ConstantEvaluationLimits,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<EvaluatedConstantCall>, FactQueryError> {
         if let AnyConstantDefinitionId::TraitMember(member) = instance.definition()
@@ -76,7 +65,7 @@ impl Compilation {
                 self.selected_trait_constant_instance(&context, requirement, member, Some(witness), &mut diagnostics)?
                 && selected != instance
             {
-                let result = self.constant_instance_with_limits(selected, limits, cancellation)?;
+                let result = self.constant_instance_with_cancellation(selected, cancellation)?;
 
                 return Ok(DiagnosticResult::new(
                     result.value().clone(),
@@ -92,114 +81,6 @@ impl Compilation {
             )));
         }
 
-        let Some(key) = self.constant_template_key(instance.definition())? else {
-            return self.compute_imported_constant_instance(instance, limits, cancellation);
-        };
-
-        let term = self.symbolic_constant_term_with_cancellation(key.clone(), cancellation)?;
-        let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
-        let semantics = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
-
-        let context = self
-            .checker_context_for(&key, cancellation)?
-            .with_implementation_witnesses(instance.selected_implementation());
-
-        let semantic_context = semantic_unit_context(context.symbols(), bound.result().value());
-
-        let contextual_self = match instance.selected_implementation() {
-            Some(witness) => {
-                self.implementation_self_context(instance.definition().into_any(), witness, cancellation)?
-            }
-            None => None,
-        };
-
-        let (types, type_diagnostics) = instantiate_expression_types(
-            &context,
-            semantics.result().value().types(),
-            instance.substitution(),
-            contextual_self,
-        )?
-        .into_parts();
-
-        if term.result().diagnostics().has_errors() || type_diagnostics.has_errors() {
-            let ty = checked_root_type(bound.result().value(), &types)?;
-
-            return Ok(DiagnosticResult::new(
-                self.error_constant(ty)?,
-                type_diagnostics.merged(term.result().diagnostics()),
-            ));
-        }
-
-        let (references, dependency_diagnostics) = self.concrete_references(
-            bound.result().value(),
-            semantics.result().value().selections(),
-            instance,
-            contextual_self,
-            limits,
-            cancellation,
-        )?;
-
-        if dependency_diagnostics.has_errors() {
-            let ty = checked_root_type(bound.result().value(), &types)?;
-
-            return Ok(DiagnosticResult::new(self.error_constant(ty)?, dependency_diagnostics));
-        }
-
-        let selected_implementation = instance.selected_implementation();
-
-        let resolver = CompilationConstantCallResolver::new(self, cancellation)
-            .with_substitution(instance.substitution())
-            .with_contextual_self(contextual_self)
-            .with_implementation_witnesses(selected_implementation.as_slice());
-
-        let patterns = self.patterns_with_cancellation(key, cancellation)?;
-
-        let input = ConstantEvaluationInput::new(&types, semantics.result().value().selections())
-            .with_patterns(patterns.result().value())
-            .with_references(references)
-            .with_call_resolver(&resolver)
-            .with_limits(limits)
-            .for_definition();
-
-        let unit = bray_checker::CheckerUnitView::new(bound.result().value(), &semantic_context, &context);
-
-        let evaluated = checker_result(DefaultConstantEvaluator.evaluate_constant_with_references(unit, &input))?;
-
-        let diagnostics = DiagnosticBag::merged_all([
-            &type_diagnostics,
-            patterns.result().diagnostics(),
-            &dependency_diagnostics,
-            evaluated.diagnostics(),
-        ]);
-
-        Ok(DiagnosticResult::new(
-            EvaluatedConstantCall::new(evaluated.value().value(), evaluated.value().usage().clone()),
-            diagnostics,
-        ))
-    }
-
-    fn compute_imported_constant_instance(
-        &self,
-        instance: ConstantInstanceKey,
-        limits: ConstantEvaluationLimits,
-        cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<EvaluatedConstantCall>, FactQueryError> {
-        let binding_context = self.binding_context(cancellation)?;
-
-        let address = binding_context
-            .imported_semantic_address(instance.definition().into_any())
-            .map_err(binding_query_error)?
-            .ok_or_else(|| {
-                SemanticQueryFailure::contract(
-                    SemanticQueryContext::Symbol(instance.definition().into_any()),
-                    SemanticQueryViolation::Missing(SemanticDataKind::ImportedTemplate),
-                )
-            })?;
-
-        let template =
-            imported_declaration_template(&binding_context, address, CheckedTemplateKind::ConstantDefinition)
-                .map_err(binding_query_error)?;
-
         let definition_result = self.constant_definition_with_cancellation(instance.definition(), cancellation)?;
 
         let definition = match definition_result.value() {
@@ -208,7 +89,7 @@ impl Compilation {
                 return self.recovered_error_constant_instance(
                     *error,
                     instance.substitution(),
-                    DiagnosticBag::merged_all([template.diagnostics(), definition_result.diagnostics()]),
+                    definition_result.diagnostics().clone(),
                 );
             }
             ConstantDefinitionState::Required => {
@@ -220,44 +101,85 @@ impl Compilation {
             }
         };
 
-        let imported = template.value().as_ref().ok_or_else(|| {
-            SemanticQueryFailure::contract(
-                SemanticQueryContext::Symbol(instance.definition().into_any()),
-                SemanticQueryViolation::Missing(SemanticDataKind::ImportedTemplate),
-            )
-        })?;
-
-        let context = self
-            .checker_context(cancellation)?
-            .with_implementation_witnesses(instance.selected_implementation());
-
         let selected_implementation = instance.selected_implementation();
 
         let resolver = CompilationConstantTemplateResolver::new(self, cancellation)
             .with_implementation_witnesses(selected_implementation.as_slice());
 
-        let diagnostic_span = self
-            .dependency_interface_input(address.interface())
-            .and_then(crate::request::DependencyInterfaceInput::dependency_span);
+        let (template_diagnostics, evaluated) = match self.constant_template_key(instance.definition())? {
+            Some(key) => {
+                let template = self.constant_body_template(key.clone(), cancellation)?;
+                let syntax = key.source().syntax();
+                let span = SourceSpan::new(syntax.source_id(), syntax.range());
 
-        let evaluated = checker_result(evaluate_constant_definition_template(
-            &context,
-            imported.template(),
-            instance,
-            definition.ty(),
-            &resolver,
-            diagnostic_span,
-            limits,
-        ))?;
+                let context = self
+                    .checker_context_for(&key, cancellation)?
+                    .with_implementation_witnesses(selected_implementation);
 
-        let diagnostics = DiagnosticBag::merged_all([
-            template.diagnostics(),
-            definition_result.diagnostics(),
-            evaluated.diagnostics(),
-        ]);
+                let evaluated = match template.result().value() {
+                    Some(built) => Some(checker_result(evaluate_constant_definition_template(
+                        &context,
+                        &built.template,
+                        instance,
+                        definition.ty(),
+                        &resolver,
+                        TemplateSource::new(span, &built.sources),
+                        ConstantEvaluationLimits::default(),
+                    ))?),
+                    None => None,
+                };
 
-        if let Some(evaluated) = evaluated.value() {
-            return Ok(DiagnosticResult::new(evaluated.clone(), diagnostics));
+                (template.result().diagnostics().clone(), evaluated)
+            }
+            None => {
+                let binding_context = self.binding_context(cancellation)?;
+
+                let address = binding_context
+                    .imported_semantic_address(instance.definition().into_any())
+                    .map_err(binding_query_error)?
+                    .ok_or_else(|| missing_template(instance.definition()))?;
+
+                let template =
+                    imported_declaration_template(&binding_context, address, CheckedTemplateKind::ConstantDefinition)
+                        .map_err(binding_query_error)?;
+
+                let imported = template
+                    .value()
+                    .as_ref()
+                    .ok_or_else(|| missing_template(instance.definition()))?;
+
+                let context = self
+                    .checker_context(cancellation)?
+                    .with_implementation_witnesses(selected_implementation);
+
+                let span = self
+                    .dependency_interface_input(address.interface())
+                    .and_then(crate::request::DependencyInterfaceInput::dependency_span);
+
+                let evaluated = checker_result(evaluate_constant_definition_template(
+                    &context,
+                    imported.template(),
+                    instance,
+                    definition.ty(),
+                    &resolver,
+                    span.into(),
+                    ConstantEvaluationLimits::default(),
+                ))?;
+
+                (template.diagnostics().clone(), Some(evaluated))
+            }
+        };
+
+        let mut diagnostics = definition_result.diagnostics().merged(&template_diagnostics);
+        let mut value = None;
+
+        if let Some(evaluated) = evaluated {
+            diagnostics = diagnostics.merged(evaluated.diagnostics());
+            value = evaluated.into_parts().0;
+        }
+
+        if let Some(value) = value {
+            return Ok(DiagnosticResult::new(value, diagnostics));
         }
 
         self.recovered_error_constant_instance(
@@ -290,6 +212,13 @@ impl Compilation {
 
         Ok(EvaluatedConstantCall::new(value, Default::default()))
     }
+}
+
+fn missing_template(definition: AnyConstantDefinitionId) -> SemanticQueryFailure {
+    SemanticQueryFailure::contract(
+        SemanticQueryContext::Symbol(definition.into_any()),
+        SemanticQueryViolation::Missing(SemanticDataKind::ImportedTemplate),
+    )
 }
 
 /// The value of a `target.*` property, which depends on that property.
@@ -406,6 +335,7 @@ mod tests {
                 DiagnosticKind::CheckingExecutionGuaranteeNotProven,
             ),
             (
+                // The construction reserves room for the cleanup, which isn't pure.
                 r#"
                     const func make() -> Guard
                     {
@@ -414,7 +344,7 @@ mod tests {
 
                     const BAD: Guard = make();
                 "#,
-                DiagnosticKind::CheckingNonMaterializableConstant,
+                DiagnosticKind::CheckingExecutionGuaranteeNotProven,
             ),
             (
                 r#"
@@ -494,11 +424,6 @@ mod tests {
         let second = instance_key(&compilation, *second);
         let unrelated = instance_key(&compilation, *unrelated);
 
-        let second_unit = compilation
-            .constant_template_key(second.definition())
-            .unwrap_or_else(|error| panic!("second constant key must resolve: {error:?}"))
-            .unwrap_or_else(|| panic!("second constant must have a body"));
-
         assert!(!instance_is_published(&compilation, first));
         assert!(!instance_is_published(&compilation, second));
         assert!(!instance_is_published(&compilation, unrelated));
@@ -543,8 +468,6 @@ mod tests {
         assert!(instance_is_published(&compilation, first));
         assert!(instance_is_published(&compilation, second));
         assert!(!instance_is_published(&compilation, unrelated));
-
-        assert_eq!(compilation.state.storage_plans.is_published(&second_unit), Ok(false));
     }
 
     #[test]
@@ -1079,7 +1002,7 @@ mod tests {
 
         let data = compilation
             .semantic_value_store()
-            .map(|values| values.constant_term_data(*term.value()))
+            .map(|values| values.constant_term_data(term.value().expect("a constant with one name has a term")))
             .unwrap_or_else(|error| panic!("symbolic constant term must be interned: {error:?}"));
 
         assert!(matches!(data, ConstantTermData::DefinitionApplication { .. }));
@@ -1285,38 +1208,26 @@ const RESULT: Holder<i32> = Holder<i32>.make();
         .unwrap_or_else(|error| panic!("alternate target profile must be valid: {error:?}"));
 
         assert_ne!(
-            ConstantInstanceQueryKey::new(instance, baseline.profile().clone(), ConstantEvaluationLimits::default(),),
-            ConstantInstanceQueryKey::new(instance, alternate, ConstantEvaluationLimits::default(),)
+            ConstantInstanceQueryKey::new(instance, baseline.profile().clone()),
+            ConstantInstanceQueryKey::new(instance, alternate)
         );
     }
 
     #[test]
-    fn repeated_arrays_charge_expansion_before_materializing_elements() {
+    fn a_repeated_array_over_the_limit_is_not_built() {
+        // The length is the first one over the limit.
         let compilation = compilation(
             r#"
             module app;
 
-            const VALUES: [i32; 3] = [7; 3];
+            const VALUES: [i32; 1000001] = [7; 1000001];
         "#,
         );
 
-        let definitions = source_constant_definitions(&compilation);
-
-        let [definition] = definitions.as_slice() else {
-            panic!("fixture has one constant");
-        };
-
-        let instance = instance_key(&compilation, *definition);
-
-        let result = compilation
-            .constant_instance_with_limits(
-                instance,
-                ConstantEvaluationLimits::new(1000, 10, 1000).with_expansions(2),
-                &compilation.state.cancellation,
-            )
-            .expect("bounded evaluation returns a source diagnostic");
-
-        assert_goal_state_diagnostic_kind(result.diagnostics(), DiagnosticKind::CheckingConstantExpansionLimitExceeded);
+        assert_goal_state_diagnostic_kind(
+            compilation.check_diagnostics(),
+            DiagnosticKind::CheckingConstantAggregateLimitExceeded,
+        );
     }
 
     #[test]
@@ -1419,11 +1330,7 @@ const RESULT: Holder<i32> = Holder<i32>.make();
         compilation: &crate::Compilation,
         instance: ConstantInstanceKey,
     ) -> ConstantInstanceQueryKey {
-        ConstantInstanceQueryKey::new(
-            instance,
-            compilation.requested_target().profile().clone(),
-            ConstantEvaluationLimits::default(),
-        )
+        ConstantInstanceQueryKey::new(instance, compilation.requested_target().profile().clone())
     }
 
     fn instance_is_published(compilation: &crate::Compilation, instance: ConstantInstanceKey) -> bool {

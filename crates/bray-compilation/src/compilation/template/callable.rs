@@ -2,12 +2,24 @@ use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{
-    BoundReferenceTarget, BoundUnitKey, BoundUnitRoot, CheckedTemplateInputKind, CheckedTemplateKind,
+    BoundReferenceTarget, BoundUnitKey, BoundUnitRoot, CheckedTemplate, CheckedTemplateInputKind, CheckedTemplateKind,
 };
+use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{CallableDefinitionId, CallableSignatureQuery, SymbolQueryRequest};
 
+use super::SourceTemplate;
 use crate::compilation::{Compilation, binder::binding_query_error};
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult};
+
+/// Returns the template alone, without the code that its nodes come from.
+pub(in crate::compilation) fn template_result(
+    built: &DiagnosticResult<Option<SourceTemplate>>,
+) -> DiagnosticResult<Option<CheckedTemplate>> {
+    // The copy shares the operation graph.
+    let template = built.value().as_ref().map(|built| built.template.clone());
+
+    DiagnosticResult::new(template, built.diagnostics().clone())
+}
 
 impl Compilation {
     pub(in crate::compilation) fn constant_predicate_template(
@@ -24,7 +36,7 @@ impl Compilation {
         if let Some(key) = self.predicate_definition_key(predicate)? {
             let template = self.constant_body_template(key, cancellation)?;
 
-            return Ok(template.result().as_ref().clone());
+            return Ok(template_result(template.result()));
         }
 
         let context = self.binding_context(cancellation)?;
@@ -48,7 +60,7 @@ impl Compilation {
         &self,
         key: BoundUnitKey,
         cancellation: &CancellationToken,
-    ) -> Result<Arc<PublishedUnitResult<Option<bray_bound_tree::CheckedTemplate>>>, FactQueryError> {
+    ) -> Result<Arc<PublishedUnitResult<Option<SourceTemplate>>>, FactQueryError> {
         self.unit_query(
             &self.state.constant_body_templates,
             CompilationFactKey::ConstantBodyTemplate(key.clone()),
@@ -61,6 +73,36 @@ impl Compilation {
                     let template = self.checked_source_template(
                         key.clone(),
                         CheckedTemplateKind::RuntimeDefault,
+                        key.source().syntax(),
+                        inputs,
+                        cancellation,
+                    )?;
+
+                    return Ok((template, Box::new([])));
+                }
+
+                if matches!(
+                    key.kind(),
+                    bray_bound_tree::BoundUnitKind::ConstantTemplate | bray_bound_tree::BoundUnitKind::EmbeddedConstant
+                ) {
+                    let symbols = self.symbol_graph()?;
+
+                    let owner = symbols
+                        .symbol_for_key(key.declared_owner())
+                        .expect("an initializer has its declaration");
+
+                    // An expression in a type or a block runs only when it needs no generic argument.
+                    let inputs = if key.kind() == bray_bound_tree::BoundUnitKind::EmbeddedConstant {
+                        Vec::new()
+                    } else {
+                        let parameters = crate::compilation::binder::visible_generic_parameters(symbols, owner);
+
+                        super::generic_template_inputs(self, parameters)?
+                    };
+
+                    let template = self.checked_source_template(
+                        key.clone(),
+                        CheckedTemplateKind::ConstantDefinition,
                         key.source().syntax(),
                         inputs,
                         cancellation,
