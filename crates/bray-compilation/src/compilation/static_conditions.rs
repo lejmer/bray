@@ -6,11 +6,10 @@ use bray_diagnostics::{
     DiagnosticName, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 use bray_source::SourceSpan;
-use bray_symbols::{BorrowKind, StaticStorageDuration, StaticSymbolId, TypeCondition, TypeData, TypeId, TypeWalk};
+use bray_symbols::{StaticStorageDuration, StaticSymbolId, TypeCondition, TypeId, TypeWalk};
 use bray_syntax::StaticDeclarationSyntax;
 
 use super::Compilation;
-use super::memory_fields::MemoryField;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -60,17 +59,13 @@ impl Compilation {
         }
 
         if syntax.mut_token().is_none() {
-            let shared = self
-                .semantic_value_store()?
-                .intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: ty })?;
-
             if template.value().duration() == StaticStorageDuration::Product
-                && !self.type_condition_holds(TypeCondition::Transferable, shared, &premises, cancellation)?
+                && !self.type_condition_holds(TypeCondition::Transferable, ty, &premises, cancellation)?
             {
-                unmet.push((TypeCondition::Transferable, shared, DiagnosticNoteKind::ShareProductStatic));
+                unmet.push((TypeCondition::Transferable, ty, DiagnosticNoteKind::ShareProductStatic));
             }
 
-            for content in self.guarded_contents(ty, cancellation)? {
+            for content in self.open_contents(ty, cancellation)? {
                 if !self.type_condition_holds(TypeCondition::SelfContained, content, &premises, cancellation)? {
                     unmet.push((
                         TypeCondition::SelfContained,
@@ -125,9 +120,9 @@ impl Compilation {
         Ok(diagnostics)
     }
 
-    /// Returns the content types of the `Guarded` storage in a value of a type, in the order that they appear. What the
+    /// Returns the types of what the open storage in a value of a type contains, in the order that they appear. What the
     /// value only borrows isn't in it.
-    fn guarded_contents(&self, ty: TypeId, cancellation: &CancellationToken) -> Result<Vec<TypeId>, FactQueryError> {
+    fn open_contents(&self, ty: TypeId, cancellation: &CancellationToken) -> Result<Vec<TypeId>, FactQueryError> {
         let values = self.semantic_value_store()?;
         let mut contents = Vec::new();
 
@@ -135,8 +130,8 @@ impl Compilation {
         let mut walk = TypeWalk::new(values, [ty]);
 
         while let Some(ty) = walk.next_type() {
-            if let TypeData::Named { definition, substitution } = values.type_data(ty)
-                && let Some((MemoryField::Guarded, content)) = self.memory_field(*definition, *substitution)?
+            if let Some((basic, content)) = self.basic_content(ty)?
+                && basic.has_open_storage()
             {
                 contents.push(content);
             }

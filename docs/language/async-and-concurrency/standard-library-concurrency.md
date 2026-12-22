@@ -355,7 +355,7 @@ The messages of a channel must be transferable and self-contained. `Sender<T>` a
 about `T` in their `with(...)` clauses, so code that has one can rely on them. A receiver owns the messages that are
 waiting in the channel and ends them when it ends. It holds the channel's storage as a `core.memory.SharedOwner`, so a
 message type can't contain a receiver of its own channel type, as [types that contain themselves through a shared
-owner](../types/type-declarations.md#types-that-contain-themselves-through-a-shared-owner) describe. Such a receiver
+owner](../types/type-declarations.md#types-that-contain-themselves) describe. Such a receiver
 could never be received, and it and the messages behind it would never end. A sender does not own the messages. It
 holds the storage as a `core.memory.SharedPointer`, so a message can contain a sender of its own channel type.
 

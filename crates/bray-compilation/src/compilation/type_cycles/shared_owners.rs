@@ -1,13 +1,11 @@
-//! Types that own themselves through a shared owner.
+//! Types that own themselves through storage that others can reach too.
 //!
-//! Other values can put values into what a shared owner owns, when that can change behind a shared borrow. A value of
-//! such a type could end up inside its own content, and nothing would end it.
+//! When such storage can change behind a shared borrow, others can put values into it. A value could then end up inside its
+//! own content, and nothing would end it.
 
-use bray_compiler_known::RepresentationRole;
-use bray_symbols::{TypeData, TypeId, TypeWalk};
+use bray_symbols::{TypeId, TypeWalk};
 
 use super::super::Compilation;
-use super::super::memory_fields::MemoryField;
 use super::check::{CycleEnd, TELLING_VERSIONS};
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -38,26 +36,21 @@ impl Compilation {
         Ok(false)
     }
 
-    /// Returns what a type owns as a shared owner, when that can change behind a shared borrow. A task owns its result
-    /// that way.
+    /// Returns what a type ends although others can reach it too, when it can change behind a shared borrow.
     fn changing_shared_content(
         &self,
         ty: TypeId,
         cancellation: &CancellationToken,
     ) -> Result<Option<TypeId>, FactQueryError> {
-        let values = self.semantic_value_store()?;
-
-        let TypeData::Named { definition, substitution } = values.type_data(ty) else {
+        let Some((basic, content)) = self.basic_content(ty)? else {
             return Ok(None);
         };
 
-        if let Some((MemoryField::SharedOwner, content)) = self.memory_field(*definition, *substitution)? {
-            return Ok(self.can_change_behind_shared_borrow(content, cancellation)?.then_some(content));
-        }
+        let changes = basic.ends_content
+            && basic.shares_content
+            && (basic.is_open || self.can_change_behind_shared_borrow(content, cancellation)?);
 
-        Ok(self
-            .available_compiler_known_symbols()
-            .unary_representation_argument(values, RepresentationRole::Task, ty))
+        Ok(changes.then_some(content))
     }
 
     /// Whether a value of a type owns storage that can change behind a shared borrow.
@@ -72,10 +65,7 @@ impl Compilation {
         while let Some(ty) = walk.next_type() {
             cancellation.check()?;
 
-            if self.is_memory_field(ty, MemoryField::Guarded)?
-                || self.available_compiler_known_symbols().type_representation(values, ty)
-                    == Some(RepresentationRole::Atomic)
-            {
+            if self.basic_content(ty)?.is_some_and(|(basic, _)| basic.has_open_storage()) {
                 return Ok(true);
             }
 
@@ -89,17 +79,10 @@ impl Compilation {
 
     /// Returns the types of the parts that a value owns.
     fn owned_types(&self, ty: TypeId, cancellation: &CancellationToken) -> Result<Vec<TypeId>, FactQueryError> {
-        if self.is_memory_field(ty, MemoryField::SharedPointer)? {
+        if self.basic_content(ty)?.is_some_and(|(basic, _)| !basic.ends_content) {
             return Ok(Vec::new());
         }
 
         self.part_types(ty, cancellation)
-    }
-
-    fn is_memory_field(&self, ty: TypeId, field: MemoryField) -> Result<bool, FactQueryError> {
-        Ok(match self.semantic_value_store()?.type_data(ty) {
-            TypeData::Named { definition, .. } => self.memory_field_kind(*definition) == Some(field),
-            _ => false,
-        })
     }
 }

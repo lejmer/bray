@@ -20,7 +20,6 @@ use bray_syntax::StructDeclarationSyntax;
 use super::super::Compilation;
 use super::super::binder::{self, CompilationBindingContext};
 use super::super::checker::checker_query_error;
-use super::super::memory_fields::MemoryField;
 use super::super::standard_library::recognized_declaration;
 use super::super::substitution::{named_type, open_named_type};
 use super::support::{integer_role, symbol_span};
@@ -332,8 +331,8 @@ impl TypeRepresentationContext for CompilationTypeRepresentationContext<'_> {
     }
 
     fn stored_parts(&self, subject: NamedTypeSymbolId) -> CheckerQueryResult<StoredParts> {
-        if let Some(field) = self.compilation.memory_field_kind(subject) {
-            return Ok(StoredParts::Arguments { held: field != MemoryField::SharedPointer });
+        if let Some(basic) = self.compilation.basic_type(subject) {
+            return Ok(StoredParts::Arguments { held: basic.ends_content });
         }
 
         let context = self

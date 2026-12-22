@@ -69,7 +69,8 @@ within its allocation can address. A path **reaches** the storage reachable from
 reachable from the storage that holds it.
 
 The **writable** part of the storage reachable from `p` is the reachable storage that doesn't lie behind a shared
-borrow, plus the storage of every `Guarded<T>` and `Atomic<T>` that is reachable from `p`.
+borrow, plus all [open storage](../targets-layout-abi-and-raw-memory/memory-field-types.md#what-the-basic-types-contain)
+that is reachable from `p`.
 
 For `tree: &mut Tree`, where `Tree` has a `root: box Node` field, the storage reachable from `tree.root` is the field,
 the `Node` that the box owns, and the storage reachable from that node. A shared borrow stored in the node adds what it

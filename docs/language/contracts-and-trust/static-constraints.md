@@ -104,46 +104,35 @@ Type conditions don't select an arm of an implementation overload family.
 
 A type that contains itself satisfies a condition unless one of its other parts prevents it.
 
+What a type contains are its parts: its fields, payloads and elements, what a `box` owns, and what the
+[table of basic types](../targets-layout-abi-and-raw-memory/memory-field-types.md#what-the-basic-types-contain) says.
+
 ### Transferable types
 
-Threads can share a value of type `T` when `&T` is transferable.
+- Raw pointers and `Future<T>` are not transferable, because their type doesn't show what they reach.
+- A type that states `requires(main_thread_execution())` is not transferable.
+- A trait view is transferable when the trait states `transferable<Self>()`.
+- Every other type is transferable when everything it contains is. A borrow is transferable when its target is.
 
-- Scalar types, `string`, `PanicReport` and callable values are transferable, and so are shared borrows of them.
-- `&mut T` is transferable when `T` is. A shared borrow of `&mut T` or of `&T` is transferable when `&T` is.
-- `Atomic<T>` and [`Guarded<T>`](../targets-layout-abi-and-raw-memory/memory-field-types.md) are transferable when `T`
-  is, and so are shared borrows of them.
-- `OwnedPointer<T>` and `Uninit<T>` are transferable when `T` is. Shared borrows of them are transferable when `&T` is.
-- `SharedPointer<T>` and `SharedOwner<T>` are transferable when both `T` and `&T` are, and so are shared borrows of
-  them.
-- `Task<T>` is transferable when `T` is, and a shared borrow of it when `&T` is.
-- `Future<T>` is not transferable, because its type doesn't show what it holds.
-- Raw pointers are not transferable.
-- A trait view is transferable when the trait states `transferable<Self>()`. A shared borrow of it is transferable when
-  the trait states `transferable<&Self>()`.
-- A type that states `requires(main_thread_execution())` is not transferable, and neither is a shared borrow of it.
-- Every other product, union, tuple, array, slice, nullable or `box` type is transferable when all its parts are. A
-  shared borrow of it is transferable when shared borrows of all its parts are.
+Threads can also share a value of a transferable type.
 
 ### Self-contained types
 
-- Borrow types and raw pointers are not self-contained.
-- `Future<T>` and `Task<T>` are not self-contained, because they can hold borrows that their type doesn't show.
+- Borrows, raw pointers, `Future<T>` and `Task<T>` are not self-contained. The type of the last three doesn't show every
+  borrow that they can hold.
 - A trait view is self-contained when the trait states `self_contained<Self>()`.
-- `SharedOwner<T>` is self-contained when `T` is and no part of `T` is a trait view.
-- Every other type is self-contained when all its parts are. The parts of `OwnedPointer<T>` and `SharedPointer<T>`
-  include `T`.
+- A type that ends content which others can reach too is not self-contained when that content can hold a trait view,
+  because the view could hide another owner of the same content.
+- Every other type is self-contained when everything it contains is.
 
 ### Disposable types
 
 - A type with a finalizer that is async or returns `Result` is not disposable, unless the finalizer's graceful step is
   discharged for every value of the type, as
   [finalization](../lifecycle/finalization.md#completion-through-ordinary-operations) describes.
-- `Future<T>` and `Task<T>` are not disposable.
+- `Future<T>` and `Task<T>` are not disposable, because someone has to finish them.
 - A `box` of a trait view is disposable. Forming one requires the type of the stored value to be disposable.
-- `OwnedPointer<T>`, `SharedOwner<T>`, `Guarded<T>` and `Uninit<T>` are disposable when `T` is, because the value that
-  holds one ends what it holds.
-- Every other type is disposable when all its parts are. Borrows, raw pointers and `SharedPointer<T>` have no parts for
-  this rule, because they don't end what they reach.
+- Every other type is disposable when everything it ends is. Borrows and raw pointers end nothing.
 
 ## Navigation
 

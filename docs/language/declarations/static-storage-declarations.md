@@ -54,10 +54,11 @@ The declared type must have statically known finite size and alignment for every
 sized state is stored through a sized owner such as `box [T]`, `string`, or another sized storage representation.
 
 The declared type must be [disposable](../contracts-and-trust/static-constraints.md#type-conditions), because no code
-can finish a static when the product ends. The type of a product static must be shareable between threads, which means
-that a shared borrow of it is transferable. The content of every `Guarded<T>` in a static must be self-contained.
-Neither the type of a thread-local static nor any part of it can state `requires(main_thread_execution())`, because the
-static has an instance on every thread.
+can finish a static when the product ends. The type of a product static must be
+[transferable](../contracts-and-trust/static-constraints.md#transferable-types), because every thread can reach it. What
+the [open storage](../targets-layout-abi-and-raw-memory/memory-field-types.md#what-the-basic-types-contain) in a static
+contains must be self-contained. Neither the type of a thread-local static nor any part of it can state
+`requires(main_thread_execution())`, because the static has an instance on every thread.
 
 The initializer is checked as a generic constant-expression template under the declaration's constraints. Each demanded
 closed instance evaluates that template under its exact substitution, selected implementation witnesses, and target

@@ -11,7 +11,7 @@ use bray_symbols::{
 };
 
 use super::super::Compilation;
-use super::super::memory_fields::MemoryField;
+use super::super::basic_types::BasicType;
 use super::super::substitution::open_named_type;
 use super::declared_inputs::raw_pointer_target;
 use super::elaboration::is_plain;
@@ -459,15 +459,16 @@ impl Compilation {
             | TypeData::Slice(element)
             | TypeData::Nullable(element) => self.may_contain_within(*element, visiting, known)?,
             TypeData::OwnedIndirection { target, .. } => self.may_contain_within(*target, visiting, known)?,
-            TypeData::Named { definition, substitution }
+            TypeData::Named { definition, .. }
                 if matches!(known.content, Content::SharedChange)
-                    && matches!(self.memory_field(*definition, *substitution)?, Some((MemoryField::Guarded, _))) =>
+                    && self.basic_type(*definition).is_some_and(BasicType::has_open_storage) =>
             {
                 true
             }
             TypeData::Named { definition, substitution }
                 if matches!(known.content, Content::Guarded)
-                    && let Some((MemoryField::Guarded, content)) = self.memory_field(*definition, *substitution)? =>
+                    && let Some((basic, content)) = self.basic_content_of(*definition, *substitution)?
+                    && basic.takes_borrows() =>
             {
                 let targets = known
                     .targets
@@ -479,8 +480,8 @@ impl Compilation {
             // Nobody lends memory that a value owns, so a pointer to it addresses no lent borrow.
             TypeData::Named { definition, substitution }
                 if matches!(known.content, Content::LentBorrow | Content::Place { .. })
-                    && let Some((MemoryField::OwnedPointer | MemoryField::SharedOwner, content)) =
-                        self.memory_field(*definition, *substitution)? =>
+                    && let Some((basic, content)) = self.basic_content_of(*definition, *substitution)?
+                    && basic.owns_address() =>
             {
                 self.may_contain_within(content, visiting, known)?
             }
@@ -506,7 +507,6 @@ impl Compilation {
                     matches!(known.content, Content::RawPointer | Content::UnknownPartOrPointer)
                 }
                 Some(role) if is_plain(role) => false,
-                Some(RepresentationRole::Atomic) if matches!(known.content, Content::SharedChange) => true,
                 Some(role @ (RepresentationRole::Atomic | RepresentationRole::Uninit)) => {
                     let element = available
                         .unary_representation_argument(values, role, ty)

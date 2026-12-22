@@ -7,7 +7,7 @@ use bray_ir::{MirOperand, MirOperationKind, MirProjection, MirStorageKind, MirUn
 use bray_symbols::{PredicateDefinitionSymbolId, PredicateSymbolId, SymbolKind, TypeData, TypeId};
 
 use super::super::Compilation;
-use super::super::memory_fields::MemoryField;
+use super::super::basic_types::BasicType;
 use crate::fact::FactQueryError;
 
 impl Compilation {
@@ -79,13 +79,11 @@ impl Compilation {
         let mut owners = HashSet::new();
 
         for ty in reached {
-            let TypeData::Named { definition, substitution } = values.type_data(ty) else {
+            let TypeData::Named { definition, .. } = values.type_data(ty) else {
                 continue;
             };
 
-            if let Some((MemoryField::OwnedPointer | MemoryField::SharedOwner, _)) =
-                self.memory_field(*definition, *substitution)?
-            {
+            if self.basic_type(*definition).is_some_and(BasicType::owns_address) {
                 owners.insert(ty);
             }
         }
