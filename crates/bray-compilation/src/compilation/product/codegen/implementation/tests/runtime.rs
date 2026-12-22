@@ -715,8 +715,7 @@ fn native_atomic_word_production_source_bindings_export() {
                 .map(|role| role.source_binding().expect("fixture `source_binding` call must succeed")),
         );
 
-        let compilation = Compilation::load_with_codegen(request, codegen)
-            .expect("fixture compilation must load for code generation");
+        let compilation = Compilation::load_with_codegen(request, codegen);
 
         let product = ProductIdentity::try_new(
             PackageIdentity::try_new("std").expect("fixture package identity must be valid"),
@@ -1244,8 +1243,7 @@ fn foreign_callbacks_resolve_abnormal_outcomes_before_boundary_release() {
         )
         .with_dependency_interfaces(dependencies);
 
-        let compilation = crate::Compilation::load_with_codegen(request, codegen.clone())
-            .expect("fixture compilation must load for code generation");
+        let compilation = crate::Compilation::load_with_codegen(request, codegen.clone());
 
         assert!(
             compilation.check_diagnostics().is_empty(),

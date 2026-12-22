@@ -1,47 +1,11 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind,
-    DiagnosticProjectCommandFailure, DiagnosticSourceInput, DiagnosticSourceInputOrigin, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticSourceInput,
+    DiagnosticSourceInputOrigin, SeverityKind,
 };
 use bray_source::{SourceInput, SourceInputKind, SourceLoadError, SourceUtf8Error, TextSizeOverflow};
 use bray_symbols::PackageIdentity;
 
 use crate::PackageSourceAuthority;
-
-/// Error returned when loading durable compilation state.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub enum CompilationLoadError {
-    /// The compiler cannot assign another compact diagnostic ID.
-    TooManyDiagnostics {
-        /// Number of diagnostics already assigned.
-        count: usize,
-    },
-}
-
-impl std::fmt::Display for CompilationLoadError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::TooManyDiagnostics { count } => {
-                write!(formatter, "cannot assign a diagnostic after {count} diagnostics")
-            }
-        }
-    }
-}
-
-impl std::error::Error for CompilationLoadError {}
-
-impl CompilationLoadError {
-    /// Converts this terminal load failure into a locale-neutral diagnostic.
-    pub fn diagnostic(self) -> Diagnostic {
-        let failure = match self {
-            Self::TooManyDiagnostics { count } => match u64::try_from(count) {
-                Ok(count) => DiagnosticProjectCommandFailure::CompilationDiagnosticCapacityExceeded { count },
-                Err(_) => DiagnosticProjectCommandFailure::CompilationDiagnosticCountUnrepresentable,
-            },
-        };
-
-        failure.diagnostic()
-    }
-}
 
 pub(super) fn missing_source_input_diagnostic() -> Diagnostic {
     Diagnostic::new(DiagnosticKind::RequestMissingSourceInput, SeverityKind::Error)

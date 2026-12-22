@@ -838,7 +838,7 @@ mod tests {
         let request =
             CompilationRequest::with_options(package, vec![source], options).with_package_interface_export(export);
 
-        Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"))
+        Compilation::load(request)
     }
 
     fn emission_request(destination: &std::path::Path) -> EmissionRequest {

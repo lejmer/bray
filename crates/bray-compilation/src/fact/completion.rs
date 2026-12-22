@@ -526,7 +526,7 @@ mod tests {
     fn graph(text: &str) -> SymbolGraph {
         let package = crate::test_support::package_identity();
 
-        let compilation = match Compilation::load_sources(
+        let compilation = Compilation::load_sources(
             package.clone(),
             vec![SourceInput::virtual_text(
                 SourceIdentity::new(0),
@@ -534,10 +534,7 @@ mod tests {
                 SourceVersion::new(0),
                 text,
             )],
-        ) {
-            Ok(compilation) => compilation,
-            Err(error) => panic!("test compilation should load: {error:?}"),
-        };
+        );
 
         match SymbolGraph::build_source(package, compilation.declaration_table(), compilation.syntax_tree()) {
             Ok(graph) => graph,

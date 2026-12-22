@@ -222,6 +222,7 @@ impl Compilation {
             for (input, mention) in self.postcondition_mentions(key, clause, cancellation)? {
                 if let Some(change) = u32::try_from(input).ok().and_then(|input| changes.get(&input)) {
                     let name = names[input].clone().expect("an input that a clause mentions has a name");
+
                     diagnostics.add(changed_input_diagnostic(mention, name, *change));
                 }
             }

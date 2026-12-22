@@ -168,6 +168,7 @@ pub fn missing_proof_diagnostics<C: CheckerRequestContext + ?Sized>(
 
     for MissingProof { source, required, elements } in missing {
         let span = request.source(*source).span();
+
         let diagnostic = match required {
             MirRequiredProof::NoElseBody => {
                 Diagnostic::new(DiagnosticKind::CheckingElseBodyRequired, SeverityKind::Error)

@@ -287,8 +287,7 @@ using std.memory;
             ]),
         )
         .with_standard_library_source_authority(),
-    )
-    .expect("actual standard memory source must load");
+    );
 
     let lowered = crate::test_support::source_function_lowering(&compilation, "dispose");
 
@@ -345,8 +344,7 @@ fn imported_standard_buffer_cleanup_uses_structural_allowance() {
         "#]),
         )
         .with_dependency_interfaces([dependency]),
-    )
-    .expect("imported storage consumer must load");
+    );
 
     let lowered = crate::test_support::source_function_lowering(&compilation, "dispose");
 
@@ -400,8 +398,7 @@ using core.memory;
         let compilation = Compilation::load(
             CompilationRequest::new(crate::test_support::package_identity(), vec![source_input(source, 0)])
                 .with_dependency_interfaces([dependency.clone()]),
-        )
-        .expect("imported storage consumer must load");
+        );
 
         bray_testing::assert_goal_state_diagnostic_kind(
             compilation.check_diagnostics(),
@@ -432,8 +429,7 @@ using core.memory;
             )],
         )
         .with_dependency_interfaces([dependency]),
-    )
-    .expect("imported storage consumer must load");
+    );
 
     assert!(
         compilation.check_diagnostics().is_empty(),
@@ -470,7 +466,7 @@ fn imported_standard_buffer_accepts_live_generic_storage() {
                 return { pointer = { address = pointer }, capacity = capacity, initialized = 0 };
             }
         ", 0)],
-    ).with_dependency_interfaces([dependency])).expect("imported storage consumer must load");
+    ).with_dependency_interfaces([dependency]));
 
     assert!(
         compilation.check_diagnostics().is_empty(),
@@ -514,8 +510,7 @@ fn imported_standard_buffer_requires_bounded_initialized_prefix() {
         let compilation = Compilation::load(
             CompilationRequest::new(crate::test_support::package_identity(), vec![source_input(&source, 0)])
                 .with_dependency_interfaces([dependency.clone()]),
-        )
-        .expect("imported storage consumer must load");
+        );
 
         if valid {
             assert!(
@@ -568,8 +563,7 @@ fn imported_raw_storage_cannot_adopt_an_allocation_twice() {
         let compilation = Compilation::load(
             CompilationRequest::new(crate::test_support::package_identity(), vec![source_input(&source, 0)])
                 .with_dependency_interfaces([dependency.clone()]),
-        )
-        .expect("imported storage consumer must load");
+        );
 
         bray_testing::assert_goal_state_diagnostic_kind(
             compilation.check_diagnostics(),
@@ -1057,7 +1051,7 @@ fn buffer_child_cleanup_uses_the_retained_initialized_prefix() {
     .with_standard_library_source_authority();
 
     for request in [source_authority, imported] {
-        let compilation = Compilation::load(request).expect("fixture input must load");
+        let compilation = Compilation::load(request);
 
         let lowered = crate::test_support::source_function_lowering(&compilation, "inspect");
 

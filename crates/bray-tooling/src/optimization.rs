@@ -39,7 +39,7 @@ pub fn load_llvm_compilation(request: CompilationRequest) -> Result<Compilation,
     let codegen = CodegenConfiguration::try_new(registry, identity)
         .unwrap_or_else(|cause| panic!("fixed LLVM backend selection failed: {cause:?}"));
 
-    Compilation::load_with_codegen(request, codegen).map_err(LlvmCompilationLoadError::Compilation)
+    Ok(Compilation::load_with_codegen(request, codegen))
 }
 
 pub(super) struct NativeBitcodeOptimizer {

@@ -145,6 +145,7 @@ fn renderer_renders_diagnostic_messages_from_structured_catalog() {
         .with_note(DiagnosticNote::new(DiagnosticNoteKind::SourceFileMustBeReadable));
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
+
     assert_eq!(rendered.kind(), DiagnosticKind::SourceFileReadFailed);
     assert_eq!(rendered.severity(), SeverityKind::Error);
 

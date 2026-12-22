@@ -213,8 +213,7 @@ fn build_runtime_standard_library_dependency(target: crate::SelectedTarget) -> D
     .with_standard_library_source_authority()
     .with_package_interface_export(export);
 
-    let compilation = Compilation::load(request)
-        .unwrap_or_else(|error| panic!("runtime standard-library fixture must load: {error:?}"));
+    let compilation = Compilation::load(request);
 
     assert!(
         compilation.check_diagnostics().is_empty(),

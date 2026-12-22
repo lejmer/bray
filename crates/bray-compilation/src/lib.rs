@@ -18,9 +18,9 @@ extern crate self as bray_compilation;
 mod test_support;
 
 pub use compilation::{
-    BuildConfiguration, CodegenPreparationError, Compilation, CompilationLoadError, CompletionCandidate,
-    CompletionPosition, EmissionCodegenError, EmissionCodegenErrorKind, ExpressionTypesView, ForeignQueryError,
-    IdentifierMeaning, LinkedProductEmissionError, LiteralValuesView, NativeProductPlan, NativeProductPlanningError,
+    BuildConfiguration, CodegenPreparationError, Compilation, CompletionCandidate, CompletionPosition,
+    EmissionCodegenError, EmissionCodegenErrorKind, ExpressionTypesView, ForeignQueryError, IdentifierMeaning,
+    LinkedProductEmissionError, LiteralValuesView, NativeProductPlan, NativeProductPlanningError,
     PackageInterfaceExportError, PackageInterfaceInvalidCompilationCause, PackageInterfaceRequestMismatch,
     ProductEmissionError, ProductEmissionErrorKind, ProductEmissionInputs, ProductQueryError, ProductSourceGraph,
     SemanticAvailability, SemanticQueryError, SemanticSelectionsView, TestDiscovery, diagnostic_native_artifact_cause,

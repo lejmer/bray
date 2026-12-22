@@ -1203,7 +1203,7 @@ mod tests {
         )
         .with_dependency_interfaces(dependencies);
 
-        Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"))
+        Compilation::load(request)
     }
 
     fn package(value: &str) -> PackageIdentity {

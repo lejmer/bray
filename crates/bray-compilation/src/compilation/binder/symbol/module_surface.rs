@@ -891,11 +891,6 @@ export b.run;
 
         let sources = test_source_inputs("test", sources);
 
-        let result = Compilation::load(CompilationRequest::new(package, sources));
-
-        match result {
-            Ok(compilation) => compilation,
-            Err(error) => panic!("test compilation must load: {error:?}"),
-        }
+        Compilation::load(CompilationRequest::new(package, sources))
     }
 }

@@ -271,8 +271,7 @@ mod tests {
                     InterfaceLanguageRevision::new(0),
                 ))
                 .with_profile(CompilationProfileConfiguration::new(CompilationProfileMode::Summary)),
-        )
-        .expect("source-output fixture must load");
+        );
 
         let keys = compilation
             .declared_unit_keys()
@@ -390,16 +389,14 @@ mod tests {
         let source = IDENTITY_SOURCE;
 
         let request = CompilationRequest::new(package_identity(), vec![source_input(source, 1)]);
-        let compilation = Compilation::load(request).expect("source fixture must load");
+        let compilation = Compilation::load(request);
         let key = source_function_body_key(&compilation, "identity");
 
         let original = compilation
             .source_output_unit(key, &compilation.state.cancellation)
             .expect("original source output must complete");
 
-        let updated = compilation
-            .updated(CompilationRequest::new(package_identity(), vec![source_input(source, 1)]))
-            .expect("unchanged snapshot must load");
+        let updated = compilation.updated(CompilationRequest::new(package_identity(), vec![source_input(source, 1)]));
 
         let key = source_function_body_key(&updated, "identity");
 
@@ -464,9 +461,8 @@ mod tests {
             .source_output_unit(key, &compilation.state.cancellation)
             .expect("original source output must complete");
 
-        let updated = compilation
-            .updated_sources(vec![source_input(
-                r#"
+        let updated = compilation.updated_sources(vec![source_input(
+            r#"
                 module test.package;
 
                 func value() -> bool
@@ -474,9 +470,8 @@ mod tests {
                     return false;
                 }
             "#,
-                2,
-            )])
-            .expect("revised sources must load");
+            2,
+        )]);
 
         let key = source_function_body_key(&updated, "value");
 

@@ -75,7 +75,7 @@ pub(crate) fn with_fixture_callers(baseline: &Compilation, callers: &[&str]) -> 
         }))
         .collect();
 
-    baseline.updated_sources(sources).expect("production probe snapshot must load")
+    baseline.updated_sources(sources)
 }
 
 /// Independent cases that share one revision of a fixture. A revision of the production sources takes seconds, so a test
@@ -205,7 +205,6 @@ fn build_production_standard_library(caller: &str, target: crate::SelectedTarget
         )
         .with_standard_library_source_authority(),
     )
-    .expect("production standard-library sources load")
 }
 
 #[cfg(test)]
@@ -237,7 +236,7 @@ mod fixture_tests {
             CompilationOptions::new(WorkerBudget::serial(), bray_symbols::ProductKind::Library, target),
         );
 
-        Compilation::load(request).expect("fixture input")
+        Compilation::load(request)
     }
 
     #[test]

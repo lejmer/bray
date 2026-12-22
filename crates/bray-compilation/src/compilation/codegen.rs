@@ -531,9 +531,7 @@ mod tests {
         assert!(Arc::ptr_eq(&first, &second));
         assert_eq!(invocations.load(Ordering::SeqCst), 1);
 
-        let updated = compilation
-            .updated(compilation_request())
-            .unwrap_or_else(|error| panic!("updated compilation must load: {error:?}"));
+        let updated = compilation.updated(compilation_request());
 
         let reused = generate(&updated, request);
 
@@ -638,7 +636,6 @@ mod tests {
             .unwrap_or_else(|error| panic!("test backend must select: {error:?}"));
 
         Compilation::load_with_codegen(compilation_request(), codegen)
-            .unwrap_or_else(|error| panic!("test compilation must load: {error:?}"))
     }
 
     fn compilation_request() -> CompilationRequest {

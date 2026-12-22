@@ -443,7 +443,6 @@ mod tests {
         );
 
         Compilation::load_with_codegen(request, codegen)
-            .unwrap_or_else(|error| panic!("test compilation must load: {error:?}"))
     }
 
     fn capabilities(_request: CodegenRequest<'_>) -> BackendCapabilities {

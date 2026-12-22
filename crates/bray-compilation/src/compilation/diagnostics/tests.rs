@@ -201,8 +201,7 @@ static ERROR_LOCK: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
     let request = CompilationRequest::with_options(package, vec![source_input(source, 0)], options)
         .with_standard_library_source_authority();
 
-    let compilation = Compilation::load(request)
-        .unwrap_or_else(|error| panic!("standard library test compilation must load: {error:?}"));
+    let compilation = Compilation::load(request);
 
     assert!(
         compilation.check_diagnostics().is_empty(),

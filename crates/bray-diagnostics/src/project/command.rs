@@ -653,13 +653,6 @@ pub enum DiagnosticProjectCommandFailure {
     MissingTestHostLocation(crate::DiagnosticName),
     /// A finite command count exceeded its compact representation.
     CapacityExceeded(DiagnosticProjectOperation),
-    /// Compilation loading exhausted the compact diagnostic identity space.
-    CompilationDiagnosticCapacityExceeded {
-        /// Exact number of diagnostics that already occupy compact identities.
-        count: u64,
-    },
-    /// The host diagnostic count exceeds the locale-neutral protocol representation.
-    CompilationDiagnosticCountUnrepresentable,
     /// Compiler inspection report construction violated an internal contract.
     Inspection(DiagnosticInspectionFailure),
 }

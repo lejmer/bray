@@ -477,10 +477,7 @@ mod tests {
     }
 
     fn compilation() -> Compilation {
-        match Compilation::load(CompilationRequest::new(package_identity(), Vec::new())) {
-            Ok(compilation) => compilation,
-            Err(error) => panic!("test compilation must load: {error:?}"),
-        }
+        Compilation::load(CompilationRequest::new(package_identity(), Vec::new()))
     }
 
     fn occurrence() -> ConstantExpressionOccurrence {

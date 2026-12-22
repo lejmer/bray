@@ -83,8 +83,7 @@ where
                 }
             }
             BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression)) => {
-                let Some(selection) = select_propagation(request, types, expression, &boundaries)?
-                else {
+                let Some(selection) = select_propagation(request, types, expression, &boundaries)? else {
                     continue;
                 };
 

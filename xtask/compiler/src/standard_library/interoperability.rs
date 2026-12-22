@@ -181,12 +181,7 @@ fn audit_target_module(
     let request =
         CompilationRequest::with_options(package, vec![source], options).with_dependency_interfaces([dependency]);
 
-    let compilation = Compilation::load(request).map_err(|error| {
-        BuildError::conformance(
-            "foreign interoperability target modules",
-            format!("could not load {target:?} target audit: {error:?}"),
-        )
-    })?;
+    let compilation = Compilation::load(request);
 
     let diagnostics = compilation.check_diagnostics();
 

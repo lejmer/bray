@@ -13,7 +13,6 @@ pub(crate) enum WorkspaceError {
         cause: std::io::Error,
     },
     SourceInput(bray_tooling::SourceInputError),
-    CompilationLoad(bray_compilation::CompilationLoadError),
     CompilationOrder {
         pending: Vec<ProductIdentity>,
     },
@@ -72,7 +71,6 @@ impl WorkspaceError {
         match self {
             Self::SourceRead { .. }
             | Self::SourceInput(_)
-            | Self::CompilationLoad(_)
             | Self::CompilationOrder { .. }
             | Self::GenerationExhausted { .. } => LanguageServerMessage::CompilationFailed,
             Self::DocumentNotFound => LanguageServerMessage::DocumentNotFound,
@@ -110,10 +108,6 @@ impl WorkspaceError {
             }),
             Self::SourceInput(cause) => json!({
                 "reason": "source_input",
-                "cause": format!("{cause:?}"),
-            }),
-            Self::CompilationLoad(cause) => json!({
-                "reason": "compilation_load",
                 "cause": format!("{cause:?}"),
             }),
             Self::CompilationOrder { pending } => json!({

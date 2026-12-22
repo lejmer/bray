@@ -472,8 +472,7 @@ impl First
         let request = CompilationRequest::new(package_identity(), vec![source_input("module app;", 0)])
             .with_dependency_interfaces([encoded_semantic_dependency(&fixture)]);
 
-        let with_dependency =
-            Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
+        let with_dependency = Compilation::load(request);
 
         let baseline = compilation("module app;")
             .implementation_participation(domain())
@@ -625,7 +624,7 @@ impl First
         let request = CompilationRequest::new(package_identity(), vec![source_input(source, 0)])
             .with_dependency_interfaces([encoded_semantic_dependency(&fixture)]);
 
-        Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"))
+        Compilation::load(request)
     }
 
     fn domain() -> ImplementationCoherenceDomainKey {

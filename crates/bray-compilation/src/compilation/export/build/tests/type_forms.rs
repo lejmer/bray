@@ -104,7 +104,7 @@ fn boxes_compare_their_contents() {
         &target,
     )]);
 
-    let compilation = crate::Compilation::load(request).expect("the program must load");
+    let compilation = crate::Compilation::load(request);
 
     assert!(
         compilation.check_diagnostics().is_empty(),

@@ -656,7 +656,7 @@ mod tests {
             CompilationOptions::new(worker_budget, ProductKind::Executable, SelectedTarget::baseline()),
         );
 
-        Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"))
+        Compilation::load(request)
     }
 
     fn profiled_compilation() -> Compilation {
@@ -667,7 +667,7 @@ mod tests {
         )
         .with_profile(CompilationProfileConfiguration::new(CompilationProfileMode::Summary));
 
-        Compilation::load(request).unwrap_or_else(|error| panic!("profiled test compilation must load: {error:?}"))
+        Compilation::load(request)
     }
 
     fn assert_link_profile(compilation: &Compilation, outcome: CompilationProfileOutcome) {

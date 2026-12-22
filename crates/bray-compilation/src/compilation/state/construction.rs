@@ -23,30 +23,27 @@ use crate::request::{CompilationRequest, DependencyInterfaceInput};
 
 use crate::compilation::binder::CompilationSymbolSemantics;
 use crate::compilation::load::{
-    CompilationLoadError, SourceInputDiagnosticContext, duplicate_source_input_diagnostic,
-    missing_source_input_diagnostic, package_source_authority_diagnostic, source_load_diagnostic,
+    SourceInputDiagnosticContext, duplicate_source_input_diagnostic, missing_source_input_diagnostic,
+    package_source_authority_diagnostic, source_load_diagnostic,
 };
 
 use super::{Compilation, CompilationState};
 
 impl Compilation {
     /// Loads source inputs into durable compilation state without requesting derived results.
-    pub fn load(request: CompilationRequest) -> Result<Self, CompilationLoadError> {
+    pub fn load(request: CompilationRequest) -> Self {
         Self::load_inner(request, None)
     }
 
     /// Loads source inputs with the code generation backend selected for this composition.
-    pub fn load_with_codegen(
-        request: CompilationRequest,
-        codegen: CodegenConfiguration,
-    ) -> Result<Self, CompilationLoadError> {
+    pub fn load_with_codegen(request: CompilationRequest, codegen: CodegenConfiguration) -> Self {
         Self::load_inner(request, Some(codegen))
     }
 
     pub(in crate::compilation) fn load_inner(
         request: CompilationRequest,
         codegen: Option<CodegenConfiguration>,
-    ) -> Result<Self, CompilationLoadError> {
+    ) -> Self {
         let (
             package_identity,
             package_source_authority,
@@ -135,7 +132,7 @@ impl Compilation {
         dependency_interfaces
             .sort_by(|left, right| (left.package(), left.product()).cmp(&(right.package(), right.product())));
 
-        let (sources, diagnostics) = load_source_inputs(&package_identity, package_source_authority, source_inputs)?;
+        let (sources, diagnostics) = load_source_inputs(&package_identity, package_source_authority, source_inputs);
 
         let diagnostics = match discovery_failure {
             Some(discovery_diagnostics) => DiagnosticBag::merged_all([&diagnostics, &discovery_diagnostics]),
@@ -177,7 +174,7 @@ impl Compilation {
             span.finish(crate::CompilationProfileOutcome::Completed);
         }
 
-        Ok(Self {
+        Self {
             state: Arc::new(CompilationState {
                 package_identity,
                 package_source_authority,
@@ -271,14 +268,11 @@ impl Compilation {
                 check_diagnostics: FactCell::new(),
                 package_interface_export_bundle: FactCell::new(),
             }),
-        })
+        }
     }
 
     /// Loads one source package with default options without requesting derived results.
-    pub fn load_sources(
-        package_identity: PackageIdentity,
-        sources: Vec<SourceInput>,
-    ) -> Result<Self, CompilationLoadError> {
+    pub fn load_sources(package_identity: PackageIdentity, sources: Vec<SourceInput>) -> Self {
         Self::load(CompilationRequest::new(package_identity, sources))
     }
 
@@ -549,7 +543,7 @@ fn load_source_inputs(
     package_identity: &PackageIdentity,
     package_source_authority: crate::PackageSourceAuthority,
     source_inputs: Vec<SourceInput>,
-) -> Result<(SourceStore, DiagnosticBag), CompilationLoadError> {
+) -> (SourceStore, DiagnosticBag) {
     let mut sources = SourceStore::with_capacity(source_inputs.len());
     let mut source_identities = BTreeSet::new();
     let mut diagnostics = DiagnosticBag::new();
@@ -586,7 +580,7 @@ fn load_source_inputs(
         }
     }
 
-    Ok((sources, diagnostics))
+    (sources, diagnostics)
 }
 
 impl fmt::Debug for Compilation {
@@ -644,10 +638,7 @@ mod tests {
 
     #[test]
     fn empty_compilation_requests_produce_diagnostics() {
-        let compilation = match Compilation::load(CompilationRequest::new(package_identity(), Vec::new())) {
-            Ok(compilation) => compilation,
-            Err(error) => panic!("empty requests should load with diagnostics: {error:?}"),
-        };
+        let compilation = Compilation::load(CompilationRequest::new(package_identity(), Vec::new()));
 
         let diagnostic = bray_testing::single_diagnostic(compilation.source_diagnostics());
 
@@ -679,8 +670,7 @@ mod tests {
 
         let ordinary_request = CompilationRequest::new(standard_library, vec![source_input("module std;", 0)]);
 
-        let ordinary = Compilation::load(ordinary_request)
-            .unwrap_or_else(|error| panic!("ordinary request should load: {error:?}"));
+        let ordinary = Compilation::load(ordinary_request);
 
         assert_eq!(
             diagnostic_kinds(ordinary.source_diagnostics()),
@@ -693,8 +683,7 @@ mod tests {
         let standard_library_request = CompilationRequest::new(standard_library, vec![source_input("module std;", 0)])
             .with_standard_library_source_authority();
 
-        let authorized = Compilation::load(standard_library_request)
-            .unwrap_or_else(|error| panic!("authorized request should load: {error:?}"));
+        let authorized = Compilation::load(standard_library_request);
 
         assert!(authorized.source_diagnostics().is_empty());
 
@@ -702,8 +691,7 @@ mod tests {
             CompilationRequest::new(package_identity(), vec![source_input("module application;", 0)])
                 .with_standard_library_source_authority();
 
-        let invalid = Compilation::load(invalid_authority)
-            .unwrap_or_else(|error| panic!("invalid authority request should load: {error:?}"));
+        let invalid = Compilation::load(invalid_authority);
 
         assert_eq!(
             diagnostic_kinds(invalid.source_diagnostics()),
@@ -738,10 +726,7 @@ mod tests {
             options.clone(),
         );
 
-        let compilation = match Compilation::load(request) {
-            Ok(compilation) => compilation,
-            Err(error) => panic!("test compilation should load: {error:?}"),
-        };
+        let compilation = Compilation::load(request);
 
         assert_eq!(compilation.options(), &options);
         assert_eq!(compilation.worker_budget(), WorkerBudget::serial());
@@ -767,10 +752,7 @@ mod tests {
 
     #[test]
     fn load_diagnostics_do_not_include_syntax_diagnostics() {
-        let compilation = match Compilation::load_sources(package_identity(), vec![source_input("$", 0)]) {
-            Ok(compilation) => compilation,
-            Err(error) => panic!("source-only compilation should load: {error:?}"),
-        };
+        let compilation = Compilation::load_sources(package_identity(), vec![source_input("$", 0)]);
 
         assert!(compilation.source_diagnostics().is_empty());
 
@@ -787,7 +769,7 @@ mod tests {
 
     #[test]
     fn misplaced_known_directives_flow_into_compiler_diagnostics() {
-        let compilation = match Compilation::load_sources(
+        let compilation = Compilation::load_sources(
             package_identity(),
             vec![source_input(
                 r#"
@@ -802,10 +784,7 @@ mod tests {
                 "#,
                 0,
             )],
-        ) {
-            Ok(compilation) => compilation,
-            Err(error) => panic!("test compilation should load: {error:?}"),
-        };
+        );
 
         let invalid_target = bray_testing::diagnostics_of_kind(
             compilation.check_diagnostics(),
@@ -820,13 +799,10 @@ mod tests {
         let invalid_utf8 =
             SourceInput::file_bytes(SourceIdentity::new(20), "bad-utf8.bray", SourceVersion::new(0), vec![0xff]);
 
-        let compilation = match Compilation::load(CompilationRequest::new(
+        let compilation = Compilation::load(CompilationRequest::new(
             package_identity(),
             vec![source_input("$", 0), invalid_utf8],
-        )) {
-            Ok(compilation) => compilation,
-            Err(error) => panic!("compilation should load: {error:?}"),
-        };
+        ));
 
         assert!(compilation.state.declaration_table_result.get().is_none());
 
@@ -851,10 +827,7 @@ mod tests {
     fn compilations_store_utf8_source_load_diagnostics() {
         let invalid = SourceInput::file_bytes(SourceIdentity::new(10), "bad.bray", SourceVersion::new(0), vec![0xff]);
 
-        let compilation = match Compilation::load_sources(package_identity(), vec![source_input("valid", 0), invalid]) {
-            Ok(compilation) => compilation,
-            Err(error) => panic!("invalid UTF-8 should become a diagnostic: {error:?}"),
-        };
+        let compilation = Compilation::load_sources(package_identity(), vec![source_input("valid", 0), invalid]);
 
         let diagnostics = compilation.source_diagnostics();
 
@@ -863,6 +836,7 @@ mod tests {
         assert_eq!(diagnostics.len(), 1);
 
         let diagnostic = bray_testing::single_diagnostic(diagnostics);
+
         assert_eq!(diagnostic.kind(), DiagnosticKind::SourceInvalidUtf8);
         assert_eq!(diagnostic.severity(), SeverityKind::Error);
         assert_eq!(diagnostic.primary_span(), None);
@@ -900,8 +874,7 @@ mod tests {
             "module duplicate;",
         );
 
-        let compilation = Compilation::load_sources(package_identity(), vec![first, duplicate])
-            .unwrap_or_else(|error| panic!("duplicate source input must become a diagnostic: {error:?}"));
+        let compilation = Compilation::load_sources(package_identity(), vec![first, duplicate]);
 
         assert_eq!(compilation.source_count(), 1);
 
@@ -926,10 +899,7 @@ mod tests {
 
     #[test]
     fn check_diagnostics_are_cached() {
-        let compilation = match Compilation::load_sources(package_identity(), vec![source_input("$", 0)]) {
-            Ok(compilation) => compilation,
-            Err(error) => panic!("test compilation should load: {error:?}"),
-        };
+        let compilation = Compilation::load_sources(package_identity(), vec![source_input("$", 0)]);
 
         let first = compilation.check_diagnostics();
         let second = compilation.check_diagnostics();
@@ -939,10 +909,7 @@ mod tests {
 
     #[test]
     fn selected_targets_are_snapshot_inputs_without_requesting_source_queries() {
-        let compilation = match Compilation::load_sources(package_identity(), vec![source_input("module app;", 0)]) {
-            Ok(compilation) => compilation,
-            Err(error) => panic!("test compilation should load: {error:?}"),
-        };
+        let compilation = Compilation::load_sources(package_identity(), vec![source_input("module app;", 0)]);
 
         assert!(compilation.state.syntax_tree_result.get().is_none());
         assert!(compilation.state.declaration_table_result.get().is_none());
@@ -984,10 +951,7 @@ mod tests {
 
     #[test]
     fn concurrent_selected_target_requests_share_one_immutable_context() {
-        let compilation = match Compilation::load_sources(package_identity(), vec![source_input("module app;", 0)]) {
-            Ok(compilation) => compilation,
-            Err(error) => panic!("test compilation should load: {error:?}"),
-        };
+        let compilation = Compilation::load_sources(package_identity(), vec![source_input("module app;", 0)]);
 
         let pointers = std::thread::scope(|scope| {
             let requests = (0..4)
@@ -1039,10 +1003,7 @@ mod tests {
 
     #[test]
     fn source_unit_syntax_is_cached_by_source_id() {
-        let compilation = match Compilation::load_sources(package_identity(), vec![source_input("$", 0)]) {
-            Ok(compilation) => compilation,
-            Err(error) => panic!("test compilation should load: {error:?}"),
-        };
+        let compilation = Compilation::load_sources(package_identity(), vec![source_input("$", 0)]);
 
         let first_syntax = match compilation.source_unit_syntax(SourceId::new(0)) {
             Some(result) => result,
@@ -1164,16 +1125,13 @@ mod tests {
 
     #[test]
     fn declaration_diagnostics_flow_into_check_diagnostics() {
-        let compilation = match Compilation::load_sources(
+        let compilation = Compilation::load_sources(
             package_identity(),
             vec![source_input(
                 "module core; struct Point {} struct Point {}",
                 0,
             )],
-        ) {
-            Ok(compilation) => compilation,
-            Err(error) => panic!("test compilation should load: {error:?}"),
-        };
+        );
 
         assert_eq!(
             diagnostic_kinds(compilation.declaration_diagnostics()),
@@ -1188,13 +1146,8 @@ mod tests {
 
     #[test]
     fn declaration_owned_expression_queries_use_the_same_finalization_path() {
-        let compilation = match Compilation::load_sources(
-            package_identity(),
-            vec![source_input("module app; const size: i32 = 1;", 0)],
-        ) {
-            Ok(compilation) => compilation,
-            Err(error) => panic!("constant compilation must load: {error:?}"),
-        };
+        let compilation =
+            Compilation::load_sources(package_identity(), vec![source_input("module app; const size: i32 = 1;", 0)]);
 
         let key = source_constant_template_key(&compilation);
 
@@ -1280,10 +1233,7 @@ mod tests {
     fn check_diagnostics_merge_available_phase_diagnostics() {
         let invalid = SourceInput::file_bytes(SourceIdentity::new(11), "bad.bray", SourceVersion::new(0), vec![0xff]);
 
-        let compilation = match Compilation::load_sources(package_identity(), vec![source_input("$", 0), invalid]) {
-            Ok(compilation) => compilation,
-            Err(error) => panic!("invalid UTF-8 should become a diagnostic: {error:?}"),
-        };
+        let compilation = Compilation::load_sources(package_identity(), vec![source_input("$", 0), invalid]);
 
         assert_eq!(
             diagnostic_kinds(compilation.check_diagnostics()),
@@ -1305,16 +1255,13 @@ mod tests {
     fn assert_send_sync<T: Send + Sync>() {}
 
     fn declaration_compilation() -> Compilation {
-        match Compilation::load_sources(
+        Compilation::load_sources(
             package_identity(),
             vec![
                 source_input("module core; func first() {}", 0),
                 source_input("module core { const Size: Int = 1; }", 1),
             ],
-        ) {
-            Ok(compilation) => compilation,
-            Err(error) => panic!("test compilation should load: {error:?}"),
-        }
+        )
     }
 
     fn checked_body_compilation() -> Compilation {
@@ -1332,19 +1279,13 @@ mod tests {
             "}\n",
         );
 
-        match Compilation::load_sources(package_identity(), vec![source_input(source, 0)]) {
-            Ok(compilation) => compilation,
-            Err(error) => panic!("checked-body compilation must load: {error:?}"),
-        }
+        Compilation::load_sources(package_identity(), vec![source_input(source, 0)])
     }
 
     fn unit_identity_compilation() -> Compilation {
         let source = concat!("module app;\n", "const size: i32 = 1;\n", "func main()\n", "{\n", "}\n",);
 
-        match Compilation::load_sources(package_identity(), vec![source_input(source, 0)]) {
-            Ok(compilation) => compilation,
-            Err(error) => panic!("unit identity compilation must load: {error:?}"),
-        }
+        Compilation::load_sources(package_identity(), vec![source_input(source, 0)])
     }
 
     fn unit_id(compilation: &Compilation, key: &BoundUnitKey) -> bray_bound_tree::BoundUnitId {
@@ -1432,10 +1373,7 @@ mod tests {
         let request =
             CompilationRequest::with_options(package_identity(), vec![source_input("module app;", 0)], options);
 
-        match Compilation::load(request) {
-            Ok(compilation) => compilation,
-            Err(error) => panic!("test compilation should load: {error:?}"),
-        }
+        Compilation::load(request)
     }
 
     fn declaration_key(value: &str) -> CompilerKnownDeclarationKey {

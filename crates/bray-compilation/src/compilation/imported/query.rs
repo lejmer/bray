@@ -662,8 +662,7 @@ pub(super) mod tests {
         )
         .with_standard_library_root(root);
 
-        let compilation = Compilation::load(request)
-            .unwrap_or_else(|error| panic!("compilation must retain discovery failures: {error:?}"));
+        let compilation = Compilation::load(request);
 
         assert!(compilation.dependency_interfaces().is_empty());
 
@@ -698,7 +697,7 @@ pub(super) mod tests {
         .with_dependency_interfaces([explicit.clone()])
         .with_standard_library_root(root);
 
-        let compilation = Compilation::load(request).expect("fixture input must load");
+        let compilation = Compilation::load(request);
 
         assert_eq!(compilation.dependency_interfaces(), &[explicit]);
         assert!(compilation.native_implementation_inputs().is_empty());
@@ -830,8 +829,7 @@ pub(super) mod tests {
         )
         .with_standard_library_root(root);
 
-        let compilation = Compilation::load(request)
-            .unwrap_or_else(|error| panic!("compilation must retain discovery failures: {error:?}"));
+        let compilation = Compilation::load(request);
 
         assert!(diagnostic_kinds(compilation.check_diagnostics()).contains(&DiagnosticKind::PackageArtifactReadFailed));
     }
@@ -1225,7 +1223,7 @@ pub(super) mod tests {
         )
         .with_dependency_interfaces(dependencies);
 
-        Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"))
+        Compilation::load(request)
     }
 
     fn compilation_with_standard_library_root(root: StandardLibraryRoot) -> Compilation {
@@ -1240,7 +1238,7 @@ pub(super) mod tests {
         )
         .with_standard_library_root(root);
 
-        Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"))
+        Compilation::load(request)
     }
 
     fn write_standard_library_fixture(

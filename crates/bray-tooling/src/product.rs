@@ -4,9 +4,7 @@ use std::{env, ffi::OsString, sync::Arc};
 
 #[cfg(feature = "compiler")]
 use bray_codegen::{CodegenFailure, codegen_failure_diagnostic};
-use bray_compilation::{
-    Compilation, CompilationLoadError, CompilationRequest, PackageInterfaceExportRequest, SelectedTarget,
-};
+use bray_compilation::{PackageInterfaceExportRequest, SelectedTarget};
 #[cfg(feature = "compiler")]
 use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticKind, SeverityKind};
 #[cfg(feature = "compiler")]
@@ -31,11 +29,6 @@ use bray_target::{NativeTarget, ObjectFormat};
 #[cfg(feature = "compiler")]
 use crate::toolchain::{LlvmToolPathError, llvm_tool_path};
 
-/// Loads a compilation without a code-generation backend.
-pub fn load_compilation(request: CompilationRequest) -> Result<Compilation, CompilationLoadError> {
-    Compilation::load(request)
-}
-
 /// Exact failure while constructing an LLVM-backed compilation.
 #[cfg(feature = "compiler")]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -44,8 +37,6 @@ pub enum LlvmCompilationLoadError {
     Tool(LlvmToolPathError),
     /// The LLVM backend could not initialize in the current process.
     BackendInitialization(CodegenFailure),
-    /// Durable compilation state could not be loaded after backend construction.
-    Compilation(CompilationLoadError),
 }
 
 #[cfg(feature = "compiler")]
@@ -56,7 +47,6 @@ impl std::fmt::Display for LlvmCompilationLoadError {
             Self::BackendInitialization(failure) => {
                 write!(formatter, "LLVM backend initialization failed: {failure:?}")
             }
-            Self::Compilation(error) => write!(formatter, "{error}"),
         }
     }
 }
@@ -94,7 +84,6 @@ impl LlvmCompilationLoadError {
                 ),
             },
             Self::BackendInitialization(failure) => codegen_initialization_diagnostic(failure, target),
-            Self::Compilation(error) => error.diagnostic(),
         }
     }
 }
