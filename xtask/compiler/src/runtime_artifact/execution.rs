@@ -18,7 +18,7 @@ use super::smoke::{command_output, standard_library};
 
 // Each fixture is built in development and release modes and must exit with its code. It must write one report line
 // for each cleanup failure that no code receives, and nothing else.
-const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 17] = [
+const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 18] = [
     (
         "ownership-transitions",
         include_str!("../../../fixtures/native-execution/ownership-transitions.bray"),
@@ -48,6 +48,12 @@ const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 17] = [
         include_str!("../../../fixtures/native-execution/ordinary-finalization.bray"),
         0,
         2,
+    ),
+    (
+        "recursive-values",
+        include_str!("../../../fixtures/native-execution/recursive-values.bray"),
+        0,
+        0,
     ),
     (
         "scoped-cleanup",
