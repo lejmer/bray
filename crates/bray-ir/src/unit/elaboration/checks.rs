@@ -1,7 +1,8 @@
 use std::collections::BTreeSet;
 
 use crate::{
-    MirBinaryOperator, MirCall, MirCallTarget, MirOperand, MirOperationId, MirOperationKind, MirUnit, MirValueId, MirValueOrigin,
+    MirBinaryOperator, MirCall, MirCallTarget, MirOperand, MirOperationId, MirOperationKind, MirUnit, MirValueId,
+    MirValueOrigin,
 };
 
 /// Returns the borrows that nothing but predicate calls read. They end with the call, because a predicate only observes.
@@ -87,7 +88,12 @@ pub(super) fn unread_comparisons(unit: &MirUnit) -> BTreeSet<MirOperationId> {
 
         let read = read_values(unit, |id, _| !omitted.contains(&id));
 
-        omitted.extend(candidates.into_iter().filter(|(_, result)| !read.contains(result)).map(|(id, _)| id));
+        omitted.extend(
+            candidates
+                .into_iter()
+                .filter(|(_, result)| !read.contains(result))
+                .map(|(id, _)| id),
+        );
     }
 
     omitted
@@ -113,10 +119,7 @@ const fn is_slice_length(operation: &MirOperationKind) -> bool {
 }
 
 /// Returns the values that the terminators and the chosen operations of a body read.
-fn read_values(
-    unit: &MirUnit,
-    counts: impl Fn(MirOperationId, &MirOperationKind) -> bool,
-) -> BTreeSet<MirValueId> {
+fn read_values(unit: &MirUnit, counts: impl Fn(MirOperationId, &MirOperationKind) -> bool) -> BTreeSet<MirValueId> {
     let mut read = BTreeSet::new();
 
     for (id, operation) in unit.operations_with_ids() {

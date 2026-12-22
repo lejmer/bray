@@ -133,9 +133,7 @@ impl Point<'_, '_> {
         }
 
         // A slice has its length without any of its elements.
-        if effect == MirPlaceEffect::Measure
-            || effect == MirPlaceEffect::Initialize && lies_in(loan, projections)
-        {
+        if effect == MirPlaceEffect::Measure || effect == MirPlaceEffect::Initialize && lies_in(loan, projections) {
             return Ok(false);
         }
 

@@ -39,7 +39,8 @@ fn an_unproven_index_is_checked_for_each_kind_of_access() {
         "func use_it(pos items: &[i64], pos at: usize) -> &i64 { return &items[at]; }",
         "func use_it(pos items: &[i64], pos at: usize) -> i64 { return items[1]; }",
     ] {
-        let program = format!("{access}\nfunc main() {{ let items: [i64; 3] = [1, 2, 3]; _ = use_it(&items[..], 1); }}");
+        let program =
+            format!("{access}\nfunc main() {{ let items: [i64; 3] = [1, 2, 3]; _ = use_it(&items[..], 1); }}");
 
         assert_eq!(generated(&program), (1, 1), "{access}");
     }
@@ -48,9 +49,8 @@ fn an_unproven_index_is_checked_for_each_kind_of_access() {
         "func use_it(pos items: &mut [i64], pos at: usize) { items[at] = 4; }",
         "func use_it(pos items: &mut [i64], pos at: usize) -> &mut i64 { return &mut items[at]; }",
     ] {
-        let program = format!(
-            "{access}\nfunc main() {{ let mut items: [i64; 3] = [1, 2, 3]; use_it(&mut items[..], 1); }}"
-        );
+        let program =
+            format!("{access}\nfunc main() {{ let mut items: [i64; 3] = [1, 2, 3]; use_it(&mut items[..], 1); }}");
 
         assert_eq!(generated(&program), (1, 1), "{access}");
     }
@@ -145,7 +145,12 @@ fn a_proven_index_has_no_check() {
             }
         "#,
     ] {
-        let argument = if body.contains("&[i64]") { "&items[..]" } else { "&items" };
+        let argument = if body.contains("&[i64]") {
+            "&items[..]"
+        } else {
+            "&items"
+        };
+
         let program = format!("{body}\nfunc main() {{ let items: [i64; 3] = [1, 2, 3]; _ = add_up({argument}); }}");
 
         assert_eq!(generated(&program), (0, 0), "{body}");

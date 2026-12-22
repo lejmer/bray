@@ -185,7 +185,7 @@ fn a_loop_over_a_range_proves_that_its_items_lie_in_the_range() {
                 return last;
             }
         "#,
-        &[("total", "last = items[at + 1]")],
+        &[("total", "items[at + 1]")],
     );
 }
 
@@ -738,10 +738,10 @@ fn a_literal_index_has_to_be_in_range() {
             func past_range(pos values: &[u8; 4]) -> u8 executes(total) { return values[1..3][2]; }
         "#,
         &[
-            ("total", "return values[0]"),
-            ("total", "values[3] = 1"),
-            ("total", "return values[7]"),
-            ("total", "return values[1..3][2]"),
+            ("total", "values[0]"),
+            ("total", "values[3]"),
+            ("total", "values[7]"),
+            ("total", "values[1..3][2]"),
         ],
     );
 }

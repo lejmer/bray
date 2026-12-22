@@ -73,6 +73,7 @@ impl Lowerer<'_> {
             )?;
 
             let (success, failure) = self.branch_on_assertion(block, &source, condition)?;
+
             let message = self.assertion_message(Some(report))?;
 
             self.finish_assertion_report(expression, failure, &source, message)?;

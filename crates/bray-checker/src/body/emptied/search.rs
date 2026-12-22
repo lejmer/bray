@@ -246,7 +246,11 @@ impl<'body> Search<'body> {
                 panic!("the asserted check of {check:?} is a branch");
             };
 
-            let taken = if *holds { then_edge } else { else_edge };
+            let taken = if *holds {
+                then_edge
+            } else {
+                else_edge
+            };
 
             taken.target() != target
         })
