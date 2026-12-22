@@ -448,9 +448,9 @@ pub(super) fn validate_clause_roots(
     let entries = [clauses.borrows(), clauses.writes()];
     let entries = entries.into_iter().flatten().flatten().map(|entry| (entry, false, false));
 
-    // An `isolated(...)` postcondition names storage that an input leads to. It is isolated from such storage or from
+    // An `isolated(...)` condition names storage that an input leads to. It is isolated from such storage or from
     // `external`.
-    let isolated = clauses.isolated().iter().flat_map(|isolation| {
+    let isolated = clauses.required().iter().chain(clauses.isolated()).flat_map(|isolation| {
         [
             (isolation.storage(), true, true),
             (isolation.from(), true, false),

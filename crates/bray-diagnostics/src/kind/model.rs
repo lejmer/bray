@@ -373,6 +373,8 @@ define_diagnostic_kinds! {
     /// A `borrows(...)` entry borrows an input that the call owns.
     CheckingBorrowsEntryOwnedInput,
     CheckingBrokenIsolation,
+    /// A call may let a callable reach storage that the callable requires to be isolated.
+    CheckingIsolationNotProven,
     CheckingCircularBorrow,
     /// A value moves out through a raw pointer, and its storage is needed again without one.
     CheckingUnrestoredRawMove,
@@ -994,6 +996,7 @@ impl DiagnosticKind {
             Self::CheckingBorrowsEntryMutableThroughShared => 7174,
             Self::CheckingBorrowsEntryOwnedInput => 7175,
             Self::CheckingBrokenIsolation => 7176,
+            Self::CheckingIsolationNotProven => 7191,
             Self::CheckingCircularBorrow => 7179,
             Self::CheckingUnrestoredRawMove => 7185,
             Self::CheckingMissingTrustBoundary => 7180,
@@ -1400,6 +1403,7 @@ impl DiagnosticKind {
             Self::CheckingBorrowsEntryMutableThroughShared => "checking_borrows_entry_mutable_through_shared",
             Self::CheckingBorrowsEntryOwnedInput => "checking_borrows_entry_owned_input",
             Self::CheckingBrokenIsolation => "checking_broken_isolation",
+            Self::CheckingIsolationNotProven => "checking_isolation_not_proven",
             Self::CheckingCircularBorrow => "checking_circular_borrow",
             Self::CheckingUnrestoredRawMove => "checking_unrestored_raw_move",
             Self::CheckingMissingTrustBoundary => "checking_missing_trust_boundary",

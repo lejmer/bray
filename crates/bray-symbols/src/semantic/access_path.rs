@@ -99,8 +99,8 @@ impl<I: SemanticIds> AccessPath<I> {
     }
 }
 
-/// An `isolated(storage = ..., from = ...)` postcondition of a declaration. After a call, nothing that `from` reaches
-/// holds an indirection whose target lies in the storage that `storage` names.
+/// An `isolated(storage = ..., from = ...)` condition of a declaration: nothing that `from` reaches holds an indirection
+/// whose target lies in the storage that `storage` names.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub struct Isolation<I: SemanticIds = SymbolIds> {
     storage: AccessPath<I>,
@@ -108,7 +108,7 @@ pub struct Isolation<I: SemanticIds = SymbolIds> {
 }
 
 impl<I: SemanticIds> Isolation<I> {
-    /// Creates the postcondition from the storage that nothing points into and the path that it is isolated from.
+    /// Creates the condition from the storage that nothing points into and the path that it is isolated from.
     pub const fn new(storage: AccessPath<I>, from: AccessPath<I>) -> Self {
         Self { storage, from }
     }
@@ -125,17 +125,18 @@ impl<I: SemanticIds> Isolation<I> {
 }
 
 /// What the unconditional `borrows(...)` and `writes(...)` clauses of a declaration, a lambda or a callable type name, and
-/// the `isolated(...)` postconditions of its unconditional `ensures(...)` clauses.
+/// the `isolated(...)` conditions of its unconditional `requires(...)` and `ensures(...)` clauses.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub struct AccessClauses<I: SemanticIds = SymbolIds> {
     borrows: Option<Arc<[AccessPath<I>]>>,
     writes: Option<Arc<[AccessPath<I>]>>,
+    required: Arc<[Isolation<I>]>,
     isolated: Arc<[Isolation<I>]>,
 }
 
 impl<I: SemanticIds> Default for AccessClauses<I> {
     fn default() -> Self {
-        Self::new(None, None, [])
+        Self::new(None, None, [], [])
     }
 }
 
@@ -144,9 +145,15 @@ impl<I: SemanticIds> AccessClauses<I> {
     pub fn new(
         borrows: Option<Arc<[AccessPath<I>]>>,
         writes: Option<Arc<[AccessPath<I>]>>,
+        required: impl IntoIterator<Item = Isolation<I>>,
         isolated: impl IntoIterator<Item = Isolation<I>>,
     ) -> Self {
-        Self { borrows, writes, isolated: shared_slice(isolated) }
+        Self {
+            borrows,
+            writes,
+            required: shared_slice(required),
+            isolated: shared_slice(isolated),
+        }
     }
 
     /// Returns what the `borrows(...)` clause names, when there is one.
@@ -159,6 +166,11 @@ impl<I: SemanticIds> AccessClauses<I> {
         self.writes.as_deref()
     }
 
+    /// Returns the `isolated(...)` conditions that a call requires.
+    pub fn required(&self) -> &[Isolation<I>] {
+        &self.required
+    }
+
     /// Returns the `isolated(...)` postconditions.
     pub fn isolated(&self) -> &[Isolation<I>] {
         &self.isolated
@@ -167,10 +179,14 @@ impl<I: SemanticIds> AccessClauses<I> {
     /// Returns only the `borrows(...)` and `writes(...)` clauses.
     #[must_use]
     pub fn without_isolated(self) -> Self {
-        Self { isolated: Arc::new([]), ..self }
+        Self {
+            required: Arc::new([]),
+            isolated: Arc::new([]),
+            ..self
+        }
     }
 
-    /// Returns the clauses that allow only what these and `other` both allow, with the postconditions of these.
+    /// Returns the clauses that allow only what these and `other` both allow, with the `isolated(...)` conditions of these.
     pub fn narrowed_by(&self, other: &Self) -> Self {
         let both = |left: &Option<Arc<[AccessPath<I>]>>, right: &Option<Arc<[AccessPath<I>]>>| {
             let (Some(left), Some(right)) = (left, right) else {
@@ -192,12 +208,13 @@ impl<I: SemanticIds> AccessClauses<I> {
         Self {
             borrows: both(&self.borrows, &other.borrows),
             writes: both(&self.writes, &other.writes),
+            required: Arc::clone(&self.required),
             isolated: Arc::clone(&self.isolated),
         }
     }
 
-    /// Returns whether there is no clause and no such postcondition.
+    /// Returns whether there is no clause and no such condition.
     pub fn is_empty(&self) -> bool {
-        self.borrows.is_none() && self.writes.is_none() && self.isolated.is_empty()
+        self.borrows.is_none() && self.writes.is_none() && self.required.is_empty() && self.isolated.is_empty()
     }
 }

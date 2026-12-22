@@ -138,9 +138,10 @@ pub(super) fn resolve_access_clauses(
 
     let borrows = resolve(outer.borrows(), &clauses.borrows, false)?;
     let writes = resolve(outer.writes(), &clauses.writes, clauses.is_constant)?;
-    let mut isolated = outer.isolated().to_vec();
 
-    for (storage, from) in clauses.isolated.iter() {
+    let mut resolve = |outer: &[Isolation], conditions: &[(ClausePath, ClausePath)]| -> BindingQueryResult<_> {
+        let mut resolved = outer.to_vec();
+
         let resolve = |entry| {
             Ok(match resolve_clause_path(context, owner, inputs, entry)? {
                 // Only what the inputs lead to can be isolated.
@@ -149,13 +150,20 @@ pub(super) fn resolve_access_clauses(
             })
         };
 
-        match (resolve(storage)?, resolve(from)?) {
-            (Ok(storage), Ok(from)) => isolated.push(Isolation::new(storage, from)),
-            (storage, from) => diagnostics.add_range(storage.err().into_iter().chain(from.err())),
+        for (storage, from) in conditions {
+            match (resolve(storage)?, resolve(from)?) {
+                (Ok(storage), Ok(from)) => resolved.push(Isolation::new(storage, from)),
+                (storage, from) => diagnostics.add_range(storage.err().into_iter().chain(from.err())),
+            }
         }
-    }
 
-    Ok(AccessClauses::new(borrows, writes, isolated))
+        Ok(resolved)
+    };
+
+    let required = resolve(outer.required(), &clauses.required)?;
+    let isolated = resolve(outer.isolated(), &clauses.isolated)?;
+
+    Ok(AccessClauses::new(borrows, writes, required, isolated))
 }
 
 /// Resolves the clauses of the `when(...)` groups on the way from a callable's header down to a group, outermost first.

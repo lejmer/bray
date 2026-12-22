@@ -44,11 +44,13 @@ impl Compilation {
     }
 
     /// Returns what the ends of the values in a body may change besides `calls`, which the body makes itself. This covers
-    /// the arguments that the futures which the body makes hold, because ending such a future ends them.
+    /// the arguments that the futures which the body makes hold, because ending such a future ends them, and values of
+    /// the types in `others`.
     pub(super) fn end_changes(
         &self,
         mir: &MirUnit,
         calls: &EndCalls,
+        others: BTreeSet<TypeId>,
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<BTreeMap<TypeId, EndChanges>, FactQueryError> {
@@ -72,6 +74,7 @@ impl Compilation {
             .iter()
             .filter_map(|operation| operation.kind().ended_type())
             .chain(captured)
+            .chain(others)
         {
             if let Entry::Vacant(entry) = changes.entry(ty) {
                 let effects = self.end_effects_besides(calls, ty, ValueEnding::Whole, checked, cancellation)?;

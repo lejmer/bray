@@ -427,6 +427,7 @@ fn template_semantics(
                         )])),
                         Some(Arc::from([AccessPath::new(AccessPathRoot::External, [])])),
                         [],
+                        [],
                     ))
                     .with_body(true),
                 ),

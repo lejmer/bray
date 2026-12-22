@@ -63,6 +63,7 @@ mod guarded_value_clauses;
 mod immutable_fields;
 mod indexing;
 mod isolated_postconditions;
+mod isolated_requirements;
 mod iterator_elements;
 mod kept_across_await;
 mod lent_borrows;

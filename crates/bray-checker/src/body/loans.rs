@@ -13,7 +13,7 @@ mod state;
 pub use analysis::{BodyLoans, LoanAnalysis};
 pub use declared::{
     BorrowRules, DeclaredInputs, DefaultBorrow, EndChanges, InputBorrows, InputPart, KeptParts, PlacedPart,
-    SharedChanges, StoredBorrows,
+    RequiredIsolation, SharedChanges, StoredBorrows,
 };
 pub(super) use model::Holder;
 pub use model::{Loan, LoanId, LoanOrigin};

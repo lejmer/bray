@@ -670,6 +670,7 @@ mod tests {
                 )])),
                 None,
                 [],
+                [],
             );
 
             let phase_behaviors = CallablePhaseBehaviors::synchronous(callable.phase_behaviors().invocation().clone())

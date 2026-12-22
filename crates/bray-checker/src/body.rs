@@ -19,6 +19,7 @@ mod escapes;
 mod facts;
 mod filled_arrays;
 mod initialization;
+mod isolation_diagnostic;
 mod known;
 mod liveness;
 mod loans;
@@ -62,11 +63,12 @@ pub use emptied::{MovedTypes, UnrestoredMove, unrestored_moves};
 pub use escapes::{BorrowExit, BorrowLimit, EscapingBorrow, escaping_borrows, escaping_results_from, inputs_in_result};
 pub use facts::BodyFacts;
 pub use initialization::{InitializationAnalysis, InitializationState, InitializationStatus};
-pub use known::{cleanups_promise, names_storage, predicate_facts};
+pub use isolation_diagnostic::unproven_isolation_diagnostics;
+pub use known::{UnprovenIsolation, cleanups_promise, names_storage, predicate_facts};
 pub use liveness::{LivenessAnalysis, LivenessState};
 pub use loans::{
     BodyLoans, BorrowRules, DeclaredInputs, DefaultBorrow, EndChanges, InputBorrows, InputPart, KeptParts, Loan,
-    LoanAnalysis, LoanId, LoanOrigin, LoanState, Loans, PlacedPart, SharedChanges, StoredBorrows,
+    LoanAnalysis, LoanId, LoanOrigin, LoanState, Loans, PlacedPart, RequiredIsolation, SharedChanges, StoredBorrows,
 };
 pub use moves::{IncompleteEnd, incomplete_ends};
 pub use obligations::{

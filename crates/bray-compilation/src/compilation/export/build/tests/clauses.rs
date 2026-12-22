@@ -187,3 +187,37 @@ fn a_caller_knows_the_storage_that_another_package_promises() {
         "#,
     );
 }
+
+#[test]
+fn a_caller_shows_the_isolation_that_another_package_requires() {
+    assert_execution_consumer_checks(
+        r#"
+            module api;
+
+            struct Slot { item: &u32; }
+
+            func apart(pos item: &u32, pos slot: &Slot)
+                requires(isolated(storage = item.*, from = slot))
+            {
+            }
+        "#,
+        r#"
+            module app;
+
+            using example.package.api;
+
+            func own(pos slot: &example.package.api.Slot)
+            {
+                let item: u32 = 1;
+
+                example.package.api.apart(&item, slot);
+            }
+
+            func pass(pos item: &u32, pos slot: &example.package.api.Slot)
+                requires(isolated(storage = item.*, from = slot))
+            {
+                example.package.api.apart(item, slot);
+            }
+        "#,
+    );
+}

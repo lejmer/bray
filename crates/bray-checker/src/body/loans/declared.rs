@@ -57,10 +57,29 @@ pub struct DeclaredInputs {
     pub parts: Box<[InputPart<Arc<[AccessPathStep]>>]>,
     /// What a call may change, when a clause of the declaration says it.
     pub writes: Option<WriteSet>,
+    /// The `isolated(...)` conditions that a call requires.
+    pub required: Box<[RequiredIsolation]>,
     /// The `isolated(...)` postconditions, each as the position of the input whose storage nothing points into and the
     /// position of the input that it is isolated from, or none for `external`. Callers and the body read each one for
     /// the whole inputs, which is what the body is checked against.
     pub isolated: Box<[(u32, Option<u32>)]>,
+}
+
+/// An `isolated(...)` condition that a declaration requires, by the positions of the inputs that it names.
+///
+/// Callers show it for the whole inputs, which includes every part that the condition names.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RequiredIsolation {
+    /// The input that names the storage that nothing may point into.
+    pub storage: u32,
+    /// The input that the storage is isolated from, or none for `external`.
+    pub from: Option<u32>,
+    /// Whether the storage is the input itself.
+    pub is_input: bool,
+    /// Whether the storage lies in the target of the input, and not in the input itself.
+    pub in_target: bool,
+    /// Whether the condition names the whole target of the one input and the whole other input.
+    pub whole: bool,
 }
 
 /// A part of a lent input that the clauses of a declaration name.

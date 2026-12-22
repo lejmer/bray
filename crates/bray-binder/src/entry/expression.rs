@@ -566,15 +566,21 @@ fn is_assertion(expression: &ExpressionSyntax) -> bool {
     is_assertion
 }
 
-/// Returns whether an anchor is an `ensures(...)` clause whose entries are all storage predicates, which the
+/// Returns whether an anchor is a `requires(...)` or `ensures(...)` clause whose entries are all storage predicates, which the
 /// declaration's clauses bind. Its unit has no expressions.
 fn holds_only_storage_predicates<C>(binding_context: &C, anchor: bray_declarations::SyntaxAnchor) -> bool
 where
     C: BindingQueryContext + ?Sized,
 {
-    anchor.syntax_kind() == SyntaxKind::EnsuresClause
-        && anchored_descendant::<_, EnsuresClauseSyntax>(binding_context, anchor)
-            .is_some_and(|clause| clause.expressions().all(|expression| crate::is_isolation(&expression)))
+    let conditions = match anchor.syntax_kind() {
+        SyntaxKind::RequiresClause => anchored_descendant::<_, RequiresClauseSyntax>(binding_context, anchor)
+            .map(|clause| clause.expressions().collect::<Vec<_>>()),
+        SyntaxKind::EnsuresClause => anchored_descendant::<_, EnsuresClauseSyntax>(binding_context, anchor)
+            .map(|clause| clause.expressions().collect()),
+        _ => None,
+    };
+
+    conditions.is_some_and(|conditions| conditions.iter().all(crate::is_isolation))
 }
 
 fn anchored_expression_sequence<C>(
@@ -590,9 +596,15 @@ where
         }
         SyntaxKind::WhenClause => anchored_descendant::<_, bray_syntax::WhenClauseSyntax>(binding_context, anchor)
             .map(|clause| vec![clause.condition()]),
-        SyntaxKind::RequiresClause => anchored_descendant::<_, RequiresClauseSyntax>(binding_context, anchor)
-            .map(|clause| clause.expressions().collect()),
-        // The declaration's clauses bind a storage predicate, because its arguments are access paths.
+        // The declaration's clauses bind `isolated`, because its arguments are access paths.
+        SyntaxKind::RequiresClause => {
+            anchored_descendant::<_, RequiresClauseSyntax>(binding_context, anchor).map(|clause| {
+                clause
+                    .expressions()
+                    .filter(|expression| !crate::is_isolation(expression))
+                    .collect()
+            })
+        }
         SyntaxKind::EnsuresClause => {
             anchored_descendant::<_, EnsuresClauseSyntax>(binding_context, anchor).map(|clause| {
                 clause
