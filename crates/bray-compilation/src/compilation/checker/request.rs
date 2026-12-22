@@ -97,6 +97,17 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         crate::compilation::implementation::witness_callable(&self.binding_context, callable, requirement, *witness)
     }
 
+    fn implemented_predicate(
+        &self,
+        predicate: bray_symbols::PredicateInstanceData,
+        implementation: ImplementationInstanceId,
+    ) -> CheckerQueryResult<Option<bray_symbols::PredicateInstanceData>> {
+        self.binding_context
+            .compilation()
+            .implemented_predicate(predicate, implementation, self.binding_context.cancellation())
+            .map_err(checker_query_error)
+    }
+
     fn with_declared_promises(
         &self,
         signature: bray_symbols::CallableSignature,

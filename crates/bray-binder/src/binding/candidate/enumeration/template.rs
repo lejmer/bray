@@ -1,10 +1,14 @@
 use bray_base::Cancellation;
-use bray_bound_tree::{CallableDeclarationTemplate, CallableParameterDefaultTemplate};
+use bray_bound_tree::{
+    CallableCandidateTemplateState, CallableDeclarationTemplate, CallableParameterDefaultTemplate,
+    PredicateCandidateTemplate,
+};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AnySymbolId, CallableContractTemplateQuery, CallableDefinitionId, CallableParameterDefaultTemplateQuery,
     CallableSignatureQuery, CallableSymbolId, GenericArgumentTemplate, GenericDeclarationTemplate,
-    GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionId,
+    GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionId, ImplementationRequirementKey,
+    PredicateSignatureTemplateQuery, TraitPredicateMemberSymbolId,
 };
 use bray_syntax::GenericArgumentSyntax;
 
@@ -160,6 +164,93 @@ where
         return Ok(DiagnosticResult::without_diagnostics(None));
     };
 
+    let mut diagnostics = DiagnosticBag::new();
+
+    let Some((generic, generic_arguments)) = bind_member_generics(
+        context,
+        owner,
+        inherited,
+        CallGenericContext { arguments, scope },
+        &mut diagnostics,
+    )?
+    else {
+        return Ok(DiagnosticResult::new(None, diagnostics));
+    };
+
+    let declaration = callable_declaration_template(context, symbol, generic, generic_arguments)?
+        .and_then(|(declaration, has_diagnostics)| (!has_diagnostics).then_some(declaration));
+
+    Ok(DiagnosticResult::new(declaration, diagnostics))
+}
+
+/// Binds a call of a trait's predicate on the type of `requirement`.
+pub fn bind_trait_predicate_template<C>(
+    context: &C,
+    predicate: TraitPredicateMemberSymbolId,
+    requirement: ImplementationRequirementKey,
+    arguments: &[GenericArgumentSyntax],
+    scope: &TypeExpressionScope,
+) -> BindingQueryResult<DiagnosticResult<Option<PredicateCandidateTemplate>>, C::UpstreamError>
+where
+    C: BindingQueryContext,
+    C::SymbolSemantics:
+        SymbolQueryProvider<GenericDeclarationTemplateQuery> + SymbolQueryProvider<PredicateSignatureTemplateQuery>,
+{
+    let mut diagnostics = DiagnosticBag::new();
+    let owner = GenericOwnerId::try_new(predicate.into()).expect("a predicate of a trait can be generic");
+
+    let inherited = context
+        .semantic_values()
+        .trait_application_data(requirement.trait_application())
+        .substitution();
+
+    let Some((generic, generic_arguments)) = bind_member_generics(
+        context,
+        owner,
+        inherited,
+        CallGenericContext { arguments, scope },
+        &mut diagnostics,
+    )?
+    else {
+        return Ok(DiagnosticResult::new(None, diagnostics));
+    };
+
+    let (signature, signature_diagnostics) =
+        resolve_symbol_query_value::<_, PredicateSignatureTemplateQuery>(context, predicate.into())?;
+
+    let key = context
+        .symbol_key(predicate.into())?
+        .expect("a predicate of a trait has a key")
+        .clone();
+
+    let template = (!signature_diagnostics).then(|| {
+        PredicateCandidateTemplate::new(
+            key,
+            predicate.into(),
+            signature,
+            generic,
+            generic_arguments,
+            CallableCandidateTemplateState::Visible,
+        )
+        .with_requirement(requirement)
+    });
+
+    Ok(DiagnosticResult::new(template, diagnostics))
+}
+
+/// Binds the generic parameters of a member together with those of the declaration that `inherited` has arguments for.
+/// Returns `None` when one of the declarations or of the arguments has errors.
+fn bind_member_generics<C>(
+    context: &C,
+    owner: GenericOwnerId,
+    inherited: GenericSubstitutionId,
+    call: CallGenericContext<'_>,
+    diagnostics: &mut DiagnosticBag,
+) -> BindingQueryResult<Option<(GenericDeclarationTemplate, Vec<GenericArgumentTemplate>)>, C::UpstreamError>
+where
+    C: BindingQueryContext,
+    C::SymbolSemantics: SymbolQueryProvider<GenericDeclarationTemplateQuery>,
+{
     let inherited = context.semantic_values().generic_substitution_data(inherited);
 
     let (inherited_declaration, inherited_diagnostics) =
@@ -169,16 +260,9 @@ where
         resolve_symbol_query_value::<_, GenericDeclarationTemplateQuery>(context, owner)?;
 
     let generic = combined_generic_declaration(owner, &inherited_declaration, &direct_declaration);
-    let mut diagnostics = DiagnosticBag::new();
 
-    let Some(direct_arguments) = bind_generic_arguments(
-        context,
-        CallGenericContext { arguments, scope },
-        &direct_declaration,
-        &mut diagnostics,
-    )?
-    else {
-        return Ok(DiagnosticResult::new(None, diagnostics));
+    let Some(direct_arguments) = bind_generic_arguments(context, call, &direct_declaration, diagnostics)? else {
+        return Ok(None);
     };
 
     if inherited.bindings().len() != inherited_declaration.parameters().len() {
@@ -189,19 +273,12 @@ where
         .bindings()
         .iter()
         .map(|binding| GenericArgumentTemplate::Resolved(binding.argument()))
-        .chain(direct_arguments.arguments);
+        .chain(direct_arguments.arguments)
+        .collect();
 
-    let declaration = callable_declaration_template(context, symbol, generic, generic_arguments)?.and_then(
-        |(declaration, declaration_diagnostics)| {
-            (!inherited_diagnostics
-                && !direct_diagnostics
-                && !direct_arguments.has_diagnostics
-                && !declaration_diagnostics)
-                .then_some(declaration)
-        },
-    );
+    let has_diagnostics = inherited_diagnostics || direct_diagnostics || direct_arguments.has_diagnostics;
 
-    Ok(DiagnosticResult::new(declaration, diagnostics))
+    Ok((!has_diagnostics).then_some((generic, generic_arguments)))
 }
 
 pub(super) fn combined_generic_declaration(

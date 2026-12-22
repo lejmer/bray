@@ -88,6 +88,23 @@ pub trait BindingQueryContext: Send + Sync {
         Ok(self.symbols().lookup_member(owner, name))
     }
 
+    /// Finds the predicate of a trait that `name` alone means inside a member of the trait or of an implementation of it,
+    /// with the type and the trait that it is named on: the trait's own `Self`, or the type that the implementation is
+    /// for.
+    fn own_trait_predicate(
+        &self,
+        _member: AnySymbolId,
+        _name: &str,
+    ) -> BindingQueryResult<
+        Option<(
+            bray_symbols::TraitPredicateMemberSymbolId,
+            bray_symbols::ImplementationRequirementKey,
+        )>,
+        Self::UpstreamError,
+    > {
+        Ok(None)
+    }
+
     /// Resolves the longest selected dependency package prefix of a qualified source path.
     fn imported_path_root(
         &self,

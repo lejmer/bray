@@ -497,9 +497,9 @@ impl TrustedConditions<'_, '_> {
     /// Returns the pointers that a condition says someone owns memory at.
     fn owned_pointers<'a>(&self, condition: &'a ExecutionCondition) -> Vec<&'a ExecutionCondition> {
         if let ExecutionConditionKind::Trusted(claimed) = condition.kind()
-            && let ExecutionConditionKind::Predicate(predicate, _, arguments) = claimed.kind()
+            && let ExecutionConditionKind::Predicate(predicate, arguments) = claimed.kind()
         {
-            let known = self.premises.groups.types().memory_predicate(*predicate);
+            let known = self.premises.groups.types().memory_predicate(predicate.definition());
 
             return arguments
                 .first()

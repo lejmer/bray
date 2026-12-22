@@ -145,8 +145,12 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
             .collect::<Result<Vec<_>, _>>()?;
 
         if let Some(predicate) = PredicateDefinitionSymbolId::try_from_any(symbol) {
-            return self
-                .predicate_application(bray_symbols::PredicateInstanceData::new(predicate, substitution), inputs);
+            let requirement = dispatch.and_then(bray_bound_tree::CheckedTemplateDispatch::requirement);
+
+            return self.predicate_application(
+                bray_symbols::PredicateInstanceData::new(predicate, substitution).with_requirement(requirement),
+                inputs,
+            );
         }
 
         let implementation = dispatch
@@ -200,12 +204,7 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
             .predicate_input_types(&reference, self.cancellation)?
             .into_iter()
             .map(|ty| {
-                let ty = self
-                    .values
-                    .substitute_type(ty, predicate.substitution())
-                    .map_err(FactQueryError::SemanticValueStore)?;
-
-                let ty = self.predicate_type(ty)?;
+                let ty = self.predicate_type(self.compilation.predicate_type(ty, predicate)?)?;
 
                 self.values
                     .intern_type(bray_symbols::TypeData::Borrow { kind: bray_symbols::BorrowKind::Shared, target: ty })

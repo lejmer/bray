@@ -1,4 +1,4 @@
-use bray_binder::SymbolQueryProvider;
+use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
     CallableContractClause, CallableContractSet, CallableContractsQuery, CallablePhaseBehavior, CallableSignatureQuery,
@@ -178,10 +178,16 @@ fn added_requirement(
             };
 
             match provided.condition() {
-                Some(condition) => bray_checker::execution_condition_follows(
-                    &bray_checker::execution_condition_from_type_term(context.values, condition, input_count)?,
-                    established,
-                ),
+                Some(condition) => {
+                    let condition =
+                        bray_checker::execution_condition_from_type_term(context.values, condition, input_count)?;
+
+                    bray_checker::execution_condition_follows(&condition, established) || {
+                        let known = with_predicate_meanings(context, established, &condition)?;
+
+                        bray_checker::execution_condition_follows(&condition, &known)
+                    }
+                }
                 None => false,
             }
         };
@@ -192,6 +198,29 @@ fn added_requirement(
     }
 
     Ok(None)
+}
+
+/// Returns what is established together with what the traits' predicates mean that it or `condition` names.
+fn with_predicate_meanings(
+    context: &CompatibilityContext<'_, '_>,
+    established: &[bray_checker::ExecutionCondition],
+    condition: &bray_checker::ExecutionCondition,
+) -> Result<Vec<bray_checker::ExecutionCondition>, FactQueryError> {
+    let cancellation = context.binding_context.cancellation();
+    let compilation = context.binding_context.compilation();
+    let mut known = established.to_vec();
+
+    known.push(condition.clone());
+
+    let meanings = bray_checker::body::predicate_facts(context.values, &known, |predicate| {
+        compilation.named_predicate(predicate, &[], cancellation)
+    })?;
+
+    // The condition itself is what a proof has to find.
+    known.pop();
+    known.extend(meanings);
+
+    Ok(known)
 }
 
 /// Returns the conditions that the trait member's callers establish, written for the implementation member.

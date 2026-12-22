@@ -23,7 +23,7 @@ pub(in crate::compilation::operation) struct ResolvedCallableMember {
     pub(super) template: Option<bray_bound_tree::CallableDeclarationTemplate>,
 }
 
-fn member_call_generic_arguments(
+pub(super) fn member_call_generic_arguments(
     compilation: &Compilation,
     unit: &bray_bound_tree::BoundUnit,
     expression: BoundExpressionId,

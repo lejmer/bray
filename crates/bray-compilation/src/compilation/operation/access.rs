@@ -3,6 +3,7 @@ mod completion;
 mod constrained;
 mod index;
 mod member;
+mod predicate;
 mod selected;
 mod subject;
 mod target;

@@ -400,7 +400,7 @@ impl SymbolRelationshipKind {
                 is_interface_callable(owner)
                     && matches!(member, SymbolKind::CallableParameter | SymbolKind::ReceiverParameter)
             }
-            Self::PredicateParameter => owner == SymbolKind::Predicate && member == SymbolKind::PredicateParameter,
+            Self::PredicateParameter => is_predicate(owner) && member == SymbolKind::PredicateParameter,
             Self::OverloadArm => matches!(owner, SymbolKind::CallableOverload | SymbolKind::ImplementationOverload),
             Self::ImplementationFulfillment => {
                 matches!(
@@ -411,6 +411,13 @@ impl SymbolRelationshipKind {
             Self::DefaultProvider => is_default_provider_pair(owner, member),
         }
     }
+}
+
+const fn is_predicate(kind: SymbolKind) -> bool {
+    matches!(
+        kind,
+        SymbolKind::Predicate | SymbolKind::TraitPredicateMember | SymbolKind::TraitPredicateFulfillment
+    )
 }
 
 const fn is_module_member(kind: SymbolKind) -> bool {
@@ -645,9 +652,14 @@ mod tests {
                 &callable_owners(),
                 &[SymbolKind::CallableParameter, SymbolKind::ReceiverParameter],
             ),
-            SymbolRelationshipKind::PredicateParameter => {
-                vec![(SymbolKind::Predicate, SymbolKind::PredicateParameter)]
-            }
+            SymbolRelationshipKind::PredicateParameter => cross(
+                &[
+                    SymbolKind::Predicate,
+                    SymbolKind::TraitPredicateMember,
+                    SymbolKind::TraitPredicateFulfillment,
+                ],
+                &[SymbolKind::PredicateParameter],
+            ),
             SymbolRelationshipKind::OverloadArm => cross(
                 &[
                     SymbolKind::CallableOverload,

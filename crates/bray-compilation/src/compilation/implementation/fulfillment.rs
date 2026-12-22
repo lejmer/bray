@@ -2,10 +2,11 @@ use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
     AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableSignatureQuery, ExternalDeclarationIdentity,
-    ExternalSymbolKeyData, GenericArgument, GenericOwnerId, GenericSubstitutionData, ImplementationCoherenceQuery,
-    ImplementationInstanceId, ImplementationRequirementKey, ImplementationSymbolId, SymbolKeyData, SymbolQueryRequest,
-    TraitApplicationData, TraitCallableFulfillmentSymbolId, TraitCallableMemberSymbolId, TraitSymbolId,
-    TraitTypeFulfillmentSymbolId, TraitTypeFulfillmentValueQuery, TraitTypeMemberSymbolId, TypeId,
+    ExternalSymbolKeyData, GenericArgument, GenericOwnerId, GenericSubstitutionData, GenericSubstitutionId,
+    ImplementationCoherenceQuery, ImplementationInstanceId, ImplementationRequirementKey, ImplementationSymbolId,
+    SymbolKeyData, SymbolQueryRequest, TraitApplicationData, TraitCallableFulfillmentSymbolId,
+    TraitCallableMemberSymbolId, TraitSymbolId, TraitTypeFulfillmentSymbolId, TraitTypeFulfillmentValueQuery,
+    TraitTypeMemberSymbolId, TypeId,
 };
 
 use super::super::binder::{CompilationBindingContext, binding_query_error};
@@ -16,6 +17,7 @@ pub(in crate::compilation) struct ImplementationFulfillments<'symbols> {
     pub(in crate::compilation) callables: &'symbols [TraitCallableFulfillmentSymbolId],
     pub(in crate::compilation) types: &'symbols [TraitTypeFulfillmentSymbolId],
     pub(in crate::compilation) constants: &'symbols [bray_symbols::TraitConstantFulfillmentSymbolId],
+    pub(in crate::compilation) predicates: &'symbols [bray_symbols::TraitPredicateFulfillmentSymbolId],
 }
 
 pub(in crate::compilation) enum TypeValuedMemberResolution {
@@ -161,6 +163,7 @@ pub(in crate::compilation) fn implementation_fulfillments<'binding_context>(
                     callables: symbol.callable_fulfillments(),
                     types: symbol.type_fulfillments(),
                     constants: symbol.constant_fulfillments(),
+                    predicates: symbol.predicate_fulfillments(),
                 })
         }
         ImplementationSymbolId::UnnamedTrait(id) => {
@@ -171,6 +174,7 @@ pub(in crate::compilation) fn implementation_fulfillments<'binding_context>(
                     callables: symbol.callable_fulfillments(),
                     types: symbol.type_fulfillments(),
                     constants: symbol.constant_fulfillments(),
+                    predicates: symbol.predicate_fulfillments(),
                 })
         }
         ImplementationSymbolId::NamedTrait(id) => {
@@ -181,6 +185,7 @@ pub(in crate::compilation) fn implementation_fulfillments<'binding_context>(
                     callables: symbol.callable_fulfillments(),
                     types: symbol.type_fulfillments(),
                     constants: symbol.constant_fulfillments(),
+                    predicates: symbol.predicate_fulfillments(),
                 })
         }
     };
@@ -199,6 +204,7 @@ pub(in crate::compilation) fn implementation_fulfillments<'binding_context>(
                     callables: symbol.callable_fulfillments(),
                     types: symbol.type_fulfillments(),
                     constants: symbol.constant_fulfillments(),
+                    predicates: symbol.predicate_fulfillments(),
                 }),
             ImplementationSymbolId::UnnamedTrait(id) => imported
                 .and_then(|symbols| symbols.unnamed_trait_implementation(id))
@@ -206,6 +212,7 @@ pub(in crate::compilation) fn implementation_fulfillments<'binding_context>(
                     callables: symbol.callable_fulfillments(),
                     types: symbol.type_fulfillments(),
                     constants: symbol.constant_fulfillments(),
+                    predicates: symbol.predicate_fulfillments(),
                 }),
             ImplementationSymbolId::NamedTrait(id) => imported
                 .and_then(|symbols| symbols.named_trait_implementation(id))
@@ -213,6 +220,7 @@ pub(in crate::compilation) fn implementation_fulfillments<'binding_context>(
                     callables: symbol.callable_fulfillments(),
                     types: symbol.type_fulfillments(),
                     constants: symbol.constant_fulfillments(),
+                    predicates: symbol.predicate_fulfillments(),
                 }),
         };
 
@@ -232,6 +240,17 @@ pub(in crate::compilation) fn selected_callable(
 ) -> Result<Option<TraitCallableFulfillmentSymbolId>, FactQueryError> {
     let name =
         fulfillment_name(binding_context, member.into())?.expect("checked trait callable member retains its name");
+
+    matching_fulfillment(binding_context, fulfillments, name)
+}
+
+/// Returns the predicate that an implementation has for a predicate of its trait.
+pub(in crate::compilation) fn selected_predicate(
+    binding_context: &CompilationBindingContext<'_>,
+    fulfillments: &[bray_symbols::TraitPredicateFulfillmentSymbolId],
+    member: bray_symbols::TraitPredicateMemberSymbolId,
+) -> Result<Option<bray_symbols::TraitPredicateFulfillmentSymbolId>, FactQueryError> {
+    let name = fulfillment_name(binding_context, member.into())?.expect("a trait's predicate has a name");
 
     matching_fulfillment(binding_context, fulfillments, name)
 }
@@ -353,11 +372,28 @@ pub(in crate::compilation) fn instantiate_implementation_member(
     selected: CallableInstanceData,
     member: CallableInstanceData,
 ) -> Result<CallableInstanceData, FactQueryError> {
+    let definition = selected.definition();
+
+    let substitution = instantiate_fulfillment(
+        binding_context,
+        (definition.symbol(), selected.substitution()),
+        member.substitution(),
+    )?;
+
+    Ok(CallableInstanceData::new(definition, substitution))
+}
+
+/// Returns the arguments of an implementation's member `selected` for a use of the trait's member with
+/// `member_substitution`: those of the implementation, with the use's arguments for the generic parameters of the
+/// member itself.
+pub(in crate::compilation) fn instantiate_fulfillment(
+    binding_context: &CompilationBindingContext<'_>,
+    (selected, substitution): (AnySymbolId, GenericSubstitutionId),
+    member_substitution: GenericSubstitutionId,
+) -> Result<GenericSubstitutionId, FactQueryError> {
     let values = binding_context.semantic_values();
-
-    let member_substitution = values.generic_substitution_data(member.substitution());
-
-    let selected_substitution = values.generic_substitution_data(selected.substitution());
+    let member_substitution = values.generic_substitution_data(member_substitution);
+    let selected_substitution = values.generic_substitution_data(substitution);
 
     let member_parameters = binding_context
         .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::GenericDeclarationTemplateQuery>::new(
@@ -383,7 +419,7 @@ pub(in crate::compilation) fn instantiate_implementation_member(
         })
         .collect::<Result<Vec<_>, _>>()?;
 
-    let substitution = GenericSubstitutionData::try_new(
+    let own = GenericSubstitutionData::try_new(
         selected_substitution.owner(),
         selected_parameters.value().parameters().iter().copied(),
         arguments,
@@ -393,11 +429,11 @@ pub(in crate::compilation) fn instantiate_implementation_member(
         cause,
     })?;
 
-    let substitution = values
-        .intern_generic_substitution(substitution)
+    let own = values
+        .intern_generic_substitution(own)
         .map_err(FactQueryError::SemanticValueStore)?;
 
-    callable_instance(values, selected.definition().symbol(), [selected.substitution(), substitution])
+    super::super::substitution::substitution_for_owner(values, selected, [substitution, own])
 }
 
 pub(in crate::compilation) fn callable_instance(

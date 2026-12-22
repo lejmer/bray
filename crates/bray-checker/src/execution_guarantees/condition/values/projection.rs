@@ -3,11 +3,7 @@ use crate::execution_guarantees::ExecutionObservationKind as ObservationKind;
 use std::sync::Arc;
 
 impl ExecutionCondition {
-    pub(crate) fn predicate(
-        predicate: bray_symbols::PredicateDefinitionSymbolId,
-        substitution: bray_symbols::GenericSubstitutionId,
-        mut arguments: Vec<Self>,
-    ) -> Self {
+    pub(crate) fn predicate(predicate: bray_symbols::PredicateInstanceData, mut arguments: Vec<Self>) -> Self {
         for argument in &mut arguments {
             *argument = argument.predicate_observation();
         }
@@ -18,7 +14,7 @@ impl ExecutionCondition {
             }
         }
 
-        ExecutionCondition::new(K::Predicate(predicate, substitution, arguments.into()))
+        ExecutionCondition::new(K::Predicate(predicate, arguments.into()))
     }
 
     /// Canonicalizes the reached observation shared by predicates and their preservation checks.

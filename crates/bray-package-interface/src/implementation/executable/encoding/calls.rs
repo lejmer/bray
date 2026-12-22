@@ -75,6 +75,14 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                         self.wire.write_u32(1);
                         self.symbol(predicate.definition().into_any())?;
                         self.substitution(predicate.substitution())?;
+
+                        match predicate.requirement() {
+                            Some(requirement) => {
+                                self.wire.write_u32(1);
+                                self.implementation_requirement(requirement)?;
+                            }
+                            None => self.wire.write_u32(0),
+                        }
                     }
                     bray_ir::MirPredicateReference::Condition { condition, input_types } => {
                         self.wire.write_u32(2);

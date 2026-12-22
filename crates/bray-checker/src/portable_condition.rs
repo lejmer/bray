@@ -1,8 +1,10 @@
 use bray_bound_tree::{BoundReferenceTarget, StorageProjection};
-use bray_diagnostics::{DiagnosticCondition as Condition, DiagnosticConditionProjection as Projection};
+use bray_diagnostics::{
+    DiagnosticCondition as Condition, DiagnosticConditionProjection as Projection, DiagnosticName, DiagnosticType,
+};
 use bray_symbols::{AnySymbolId, ConstantValueKind, SymbolName};
 
-use crate::diagnostic::declaration_path;
+use crate::diagnostic::{declaration_path, diagnostic_type_within};
 use crate::execution_guarantees::ExecutionCallee;
 use crate::{CheckerQueryResult, CheckerRequestContext, ExecutionCondition, PlaceRoot, ValueName, ValueOrigin};
 
@@ -97,7 +99,7 @@ fn condition<C: CheckerRequestContext + ?Sized>(
                 .iter()
                 .map(|argument| match argument {
                     Condition::Named(path) => {
-                        let old = bray_diagnostics::DiagnosticName::of(&old);
+                        let old = DiagnosticName::of(&old);
 
                         Condition::Named(std::iter::once(old).chain(path.iter().cloned()).collect())
                     }
@@ -108,14 +110,34 @@ fn condition<C: CheckerRequestContext + ?Sized>(
             condition(&Scope { context: scope.context, arguments: &arguments }, base, budget)?
         }
         crate::ExecutionConditionKind::Observation { owner, .. } => condition(scope, owner, budget)?,
-        crate::ExecutionConditionKind::Predicate(predicate, substitution, arguments) => {
-            application(scope, predicate.into_any(), *substitution, arguments, budget)?
+        crate::ExecutionConditionKind::Predicate(predicate, arguments) => {
+            let context = scope.context();
+            let definition = predicate.definition().into_any();
+
+            let (subject, path) = match predicate.requirement() {
+                Some(requirement) => {
+                    let application = context
+                        .semantic_values()
+                        .trait_application_data(requirement.trait_application());
+
+                    let mut path = declaration_path(context, application.definition().into())?;
+
+                    path.extend(context.member_name(definition)?.map(DiagnosticName::of));
+
+                    (Some(diagnostic_type_within(context, requirement.subject(), budget)?), path)
+                }
+                None => (None, declaration_path(context, definition)?),
+            };
+
+            application(scope, subject, path, predicate.substitution(), arguments, budget)?
         }
         crate::ExecutionConditionKind::Call(ExecutionCallee::Default(provider, _), ..) => {
             default_value(scope, *provider)?
         }
         crate::ExecutionConditionKind::Call(callable, _, _, arguments, _) => {
-            application(scope, callable.symbol(), callable.substitution(), arguments, budget)?
+            let path = declaration_path(scope.context(), callable.symbol())?;
+
+            application(scope, None, path, callable.substitution(), arguments, budget)?
         }
         crate::ExecutionConditionKind::Operation(operation, operands) => {
             // An equality of floating-point numbers is shown as it was written.
@@ -161,6 +183,7 @@ fn condition<C: CheckerRequestContext + ?Sized>(
             Condition::Named(declaration_path(scope.context(), (*variant).into())?)
         }
         crate::ExecutionConditionKind::Tagged(variant, value) => Condition::Application {
+            subject: None,
             path: declaration_path(scope.context(), (*variant).into())?,
             types: Vec::new(),
             arguments: vec![condition(scope, value, budget)?],
@@ -189,7 +212,8 @@ fn condition<C: CheckerRequestContext + ?Sized>(
 
 fn application<C: CheckerRequestContext + ?Sized>(
     scope: &Scope<'_, C>,
-    symbol: AnySymbolId,
+    subject: Option<DiagnosticType>,
+    path: Vec<DiagnosticName>,
     substitution: bray_symbols::GenericSubstitutionId,
     arguments: &[ExecutionCondition],
     budget: &mut usize,
@@ -213,11 +237,7 @@ fn application<C: CheckerRequestContext + ?Sized>(
         })
         .collect::<Result<_, _>>()?;
 
-    Ok(Condition::Application {
-        path: declaration_path(scope.context(), symbol)?,
-        types,
-        arguments,
-    })
+    Ok(Condition::Application { subject, path, types, arguments })
 }
 
 /// Whether a call uses a default value for an argument.

@@ -25,6 +25,7 @@ fn witness_transfer_failures_name_the_operation_and_owning_guarantee() {
             kind,
             carrier: DiagnosticCondition::Source(crate::test_support::snippet("owner")),
             guarantee: DiagnosticCondition::Application {
+                subject: None,
                 path: vec![
                     crate::test_support::name("app"),
                     crate::test_support::name("live"),

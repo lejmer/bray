@@ -259,9 +259,12 @@ fn add_statements<'condition>(
 ) {
     match condition.kind() {
         ExecutionConditionKind::Trusted(claimed) => add_statements(claimed, affirms, denies, into),
-        ExecutionConditionKind::Predicate(predicate, _, arguments) => {
-            into.push(Statement { predicate: *predicate, arguments, affirms, denies })
-        }
+        ExecutionConditionKind::Predicate(predicate, arguments) => into.push(Statement {
+            predicate: predicate.definition(),
+            arguments,
+            affirms,
+            denies,
+        }),
         ExecutionConditionKind::Operation(BoundOperator::LogicalAnd | BoundOperator::LogicalOr, parts) => {
             parts.iter().for_each(|part| add_statements(part, affirms, denies, into));
         }

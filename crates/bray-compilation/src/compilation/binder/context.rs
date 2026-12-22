@@ -363,6 +363,19 @@ impl BindingQueryContext for CompilationBindingContext<'_> {
         CompilationBindingContext::lookup_member(self, owner, name)
     }
 
+    fn own_trait_predicate(
+        &self,
+        member: AnySymbolId,
+        name: &str,
+    ) -> BindingQueryResult<
+        Option<(
+            bray_symbols::TraitPredicateMemberSymbolId,
+            bray_symbols::ImplementationRequirementKey,
+        )>,
+    > {
+        crate::compilation::trait_predicate::own_trait_predicate(self, member, name)
+    }
+
     fn imported_path_root(&self, components: &[&str]) -> BindingQueryResult<Option<ImportedPathRoot<'_>>> {
         CompilationBindingContext::imported_path_root(self, components)
     }

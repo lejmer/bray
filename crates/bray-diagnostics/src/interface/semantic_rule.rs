@@ -95,6 +95,8 @@ define_interface_rules! {
         TraitConstantMemberKind => "trait_constant_member_kind";
         /// A trait function names a symbol that is not a function of a trait.
         TraitCallableMemberKind => "trait_callable_member_kind";
+        /// A trait predicate names a symbol that is not a predicate of a trait.
+        TraitPredicateMemberKind => "trait_predicate_member_kind";
         /// A parameter belongs to another declaration.
         ParameterOwner => "parameter_owner";
         /// A trait member belongs to another trait than the applied trait.

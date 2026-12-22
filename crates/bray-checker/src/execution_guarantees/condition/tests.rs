@@ -147,13 +147,10 @@ fn predicate_substitution_distinguishes_value_reads_from_explicit_loans() {
     let definition = bray_symbols::FunctionSymbolId::from_symbol_id(bray_symbols::SymbolId::new(901));
     let callable = crate::test_support::callable_instance(definition.into());
     let predicate = bray_symbols::PredicateSymbolId::from_symbol_id(bray_symbols::SymbolId::new(902));
+    let applied = bray_symbols::PredicateInstanceData::new(predicate.into(), callable.substitution());
     let field_value = input(0).project(projection);
 
-    let condition = ExecutionCondition::predicate(
-        predicate.into(),
-        callable.substitution(),
-        vec![field_value.clone(), field_value.borrowed()],
-    );
+    let condition = ExecutionCondition::predicate(applied, vec![field_value.clone(), field_value.borrowed()]);
 
     let arguments = BTreeMap::from([(ValueName::argument(SymbolOrdinal::new(0)), input(1).borrowed())]);
 
@@ -166,15 +163,10 @@ fn predicate_substitution_distinguishes_value_reads_from_explicit_loans() {
 
     assert_eq!(
         instantiated,
-        ExecutionCondition::predicate(
-            predicate.into(),
-            callable.substitution(),
-            vec![expected.clone(), expected.borrowed()]
-        )
+        ExecutionCondition::predicate(applied, vec![expected.clone(), expected.borrowed()])
     );
 
-    let condition =
-        ExecutionCondition::predicate(predicate.into(), callable.substitution(), vec![input(0), input(0).borrowed()]);
+    let condition = ExecutionCondition::predicate(applied, vec![input(0), input(0).borrowed()]);
 
     let copied = ExecutionCondition::scalar_observation(input(2), input(1).borrowed());
 
@@ -182,7 +174,7 @@ fn predicate_substitution_distinguishes_value_reads_from_explicit_loans() {
 
     assert_eq!(
         instantiated,
-        ExecutionCondition::predicate(predicate.into(), callable.substitution(), vec![input(1), copied.borrowed()])
+        ExecutionCondition::predicate(applied, vec![input(1), copied.borrowed()])
     );
 }
 

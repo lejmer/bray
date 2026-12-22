@@ -388,7 +388,7 @@ pub(super) const fn is_field(part: &StorageProjection) -> bool {
 fn add_subjects(condition: &ExecutionCondition, by_borrow: bool, into: &mut Vec<ExecutionCondition>) {
     match condition.kind() {
         ExecutionConditionKind::Trusted(claimed) => {
-            if let ExecutionConditionKind::Predicate(_, _, arguments) = claimed.kind() {
+            if let ExecutionConditionKind::Predicate(_, arguments) = claimed.kind() {
                 into.extend(
                     arguments
                         .iter()

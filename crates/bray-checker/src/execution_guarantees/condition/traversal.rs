@@ -46,9 +46,7 @@ impl ExecutionCondition {
                 operands.iter().map(&mut map).collect(),
                 *returned,
             ),
-            K::Predicate(predicate, substitution, operands) => {
-                Self::predicate(*predicate, *substitution, operands.iter().map(&mut map).collect())
-            }
+            K::Predicate(predicate, operands) => Self::predicate(*predicate, operands.iter().map(&mut map).collect()),
             K::Trusted(value) => self.map_wrapped_child(value, &mut map, K::Trusted),
             K::Borrowed(value) => map(value).borrowed(),
             K::Present(value) => self.map_wrapped_child(value, &mut map, K::Present),
@@ -197,7 +195,7 @@ impl super::ExecutionConditionKind {
             | K::Present(value)
             | K::Repeated(value)
             | K::Entry { condition: value, .. } => (Some(value.as_ref()), None, &[][..], &[][..]),
-            K::Operation(_, operands) | K::Predicate(_, _, operands) | K::Call(_, _, _, operands, _) => {
+            K::Operation(_, operands) | K::Predicate(_, operands) | K::Call(_, _, _, operands, _) => {
                 (None, None, operands.as_ref(), &[][..])
             }
             K::Boolean(_)

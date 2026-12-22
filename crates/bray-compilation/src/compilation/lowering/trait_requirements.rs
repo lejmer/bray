@@ -219,7 +219,7 @@ impl Compilation {
                 match callee {
                     ConstantCallee::Function(function, _) => pending.push(function.definition().symbol()),
                     ConstantCallee::Default(provider, ..) => pending.push(provider.symbol()),
-                    ConstantCallee::Constant(_) => {}
+                    ConstantCallee::Constant(_) | ConstantCallee::Predicate(_) => {}
                 }
             }
         }

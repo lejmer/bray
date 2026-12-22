@@ -22,6 +22,8 @@ mod requirements;
 mod sizes;
 mod trusted;
 
+pub use calls::predicate_facts;
+
 pub(super) use calls::CalleeBodies;
 pub(super) use cleanup::CleanupCalls;
 pub use cleanup::cleanups_promise;

@@ -1,4 +1,36 @@
-use super::fixtures::assert_execution_consumer_checks;
+use bray_diagnostics::DiagnosticKind;
+
+use super::fixtures::{assert_execution_consumer_checks, compilation, execution_consumer};
+
+const LIMITS: &str = r#"
+    module api;
+
+    trait Limit
+    {
+        predicate fits(value: u32);
+
+        predicate fits_twice(value: u32) = value < 1000 && fits(value * 2);
+    }
+
+    struct Small {}
+
+    impl SmallLimit = Small(Limit)
+    {
+        predicate fits(value: u32) = value < 10;
+    }
+
+    func need<T>(pos value: u32)
+        with(T: Limit)
+        requires(T(Limit).fits(value))
+    {
+    }
+
+    func need_twice<T>(pos value: u32)
+        with(T: Limit)
+        requires(T(Limit).fits_twice(value))
+    {
+    }
+"#;
 
 #[test]
 fn a_clause_of_another_package_can_name_a_slice() {
@@ -62,5 +94,61 @@ fn a_clause_of_another_package_can_omit_an_argument() {
                 example.package.api.need_below(value);
             }
         "#,
+    );
+}
+
+#[test]
+fn a_clause_of_another_package_can_name_a_trait_predicate_on_a_type() {
+    assert_execution_consumer_checks(
+        LIMITS,
+        r#"
+            module app;
+
+            using example.package.api;
+            using example.package.api.SmallLimit;
+
+            struct Large {}
+
+            impl LargeLimit = Large(example.package.api.Limit)
+            {
+                predicate fits(value: u32) = value < 100;
+            }
+
+            func known()
+            {
+                example.package.api.need<example.package.api.Small>(9);
+                example.package.api.need<Large>(99);
+                example.package.api.need_twice<example.package.api.Small>(4);
+                example.package.api.need_twice<Large>(49);
+            }
+
+            func pass<T>(pos value: u32)
+                with(T: example.package.api.Limit)
+                requires(T(example.package.api.Limit).fits(value))
+            {
+                example.package.api.need<T>(value);
+            }
+        "#,
+    );
+
+    let provider = compilation(LIMITS);
+
+    let consumer = execution_consumer(
+        &provider,
+        r#"
+            module app;
+
+            using example.package.api;
+            using example.package.api.SmallLimit;
+
+            func unknown() { example.package.api.need<example.package.api.Small>(10); }
+        "#,
+    );
+
+    let diagnostics = consumer.check_diagnostics();
+
+    assert_eq!(
+        diagnostics.iter().map(|diagnostic| diagnostic.kind()).collect::<Vec<_>>(),
+        [DiagnosticKind::CheckingRequirementNotProven],
     );
 }

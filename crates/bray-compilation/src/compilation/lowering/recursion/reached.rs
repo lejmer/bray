@@ -227,7 +227,8 @@ impl Compilation {
                         self.add_callable(function, &[], Inputs::Anything, reached, cancellation)?;
                     }
                     ConstantCallee::Default(provider, ..) => self.add_default(provider, reached)?,
-                    ConstantCallee::Constant(_) => {}
+                    // A predicate has no body that runs here.
+                    ConstantCallee::Constant(_) | ConstantCallee::Predicate(_) => {}
                 }
             }
         }

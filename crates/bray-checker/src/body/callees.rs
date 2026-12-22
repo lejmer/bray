@@ -25,6 +25,8 @@ pub enum ConstantCallee {
     Default(DefaultValueProvider, GenericSubstitutionId, Option<CallImplementation>),
     /// A constant that depends on generic parameters, which counts as a call without arguments.
     Constant(ConstantTermId),
+    /// A trait's predicate on a type.
+    Predicate(PredicateInstanceData),
 }
 
 /// What is known about the `const` functions and the constants that a body's proofs speak of, about the default values of
@@ -186,18 +188,21 @@ pub fn selection_facts(
     ))
 }
 
-/// Returns that a constant is a value.
-pub fn constant_facts(
+/// Returns that a constant, or a predicate with a number of inputs, is a value.
+pub fn value_facts(
     values: &SemanticValueStore,
     value: ConstantTermId,
+    inputs: usize,
 ) -> Result<CallFacts, SemanticValueStoreError> {
+    let result = SymbolOrdinal::new(u32::try_from(inputs).expect("the inputs of a predicate fit in u32"));
+
     let is_same = values.intern_constant_term(ConstantTermData::Binary {
         operation: ConstantBinaryOperation::Same,
-        left: values.intern_constant_term(ConstantTermData::CallableArgument(SymbolOrdinal::new(0)))?,
+        left: values.intern_constant_term(ConstantTermData::CallableArgument(result))?,
         right: value,
     })?;
 
-    Ok(CallFacts::new([is_same], 0, false))
+    Ok(CallFacts::new([is_same], inputs, false))
 }
 
 /// Returns what the body and the declaration of a function say where its `requires` hold. A condition can name a call
@@ -557,9 +562,9 @@ pub fn trusted_predicates<'a>(
     for condition in read.chain(evidence) {
         visit_parts(&condition?, &mut |part| {
             if let ExecutionConditionKind::Trusted(claimed) = part.kind()
-                && let ExecutionConditionKind::Predicate(predicate, substitution, _) = claimed.kind()
+                && let ExecutionConditionKind::Predicate(predicate, _) = claimed.kind()
             {
-                predicates.insert(PredicateInstanceData::new(*predicate, *substitution));
+                predicates.insert(*predicate);
             }
         });
     }
@@ -629,7 +634,7 @@ pub(super) fn conditions_read<'a>(
     conditions
 }
 
-/// Visits each call to a `const` function and each constant in a condition.
+/// Visits each call to a `const` function, each trait's predicate on a type and each constant in a condition.
 pub(super) fn visit_calls(
     values: &SemanticValueStore,
     condition: &ExecutionCondition,
@@ -645,6 +650,9 @@ pub(super) fn visit_calls(
             };
 
             visit(part, callee);
+        }
+        ExecutionConditionKind::Predicate(predicate, _) if predicate.requirement().is_some() => {
+            visit(part, ConstantCallee::Predicate(*predicate));
         }
         ExecutionConditionKind::Input(name) => {
             if let Some(constant) = name.named_constant(values) {

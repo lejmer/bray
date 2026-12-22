@@ -79,9 +79,24 @@ where
         arguments,
     ).unwrap_or_else(|error| panic!("Generic substitution construction rejected an exact parameter-to-argument relationship. in resolve_predicate_candidate_with_arguments: {error:?}"));
 
-    let substitution = request
+    // The types of a trait's predicate can name the `Self` that stands for the type it is named on.
+    let typed = match template.requirement() {
+        Some(requirement) => {
+            let application = request
+                .semantic_values()
+                .trait_application_data(requirement.trait_application());
+
+            substitution.clone().with_contextual_self(
+                bray_symbols::SelfTypeContext::Trait(application.definition()),
+                requirement.subject(),
+            )
+        }
+        None => substitution.clone(),
+    };
+
+    let [substitution, typed] = [substitution, typed].map(|substitution| request
         .semantic_values()
-        .intern_generic_substitution(substitution).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in resolve_predicate_candidate_with_arguments: {error:?}"));
+        .intern_generic_substitution(substitution).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in resolve_predicate_candidate_with_arguments: {error:?}")));
 
     let mut parameters = Vec::with_capacity(template.signature().parameters().len());
 
@@ -92,7 +107,7 @@ where
 
         let ty = request
             .semantic_values()
-            .substitute_type(ty, substitution).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in resolve_predicate_candidate_with_arguments: {error:?}"));
+            .substitute_type(ty, typed).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in resolve_predicate_candidate_with_arguments: {error:?}"));
 
         parameters.push(CallableParameterData::new(
             parameter.name().clone(),
@@ -123,18 +138,25 @@ where
         .semantic_values()
         .intern_type(TypeData::Callable(callable)).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in resolve_predicate_candidate_with_arguments: {error:?}"));
 
-    let resolution = BoundResolvedCall::new(
-        BoundCallableTarget::Predicate(PredicateInstanceData::new(template.definition(), substitution)),
+    let predicate =
+        PredicateInstanceData::new(template.definition(), substitution).with_requirement(template.requirement());
+
+    let mut resolution = BoundResolvedCall::new(
+        BoundCallableTarget::Predicate(predicate),
         [],
         BoundCallResult::Immediate(result),
     );
+
+    if let Some(requirement) = template.requirement() {
+        resolution = resolution.with_trait_dispatch(requirement);
+    }
 
     Ok(TemplateResolution::Resolved(CallableCandidate::predicate(
         template.key().clone(),
         resolution,
         callable_type,
         result,
-        substitution,
+        typed,
         candidate_state(template.state()),
     )))
 }

@@ -477,7 +477,7 @@ impl ValueTypes {
             return Vec::new();
         };
 
-        let K::Predicate(predicate, substitution, operands) = condition.kind() else {
+        let K::Predicate(predicate, operands) = condition.kind() else {
             return Vec::new();
         };
 
@@ -485,13 +485,13 @@ impl ValueTypes {
             return Vec::new();
         };
 
-        let bytes = if sizes.counts.contains(predicate) {
-            only_type_argument(values, *substitution)
+        let bytes = if sizes.counts.contains(&predicate.definition()) {
+            only_type_argument(values, predicate.substitution())
                 .and_then(|counted| sizes.strides.get(&counted))
                 .map(|stride| {
                     ExecutionCondition::operation(BoundOperator::Multiply, vec![count.clone(), stride.clone()])
                 })
-        } else if sizes.allocation == Some(*predicate) {
+        } else if sizes.allocation == Some(predicate.definition()) {
             None
         } else {
             return Vec::new();

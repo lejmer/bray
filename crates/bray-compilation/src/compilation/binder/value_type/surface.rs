@@ -104,19 +104,19 @@ impl DeclaredValueTypeBinding<'_> {
         }
 
         for (parameter, ty) in callable_parameter_templates(self.context, signature)? {
-            let ty = self.callable_body_type(owner, &ty)?;
+            let ty = self.body_type(owner, &ty)?;
 
             self.add_evidence(surface_value(parameter.into()), ty);
         }
 
         if supplies_result_expectation {
-            self.callable_result = Some(self.callable_body_type(owner, signature.result())?);
+            self.callable_result = Some(self.body_type(owner, signature.result())?);
         }
 
         Ok(())
     }
 
-    fn callable_body_type(
+    fn body_type(
         &mut self,
         owner: AnySymbolId,
         result: &TypeExpressionTemplate,
@@ -144,7 +144,7 @@ impl DeclaredValueTypeBinding<'_> {
                     )
                     .map(TypeExpressionTemplate::Resolved)
                     .unwrap_or_else(|error| {
-                        panic!("callable_body_type must satisfy its checked construction contract: {error:?}")
+                        panic!("body_type must satisfy its checked construction contract: {error:?}")
                     }));
             }
         }
@@ -171,7 +171,7 @@ impl DeclaredValueTypeBinding<'_> {
                 .context
                 .semantic_values()
                 .substitute_type(*ty, *substitution)
-                .unwrap_or_else(|error| panic!("semantic_value_binding_error in callable_body_type: {error:?}"));
+                .unwrap_or_else(|error| panic!("semantic_value_binding_error in body_type: {error:?}"));
 
             return Ok(TypeExpressionTemplate::Resolved(result));
         }
@@ -402,7 +402,9 @@ impl DeclaredValueTypeBinding<'_> {
             .resolve_symbol_query(SymbolQueryRequest::<PredicateSignatureTemplateQuery>::new(predicate))?;
 
         for parameter in result.value().parameters() {
-            self.add_evidence(surface_value(parameter.parameter().into()), owned_template(parameter.ty()));
+            let ty = self.body_type(self.owner, parameter.ty())?;
+
+            self.add_evidence(surface_value(parameter.parameter().into()), ty);
         }
 
         Ok(())
@@ -420,7 +422,7 @@ impl DeclaredValueTypeBinding<'_> {
 
         if let Some(result) = result {
             let signature = self.callable_signature(self.owner)?;
-            let callable_result = owned_template(signature.value().result());
+            let callable_result = self.body_type(self.owner, signature.value().result())?;
 
             self.add_evidence(local_value(result.into()), callable_result);
         }
@@ -485,7 +487,7 @@ impl DeclaredValueTypeBinding<'_> {
                     .parameter_type_template(parameter, record.ordinal(), self.context.semantic_values())
                     .map_err(super::super::callable_signature_binding_error)?;
 
-                self.callable_body_type(record.owner().into_any(), &template)
+                self.body_type(record.owner().into_any(), &template)
             }
             AnySymbolId::StructField(field) => self
                 .context

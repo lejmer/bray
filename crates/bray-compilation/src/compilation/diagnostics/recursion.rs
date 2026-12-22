@@ -110,8 +110,11 @@ impl Compilation {
         let semantics = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
 
         for entry in semantics.result().value().selections().entries() {
-            if let Some(predicate) = entry.selection().predicate() {
-                declaration(predicate.definition().into_any(), &mut targets);
+            // A trait's predicate depends on what it means for the type that it is named on, where the type tells it.
+            if let Some(predicate) = entry.selection().predicate()
+                && let Some(body) = self.predicate_body(predicate, &[], cancellation)?
+            {
+                declaration(body.predicate.definition().into_any(), &mut targets);
             }
 
             for provider in entry.selection().inputs().filter_map(|input| input.default_provider()) {

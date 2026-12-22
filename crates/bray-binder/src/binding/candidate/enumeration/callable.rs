@@ -13,10 +13,13 @@ use bray_symbols::{
     CallableParameterDefaultTemplateQuery, CallableSignatureQuery, GenericArgumentTemplate, GenericDeclarationTemplate,
     GenericDeclarationTemplateQuery, GenericOwnerId, MemberLookupResult, NamedTypeSymbolId, OverloadArmTemplate,
     PredicateDefinitionSymbolId, PredicateSignatureTemplateQuery, SymbolQueryContract, SymbolQueryRequest,
+    TraitPredicateMemberSymbolId,
 };
 use bray_syntax::{GenericArgumentSyntax, PathSyntax};
 
-use super::template::{bind_generic_arguments, callable_declaration_template, combined_generic_declaration};
+use super::template::{
+    bind_generic_arguments, bind_trait_predicate_template, callable_declaration_template, combined_generic_declaration,
+};
 
 use crate::lookup::{NameAccess, ResolvedName, bind_module_path, bind_owner_path};
 use crate::{BindingQueryContext, BindingQueryError, BindingQueryResult, SymbolQueryProvider, TypeExpressionScope};
@@ -177,6 +180,9 @@ where
         BoundReferenceTarget::Surface(symbol) if symbol.kind().is_callable() => {
             Ok(bind_declaration_candidate(context, symbol, state, generic, None, diagnostics, candidates)?.absence())
         }
+        BoundReferenceTarget::Surface(AnySymbolId::TraitPredicateMember(predicate)) => {
+            bind_own_trait_predicate(context, predicate, site.0, state, generic, diagnostics, candidates)
+        }
         BoundReferenceTarget::Surface(symbol) if PredicateDefinitionSymbolId::try_from_any(symbol).is_some() => {
             Ok(bind_predicate_candidate(context, symbol, state, generic, None, diagnostics, candidates)?.absence())
         }
@@ -186,6 +192,58 @@ where
             Ok(CandidateAbsence::UnresolvedReference)
         }
     }
+}
+
+/// Adds a trait's predicate that a member of the trait, or one of an implementation, names without a type.
+fn bind_own_trait_predicate<C>(
+    context: &C,
+    predicate: TraitPredicateMemberSymbolId,
+    unit: BoundUnitView<'_>,
+    state: CallableCandidateTemplateState,
+    generic: CallGenericContext<'_>,
+    diagnostics: &mut DiagnosticBag,
+    candidates: &mut Vec<CallableCandidateTemplate>,
+) -> BindingQueryResult<CandidateAbsence, C::UpstreamError>
+where
+    C: BindingQueryContext,
+    C::SymbolSemantics:
+        SymbolQueryProvider<PredicateSignatureTemplateQuery> + SymbolQueryProvider<GenericDeclarationTemplateQuery>,
+{
+    let symbols = context.symbols();
+
+    let member = symbols
+        .symbol_for_key(unit.key().declared_owner())
+        .expect("a bound unit belongs to a declaration");
+
+    let name = match symbols.member_name(predicate.into()) {
+        Some(name) => Some(name),
+        None => context
+            .imported_symbols()?
+            .and_then(|symbols| symbols.member_name(predicate.into())),
+    };
+
+    let own = match name {
+        Some(name) => context.own_trait_predicate(member, name.as_str())?,
+        None => None,
+    };
+
+    // A path can also lead to a predicate of a trait, but doesn't say which type it is about.
+    let Some((_, requirement)) = own.filter(|(own, _)| *own == predicate) else {
+        return Ok(CandidateAbsence::UnresolvedReference);
+    };
+
+    let template = bind_trait_predicate_template(context, predicate, requirement, generic.arguments, generic.scope)?;
+
+    diagnostics.add_range(template.diagnostics().iter().cloned());
+
+    let Some(template) = template.value() else {
+        return Ok(CandidateAbsence::UnavailableDeclarationSemantics);
+    };
+
+    // The candidate shares its immutable parts with the template.
+    candidates.push(CallableCandidateTemplate::Predicate(template.clone().with_state(state)));
+
+    Ok(CandidateAbsence::UnresolvedReference)
 }
 
 pub(super) fn bind_callable_value(

@@ -108,6 +108,7 @@ mod target_paths;
 mod terminal_destructor;
 mod text_literals;
 mod total_function_values;
+mod trait_predicates;
 mod trait_refinements;
 mod trait_requirements;
 mod trait_result_dependencies;

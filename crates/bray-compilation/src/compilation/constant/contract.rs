@@ -204,6 +204,11 @@ impl Compilation {
 
                             let ty = values.substitute_type(ty, predicate.substitution())?;
 
+                            let ty = match contextual_self {
+                                Some((context, subject)) => values.substitute_contextual_self(ty, context, subject)?,
+                                None => ty,
+                            };
+
                             normalizer.normalize_type(ty).map_err(FactQueryError::from)
                         })
                         .collect::<Result<Vec<_>, _>>()?;

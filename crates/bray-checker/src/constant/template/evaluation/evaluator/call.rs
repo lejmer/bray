@@ -144,14 +144,16 @@ where
         };
 
         if let Some(predicate) = bray_symbols::PredicateDefinitionSymbolId::try_from_any(symbol) {
-            assert!(
-                implementation.is_none() && requirement.is_none(),
-                "checked predicate invocation {predicate:?} has no dispatched implementation"
-            );
+            let predicate =
+                bray_symbols::PredicateInstanceData::new(predicate, substitution).with_requirement(requirement);
+
+            let Some((predicate, implementation)) = self.select_predicate(predicate, &witnesses)? else {
+                return Ok(recovery_value(self.context.semantic_values(), result_type));
+            };
 
             let request = ConstantCallRequest::new(
-                crate::ConstantCallTarget::Predicate(bray_symbols::PredicateInstanceData::new(predicate, substitution)),
-                None,
+                crate::ConstantCallTarget::Predicate(predicate),
+                implementation,
                 observed(arguments),
                 result_type,
                 limits,
@@ -302,6 +304,33 @@ where
         };
 
         Ok(*witness)
+    }
+
+    /// Returns the predicate that says what `predicate` means, with the implementation that selects it when it is a
+    /// trait's predicate on a type. Returns `None` for an implementation that lacks it, which has its own diagnostics.
+    pub(in crate::constant::template::evaluation) fn select_predicate(
+        &mut self,
+        predicate: bray_symbols::PredicateInstanceData,
+        witnesses: &[bray_symbols::ImplementationInstanceId],
+    ) -> Result<
+        Option<(
+            bray_symbols::PredicateInstanceData,
+            Option<bray_symbols::ImplementationInstanceId>,
+        )>,
+        TemplateEvaluationFailure,
+    > {
+        let Some(requirement) = predicate.requirement() else {
+            return Ok(Some((predicate, None)));
+        };
+
+        let implementation = self.select_implementation(requirement, witnesses)?;
+
+        let selected = self
+            .context
+            .implemented_predicate(predicate, implementation)
+            .map_err(|error| self.record_query_failure(error))?;
+
+        Ok(selected.map(|predicate| (predicate, Some(implementation))))
     }
 
     /// Returns the function of the implementation that a type and a trait select, with that implementation.

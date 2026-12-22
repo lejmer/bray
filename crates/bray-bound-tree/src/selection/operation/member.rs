@@ -6,7 +6,7 @@ use bray_symbols::{
     CallableParameterSymbolId, CallableSignature, ReceiverParameterSignature, TypeId, UnionVariantSymbolId,
 };
 
-use crate::{CallableDeclarationTemplate, SelectedImplementationWitness};
+use crate::{CallableDeclarationTemplate, PredicateCandidateTemplate, SelectedImplementationWitness};
 
 /// How a call through a trait view finds a member of the trait.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -29,6 +29,7 @@ pub struct MemberTarget {
     constant_reference: Option<bray_symbols::ConstantTermId>,
     callable_signature: Option<CallableSignature>,
     callable_templates: Arc<[CallableDeclarationTemplate]>,
+    predicate_template: Option<PredicateCandidateTemplate>,
     callable_defaults: Arc<[(CallableParameterSymbolId, CallableParameterDefaultProviderSymbolId)]>,
     trait_dispatch: Option<bray_symbols::ImplementationRequirementKey>,
     trait_view_dispatch: Option<Arc<TraitViewDispatch>>,
@@ -50,6 +51,7 @@ impl MemberTarget {
             constant_reference: None,
             callable_signature: None,
             callable_templates: Arc::new([]),
+            predicate_template: None,
             callable_defaults: Arc::new([]),
             trait_dispatch: None,
             trait_view_dispatch: None,
@@ -62,19 +64,34 @@ impl MemberTarget {
         member: CallableOverloadSymbolId,
         arms: impl IntoIterator<Item = CallableDeclarationTemplate>,
     ) -> Self {
+        Self::called(member.into(), arms)
+    }
+
+    fn called(member: AnySymbolId, arms: impl IntoIterator<Item = CallableDeclarationTemplate>) -> Self {
         Self {
-            member: member.into(),
+            member,
             result_type: None,
             payload_variant: None,
             callable_instance: None,
             constant_reference: None,
             callable_signature: None,
             callable_templates: arms.into_iter().collect(),
+            predicate_template: None,
             callable_defaults: Arc::new([]),
             trait_dispatch: None,
             trait_view_dispatch: None,
             witnesses: Arc::new([]),
         }
+    }
+
+    /// Creates a target for a trait's predicate on a type, which only a call can use.
+    pub fn predicate(template: PredicateCandidateTemplate) -> Self {
+        let mut target = Self::called(template.definition().into_any(), []);
+
+        target.trait_dispatch = template.requirement();
+        target.predicate_template = Some(template);
+
+        target
     }
 
     /// Retains the variant that declares the selected payload field.
@@ -161,7 +178,7 @@ impl MemberTarget {
         self.member
     }
 
-    /// Returns the member access result type, unless the member is an overload.
+    /// Returns the member access result type, unless the member is an overload or a predicate.
     pub const fn result_type(&self) -> Option<TypeId> {
         self.result_type
     }
@@ -189,6 +206,11 @@ impl MemberTarget {
     /// Returns the generic callable declarations that a call through this member can select.
     pub fn callable_templates(&self) -> &[CallableDeclarationTemplate] {
         &self.callable_templates
+    }
+
+    /// Returns the trait's predicate that a call through this member applies.
+    pub const fn predicate_template(&self) -> Option<&PredicateCandidateTemplate> {
+        self.predicate_template.as_ref()
     }
 
     /// Returns the declaration defaults available when this member is invoked directly.

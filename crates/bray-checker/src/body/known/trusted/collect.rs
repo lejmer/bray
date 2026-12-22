@@ -455,8 +455,8 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
         };
 
         let is_ownership = match claimed.kind() {
-            ExecutionConditionKind::Predicate(predicate, ..) => {
-                let known = self.premises.groups.types().memory_predicate(*predicate);
+            ExecutionConditionKind::Predicate(predicate, _) => {
+                let known = self.premises.groups.types().memory_predicate(predicate.definition());
 
                 known.is_some_and(|known| known.is_ownership)
             }
@@ -552,13 +552,13 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
 
         // A predicate of the program may observe anything that its arguments lead to.
         let known = match claimed.kind() {
-            ExecutionConditionKind::Predicate(predicate, ..) => types.memory_predicate(*predicate),
+            ExecutionConditionKind::Predicate(predicate, _) => types.memory_predicate(predicate.definition()),
             _ => None,
         };
 
         let value = match claimed.kind() {
-            ExecutionConditionKind::Predicate(_, substitution, _) if known.is_some() => {
-                only_type_argument(self.premises.constants, *substitution)
+            ExecutionConditionKind::Predicate(predicate, _) if known.is_some() => {
+                only_type_argument(self.premises.constants, predicate.substitution())
             }
             _ => None,
         };
@@ -616,11 +616,11 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             return None;
         };
 
-        let ExecutionConditionKind::Predicate(predicate, _, arguments) = claimed.kind() else {
+        let ExecutionConditionKind::Predicate(predicate, arguments) = claimed.kind() else {
             return None;
         };
 
-        let known = self.premises.groups.types().memory_predicate(*predicate)?;
+        let known = self.premises.groups.types().memory_predicate(predicate.definition())?;
 
         let [left, left_count, right, right_count] = arguments.as_ref() else {
             return None;

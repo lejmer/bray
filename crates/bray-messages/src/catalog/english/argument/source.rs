@@ -126,7 +126,7 @@ pub(super) fn format_english_type_arguments(arguments: &[bray_diagnostics::Diagn
 
 /// Formats a type that a suffix such as `?` follows. The suffix would belong to the last part of a type that starts
 /// with a keyword or `&`, so parentheses group such a type.
-fn format_postfix_operand(ty: &bray_diagnostics::DiagnosticType) -> String {
+pub(super) fn format_postfix_operand(ty: &bray_diagnostics::DiagnosticType) -> String {
     use bray_diagnostics::DiagnosticType;
 
     let text = format_english_type(ty);

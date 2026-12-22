@@ -121,8 +121,8 @@ impl TrustedConditions<'_, '_> {
     pub(super) fn speaks_only_of_built_ins(&self, condition: &ExecutionCondition) -> bool {
         match condition.kind() {
             ExecutionConditionKind::Trusted(claimed) => match claimed.kind() {
-                ExecutionConditionKind::Predicate(predicate, ..) => {
-                    self.premises.groups.types().is_built_in(*predicate)
+                ExecutionConditionKind::Predicate(predicate, _) => {
+                    self.premises.groups.types().is_built_in(predicate.definition())
                 }
                 _ => false,
             },
@@ -134,8 +134,8 @@ impl TrustedConditions<'_, '_> {
     pub(super) fn speaks_of_memory(&self, condition: &ExecutionCondition) -> bool {
         match condition.kind() {
             ExecutionConditionKind::Trusted(claimed) => match claimed.kind() {
-                ExecutionConditionKind::Predicate(predicate, ..) => {
-                    self.premises.groups.types().memory_predicate(*predicate).is_some()
+                ExecutionConditionKind::Predicate(predicate, _) => {
+                    self.premises.groups.types().memory_predicate(predicate.definition()).is_some()
                 }
                 _ => false,
             },

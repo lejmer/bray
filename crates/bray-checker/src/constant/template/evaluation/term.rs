@@ -53,6 +53,27 @@ where
         saved.iter().chain(self.implementation_witnesses).copied().collect()
     }
 
+    fn evaluate_predicate(
+        &mut self,
+        predicate: bray_symbols::PredicateInstanceData,
+        arguments: &[ConstantTermId],
+        ty: TypeId,
+    ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
+        let witnesses = self.witnesses(&[]);
+
+        let Some((predicate, implementation)) = self.select_predicate(predicate, &witnesses)? else {
+            return Ok(super::support::recovery_value(self.context.semantic_values(), ty));
+        };
+
+        self.evaluate_invocation(
+            crate::ConstantCallTarget::Predicate(predicate),
+            implementation,
+            &[],
+            arguments,
+            ty,
+        )
+    }
+
     fn evaluate_invocation(
         &mut self,
         target: crate::ConstantCallTarget,
@@ -89,11 +110,6 @@ where
         let limits = self.budget.remaining_limits(self.limits).nested_call().ok_or_else(|| {
             TemplateEvaluationFailure::Diagnostic(ConstantDiagnostic::limit(ConstantLimitKind::EvaluationSteps, 1, 0))
         })?;
-
-        assert!(
-            implementation.is_none() || !matches!(target, crate::ConstantCallTarget::Predicate(_)),
-            "a predicate has no selected implementation"
-        );
 
         let request = ConstantCallRequest::new(target, implementation, arguments, contract.result(), limits)
             .with_implementation_witnesses(witnesses);
@@ -428,7 +444,7 @@ where
             )
         }
         ConstantTermData::PredicateCall { predicate, arguments } => {
-            evaluator.evaluate_invocation(crate::ConstantCallTarget::Predicate(*predicate), None, &[], arguments, ty)
+            evaluator.evaluate_predicate(*predicate, arguments, ty)
         }
         ConstantTermData::Projection(projection) => evaluate_projection(evaluator, projection, ty),
         ConstantTermData::Unnamed { .. } => panic!("no expression names {term:?}, which only a proof reads"),

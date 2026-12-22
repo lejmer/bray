@@ -112,11 +112,8 @@ impl ConditionNode {
             (C::Operation(operator, operands), C::Operation(other_operator, other_operands)) => operator
                 .cmp(other_operator)
                 .then_with(|| compare_operands(operands, other_operands, child)),
-            (
-                C::Predicate(predicate, substitution, operands),
-                C::Predicate(other_predicate, other_substitution, other_operands),
-            ) => (predicate, substitution)
-                .cmp(&(other_predicate, other_substitution))
+            (C::Predicate(predicate, operands), C::Predicate(other_predicate, other_operands)) => predicate
+                .cmp(other_predicate)
                 .then_with(|| compare_operands(operands, other_operands, child)),
             (
                 C::Call(callable, implementation, witnesses, operands, returned),

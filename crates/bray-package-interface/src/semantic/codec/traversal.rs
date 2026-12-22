@@ -558,6 +558,10 @@ mod tests {
 
         assert_eq!(tags(terms.iter().map(words).collect()), (1..=23).collect::<Vec<_>>());
 
+        let on_a_type = PredicateInstanceData::new(symbol(20), substitution).with_requirement(Some((ty, application)));
+
+        assert_eq!(decode_words(&words(&on_a_type)), Ok(on_a_type));
+
         let implementations: [CallImplementation<InterfaceIds>; 2] = [
             CallImplementation::Selected(InterfaceImplementationInstanceId::new(19)),
             CallImplementation::Required((ty, application)),
