@@ -65,17 +65,17 @@ impl ByteSinkFormatting = ByteSink(Sink<std.memory.MemoryLayoutError>)
 {
     mut func prepare(additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
     {
-        return std.bytes.reserve(&mut self.buffer, additional = additional);
+        return self.buffer.reserve(additional = additional);
     }
 
     mut func write(pos source: &[u8]) -> Result<unit, std.memory.MemoryLayoutError>
     {
-        return std.bytes.append(&mut self.buffer, bytes = source);
+        return self.buffer.append(source);
     }
 
     mut func write_repeated(value: u8, count: usize) -> Result<unit, std.memory.MemoryLayoutError>
     {
-        return std.bytes.append(&mut self.buffer, value, count);
+        return self.buffer.append(value, count = count);
     }
 }
 

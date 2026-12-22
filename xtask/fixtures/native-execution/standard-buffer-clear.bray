@@ -10,9 +10,9 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
     let bytes: bytes<3> = [first, second, third];
     let mut buffer: Buffer = try Buffer.from_slice(&bytes[..]);
 
-    clear(&mut buffer);
+    buffer.clear();
 
-    assert(length(&buffer) == 0);
+    assert(buffer.length() == 0);
 
     return Ok(unit);
 }

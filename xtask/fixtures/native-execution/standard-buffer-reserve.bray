@@ -6,10 +6,10 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
 {
     let mut buffer: Buffer = try Buffer(capacity = 0);
 
-    try reserve(additional = 5, buffer = &mut buffer);
+    try buffer.reserve(additional = 5);
 
-    assert(length(&buffer) == 0);
-    assert(capacity(&buffer) >= 5);
+    assert(buffer.length() == 0);
+    assert(buffer.capacity() >= 5);
 
     return Ok(unit);
 }

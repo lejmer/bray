@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use bray_declarations::{DeclarationKind, SyntaxAnchor};
 use bray_diagnostics::DiagnosticBag;
 use bray_syntax::{SyntaxWalkControl, SyntaxWalkEvent};
@@ -215,7 +217,9 @@ impl Compilation {
             .declarations()
             .iter()
             .map(|declaration| declaration.syntax_anchor())
-            .collect::<std::collections::BTreeSet<_>>();
+            .collect::<HashSet<_>>();
+
+        let anchor_kinds = anchors.iter().map(|anchor| anchor.syntax_kind()).collect::<HashSet<_>>();
 
         let mut diagnostics = DiagnosticBag::new();
 
@@ -251,10 +255,12 @@ impl Compilation {
                     return SyntaxWalkControl::Continue;
                 };
 
-                let anchor = SyntaxAnchor::from_node(&node);
+                if anchor_kinds.contains(&node.kind()) {
+                    let anchor = SyntaxAnchor::from_node(&node);
 
-                if anchor != root && anchors.contains(&anchor) {
-                    return SyntaxWalkControl::SkipChildren;
+                    if anchor != root && anchors.contains(&anchor) {
+                        return SyntaxWalkControl::SkipChildren;
+                    }
                 }
 
                 if node.kind() == bray_syntax::SyntaxKind::TypeExpression

@@ -6,14 +6,14 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
 {
     let mut buffer: Buffer = try Buffer(capacity = 0);
 
-    try reserve(additional = 3, buffer = &mut buffer);
-    try push(value = 4, buffer = &mut buffer);
-    try push(value = 5, buffer = &mut buffer);
-    try push(value = 6, buffer = &mut buffer);
-    try reserve(additional = 2, buffer = &mut buffer);
+    try buffer.reserve(additional = 3);
+    try buffer.push(4);
+    try buffer.push(5);
+    try buffer.push(6);
+    try buffer.reserve(additional = 2);
 
-    assert(length(&buffer) == 3);
-    assert(capacity(&buffer) >= 5);
+    assert(buffer.length() == 3);
+    assert(buffer.capacity() >= 5);
 
     let values: &mut [u8] = buffer.as_slice_mut();
 

@@ -78,7 +78,7 @@ trusted internal func native_text_from_bytes(pos bytes: &[u8]) -> Result<NativeT
 
 internal func native_text_from_buffer(pos buffer: std.bytes.Buffer) -> NativeText
 {
-    let length: usize = std.bytes.length(&buffer);
+    let length: usize = buffer.length();
 
     return
     {
@@ -115,9 +115,9 @@ trusted internal func terminate_native_text(pos value: &mut NativeText) -> Resul
         value.start = 0;
     }
 
-    std.bytes.truncate(&mut value.bytes, new_length = value.length);
+    value.bytes.truncate(new_length = value.length);
 
-    match std.bytes.reserve_exact(&mut value.bytes, additional = extra)
+    match value.bytes.reserve_exact(additional = extra)
     {
         case Ok(_) {}
         case Error(_) { return Error(PathError.MemoryLayout); }
@@ -289,7 +289,7 @@ internal func buffer_from_utf8(pos bytes: &[u8]) -> Result<std.bytes.Buffer, Pat
 internal func append_bytes(pos buffer: &mut std.bytes.Buffer, pos bytes: &[u8]) -> Result<unit, PathError>
     ensures(isolated(storage = bytes.*, from = buffer))
 {
-    match std.bytes.append(&mut buffer.*, bytes = bytes)
+    match buffer.append(bytes)
     {
         case Ok(_) { return Ok(unit); }
         case Error(_) { return Error(PathError.MemoryLayout); }
@@ -298,7 +298,7 @@ internal func append_bytes(pos buffer: &mut std.bytes.Buffer, pos bytes: &[u8]) 
 
 internal func append_byte(pos buffer: &mut std.bytes.Buffer, pos value: u8) -> Result<unit, PathError>
 {
-    match std.bytes.push(&mut buffer.*, value = value)
+    match buffer.push(value)
     {
         case Ok(_) { return Ok(unit); }
         case Error(_) { return Error(PathError.MemoryLayout); }

@@ -1,5 +1,4 @@
 use std::collections::BTreeSet;
-use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use bray_binder::BinderDependency;
@@ -16,18 +15,6 @@ pub(crate) struct PublishedUnitResult<T> {
     result: Arc<DiagnosticResult<T>>,
     #[cfg(test)]
     dependencies: Box<[BinderDependency]>,
-}
-
-impl<T> Hash for PublishedUnitResult<T>
-where
-    T: Hash,
-{
-    fn hash<H>(&self, state: &mut H)
-    where
-        H: Hasher,
-    {
-        self.result.hash(state);
-    }
 }
 
 impl<T> PublishedUnitResult<T> {
@@ -48,7 +35,7 @@ pub(crate) struct UnitQueryCache<T> {
 
 impl<T> UnitQueryCache<T>
 where
-    T: std::hash::Hash + Send + Sync + 'static,
+    T: Send + Sync + 'static,
 {
     pub(crate) fn new() -> Self {
         Self { cells: FactCellMap::new() }

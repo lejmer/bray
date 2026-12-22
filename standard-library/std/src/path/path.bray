@@ -67,7 +67,7 @@ struct Path
         {
             let prefix_length: usize = path_prefix_length(own_bytes);
 
-            std.bytes.truncate(&mut joined, new_length = prefix_length);
+            joined.truncate(new_length = prefix_length);
 
             try append_bytes(&mut joined, child_bytes);
         }
@@ -132,7 +132,7 @@ struct Path
                 {
                     case ?start
                     {
-                        std.bytes.truncate(&mut output, new_length = start);
+                        output.truncate(new_length = start);
                         output_length = start;
                     }
                     case none

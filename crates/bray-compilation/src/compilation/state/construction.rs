@@ -207,7 +207,7 @@ impl Compilation {
                 target_validity: FactCellMap::new(),
                 module_contribution_gates: FactCellMap::new(),
                 callable_type_directives: FactCellMap::new(),
-                bound_unit_identities: OnceLock::new(),
+                bound_unit_identities: BoundUnitIdentityMap::default(),
                 discovery_symbol_graph: FactCell::new(),
                 symbol_graph: FactCell::new(),
                 semantic_values: OnceLock::new(),
@@ -454,14 +454,7 @@ impl Compilation {
         &self,
         key: &BoundUnitKey,
     ) -> Result<bray_bound_tree::BoundUnitId, FactQueryError> {
-        let syntax = self.syntax_tree();
-
-        self.state
-            .bound_unit_identities
-            .get_or_init(|| BoundUnitIdentityMap::from_syntax(syntax))
-            .as_ref()
-            .map_err(Clone::clone)?
-            .unit_id(key)
+        self.state.bound_unit_identities.unit_id(self.syntax_tree(), key)
     }
 
     pub(in crate::compilation) fn evaluate_query<'a, T>(
@@ -471,7 +464,7 @@ impl Compilation {
         compute: impl FnOnce() -> T + Send,
     ) -> &'a T
     where
-        T: std::hash::Hash + Send + Sync + 'static,
+        T: Send + Sync + 'static,
     {
         crate::compilation::boundary::expect_uncancelled_query(
             "evaluate_query",
@@ -486,7 +479,7 @@ impl Compilation {
         compute: impl FnOnce() -> T + Send,
     ) -> &'a T
     where
-        T: std::hash::Hash + Send + Sync + 'static,
+        T: Send + Sync + 'static,
     {
         if let Some(value) = cache.get_if_published(&key) {
             self.state
@@ -508,7 +501,7 @@ impl Compilation {
         compute: impl FnOnce(&CancellationToken) -> Result<T, FactQueryError> + Send,
     ) -> Result<&'a T, FactQueryError>
     where
-        T: std::hash::Hash + Send + Sync + 'static,
+        T: Send + Sync + 'static,
     {
         cache.get_or_compute_requested(&self.state.fact_runtime, key, cancellation, compute)
     }
@@ -523,7 +516,7 @@ impl Compilation {
         + Send,
     ) -> Result<Arc<PublishedUnitResult<T>>, FactQueryError>
     where
-        T: std::hash::Hash + Send + Sync + 'static,
+        T: Send + Sync + 'static,
     {
         let priority = self
             .state
@@ -545,7 +538,7 @@ impl Compilation {
         + Send,
     ) -> Result<Arc<PublishedUnitResult<T>>, FactQueryError>
     where
-        T: std::hash::Hash + Send + Sync + 'static,
+        T: Send + Sync + 'static,
     {
         cache.get_or_compute_with_priority(&self.state.fact_runtime, cancellation, priority, semantic_key, key, compute)
     }

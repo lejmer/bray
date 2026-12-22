@@ -1,10 +1,10 @@
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::{
-    CompilationFactKey, CompilationInputKey, FactCycle, FactFingerprint, FactQueryError, FactTaskPhase,
+    CompilationFactKey, CompilationInputKey, FactCycle, FactNumber, FactQueryError, FactTaskPhase, InputFingerprint,
     LocalStateFailure, TaskLocalOperation, TaskOperation,
 };
 
@@ -22,8 +22,8 @@ pub(crate) struct FactTaskContext {
 struct FactTaskData {
     runtime: RuntimeIdentity,
     identity: FactTaskIdentity,
-    key: CompilationFactKey,
-    cycle_key: CompilationFactKey,
+    key: Arc<CompilationFactKey>,
+    cycle_key: Option<CompilationFactKey>,
     fixed_inputs: AtomicU32,
     frozen_facts: AtomicU8,
     state: Mutex<FactTaskState>,
@@ -32,13 +32,13 @@ struct FactTaskData {
 #[derive(Debug)]
 struct FactTaskState {
     phase: FactTaskPhase,
-    dependencies: BTreeSet<CompilationFactKey>,
-    inputs: BTreeMap<CompilationInputKey, FactFingerprint>,
+    dependencies: Vec<FactNumber>,
+    inputs: BTreeMap<CompilationInputKey, InputFingerprint>,
 }
 
 pub(crate) struct RecordedDependencies {
-    pub(crate) facts: BTreeSet<CompilationFactKey>,
-    pub(crate) inputs: BTreeMap<CompilationInputKey, FactFingerprint>,
+    pub(crate) facts: Vec<FactNumber>,
+    pub(crate) inputs: BTreeMap<CompilationInputKey, InputFingerprint>,
     pub(crate) fixed_inputs: u32,
     pub(crate) frozen_facts: u8,
 }
@@ -47,8 +47,8 @@ impl FactTaskContext {
     pub(crate) fn with_cycle_key(
         runtime: RuntimeIdentity,
         identity: FactTaskIdentity,
-        key: CompilationFactKey,
-        cycle_key: CompilationFactKey,
+        key: Arc<CompilationFactKey>,
+        cycle_key: Option<CompilationFactKey>,
     ) -> Self {
         Self {
             data: Arc::new(FactTaskData {
@@ -60,15 +60,19 @@ impl FactTaskContext {
                 frozen_facts: AtomicU8::new(0),
                 state: Mutex::new(FactTaskState {
                     phase: FactTaskPhase::Recording,
-                    dependencies: BTreeSet::new(),
+                    dependencies: Vec::new(),
                     inputs: BTreeMap::new(),
                 }),
             }),
         }
     }
 
-    pub(crate) fn key(&self) -> &CompilationFactKey {
+    pub(crate) fn key(&self) -> &Arc<CompilationFactKey> {
         &self.data.key
+    }
+
+    fn cycle_key(&self) -> &CompilationFactKey {
+        self.data.cycle_key.as_ref().unwrap_or(&self.data.key)
     }
 
     pub(crate) fn identity(&self) -> FactTaskIdentity {
@@ -83,6 +87,8 @@ impl FactTaskContext {
         }
 
         state.phase = FactTaskPhase::Finished;
+
+        remove_duplicates(&mut state.dependencies);
 
         Ok(RecordedDependencies {
             facts: std::mem::take(&mut state.dependencies),
@@ -118,20 +124,27 @@ impl FactTaskContext {
         operation()
     }
 
-    fn record(&self, key: &CompilationFactKey) -> Result<(), FactQueryError> {
+    fn record(&self, fact: FactNumber) -> Result<(), FactQueryError> {
         let mut state = self.state();
 
         if state.phase != FactTaskPhase::Recording {
             return Err(self.invalid_state(TaskOperation::RecordFact, state.phase));
         }
 
-        // The dependency graph must own its keys after the accessor returns.
-        state.dependencies.insert(key.clone());
+        let dependencies = &mut state.dependencies;
+
+        // An evaluation asks for some facts again and again, so the list only grows when it is full of different ones.
+        if dependencies.len() == dependencies.capacity() {
+            remove_duplicates(dependencies);
+            dependencies.reserve(dependencies.len().max(8));
+        }
+
+        dependencies.push(fact);
 
         Ok(())
     }
 
-    fn record_input(&self, key: &CompilationInputKey, fingerprint: FactFingerprint) -> Result<(), FactQueryError> {
+    fn record_input(&self, key: &CompilationInputKey, fingerprint: InputFingerprint) -> Result<(), FactQueryError> {
         let mut state = self.state();
 
         if state.phase != FactTaskPhase::Recording {
@@ -227,7 +240,7 @@ pub(crate) fn check_request_cycle(
 
 pub(crate) fn record_completed_request(
     runtime: RuntimeIdentity,
-    key: &CompilationFactKey,
+    fact: impl FnOnce() -> Result<FactNumber, FactQueryError>,
 ) -> Result<(), FactQueryError> {
     local_evaluations(TaskLocalOperation::Current, |active| {
         let Some(context) = active.last() else {
@@ -238,14 +251,14 @@ pub(crate) fn record_completed_request(
             return Ok(());
         }
 
-        context.record(key)
+        context.record(fact()?)
     })
 }
 
 pub(crate) fn record_input(
     runtime: RuntimeIdentity,
     key: &CompilationInputKey,
-    fingerprint: Option<FactFingerprint>,
+    fingerprint: Option<InputFingerprint>,
 ) -> Result<(), FactQueryError> {
     local_evaluations(TaskLocalOperation::Current, |active| {
         let Some(context) = active.last() else {
@@ -355,7 +368,7 @@ pub(crate) fn current_cycle(runtime: RuntimeIdentity, key: &CompilationFactKey) 
                 active
                     .iter()
                     .filter(|context| context.data.runtime == runtime)
-                    .map(|context| &context.data.cycle_key)
+                    .map(FactTaskContext::cycle_key)
                     .collect::<Vec<_>>()
             )
         })
@@ -388,19 +401,22 @@ fn local_evaluations<T>(
 }
 
 fn task_cycle(active: &[FactTaskContext], runtime: RuntimeIdentity, key: &CompilationFactKey) -> Option<FactCycle> {
-    // Cycle reporting owns its path after the task-local stack is released.
-    let facts = active
+    let mut facts = active
         .iter()
         .filter(|context| context.data.runtime == runtime)
-        .map(|context| context.data.cycle_key.clone())
-        .collect::<Vec<_>>();
+        .map(FactTaskContext::cycle_key)
+        .skip_while(|active_key| *active_key != key)
+        .peekable();
 
-    let start = facts.iter().position(|active_key| active_key == key)?;
-    let mut cycle = facts[start..].to_vec();
+    facts.peek()?;
 
-    cycle.push(key.clone());
+    // Cycle reporting owns its path after the task-local stack is released.
+    Some(FactCycle::new(facts.chain([key]).cloned().collect::<Box<[_]>>()))
+}
 
-    Some(FactCycle::new(cycle))
+fn remove_duplicates(facts: &mut Vec<FactNumber>) {
+    facts.sort_unstable();
+    facts.dedup();
 }
 
 struct LocalTaskGuard<'a> {
@@ -447,14 +463,14 @@ mod tests {
     use bray_source::SourceId;
 
     use super::{FactTaskContext, FactTaskIdentity, RuntimeIdentity, current_context, record_input};
+    use crate::fact::fingerprint::fingerprint;
     use crate::fact::{CompilationFactKey, CompilationInputKey, TaskOperation};
 
     #[test]
     fn finished_tasks_report_the_exact_phase_and_operation() {
         let fact = CompilationFactKey::DeclarationTable;
 
-        let context =
-            FactTaskContext::with_cycle_key(RuntimeIdentity(1), FactTaskIdentity(2), fact.clone(), fact.clone());
+        let context = FactTaskContext::with_cycle_key(RuntimeIdentity(1), FactTaskIdentity(2), fact.into(), None);
 
         context
             .finish()
@@ -478,8 +494,8 @@ mod tests {
             let context = FactTaskContext::with_cycle_key(
                 RuntimeIdentity(9),
                 FactTaskIdentity(10),
-                CompilationFactKey::DeclarationTable,
-                CompilationFactKey::DeclarationTable,
+                CompilationFactKey::DeclarationTable.into(),
+                None,
             );
 
             context.finish().expect("fixture operation must finish successfully");
@@ -503,7 +519,7 @@ mod tests {
     fn foreign_current_context_retains_both_runtime_identities() {
         let fact = CompilationFactKey::SyntaxTree;
 
-        let context = FactTaskContext::with_cycle_key(RuntimeIdentity(3), FactTaskIdentity(4), fact.clone(), fact);
+        let context = FactTaskContext::with_cycle_key(RuntimeIdentity(3), FactTaskIdentity(4), fact.into(), None);
 
         let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             context.run(|| current_context(RuntimeIdentity(5)).map(|_| ()))
@@ -521,10 +537,10 @@ mod tests {
         let input = CompilationInputKey::Source(SourceId::new(7));
 
         let context =
-            FactTaskContext::with_cycle_key(RuntimeIdentity(6), FactTaskIdentity(8), fact.clone(), fact.clone());
+            FactTaskContext::with_cycle_key(RuntimeIdentity(6), FactTaskIdentity(8), fact.clone().into(), None);
 
-        let first = crate::fact::fact_fingerprint(&fact, &1_u8);
-        let changed = crate::fact::fact_fingerprint(&fact, &2_u8);
+        let first = fingerprint(&input, &1_u8);
+        let changed = fingerprint(&input, &2_u8);
 
         context
             .record_input(&input, first)
@@ -545,7 +561,7 @@ mod tests {
         let fact = CompilationFactKey::CheckDiagnostics;
         let input = CompilationInputKey::Source(SourceId::new(7));
 
-        let context = FactTaskContext::with_cycle_key(RuntimeIdentity(6), FactTaskIdentity(8), fact.clone(), fact);
+        let context = FactTaskContext::with_cycle_key(RuntimeIdentity(6), FactTaskIdentity(8), fact.into(), None);
 
         let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             context.run(|| record_input(RuntimeIdentity(6), &input, None))

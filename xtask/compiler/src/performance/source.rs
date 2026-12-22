@@ -144,7 +144,7 @@ impl CapturedOutputWriter = CapturedOutput(std.io.Writer)
 {
     mut func write(pos source: &[u8]) -> Result<usize, std.io.IoError>
     {
-        match std.bytes.append(buffer = &mut self.bytes, bytes = source)
+        match self.bytes.append(source)
         {
             case Ok(_) { return Ok(source.length()); }
             case Error(_) { panic("captured output storage must remain available"); }
