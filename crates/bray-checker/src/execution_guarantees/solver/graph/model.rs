@@ -187,6 +187,11 @@ impl Graph {
         self.limits.calculations()
     }
 
+    #[cfg(test)]
+    pub(in crate::execution_guarantees::solver) const fn compared_pairs(&self) -> usize {
+        self.limits.comparisons()
+    }
+
     /// Removes what the limits learned last.
     pub(super) fn forget_step(&mut self) {
         let (seen, limits) = self.steps.pop().expect("the limits learned what they took into account");
