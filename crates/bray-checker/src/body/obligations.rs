@@ -18,7 +18,9 @@ use super::accesses::source;
 use super::callees::{KnownCallees, promised_facts};
 use super::dataflow::BodyLocation;
 use super::facts::BodyFacts;
-use super::known::{BodyInput, BodyPremises, CalleeBodies, CleanupCalls, ContractCall, ImpliedFacts, KnownFacts};
+use super::known::{
+    BodyInput, BodyPremises, CalleeBodies, CleanupCalls, ContractCall, ImpliedFacts, KnownFacts, UnprovenIsolation,
+};
 use super::promises::{Breach, BrokenPromise, ExecutionPromise};
 use super::recursion::{CallSizes, CalledWith, CursorProgress, InputChanges, InputSize, RecursiveCall, endless_call};
 use super::repeated::without_repeated_cleanups;
@@ -313,6 +315,8 @@ pub struct UnprovenClauses {
     pub postconditions: Vec<UnprovenPostcondition>,
     /// What the types of the values that the body creates or changes require.
     pub values: Vec<UnprovenValue>,
+    /// The `isolated(...)` conditions that the body's calls require.
+    pub isolations: Vec<UnprovenIsolation>,
     /// The copies and partial moves of values whose trusted guarantees still stand.
     pub transferred_witnesses: Vec<TransferredWitness>,
 }
@@ -426,6 +430,7 @@ impl<'body> Obligations<'body> {
 
         unproven.requirements.extend(storage.requirements);
         unproven.postconditions.extend(storage.postconditions);
+        unproven.isolations = self.premises.unproven_isolations();
 
         if calls_with_evident_requirements(unit)
             || clauses.promise_evident_conditions()

@@ -1137,6 +1137,11 @@ const CHECKING_BROKEN_ISOLATION: &[MessageTemplatePart] = &[MessageTemplatePart:
     "this stores a borrow where an `isolated(...)` postcondition of the declaration says that nothing points into its storage",
 )];
 
+const CHECKING_ISOLATION_NOT_PROVEN: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("this call requires isolated storage, but something that it can reach may point into "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+];
+
 const CHECKING_MISSING_TRUST_BOUNDARY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this operation relies on trust and has no `trusted` in front of it",
 )];
@@ -2035,6 +2040,10 @@ const NOTE_WRITE_MOVED_VALUE_BACK: &[MessageTemplatePart] = &[MessageTemplatePar
     "write a value back through the same pointer before the storage is used and before anything that can fail, or let the called function ensure `trusted core.memory.initialized_as` for its pointer",
 )];
 
+const NOTE_PASS_ISOLATED_STORAGE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "pass a value that no other argument can reach, such as a copy in a new local, or state the same `isolated(...)` in the `requires` of the enclosing declaration",
+)];
+
 const NOTE_KEEP_ISOLATED_STORAGE_UNREACHED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "store a copy of the value instead, or remove the `isolated(...)` postcondition",
 )];
@@ -2561,6 +2570,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::StoreBorrowElsewhere
         | DiagnosticNoteKind::WriteMovedValueBack
         | DiagnosticNoteKind::KeepIsolatedStorageUnreached
+        | DiagnosticNoteKind::PassIsolatedStorage
         | DiagnosticNoteKind::AsynchronousCallableRequired
         | DiagnosticNoteKind::ExecutableEntrypointRequired
         | DiagnosticNoteKind::EntrypointDirectiveRequiresExecutableProduct
@@ -2930,6 +2940,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingUnrestoredRawMove => MessageTemplate::new(CHECKING_UNRESTORED_RAW_MOVE),
         DiagnosticKind::CheckingMissingTrustBoundary => MessageTemplate::new(CHECKING_MISSING_TRUST_BOUNDARY),
         DiagnosticKind::CheckingRedundantTrustBoundary => MessageTemplate::new(CHECKING_REDUNDANT_TRUST_BOUNDARY),
+        DiagnosticKind::CheckingIsolationNotProven => MessageTemplate::new(CHECKING_ISOLATION_NOT_PROVEN),
         DiagnosticKind::CheckingBrokenIsolation => MessageTemplate::new(CHECKING_BROKEN_ISOLATION),
         DiagnosticKind::CheckingMissingTraitFulfillment => MessageTemplate::new(CHECKING_MISSING_TRAIT_FULFILLMENT),
         DiagnosticKind::CheckingExtraTraitFulfillment => MessageTemplate::new(CHECKING_EXTRA_TRAIT_FULFILLMENT),
@@ -3494,7 +3505,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::StoredBorrowRequiresOwnedInput
         | DiagnosticNoteKind::StoreBorrowElsewhere
         | DiagnosticNoteKind::WriteMovedValueBack
-        | DiagnosticNoteKind::KeepIsolatedStorageUnreached => dependency_note_template(kind),
+        | DiagnosticNoteKind::KeepIsolatedStorageUnreached
+        | DiagnosticNoteKind::PassIsolatedStorage => dependency_note_template(kind),
         DiagnosticNoteKind::BreakStaticCycle
         | DiagnosticNoteKind::MarkStaticThreadLocal
         | DiagnosticNoteKind::EndStaticAnywhere
@@ -3817,6 +3829,7 @@ const fn dependency_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         }
         DiagnosticNoteKind::StoreBorrowElsewhere => MessageTemplate::new(NOTE_STORE_BORROW_ELSEWHERE),
         DiagnosticNoteKind::WriteMovedValueBack => MessageTemplate::new(NOTE_WRITE_MOVED_VALUE_BACK),
+        DiagnosticNoteKind::PassIsolatedStorage => MessageTemplate::new(NOTE_PASS_ISOLATED_STORAGE),
         DiagnosticNoteKind::KeepIsolatedStorageUnreached => MessageTemplate::new(NOTE_KEEP_ISOLATED_STORAGE_UNREACHED),
         _ => panic!("only a note about dependency clauses has a template here"),
     }

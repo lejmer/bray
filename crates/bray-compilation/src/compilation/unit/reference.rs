@@ -146,16 +146,16 @@ impl Compilation {
                 let expected_type = values.type_data(expected.ty());
 
                 // A promise of the function can also limit what a call keeps and changes, so clauses need it too.
-                let (promises_execution, has_clauses) = match expected_type {
+                let (is_callable, needs_promises) = match expected_type {
                     bray_symbols::TypeData::Callable(callable) => {
                         let phases = callable.phase_behaviors();
 
-                        (phases.promises_execution(), !phases.body().clauses().is_empty())
+                        (true, phases.promises_execution() || !phases.body().clauses().is_empty())
                     }
                     _ => (false, false),
                 };
 
-                if has_clauses {
+                if is_callable {
                     let declared = binding_context
                         .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallableSignatureQuery>::new(
                             instance.definition().callable_symbol(),
@@ -167,7 +167,7 @@ impl Compilation {
                         .map_err(FactQueryError::from)?;
                 }
 
-                if (promises_execution || has_clauses)
+                if needs_promises
                     && !bray_checker::callable_contract_conversion_is_valid(
                         checker_context,
                         actual.callable_type(),

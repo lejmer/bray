@@ -9,14 +9,14 @@ use bray_symbols::{AccessPathRoot, BorrowKind, NameAccess, SymbolOrdinal};
 use bray_syntax::{
     AccessExpressionSyntax, BorrowsClauseSyntax, CallOperationSyntax, DependencyEntrySyntax,
     ElementIndexOperationSyntax, EnsuresClauseSyntax, ExpressionSyntax, MemberAccessOperationSyntax,
-    ParameterListSyntax, SliceIndexOperationSyntax, SourceSyntaxNode, SyntaxKind, SyntaxNodeView, SyntaxWalkControl,
-    TargetSelectionOperationSyntax, WritesClauseSyntax, walk_direct_child_nodes,
+    ParameterListSyntax, RequiresClauseSyntax, SliceIndexOperationSyntax, SourceSyntaxNode, SyntaxKind, SyntaxNodeView,
+    SyntaxWalkControl, TargetSelectionOperationSyntax, WritesClauseSyntax, walk_direct_child_nodes,
 };
 
 use crate::lookup::{NameReference, NamedPath, access_path_tokens, unresolved_name};
 
-/// The entries of the `borrows(...)` and `writes(...)` clauses of a declaration, and the `isolated(...)` postconditions
-/// of its `ensures(...)` clauses.
+/// The entries of the `borrows(...)` and `writes(...)` clauses of a declaration, and the `isolated(...)` conditions of its
+/// `requires(...)` and `ensures(...)` clauses.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct AccessPathClauses {
     /// The entries of each `borrows(...)` clause, which name storage that the result can keep borrowed. Statics and the
@@ -24,6 +24,9 @@ pub struct AccessPathClauses {
     pub borrows: Vec<Vec<ClausePath>>,
     /// The entries of each `writes(...)` clause, which name storage that a call can change.
     pub writes: Vec<Vec<ClausePath>>,
+    /// Each `isolated(storage = ..., from = ...)` condition that a call requires, as the storage and the path that it is
+    /// isolated from.
+    pub required: Arc<[(ClausePath, ClausePath)]>,
     /// Each `isolated(storage = ..., from = ...)` postcondition, as the storage and the path that it is isolated from.
     pub isolated: Arc<[(ClausePath, ClausePath)]>,
     /// Whether the declaration is `const`, so it can change only what its inputs lead to.
@@ -186,6 +189,7 @@ pub fn bind_access_path_clauses(
     let mut diagnostics = DiagnosticBag::new();
     let mut borrows = Vec::new();
     let mut writes = Vec::new();
+    let mut required = Vec::new();
     let mut isolated = Vec::new();
 
     walk_direct_child_nodes(&declaration, |child| {
@@ -205,12 +209,14 @@ pub fn bind_access_path_clauses(
             );
         } else if let Some(clause) = child.cast::<WritesClauseSyntax>() {
             writes.push(clause.access_paths().filter_map(|path| bind(path, None)).collect());
+        } else if let Some(clause) = child.cast::<RequiresClauseSyntax>() {
+            let conditions = clause.expressions();
+
+            required.extend(bind_isolations(conditions, has_receiver, parameters, &mut diagnostics));
         } else if let Some(clause) = child.cast::<EnsuresClauseSyntax>() {
-            for expression in clause.expressions() {
-                if let Some(call) = isolation_call(&expression) {
-                    isolated.extend(bind_isolation(&expression, &call, has_receiver, parameters, &mut diagnostics));
-                }
-            }
+            let conditions = clause.expressions();
+
+            isolated.extend(bind_isolations(conditions, has_receiver, parameters, &mut diagnostics));
         }
 
         SyntaxWalkControl::SkipChildren
@@ -220,11 +226,28 @@ pub fn bind_access_path_clauses(
         AccessPathClauses {
             borrows,
             writes,
+            required: required.into(),
             isolated: isolated.into(),
             is_constant,
         },
         diagnostics,
     )
+}
+
+/// Binds the calls of `isolated` among the conditions of a clause.
+fn bind_isolations(
+    conditions: impl Iterator<Item = ExpressionSyntax>,
+    has_receiver: bool,
+    parameters: &ParameterListSyntax,
+    diagnostics: &mut DiagnosticBag,
+) -> Vec<(ClausePath, ClausePath)> {
+    conditions
+        .filter_map(|condition| {
+            let call = isolation_call(&condition)?;
+
+            bind_isolation(&condition, &call, has_receiver, parameters, diagnostics)
+        })
+        .collect()
 }
 
 /// Returns whether a predicate expression is a call of the built-in storage predicate `isolated`. Its arguments are

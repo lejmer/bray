@@ -5,8 +5,8 @@ use bray_bound_tree::{BoundUnitKey, BoundUnitKind, StoragePlan};
 use bray_checker::body::{
     BodyFacts, BodyLoans, BodyTerms, BorrowRules, Obligations, PredicateCondition, UnprovenClauses, changed_inputs,
     escaping_borrows, has_raw_accesses, incomplete_ends, missing_proof_diagnostics, mutually_borrowing_owners,
-    raw_accesses, rejected_accesses, unproven_requirement_diagnostics, unproven_value_diagnostics,
-    witness_transfer_diagnostics,
+    raw_accesses, rejected_accesses, unproven_isolation_diagnostics, unproven_requirement_diagnostics,
+    unproven_value_diagnostics, witness_transfer_diagnostics,
 };
 use bray_checker::{
     CheckerQueryResult, CheckerUnitView, SemanticUnitContext, escaping_borrow_diagnostics, incomplete_end_diagnostics,
@@ -199,7 +199,8 @@ impl Compilation {
             None => Vec::new(),
         };
 
-        let ends = self.end_changes(&mir, calls, key, cancellation)?;
+        let isolated = self.isolated_types(&mir, &callee, &declared)?;
+        let ends = self.end_changes(&mir, calls, isolated, key, cancellation)?;
         let thread_bound = self.thread_bound_statics(&mir, key)?;
 
         let rules = BorrowRules {
@@ -445,6 +446,7 @@ impl Compilation {
             requirements,
             postconditions,
             values,
+            isolations,
             transferred_witnesses,
         } = obligations.unproven_clauses().map_err(FactQueryError::SemanticValueStore)?;
 
@@ -458,6 +460,20 @@ impl Compilation {
                     &requirements,
                     compile_time,
                 )
+            })?;
+
+            errors = errors.merged(&unproven);
+        }
+
+        if !isolations.is_empty() {
+            let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
+
+            let unproven = self.check_unit(key, cancellation, |request| {
+                Ok(unproven_isolation_diagnostics(
+                    request,
+                    expressions.result().value().selections(),
+                    &isolations,
+                ))
             })?;
 
             errors = errors.merged(&unproven);

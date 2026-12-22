@@ -285,6 +285,8 @@ pub enum DiagnosticNoteKind {
     /// Name an owned input in a `borrows(...)` clause without `&`.
     NameOwnedEntryValue,
     KeepIsolatedStorageUnreached,
+    /// Pass storage that nothing the callable gets can point into, or require the same of the caller.
+    PassIsolatedStorage,
     /// A borrow must not be stored in storage that it reaches itself.
     StoreBorrowElsewhere,
     /// Storage gets a value back after one moved out through a raw pointer.
@@ -479,6 +481,7 @@ impl DiagnosticNoteKind {
             Self::BorrowEntryShared => "borrow_entry_shared",
             Self::NameOwnedEntryValue => "name_owned_entry_value",
             Self::KeepIsolatedStorageUnreached => "keep_isolated_storage_unreached",
+            Self::PassIsolatedStorage => "pass_isolated_storage",
             Self::StoreBorrowElsewhere => "store_borrow_elsewhere",
             Self::WriteMovedValueBack => "write_moved_value_back",
             Self::KeepUniqueValueInStatic => "keep_unique_value_in_static",

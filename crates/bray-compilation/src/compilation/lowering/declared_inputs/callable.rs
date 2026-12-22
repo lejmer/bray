@@ -1,10 +1,10 @@
-use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::BoundUnitKey;
-use bray_checker::body::{DeclaredInputs, InputBorrows, InputPart, StoredBorrows, WriteSet};
+use bray_checker::body::{DeclaredInputs, InputBorrows, InputPart, RequiredIsolation, StoredBorrows, WriteSet};
 use bray_diagnostics::DiagnosticResult;
 use bray_ir::{MirOperationKind, MirUnit};
 use bray_symbols::{
@@ -14,6 +14,7 @@ use bray_symbols::{
 };
 
 use super::super::borrows::{TypeContents, called, declared_operation};
+use super::stored::raw_pointer_target;
 use crate::compilation::Compilation;
 use crate::compilation::binder::{ClauseInputs, binding_query_error};
 use crate::compilation::implementation::fulfilled_callable;
@@ -395,6 +396,7 @@ impl Compilation {
             lists_borrows: contract.clauses.borrows().is_some() || own.clauses.borrows().is_some(),
             parts: parts.into(),
             writes,
+            required: required_isolations(contract.clauses, own.clauses, first),
             isolated: contract
                 .clauses
                 .isolated()
@@ -458,7 +460,8 @@ impl Compilation {
         Ok(declared_writes(written_paths.as_deref(), first))
     }
 
-    /// Returns the types that calls with a declared write set get, with whether they lead to raw memory.
+    /// Returns the types that calls with a declared write set or a required isolation get, with whether they lead to raw
+    /// memory.
     pub(in crate::compilation::lowering) fn written_pointers(
         &self,
         mir: &MirUnit,
@@ -472,7 +475,9 @@ impl Compilation {
                 continue;
             };
 
-            if declared[&callee].writes.is_some() {
+            let inputs = &declared[&callee];
+
+            if inputs.writes.is_some() || !inputs.required.is_empty() {
                 for argument in call.arguments() {
                     let ty = mir.operand_type(argument.value()).expect("an argument belongs to its body");
 
@@ -482,6 +487,38 @@ impl Compilation {
         }
 
         Ok(pointers)
+    }
+
+    /// Returns the types of the storage that the calls in a body may have to show is isolated.
+    pub(in crate::compilation::lowering) fn isolated_types(
+        &self,
+        mir: &MirUnit,
+        callee: &dyn Fn(&MirOperationKind) -> Option<Callee>,
+        declared: &CalleeInputs,
+    ) -> Result<BTreeSet<TypeId>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let mut types = BTreeSet::new();
+
+        for operation in mir.operations() {
+            let (Some(callee), Some(call)) = (callee(operation.kind()), called(operation.kind())) else {
+                continue;
+            };
+
+            if declared[&callee].required.is_empty() {
+                continue;
+            }
+
+            types.extend(call.arguments().iter().filter_map(|argument| {
+                let ty = mir.operand_type(argument.value()).expect("an argument belongs to its body");
+
+                match values.type_data(ty) {
+                    TypeData::Borrow { target, .. } => Some(*target),
+                    _ => raw_pointer_target(self, values, ty),
+                }
+            }));
+        }
+
+        Ok(types)
     }
 
     /// Returns the signature of a callable, and the one that states what its callers rely on. A fulfillment keeps what
@@ -530,6 +567,27 @@ pub(super) fn input_position(root: AccessPathRoot, first: u32) -> Option<u32> {
         AccessPathRoot::Parameter(position) => Some(first + position.raw()),
         AccessPathRoot::External | AccessPathRoot::Static(_) => None,
     }
+}
+
+/// Returns the `isolated(...)` conditions that a call has to satisfy, for a declaration and the one that states what its
+/// callers rely on. The position of the first parameter is `first`.
+fn required_isolations(contract: &AccessClauses, own: &AccessClauses, first: u32) -> Box<[RequiredIsolation]> {
+    contract
+        .required()
+        .iter()
+        .chain(own.required())
+        .filter_map(|isolation| {
+            let steps = isolation.storage().steps();
+
+            Some(RequiredIsolation {
+                storage: input_position(*isolation.storage().root(), first)?,
+                from: input_position(*isolation.from().root(), first),
+                is_input: steps.is_empty(),
+                in_target: matches!(steps.first(), Some(AccessPathStep::Target)),
+                whole: steps.len() == 1 && isolation.from().steps().is_empty(),
+            })
+        })
+        .collect()
 }
 
 /// Returns the steps of the parts of an input that a kind of clause names. A missing clause names the whole input.

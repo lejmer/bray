@@ -31,17 +31,24 @@ pub(super) fn callable_contract_mismatch(
 
     let own_self = context.values.intern_type(bray_symbols::TypeData::ContextualSelf(own_self))?;
 
-    let limits = {
-        let signature = resolve_query!(binding_context, diagnostics, CallableSignatureQuery, fulfillment);
+    let own = resolve_query!(binding_context, diagnostics, CallableSignatureQuery, fulfillment);
 
-        input_limits(context, fulfillment, signature.value(), input_count)?
-    };
+    let limits = input_limits(context, fulfillment, own.value(), input_count)?;
+
+    let stated = signature.value().clauses().required();
+
+    let added = own
+        .value()
+        .clauses()
+        .required()
+        .iter()
+        .position(|isolation| !stated.contains(isolation));
 
     let requirement = resolve_query!(binding_context, diagnostics, CallableContractsQuery, requirement);
 
     let fulfillment = resolve_query!(binding_context, diagnostics, CallableContractsQuery, fulfillment);
 
-    contract_set_mismatch(
+    let mismatch = contract_set_mismatch(
         context,
         generic_substitution,
         own_self,
@@ -49,7 +56,14 @@ pub(super) fn callable_contract_mismatch(
         &limits,
         requirement.value(),
         fulfillment.value(),
-    )
+    )?;
+
+    // The `isolated(...)` conditions count after the others.
+    Ok(mismatch.or_else(|| {
+        let index = fulfillment.value().invocation_preconditions().len() + added?;
+
+        Some(CallableContractMismatch::AddedRequirement { index })
+    }))
 }
 
 /// Returns what the types of the implementation member's inputs say about every value they hold, such as that a `u32`

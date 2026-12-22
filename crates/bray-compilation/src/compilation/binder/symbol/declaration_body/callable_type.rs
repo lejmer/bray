@@ -277,7 +277,7 @@ fn callable_type_clauses(syntax: SyntaxNodeView<'_>) -> (bray_syntax::ParameterL
         } else if let Some(clause) = child.cast::<bray_syntax::RequiresClauseSyntax>() {
             clauses.push((
                 bray_declarations::SyntaxAnchor::from_node(&clause),
-                clause.expressions().collect::<Vec<_>>(),
+                conditions(clause.expressions()),
                 false,
                 Vec::new(),
             ));
@@ -300,17 +300,21 @@ fn callable_type_clauses(syntax: SyntaxNodeView<'_>) -> (bray_syntax::ParameterL
     (parameter_list, clauses)
 }
 
-/// Returns an `ensures` clause with its conditions. The storage predicate `isolated` takes access paths, so it isn't one.
+/// Returns the conditions of a clause. The storage predicate `isolated` takes access paths, so it isn't one.
+fn conditions(expressions: impl Iterator<Item = bray_syntax::ExpressionSyntax>) -> Vec<bray_syntax::ExpressionSyntax> {
+    expressions
+        .filter(|expression| !bray_binder::is_isolation(expression))
+        .collect()
+}
+
+/// Returns an `ensures` clause with its conditions.
 fn postcondition_clause(
     clause: &bray_syntax::EnsuresClauseSyntax,
     guards: Vec<bray_syntax::ExpressionSyntax>,
 ) -> CallableTypeClause {
     (
         bray_declarations::SyntaxAnchor::from_node(clause),
-        clause
-            .expressions()
-            .filter(|expression| !bray_binder::is_isolation(expression))
-            .collect(),
+        conditions(clause.expressions()),
         true,
         guards,
     )

@@ -467,7 +467,7 @@ fn iterated_expression<C: CheckerRequestContext + ?Sized>(
 }
 
 /// Returns the expression that makes a call, and what it selected.
-fn invocation<'a, C: CheckerRequestContext + ?Sized>(
+pub(super) fn invocation<'a, C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     selections: &'a CheckedSemanticSelections,
     source: BoundSourceAnchor,
@@ -496,7 +496,7 @@ type Inputs = Vec<DiagnosticCondition>;
 
 /// Returns the place that an expression borrows, or the expression itself when it isn't a borrow, without any `trusted`
 /// around either.
-fn borrowed_place<C: CheckerRequestContext + ?Sized>(
+pub(super) fn borrowed_place<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     expression: BoundExpressionId,
 ) -> BoundExpressionId {

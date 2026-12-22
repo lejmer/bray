@@ -201,6 +201,19 @@ where
     C: CheckerRequestContext + ?Sized,
 {
     let body = target.phase_behaviors().body();
+    let met = body.clauses().required();
+
+    // Callers of the target only meet what the target requires.
+    if !source
+        .phase_behaviors()
+        .body()
+        .clauses()
+        .required()
+        .iter()
+        .all(|required| met.contains(required))
+    {
+        return Ok(false);
+    }
 
     let limits = body
         .execution_promises()

@@ -307,6 +307,13 @@ which implementation is selected, the body of that implementation's predicate is
 the name. What the predicate means is looked up where a proof needs it, so no clause waits for another clause, and a
 predicate whose meaning leads back to itself is an error of its declaration.
 
+`same` and `isolated` speak of storage and not of values, so the terms that say what a value contains can't decide them.
+Terms of their own name the storage that each place lies in. A write changes what a place contains and not its name, so
+what is known about two places stays known. Only a body that states or needs such a condition computes these terms.
+What a value may reach comes from its loans. A loan proves that a value may lead somewhere, and a missing loan proves
+nothing, because a function that borrows from no input can still return a borrow. `isolated` therefore holds only for
+storage of the body itself, for the target of an exclusive borrow, or because the declaration requires it as well.
+
 A type's requirements are both premises and obligations. A proof may assume them of any value that a condition mentions,
 as long as the body didn't make that value or change a part of it. A value that the body makes or changes owes them
 where the body next uses it whole or replaces it, and where the body is done with it while others can still reach it. A
