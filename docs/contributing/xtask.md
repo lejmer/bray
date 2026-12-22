@@ -133,6 +133,7 @@ retained task executable from another checkout.
 | Test or verify standard-library changes                         | [Standard-library checks](standard-library.md#run-focused-native-tests)   |
 | Check runtime packaging and linking                             | [Runtime verification][runtime-checks]                                    |
 | Update generated platform declarations or an SDK baseline       | [OS binding generation and probes](os-bindings.md)                        |
+| Create or update a translation of the diagnostics               | [Translations](diagnostics.md#create-or-update-a-translation)             |
 | Update Unicode character tables                                 | [Unicode table generation](standard-library.md#regenerate-unicode-tables) |
 | Regenerate and validate compiler-known definitions              | [Compiler-known catalog](compiler-known-catalog.md)                       |
 | Measure a change against a performance baseline                 | [Performance corpus](performance.md)                                      |
