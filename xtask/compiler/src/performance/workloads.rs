@@ -36,12 +36,12 @@ using std.memory;
 
 func main() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut values: std.collection.Deque<u64> = try trusted std.collection.Deque<u64>(capacity = 64);
+    let mut values: std.collection.Deque<u64> = try std.collection.Deque<u64>(capacity = 64);
     let mut value: u64 = 0;
 
     while value < 64
     {
-        try trusted values.push_back(value);
+        try values.push_back(value);
         value += 1;
     }
 
@@ -49,7 +49,7 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
 
     while removed < 32
     {
-        match trusted values.pop_front()
+        match values.pop_front()
         {
             case ?current { assert(current == removed); }
             case none { panic("deque front must exist"); }
@@ -60,7 +60,7 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
 
     while value < 96
     {
-        try trusted values.push_back(value);
+        try values.push_back(value);
         value += 1;
     }
 
@@ -70,29 +70,29 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
     {
         if round % 2 == 0
         {
-            let current: u64 = match trusted values.pop_front()
+            let current: u64 = match values.pop_front()
             {
                 case ?item { yield item; }
                 case none { panic("deque front must exist"); }
             };
 
-            try trusted values.push_back(current);
+            try values.push_back(current);
         }
         else
         {
-            let current: u64 = match trusted values.pop_back()
+            let current: u64 = match values.pop_back()
             {
                 case ?item { yield item; }
                 case none { panic("deque back must exist"); }
             };
 
-            try trusted values.push_front(current);
+            try values.push_front(current);
         }
 
         round += 1;
     }
 
-    try trusted values.push_back(96);
+    try values.push_back(96);
 
     assert(values.length() == 65);
     assert(values.capacity() == 128);
@@ -138,13 +138,13 @@ using std.memory;
 
 func main() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut map: std.collection.HashMap<u64, u64> = try trusted std.collection.HashMap<u64, u64>();
+    let mut map: std.collection.HashMap<u64, u64> = try std.collection.HashMap<u64, u64>();
     let mut key: u64 = 0;
 
     while key < 4096
     {
         let value: u64 = key;
-        _ = try trusted map.insert(key, value);
+        _ = try map.insert(key, value);
 
         key += 1;
     }
@@ -215,13 +215,13 @@ impl CollisionKeyHashable = CollisionKey(std.hash.Hashable<Sink>)
 func main() -> Result<unit, std.memory.MemoryLayoutError>
 {
     let mut map: std.collection.HashMap<CollisionKey, u64> =
-        try trusted std.collection.HashMap<CollisionKey, u64>(capacity = 48);
+        try std.collection.HashMap<CollisionKey, u64>(capacity = 48);
 
     let mut value: u64 = 0;
 
     while value < 48
     {
-        _ = try trusted map.insert(
+        _ = try map.insert(
             {
                 value = value,
             },
@@ -275,13 +275,13 @@ using std.memory;
 
 func main() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut map: std.collection.OrderedMap<u64, u64> = try trusted std.collection.OrderedMap<u64, u64>();
-    let mut set: std.collection.OrderedSet<u64> = try trusted std.collection.OrderedSet<u64>();
+    let mut map: std.collection.OrderedMap<u64, u64> = try std.collection.OrderedMap<u64, u64>();
+    let mut set: std.collection.OrderedSet<u64> = try std.collection.OrderedSet<u64>();
     let mut value: u64 = 0;
 
     while value < 4096
     {
-        _ = try trusted map.insert(value, value);
+        _ = try map.insert(value, value);
         value += 1;
     }
 
@@ -291,7 +291,7 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
     {
         value -= 1;
 
-        _ = try trusted set.insert(value);
+        _ = try set.insert(value);
     }
 
     value = 0;
