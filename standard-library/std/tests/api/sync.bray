@@ -333,6 +333,16 @@ internal func write_lock(pos lock: &std.sync.RwLock<i32>, value: i32)
     guard.keep();
 }
 
+internal func try_access(pos lock: &std.sync.RwLock<i32>, writing: bool) -> bool
+{
+    if writing
+    {
+        return lock.try_write() matches ?_;
+    }
+
+    return lock.try_read() matches ?_;
+}
+
 @test
 func unfinished_changes_interrupt_a_reader_writer_lock_until_its_repair()
 {
@@ -341,6 +351,8 @@ func unfinished_changes_interrupt_a_reader_writer_lock_until_its_repair()
     assert((catch write_and_panic(&lock)) matches Error(_));
     assert((catch read_lock(&lock)) matches Error(_));
     assert((catch write_lock(&lock, value = 3)) matches Error(_));
+    assert((catch try_access(&lock, writing = false)) matches Error(_));
+    assert((catch try_access(&lock, writing = true)) matches Error(_));
 
     {
         let mut guard = lock.write_for_repair();
@@ -350,6 +362,8 @@ func unfinished_changes_interrupt_a_reader_writer_lock_until_its_repair()
     }
 
     assert(read_lock(&lock) == 5);
+    assert(try_access(&lock, writing = false));
+    assert(try_access(&lock, writing = true));
 
     write_lock(&lock, value = 6);
     assert(read_lock(&lock) == 6);
