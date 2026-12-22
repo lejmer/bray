@@ -86,6 +86,11 @@ impl FulfilledMember {
         }))
     }
 
+    /// Returns the trait member.
+    pub(in crate::compilation) const fn requirement(&self) -> CallableSymbolId {
+        self.requirement
+    }
+
     /// Writes a part of the trait member's contract for the implementation member.
     pub(in crate::compilation) fn apply<T: SemanticValue<SymbolIds, Mapped<SymbolIds> = T>>(
         &self,

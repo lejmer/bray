@@ -25,6 +25,7 @@ use bray_symbols::{
 use super::super::Compilation;
 use super::conditions::CompletionPremises;
 use super::guarded::StaticGuardScope;
+use super::limited::BodyScope;
 use super::promises::OwnPromises;
 use crate::compilation::binder::{
     binding_query_error, callable_clause_conditions, callable_postcondition_sources, static_group_predicate_clauses,
@@ -88,12 +89,12 @@ impl Compilation {
         &self,
         key: &BoundUnitKey,
         writes: Option<&WriteSet>,
-        guard: Option<&StaticGuardScope>,
+        scope: BodyScope<'_>,
         cancellation: &CancellationToken,
     ) -> Result<OwnClauses, FactQueryError> {
         let mut own = OwnClauses {
-            promises: self.own_promises(key, writes, guard, cancellation)?,
-            group: guard.map(StaticGuardScope::group),
+            promises: self.own_promises(key, writes, scope, cancellation)?,
+            group: scope.guard.map(StaticGuardScope::group),
             ..OwnClauses::default()
         };
 

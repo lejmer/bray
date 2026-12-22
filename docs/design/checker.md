@@ -201,6 +201,9 @@ clause says what the result can borrow from, and the language's defaults fill in
 facts about the result only from `ensures`, or by unfolding a `const` body. Calls through callable values use the
 contract of the callable type in the same way.
 
+A clause in a `when(...)` group with a runtime guard limits the calls that prove the guard. The body is checked once
+more for each such group, only along the paths that control can take when the guard holds.
+
 What a callee can store follows from its declaration too. Lowering records for each borrow that a call lends whether the
 result can keep it and whether the callee can store it. The callee can store it when an input that the write set allows
 reaches, through mutable borrows, a part whose type is a borrow of the same target, shared or of the same kind. Guarded

@@ -79,6 +79,8 @@ pub struct ExecutionDomain {
     pub properties: Vec<DeclaredExecutionProperty>,
     /// Normal-completion predicates in this group.
     pub postconditions: Vec<bray_declarations::SyntaxAnchor>,
+    /// The first `borrows(...)` or `writes(...)` clause of the group, when a runtime guard limits it.
+    pub access_clause: Option<SourceSpan>,
 }
 
 /// The exact declared promise required by a proof node.

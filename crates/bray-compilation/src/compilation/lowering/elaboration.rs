@@ -31,6 +31,7 @@ use super::super::Compilation;
 use super::declared_inputs::{Callee, called_value, raw_pointer_target};
 use super::ended::may_need_cleanup;
 use super::guarded::StaticGuardScope;
+use super::limited::{BodyScope, call_limit};
 use super::proofs::BodyProofs;
 use crate::compilation::checker::CompilationCheckerContext;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -50,7 +51,7 @@ pub(super) struct BodyAnalysis<'a> {
     /// What is known about the value of each argument and field that the body leaves to a default.
     pub(super) defaults: &'a BTreeMap<MirOperationId, CallFacts>,
     /// The group with a static guard that the body is checked for, besides its declaration.
-    pub(super) guard: Option<&'a StaticGuardScope>,
+    pub(super) scope: BodyScope<'a>,
 }
 
 /// What the body check decides about a body without errors.
@@ -77,10 +78,25 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<Result<(MirUnit, TargetInputs), DiagnosticBag>, FactQueryError> {
         let unchecked = mir.clone();
+        let mir = self.with_limited_calls(mir, key, None, cancellation)?;
 
-        let (mir, checked) = self.analyze_body(mir, &EndCalls::new(), key, None, cancellation, |analysis| {
-            self.check_body(analysis, key, storage, cancellation)
-        })?;
+        let (mir, checked) =
+            self.analyze_body(mir, &EndCalls::new(), key, BodyScope::default(), cancellation, |analysis| {
+                self.check_body(analysis, key, storage, cancellation)
+            })?;
+
+        let checked = match checked {
+            Ok(elaboration) => {
+                let errors = self.limited_body_errors(&mir, key, None, cancellation)?;
+
+                if errors.has_errors() {
+                    Err(errors)
+                } else {
+                    Ok(elaboration)
+                }
+            }
+            errors => errors,
+        };
 
         let guarded = self.guarded_body_errors(&unchecked, key, storage, checked.as_ref().err(), cancellation)?;
 
@@ -122,7 +138,7 @@ impl Compilation {
         mir: MirUnit,
         calls: &EndCalls,
         key: &BoundUnitKey,
-        guard: Option<&StaticGuardScope>,
+        scope: BodyScope<'_>,
         cancellation: &CancellationToken,
         check: impl FnOnce(&BodyAnalysis<'_>) -> Result<T, FactQueryError>,
     ) -> Result<(MirUnit, T), FactQueryError> {
@@ -132,15 +148,18 @@ impl Compilation {
         let called_values = self.called_values(&mir)?;
 
         let callee = |operation: &MirOperationKind| {
-            StaticGuardScope::callee(guard, operation)
-                .map(Callee::Declared)
+            StaticGuardScope::callee(scope.guard, operation)
+                .map(|callable| match call_limit(operation) {
+                    Some(clauses) => Callee::Limited(callable, clauses.clone()),
+                    None => Callee::Declared(callable),
+                })
                 .or_else(|| called_value(&called_values, operation))
         };
 
         let declared = self.declared_callees(&mir, own, &callee, cancellation)?;
 
-        let own_inputs = match (own, guard) {
-            (Some(own), Some(guard)) => Some(Arc::new(self.guarded_inputs(own, guard.group(), cancellation)?)),
+        let own_inputs = match (own, scope.clauses()) {
+            (Some(own), Some(clauses)) => Some(Arc::new(self.guarded_inputs(own, clauses, cancellation)?)),
             (Some(own), None) => Some(Arc::clone(&declared[&Callee::Declared(own)])),
             (None, _) => self.lambda_inputs(key, cancellation)?.map(Arc::new),
         };
@@ -223,7 +242,7 @@ impl Compilation {
             terms: &terms,
             predicates: &predicates,
             defaults: &defaults,
-            guard,
+            scope,
         })?;
 
         Ok((mir, checked))
@@ -351,7 +370,7 @@ impl Compilation {
 
         let errors = match exposed {
             Some((exposed, calls)) => {
-                self.analyze_body(exposed, &calls, key, None, cancellation, |analysis| {
+                self.analyze_body(exposed, &calls, key, BodyScope::default(), cancellation, |analysis| {
                     self.with_proofs(analysis, key, cancellation, |proofs| {
                         self.contract_errors(key, proofs, changed, cancellation)
                     })
@@ -487,7 +506,7 @@ impl Compilation {
             let planned = self.prune_lowered_cleanup(planned, checked.result().value(), cancellation)?;
 
             missing = self
-                .analyze_body(planned, &calls, key, None, cancellation, |analysis| {
+                .analyze_body(planned, &calls, key, BodyScope::default(), cancellation, |analysis| {
                     self.with_proofs(analysis, key, cancellation, |proofs| {
                         proofs.obligations.missing_proofs().map_err(FactQueryError::SemanticValueStore)
                     })
@@ -615,7 +634,12 @@ impl Compilation {
 
     /// Returns where a declaration states the input at a position. `self` has no source of its own, so the part of the
     /// declaration up to its parameters stands for it.
-    fn input_span(&self, symbols: &SymbolGraph, callable: CallableSymbolId, position: u32) -> Option<SourceSpan> {
+    pub(super) fn input_span(
+        &self,
+        symbols: &SymbolGraph,
+        callable: CallableSymbolId,
+        position: u32,
+    ) -> Option<SourceSpan> {
         let (parameters, receiver) = symbols.callable_parameters_and_receiver(callable)?;
 
         let position = usize::try_from(position).expect("positions fit in usize");

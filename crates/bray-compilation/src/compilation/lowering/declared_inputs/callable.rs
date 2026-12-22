@@ -5,7 +5,6 @@ use std::sync::Arc;
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_checker::body::{DeclaredInputs, InputBorrows, InputPart, StoredBorrows, WriteSet};
-use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticResult;
 use bray_ir::{MirCallTarget, MirOperand, MirOperationKind, MirUnit};
 use bray_symbols::{
@@ -16,17 +15,19 @@ use bray_symbols::{
 
 use super::super::borrows::{TypeContents, called, declared_operation};
 use crate::compilation::Compilation;
-use crate::compilation::binder::{ClauseInputs, binding_query_error, guarded_access_clauses};
+use crate::compilation::binder::{ClauseInputs, binding_query_error};
 use crate::compilation::implementation::fulfilled_callable;
 use crate::fact::{CancellationToken, FactQueryError};
 
 type DeclaredSignature = Arc<DiagnosticResult<CallableSignatureTemplate>>;
 
 /// What a call of a body relies on.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(in crate::compilation::lowering) enum Callee {
     /// A declaration.
     Declared(CallableSymbolId),
+    /// A declaration with the clauses that limit it at the call, because the guards of some `when(...)` groups hold there.
+    Limited(CallableSymbolId, AccessClauses),
     /// The clauses in the type of a callable value.
     Value(TypeId),
 }
@@ -72,11 +73,14 @@ impl Compilation {
 
         for callee in own.into_iter().map(Callee::Declared).chain(callees) {
             if let Entry::Vacant(entry) = declared.entry(callee) {
-                let inputs = match callee {
+                let inputs = match entry.key() {
                     Callee::Declared(callable) => {
-                        self.callable_inputs(callable, None, &mut places, &mut completions, cancellation)?
+                        self.callable_inputs(*callable, None, &mut places, &mut completions, cancellation)?
                     }
-                    Callee::Value(ty) => self.value_inputs(ty, cancellation)?,
+                    Callee::Limited(callable, clauses) => {
+                        self.callable_inputs(*callable, Some(clauses), &mut places, &mut completions, cancellation)?
+                    }
+                    Callee::Value(ty) => self.value_inputs(*ty, cancellation)?,
                 };
 
                 entry.insert(Arc::new(inputs));
@@ -155,44 +159,34 @@ impl Compilation {
         )
     }
 
-    /// Returns what the declaration of a body says about the borrows it gets where the static guard of the `when(...)`
-    /// group at `group` holds.
+    /// Returns what the declaration of a body says about the borrows it gets where the guards of some `when(...)` groups
+    /// hold, which limit it to `clauses`.
     pub(in crate::compilation::lowering) fn guarded_inputs(
         &self,
         callable: CallableSymbolId,
-        group: SyntaxAnchor,
+        clauses: &AccessClauses,
         cancellation: &CancellationToken,
     ) -> Result<DeclaredInputs, FactQueryError> {
         self.callable_inputs(
             callable,
-            Some(group),
+            Some(clauses),
             &mut TypeContents::places(),
             &mut TypeContents::completions(),
             cancellation,
         )
     }
 
-    /// Returns what the declaration of a callable says about the borrows it gets, where the static guard of the
-    /// `when(...)` group at `group` holds when there is one.
+    /// Returns what the declaration of a callable says about the borrows it gets, with the clauses of the `when(...)`
+    /// groups that limit it when there are some.
     pub(super) fn callable_inputs(
         &self,
         callable: CallableSymbolId,
-        group: Option<SyntaxAnchor>,
+        limit: Option<&AccessClauses>,
         places: &mut TypeContents,
         completions: &mut TypeContents,
         cancellation: &CancellationToken,
     ) -> Result<DeclaredInputs, FactQueryError> {
         let (signature, contract) = self.signature_and_contract(callable, cancellation)?;
-
-        // The group's clauses limit what the declaration's clauses allow.
-        let guarded = match group {
-            Some(group) => {
-                let context = self.binding_context(cancellation)?;
-
-                Some(guarded_access_clauses(&context, callable, group).map_err(binding_query_error)?)
-            }
-            None => None,
-        };
 
         // A type with an invalid constant is an error already, so nothing is ruled out here.
         let (inputs, result) = self.declared_types(callable, signature.value(), cancellation)?;
@@ -202,7 +196,7 @@ impl Compilation {
         let own = CallTerms {
             inputs,
             result,
-            clauses: guarded.as_ref().unwrap_or(signature.value().clauses()),
+            clauses: limit.unwrap_or(signature.value().clauses()),
             ends_receiver,
         };
 

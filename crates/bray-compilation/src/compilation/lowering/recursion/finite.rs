@@ -27,6 +27,7 @@ use super::super::super::implementation::{
 use super::super::super::substitution::identity_substitution;
 use super::super::super::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use super::super::clauses::source_span;
+use super::super::limited::BodyScope;
 use super::super::proofs::ProofUse;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -184,14 +185,15 @@ impl Compilation {
             }),
         };
 
-        let (_, endless) = self.analyze_body(mir, &EndCalls::new(), key, None, cancellation, |analysis| {
-            self.with_proofs_when(analysis, key, used, cancellation, |proofs| {
-                proofs
-                    .obligations
-                    .endless_element(&sizes, &progress)
-                    .map_err(FactQueryError::SemanticValueStore)
-            })
-        })?;
+        let (_, endless) =
+            self.analyze_body(mir, &EndCalls::new(), key, BodyScope::default(), cancellation, |analysis| {
+                self.with_proofs_when(analysis, key, used, cancellation, |proofs| {
+                    proofs
+                        .obligations
+                        .endless_element(&sizes, &progress)
+                        .map_err(FactQueryError::SemanticValueStore)
+                })
+            })?;
 
         Ok(endless
             .as_ref()

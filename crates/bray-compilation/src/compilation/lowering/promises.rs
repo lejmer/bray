@@ -22,7 +22,7 @@ use bray_symbols::{CallFacts, CallableConstness, ConstantTermId, ExecutionProper
 use super::super::Compilation;
 use super::clauses::source_span;
 use super::elaboration::BodyAnalysis;
-use super::guarded::StaticGuardScope;
+use super::limited::BodyScope;
 use crate::compilation::execution_guarantees::{guarantee_diagnostic, hinted_guarantee_diagnostic};
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -159,7 +159,7 @@ impl Compilation {
         &self,
         key: &BoundUnitKey,
         declared_writes: Option<&WriteSet>,
-        guard: Option<&StaticGuardScope>,
+        scope: BodyScope<'_>,
         cancellation: &CancellationToken,
     ) -> Result<OwnPromises, FactQueryError> {
         let mut own = OwnPromises::default();
@@ -181,6 +181,19 @@ impl Compilation {
             return Ok(own);
         }
 
+        // The check of the whole declaration covers its other promises.
+        if let Some(limit) = scope.limit {
+            if let Some(writes) = declared_writes {
+                own.add(
+                    &limit.entry,
+                    [PromisedEffect::Writes(writes.clone())],
+                    PromiseSource::WriteSet(limit.source),
+                );
+            }
+
+            return Ok(own);
+        }
+
         let declaration = self.execution_unit_declaration(key)?;
 
         // The check of the declaration reports these errors.
@@ -195,7 +208,7 @@ impl Compilation {
             .value()
             .static_domains()
             .iter()
-            .filter(|domain| guard.is_some_and(|guard| guard.chain.starts_with(&domain.static_guards)));
+            .filter(|domain| scope.guard.is_some_and(|guard| guard.chain.starts_with(&domain.static_guards)));
 
         for domain in declaration.value().domains().iter().chain(guarded) {
             if domain.properties.is_empty() {

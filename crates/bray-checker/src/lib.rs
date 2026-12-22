@@ -68,9 +68,9 @@ pub use diagnostic::{
     diagnostic_generic_parameter, diagnostic_type, diagnostic_type_within, is_default_storage,
 };
 pub use execution_guarantees::{
-    ExecutionClauseId, ExecutionCondition, ExecutionConditionKind, ExecutionDeclaration, ExecutionObligation,
-    ExecutionPlace, ExecutionProperty, ExecutionVerificationFailure, PredicateEntry, ValueName, ValueOrigin,
-    declared_execution_properties, execution_condition_follows, execution_condition_from_term,
+    ExecutionClauseId, ExecutionCondition, ExecutionConditionKind, ExecutionDeclaration, ExecutionDomain,
+    ExecutionObligation, ExecutionPlace, ExecutionProperty, ExecutionVerificationFailure, PredicateEntry, ValueName,
+    ValueOrigin, declared_execution_properties, execution_condition_follows, execution_condition_from_term,
     execution_condition_from_type_term, execution_condition_is_implied, execution_condition_term,
     predicate_conditions_with_inputs, remap_execution_condition_inputs,
 };

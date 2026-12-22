@@ -9,7 +9,7 @@ use bray_ir::{
     MirRequiredProof, MirTerminatorKind, MirUnit, MirValueId,
 };
 use bray_symbols::{
-    AnySymbolId, CallFacts, CallableExecutionContract, CallableInstanceData, ConstantTermId, ExecutionProperty,
+    AnySymbolId, CallFacts, CallableExecutionContract, CallableInstanceData, ConstantTermId,
     PredicateDefinitionSymbolId, PredicateDomain, PredicateSemanticSummary, SemanticValueStore,
     SemanticValueStoreError, TypeData, TypeId, UnionVariantSymbolId,
 };
@@ -25,8 +25,8 @@ use super::repeated::without_repeated_cleanups;
 use super::terms::{BodyTerms, absent};
 use super::types::BodyTypes;
 use super::values::TypeRequirements;
-use crate::execution_guarantees::{ConditionEncoder, FactGroups, Facts, decode_condition};
-use crate::{ExecutionCondition, ExecutionConditionKind};
+use crate::ExecutionCondition;
+use crate::execution_guarantees::{ConditionEncoder, FactGroups, Facts};
 
 /// What the declaration or the lambda of a body states about it.
 #[derive(Clone, Copy)]
@@ -373,7 +373,7 @@ impl<'body> Obligations<'body> {
         }
     }
 
-    fn known(&self) -> Result<&KnownFacts, SemanticValueStoreError> {
+    pub(super) fn known(&self) -> Result<&KnownFacts, SemanticValueStoreError> {
         if let Some(known) = self.known.get() {
             return Ok(known);
         }
@@ -384,7 +384,7 @@ impl<'body> Obligations<'body> {
     }
 
     /// Returns what is known before a location.
-    fn facts_at(&self, location: BodyLocation) -> Result<Facts, SemanticValueStoreError> {
+    pub(super) fn facts_at(&self, location: BodyLocation) -> Result<Facts, SemanticValueStoreError> {
         Ok(self.premises.at(self.known()?, location))
     }
 
@@ -695,138 +695,34 @@ impl<'body> Obligations<'body> {
 
         Ok(endless_call(&returned, &[sizes]).cloned())
     }
-
-    /// Whether a finalizer's graceful step for `owner` is complete at `location`, so cleanup there skips it. Some
-    /// declared domain of the finalizer must promise `pure` and `total`, its entry must hold for the owner there, and
-    /// its postconditions must give a successful result.
-    pub fn finalizer_completes(
-        &self,
-        location: BodyLocation,
-        owner: &MirPlace,
-        promise: &FinalizerPromise,
-    ) -> Result<bool, SemanticValueStoreError> {
-        self.finalizer_domain_holds(location, owner, promise, &[ExecutionProperty::Pure, ExecutionProperty::Total])
-    }
-
-    /// Whether a finalizer that runs for `owner` at `location` is known to return no error: the entry of some declared
-    /// domain holds for the owner there, and its postconditions give a successful result.
-    pub fn finalizer_succeeds(
-        &self,
-        location: BodyLocation,
-        owner: &MirPlace,
-        promise: &FinalizerPromise,
-    ) -> Result<bool, SemanticValueStoreError> {
-        self.finalizer_domain_holds(location, owner, promise, &[])
-    }
-
-    /// Whether some declared domain of a finalizer that promises `properties` applies to `owner` at `location`, and its
-    /// postconditions give a successful result.
-    fn finalizer_domain_holds(
-        &self,
-        location: BodyLocation,
-        owner: &MirPlace,
-        promise: &FinalizerPromise,
-        properties: &[ExecutionProperty],
-    ) -> Result<bool, SemanticValueStoreError> {
-        let receiver = [self.premises.terms.operand_at(location, &MirOperand::Copy(owner.clone()))];
-
-        let succeeded = promise.success.map(|variant| {
-            ExecutionCondition::new(ExecutionConditionKind::VariantTest(
-                variant,
-                Arc::new(ExecutionCondition::result()),
-            ))
-        });
-
-        let mut facts = self.facts_at(location)?;
-
-        for domain in promise.contract.domains.iter() {
-            if !properties.iter().all(|property| domain.properties.contains(property)) {
-                continue;
-            }
-
-            let entry = domain
-                .entry
-                .iter()
-                .map(|term| decode_condition(self.premises.constants, *term, &receiver))
-                .collect::<Result<Vec<_>, SemanticValueStoreError>>()?;
-
-            let holds = domain.entry.iter().zip(&entry).all(|(term, condition)| {
-                promise.requires.contains(term) || self.premises.decide(&mut facts, condition) == Some(true)
-            });
-
-            if !holds {
-                continue;
-            }
-
-            // The postconditions of the domain tell the result, together with its entry, which holds.
-            if let Some(succeeded) = &succeeded {
-                let postconditions = domain
-                    .postconditions
-                    .iter()
-                    .map(|(_, term)| Ok((decode_condition(self.premises.constants, *term, &receiver)?, true)))
-                    .collect::<Result<Vec<_>, SemanticValueStoreError>>()?;
-
-                let mut known = Facts::new([]);
-
-                for fact in postconditions.iter().chain(
-                    entry
-                        .iter()
-                        .map(|condition| (condition.clone(), true))
-                        .collect::<Vec<_>>()
-                        .iter(),
-                ) {
-                    self.premises.add(&mut known, fact);
-                }
-
-                if self.premises.decide(&mut known, succeeded) != Some(true) {
-                    continue;
-                }
-            }
-
-            return Ok(true);
-        }
-
-        Ok(false)
-    }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
     use std::sync::Arc;
 
     use bray_bound_tree::BoundOperator;
     use bray_ir::{
-        MirBinaryOperator, MirBlockId, MirCallReportEdge, MirEdge, MirOperand, MirStorageKind, MirSwitchCase,
-        MirTerminatorKind,
+        MirBinaryOperator, MirCallReportEdge, MirEdge, MirOperand, MirStorageKind, MirSwitchCase, MirTerminatorKind,
     };
     use num_bigint::BigInt;
 
     use bray_ir::MirPatternPredicate;
     use bray_symbols::{
-        BorrowKind, CallableExecutionContract, CallableExecutionDomain, CallablePhaseBehavior, CallablePhaseBehaviors,
-        ConstantBinaryOperation, ConstantTermData, ConstantTermId, ConstantValueData, ConstantValueKind,
-        ExecutionProperty, PredicateDomain, PredicateSemanticSummary, SemanticValueStore, SymbolId, SymbolOrdinal,
-        TypeId, UnionVariantSymbolId,
+        BorrowKind, CallablePhaseBehavior, CallablePhaseBehaviors, ConstantBinaryOperation, ConstantTermData,
+        ConstantTermId, ConstantValueData, ConstantValueKind, PredicateDomain, PredicateSemanticSummary,
+        SemanticValueStore, SymbolOrdinal, TypeId,
     };
 
-    use super::{BodyClauses, FinalizerPromise, Obligations};
+    use super::{BodyClauses, Obligations};
     use crate::ExecutionCondition;
     use crate::body::dataflow::BodyLocation;
     use crate::body::facts::BodyFacts;
     use crate::body::loans::BodyLoans;
     use crate::body::terms::{BodyTerms, PredicateCondition};
-    use crate::body::test_support::{Body, NO_CALLEES, NO_CLAUSES, NO_CONDITIONS, RETURN, goto, rules};
+    use crate::body::test_support::{Body, NO_CALLEES, NO_CLAUSES, NO_CONDITIONS, RETURN, branch_on, goto, rules};
     use crate::body::types::BodyTypes;
     use crate::execution_guarantees::{Range, ScalarType, ValueTypes};
-
-    fn branch_on(condition: bray_ir::MirValueId, then: MirBlockId, otherwise: MirBlockId) -> MirTerminatorKind {
-        MirTerminatorKind::Branch {
-            condition: MirOperand::Value(condition),
-            then_edge: MirEdge::new(then, []),
-            else_edge: MirEdge::new(otherwise, []),
-        }
-    }
 
     /// Returns types that make the values of `ty` integers from zero to `maximum`.
     fn integers_up_to(ty: TypeId, maximum: u32) -> BodyTypes {
@@ -1408,88 +1304,5 @@ mod tests {
 
         assert_eq!(returned(value), Some(true));
         assert_eq!(returned(parameter), None);
-    }
-
-    #[test]
-    fn a_finalizer_completes_where_a_pure_total_domain_holds_and_succeeds() {
-        let mut body = Body::new();
-        let owner = body.storage(MirStorageKind::Parameter(0));
-
-        let [entry, then, otherwise] = [body.block(), body.block(), body.block()];
-
-        let zero = body.constant(0);
-
-        let positive = body.binary(
-            entry,
-            MirBinaryOperator::GreaterThan,
-            MirOperand::Copy(owner.clone()),
-            zero.clone(),
-        );
-
-        body.end(entry, branch_on(positive, then, otherwise));
-        body.end(then, RETURN);
-        body.end(otherwise, RETURN);
-
-        let (unit, constants) = body.finish_with_constants(entry);
-
-        let facts = BodyFacts::new(&unit);
-        let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
-        let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
-
-        let obligations =
-            Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES, BodyTypes::default(), &NO_CALLEES);
-
-        let MirOperand::Constant { value: zero, .. } = zero else {
-            unreachable!("a test constant is a constant operand");
-        };
-
-        let term = |data| constants.intern_constant_term(data).expect("test term interns");
-        let receiver = term(ConstantTermData::CallableArgument(SymbolOrdinal::new(0)));
-        let result = term(ConstantTermData::CallableArgument(SymbolOrdinal::new(1)));
-        let zero = term(ConstantTermData::Value(zero));
-        let ok = UnionVariantSymbolId::from_symbol_id(SymbolId::new(1));
-        let succeeds = term(ConstantTermData::VariantTest { subject: result, variant: ok });
-
-        // `when(self > 0) { executes(...) ensures(...) }`
-        let contract =
-            |properties: &[ExecutionProperty], postconditions: &[ConstantTermId]| CallableExecutionContract {
-                domains: Arc::new([CallableExecutionDomain {
-                    ordinal: SymbolOrdinal::new(0),
-                    entry: Arc::new([term(ConstantTermData::Binary {
-                        operation: ConstantBinaryOperation::Greater,
-                        left: receiver,
-                        right: zero,
-                    })]),
-                    properties: properties.into(),
-                    postconditions: postconditions.iter().map(|term| (SymbolOrdinal::new(1), *term)).collect(),
-                }]),
-                constraint_calls: None,
-            };
-
-        let completes = |block, contract: &CallableExecutionContract, success| {
-            let promise = FinalizerPromise {
-                contract: Arc::new(contract.clone()),
-                success,
-                requires: BTreeSet::new(),
-                waits: false,
-            };
-
-            obligations
-                .finalizer_completes(BodyLocation::Terminator(block), &owner, &promise)
-                .expect("test clauses decode")
-        };
-
-        let both = [ExecutionProperty::Pure, ExecutionProperty::Total];
-        let returns_unit = contract(&both, &[]);
-
-        assert_eq!(
-            (completes(then, &returns_unit, None), completes(otherwise, &returns_unit, None)),
-            (true, false)
-        );
-
-        // A `Result` finalizer must also say it succeeds, and a domain must promise both properties.
-        assert!(!completes(then, &returns_unit, Some(ok)));
-        assert!(completes(then, &contract(&both, &[succeeds]), Some(ok)));
-        assert!(!completes(then, &contract(&[ExecutionProperty::Total], &[]), None));
     }
 }

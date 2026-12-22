@@ -53,6 +53,7 @@ mod generic_constants;
 mod generic_recovery;
 mod generic_selection;
 mod growing_types;
+mod guarded_clauses;
 mod immutable_fields;
 mod indexing;
 mod isolated_postconditions;
