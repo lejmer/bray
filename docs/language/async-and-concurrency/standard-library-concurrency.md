@@ -244,9 +244,9 @@ acquisition of a mutex or a reader-writer lock does. A spin lock doesn't track c
 with the value as the last guard left it.
 
 `ConditionVariable.wait` releases its supplied mutex guard, waits for a notification or a spurious wake, then reacquires
-and returns a guard for the same mutex. Callers recheck their predicate after every return. Notification changes the
-condition generation before waking one or all eligible waiters, which prevents a notification between guard release and
-native waiting from being lost.
+and returns a guard for the same mutex. The condition variable keeps no borrow of the mutex afterwards. Callers recheck
+their predicate after every return. Notification changes the condition generation before waking one or all eligible
+waiters, which prevents a notification between guard release and native waiting from being lost.
 
 `RwLock<T>` admits concurrent readers while no writer owns the value. A waiting writer prevents new readers from
 entering, so existing readers drain and writer progress takes priority. Simultaneous writers have no specified order.
