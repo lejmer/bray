@@ -56,9 +56,8 @@ internal func parse_magnitude(pos text: &string, pos start: usize, radix: u8) ->
 
     let radix_value: u128 = radix as u128;
     let mut value: u128 = 0;
-    let mut index: usize = start;
 
-    while index < count
+    for index in start..count
     {
         let parsed_digit: u8? = digit_value(bytes[index]);
 
@@ -83,8 +82,6 @@ internal func parse_magnitude(pos text: &string, pos start: usize, radix: u8) ->
             }
             case none { return Error(ParseError.InvalidDigit); }
         }
-
-        index += 1;
     }
 
     return Ok(value);

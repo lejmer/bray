@@ -90,13 +90,9 @@ trusted internal func ordered_tree_nodes(
         capacity = capacity
     );
 
-    let mut initialized: usize = 0;
-
-    while initialized < capacity
+    for _ in 0..capacity
     {
         internal std.memory.initialize_spare<OrderedTreeNode>(&mut nodes, ordered_tree_empty_node());
-
-        initialized += 1;
     }
 
     return Ok(nodes);

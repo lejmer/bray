@@ -80,15 +80,13 @@ internal func real_big_decimal(pos mut value: u128) -> RealBigDecimal
 internal func multiply_real_big(pos value: &mut RealBigDecimal, pos factor: u32)
 {
     let mut carry: u64 = 0;
-    let mut index: usize = 0;
 
-    while index < value.length
+    for index in 0..value.length
     {
         let part: u64 = value.limbs[index] as u64 * factor as u64 + carry;
 
         value.limbs[index] = std.numeric.truncate_to<u32>(part % 1000000000);
         carry = part / 1000000000;
-        index += 1;
     }
 
     while carry != 0

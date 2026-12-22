@@ -253,9 +253,8 @@ trusted internal func append_inherited_environment(
 ) -> Result<unit, ChildError>
 {
     let snapshot: Environment = environment();
-    let mut index: usize = 0;
 
-    while index < snapshot.length()
+    for index in 0..snapshot.length()
     {
         let next_entry: EnvironmentEntry? = snapshot.entry_at(index);
 
@@ -264,8 +263,6 @@ trusted internal func append_inherited_environment(
             case ?value { try push_value<EnvironmentEntry>(&mut values.*, value, kind = Creation); }
             case none { return Error(internal std.process.allocation_child_error(kind = Creation)); }
         }
-
-        index += 1;
     }
 
     return Ok(unit);
@@ -317,9 +314,7 @@ internal func environment_entry_index(
     pos key: &std.path.NativeText,
 ) -> usize?
 {
-    let mut index: usize = 0;
-
-    while index < std.collection.length<EnvironmentEntry>(values)
+    for index in 0..std.collection.length<EnvironmentEntry>(values)
     {
         let entries: &[EnvironmentEntry] = values.as_slice();
 
@@ -336,8 +331,6 @@ internal func environment_entry_index(
 
             return result;
         }
-
-        index += 1;
     }
 
     return none;
@@ -435,13 +428,10 @@ trusted internal func argument_spans(
     let mut spans: std.collection.List<&[u8]> = try empty_list<&[u8]>(kind = Creation);
 
     let entries: &[std.path.NativeText] = values.as_slice();
-    let mut index: usize = 0;
 
-    while index < std.collection.length<std.path.NativeText>(values)
+    for entry in entries.*
     {
-        try push_value<&[u8]>(&mut spans, internal std.process.native_text_bytes(&entries[index]), kind = Creation);
-
-        index += 1;
+        try push_value<&[u8]>(&mut spans, internal std.process.native_text_bytes(entry), kind = Creation);
     }
 
     return Ok(spans);
@@ -456,20 +446,17 @@ trusted internal func environment_spans(
     );
 
     let entries: &[EnvironmentEntry] = values.as_slice();
-    let mut index: usize = 0;
 
-    while index < std.collection.length<EnvironmentEntry>(values)
+    for entry in entries.*
     {
         try push_value<PlatformEnvironmentEntry>(
             &mut spans,
             {
-                key = internal std.process.native_text_bytes(&entries[index].key),
-                value = internal std.process.native_text_bytes(&entries[index].value),
+                key = internal std.process.native_text_bytes(&entry.key),
+                value = internal std.process.native_text_bytes(&entry.value),
             },
             kind = Creation,
         );
-
-        index += 1;
     }
 
     return Ok(spans);

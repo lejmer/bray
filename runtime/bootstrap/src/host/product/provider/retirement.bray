@@ -355,13 +355,11 @@ trusted internal func release_provider_dependencies(pos key: usize)
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     let count = trusted provider_dependency_count(key);
-    let mut index: usize = 0;
 
-    while index < count
+    for index in 0..count
     {
         let root = trusted take_provider_dependency(key, index);
 
         trusted bray.runtime.bootstrap.provider.release_owned(root);
-        index += 1;
     }
 }

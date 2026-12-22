@@ -460,9 +460,18 @@ impl LoanState {
     /// Returns the loans that code can store a borrow through when it gets what holds the loans in `held`. Those are
     /// the mutable loans it reaches, and the shared ones whose storage has guarded storage that can take in a borrow.
     pub(super) fn changeable(&self, loans: &Loans<'_>, held: &DenseSet<LoanId>) -> DenseSet<LoanId> {
-        self.reachable(loans, held, |loan| {
-            loan.kind() == BorrowKind::Mutable || (loans.rules.guards_borrows)(loan.place().ty())
-        })
+        self.reachable(loans, held, |loan| is_changeable(loans, loan))
+    }
+
+    /// Returns the loans in `held` that code can store a borrow through, without those that they lead to.
+    pub(super) fn directly_changeable(&self, loans: &Loans<'_>, held: &DenseSet<LoanId>) -> DenseSet<LoanId> {
+        let mut found = DenseSet::empty(loans.len());
+
+        for loan in held.iter().filter(|loan| is_changeable(loans, loans.loan(*loan))) {
+            found.insert(loan);
+        }
+
+        found
     }
 
     /// Returns the loans that `follows` accepts and that code reaches through such loans alone when it gets what holds
@@ -611,6 +620,11 @@ impl LoanState {
             }
         }
     }
+}
+
+/// Whether code can store a borrow through a loan.
+fn is_changeable(loans: &Loans<'_>, loan: &Loan) -> bool {
+    loan.kind() == BorrowKind::Mutable || (loans.rules.guards_borrows)(loan.place().ty())
 }
 
 /// Returns whether projections step through a reference.

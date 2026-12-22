@@ -405,12 +405,9 @@ trusted internal func allocate_windows_directory_pattern(
         case Error(_) { return Error(internal std.platform.invalid_input_status()); }
     };
 
-    let mut initialized: usize = 0;
-
-    while initialized < count / 2
+    for _ in 0..count / 2
     {
         internal std.memory.initialize_spare<u16>(&mut buffer, 0);
-        initialized += 1;
     }
 
     return Ok(buffer);

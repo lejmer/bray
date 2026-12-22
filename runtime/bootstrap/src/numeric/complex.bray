@@ -14,9 +14,8 @@ trusted internal func decode(
         bray.runtime.bootstrap.numeric.format.is_infinite(format, bits[1]);
 
     let mut values: [u128; 2] = bits;
-    let mut index: usize = 0;
 
-    while index < 2
+    for index in 0..values.length()
     {
         if recover && infinite
         {
@@ -39,7 +38,6 @@ trusted internal func decode(
         }
 
         values[index] |= bits[index] & format.sign;
-        index += 1;
     }
 
     return[

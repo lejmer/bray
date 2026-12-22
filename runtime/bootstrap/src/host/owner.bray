@@ -324,10 +324,7 @@ trusted internal func find_attachment(
 {
     let entries: &mut [Attachment] = trusted std.memory.initialized_slice_mut<Attachment>(&mut host.attachments);
 
-    let mut index: usize = 0;
-    let count: usize = entries.length();
-
-    while index < count
+    for index in 0..entries.length()
     {
         if entries[index].identity != 0 && (entries[index].identity == identity || native_thread != 0 && entries[
             index
@@ -339,8 +336,6 @@ trusted internal func find_attachment(
 
             return result;
         }
-
-        index += 1;
     }
 
     return none;
@@ -366,10 +361,8 @@ trusted internal func insert_attachment(
 
     {
         let entries: &mut [Attachment] = trusted std.memory.initialized_slice_mut<Attachment>(&mut host.attachments);
-        let mut index: usize = 0;
-        let count: usize = entries.length();
 
-        while index < count
+        for index in 0..entries.length()
         {
             let entry = &mut entries[index];
 
@@ -382,8 +375,6 @@ trusted internal func insert_attachment(
 
                 return Ok(true);
             }
-
-            index += 1;
         }
     }
 
@@ -471,10 +462,8 @@ trusted internal func shutdown_host() -> u32
             if let ?products = host.products
             {
                 let rows = trusted std.memory.initialized_slice<bray.runtime.bootstrap.host.product.Product>(&products);
-                let mut index: usize = 0;
-                let count: usize = rows.length();
 
-                while index < count
+                for index in 0..rows.length()
                 {
                     // Independent bindings retire through epoch invalidation and
                     // resident release, including every outstanding callback pin.
@@ -483,8 +472,6 @@ trusted internal func shutdown_host() -> u32
                     {
                         return bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE;
                     }
-
-                    index += 1;
                 }
             }
 

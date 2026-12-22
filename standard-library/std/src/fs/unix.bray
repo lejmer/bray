@@ -566,16 +566,14 @@ internal func unix_status_value(pos storage: &[u64], offset: usize, bytes: usize
     assert(bytes <= 8, "native file status field exceeds its value width");
 
     let mut value: u64 = 0;
-    let mut byte: usize = 0;
 
-    while byte < bytes
+    for byte in 0..bytes
     {
         let position: usize = offset + byte;
         let shift: u64 = (position % 8) as u64 * 8;
         let part: u64 = storage[position / 8] >> shift & 255;
 
         value |= part << byte as u64 * 8;
-        byte += 1;
     }
 
     return value;

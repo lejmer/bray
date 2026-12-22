@@ -89,19 +89,46 @@ fn runtime_native_plan_with_source_roles(
 #[test]
 #[ignore = "tier:native"]
 fn library_runtime_defaults_coalesce_with_consumer_generated_bodies() {
-    let (backend, plan) = runtime_native_plan_for_product(
+    assert_library_body_coalesces_with_consumer_bodies(
         "module app; func answer(pos value: i32 = 42) -> i32 { return value; }",
-        ProductKind::Library,
+        |template| {
+            matches!(template, MirUnitKey::Bound(unit)
+                if unit.kind() == bray_bound_tree::BoundUnitKind::RuntimeDefault)
+        },
     );
+}
 
-    let defaults = plan
+#[test]
+#[ignore = "tier:native"]
+fn library_cursor_steps_coalesce_with_consumer_generated_bodies() {
+    assert_library_body_coalesces_with_consumer_bodies(
+        "module app;
+
+        func sum(pos values: &[i32]) -> i32
+        {
+            let mut total: i32 = 0;
+
+            for value in values.*
+            {
+                total += value.*;
+            }
+
+            return total;
+        }",
+        |template| matches!(template, MirUnitKey::CompilerProvidedCallable(_)),
+    );
+}
+
+fn assert_library_body_coalesces_with_consumer_bodies(source: &str, selects: impl Fn(&MirUnitKey) -> bool) {
+    let (backend, plan) = runtime_native_plan_for_product(source, ProductKind::Library);
+
+    let bodies = plan
         .mappings()
         .iter()
         .flat_map(bray_codegen::CodegenMappings::symbols)
         .filter_map(|symbol| match symbol.key() {
             bray_codegen::CodegenSymbolKey::Instance(instance)
-                if matches!(instance.template(), MirUnitKey::Bound(unit)
-                        if unit.kind() == bray_bound_tree::BoundUnitKind::RuntimeDefault) =>
+                if selects(instance.template()) && symbol.linkage() != CodegenLinkage::Import =>
             {
                 Some((symbol, instance))
             }
@@ -109,27 +136,27 @@ fn library_runtime_defaults_coalesce_with_consumer_generated_bodies() {
         })
         .collect::<Vec<_>>();
 
-    assert_eq!(defaults.len(), 1);
-
-    let (symbol, instance) = defaults[0];
-
-    assert_eq!(symbol.linkage(), CodegenLinkage::LinkOnce);
-
-    let compatibility = plan
-        .units()
-        .iter()
-        .find_map(|unit| unit.key().compatibility(instance))
-        .expect("default body must retain its partition compatibility");
-
-    assert_eq!(compatibility.linkage(), CodegenLinkage::LinkOnce);
+    assert!(!bodies.is_empty());
 
     let backend_ir = generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendIr);
 
-    assert!(backend_ir.iter().any(|bytes| {
-        String::from_utf8_lossy(bytes)
-            .lines()
-            .any(|line| line.starts_with("define weak_odr ") && line.contains(symbol.name().as_str()))
-    }));
+    for (symbol, instance) in bodies {
+        assert_eq!(symbol.linkage(), CodegenLinkage::LinkOnce);
+
+        let compatibility = plan
+            .units()
+            .iter()
+            .find_map(|unit| unit.key().compatibility(instance))
+            .expect("selected body must retain its partition compatibility");
+
+        assert_eq!(compatibility.linkage(), CodegenLinkage::LinkOnce);
+
+        assert!(backend_ir.iter().any(|bytes| {
+            String::from_utf8_lossy(bytes)
+                .lines()
+                .any(|line| line.starts_with("define weak_odr ") && line.contains(symbol.name().as_str()))
+        }));
+    }
 }
 
 #[test]

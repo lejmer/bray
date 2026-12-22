@@ -106,12 +106,10 @@ trusted internal func terminate_native_text(pos value: &mut NativeText) -> Resul
     {
         let start: usize = value.start;
         let bytes: &mut [u8] = value.bytes.as_slice_mut();
-        let mut index: usize = 0;
 
-        while index < value.length
+        for index in 0..value.length
         {
             bytes[index] = bytes[start + index];
-            index += 1;
         }
 
         value.start = 0;

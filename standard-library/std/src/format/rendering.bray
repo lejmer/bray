@@ -354,15 +354,11 @@ internal func escape_code(pos value: u8) -> u8
 internal func escaped_string_length(pos value: &string) -> usize
 {
     let content: &[u8] = value.as_bytes();
-    let count: usize = content.length();
     let mut length: usize = 2;
-    let mut index: usize = 0;
 
-    while index < count
+    for byte in content.*
     {
-        let byte: u8 = content[index];
-
-        if escape_code(byte) == 0
+        if escape_code(byte.*) == 0
         {
             length += 1;
         }
@@ -370,8 +366,6 @@ internal func escaped_string_length(pos value: &string) -> usize
         {
             length += 2;
         }
-
-        index += 1;
     }
 
     return length;

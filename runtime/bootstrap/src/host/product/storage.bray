@@ -36,17 +36,13 @@ trusted internal func find_product(pos products: &mut std.memory.RawBuffer<Produ
     uses(raw_memory)
 {
     let rows = trusted std.memory.initialized_slice_mut<Product>(products);
-    let count: usize = rows.length();
-    let mut index: usize = 0;
 
-    while index < count
+    for index in 0..rows.length()
     {
         if rows[index].key == key
         {
             return &mut rows[index];
         }
-
-        index += 1;
     }
 
     return none;
@@ -283,16 +279,13 @@ trusted internal func vacant_product(pos products: &mut std.memory.RawBuffer<Pro
     uses(raw_memory)
 {
     let rows = trusted std.memory.initialized_slice_mut<Product>(products);
-    let mut index: usize = 0;
 
-    while index < rows.length()
+    for index in 0..rows.length()
     {
         if rows[index].key == 0
         {
             return index;
         }
-
-        index += 1;
     }
 
     return none;

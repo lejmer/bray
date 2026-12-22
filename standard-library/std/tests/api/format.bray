@@ -500,13 +500,11 @@ impl RecordingWriterIo = RecordingWriter(std.io.Writer)
     mut func write(pos source: &[u8]) -> Result<usize, std.io.IoError>
     {
         let length: usize = source.length();
-        let mut index: usize = 0;
 
-        while index < length
+        for byte in source.*
         {
             self.preceding = self.last;
-            self.last = source[index];
-            index += 1;
+            self.last = byte.*;
         }
 
         self.length += length;

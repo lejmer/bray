@@ -123,11 +123,10 @@ internal struct WaitQueue
         let mut removed: bool = false;
 
         {
-            let mut index: usize = self.head;
             let entries: &mut [WaiterEntry] = self.entries.as_slice_mut();
             let length: usize = entries.length();
 
-            while index < length
+            for index in self.head..length
             {
                 if entries[index].ticket == ticket
                 {
@@ -137,8 +136,6 @@ internal struct WaitQueue
 
                     break;
                 }
-
-                index += 1;
             }
         }
 
@@ -223,12 +220,10 @@ internal struct WaitQueue
 
         {
             let entries: &mut [WaiterEntry] = self.entries.as_slice_mut();
-            let mut index: usize = 0;
 
-            while index < remaining
+            for index in 0..remaining
             {
                 entries[index] = entries[self.head + index];
-                index += 1;
             }
         }
 

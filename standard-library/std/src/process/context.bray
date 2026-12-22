@@ -59,9 +59,8 @@ struct Environment
     func value(pos key: &std.path.NativeText) -> std.path.NativeText?
     {
         let expected: &[u8] = internal std.path.native_bytes(key);
-        let mut index: usize = 0;
 
-        while index < self.length()
+        for index in 0..self.length()
         {
             let entry: ProcessContextEntry = internal table_entry(self.state, index = index);
             let candidate: &[u8] = internal table_key(self.state, entry);
@@ -78,8 +77,6 @@ struct Environment
 
                 return result;
             }
-
-            index += 1;
         }
 
         return none;

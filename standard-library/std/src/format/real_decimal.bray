@@ -31,34 +31,29 @@ internal func real_product(pos value: u128, pos power: &[u64; 4], pos shift: u32
 {
     let words: [u64; 2] = [std.numeric.truncate_to<u64>(value), std.numeric.truncate_to<u64>(value >> 64)];
     let mut product: [u64; 6] = [0; 6];
-    let mut left: usize = 0;
 
-    while left < 2
+    for left in 0..words.length()
     {
         let mut carry: u128 = 0;
-        let mut right: usize = 0;
 
-        while right < 4
+        for right in 0..power.length()
         {
             // A word product plus two words is at most 2^128 - 1.
             let part: u128 = words[left] as u128 * power[right] as u128 + product[left + right] as u128 + carry;
 
             product[left + right] = std.numeric.truncate_to<u64>(part);
             carry = part >> 64;
-            right += 1;
         }
 
         product[left + 4] = std.numeric.truncate_to<u64>(carry);
-        left += 1;
     }
 
     let offset: usize = (shift / 64) as usize;
     let bits: u64 = (shift % 64) as u64;
     let mut result: [u64; 4] = [0; 4];
-    let mut index: usize = 0;
     let mut carry: u128 = correction as u128;
 
-    while index < 4
+    for index in 0..result.length()
     {
         let position: usize = offset + index;
         let mut word: u64 = 0;
@@ -77,7 +72,6 @@ internal func real_product(pos value: u128, pos power: &[u64; 4], pos shift: u32
 
         result[index] = std.numeric.truncate_to<u64>(part);
         carry = part >> 64;
-        index += 1;
     }
 
     return result;
@@ -107,15 +101,13 @@ internal func real_power(pos exponent: u32, pos inverse: bool) -> [u64; 4]
         if inverse
         {
             let mut carry: u128 = 1;
-            let mut index: usize = 0;
 
-            while index < 4
+            for index in 0..power.length()
             {
                 let part: u128 = power[index] as u128 + carry;
 
                 power[index] = std.numeric.truncate_to<u64>(part);
                 carry = part >> 64;
-                index += 1;
             }
         }
 

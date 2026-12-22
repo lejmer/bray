@@ -21,9 +21,7 @@ trusted internal func reserve_bundle(
         return Ok(false);
     }
 
-    let mut acquired: usize = 0;
-
-    while acquired < count
+    for acquired in 0..count
     {
         let accepted = match consume reserve_requirement(pool, descriptors[acquired], prepared)
         {
@@ -42,8 +40,6 @@ trusted internal func reserve_bundle(
 
             return Ok(false);
         }
-
-        acquired += 1;
     }
 
     pool.remaining_epochs -= count as u64 * 2;
@@ -59,13 +55,9 @@ trusted internal func discharge_bundle(
     requires(acquired <= descriptors.length())
     uses(intrinsic)
 {
-    let mut ordinal: usize = 0;
-
-    while ordinal < acquired
+    for ordinal in 0..acquired
     {
         let descriptor = descriptors[ordinal];
-
-        ordinal += 1;
 
         if descriptor.bytes == 0
         {

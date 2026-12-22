@@ -79,9 +79,8 @@ trusted internal func argument_storage() -> std.memory.RawBuffer<u8>
 {
     let owner: LocalAllocation = internal native_arguments();
     let mut total: usize = 0;
-    let mut index: usize = 0;
 
-    while index < owner.count
+    for index in 0..owner.count
     {
         let observed: (bool, NativeTextSpan) = trusted internal native_argument(&owner, index = index);
 
@@ -98,7 +97,6 @@ trusted internal func argument_storage() -> std.memory.RawBuffer<u8>
         }
 
         total += bytes;
-        index += 1;
     }
 
     let mut buffer: std.memory.RawBuffer<u8> = trusted internal prepare_native_arguments_buffer(
@@ -106,9 +104,7 @@ trusted internal func argument_storage() -> std.memory.RawBuffer<u8>
         capacity = total
     );
 
-    index = 0;
-
-    while index < owner.count
+    for index in 0..owner.count
     {
         if !trusted internal copy_native_argument(&owner, index = index, buffer = &mut buffer)
         {
@@ -118,8 +114,6 @@ trusted internal func argument_storage() -> std.memory.RawBuffer<u8>
 
             panic("the platform process context contains invalid native text");
         }
-
-        index += 1;
     }
 
     return buffer;
@@ -642,13 +636,11 @@ trusted internal func fill_working_directory(pos buffer: &mut std.memory.RawBuff
 
     let bytes: &mut [u8] = trusted std.memory.initialized_slice_mut<u8>(buffer);
     let units: &[u16] = trusted std.memory.initialized_slice<u16>(&wide);
-    let mut index: usize = 0;
 
-    while index < written as usize
+    for index in 0..written as usize
     {
         bytes[index * 2] = std.numeric.truncate_to<u8>(units[index]);
         bytes[index * 2 + 1] = std.numeric.truncate_to<u8>(units[index] >> 8);
-        index += 1;
     }
 
     return true;

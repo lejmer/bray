@@ -57,16 +57,12 @@ internal func borrow_narrow_string(pos units: &[u8]) -> Result<BorrowedNarrowStr
         return Error(StringError.MissingTerminator);
     }
 
-    let mut index: usize = 0;
-
-    while index + 1 < count
+    for index in 0..count - 1
     {
         if units[index] == 0
         {
             return Error(StringError.InteriorNul);
         }
-
-        index += 1;
     }
 
     return Ok(
@@ -127,17 +123,12 @@ struct OwnedNarrowString
 
 internal func contains_nul(pos bytes: &[u8]) -> bool
 {
-    let count: usize = bytes.length();
-    let mut index: usize = 0;
-
-    while index < count
+    for byte in bytes.*
     {
-        if bytes[index] == 0
+        if byte.* == 0
         {
             return true;
         }
-
-        index += 1;
     }
 
     return false;

@@ -101,9 +101,8 @@ trusted internal func reserve_records(
 
             let first: usize = pool.total + 1;
             let mut head: usize = pool.free;
-            let mut index: usize = 0;
 
-            while index < additional
+            for index in 0..additional
             {
                 trusted internal std.memory.initialize_spare<ReportRecord>(
                     &mut slab,
@@ -115,7 +114,6 @@ trusted internal func reserve_records(
                 );
 
                 head = first + index;
-                index += 1;
             }
 
             let entry: ReportSlab =

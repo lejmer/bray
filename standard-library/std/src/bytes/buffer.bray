@@ -79,9 +79,7 @@ func equals(pos left: &[u8], pos right: &[u8]) -> bool
         return false;
     }
 
-    let mut index: usize = 0;
-
-    while index < count
+    for index in 0..count
     {
         let left_byte: u8 = left[index];
         let right_byte: u8 = right[index];
@@ -90,8 +88,6 @@ func equals(pos left: &[u8], pos right: &[u8]) -> bool
         {
             return false;
         }
-
-        index += 1;
     }
 
     return true;

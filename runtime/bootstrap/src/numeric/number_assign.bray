@@ -42,12 +42,10 @@ trusted internal func round_assign(pos value: &mut Number, pos precision: usize)
 
     {
         let source = bray.runtime.bootstrap.numeric.integer.read_words(&value.mantissa);
-        let mut index: usize = 0;
 
-        while index < source.length()
+        for index in 0..source.length()
         {
             scratch[index] = source[index];
-            index += 1;
         }
     }
 
@@ -79,11 +77,10 @@ trusted internal func store_rounded(
             std.numeric.truncate_to<u64>(index % 64) != 0;
 
         let sticky: bool = bray.runtime.bootstrap.numeric.integer.words_below(&words.*, index);
-        let mut ordinal: usize = 0;
 
         count = (precision + 63) / 64;
 
-        while ordinal < count
+        for ordinal in 0..count
         {
             let replacement: u64 = bray.runtime.bootstrap.numeric.integer.shifted_slice_word(
                 &words.*,
@@ -92,14 +89,12 @@ trusted internal func store_rounded(
             );
 
             words[ordinal] = replacement;
-            ordinal += 1;
         }
 
         if guard && (sticky || words[0] & 1 != 0)
         {
             let mut carry: u128 = 1;
-
-            ordinal = 0;
+            let mut ordinal: usize = 0;
 
             while ordinal < count && carry != 0
             {
@@ -325,7 +320,6 @@ trusted internal func combine_assign(
     let mut a: [u64; 32] = [0; 32];
     let mut b: [u64; 32] = [0; 32];
     let mut scratch: [u64; 32] = [0; 32];
-    let mut index: usize = 0;
 
     {
         let left_words = bray.runtime.bootstrap.numeric.integer.read_words(&value.mantissa);
@@ -333,11 +327,10 @@ trusted internal func combine_assign(
         let left_shift: i64 = value.scale - scale;
         let right_shift: i64 = right.scale - scale;
 
-        while index < count
+        for index in 0..count
         {
             a[index] = bray.runtime.bootstrap.numeric.integer.shifted_slice_word(left_words, index, left_shift);
             b[index] = bray.runtime.bootstrap.numeric.integer.shifted_slice_word(right_words, index, right_shift);
-            index += 1;
         }
 
         if left_shift < 0 && bray.runtime.bootstrap.numeric.integer.words_below(

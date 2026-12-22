@@ -101,10 +101,11 @@ internal func combine_words(
 ) -> bool
 {
     let mut comparison: i32 = 0;
-    let mut index: usize = destination.length();
 
     if left_negative != right_negative
     {
+        let mut index: usize = destination.length();
+
         while index != 0
         {
             index -= 1;
@@ -130,9 +131,7 @@ internal func combine_words(
 
     let mut carry: i128 = 0;
 
-    index = 0;
-
-    while index < destination.length()
+    for index in 0..destination.length()
     {
         let a: i128 = slice_word(left, index) as i128;
         let b: i128 = slice_word(right, index) as i128;
@@ -153,7 +152,6 @@ internal func combine_words(
 
         destination[index] = std.numeric.truncate_to<u64>(combined);
         carry = combined >> 64;
-        index += 1;
     }
 
     if left_negative == right_negative

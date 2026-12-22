@@ -12,12 +12,10 @@ trusted internal func windows_command_line(
     uses(raw_memory)
 {
     let mut units: usize = try internal quoted_windows_units(executable);
-    let count: usize = arguments.length();
-    let mut index: usize = 0;
 
-    while index < count
+    for argument in arguments.*
     {
-        let argument_units: usize = try internal quoted_windows_units(arguments[index]);
+        let argument_units: usize = try internal quoted_windows_units(argument.*);
 
         if units > (std.numeric.USIZE_MAX >> 1) - 1 - argument_units
         {
@@ -25,7 +23,6 @@ trusted internal func windows_command_line(
         }
 
         units += argument_units + 1;
-        index += 1;
     }
 
     if units == std.numeric.USIZE_MAX >> 1
@@ -37,13 +34,10 @@ trusted internal func windows_command_line(
     let destination: &mut [u16] = trusted std.memory.initialized_slice_mut<u16>(&mut storage);
     let mut written: usize = internal write_quoted_windows_argument(destination, executable, index = 0);
 
-    index = 0;
-
-    while index < count
+    for argument in arguments.*
     {
         internal write_windows_unit(destination, index = written, value = 32);
-        written = internal write_quoted_windows_argument(destination, arguments[index], index = written + 1);
-        index += 1;
+        written = internal write_quoted_windows_argument(destination, argument.*, index = written + 1);
     }
 
     internal write_windows_unit(destination, index = written, value = 0);
@@ -56,9 +50,8 @@ internal func quoted_windows_units(pos text: &[u8]) -> Result<usize, std.platfor
     let text_units: usize = try internal windows_text_units(text, allow_empty = true, allow_equals = true);
     let mut result: usize = 2;
     let mut slashes: usize = 0;
-    let mut index: usize = 0;
 
-    while index < text_units
+    for index in 0..text_units
     {
         let value: u16 = internal windows_text_unit(text, index);
 
@@ -90,8 +83,6 @@ internal func quoted_windows_units(pos text: &[u8]) -> Result<usize, std.platfor
             result += emitted;
             slashes = 0;
         }
-
-        index += 1;
     }
 
     if slashes > (std.numeric.USIZE_MAX - result) / 2
@@ -107,12 +98,11 @@ trusted internal func write_quoted_windows_argument(pos destination: &mut [u16],
     let units: usize = text.length() / 2;
     let mut written: usize = index;
     let mut slashes: usize = 0;
-    let mut source: usize = 0;
 
     internal write_windows_unit(destination, index = written, value = 34);
     written += 1;
 
-    while source < units
+    for source in 0..units
     {
         let value: u16 = internal windows_text_unit(text, source);
 
@@ -131,30 +121,22 @@ trusted internal func write_quoted_windows_argument(pos destination: &mut [u16],
                 yield slashes;
             };
 
-            let mut copied: usize = 0;
-
-            while copied < escaped
+            for _ in 0..escaped
             {
                 internal write_windows_unit(destination, index = written, value = 92);
                 written += 1;
-                copied += 1;
             }
 
             internal write_windows_unit(destination, index = written, value = value);
             written += 1;
             slashes = 0;
         }
-
-        source += 1;
     }
 
-    let mut copied: usize = 0;
-
-    while copied < slashes * 2
+    for _ in 0..slashes * 2
     {
         internal write_windows_unit(destination, index = written, value = 92);
         written += 1;
-        copied += 1;
     }
 
     internal write_windows_unit(destination, index = written, value = 34);

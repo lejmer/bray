@@ -13,37 +13,28 @@ internal func multiply_words(
     pos scratch: usize,
 )
 {
-    let mut index: usize = 0;
-
-    while index < count * 2
+    for index in 0..count * 2
     {
         storage[output + index] = 0;
-        index += 1;
     }
 
     if count <= 32
     {
-        let mut row: usize = 0;
-
-        while row < count
+        for row in 0..count
         {
             let factor: u128 = storage[left + row] as u128;
             let mut carry: u128 = 0;
 
-            index = 0;
-
-            while index < count
+            for index in 0..count
             {
                 let slot: usize = output + row + index;
                 let combined: u128 = factor * storage[right + index] as u128 + storage[slot] as u128 + carry;
 
                 storage[slot] = std.numeric.truncate_to<u64>(combined);
                 carry = combined >> 64;
-                index += 1;
             }
 
             storage[output + row + count] = std.numeric.truncate_to<u64>(carry);
-            row += 1;
         }
 
         return;
@@ -59,15 +50,15 @@ internal func multiply_words(
 
     let mut right_order: i32 = 0;
 
-    index = half;
+    let mut position: usize = half;
 
-    while index != 0
+    while position != 0
     {
-        index -= 1;
+        position -= 1;
 
-        if left_order == 0 && storage[left + index] != storage[left + half + index]
+        if left_order == 0 && storage[left + position] != storage[left + half + position]
         {
-            left_order = if storage[left + index] > storage[left + half + index]
+            left_order = if storage[left + position] > storage[left + half + position]
             {
                 yield 1;
             }
@@ -77,9 +68,9 @@ internal func multiply_words(
             };
         }
 
-        if right_order == 0 && storage[right + index] != storage[right + half + index]
+        if right_order == 0 && storage[right + position] != storage[right + half + position]
         {
-            right_order = if storage[right + index] > storage[right + half + index]
+            right_order = if storage[right + position] > storage[right + half + position]
             {
                 yield 1;
             }
@@ -93,9 +84,7 @@ internal func multiply_words(
     let mut left_borrow: i128 = 0;
     let mut right_borrow: i128 = 0;
 
-    index = 0;
-
-    while index < half
+    for index in 0..half
     {
         let mut left_delta: i128 = storage[left + index] as i128 - storage[left + half + index] as i128;
         let mut right_delta: i128 = storage[right + index] as i128 - storage[right + half + index] as i128;
@@ -116,7 +105,6 @@ internal func multiply_words(
         storage[scratch + half + index] = std.numeric.truncate_to<u64>(right_delta);
         left_borrow = left_delta >> 64;
         right_borrow = right_delta >> 64;
-        index += 1;
     }
 
     let cross: usize = scratch + count;
@@ -125,9 +113,7 @@ internal func multiply_words(
 
     let mut carry: i128 = 0;
 
-    index = 0;
-
-    while index < count
+    for index in 0..count
     {
         let mut middle: i128 = storage[output + index] as i128 + storage[output + count + index] as i128 + carry;
 
@@ -142,33 +128,30 @@ internal func multiply_words(
 
         storage[cross + index] = std.numeric.truncate_to<u64>(middle);
         carry = middle >> 64;
-        index += 1;
     }
 
     storage[cross + count] = std.numeric.truncate_to<u64>(carry);
 
     let mut addition: u128 = 0;
 
-    index = 0;
-
-    while index <= count
+    for index in 0..count + 1
     {
         let slot: usize = output + half + index;
         let sum: u128 = storage[slot] as u128 + storage[cross + index] as u128 + addition;
 
         storage[slot] = std.numeric.truncate_to<u64>(sum);
         addition = sum >> 64;
-        index += 1;
     }
+
+    let mut slot: usize = output + half + count + 1;
 
     while addition != 0
     {
-        let slot: usize = output + half + index;
         let sum: u128 = storage[slot] as u128 + addition;
 
         storage[slot] = std.numeric.truncate_to<u64>(sum);
         addition = sum >> 64;
-        index += 1;
+        slot += 1;
     }
 }
 
@@ -185,20 +168,15 @@ trusted internal func multiply_large(pos left: &Natural, pos right: &Natural) ->
 
     let mut workspace = zeroed(count * 8 + 32);
     let storage = write_words(&mut workspace);
-    let mut index: usize = 0;
 
-    while index < a.length()
+    for index in 0..a.length()
     {
         storage[index] = a[index];
-        index += 1;
     }
 
-    index = 0;
-
-    while index < b.length()
+    for index in 0..b.length()
     {
         storage[count + index] = b[index];
-        index += 1;
     }
 
     multiply_words(storage, 0, count, count * 2, count, count * 4);
@@ -206,12 +184,9 @@ trusted internal func multiply_large(pos left: &Natural, pos right: &Natural) ->
     let mut result = zeroed(a.length() + b.length());
     let destination = write_words(&mut result);
 
-    index = 0;
-
-    while index < destination.length()
+    for index in 0..destination.length()
     {
         destination[index] = storage[count * 2 + index];
-        index += 1;
     }
 
     return trim(result);

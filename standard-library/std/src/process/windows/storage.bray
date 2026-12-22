@@ -49,9 +49,8 @@ internal func windows_text_units(
     }
 
     let units: usize = bytes / 2;
-    let mut index: usize = 0;
 
-    while index < units
+    for index in 0..units
     {
         let value: u16 = internal windows_text_unit(text, index);
 
@@ -59,8 +58,6 @@ internal func windows_text_units(
         {
             return Error(internal std.platform.invalid_input_status());
         }
-
-        index += 1;
     }
 
     return Ok(units);

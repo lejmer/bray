@@ -88,16 +88,12 @@ internal func same_shape(pos left: &Descriptor, pos right: &Descriptor) -> bool
         return false;
     }
 
-    let mut index: usize = 0;
-
-    while index < 32
+    for index in 0..left.identity.length()
     {
         if left.identity[index] != right.identity[index]
         {
             return false;
         }
-
-        index += 1;
     }
 
     return true;

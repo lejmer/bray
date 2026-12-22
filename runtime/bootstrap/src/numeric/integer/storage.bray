@@ -36,17 +36,14 @@ trusted internal func zeroed(pos count: usize) -> Natural
         case Ok(value)
         {
             let mut values = value;
-            let mut index: usize = 0;
 
-            while index < count
+            for _ in 0..count
             {
                 match std.collection.push<u64>(&mut values, 0)
                 {
                     case Ok(_) {}
                     case Error(_) { trusted core.target.abort(); }
                 }
-
-                index += 1;
             }
 
             return
@@ -137,12 +134,10 @@ trusted internal func trim(pos mut value: Natural) -> Natural
     if value.count <= 16 && value.storage matches Heap(_)
     {
         let mut values: [u64; 16] = [0; 16];
-        let mut index: usize = 0;
 
-        while index < value.count
+        for index in 0..value.count
         {
             values[index] = word(&value, index);
-            index += 1;
         }
 
         value.storage = WordStorage.Inline(values);
@@ -166,12 +161,10 @@ trusted internal func duplicate(pos value: &Natural) -> Natural
     let mut result = zeroed(value.count);
     let source = read_words(value);
     let destination = write_words(&mut result);
-    let mut index: usize = 0;
 
-    while index < source.length()
+    for index in 0..source.length()
     {
         destination[index] = source[index];
-        index += 1;
     }
 
     return result;
@@ -185,12 +178,10 @@ trusted internal func write_from(pos value: &mut Natural, pos source: &[u64])
         value.count = source.length();
 
         let destination = write_words(value);
-        let mut index: usize = 0;
 
-        while index < source.length()
+        for index in 0..source.length()
         {
             destination[index] = source[index];
-            index += 1;
         }
 
         return;
@@ -204,12 +195,10 @@ trusted internal func grow_from(pos value: &mut Natural, pos source: &[u64])
 {
     let mut replacement = zeroed(source.length());
     let destination = write_words(&mut replacement);
-    let mut index: usize = 0;
 
-    while index < source.length()
+    for index in 0..source.length()
     {
         destination[index] = source[index];
-        index += 1;
     }
 
     value.* = replacement;

@@ -26,12 +26,9 @@ trusted internal func zeroed_windows_text(pos units: usize) -> Result<std.memory
         case Error(_) { return Error(exhausted_status()); }
     };
 
-    let mut index: usize = 0;
-
-    while index < units
+    for _ in 0..units
     {
         internal std.memory.initialize_spare<u16>(&mut buffer, 0);
-        index += 1;
     }
 
     return Ok(buffer);

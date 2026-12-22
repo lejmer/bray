@@ -250,9 +250,7 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
 
         if failure matches none
         {
-            let mut ordinal: usize = 0;
-
-            while ordinal < selected.static_count
+            for ordinal in 0..selected.static_count
             {
                 let entry = trusted selected.static_entry(ordinal);
 
@@ -308,8 +306,6 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
                 {
                     trusted core.target.abort();
                 }
-
-                ordinal += 1;
             }
         }
 

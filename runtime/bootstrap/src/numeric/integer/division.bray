@@ -160,12 +160,10 @@ trusted internal func divide(pos numerator: &Natural, pos denominator: &Natural)
     let source = read_words(&shifted);
     let u = write_words(&mut remaining);
     let v = read_words(&normalized);
-    let mut index: usize = 0;
 
-    while index < source.length()
+    for index in 0..source.length()
     {
         u[index] = source[index];
-        index += 1;
     }
 
     let mut result = zeroed(a_count - b_count + 1);
@@ -203,7 +201,6 @@ internal func divide_normalized(pos u: &mut [u64], pos v: &[u64], pos q: &mut [u
 
     let base: u128 = 18446744073709551616;
     let mut position: usize = q.length();
-    let mut index: usize = 0;
 
     while position != 0
     {
@@ -232,9 +229,7 @@ internal func divide_normalized(pos u: &mut [u64], pos v: &[u64], pos q: &mut [u
 
         let mut borrow: u128 = 0;
 
-        index = 0;
-
-        while index < b_count
+        for index in 0..b_count
         {
             let product: u128 = estimate as u128 * v[index] as u128 + borrow;
             let low: u64 = std.numeric.truncate_to<u64>(product);
@@ -247,8 +242,6 @@ internal func divide_normalized(pos u: &mut [u64], pos v: &[u64], pos q: &mut [u
             {
                 borrow += 1;
             }
-
-            index += 1;
         }
 
         let current: u128 = u[position + b_count] as u128;
@@ -261,15 +254,12 @@ internal func divide_normalized(pos u: &mut [u64], pos v: &[u64], pos q: &mut [u
 
             let mut carry: u128 = 0;
 
-            index = 0;
-
-            while index < b_count
+            for index in 0..b_count
             {
                 let sum: u128 = u[position + index] as u128 + v[index] as u128 + carry;
 
                 u[position + index] = std.numeric.truncate_to<u64>(sum);
                 carry = sum >> 64;
-                index += 1;
             }
 
             u[position + b_count] = std.numeric.truncate_to<u64>(u[position + b_count] as u128 + carry);
@@ -280,16 +270,12 @@ internal func divide_normalized(pos u: &mut [u64], pos v: &[u64], pos q: &mut [u
 
     let mut inexact: bool = false;
 
-    index = 0;
-
-    while index < b_count
+    for index in 0..b_count
     {
         if u[index] != 0
         {
             inexact = true;
         }
-
-        index += 1;
     }
 
     return inexact;

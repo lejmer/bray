@@ -29,10 +29,9 @@ trusted internal func windows_environment(
         yield 1;
     };
 
-    let mut index: usize = 0;
     let mut key_total: usize = 0;
 
-    while index < count
+    for index in 0..count
     {
         let entry: PlatformEnvironmentEntry = entries[index];
         let key_units: usize = try internal windows_text_units(entry.key, allow_empty = false, allow_equals = false);
@@ -48,8 +47,6 @@ trusted internal func windows_environment(
         key_total += key_units;
 
         internal std.memory.initialize_spare<usize>(&mut ordered, index);
-
-        index += 1;
     }
 
     let mut keys: std.memory.RawBuffer<u16> = try internal std.platform.zeroed_windows_text(key_total);
@@ -63,23 +60,17 @@ trusted internal func windows_environment(
 
     let mut key_offset: usize = 0;
 
-    index = 0;
-
-    while index < count
+    for entry in entries.*
     {
         internal std.memory.initialize_spare<usize>(&mut offsets, key_offset);
 
-        let key: &[u8] = entries[index].key;
-        let mut unit_index: usize = 0;
+        let key: &[u8] = entry.key;
 
-        while unit_index < key.length() / 2
+        for unit_index in 0..key.length() / 2
         {
             key_units[key_offset] = internal windows_text_unit(key, unit_index);
             key_offset += 1;
-            unit_index += 1;
         }
-
-        index += 1;
     }
 
     let mut order: WindowsEnvironmentOrder =
@@ -97,34 +88,26 @@ trusted internal func windows_environment(
     let values: &[usize] = trusted std.memory.initialized_slice<usize>(&ordered);
     let mut offset: usize = 0;
 
-    index = 0;
-
-    while index < count
+    for index in 0..count
     {
         let entry: PlatformEnvironmentEntry = entries[values[index]];
 
-        let mut unit_index: usize = 0;
-
-        while unit_index < entry.key.length() / 2
+        for unit_index in 0..entry.key.length() / 2
         {
             destination[offset] = internal windows_text_unit(entry.key, unit_index);
             offset += 1;
-            unit_index += 1;
         }
 
         destination[offset] = 61;
         offset += 1;
-        unit_index = 0;
 
-        while unit_index < entry.value.length() / 2
+        for unit_index in 0..entry.value.length() / 2
         {
             destination[offset] = internal windows_text_unit(entry.value, unit_index);
             offset += 1;
-            unit_index += 1;
         }
 
         offset += 1;
-        index += 1;
     }
 
     return Ok(storage);

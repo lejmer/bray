@@ -96,12 +96,10 @@ trusted internal func context_table(pos storage: std.memory.RawBuffer<u8>, envir
 internal func context_native_unit(pos source: &[u8], index: usize, width: usize) -> u32
 {
     let mut value: u32 = 0;
-    let mut byte: usize = 0;
 
-    while byte < width
+    for byte in 0..width
     {
         value |= source[index + byte] as u32 << std.numeric.truncate_to<u32>(byte) * 8;
-        byte += 1;
     }
 
     return value;

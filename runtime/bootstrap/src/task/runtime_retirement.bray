@@ -41,13 +41,9 @@ trusted internal func retire_execution(pos owner: &bray.runtime.bootstrap.execut
         yield entries.total;
     };
 
-    let mut index: usize = 1;
-
-    while index <= limit
+    for index in 1..limit + 1
     {
         trusted retire_runtime_slot(owner, index);
-
-        index += 1;
     }
 }
 
