@@ -6,7 +6,7 @@ use hashbrown::HashMap;
 
 use super::super::super::ExecutionCondition;
 use super::super::interned::Interned;
-use super::super::order::{Comparison, Term, Terms};
+use super::super::order::{Comparison, OperationRanges, Term, Terms};
 use super::super::types::ValueTypes;
 
 type Fact = (ExecutionCondition, bool);
@@ -60,7 +60,7 @@ impl Node {
     }
 }
 
-/// What a question added to the graph, so that it can be removed again.
+/// What the graph consisted of before a fact or a question, so that everything newer can be removed again.
 struct Mark {
     trail: usize,
     nodes: usize,
@@ -70,11 +70,18 @@ struct Mark {
     replaced: usize,
     terms: [usize; 2],
     compared: bool,
+    contradiction: bool,
 }
 
-/// The conditions that hold at one point, and everything that follows from them.
+/// The conditions that hold at one point, and everything that follows from them. The newest facts can be removed again, so
+/// that the graph can go on to another point that shares the older ones.
 pub(in crate::execution_guarantees::solver) struct Graph {
     facts: Vec<Fact>,
+    /// What the graph consisted of before each fact.
+    marks: Vec<Mark>,
+    /// How many facts were added, also those that were removed again.
+    #[cfg(test)]
+    learned: usize,
     pub(super) types: Arc<ValueTypes>,
     pub(super) nodes: Interned<Node>,
     pub(super) truth: Vec<Option<bool>>,
@@ -99,6 +106,8 @@ pub(in crate::execution_guarantees::solver) struct Graph {
     /// The integers inside them, as soon as two calls differ in nothing else.
     pub(super) arguments: Interned<(ExecutionCondition, Term)>,
     pub(super) terms: Terms,
+    /// Outlives the facts, because it doesn't depend on them.
+    pub(super) ranges: OperationRanges,
     /// Whether all comparisons and arguments were compared with each other.
     pub(super) compared: bool,
     pub(super) contradiction: bool,
@@ -107,9 +116,12 @@ pub(in crate::execution_guarantees::solver) struct Graph {
 }
 
 impl Graph {
-    pub(in crate::execution_guarantees::solver) fn new(facts: Vec<Fact>, types: Arc<ValueTypes>) -> Self {
+    pub(in crate::execution_guarantees::solver) fn new(types: Arc<ValueTypes>) -> Self {
         let mut graph = Self {
-            facts,
+            facts: Vec::new(),
+            marks: Vec::new(),
+            #[cfg(test)]
+            learned: 0,
             types,
             nodes: Interned::new(),
             truth: Vec::new(),
@@ -125,6 +137,7 @@ impl Graph {
             calls: Interned::new(),
             arguments: Interned::new(),
             terms: Terms::new(),
+            ranges: OperationRanges::new(),
             compared: false,
             contradiction: false,
             assumed: false,
@@ -133,16 +146,56 @@ impl Graph {
         graph.add(Node::True);
         graph.add(Node::Unknown);
         graph.establish(TRUE);
-
-        for index in 0..graph.facts.len() {
-            let (condition, holds) = graph.facts[index].clone();
-
-            graph.assume(&condition, holds);
-        }
-
         graph.conclude();
 
         graph
+    }
+
+    #[cfg(test)]
+    pub(in crate::execution_guarantees::solver) const fn learned_facts(&self) -> usize {
+        self.learned
+    }
+
+    /// Goes to the point where exactly these facts hold.
+    pub(in crate::execution_guarantees::solver) fn go_to(&mut self, facts: &[Fact]) {
+        let is_same = |((left, left_holds), (right, right_holds)): &(&Fact, &Fact)| {
+            left.address() == right.address() && left_holds == right_holds
+        };
+
+        let shared = self.facts.iter().zip(facts).take_while(is_same).count();
+
+        // The oldest mark goes back over all newer ones.
+        let newer = self.marks.split_off(shared);
+
+        if let Some(mark) = newer.into_iter().next() {
+            self.undo(mark);
+            self.facts.truncate(shared);
+        }
+
+        for fact in &facts[shared..] {
+            self.add_fact(fact);
+        }
+
+        // Comparing takes all facts into account, so once after the last one is enough.
+        self.conclude();
+    }
+
+    fn add_fact(&mut self, fact: &Fact) {
+        #[cfg(test)]
+        {
+            self.learned += 1;
+        }
+
+        self.marks.push(self.mark());
+
+        // The graph outlives the point that the fact is from.
+        self.facts.push(fact.clone());
+
+        // Facts that contradict each other prove everything already.
+        if !self.contradiction {
+            self.assume(&fact.0, fact.1);
+            self.propagate();
+        }
     }
 
     pub(in crate::execution_guarantees::solver) fn contradicts(&self) -> bool {
@@ -237,6 +290,7 @@ impl Graph {
             replaced: self.replaced.len(),
             terms: self.terms.mark(),
             compared: self.compared,
+            contradiction: self.contradiction,
         }
     }
 
@@ -281,7 +335,7 @@ impl Graph {
         self.terms.undo(mark.terms);
         self.compared = mark.compared;
         self.next = self.trail.len();
-        self.contradiction = false;
+        self.contradiction = mark.contradiction;
         self.assumed = false;
     }
 

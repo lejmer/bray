@@ -2,7 +2,7 @@ use bray_bound_tree::BoundOperator as Operator;
 use num_bigint::BigInt;
 
 /// The smallest and the largest integer that a value can be. A missing end is unlimited.
-#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub(crate) struct Range {
     pub(crate) minimum: Option<BigInt>,
     pub(crate) maximum: Option<BigInt>,

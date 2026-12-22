@@ -101,7 +101,16 @@ impl Choices {
                 let operator = [Add, Add, Subtract, Multiply, Divide, Remainder]
                     [usize::try_from(choice - 4).expect("the choice is small")];
 
-                is(operator, &self.number(depth - 1), &self.number(depth - 1))
+                let left = self.number(depth - 1);
+
+                // Facts that divide by zero can't hold, which the solver may find out in one order and not in another.
+                let right = if matches!(operator, Divide | Remainder) {
+                    is(Add, &value(SMALL + 1), &integer(1))
+                } else {
+                    self.number(depth - 1)
+                };
+
+                is(operator, &left, &right)
             }
         }
     }
@@ -126,9 +135,35 @@ fn the_order_of_facts_does_not_matter() {
         let forward = facts.iter().map(|fact| (fact.clone(), true)).collect::<Vec<_>>();
         let backward = forward.iter().rev().cloned().collect();
 
-        let [forward, backward] =
-            [forward, backward].map(|facts| super::graph::Graph::new(facts, types()).decide(&goal));
+        let [forward, backward] = [forward, backward].map(|facts: Vec<_>| {
+            let mut graph = super::graph::Graph::new(types());
+
+            graph.go_to(&facts);
+
+            graph.decide(&goal)
+        });
 
         assert_eq!(forward, backward, "{facts:?} {goal:?}");
     }
+}
+
+#[test]
+fn a_growing_chain_of_facts_is_learned_once() {
+    const LENGTH: usize = 9;
+
+    let cache = super::FactGroups::new(types());
+    let mut facts = super::Facts::new([]);
+
+    for slot in 1..u32::try_from(LENGTH).expect("the chain is short") {
+        let link = is(LessEqual, &value(LARGE + slot - 1), &value(LARGE + slot));
+        let start = is(LessEqual, &value(LARGE), &value(LARGE + slot));
+
+        assert_eq!(facts.decide(&start, &cache), None);
+
+        facts.add(&(link, true));
+
+        assert_eq!(facts.decide(&start, &cache), Some(true));
+    }
+
+    assert_eq!(cache.learned_facts(), LENGTH - 1);
 }

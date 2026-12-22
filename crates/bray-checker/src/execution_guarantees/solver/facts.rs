@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use hashbrown::{HashMap, HashSet};
 
@@ -8,13 +8,14 @@ use super::types::ValueTypes;
 
 type Fact = (ExecutionCondition, bool);
 
-/// Facts that share values, with the answers they gave so far.
+/// What facts that share values say together, as far as something asked for it.
+#[derive(Default)]
 struct Group {
-    graph: Graph,
+    contradicts: Option<bool>,
     answers: HashMap<ExecutionCondition, Option<bool>>,
 }
 
-/// A group that the states with the same facts share and extend.
+/// A group that the states with the same facts share.
 type SharedGroup = Arc<Mutex<Group>>;
 
 /// The groups of one analysis. Most states only differ in a few of them.
@@ -22,42 +23,65 @@ type SharedGroup = Arc<Mutex<Group>>;
 pub(crate) struct FactGroups {
     types: Arc<ValueTypes>,
     groups: Mutex<HashMap<Vec<usize>, SharedGroup>>,
+    /// Graphs by their first fact. One group mostly has a few facts more than the group that was asked before it, so its
+    /// graph only learns those.
+    graphs: Mutex<HashMap<usize, Graph>>,
+    /// Keeps each condition in the keys, so that no other condition gets its address.
+    conditions: Mutex<HashMap<usize, ExecutionCondition>>,
 }
 
 impl FactGroups {
     pub(crate) fn new(types: Arc<ValueTypes>) -> Self {
-        Self { types, groups: Mutex::default() }
+        Self { types, ..Self::default() }
     }
 
     pub(crate) fn types(&self) -> Arc<ValueTypes> {
         Arc::clone(&self.types)
     }
 
-    /// Returns from how many facts the graphs of this analysis were built, which tells how its work grows with a body.
+    /// Returns how many facts the graphs learned, which tells how the work of this analysis grows with a body.
     #[cfg(test)]
-    pub(crate) fn facts_in_graphs(&self) -> usize {
-        self.groups.lock().expect(POISONED).keys().map(Vec::len).sum()
+    pub(crate) fn learned_facts(&self) -> usize {
+        self.graphs.lock().expect(POISONED).values().map(Graph::learned_facts).sum()
     }
 
-    fn group(&self, facts: Vec<Fact>) -> SharedGroup {
-        // The group keeps its conditions, so no other condition gets their addresses.
-        let mut key = facts
-            .iter()
-            .map(|(condition, holds)| condition.address() + usize::from(*holds))
-            .collect::<Vec<_>>();
+    fn group(&self, facts: &[Fact]) -> SharedGroup {
+        let mut key = facts.iter().map(fact_key).collect::<Vec<_>>();
 
         key.sort_unstable();
 
-        if let Some(group) = self.groups.lock().expect(POISONED).get(&key) {
+        let mut groups = self.groups.lock().expect(POISONED);
+
+        if let Some(group) = groups.get(&key) {
             return Arc::clone(group);
         }
 
-        let graph = Graph::new(facts, Arc::clone(&self.types));
+        let mut conditions = self.conditions.lock().expect(POISONED);
 
-        let group = Arc::new(Mutex::new(Group { graph, answers: HashMap::new() }));
+        for (condition, _) in facts {
+            conditions.entry(condition.address()).or_insert_with(|| condition.clone());
+        }
 
-        Arc::clone(self.groups.lock().expect(POISONED).entry(key).or_insert(group))
+        Arc::clone(groups.entry(key).or_default())
     }
+
+    /// Asks the graph of some facts.
+    fn ask<T>(&self, facts: &[Fact], question: impl FnOnce(&mut Graph) -> T) -> T {
+        let mut graphs = self.graphs.lock().expect(POISONED);
+
+        let graph = graphs
+            .entry(facts.first().map_or(0, fact_key))
+            .or_insert_with(|| Graph::new(Arc::clone(&self.types)));
+
+        graph.go_to(facts);
+
+        question(graph)
+    }
+}
+
+/// Tells facts apart while something keeps their conditions.
+fn fact_key((condition, holds): &Fact) -> usize {
+    condition.address() + usize::from(*holds)
 }
 
 const POISONED: &str = "no thread panics while it decides a condition";
@@ -65,10 +89,39 @@ const POISONED: &str = "no thread panics while it decides a condition";
 /// Facts that share values with each other.
 #[derive(Default)]
 struct ConnectedFacts {
-    /// Each fact with the position at which it was added.
-    facts: Vec<(usize, Fact)>,
+    /// The facts of the largest group that became a part of this one come first, so that its graph can go on.
+    facts: Vec<Fact>,
     /// What the facts say together, once a question needed it.
     solved: OnceLock<SharedGroup>,
+}
+
+impl ConnectedFacts {
+    fn solved(&self, cache: &FactGroups) -> MutexGuard<'_, Group> {
+        self.solved.get_or_init(|| cache.group(&self.facts)).lock().expect(POISONED)
+    }
+
+    fn decide(&self, goal: &ExecutionCondition, cache: &FactGroups) -> Option<bool> {
+        let mut group = self.solved(cache);
+
+        if let Some(answer) = group.answers.get(goal) {
+            return *answer;
+        }
+
+        let answer = cache.ask(&self.facts, |graph| graph.decide(goal));
+
+        group.answers.insert(goal.clone(), answer);
+
+        answer
+    }
+
+    fn contradicts(&self, cache: &FactGroups) -> bool {
+        // A group without facts became a part of another one, or never had any.
+        !self.facts.is_empty()
+            && *self
+                .solved(cache)
+                .contradicts
+                .get_or_insert_with(|| cache.ask(&self.facts, |graph| graph.contradicts()))
+    }
 }
 
 /// The facts of one state. Facts without a common value say nothing about each other, so a question
@@ -81,7 +134,7 @@ pub(crate) struct Facts {
     parents: Vec<usize>,
     owners: HashMap<u64, usize>,
     /// Groups that a question combined.
-    combined: Mutex<HashMap<Vec<usize>, SharedGroup>>,
+    combined: Mutex<HashMap<Vec<usize>, Arc<ConnectedFacts>>>,
 }
 
 impl Facts {
@@ -137,25 +190,12 @@ impl Facts {
             group = kept;
         }
 
-        self.groups[group].facts.push((self.seen.len(), fact.clone()));
+        self.groups[group].facts.push(fact.clone());
         self.groups[group].solved = OnceLock::new();
 
         self.combined.get_mut().expect(POISONED).clear();
 
         true
-    }
-
-    fn group(&self, index: usize, cache: &FactGroups) -> &SharedGroup {
-        self.groups[index].solved.get_or_init(|| cache.group(self.ordered(&[index])))
-    }
-
-    /// The facts of some groups in the order in which they were added.
-    fn ordered(&self, groups: &[usize]) -> Vec<Fact> {
-        let mut facts = groups.iter().flat_map(|group| &self.groups[*group].facts).collect::<Vec<_>>();
-
-        facts.sort_unstable_by_key(|(position, _)| *position);
-
-        facts.into_iter().map(|(_, fact)| fact.clone()).collect()
     }
 
     fn owner(&self, value: u64) -> Option<usize> {
@@ -168,12 +208,13 @@ impl Facts {
         Some(group)
     }
 
-    fn group_of(&self, question: &ExecutionCondition, cache: &FactGroups) -> SharedGroup {
+    /// Asks the facts that share values with a question.
+    fn ask<T>(&self, question: &ExecutionCondition, ask: impl FnOnce(&ConnectedFacts) -> T) -> T {
         let mut groups = question.values().iter().filter_map(|value| self.owner(*value));
         let first = groups.next().unwrap_or(0);
 
         if groups.clone().all(|group| group == first) {
-            return Arc::clone(self.group(first, cache));
+            return ask(&self.groups[first]);
         }
 
         let mut groups = groups.chain([first]).collect::<Vec<_>>();
@@ -181,32 +222,26 @@ impl Facts {
         groups.sort_unstable();
         groups.dedup();
 
-        let mut combined = self.combined.lock().expect(POISONED);
+        // The graph of the largest group only learns the facts of the others.
+        groups.sort_by_key(|group| std::cmp::Reverse(self.groups[*group].facts.len()));
 
-        if let Some(group) = combined.get(&groups) {
-            return Arc::clone(group);
-        }
+        let combined = Arc::clone(
+            self.combined
+                .lock()
+                .expect(POISONED)
+                .entry(groups)
+                .or_insert_with_key(|groups| {
+                    let facts = groups.iter().flat_map(|group| &self.groups[*group].facts).cloned().collect();
 
-        let group = cache.group(self.ordered(&groups));
+                    Arc::new(ConnectedFacts { facts, solved: OnceLock::new() })
+                }),
+        );
 
-        combined.insert(groups, Arc::clone(&group));
-
-        group
+        ask(&combined)
     }
 
     pub(crate) fn decide(&self, goal: &ExecutionCondition, cache: &FactGroups) -> Option<bool> {
-        let group = self.group_of(goal, cache);
-        let mut group = group.lock().expect(POISONED);
-
-        if let Some(answer) = group.answers.get(goal) {
-            return *answer;
-        }
-
-        let answer = group.graph.decide(goal);
-
-        group.answers.insert(goal.clone(), answer);
-
-        answer
+        self.ask(goal, |facts| facts.decide(goal, cache))
     }
 
     /// Whether a condition holds. Where the facts contradict each other every condition does, because no execution gets
@@ -217,7 +252,7 @@ impl Facts {
 
     /// Whether the facts contradict each other, so that no execution gets here.
     pub(crate) fn contradict(&self, cache: &FactGroups) -> bool {
-        (0..self.groups.len()).any(|group| self.group(group, cache).lock().expect(POISONED).graph.contradicts())
+        self.groups.iter().any(|group| group.contradicts(cache))
     }
 }
 
