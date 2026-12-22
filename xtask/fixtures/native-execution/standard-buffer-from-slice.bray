@@ -11,7 +11,7 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
     let copied: Buffer = try Buffer.from_slice(&bytes[..]);
     let values: &[u8] = copied.as_slice();
 
-    assert(length(&copied) == 3);
+    assert(copied.length() == 3);
     assert(values[0] == 1);
     assert(values[1] == 2);
     assert(values[2] == 3);

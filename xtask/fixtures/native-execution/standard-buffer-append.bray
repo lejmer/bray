@@ -11,11 +11,11 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
     let extra: bytes<3> = [4, 5, 6];
     let mut buffer: Buffer = try Buffer.from_slice(&initial[..]);
 
-    try append(bytes = &extra[..], buffer = &mut buffer);
+    try buffer.append(&extra[..]);
 
     let values: &[u8] = buffer.as_slice();
 
-    assert(length(&buffer) == 6);
+    assert(buffer.length() == 6);
     assert(values[0] == 1);
     assert(values[1] == 2);
     assert(values[2] == 3);
