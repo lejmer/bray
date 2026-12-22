@@ -7,9 +7,10 @@ use crate::selection::{select_callable, select_iteration_source, select_operatio
 use crate::storage::plan_storage;
 use crate::target::check_target_validity;
 use crate::{
-    CallableSelectionRequest, CandidateSelection, CheckerOutcome, CheckerRequestContext, CheckerUnitView,
-    ConstantEvaluationInput, ExpressionTypeInput, IterationSourceSelectionRequest, NestedCallableEvidence,
-    OperationSelectionRequest, PatternCheckInput, TargetValidity, TargetValidityRequest,
+    CallableSelectionRequest, CandidateSelection, CheckerOutcome, CheckerQueryResult, CheckerRequestContext,
+    CheckerUnitView, ConstantEvaluationInput, ExpressionCheckInput, ExpressionTypeInput,
+    IterationSourceSelectionRequest, NestedCallableEvidence, OperationSelectionRequest, PatternCheckInput,
+    PatternSubjectType, TargetValidity, TargetValidityRequest, VariableSource, VariableTypes,
 };
 use bray_bound_tree::ExpressionCandidateSet;
 use bray_bound_tree::{
@@ -163,25 +164,41 @@ where
         + crate::CheckerSemanticQueryProvider<UnionPayloadFieldTypeQuery>
         + ?Sized,
 {
-    /// Computes final expression types and exact semantic selections together.
-    fn check_expression_semantics(
+    /// Prepares what every check of one unit needs.
+    fn prepare_expression_check(
         &self,
         request: CheckerUnitView<'_, C>,
         declared_types: &DeclaredValueTypeTemplates,
         nested_callables: &[NestedCallableEvidence],
         candidate_sets: &[ExpressionCandidateSet],
-        pattern_input: &PatternCheckInput,
+    ) -> CheckerQueryResult<ExpressionCheckInput, C::UpstreamError> {
+        ExpressionCheckInput::prepare(request, declared_types, nested_callables, candidate_sets)
+    }
+
+    /// Computes the expression types and the exact semantic selections of a unit, or of the part of it that `request`
+    /// is limited to.
+    fn check_expression_semantics(
+        &self,
+        request: CheckerUnitView<'_, C>,
+        input: &ExpressionCheckInput,
+        variables: &VariableTypes,
         operation_input: &ExpressionTypeInput,
     ) -> CheckerOutcome<(CheckedExpressionTypes, CheckedSemanticSelections, CheckedLiteralValues), C::UpstreamError>
     {
-        check_expression_semantics(
-            request,
-            declared_types,
-            nested_callables,
-            candidate_sets,
-            pattern_input,
-            operation_input,
-        )
+        check_expression_semantics(request, input, variables, operation_input)
+    }
+
+    /// Checks the patterns that get their values from one source. `selected` holds what the operations of the source
+    /// make of its value.
+    fn check_variables(
+        &self,
+        request: CheckerUnitView<'_, C>,
+        input: &ExpressionCheckInput,
+        types: &CheckedExpressionTypes,
+        source: &VariableSource,
+        selected: Vec<PatternSubjectType>,
+    ) -> CheckerQueryResult<CheckedPatterns, C::UpstreamError> {
+        input.check_variables(request, types, source, selected)
     }
 }
 

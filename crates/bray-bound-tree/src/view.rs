@@ -154,6 +154,13 @@ impl<'unit> BoundUnitView<'unit> {
         }
     }
 
+    /// Whether a call calls this expression.
+    pub fn is_callee(self, id: BoundExpressionId) -> bool {
+        self.expression_parent(id)
+            .and_then(|parent| self.expression(parent))
+            .is_some_and(|parent| matches!(parent, BoundExpression::Call(call) if call.callee() == id))
+    }
+
     /// Returns one committed pattern through checked typed access.
     pub fn pattern(self, id: BoundPatternId) -> Option<&'unit BoundPattern> {
         match self.storage {

@@ -90,7 +90,7 @@ impl BoundTree {
     }
 
     /// Returns each binding pattern and the expression supplying its subject.
-    pub fn binding_subjects(&self) -> Vec<(crate::BoundPatternId, BoundExpressionId)> {
+    fn binding_subjects(&self) -> Vec<(crate::BoundPatternId, BoundExpressionId)> {
         let mut subjects = Vec::new();
 
         for (_, block) in self.blocks() {

@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{CheckerRequestContext, CheckerUnitRoot, CheckerUnitView, SemanticUnitContext};
 use bray_bound_tree::{
-    BoundBlockId, BoundBlockItem, BoundControlTransferKind, BoundExpression, BoundExpressionId, BoundLiteralKind,
-    BoundReferenceTarget, BoundStructuredExpressionKind,
+    BoundBlockId, BoundControlTransferKind, BoundExpression, BoundExpressionId, BoundLiteralKind, BoundReferenceTarget,
+    BoundStructuredExpressionKind,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_declarations::SyntaxAnchor;
@@ -12,7 +12,6 @@ use bray_symbols::{NamedTypeSymbolId, TypeData, TypeId};
 use crate::representation::representation_type;
 
 use super::ExpressionTypeExpectation;
-use super::array::inferred_byte_array_type;
 use super::dependencies::ExpressionTypeDependencies;
 use super::inference::{ExpectedType, InferenceTypeId, TypeInferenceContext};
 use super::literal::contextual_numeric_kind;
@@ -81,6 +80,11 @@ pub(super) fn add_semantic_context_constraints<C>(
 ) where
     C: CheckerRequestContext + ?Sized,
 {
+    // What a unit expects of its result doesn't concern a part of it.
+    if request.part().is_some() {
+        return;
+    }
+
     match (request.semantic_context(), request.root()) {
         (
             SemanticUnitContext::PredicateDefinition(_) | SemanticUnitContext::TargetGate(_),
@@ -390,58 +394,6 @@ pub(super) fn add_operand_expectation<C>(
         variables,
         inference,
     );
-}
-
-pub(super) fn block_expectations<C>(
-    request: CheckerUnitView<'_, C>,
-    blocks: &[BoundBlockId],
-    inferred_byte_initializers: &mut Vec<BoundExpressionId>,
-) -> Option<Vec<ExpressionTypeExpectation>>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    let mut expectations = Vec::new();
-
-    for &block in blocks {
-        if request.is_cancelled() {
-            return None;
-        }
-
-        let Some(block) = request.view().block(block) else {
-            continue;
-        };
-
-        for item in block.items() {
-            match item {
-                BoundBlockItem::LocalBinding(binding) => {
-                    let expected = if binding.infers_byte_extent() {
-                        inferred_byte_initializers.push(binding.initializer());
-
-                        inferred_byte_array_type(request, binding.initializer())
-                    } else {
-                        binding.declared_type().and_then(|reference| reference.ty())
-                    };
-
-                    push_expected_initializer(&mut expectations, binding.initializer(), expected);
-                }
-                BoundBlockItem::LocalConstant(_) | BoundBlockItem::Expression(_) => {}
-            }
-        }
-    }
-
-    Some(expectations)
-}
-
-fn push_expected_initializer(
-    expectations: &mut Vec<ExpressionTypeExpectation>,
-    expression: BoundExpressionId,
-    expected: Option<TypeId>,
-) {
-    let Some(expected) = expected else {
-        return;
-    };
-
-    expectations.push(ExpressionTypeExpectation::new(expression, expected));
 }
 
 fn names_callable(expression: &BoundExpression) -> bool {

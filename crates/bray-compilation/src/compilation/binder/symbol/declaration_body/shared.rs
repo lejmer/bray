@@ -32,57 +32,42 @@ pub(super) fn checked_bound_contract(
         request = request.with_source_snapshot(syntax.source());
     }
 
-    let operations = crate::compilation::operation::operation_expressions(context, bound, context.cancellation)
+    let input = bray_checker::DefaultExpressionSemanticChecker
+        .prepare_expression_check(request, declared, &[], candidates.value())
+        .map_err(crate::fact::FactQueryError::from)
         .map_err(super::super::binding::binder_error)?;
 
-    let mut resolutions = Vec::new();
-
-    loop {
-        let operation_input = crate::compilation::operation::selection_type_input(&resolutions);
-
-        let checked = crate::compilation::checker::checker_result(
-            bray_checker::DefaultExpressionSemanticChecker.check_expression_semantics(
-                request,
-                declared,
-                &[],
-                candidates.value(),
-                &bray_checker::PatternCheckInput::new(),
-                &operation_input,
-            ),
-        )
-        .map_err(super::super::binding::binder_error)?;
-
-        let ((types, selections, literals), diagnostics) = checked.into_parts();
-
-        let semantics = CheckedExpressionSemantics::new(types, selections, literals);
-
-        let (next, operation_diagnostics) = compilation
-            .semantic_selection_inputs(bound.key(), bound, &semantics, &operations, &resolutions, context.cancellation)
-            .map_err(super::super::binding::binder_error)?;
-
-        if next == resolutions {
-            let (patterns, pattern_diagnostics) =
-                crate::compilation::checker::checker_result(bray_checker::DefaultPatternChecker.check_patterns(
-                    request,
-                    semantics.types(),
-                    &bray_checker::PatternCheckInput::new(),
-                ))
-                .map_err(super::super::binding::binder_error)?
-                .into_parts();
-
-            return Ok(bray_diagnostics::DiagnosticResult::new(
-                (semantics, patterns),
-                crate::compilation::unit::without_follow_on_type_errors(DiagnosticBag::merged_all([
-                    &diagnostics,
-                    &pattern_diagnostics,
-                    candidates.diagnostics(),
-                    &operation_diagnostics,
-                ])),
-            ));
-        }
-
-        resolutions = next;
+    let (semantics, diagnostics) = crate::compilation::unit::ExpressionCheck {
+        compilation,
+        binding_context: context,
+        request,
+        input: &input,
+        is_declared_contract: true,
+        cancellation: context.cancellation,
+        #[cfg(test)]
+        checked_expressions: Default::default(),
     }
+    .run()
+    .map_err(super::super::binding::binder_error)?
+    .into_parts();
+
+    let (patterns, pattern_diagnostics) =
+        crate::compilation::checker::checker_result(bray_checker::DefaultPatternChecker.check_patterns(
+            request,
+            semantics.types(),
+            &bray_checker::PatternCheckInput::new(),
+        ))
+        .map_err(super::super::binding::binder_error)?
+        .into_parts();
+
+    Ok(bray_diagnostics::DiagnosticResult::new(
+        (semantics, patterns),
+        crate::compilation::unit::without_follow_on_type_errors(DiagnosticBag::merged_all([
+            &diagnostics,
+            &pattern_diagnostics,
+            candidates.diagnostics(),
+        ])),
+    ))
 }
 
 pub(in crate::compilation) struct CheckedSourceExpression {

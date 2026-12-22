@@ -208,14 +208,15 @@ impl Compilation {
             return Ok(None);
         }
 
-        if unit.tree().expressions().any(|(_, candidate)| {
-            matches!(
-                candidate,
-                BoundExpression::ControlTransfer(transfer)
-                    if transfer.kind() == bray_bound_tree::BoundControlTransferKind::Return
-                        && transfer.operand() == Some(expression)
-            )
-        }) {
+        let user = unit
+            .tree()
+            .expression_parent(expression)
+            .and_then(|parent| unit.view().expression(parent));
+
+        let is_returned = matches!(user, Some(BoundExpression::ControlTransfer(transfer))
+            if transfer.kind() == bray_bound_tree::BoundControlTransferKind::Return);
+
+        if is_returned {
             let expected = types.callable_result_type();
 
             let Some(BoundExpression::StructConstruction(construction)) = unit.view().expression(expression) else {

@@ -324,10 +324,6 @@ fn reuse_mapped_cells(
         CompilationFactKey::DeclaredValueTypeTemplates(key.clone())
     });
 
-    reuse!(provisional_expression_semantics, |key| {
-        CompilationFactKey::ProvisionalExpressionSemantics(key.clone())
-    });
-
     reuse!(expression_semantics, |key| {
         CompilationFactKey::ExpressionSemantics(key.clone())
     });

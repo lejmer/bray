@@ -1,12 +1,12 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpression, BoundReferenceTarget, BoundUnresolvedReferenceKind, BoundWalkControl,
-    BoundWalkEvent, CheckedPatterns, SemanticSelection, SemanticSelectionEntry, walk_bound_unit_view,
+    BoundExpression, BoundReferenceTarget, BoundUnresolvedReferenceKind, SemanticSelection, SemanticSelectionEntry,
 };
 use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticNameKind, SeverityKind};
 use bray_symbols::TypeData;
 
+use super::variable::VariableTypes;
 use crate::diagnostic::{diagnostic_id, expression_span};
 use crate::{CheckerRequestContext, CheckerUnitView, ExpressionTypeEvidence};
 
@@ -18,48 +18,29 @@ pub(super) struct PreparedPatternReferences {
     pub(super) diagnostics: DiagnosticBag,
 }
 
-pub(super) fn pattern_binding_reference_expressions<C>(
+/// Returns the variable that an expression names, when it is one that a pattern of this unit introduces.
+pub(super) fn pattern_binding_reference<C>(
     request: CheckerUnitView<'_, C>,
-) -> BTreeSet<bray_bound_tree::BoundExpressionId>
+    expression: bray_bound_tree::BoundExpressionId,
+) -> Option<bray_symbols::LocalBindingSymbolId>
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let mut expressions = BTreeSet::new();
+    let bound = request
+        .view()
+        .expression(expression)
+        .unwrap_or_else(|| panic!("expression {expression:?} must be committed"));
 
-    let outcome = walk_bound_unit_view(request.view(), request.unit().root(), |event| {
-        let BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression)) = event else {
-            return BoundWalkControl::Continue;
-        };
+    let is_reference =
+        matches!(bound, BoundExpression::PatternReference(_)) || expression_uses_pattern_binding(request, expression);
 
-        match request.view().expression(expression) {
-            Some(BoundExpression::PatternReference(_)) => {
-                expressions.insert(expression);
-            }
-            Some(BoundExpression::Name(_)) if expression_uses_pattern_binding(request, expression) => {
-                expressions.insert(expression);
-            }
-            Some(_) => {}
-            None => {
-                panic!("visited expression {expression:?} must be committed");
-            }
-        }
-
-        BoundWalkControl::Continue
-    });
-
-    assert_eq!(
-        outcome,
-        bray_bound_tree::BoundWalkOutcome::Completed,
-        "pattern binding traversal must visit a committed unit"
-    );
-
-    expressions
+    is_reference.then(|| pattern_binding_id(expression, bound))
 }
 
 pub(super) fn prepare_pattern_binding_references<C>(
     request: CheckerUnitView<'_, C>,
-    patterns: &CheckedPatterns,
-    expressions: BTreeSet<bray_bound_tree::BoundExpressionId>,
+    variables: &VariableTypes,
+    expressions: &[bray_bound_tree::BoundExpressionId],
 ) -> PreparedPatternReferences
 where
     C: CheckerRequestContext + ?Sized,
@@ -68,22 +49,22 @@ where
         .semantic_values()
         .intern_type(TypeData::Error).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in prepare_pattern_binding_references: {error:?}"));
 
-    let mut evidence = Vec::with_capacity(expressions.len());
-    let mut selections = Vec::with_capacity(expressions.len());
+    let mut evidence = Vec::new();
+    let mut selections = Vec::new();
     let mut diagnostics = Vec::new();
     let mut deferred = BTreeSet::new();
 
-    for expression in &expressions {
-        let Some(bound) = request.view().expression(*expression) else {
-            panic!(
-                "bound node {:?} must belong to the committed tree and checked inputs",
-                (*expression)
-            );
+    for expression in expressions {
+        let Some(variable) = pattern_binding_reference(request, *expression) else {
+            continue;
         };
 
-        let binding_id = pattern_binding_id(*expression, bound);
+        let bound = request
+            .view()
+            .expression(*expression)
+            .expect("a reference to a variable is committed");
 
-        if let Some(binding_type) = patterns.binding_type(binding_id) {
+        if let Some(binding_type) = variables.variable(variable) {
             evidence.push(ExpressionTypeEvidence::new(*expression, binding_type.ty()));
 
             if binding_type.is_recovered() {
@@ -108,20 +89,14 @@ where
             continue;
         };
 
-        let Some(pattern) = patterns.pattern(reference.pattern()) else {
-            panic!(
-                "bound node {:?} must belong to the committed tree and checked inputs",
-                reference.pattern()
-            );
-        };
+        evidence.push(ExpressionTypeEvidence::new(*expression, error_type));
 
-        if pattern.target().is_none() || pattern.is_recovered() {
-            evidence.push(ExpressionTypeEvidence::new(*expression, error_type));
-
+        if variables
+            .pattern(reference.pattern())
+            .is_none_or(|pattern| pattern.target().is_none() || pattern.is_recovered())
+        {
             continue;
         }
-
-        evidence.push(ExpressionTypeEvidence::new(*expression, error_type));
 
         if let Some(kind) = diagnostic_kind(reference.unresolved_kind(), reference.candidates().is_empty()) {
             let span = expression_span(request, *expression);
@@ -146,48 +121,6 @@ where
         selections,
         diagnostics: DiagnosticBag::from(diagnostics),
     }
-}
-
-pub(super) fn resolved_pattern_binding_evidence<C>(
-    request: CheckerUnitView<'_, C>,
-    patterns: &CheckedPatterns,
-    expressions: &BTreeSet<bray_bound_tree::BoundExpressionId>,
-    dependencies: &std::collections::BTreeMap<
-        bray_symbols::LocalBindingSymbolId,
-        std::sync::Arc<[bray_bound_tree::BoundExpressionId]>,
-    >,
-) -> Vec<ExpressionTypeEvidence>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    let mut evidence = Vec::new();
-
-    for expression in expressions {
-        let Some(bound) = request.view().expression(*expression) else {
-            panic!(
-                "bound node {:?} must belong to the committed tree and checked inputs",
-                (*expression)
-            );
-        };
-
-        let binding = pattern_binding_id(*expression, bound);
-
-        let Some(binding_type) = patterns.binding_type(binding) else {
-            continue;
-        };
-
-        // Default literal types are provisional while an initializer still depends
-        // on unresolved bindings. Commit evidence only after those inputs settle.
-        if !binding_type.is_recovered()
-            && dependencies
-                .get(&binding)
-                .is_none_or(|inputs| inputs.iter().all(|input| !expressions.contains(input)))
-        {
-            evidence.push(ExpressionTypeEvidence::new(*expression, binding_type.ty()));
-        }
-    }
-
-    evidence
 }
 
 fn pattern_binding_id(
@@ -242,51 +175,4 @@ const fn diagnostic_kind(kind: BoundUnresolvedReferenceKind, has_no_candidates: 
         BoundUnresolvedReferenceKind::Malformed if has_no_candidates => None,
         BoundUnresolvedReferenceKind::Malformed => Some(DiagnosticKind::BindingMalformedName),
     }
-}
-
-pub(super) fn binding_type_dependencies<C: CheckerRequestContext + ?Sized>(
-    request: CheckerUnitView<'_, C>,
-    pending: &BTreeSet<bray_bound_tree::BoundExpressionId>,
-) -> std::collections::BTreeMap<bray_symbols::LocalBindingSymbolId, std::sync::Arc<[bray_bound_tree::BoundExpressionId]>>
-{
-    let mut dependencies = std::collections::BTreeMap::new();
-
-    for (pattern, subject) in request.unit().tree().binding_subjects() {
-        let mut inputs = Vec::new();
-
-        walk_bound_unit_view(request.view(), subject, |event| {
-            if let BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression)) = event
-                && pending.contains(&expression)
-            {
-                inputs.push(expression);
-            }
-
-            BoundWalkControl::Continue
-        });
-
-        if inputs.is_empty() {
-            continue;
-        }
-
-        let inputs: std::sync::Arc<[_]> = inputs.into();
-        let mut patterns = vec![pattern];
-
-        while let Some(pattern) = patterns.pop() {
-            let bound = request.view().pattern(pattern).expect("committed pattern exists");
-
-            for binding in bound
-                .bindings()
-                .iter()
-                .copied()
-                .chain(bound.entries().iter().filter_map(|entry| entry.binding()))
-            {
-                // Destructured bindings share their initializer's immutable dependency list.
-                dependencies.insert(binding, inputs.clone());
-            }
-
-            patterns.extend(bound.children().iter().copied());
-        }
-    }
-
-    dependencies
 }

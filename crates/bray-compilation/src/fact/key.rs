@@ -544,8 +544,6 @@ pub(crate) enum CompilationFactKey {
     DeclaredValueTypeTemplates(BoundUnitKey),
     /// The private fixed-point computation shared by expression types and semantic selections.
     ExpressionSemantics(BoundUnitKey),
-    /// The private expression fixed point used before iteration element types are selected.
-    ProvisionalExpressionSemantics(BoundUnitKey),
     /// The checked symbolic term produced for one constant definition template.
     SymbolicConstantTerm(BoundUnitKey),
     /// The value of one closed constant expression that is not a declaration of its own.
@@ -690,7 +688,6 @@ impl CompilationFactKey {
             | Self::SourceOutputUnit(key)
             | Self::DeclaredValueTypeTemplates(key)
             | Self::ExpressionSemantics(key)
-            | Self::ProvisionalExpressionSemantics(key)
             | Self::SymbolicConstantTerm(key)
             | Self::EmbeddedConstantValue(key) => Some(key),
             Self::IterationSource(key) => Some(key.unit()),

@@ -623,7 +623,6 @@ const fn query_phrase(query: ProfileQueryKind) -> &'static str {
         ProfileQueryKind::NativeProduct => "native product",
         ProfileQueryKind::DeclaredValueTypeTemplates => "declared value type templates",
         ProfileQueryKind::ExpressionSemantics => "expression semantics",
-        ProfileQueryKind::ProvisionalExpressionSemantics => "provisional expression semantics",
         ProfileQueryKind::SymbolicConstantTerm => "symbolic constant term",
         ProfileQueryKind::EmbeddedConstantValue => "embedded constant value",
         ProfileQueryKind::DeclarationChunk => "declaration chunk",

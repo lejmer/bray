@@ -12,7 +12,7 @@ use bray_symbols::{GenericArgument, TypeData, TypeId};
 
 use crate::diagnostic::{diagnostic_id, expression_span};
 use crate::representation::type_representation;
-use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitRoot, CheckerUnitView};
+use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 
 use super::built_in_conversion_plan;
 
@@ -34,7 +34,7 @@ where
 
     let mut events = Vec::new();
 
-    let outcome = walk_bound_unit_view(request.view(), walk_root(request), |event| {
+    let outcome = walk_bound_unit_view(request.view(), request.outermost_node(), |event| {
         if request.is_cancelled() {
             return BoundWalkControl::Stop;
         }
@@ -356,17 +356,6 @@ where
     let data = request.semantic_values().type_data(ty);
 
     matches!(data, TypeData::Nullable(_))
-}
-
-const fn walk_root<C>(request: CheckerUnitView<'_, C>) -> AnyBoundNodeId
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    match request.root() {
-        CheckerUnitRoot::CallableBody(body) => AnyBoundNodeId::CallableBody(body),
-        CheckerUnitRoot::Expression(expression) => AnyBoundNodeId::Expression(expression),
-        CheckerUnitRoot::ExpressionSequence(block) => AnyBoundNodeId::Block(block),
-    }
 }
 
 fn missing_boundary_diagnostic<C>(

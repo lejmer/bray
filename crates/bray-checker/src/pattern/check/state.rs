@@ -1,12 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundPattern, BoundPatternEntryKind, BoundPatternId,
-    BoundPatternKind, BoundPatternTarget, BoundStructuredExpressionKind, BoundWalkControl, BoundWalkEvent,
-    CheckedExpressionTypes, CheckedPatterns, MatchCoverageEntry, PatternBindingTypeEntry, PatternCheckEntry,
-    PatternProjection, PatternRefutability, walk_bound_unit_view,
+    BoundExpression, BoundExpressionId, BoundPattern, BoundPatternEntryKind, BoundPatternId, BoundPatternKind,
+    BoundPatternTarget, BoundStructuredExpressionKind, CheckedExpressionTypes, CheckedPatterns, MatchCoverageEntry,
+    PatternBindingTypeEntry, PatternCheckEntry, PatternProjection, PatternRefutability,
 };
-use bray_diagnostics::{Diagnostic, DiagnosticBag};
+use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AnySymbolId, MemberLookupResult, NamedTypeSymbolId, StructFieldTypeQuery, TypeData, TypeId,
     UnionPayloadFieldTypeQuery, UnionVariantSymbolId,
@@ -15,12 +14,14 @@ use bray_symbols::{
 use super::result::{effective_pattern_kind, pattern_mode_accepts_refutable, pattern_operation, pattern_refutability};
 use crate::expression::{TemplateResolution, resolve_type_template};
 use crate::pattern::input::{PatternCheckInput, PatternConstantEvidence};
+use crate::pattern::source::{PatternSource, PatternSourceKind, pattern_sources};
 use crate::unit::assert_unit_inputs;
 use crate::{
     CheckerOutcome, CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider,
     CheckerUnitView,
 };
 
+/// Checks every pattern of a unit, and whether each `match` covers its subject.
 pub(crate) fn check_patterns<C>(
     request: CheckerUnitView<'_, C>,
     expression_types: &CheckedExpressionTypes,
@@ -32,48 +33,41 @@ where
         + CheckerSemanticQueryProvider<UnionPayloadFieldTypeQuery>
         + ?Sized,
 {
-    let mut checker = match PatternChecker::new(request, expression_types, input) {
-        Ok(checker) => checker,
-        Err(error) => return CheckerOutcome::from_query_error(error),
-    };
+    let sources = pattern_sources(request);
 
-    if checker.request.is_cancelled() {
-        return CheckerOutcome::Cancelled;
+    let result = PatternChecker::new(request, expression_types, input).and_then(|mut checker| {
+        checker.collect_subjects(&sources);
+        checker.check_subjects()?;
+        checker.check_matches()?;
+
+        checker.finish()
+    });
+
+    match result {
+        Ok(result) => CheckerOutcome::Complete(result),
+        Err(error) => CheckerOutcome::from_query_error(error),
     }
+}
 
-    checker.collect_subjects();
+/// Checks only the patterns that get their values from `sources`.
+pub(crate) fn check_source_patterns<C>(
+    request: CheckerUnitView<'_, C>,
+    expression_types: &CheckedExpressionTypes,
+    input: &PatternCheckInput,
+    sources: &[PatternSource],
+) -> CheckerQueryResult<CheckedPatterns, C::UpstreamError>
+where
+    C: CheckerRequestContext
+        + CheckerSemanticQueryProvider<StructFieldTypeQuery>
+        + CheckerSemanticQueryProvider<UnionPayloadFieldTypeQuery>
+        + ?Sized,
+{
+    let mut checker = PatternChecker::new(request, expression_types, input)?;
 
-    if checker.request.is_cancelled() {
-        return CheckerOutcome::Cancelled;
-    }
+    checker.collect_subjects(sources);
+    checker.check_subjects()?;
 
-    if let Err(error) = checker.check_subjects() {
-        return CheckerOutcome::from_query_error(error);
-    }
-
-    if checker.request.is_cancelled() {
-        return CheckerOutcome::Cancelled;
-    }
-
-    if let Err(error) = checker.check_matches() {
-        return CheckerOutcome::from_query_error(error);
-    }
-
-    if checker.request.is_cancelled() {
-        return CheckerOutcome::Cancelled;
-    }
-
-    CheckerOutcome::complete(
-        CheckedPatterns::new(
-            checker.request.view().unit(),
-            checker.request.view().kind(),
-            checker.patterns.into_values(),
-            checker.binding_types.into_values(),
-            checker.member_references,
-            checker.matches,
-        ),
-        DiagnosticBag::from(checker.diagnostics),
-    )
+    checker.finish().map(|result| result.into_parts().0)
 }
 
 #[derive(Clone, Copy)]
@@ -185,110 +179,58 @@ where
         })
     }
 
-    fn collect_subjects(&mut self) {
-        let outcome = walk_bound_unit_view(self.request.view(), self.request.unit().root(), |event| {
-            if self.request.is_cancelled() {
-                return BoundWalkControl::Stop;
-            }
+    /// Finds out what each pattern gets matched against.
+    fn collect_subjects(&mut self, sources: &[PatternSource]) {
+        for source in sources {
+            let subject = match source.kind {
+                PatternSourceKind::Declared => self.declared_subject(*source),
+                PatternSourceKind::Matched => self.expression_type(source.value),
+                PatternSourceKind::Tested => {
+                    self.non_binding_roots.insert(source.pattern);
 
-            match event {
-                BoundWalkEvent::Enter(AnyBoundNodeId::Block(block)) => {
-                    let Some(block) = self.request.view().block(block) else {
-                        panic!("bound node {:?} must belong to the committed tree and checked inputs", block);
-                    };
-
-                    for item in block.items() {
-                        let bray_bound_tree::BoundBlockItem::LocalBinding(binding) = item else {
-                            continue;
-                        };
-
-                        let mut subject = self.expression_type(binding.initializer());
-
-                        if let Some(declared) = self.declared_patterns.get(&binding.pattern()).copied() {
-                            let data = self.request.semantic_values().type_data(declared);
-
-                            if matches!(data, TypeData::Nullable(contained) if *contained == subject.ty) {
-                                subject.ty = declared;
-                            }
-                        }
-
-                        self.subjects.insert(binding.pattern(), subject);
-                    }
+                    self.expression_type(source.value)
                 }
-                BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression)) => {
-                    let Some(bound) = self.request.view().expression(expression) else {
-                        panic!(
-                            "bound node {:?} must belong to the committed tree and checked inputs",
-                            expression
-                        );
-                    };
+                PatternSourceKind::Selected(_) => self
+                    .subject_types
+                    .get(&source.pattern)
+                    .copied()
+                    .unwrap_or_else(|| self.recovered_subject()),
+            };
 
-                    self.collect_expression_subjects(bound);
-                }
-                BoundWalkEvent::Enter(_) | BoundWalkEvent::Exit(_) => {}
-            }
-
-            BoundWalkControl::Continue
-        });
-
-        assert!(
-            self.request.is_cancelled() || outcome == bray_bound_tree::BoundWalkOutcome::Completed,
-            "committed pattern subject traversal must complete: {outcome:?}"
-        );
-    }
-
-    fn collect_expression_subjects(&mut self, expression: &BoundExpression) {
-        match expression {
-            BoundExpression::Match(expression) => {
-                let subject = self.expression_type(expression.subject());
-
-                for arm in expression.arms() {
-                    self.subjects.insert(arm.pattern(), subject);
-                }
-            }
-            BoundExpression::For(expression) => {
-                self.collect_protocol_subject(expression.pattern());
-            }
-            BoundExpression::Generator(expression) => {
-                self.collect_protocol_subject(expression.pattern());
-            }
-            BoundExpression::Structured(expression) if expression.kind() == BoundStructuredExpressionKind::With => {
-                for pattern in expression.patterns() {
-                    self.collect_protocol_subject(*pattern);
-                }
-            }
-            BoundExpression::Structured(expression)
-                if matches!(
-                    expression.kind(),
-                    BoundStructuredExpressionKind::PatternTest | BoundStructuredExpressionKind::PatternBinding
-                ) =>
-            {
-                let Some(operand) = expression.operands().first().copied() else {
-                    return;
-                };
-
-                let subject = self.expression_type(operand);
-
-                for pattern in expression.patterns() {
-                    self.subjects.insert(*pattern, subject);
-
-                    if expression.kind() == BoundStructuredExpressionKind::PatternTest {
-                        self.non_binding_roots.insert(*pattern);
-                    }
-                }
-            }
-            _ => {}
+            self.subjects.insert(source.pattern, subject);
         }
     }
 
-    fn collect_protocol_subject(&mut self, pattern: BoundPatternId) {
-        let subject = self.subject_types.get(&pattern).copied().unwrap_or(PatternSubject {
-            ty: self.error_type,
-            is_recovered: true,
-            trusted_variant: false,
-        });
+    fn finish(self) -> CheckerQueryResult<DiagnosticResult<CheckedPatterns>, C::UpstreamError> {
+        if self.request.is_cancelled() {
+            return Err(CheckerQueryError::Cancelled);
+        }
 
-        self.subjects.insert(pattern, subject);
+        Ok(DiagnosticResult::new(
+            CheckedPatterns::new(
+                self.request.view().unit(),
+                self.request.view().kind(),
+                self.patterns.into_values(),
+                self.binding_types.into_values(),
+                self.member_references,
+                self.matches,
+            ),
+            DiagnosticBag::from(self.diagnostics),
+        ))
+    }
+
+    fn declared_subject(&self, source: PatternSource) -> PatternSubject {
+        let mut subject = self.expression_type(source.value);
+
+        if let Some(declared) = self.declared_patterns.get(&source.pattern).copied() {
+            let data = self.request.semantic_values().type_data(declared);
+
+            if matches!(data, TypeData::Nullable(contained) if *contained == subject.ty) {
+                subject.ty = declared;
+            }
+        }
+
+        subject
     }
 
     pub(in crate::pattern) fn expression_type(&self, expression: BoundExpressionId) -> PatternSubject {

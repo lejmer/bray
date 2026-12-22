@@ -42,7 +42,7 @@ where
         return CheckerOutcome::Cancelled;
     }
 
-    finish_expression_types_with_deferred(request, session, &BTreeSet::new(), &[])
+    finish_expression_types_with_deferred(request, session, &BTreeSet::new(), &[], &[])
 }
 
 pub(crate) fn finish_expression_types_with_deferred<C>(
@@ -50,6 +50,7 @@ pub(crate) fn finish_expression_types_with_deferred<C>(
     session: ExpressionTypeSession<'_, C>,
     deferred: &BTreeSet<BoundExpressionId>,
     iteration_sources: &[SelectedIterationSource],
+    byte_arrays: &[BoundExpressionId],
 ) -> CheckerOutcome<CheckedExpressionTypes, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
@@ -129,12 +130,7 @@ where
         None => checked_types,
     };
 
-    match append_inferred_bytes_diagnostics(
-        request,
-        &checked_types,
-        &finished.inferred_byte_initializers,
-        &mut diagnostics,
-    ) {
+    match append_inferred_bytes_diagnostics(request, &checked_types, byte_arrays, &mut diagnostics) {
         Ok(()) => {}
         Err(error) => return CheckerOutcome::from_query_error(error),
     }
@@ -172,8 +168,8 @@ mod tests {
         BoundAssignmentExpression, BoundBlockItem, BoundControlTransferExpression, BoundControlTransferKind,
         BoundExpression, BoundForExpression, BoundGeneratorExpression, BoundIterationSource, BoundMatchArm,
         BoundMatchExpression, BoundNodeOrigin, BoundPattern, BoundPatternKind, BoundPatternMode,
-        BoundStructuredExpression, BoundStructuredExpressionKind, BoundTreeBuilder, BoundTypeReference, BoundUnitId,
-        ExpressionTypeResult, ExpressionTypeStatus, IterationSourceMode,
+        BoundStructuredExpression, BoundStructuredExpressionKind, BoundTreeBuilder, BoundUnitId, ExpressionTypeResult,
+        ExpressionTypeStatus, IterationSourceMode,
     };
     use bray_compiler_known::RepresentationRole;
     use bray_diagnostics::DiagnosticKind;
@@ -323,32 +319,18 @@ mod tests {
     }
 
     #[test]
-    fn local_annotations_provide_expected_types_without_selecting_actual_types() {
+    fn expected_types_dont_select_actual_types() {
         let actual = tuple_type([]);
         let expected = tuple_type([actual]);
-        let key = callable_key();
-        let origin = BoundNodeOrigin::source(key.source());
-        let mut tree = BoundTreeBuilder::new(BoundUnitId::new(41));
-        let initializer = push_expression(&mut tree, literal(origin, Some(actual)));
 
-        let pattern = push_wildcard_pattern(&mut tree, origin);
+        let (unit, expressions) = expression_unit(BoundUnitId::new(41), |tree, origin| {
+            vec![push_expression(tree, literal(origin, Some(actual)))]
+        });
 
-        let declaration = bray_bound_tree::BoundLocalBinding::new(
-            origin,
-            pattern,
-            [],
-            Some(BoundTypeReference::new(key.source().syntax(), Some(expected))),
-            false,
-            initializer,
-            false,
-        );
+        let input =
+            ExpressionTypeInput::new().with_expectations([ExpressionTypeExpectation::new(expressions[0], expected)]);
 
-        let block = push_block(&mut tree, origin, [BoundBlockItem::LocalBinding(declaration)]);
-
-        let root = push_callable(&mut tree, origin, block);
-        let unit = callable_unit(&key, tree.finish(), root);
-
-        let result = completed_check(&unit, &ExpressionTypeInput::new());
+        let result = completed_check(&unit, &input);
 
         assert_eq!(result.diagnostics().len(), 1);
 
@@ -360,7 +342,7 @@ mod tests {
         );
 
         assert_eq!(
-            result.value().expression(initializer),
+            result.value().expression(expressions[0]),
             Some(ExpressionTypeResult::new(actual, ExpressionTypeStatus::Recovered,))
         );
     }

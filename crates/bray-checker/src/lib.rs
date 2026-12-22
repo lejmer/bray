@@ -76,8 +76,9 @@ pub use execution_guarantees::{
 };
 pub(crate) use execution_guarantees::{PlaceRoot, substitute_execution_condition};
 pub use expression::{
-    NestedCallableEvidence, active_constraint_evidence, call_result, check_generic_arguments,
-    declared_constraint_outcome, generic_constraint_outcome,
+    ExpressionCheckInput, NestedCallableEvidence, VariableOrder, VariableSource, VariableTypes,
+    active_constraint_evidence, call_result, check_generic_arguments, declared_constraint_outcome,
+    generic_constraint_outcome,
 };
 pub use generator::generator_observations;
 pub use lifecycle::{
@@ -85,7 +86,9 @@ pub use lifecycle::{
     select_lifecycle_action,
 };
 pub use outcome::CheckerOutcome;
-pub use pattern::{GuardConstantEvidence, PatternCheckInput, PatternConstantEvidence, PatternSubjectType};
+pub use pattern::{
+    GuardConstantEvidence, PatternCheckInput, PatternConstantEvidence, PatternSource, PatternSubjectType,
+};
 pub(crate) use selection::{CallableCandidate, CallableCandidateState, CallableSelectionRequest, ReceiverSelection};
 pub use selection::{
     CandidateSelection, CompilerKnownOperationEvidence, ConstructionInputSurface, ImplementationSelectionEvidence,

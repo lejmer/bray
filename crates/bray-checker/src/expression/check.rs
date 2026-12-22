@@ -1,139 +1,109 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::{
-    BoundExpression, CheckedSemanticSelections, DeclaredValueTypeTemplates, SelectedIterationSource, SemanticSelection,
-    SemanticSelectionEntry,
+    BoundExpression, CheckedExpressionTypes, CheckedLiteralValues, CheckedPatterns, CheckedSemanticSelections,
+    DeclaredValueTypeTemplates, ExpressionCandidateSet, SemanticSelection, SemanticSelectionEntry,
 };
 use bray_compiler_known::RepresentationRole;
-use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
     CallableSignatureQuery, GenericConstraintsQuery, GenericTypeConstraintsQuery, StructFieldTypeQuery,
     UnionPayloadFieldTypeQuery,
 };
 
 use super::built_in_operator;
-use super::candidate::{PreparedExpressions, converge, final_selections, prepare_calls};
+use super::candidate::{PreparedExpressions, SelectedExpressions, converge, final_selections, prepare_calls};
 use super::declared::{PreparedDeclaredTypes, defer_return_operands, prepare_declared_types};
 use super::pattern_reference::{
-    PreparedPatternReferences, expression_uses_pattern_binding, pattern_binding_reference_expressions,
-    prepare_pattern_binding_references, resolved_pattern_binding_evidence,
+    PreparedPatternReferences, expression_uses_pattern_binding, prepare_pattern_binding_references,
 };
+use super::variable::{VariableSource, VariableTypes};
 use crate::expression::check_literal_values;
+use crate::pattern::check_source_patterns;
 use crate::type_check::{ExpressionTypeSession, SessionProgress, finish_expression_types_with_deferred};
 use crate::unit::assert_unit_inputs;
 use crate::{
-    CheckerOutcome, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView, ExpressionTypeEvidence,
-    NestedCallableEvidence, PatternCheckInput,
+    CheckerOutcome, CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider,
+    CheckerUnitView, ExpressionTypeInput, NestedCallableEvidence, PatternCheckInput, PatternSubjectType,
 };
-use bray_bound_tree::ExpressionCandidateSet;
 
-pub(crate) fn check_expression_semantics<C>(
-    request: CheckerUnitView<'_, C>,
-    declared_types: &DeclaredValueTypeTemplates,
-    nested_callables: &[NestedCallableEvidence],
-    candidate_sets: &[ExpressionCandidateSet],
-    pattern_input: &PatternCheckInput,
-    operation_input: &crate::ExpressionTypeInput,
-) -> CheckerOutcome<
-    (
-        bray_bound_tree::CheckedExpressionTypes,
-        CheckedSemanticSelections,
-        bray_bound_tree::CheckedLiteralValues,
-    ),
-    C::UpstreamError,
->
-where
-    C: CheckerRequestContext
-        + CheckerSemanticQueryProvider<CallableSignatureQuery>
-        + CheckerSemanticQueryProvider<GenericConstraintsQuery>
-        + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
-        + CheckerSemanticQueryProvider<StructFieldTypeQuery>
-        + CheckerSemanticQueryProvider<UnionPayloadFieldTypeQuery>
-        + ?Sized,
-{
-    assert_unit_inputs(
-        request,
-        [("declared value types", (declared_types.unit(), declared_types.kind()))],
-    );
+/// What every check of a unit or of a part of it needs.
+pub struct ExpressionCheckInput {
+    declared: PreparedDeclaredTypes,
+    declared_patterns: PatternCheckInput,
+    expressions: PreparedExpressions,
+}
 
-    // Provisional checks need an owned enrichment while the caller retains its reusable input.
-    let pattern_input = pattern_input.clone().with_declared_pattern_types(declared_types);
-
-    let pending = pattern_binding_reference_expressions(request);
-
-    if pending.is_empty() {
-        return check_expression_semantics_once(
+impl ExpressionCheckInput {
+    /// Prepares the checks of one unit.
+    pub(crate) fn prepare<C>(
+        request: CheckerUnitView<'_, C>,
+        declared_types: &DeclaredValueTypeTemplates,
+        nested_callables: &[NestedCallableEvidence],
+        candidate_sets: &[ExpressionCandidateSet],
+    ) -> CheckerQueryResult<Self, C::UpstreamError>
+    where
+        C: CheckerRequestContext
+            + CheckerSemanticQueryProvider<GenericConstraintsQuery>
+            + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
+            + ?Sized,
+    {
+        assert_unit_inputs(
             request,
-            declared_types,
-            nested_callables,
-            candidate_sets,
-            PreparedPatternReferences::default(),
-            operation_input,
+            [("declared value types", (declared_types.unit(), declared_types.kind()))],
         );
+
+        let supplemental_types = nested_callables
+            .iter()
+            .map(NestedCallableEvidence::value_type)
+            .cloned()
+            .collect::<Vec<_>>();
+
+        let declared = prepare_declared_types(request, declared_types, &supplemental_types)?
+            .into_value()
+            .ok_or(CheckerQueryError::Cancelled)?;
+
+        let expressions = prepare_calls(request, nested_callables, candidate_sets)?
+            .into_value()
+            .ok_or(CheckerQueryError::Cancelled)?;
+
+        Ok(Self {
+            declared,
+            declared_patterns: PatternCheckInput::new().with_declared_pattern_types(declared_types),
+            expressions,
+        })
     }
 
-    let dependencies = super::pattern_reference::binding_type_dependencies(request, &pending);
-    let mut evidence = Vec::new();
-    let mut deferred = pending.clone();
+    /// Checks the patterns that get their values from one source. `selected` holds what the operations of the source
+    /// make of its value.
+    pub(crate) fn check_variables<C>(
+        &self,
+        request: CheckerUnitView<'_, C>,
+        types: &CheckedExpressionTypes,
+        source: &VariableSource,
+        selected: Vec<PatternSubjectType>,
+    ) -> CheckerQueryResult<CheckedPatterns, C::UpstreamError>
+    where
+        C: CheckerRequestContext
+            + CheckerSemanticQueryProvider<StructFieldTypeQuery>
+            + CheckerSemanticQueryProvider<UnionPayloadFieldTypeQuery>
+            + ?Sized,
+    {
+        let input = self
+            .declared_patterns
+            .declared_types_of(source.patterns().iter().map(|source| source.pattern()))
+            .with_subject_types(selected);
 
-    let provisional_patterns = loop {
-        let types = match check_provisional_expression_types(
-            request,
-            declared_types,
-            nested_callables,
-            candidate_sets,
-            &evidence,
-            &deferred,
-            operation_input,
-        ) {
-            CheckerOutcome::Complete(result) => result.into_parts().0,
-            CheckerOutcome::Cancelled => return CheckerOutcome::Cancelled,
-            CheckerOutcome::UpstreamFailure(error) => {
-                return CheckerOutcome::UpstreamFailure(error);
-            }
-        };
-
-        let patterns = match crate::pattern::check_patterns(request, &types, &pattern_input) {
-            CheckerOutcome::Complete(result) => result.into_parts().0,
-            CheckerOutcome::Cancelled => return CheckerOutcome::Cancelled,
-            CheckerOutcome::UpstreamFailure(error) => {
-                return CheckerOutcome::UpstreamFailure(error);
-            }
-        };
-
-        let resolved = resolved_pattern_binding_evidence(request, &patterns, &deferred, &dependencies);
-
-        if resolved.is_empty() {
-            break patterns;
-        }
-
-        for entry in resolved {
-            deferred.remove(&entry.expression());
-            evidence.push(entry);
-        }
-    };
-
-    let prepared = prepare_pattern_binding_references(request, &provisional_patterns, pending);
-
-    check_expression_semantics_once(
-        request,
-        declared_types,
-        nested_callables,
-        candidate_sets,
-        prepared,
-        operation_input,
-    )
+        check_source_patterns(request, types, &input, source.patterns())
+    }
 }
 
-fn check_provisional_expression_types<C>(
+/// Checks the types and the operations of a unit, or of the part of it that `request` is limited to.
+pub(crate) fn check_expression_semantics<C>(
     request: CheckerUnitView<'_, C>,
-    declared_types: &DeclaredValueTypeTemplates,
-    nested_callables: &[NestedCallableEvidence],
-    candidate_sets: &[ExpressionCandidateSet],
-    evidence: &[ExpressionTypeEvidence],
-    deferred: &BTreeSet<bray_bound_tree::BoundExpressionId>,
-    operation_input: &crate::ExpressionTypeInput,
-) -> CheckerOutcome<bray_bound_tree::CheckedExpressionTypes, C::UpstreamError>
+    input: &ExpressionCheckInput,
+    variables: &VariableTypes,
+    operation_input: &ExpressionTypeInput,
+) -> CheckerOutcome<(CheckedExpressionTypes, CheckedSemanticSelections, CheckedLiteralValues), C::UpstreamError>
 where
     C: CheckerRequestContext
         + CheckerSemanticQueryProvider<CallableSignatureQuery>
@@ -141,38 +111,29 @@ where
         + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
         + ?Sized,
 {
-    let (session, prepared) = match prepare_expression_check(
-        request,
-        declared_types,
-        nested_callables,
-        candidate_sets,
-        evidence,
-        deferred,
-        operation_input,
-    ) {
+    let Some(mut session) = ExpressionTypeSession::begin(request, operation_input.operation_selections()).into_value()
+    else {
+        return CheckerOutcome::Cancelled;
+    };
+
+    let references = prepare_pattern_binding_references(request, variables, session.expressions());
+
+    let prepared = match infer_types(request, input, &references, operation_input, &mut session) {
         Ok(SessionProgress::Complete(prepared)) => prepared,
         Ok(SessionProgress::Cancelled) => return CheckerOutcome::Cancelled,
         Err(error) => return CheckerOutcome::from_query_error(error),
     };
 
-    finish_expression_types_with_deferred(request, session, prepared.deferred(), &[])
+    finish_expression_check(request, input, session, prepared, references, operation_input)
 }
 
-fn check_expression_semantics_once<C>(
+fn infer_types<'input, C>(
     request: CheckerUnitView<'_, C>,
-    declared_types: &DeclaredValueTypeTemplates,
-    nested_callables: &[NestedCallableEvidence],
-    candidate_sets: &[ExpressionCandidateSet],
-    supplemental: PreparedPatternReferences,
-    operation_input: &crate::ExpressionTypeInput,
-) -> CheckerOutcome<
-    (
-        bray_bound_tree::CheckedExpressionTypes,
-        CheckedSemanticSelections,
-        bray_bound_tree::CheckedLiteralValues,
-    ),
-    C::UpstreamError,
->
+    input: &'input ExpressionCheckInput,
+    references: &PreparedPatternReferences,
+    operation_input: &ExpressionTypeInput,
+    session: &mut ExpressionTypeSession<'_, C>,
+) -> CheckerQueryResult<SessionProgress<SelectedExpressions<'input>>, C::UpstreamError>
 where
     C: CheckerRequestContext
         + CheckerSemanticQueryProvider<CallableSignatureQuery>
@@ -180,73 +141,19 @@ where
         + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
         + ?Sized,
 {
-    let (session, prepared) = match prepare_expression_check(
-        request,
-        declared_types,
-        nested_callables,
-        candidate_sets,
-        &supplemental.evidence,
-        &supplemental.deferred,
-        operation_input,
-    ) {
-        Ok(SessionProgress::Complete(prepared)) => prepared,
-        Ok(SessionProgress::Cancelled) => return CheckerOutcome::Cancelled,
-        Err(error) => return CheckerOutcome::from_query_error(error),
-    };
-
-    finish_expression_check(
-        request,
-        session,
-        prepared,
-        supplemental.selections,
-        supplemental.diagnostics,
-        operation_input.iteration_sources(),
-        operation_input.operation_selections(),
-    )
-}
-
-fn prepare_expression_check<'view, C>(
-    request: CheckerUnitView<'view, C>,
-    declared_types: &DeclaredValueTypeTemplates,
-    nested_callables: &[NestedCallableEvidence],
-    candidate_sets: &[ExpressionCandidateSet],
-    supplemental_evidence: &[ExpressionTypeEvidence],
-    supplemental_deferred: &BTreeSet<bray_bound_tree::BoundExpressionId>,
-    operation_input: &crate::ExpressionTypeInput,
-) -> crate::CheckerQueryResult<SessionProgress<(ExpressionTypeSession<'view, C>, PreparedExpressions)>, C::UpstreamError>
-where
-    C: CheckerRequestContext
-        + CheckerSemanticQueryProvider<CallableSignatureQuery>
-        + CheckerSemanticQueryProvider<GenericConstraintsQuery>
-        + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
-        + ?Sized,
-{
-    let supplemental_types = nested_callables
-        .iter()
-        .map(NestedCallableEvidence::value_type)
-        .cloned()
-        .collect::<Vec<_>>();
-
-    let Some(declared) = prepare_declared_types(request, declared_types, &supplemental_types)?.into_value() else {
-        return Ok(SessionProgress::Cancelled);
-    };
-
-    let PreparedDeclaredTypes {
-        input,
-        deferred,
-        unsupported_callable_result,
-        diagnostics,
-    } = declared;
-
-    let Some(mut prepared) = prepare_calls(request, nested_callables, candidate_sets)?.into_value() else {
-        return Ok(SessionProgress::Cancelled);
-    };
+    let mut prepared = input.expressions.select(session.expressions());
 
     prepared.add_operation_selections(operation_input.operation_selections());
 
-    prepared.add_diagnostics(&diagnostics);
-    prepared.defer(deferred);
-    prepared.defer(supplemental_deferred.iter().copied());
+    prepared.defer(
+        session
+            .expressions()
+            .iter()
+            .copied()
+            .filter(|expression| input.declared.deferred.contains(expression)),
+    );
+
+    prepared.defer(references.deferred.iter().copied());
 
     // Resolved value operations have complete type evidence. A target such as `value.*` and a tuple element have only
     // that and no selection. Keep generic method callees deferred while their call instantiates the member's open
@@ -258,27 +165,18 @@ where
         .chain(operation_input.evidence().iter().map(|evidence| evidence.expression()));
 
     for expression in resolved {
-        let is_callee = request
-            .view()
-            .expression_parent(expression)
-            .and_then(|parent| request.view().expression(parent))
-            .is_some_and(|parent| matches!(parent, BoundExpression::Call(call) if call.callee() == expression));
-
-        if !is_callee {
+        if !request.view().is_callee(expression) {
             prepared.deferred_mut().remove(&expression);
         }
     }
 
-    let Some(mut session) = ExpressionTypeSession::begin(request, operation_input.operation_selections()).into_value()
-    else {
-        return Ok(SessionProgress::Cancelled);
-    };
-
-    if unsupported_callable_result {
+    if input.declared.unsupported_callable_result {
         defer_return_operands(request, session.expressions(), prepared.deferred_mut());
     }
 
-    let replaced_evidence = input
+    let declared = input.declared.input.declared_types_of(session.expressions());
+
+    let replaced_evidence = declared
         .evidence()
         .iter()
         .filter_map(|evidence| {
@@ -286,38 +184,37 @@ where
         })
         .collect::<BTreeSet<_>>();
 
-    session.apply_input_replacing_evidence(&input, &replaced_evidence);
+    session.apply_input_replacing_evidence(&declared, &replaced_evidence);
     session.apply_input(operation_input);
 
-    for evidence in supplemental_evidence {
+    for evidence in &references.evidence {
         session.add_evidence(evidence.expression(), evidence.ty());
     }
 
-    built_in_operator::apply_evidence(request, prepared.built_in_operators(), &mut session);
+    built_in_operator::apply_evidence(request, prepared.built_in_operators(), session);
 
-    if converge(request, &prepared, &mut session)?.is_cancelled() {
+    if converge(request, &prepared, session)?.is_cancelled() {
         return Ok(SessionProgress::Cancelled);
     }
 
-    apply_await_completion_evidence(request, &mut session);
+    apply_await_completion_evidence(request, session);
 
-    if session.apply_defaults().is_cancelled() || converge(request, &prepared, &mut session)?.is_cancelled() {
+    if session.apply_defaults().is_cancelled() || converge(request, &prepared, session)?.is_cancelled() {
         return Ok(SessionProgress::Cancelled);
     }
 
-    Ok(SessionProgress::Complete((session, prepared)))
+    Ok(SessionProgress::Complete(prepared))
 }
 
 fn apply_await_completion_evidence<C>(request: CheckerUnitView<'_, C>, session: &mut ExpressionTypeSession<'_, C>)
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let awaits = request
-        .unit()
-        .tree()
+    let awaits = session
         .expressions()
-        .filter_map(|(expression, node)| match node {
-            BoundExpression::Await(awaited) => Some((expression, awaited.operand())),
+        .iter()
+        .filter_map(|expression| match request.view().expression(*expression) {
+            Some(BoundExpression::Await(awaited)) => Some((*expression, awaited.operand())),
             _ => None,
         })
         .collect::<Vec<_>>();
@@ -341,20 +238,12 @@ where
 
 fn finish_expression_check<C>(
     request: CheckerUnitView<'_, C>,
+    input: &ExpressionCheckInput,
     session: ExpressionTypeSession<'_, C>,
-    prepared: PreparedExpressions,
-    mut supplemental_selections: Vec<SemanticSelectionEntry>,
-    supplemental_diagnostics: DiagnosticBag,
-    iteration_sources: &[SelectedIterationSource],
-    operation_selections: &[SemanticSelectionEntry],
-) -> CheckerOutcome<
-    (
-        bray_bound_tree::CheckedExpressionTypes,
-        CheckedSemanticSelections,
-        bray_bound_tree::CheckedLiteralValues,
-    ),
-    C::UpstreamError,
->
+    prepared: SelectedExpressions<'_>,
+    references: PreparedPatternReferences,
+    operation_input: &ExpressionTypeInput,
+) -> CheckerOutcome<(CheckedExpressionTypes, CheckedSemanticSelections, CheckedLiteralValues), C::UpstreamError>
 where
     C: CheckerRequestContext
         + CheckerSemanticQueryProvider<CallableSignatureQuery>
@@ -362,18 +251,26 @@ where
         + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
         + ?Sized,
 {
-    let type_result =
-        match finish_expression_types_with_deferred(request, session, prepared.deferred(), iteration_sources) {
-            CheckerOutcome::Complete(result) => result,
-            CheckerOutcome::Cancelled => return CheckerOutcome::Cancelled,
-            CheckerOutcome::UpstreamFailure(error) => {
-                return CheckerOutcome::UpstreamFailure(error);
-            }
-        };
+    let iteration_sources = operation_input.iteration_sources();
+    let operation_selections = operation_input.operation_selections();
+
+    let type_result = match finish_expression_types_with_deferred(
+        request,
+        session,
+        prepared.deferred(),
+        iteration_sources,
+        &input.declared.byte_arrays,
+    ) {
+        CheckerOutcome::Complete(result) => result,
+        CheckerOutcome::Cancelled => return CheckerOutcome::Cancelled,
+        CheckerOutcome::UpstreamFailure(error) => {
+            return CheckerOutcome::UpstreamFailure(error);
+        }
+    };
 
     let (types, mut type_diagnostics) = type_result.into_parts();
 
-    let selected = final_selections(request, &types, &mut type_diagnostics, &supplemental_diagnostics, &prepared);
+    let selected = final_selections(request, &types, &mut type_diagnostics, &references.diagnostics, &prepared);
 
     let (mut entries, selection_diagnostics) = match selected {
         Ok(Some(result)) => result,
@@ -389,13 +286,14 @@ where
         };
 
     entries.append(&mut propagation_entries);
-    entries.append(&mut supplemental_selections);
+    entries.extend(references.selections);
 
-    entries.retain(|entry| {
-        !operation_selections
-            .iter()
-            .any(|operation| operation.expression() == entry.expression())
-    });
+    let operations = operation_selections
+        .iter()
+        .map(SemanticSelectionEntry::expression)
+        .collect::<BTreeSet<_>>();
+
+    entries.retain(|entry| !operations.contains(&entry.expression()));
 
     entries.extend(operation_selections.iter().cloned());
 
@@ -440,8 +338,9 @@ where
         type_diagnostics
             .merged(&selection_diagnostics)
             .merged(&propagation_diagnostics)
-            .merged(prepared.diagnostics())
-            .merged(&supplemental_diagnostics)
+            .merged(&input.declared.diagnostics)
+            .merged(input.expressions.diagnostics())
+            .merged(&references.diagnostics)
             .merged(&literal_diagnostics)
             .merged(&asynchronous_diagnostics),
     )
@@ -451,7 +350,7 @@ where
 mod tests {
     use bray_bound_tree::{BoundExpressionId, BoundUnit, BoundUnitId, DeclaredValueTypeTemplates};
 
-    use super::check_expression_semantics;
+    use super::ExpressionCheckInput;
     use crate::CheckerUnitView;
     use crate::test_support::{TestCheckerContext, callable_entry, integer_expression_unit};
     use bray_bound_tree::ExpressionCandidateSet;
@@ -470,14 +369,8 @@ mod tests {
 
         let request = CheckerUnitView::new(&unit, &semantic_context, &context);
 
-        check_expression_semantics(
-            request,
-            &declared,
-            &[],
-            &[ExpressionCandidateSet::NotApplicable(foreign)],
-            &crate::PatternCheckInput::new(),
-            &crate::ExpressionTypeInput::new(),
-        );
+        let _ =
+            ExpressionCheckInput::prepare(request, &declared, &[], &[ExpressionCandidateSet::NotApplicable(foreign)]);
     }
 
     fn literal_unit(unit: BoundUnitId) -> (BoundUnit, BoundExpressionId) {

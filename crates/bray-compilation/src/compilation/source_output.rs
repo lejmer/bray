@@ -330,7 +330,7 @@ mod tests {
 
         assert_eq!(guarantees.evaluations, 1);
 
-        [1_028, 1_032, 1_033, 1_078]
+        [1_028, 1_032, 1_078]
             .into_iter()
             .map(|id| {
                 let query = report

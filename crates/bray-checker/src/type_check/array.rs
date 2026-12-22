@@ -1,5 +1,7 @@
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundLiteralKind, BoundStructuredExpressionKind, CheckedExpressionTypes,
+    AnyBoundNodeId, BoundBlockItem, BoundExpression, BoundExpressionId, BoundLiteralKind,
+    BoundStructuredExpressionKind, BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, CheckedExpressionTypes,
+    walk_bound_unit_view,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
@@ -79,7 +81,40 @@ where
         .unwrap_or_else(|error| panic!("array_length must satisfy its checked construction contract: {error:?}"))
 }
 
-pub(super) fn inferred_byte_array_type<C>(
+/// Collects the initializers of the variables that are declared as `bytes` without a length.
+pub(crate) fn inferred_byte_arrays<C>(request: CheckerUnitView<'_, C>) -> Vec<BoundExpressionId>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let mut initializers = Vec::new();
+
+    let outcome = walk_bound_unit_view(request.view(), request.outermost_node(), |event| {
+        if request.is_cancelled() {
+            return BoundWalkControl::Stop;
+        }
+
+        if let BoundWalkEvent::Enter(AnyBoundNodeId::Block(id)) = event {
+            let block = request.view().block(id).expect("a visited block is committed");
+
+            initializers.extend(block.items().iter().filter_map(|item| match item {
+                BoundBlockItem::LocalBinding(binding) if binding.infers_byte_extent() => Some(binding.initializer()),
+                _ => None,
+            }));
+        }
+
+        BoundWalkControl::Continue
+    });
+
+    assert!(
+        request.is_cancelled() || outcome == BoundWalkOutcome::Completed,
+        "the walk over the blocks of a committed unit must complete: {outcome:?}"
+    );
+
+    initializers
+}
+
+/// Returns the type of a `bytes` variable whose length comes from its initializer.
+pub(crate) fn inferred_byte_array_type<C>(
     request: CheckerUnitView<'_, C>,
     initializer: BoundExpressionId,
 ) -> Option<TypeId>
@@ -131,6 +166,8 @@ where
     }
 }
 
+/// Reports the `bytes` variables whose initializer is no array of bytes. A check of a part of a unit has no types for
+/// the initializers outside it.
 pub(super) fn append_inferred_bytes_diagnostics<C>(
     request: CheckerUnitView<'_, C>,
     types: &CheckedExpressionTypes,
@@ -141,9 +178,9 @@ where
     C: CheckerRequestContext + ?Sized,
 {
     for &initializer in initializers {
-        let result = types
-            .expression(initializer)
-            .unwrap_or_else(|| panic!("inferred byte initializer {initializer:?} must have a checked type"));
+        let Some(result) = types.expression(initializer) else {
+            continue;
+        };
 
         if result.is_recovered() {
             continue;

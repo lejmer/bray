@@ -19,12 +19,12 @@ use crate::{
 use super::constraints::CandidateRejection;
 use super::expectation::add_candidate_expectations;
 use super::materialize::{dependency_progress, materialize_call_candidates};
-use super::prepare::{PreparedCall, PreparedExpressions};
+use super::prepare::{PreparedCall, SelectedExpressions};
 use super::receiver::receiver_capability;
 
 pub(in crate::expression) fn converge<C>(
     request: CheckerUnitView<'_, C>,
-    prepared: &PreparedExpressions,
+    prepared: &SelectedExpressions<'_>,
     session: &mut ExpressionTypeSession<'_, C>,
 ) -> Result<SessionProgress<()>, CheckerQueryError<C::UpstreamError>>
 where
@@ -68,7 +68,7 @@ where
 fn apply_selected_call_evidence<C>(
     request: CheckerUnitView<'_, C>,
     types: &bray_bound_tree::CheckedExpressionTypes,
-    prepared: &PreparedExpressions,
+    prepared: &SelectedExpressions<'_>,
     session: &mut ExpressionTypeSession<'_, C>,
 ) -> Result<SessionProgress<()>, CheckerQueryError<C::UpstreamError>>
 where
@@ -198,7 +198,7 @@ pub(in crate::expression) fn final_selections<C>(
     types: &bray_bound_tree::CheckedExpressionTypes,
     type_diagnostics: &mut DiagnosticBag,
     name_diagnostics: &DiagnosticBag,
-    prepared: &PreparedExpressions,
+    prepared: &SelectedExpressions<'_>,
 ) -> crate::CheckerQueryResult<Option<(Vec<SemanticSelectionEntry>, DiagnosticBag)>, C::UpstreamError>
 where
     C: CheckerRequestContext

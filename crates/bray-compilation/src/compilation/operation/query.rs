@@ -1,10 +1,7 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use bray_binder::{BindingQueryContext, qualified_union_variant};
-use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, BoundUnit, BoundUnitKey,
-    BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, walk_bound_unit_view,
-};
+use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, BoundUnit, BoundUnitKey};
 use bray_checker::semantic_unit_context;
 use bray_checker::{
     CandidateSelection, DefaultSemanticSelector, ExpressionTypeEvidence, ExpressionTypeExpectation,
@@ -29,26 +26,18 @@ use super::model::{OperationSubject, SemanticResolution};
 impl Compilation {
     pub(in crate::compilation) fn semantic_selection_inputs(
         &self,
-        key: &BoundUnitKey,
+        binding_context: &CompilationBindingContext<'_>,
         bound: &BoundUnit,
         semantics: &bray_bound_tree::CheckedExpressionSemantics,
-        expressions: &[BoundExpressionId],
-        existing: &[SemanticResolution],
+        expressions: impl IntoIterator<Item = BoundExpressionId>,
+        existing: &BTreeMap<BoundExpressionId, SemanticResolution>,
         cancellation: &CancellationToken,
-    ) -> Result<(Vec<SemanticResolution>, DiagnosticBag), FactQueryError> {
-        let binding_context = self.binding_context_for(key, cancellation)?;
-
-        let existing = existing
-            .iter()
-            .map(|resolution| (resolution.expression(), resolution))
-            .collect::<BTreeMap<_, _>>();
-
-        let mut resolutions = Vec::new();
+    ) -> Result<(BTreeMap<BoundExpressionId, SemanticResolution>, DiagnosticBag), FactQueryError> {
+        let key = bound.key();
+        let mut resolutions = BTreeMap::new();
         let mut diagnostics = DiagnosticBag::new();
 
-        let views = trait_view_borrows(&binding_context, bound, semantics.types());
-
-        for expression in expressions.iter().copied().chain(views) {
+        for expression in expressions {
             if semantics.selections().expression(expression).is_some() && !existing.contains_key(&expression) {
                 continue;
             }
@@ -58,21 +47,21 @@ impl Compilation {
 
             // An operand can be invalid because of what the operation expects from it. The operation then stays selected.
             // Without it, the operand would be valid again and the selection would never settle.
-            if has_invalid_operand(&operation_key, &binding_context, bound, semantics)? {
-                resolutions.extend(existing.get(&expression).copied().cloned());
+            if has_invalid_operand(&operation_key, binding_context, bound, semantics)? {
+                resolutions.extend(existing.get(&expression).map(|existing| (expression, existing.clone())));
 
                 continue;
             }
 
             if let Some(resolution) = self.resolve_operation_selection(
                 &operation_key,
-                &binding_context,
+                binding_context,
                 bound,
                 semantics,
                 cancellation,
                 &mut diagnostics,
             )? {
-                resolutions.push(resolution);
+                resolutions.insert(expression, resolution);
             }
         }
 
@@ -256,30 +245,19 @@ pub(super) fn construction_operands(expression: &BoundExpression) -> impl Iterat
     operands.into_iter()
 }
 
-fn variant_construction_callees(
+/// Whether an expression is the callee of a call that constructs a union variant.
+fn is_variant_construction_callee(
     binding_context: &CompilationBindingContext<'_>,
     unit: &BoundUnit,
-) -> BTreeSet<BoundExpressionId> {
-    unit.tree()
-        .expressions()
-        .filter_map(|(_, expression)| {
-            let BoundExpression::Call(call) = expression else {
-                return None;
-            };
-
-            let callee = unit.view().expression(call.callee())?;
-
-            let is_variant = match callee {
-                BoundExpression::LeadingDotVariant(_) | BoundExpression::UnqualifiedVariant(_) => true,
-                BoundExpression::MemberAccess(_) => {
-                    qualified_union_variant(binding_context, unit, call.callee()).is_some()
-                }
-                _ => false,
-            };
-
-            is_variant.then_some(call.callee())
-        })
-        .collect()
+    id: BoundExpressionId,
+    expression: &BoundExpression,
+) -> bool {
+    unit.view().is_callee(id)
+        && match expression {
+            BoundExpression::LeadingDotVariant(_) | BoundExpression::UnqualifiedVariant(_) => true,
+            BoundExpression::MemberAccess(_) => qualified_union_variant(binding_context, unit, id).is_some(),
+            _ => false,
+        }
 }
 
 pub(in crate::compilation) fn trait_view_borrows<'a>(
@@ -305,68 +283,18 @@ pub(in crate::compilation) fn trait_view_borrows<'a>(
     })
 }
 
-pub(in crate::compilation) fn operation_expressions(
+/// Whether an expression needs an operation that depends on the types of its operands.
+pub(in crate::compilation) fn is_operation(
     binding_context: &CompilationBindingContext<'_>,
     unit: &BoundUnit,
-    cancellation: &CancellationToken,
-) -> Result<Vec<BoundExpressionId>, FactQueryError> {
-    let variant_construction_callees = variant_construction_callees(binding_context, unit);
-    let mut expressions = Vec::new();
-    let mut walk_failure = None;
+    id: BoundExpressionId,
+    expression: &BoundExpression,
+) -> bool {
+    let is_scoped_use = matches!(expression, BoundExpression::Structured(structured)
+        if structured.kind() == BoundStructuredExpressionKind::With);
 
-    let outcome = walk_bound_unit_view(unit.view(), unit.root(), |event| {
-        if let Err(error) = cancellation.check() {
-            walk_failure = Some(error);
-
-            return BoundWalkControl::Stop;
-        }
-
-        let BoundWalkEvent::Enter(AnyBoundNodeId::Expression(id)) = event else {
-            return BoundWalkControl::Continue;
-        };
-
-        let Some(expression) = unit.view().expression(id) else {
-            walk_failure = Some(expression_contract_failure(
-                unit.key(),
-                id,
-                SemanticQueryViolation::Missing(SemanticDataKind::BoundExpression),
-            ));
-
-            return BoundWalkControl::Stop;
-        };
-
-        if (selection_kind(expression).is_some()
-            || matches!(expression, BoundExpression::Structured(scoped)
-                if scoped.kind() == BoundStructuredExpressionKind::With))
-            && !variant_construction_callees.contains(&id)
-        {
-            expressions.push(id);
-        }
-
-        BoundWalkControl::Continue
-    });
-
-    if let Some(error) = walk_failure {
-        return Err(error);
-    }
-
-    match outcome {
-        BoundWalkOutcome::Completed => {}
-        BoundWalkOutcome::MissingNode(node) => {
-            return Err(unit_contract_failure(
-                unit.key(),
-                SemanticQueryViolation::MissingBoundNode(node),
-            ));
-        }
-        BoundWalkOutcome::Stopped => {
-            return Err(unit_contract_failure(
-                unit.key(),
-                SemanticQueryViolation::UnexpectedWalkOutcome(outcome),
-            ));
-        }
-    }
-
-    Ok(expressions)
+    (is_scoped_use || selection_kind(expression).is_some())
+        && !is_variant_construction_callee(binding_context, unit, id, expression)
 }
 
 fn selection_kind_for(
@@ -461,20 +389,22 @@ fn has_invalid_operand(
     Ok(false)
 }
 
-pub(in crate::compilation) fn selection_type_input(resolutions: &[SemanticResolution]) -> ExpressionTypeInput {
+pub(in crate::compilation) fn selection_type_input<'resolution>(
+    resolutions: impl Iterator<Item = &'resolution SemanticResolution> + Clone,
+) -> ExpressionTypeInput {
     ExpressionTypeInput::new()
-        .with_evidence(resolutions.iter().filter_map(|resolution| {
+        .with_evidence(resolutions.clone().filter_map(|resolution| {
             resolution
                 .result_type()
                 .map(|ty| ExpressionTypeEvidence::new(resolution.expression(), ty))
         }))
-        .with_expectations(resolutions.iter().flat_map(|resolution| {
+        .with_expectations(resolutions.clone().flat_map(|resolution| {
             resolution
                 .expectations()
                 .iter()
                 .map(|(expression, ty)| ExpressionTypeExpectation::new(*expression, *ty))
         }))
-        .with_operation_selections(resolutions.iter().filter_map(SemanticResolution::selection_entry))
+        .with_operation_selections(resolutions.filter_map(SemanticResolution::selection_entry))
 }
 
 pub(super) fn member_selection_diagnostic(
