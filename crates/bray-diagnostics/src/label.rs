@@ -137,6 +137,8 @@ define_diagnostic_categories! {
     MisalignedPackedBorrow,
     /// A place in a default value where an earlier by-value argument can change.
     ArgumentChange,
+    /// A place where generic code gets a function.
+    HiddenCallableStore,
     /// Label for an expression whose semantic selection has no unique visible candidate.
     SelectionFailure,
     /// Label for a trait member fulfillment rejected by conformance checking.
@@ -346,6 +348,7 @@ impl DiagnosticLabelKind {
             Self::DifferentValueType => "different_value_type",
             Self::MisalignedPackedBorrow => "misaligned_packed_borrow",
             Self::ArgumentChange => "argument_change",
+            Self::HiddenCallableStore => "hidden_callable_store",
             Self::SelectionFailure => "selection_failure",
             Self::TraitFulfillment => "trait_fulfillment",
             Self::UnconstrainedExpression => "unconstrained_expression",

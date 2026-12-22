@@ -3,54 +3,36 @@
 
 use std::collections::BTreeSet;
 
+use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_checker::body::EscapingBorrow;
-use bray_symbols::{AnySymbolId, CallableSymbolId, GenericArgument, TypeData, TypeId};
+use bray_symbols::{
+    AnySymbolId, BorrowKind, CallableSymbolId, GenericArgument, ImplementationCoherenceQuery, ImplementationSymbolId,
+    SemanticValueStore, SymbolQueryRequest, TypeData, TypeId,
+};
 
 use super::super::borrows::TypeContents;
 use super::stored::InputReach;
 use crate::compilation::Compilation;
-use crate::compilation::binder::ClauseInputs;
+use crate::compilation::binder::{ClauseInputs, binding_query_error};
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
-    /// Returns for each input of a declaration whether a call can store a borrow behind the borrows that are already
-    /// inside the input.
+    /// Returns for each input of a declaration or a callable type whether a call can store a borrow behind the borrows that
+    /// are already inside the input.
     ///
     /// It can only where the declaration shows those borrows. The code of a generic function doesn't know the borrows
-    /// inside a value of a type parameter, and an implementation of a trait member can't store behind them. A callable
-    /// value that the function gets may know more about the type, so it can still store something there.
+    /// inside a value of a type parameter. An implementation of a trait member can't store behind them, and neither can a
+    /// callable value that the function gets.
     pub(super) fn stores_behind(
         &self,
-        callable: CallableSymbolId,
         inputs: &ClauseInputs,
         cancellation: &CancellationToken,
     ) -> Result<Box<[bool]>, FactQueryError> {
-        let types = self
-            .input_reach(inputs, cancellation)?
-            .iter()
-            .map(InputReach::brought_type)
-            .collect::<Vec<_>>();
-
-        if !matches!(callable.into_any(), AnySymbolId::TraitCallableMember(_)) {
-            let mut callables = TypeContents::callables();
-
-            for ty in &types {
-                let reaches_callable = match ty {
-                    Some(ty) => self.may_contain(*ty, &mut callables)?,
-                    None => true,
-                };
-
-                if reaches_callable {
-                    return Ok(vec![true; types.len()].into());
-                }
-            }
-        }
-
         let mut shown = TypeContents::shown_stores();
 
-        types
+        self.input_reach(inputs, cancellation)?
             .iter()
-            .map(|ty| ty.map_or(Ok(true), |ty| self.may_contain(ty, &mut shown)))
+            .map(|input| input.brought_type().map_or(Ok(true), |ty| self.may_contain(ty, &mut shown)))
             .collect()
     }
 
@@ -61,39 +43,112 @@ impl Compilation {
         callable: CallableSymbolId,
         cancellation: &CancellationToken,
     ) -> Result<Vec<u32>, FactQueryError> {
-        let member = self.contract_callable(callable, cancellation)?;
-
-        if member == callable {
+        if self.contract_callable(callable, cancellation)? == callable {
             return Ok(Vec::new());
         }
 
         let (own, stated) = self.own_and_stated_reach(callable, cancellation)?;
 
-        // A callable value that the body reaches can know what the body doesn't, so the body counts as knowing it too.
-        let mut callables = TypeContents::callables();
-        let mut reaches_callable = false;
-
-        for ty in own.iter().filter_map(InputReach::brought_type) {
-            reaches_callable = reaches_callable || self.may_contain(ty, &mut callables)?;
-        }
-
-        let mut stores = if reaches_callable {
+        // The body then counts as knowing the types that its callables know.
+        let mut stores = if self.gets_unchecked_callables(callable, cancellation)? {
             TypeContents::stored_borrows()
         } else {
             TypeContents::shown_stores()
         };
 
+        self.hidden_positions(&own, &stated, &mut stores)
+    }
+
+    /// Returns the positions of the inputs with borrows that code can store a borrow behind, which `stores` looks for,
+    /// where the declaration that states `stated` doesn't show them.
+    pub(in crate::compilation::lowering) fn hidden_positions(
+        &self,
+        own: &[InputReach],
+        stated: &[InputReach],
+        stores: &mut TypeContents,
+    ) -> Result<Vec<u32>, FactQueryError> {
         let mut hidden = Vec::new();
 
-        for (position, (own, stated)) in (0..).zip(own.iter().zip(&stated)) {
+        for (position, (own, stated)) in (0..).zip(own.iter().zip(stated)) {
             if let (Some(own), Some(stated)) = (own.brought_type(), stated.brought_type())
-                && self.hides_stores(stated, own, &mut stores)?
+                && self.hides_stores(stated, own, stores)?
             {
                 hidden.push(position);
             }
         }
 
         Ok(hidden)
+    }
+
+    /// Returns whether a body can get callables that nobody compared with the types that it writes for them.
+    ///
+    /// Where a callable gets a type that a declaration writes, the code that hands it over makes sure that it stores
+    /// nothing behind a hidden borrow. An implementation for a type such as `Handler<func(pos value: T)>` is found
+    /// through the type of a value that exists already.
+    pub(super) fn gets_unchecked_callables(
+        &self,
+        callable: CallableSymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let AnySymbolId::TraitCallableFulfillment(fulfillment) = callable.into_any() else {
+            return Ok(false);
+        };
+
+        if !self.equal_callable_types(callable.into_any(), cancellation)?.is_empty() {
+            return Ok(true);
+        }
+
+        let context = self.binding_context(cancellation)?;
+
+        let implementation = context
+            .containing_symbol(fulfillment.into())
+            .map_err(binding_query_error)?
+            .and_then(ImplementationSymbolId::try_from_any)
+            .expect("a fulfillment belongs to an implementation");
+
+        let header = context
+            .resolve_symbol_query(SymbolQueryRequest::<ImplementationCoherenceQuery>::new(implementation))
+            .map_err(binding_query_error)?;
+
+        let values = self.semantic_value_store()?;
+
+        let arguments = |substitution| {
+            values
+                .generic_substitution_data(substitution)
+                .bindings()
+                .iter()
+                .filter_map(|binding| match binding.argument() {
+                    GenericArgument::Type(ty) => Some(ty),
+                    GenericArgument::Constant(_) => None,
+                })
+        };
+
+        let mut types = vec![header.value().subject()];
+
+        if let Some(application) = header.value().trait_application() {
+            types.extend(arguments(values.trait_application_data(application).substitution()));
+        }
+
+        // What the fields of a type hold was compared where the body of the program put it there.
+        while let Some(ty) = types.pop() {
+            match values.type_data(ty) {
+                TypeData::Callable(_) => return Ok(true),
+                TypeData::Borrow { target, .. }
+                | TypeData::OwnedIndirection { target, .. }
+                | TypeData::Array { element: target, .. }
+                | TypeData::FlexibleArray(target)
+                | TypeData::Slice(target)
+                | TypeData::Nullable(target) => types.push(*target),
+                TypeData::Tuple(elements) => types.extend(elements.iter().copied()),
+                TypeData::Named { substitution, .. } => types.extend(arguments(*substitution)),
+                TypeData::TraitView(application) => {
+                    types.extend(arguments(values.trait_application_data(*application).substitution()));
+                }
+                _ => {}
+            }
+        }
+
+        Ok(false)
     }
 
     /// Returns the types of the values that a body can store behind hidden borrows only because it doesn't know a type:
@@ -181,41 +236,12 @@ impl Compilation {
             return Ok(false);
         }
 
-        let parts = match (values.type_data(stated), values.type_data(own)) {
-            (TypeData::Borrow { target: stated, .. }, TypeData::Borrow { target: own, .. })
-            | (TypeData::OwnedIndirection { target: stated, .. }, TypeData::OwnedIndirection { target: own, .. })
-            | (TypeData::Array { element: stated, .. }, TypeData::Array { element: own, .. })
-            | (TypeData::FlexibleArray(stated), TypeData::FlexibleArray(own))
-            | (TypeData::Slice(stated), TypeData::Slice(own))
-            | (TypeData::Nullable(stated), TypeData::Nullable(own)) => vec![(*stated, *own)],
-            (TypeData::Tuple(stated), TypeData::Tuple(own)) => {
-                stated.iter().copied().zip(own.iter().copied()).collect()
-            }
-            (
-                TypeData::Named { definition: stated, substitution: stated_arguments },
-                TypeData::Named { definition: own, substitution: own_arguments },
-            ) if stated == own => {
-                let arguments = |substitution| {
-                    values
-                        .generic_substitution_data(substitution)
-                        .bindings()
-                        .iter()
-                        .map(|binding| binding.argument())
-                };
-
-                arguments(*stated_arguments)
-                    .zip(arguments(*own_arguments))
-                    .filter_map(|arguments| match arguments {
-                        (GenericArgument::Type(stated), GenericArgument::Type(own)) => Some((stated, own)),
-                        _ => None,
-                    })
-                    .collect()
-            }
-            // The declaration doesn't know the type, so it shows nothing in the value.
-            _ => return self.may_contain(own, stores),
+        // The declaration doesn't know the type, so it shows nothing in the value.
+        let Some(parts) = paired_parts(values, stated, own) else {
+            return self.may_contain(own, stores);
         };
 
-        for (stated, own) in parts {
+        for PairedPart { stated, own, .. } in parts {
             if self.hides_stores(stated, own, stores)? {
                 return Ok(true);
             }
@@ -223,4 +249,68 @@ impl Compilation {
 
         Ok(false)
     }
+}
+
+/// A part of a value with the type that a declaration writes for it.
+pub(in crate::compilation::lowering) struct PairedPart {
+    pub(in crate::compilation::lowering) stated: TypeId,
+    pub(in crate::compilation::lowering) own: TypeId,
+    /// Whether code that gets the value may put another value there.
+    pub(in crate::compilation::lowering) is_replaceable: bool,
+}
+
+/// Returns the parts of a value of the type `own`, for which a declaration writes the type `stated`, or nothing when the
+/// declaration doesn't show what the value consists of.
+pub(in crate::compilation::lowering) fn paired_parts(
+    values: &SemanticValueStore,
+    stated: TypeId,
+    own: TypeId,
+) -> Option<Vec<PairedPart>> {
+    let part = |stated, own, is_replaceable| PairedPart { stated, own, is_replaceable };
+
+    let arguments = |stated, own| {
+        let arguments = |substitution| {
+            values
+                .generic_substitution_data(substitution)
+                .bindings()
+                .iter()
+                .map(|binding| binding.argument())
+        };
+
+        // The declaration of the generic type can use its argument in any way.
+        arguments(stated)
+            .zip(arguments(own))
+            .filter_map(|arguments| match arguments {
+                (GenericArgument::Type(stated), GenericArgument::Type(own)) => Some(part(stated, own, true)),
+                _ => None,
+            })
+            .collect()
+    };
+
+    Some(match (values.type_data(stated), values.type_data(own)) {
+        (TypeData::Borrow { target: stated, .. }, TypeData::Borrow { kind, target: own }) => {
+            vec![part(*stated, *own, *kind == BorrowKind::Mutable)]
+        }
+        (TypeData::OwnedIndirection { target: stated, .. }, TypeData::OwnedIndirection { target: own, .. })
+        | (TypeData::Array { element: stated, .. }, TypeData::Array { element: own, .. })
+        | (TypeData::FlexibleArray(stated), TypeData::FlexibleArray(own))
+        | (TypeData::Slice(stated), TypeData::Slice(own))
+        | (TypeData::Nullable(stated), TypeData::Nullable(own)) => vec![part(*stated, *own, false)],
+        (TypeData::Tuple(stated), TypeData::Tuple(own)) => stated
+            .iter()
+            .zip(own.iter())
+            .map(|(stated, own)| part(*stated, *own, false))
+            .collect(),
+        (
+            TypeData::Named { definition: stated, substitution: stated_arguments },
+            TypeData::Named { definition: own, substitution: own_arguments },
+        ) if stated == own => arguments(*stated_arguments, *own_arguments),
+        (TypeData::TraitView(stated), TypeData::TraitView(own)) => {
+            let stated = values.trait_application_data(*stated);
+            let own = values.trait_application_data(*own);
+
+            arguments(stated.substitution(), own.substitution())
+        }
+        _ => return None,
+    })
 }

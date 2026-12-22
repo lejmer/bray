@@ -130,7 +130,7 @@ impl Compilation {
     /// Returns whether a value of a type can contain more than one borrow, without what lies behind its borrows. Code that
     /// doesn't know a type can't take its values apart, so such a value counts as one. `borrows` knows which types can
     /// contain a borrow, and `visiting` has the types around this one.
-    fn holds_several_borrows(
+    pub(super) fn holds_several_borrows(
         &self,
         ty: TypeId,
         visiting: &mut BTreeSet<NamedTypeSymbolId>,
