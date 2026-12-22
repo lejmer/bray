@@ -613,6 +613,38 @@ fn a_restated_member_must_match_a_member_of_the_refined_trait() {
 }
 
 #[test]
+fn a_restated_member_can_name_the_types_of_the_refined_trait() {
+    let errors = source_errors(
+        r#"
+        module app;
+
+        trait TotalIterator = Iterator
+        {
+            mut func next() -> Element? executes(total);
+        }
+
+        trait TotalIterable = Iterable
+        {
+            consume func iterate() -> Cursor executes(total);
+        }
+
+        trait MixedIterable = Iterable
+        {
+            consume func iterate() -> Element;
+        }
+    "#,
+    );
+
+    assert_eq!(
+        errors,
+        [(
+            DiagnosticKind::CheckingIncompatibleTraitFulfillment,
+            "consume func iterate() -> Element;".to_owned()
+        )]
+    );
+}
+
+#[test]
 fn an_iterator_is_independent_when_its_elements_borrow_nothing_from_it() {
     let errors = source_errors(
         r#"

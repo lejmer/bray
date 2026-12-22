@@ -1,6 +1,6 @@
 use crate::test_support::{compilation, source_callable_body_key};
 use bray_diagnostics::DiagnosticKind;
-use bray_testing::assert_goal_state_diagnostic_kind;
+use bray_testing::{assert_goal_state_diagnostic_kind, assert_goal_state_diagnostic_outcome};
 
 #[test]
 fn unavailable_custom_operators_report_diagnostics_before_lowering() {
@@ -126,4 +126,30 @@ fn custom_operator_output_does_not_constrain_its_operand_to_a_scalar() {
             .iter()
             .any(|operation| matches!(operation.kind(), bray_ir::MirOperationKind::Call(_)))
     );
+}
+
+#[test]
+fn a_literal_takes_its_type_from_the_result_of_a_generic_call() {
+    for (expression, expected) in [
+        ("counted(&[1, 2]) == 2", None),
+        ("2 == counted(&[1, 2])", None),
+        ("counted(&[counted(&[1, 2]), 2]) == 2", None),
+        ("counted(&[{ yield 1; }]) + 1 == 2", None),
+        (
+            "counted(&[1, 2]) == signed()",
+            Some(DiagnosticKind::CheckingIncompatibleExpressionType),
+        ),
+    ] {
+        let source = format!(
+            "module app;
+
+            func counted<T>(pos value: &T) -> usize {{ return 2; }}
+
+            func signed() -> i32 {{ return 2; }}
+
+            func compare() -> bool {{ return {expression}; }}"
+        );
+
+        assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), expected, &source);
+    }
 }

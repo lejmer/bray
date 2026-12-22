@@ -923,8 +923,13 @@ impl DiagnosticKind {
                     DiagnosticNoteKind::ShrinkCursorBeforeElement
                 ),
             ),
-            Self::CheckingFiniteIteratorWithoutIterator | Self::CheckingFoldElementNotBool => {
+            Self::CheckingFiniteIteratorWithoutIterator
+            | Self::CheckingIterableCursorNotIterator
+            | Self::CheckingFoldElementNotBool => {
                 Self::quality_source(&[ActualType], primary_components!(&[ActualType]))
+            }
+            Self::CheckingIterableElementMismatch => {
+                Self::quality_source(&[ExpectedType, ActualType], primary_components!(&[ExpectedType, ActualType]))
             }
             Self::CheckingFoldCursorNotFinite => Self::quality_source(
                 &[ActualType],

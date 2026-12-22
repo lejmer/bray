@@ -32,44 +32,60 @@ impl SelectedIterationTypes {
     }
 }
 
-/// One implementation witness and callable operation selected for an iteration protocol.
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+/// One operation of an iteration protocol, with the implementation that provides it.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct SelectedIterationProtocolOperation {
     requirement: ImplementationRequirementKey,
-    witness: ImplementationInstanceId,
+    witness: Option<ImplementationInstanceId>,
     member: CallableInstanceData,
-    fulfillment: CallableInstanceData,
+    callable: CallableInstanceData,
 }
 
 impl SelectedIterationProtocolOperation {
-    /// Creates one selected protocol implementation and operation.
-    pub const fn new(
+    /// Creates an operation that `fulfillment` of the implementation `witness` provides.
+    pub const fn implemented(
         requirement: ImplementationRequirementKey,
         witness: ImplementationInstanceId,
         member: CallableInstanceData,
         fulfillment: CallableInstanceData,
     ) -> Self {
-        Self { requirement, witness, member, fulfillment }
+        Self {
+            requirement,
+            witness: Some(witness),
+            member,
+            callable: fulfillment,
+        }
     }
 
-    /// Returns the exact implementation requirement.
+    /// Creates an operation of a generic type, whose implementation the generic arguments select.
+    pub const fn constrained(requirement: ImplementationRequirementKey, member: CallableInstanceData) -> Self {
+        Self {
+            requirement,
+            witness: None,
+            member,
+            callable: member,
+        }
+    }
+
+    /// Returns the type and the trait that select the implementation.
     pub const fn requirement(&self) -> ImplementationRequirementKey {
         self.requirement
     }
 
-    /// Returns the exact selected implementation witness.
-    pub const fn witness(&self) -> ImplementationInstanceId {
+    /// Returns the implementation, or nothing when the generic arguments select it.
+    pub const fn witness(&self) -> Option<ImplementationInstanceId> {
         self.witness
     }
 
-    /// Returns the exact substituted protocol member selected for this operation.
+    /// Returns the member of the trait.
     pub const fn member(&self) -> CallableInstanceData {
         self.member
     }
 
-    /// Returns the exact substituted implementation callable that executes this operation.
-    pub const fn fulfillment(&self) -> CallableInstanceData {
-        self.fulfillment
+    /// Returns the function that a call names: the one of the implementation, or the member of the trait when the
+    /// generic arguments select the implementation.
+    pub const fn callable(&self) -> CallableInstanceData {
+        self.callable
     }
 }
 
@@ -145,43 +161,23 @@ impl SelectedIterationSource {
         self.types.element()
     }
 
-    /// Returns the selected `Iterable` requirement.
-    pub const fn iterable_requirement(&self) -> ImplementationRequirementKey {
-        self.iterable.requirement()
+    /// Returns the operation that makes the cursor from the source.
+    pub const fn iterable(&self) -> SelectedIterationProtocolOperation {
+        self.iterable
     }
 
-    /// Returns the exact `Iterable` implementation witness.
-    pub const fn iterable_witness(&self) -> ImplementationInstanceId {
-        self.iterable.witness()
+    /// Returns the operation that takes the next element from the cursor.
+    pub const fn iterator(&self) -> SelectedIterationProtocolOperation {
+        self.iterator
     }
 
-    /// Returns the selected `Iterator` requirement.
-    pub const fn iterator_requirement(&self) -> ImplementationRequirementKey {
-        self.iterator.requirement()
-    }
-
-    /// Returns the exact `Iterator` implementation witness.
-    pub const fn iterator_witness(&self) -> ImplementationInstanceId {
-        self.iterator.witness()
-    }
-
-    /// Returns the selected source-to-cursor operation.
+    /// Returns the function that makes the cursor from the source.
     pub const fn iterate(&self) -> CallableInstanceData {
-        self.iterable.fulfillment()
+        self.iterable.callable()
     }
 
-    /// Returns the selected cursor-advance operation.
+    /// Returns the function that takes the next element from the cursor.
     pub const fn next(&self) -> CallableInstanceData {
-        self.iterator.fulfillment()
-    }
-
-    /// Returns the selected source-to-cursor protocol member.
-    pub const fn iterate_member(&self) -> CallableInstanceData {
-        self.iterable.member()
-    }
-
-    /// Returns the selected cursor-advance protocol member.
-    pub const fn next_member(&self) -> CallableInstanceData {
-        self.iterator.member()
+        self.iterator.callable()
     }
 }

@@ -193,6 +193,10 @@ pub enum DiagnosticLabelKind {
     ElementWithoutProgress,
     /// Label for an implementation of `FiniteIterator` whose type doesn't implement `Iterator`.
     FiniteIteratorWithoutIterator,
+    /// Label for an implementation of `Iterable` whose cursor doesn't implement `Iterator`.
+    IterableCursorNotIterator,
+    /// Label for an implementation of `Iterable` whose cursor gives other elements.
+    IterableElementMismatch,
     /// Label for the source of `all` or `any` whose elements aren't `bool`.
     FoldElementNotBool,
     /// Label for the source of `all` or `any` whose cursor doesn't implement `FiniteIterator`.
@@ -365,6 +369,8 @@ impl DiagnosticLabelKind {
             Self::MainThreadOnlyType => "main_thread_only_type",
             Self::ElementWithoutProgress => "element_without_progress",
             Self::FiniteIteratorWithoutIterator => "finite_iterator_without_iterator",
+            Self::IterableCursorNotIterator => "iterable_cursor_not_iterator",
+            Self::IterableElementMismatch => "iterable_element_mismatch",
             Self::FoldElementNotBool => "fold_element_not_bool",
             Self::FoldCursorNotFinite => "fold_cursor_not_finite",
             Self::GrowingImplementationSearch => "growing_implementation_search",

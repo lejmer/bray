@@ -17,7 +17,8 @@ use super::constraints::{
 };
 use super::dependencies::ExpressionTypeDependencies;
 use super::inference::{InferenceTypeId, SourcedType, TypeConflicts, TypeInferenceContext};
-use super::literal::{adapt_contextual_literals, apply_defaults};
+use super::literal::{adapt_contextual_literals, apply_defaults, takes_default};
+use super::open_call::innermost_open_call_contents;
 use super::propagation::propagate_dynamic_constraints;
 use super::region::{ExpressionTypeRegions, initialize_expression_type_regions};
 use super::{ExpressionTypeEvidence, ExpressionTypeExpectation, ExpressionTypeInput};
@@ -296,14 +297,47 @@ where
         }
     }
 
-    pub(crate) fn apply_defaults(&mut self) -> SessionProgress<()> {
-        match apply_defaults(
-            self.request,
-            &self.expressions,
-            &self.variables,
-            &self.types,
-            &mut self.inference,
-        ) {
+    /// Gives the next expressions that nothing expects a type for their default types.
+    ///
+    /// The caller propagates the new types and asks again until the revision stays the same.
+    pub(crate) fn apply_next_defaults(&mut self) -> SessionProgress<()> {
+        let mut open_calls = BTreeSet::new();
+        let mut defaults = BTreeSet::new();
+
+        for &expression in &self.expressions {
+            if takes_default(self.request, expression, &self.variables, &mut self.inference) {
+                defaults.insert(expression);
+            } else if matches!(self.request.view().expression(expression), Some(BoundExpression::Call(_)))
+                && let Some(variable) = self.variables.get(&expression)
+                && self.inference.evidence(*variable).is_none()
+            {
+                open_calls.insert(expression);
+            }
+        }
+
+        if defaults.is_empty() {
+            return SessionProgress::Complete(());
+        }
+
+        let call_contents = if open_calls.is_empty() {
+            Vec::new()
+        } else {
+            let root = self.request.outermost_node();
+
+            let Some(contents) = innermost_open_call_contents(self.request, root, &open_calls, &defaults) else {
+                return SessionProgress::Cancelled;
+            };
+
+            contents
+        };
+
+        let expressions = if call_contents.is_empty() {
+            &self.expressions
+        } else {
+            &call_contents
+        };
+
+        match apply_defaults(self.request, expressions, &self.variables, &self.types, &mut self.inference) {
             Some(_) => SessionProgress::Complete(()),
             None => SessionProgress::Cancelled,
         }

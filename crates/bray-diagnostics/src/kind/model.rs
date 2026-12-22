@@ -358,6 +358,10 @@ define_diagnostic_kinds! {
     CheckingUnendingFiniteIterator,
     /// A type implements `FiniteIterator` without implementing `Iterator` under the same conditions.
     CheckingFiniteIteratorWithoutIterator,
+    /// The cursor type of an `Iterable` implementation doesn't implement `Iterator`.
+    CheckingIterableCursorNotIterator,
+    /// The cursor of an `Iterable` implementation gives elements of another type than the implementation declares.
+    CheckingIterableElementMismatch,
     /// `all` or `any` iterates a source whose elements aren't `bool`.
     CheckingFoldElementNotBool,
     /// `all` or `any` iterates a source whose cursor doesn't implement `FiniteIterator`.
@@ -1059,6 +1063,8 @@ impl DiagnosticKind {
             Self::CheckingGrowingType => 7178,
             Self::CheckingSelfTakingTotalFunction => 7182,
             Self::CheckingSelfOwningType => 7183,
+            Self::CheckingIterableCursorNotIterator => 7186,
+            Self::CheckingIterableElementMismatch => 7187,
             Self::CheckingEndlessType => 7132,
             Self::CheckingInvalidLayoutDirective => 7030,
             Self::CheckingInvalidCopyContract => 7031,
@@ -1392,6 +1398,8 @@ impl DiagnosticKind {
             Self::CheckingValueKeptAcrossAwait => "checking_value_kept_across_await",
             Self::CheckingUnendingFiniteIterator => "checking_unending_finite_iterator",
             Self::CheckingFiniteIteratorWithoutIterator => "checking_finite_iterator_without_iterator",
+            Self::CheckingIterableCursorNotIterator => "checking_iterable_cursor_not_iterator",
+            Self::CheckingIterableElementMismatch => "checking_iterable_element_mismatch",
             Self::CheckingFoldElementNotBool => "checking_fold_element_not_bool",
             Self::CheckingFoldCursorNotFinite => "checking_fold_cursor_not_finite",
             Self::CheckingGrowingImplementationSearch => "checking_growing_implementation_search",

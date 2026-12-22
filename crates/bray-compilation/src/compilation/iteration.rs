@@ -17,19 +17,21 @@ use bray_diagnostics::{
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    BorrowKind, CheckedConstraintKind, ExactSymbolId, ImplementationCandidate, ImplementationInstanceData,
-    ImplementationRequirementKey, ImplementationSelection, NamedTypeSymbolId, StructSymbolId,
-    TraitCallableMemberSymbolId, TraitSymbolId, TypeData, TypeId,
+    AnySymbolId, BorrowKind, CheckedConstraintKind, ExactSymbolId, ImplementationInstanceData,
+    ImplementationRequirementKey, ImplementationSelection, MemberLookupResult, NamedTypeSymbolId, StructSymbolId,
+    SymbolKey, TraitApplicationId, TraitCallableMemberSymbolId, TraitSymbolId, TraitTypeMemberSymbolId, TypeData,
+    TypeId,
 };
 
 use super::Compilation;
-use super::binder::CompilationBindingContext;
+use super::binder::{CompilationBindingContext, binding_query_error};
 use super::checker::{CompilationCheckerContext, checker_result};
 use super::implementation::{
     TypeValuedMemberResolution, callable_instance, implementation_callable_instance, implementation_fulfillments,
     implementation_requirement, selected_type_valued_member,
 };
 
+use super::trait_refinement::{applied_refined_trait_application, trait_member_name};
 use super::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::compilation::generic_constraint::ConstraintEvidence;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, IterationSourceQueryKey};
@@ -42,13 +44,6 @@ struct IterationInput {
     source_type: TypeId,
     subject_type: TypeId,
     protocol: bray_symbols::CompilerKnownIterationProtocol,
-}
-
-#[derive(Clone, Copy)]
-struct ProtocolCandidate<'candidate> {
-    requirement: ImplementationRequirementKey,
-    candidate: &'candidate ImplementationCandidate,
-    member: TraitCallableMemberSymbolId,
 }
 
 impl Compilation {
@@ -146,13 +141,11 @@ impl Compilation {
         let evidence = bray_checker::active_constraint_evidence(&context, &semantic_context, &mut diagnostics)?;
 
         let (candidates, is_deferred) =
-            self.iteration_candidates(&binding_context, input, &evidence, cancellation, &mut diagnostics)?;
+            self.iteration_candidates(&context, input, &evidence, cancellation, &mut diagnostics)?;
 
         if is_deferred {
             return Ok(DiagnosticResult::new(None, diagnostics));
         }
-
-        let context = self.checker_context_for(key.unit(), cancellation)?;
 
         let selection = select_iteration(bound, key.expression(), source, mode, candidates, &context)?;
 
@@ -319,41 +312,115 @@ impl Compilation {
         Ok(matches!(selection.value(), ImplementationSelection::Selected(_)))
     }
 
+    /// Returns every way to iterate over the source, and whether an implementation that may apply isn't settled yet.
     fn iteration_candidates(
         &self,
-        binding_context: &CompilationBindingContext<'_>,
+        checker: &CompilationCheckerContext<'_>,
         input: IterationInput,
-        evidence: &[bray_symbols::CheckedConstraintKind],
+        evidence: &[CheckedConstraintKind],
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<(Vec<IterationSourceCandidate>, bool), FactQueryError> {
-        let iterable_requirement = implementation_requirement(
-            binding_context.semantic_values(),
-            input.subject_type,
-            input.protocol.iterable_trait(),
-            [],
-            [],
+        let protocol = input.protocol;
+        let mut candidates = Vec::new();
+
+        let (iterables, mut is_deferred) = self.protocol_operations(
+            checker,
+            (input.subject_type, protocol.iterable_trait()),
+            protocol.iterable_iterate(),
+            evidence,
+            cancellation,
+            diagnostics,
         )?;
 
-        let iterable_candidates =
-            self.implementation_candidate_set_result_with_cancellation(iterable_requirement, cancellation)?;
+        for (iterable_key, iterable) in iterables {
+            let mut types = Vec::with_capacity(2);
 
-        diagnostics.add_range(iterable_candidates.diagnostics().clone());
+            for member in [protocol.iterable_cursor(), protocol.iterable_element()] {
+                match protocol_type(checker, iterable, member, diagnostics)? {
+                    TypeValuedMemberResolution::Resolved(ty) => types.push(ty),
+                    TypeValuedMemberResolution::Invalid => {}
+                    TypeValuedMemberResolution::Deferred => is_deferred = true,
+                }
+            }
 
-        let mut candidates = Vec::new();
+            let [cursor_type, element_type] = types[..] else {
+                continue;
+            };
+
+            let (iterators, is_iterator_deferred) = self.protocol_operations(
+                checker,
+                (cursor_type, protocol.iterator_trait()),
+                protocol.iterator_next(),
+                evidence,
+                cancellation,
+                diagnostics,
+            )?;
+
+            is_deferred |= is_iterator_deferred;
+
+            for (iterator_key, iterator) in iterators {
+                match protocol_type(checker, iterator, protocol.iterator_element(), diagnostics)? {
+                    TypeValuedMemberResolution::Resolved(ty) if ty == element_type => {}
+                    TypeValuedMemberResolution::Resolved(_) | TypeValuedMemberResolution::Invalid => continue,
+                    TypeValuedMemberResolution::Deferred => {
+                        is_deferred = true;
+
+                        continue;
+                    }
+                }
+
+                candidates.push(IterationSourceCandidate::new(
+                    iterable_key.clone(),
+                    iterator_key,
+                    SelectedIterationSource::new(
+                        input.expression,
+                        BoundIterationSource::new(input.source, input.mode),
+                        SelectedIterationTypes::new(input.source_type, cursor_type, element_type),
+                        iterable,
+                        iterator,
+                    ),
+                ));
+            }
+        }
+
+        Ok((candidates, is_deferred))
+    }
+
+    /// Returns the operation `member` of each implementation that provides a trait for a type, with a key of the
+    /// implementation, and whether an implementation that may apply isn't settled yet. Where no declared implementation
+    /// applies, a constraint of the generic code around the iteration can provide the trait.
+    fn protocol_operations(
+        &self,
+        checker: &CompilationCheckerContext<'_>,
+        (subject, definition): (TypeId, TraitSymbolId),
+        member: TraitCallableMemberSymbolId,
+        evidence: &[CheckedConstraintKind],
+        cancellation: &CancellationToken,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<(Vec<(SymbolKey, SelectedIterationProtocolOperation)>, bool), FactQueryError> {
+        let binding_context = checker.binding_context();
+        let values = binding_context.semantic_values();
+        let requirement = implementation_requirement(values, subject, definition, [], [])?;
+        let arguments = values.trait_application_data(requirement.trait_application()).substitution();
+        let declared = callable_instance(values, member.into(), [arguments])?;
+
+        let candidates = self.implementation_candidate_set_result_with_cancellation(requirement, cancellation)?;
+
+        diagnostics.add_range(candidates.diagnostics().clone());
+
+        let mut operations = Vec::new();
         let mut is_deferred = false;
 
-        for iterable in iterable_candidates.value().candidates() {
+        for candidate in candidates.value().candidates() {
             match self.implementation_candidate_constraint_outcome_with_evidence(
-                iterable,
+                candidate,
                 ConstraintEvidence::new(evidence),
                 cancellation,
                 diagnostics,
             )? {
                 bray_symbols::ProofOutcome::Proven => {}
-                bray_symbols::ProofOutcome::Disproven | bray_symbols::ProofOutcome::Recovered => {
-                    continue;
-                }
+                bray_symbols::ProofOutcome::Disproven | bray_symbols::ProofOutcome::Recovered => continue,
                 bray_symbols::ProofOutcome::Unknown => {
                     is_deferred = true;
 
@@ -361,116 +428,180 @@ impl Compilation {
                 }
             }
 
-            let iterable_fulfillments = implementation_fulfillments(binding_context, iterable.implementation())?;
+            let fulfillments = implementation_fulfillments(binding_context, candidate.implementation())?;
 
-            let cursor_type = match selected_type_valued_member(
+            let Some(fulfillment) = implementation_callable_instance(
                 binding_context,
-                iterable.substitution(),
-                iterable_fulfillments.types,
-                input.protocol.iterable_cursor(),
-                diagnostics,
-            )? {
-                TypeValuedMemberResolution::Resolved(ty) => ty,
-                TypeValuedMemberResolution::Invalid => continue,
-                TypeValuedMemberResolution::Deferred => {
-                    is_deferred = true;
-
-                    continue;
-                }
+                fulfillments.callables,
+                member,
+                arguments,
+                candidate.substitution(),
+            )?
+            else {
+                continue;
             };
 
-            let element_type = match selected_type_valued_member(
-                binding_context,
-                iterable.substitution(),
-                iterable_fulfillments.types,
-                input.protocol.iterable_element(),
-                diagnostics,
-            )? {
-                TypeValuedMemberResolution::Resolved(ty) => ty,
-                TypeValuedMemberResolution::Invalid => continue,
-                TypeValuedMemberResolution::Deferred => {
-                    is_deferred = true;
+            let witness = values
+                .intern_implementation_instance(ImplementationInstanceData::new(
+                    candidate.implementation(),
+                    candidate.substitution(),
+                ))
+                .map_err(FactQueryError::SemanticValueStore)?;
 
-                    continue;
-                }
-            };
-
-            let iterator_requirement = implementation_requirement(
-                binding_context.semantic_values(),
-                cursor_type,
-                input.protocol.iterator_trait(),
-                [],
-                [],
-            )?;
-
-            let iterator_candidates =
-                self.implementation_candidate_set_result_with_cancellation(iterator_requirement, cancellation)?;
-
-            diagnostics.add_range(iterator_candidates.diagnostics().clone());
-
-            for iterator in iterator_candidates.value().candidates() {
-                match self.implementation_candidate_constraint_outcome_with_evidence(
-                    iterator,
-                    ConstraintEvidence::new(evidence),
-                    cancellation,
-                    diagnostics,
-                )? {
-                    bray_symbols::ProofOutcome::Proven => {}
-                    bray_symbols::ProofOutcome::Disproven | bray_symbols::ProofOutcome::Recovered => continue,
-                    bray_symbols::ProofOutcome::Unknown => {
-                        is_deferred = true;
-
-                        continue;
-                    }
-                }
-
-                let iterator_fulfillments = implementation_fulfillments(binding_context, iterator.implementation())?;
-
-                let iterator_element = match selected_type_valued_member(
-                    binding_context,
-                    iterator.substitution(),
-                    iterator_fulfillments.types,
-                    input.protocol.iterator_element(),
-                    diagnostics,
-                )? {
-                    TypeValuedMemberResolution::Resolved(ty) => ty,
-                    TypeValuedMemberResolution::Invalid => continue,
-                    TypeValuedMemberResolution::Deferred => {
-                        is_deferred = true;
-
-                        continue;
-                    }
-                };
-
-                if iterator_element != element_type {
-                    continue;
-                }
-
-                let candidate = iteration_candidate(
-                    binding_context,
-                    input,
-                    cursor_type,
-                    element_type,
-                    ProtocolCandidate {
-                        requirement: iterable_requirement,
-                        candidate: iterable,
-                        member: input.protocol.iterable_iterate(),
-                    },
-                    ProtocolCandidate {
-                        requirement: iterator_requirement,
-                        candidate: iterator,
-                        member: input.protocol.iterator_next(),
-                    },
-                )?;
-
-                if let Some(candidate) = candidate {
-                    candidates.push(candidate);
-                }
-            }
+            operations.push((
+                candidate.key().clone(),
+                SelectedIterationProtocolOperation::implemented(requirement, witness, declared, fulfillment.instance()),
+            ));
         }
 
-        Ok((candidates, is_deferred))
+        let is_constrained = evidence.contains(&CheckedConstraintKind::TraitSatisfaction {
+            subject,
+            application: requirement.trait_application(),
+        });
+
+        if operations.is_empty() && is_constrained {
+            let key = binding_context
+                .symbols()
+                .symbol_key(definition.into())
+                .expect("a built-in trait has a key")
+                .clone();
+
+            let operation = match restated_operation(binding_context, requirement, member, evidence)? {
+                Some(restated) => restated,
+                None => SelectedIterationProtocolOperation::constrained(requirement, declared),
+            };
+
+            return Ok((vec![(key, operation)], false));
+        }
+
+        Ok((operations, is_deferred))
     }
+}
+
+/// Returns the operation of a refinement that restates `member`, when the constraints say that the type meets one. The
+/// call follows the restated contract.
+fn restated_operation(
+    context: &CompilationBindingContext<'_>,
+    requirement: ImplementationRequirementKey,
+    member: TraitCallableMemberSymbolId,
+    evidence: &[CheckedConstraintKind],
+) -> Result<Option<SelectedIterationProtocolOperation>, FactQueryError> {
+    let values = context.semantic_values();
+    let name = trait_member_name(context, member)?;
+
+    for constraint in evidence {
+        let CheckedConstraintKind::TraitSatisfaction { subject, application } = *constraint else {
+            continue;
+        };
+
+        if subject != requirement.subject()
+            || applied_refined_trait_application(context, application).map_err(binding_query_error)?
+                != Some(requirement.trait_application())
+        {
+            continue;
+        }
+
+        let refinement = values.trait_application_data(application);
+
+        let MemberLookupResult::Found(AnySymbolId::TraitCallableMember(restated)) = context
+            .lookup_member(refinement.definition().into(), name.as_str())
+            .map_err(binding_query_error)?
+        else {
+            continue;
+        };
+
+        return Ok(Some(SelectedIterationProtocolOperation::constrained(
+            ImplementationRequirementKey::new(subject, application),
+            callable_instance(values, restated.into(), [refinement.substitution()])?,
+        )));
+    }
+
+    Ok(None)
+}
+
+/// Returns the type that the implementation behind an operation gives to a type-valued member of its trait.
+fn protocol_type(
+    checker: &CompilationCheckerContext<'_>,
+    operation: SelectedIterationProtocolOperation,
+    member: TraitTypeMemberSymbolId,
+    diagnostics: &mut DiagnosticBag,
+) -> Result<TypeValuedMemberResolution, FactQueryError> {
+    let binding_context = checker.binding_context();
+    let values = binding_context.semantic_values();
+
+    let ty = match operation.witness() {
+        Some(witness) => {
+            let implementation = values.implementation_instance_data(witness);
+            let fulfillments = implementation_fulfillments(binding_context, implementation.definition())?;
+
+            match selected_type_valued_member(
+                binding_context,
+                implementation.substitution(),
+                fulfillments.types,
+                member,
+                diagnostics,
+            )? {
+                TypeValuedMemberResolution::Resolved(ty) => ty,
+                unresolved => return Ok(unresolved),
+            }
+        }
+        None => {
+            let application = operation.requirement().trait_application();
+
+            values.intern_type(TypeData::TypeValuedMemberProjection {
+                subject: operation.requirement().subject(),
+                application: applied_refined_trait_application(binding_context, application)
+                    .map_err(binding_query_error)?
+                    .unwrap_or(application),
+                member,
+            })?
+        }
+    };
+
+    let ty = bray_checker::normalize_type_valued_members(checker, ty, diagnostics).map_err(FactQueryError::from)?;
+
+    Ok(TypeValuedMemberResolution::Resolved(ty))
+}
+
+/// What an implementation of `Iterable` guarantees about its cursor.
+pub(in crate::compilation) struct CursorGuarantee {
+    /// The cursor type and the `Iterator` application that it satisfies.
+    pub(in crate::compilation) iterator: (TypeId, TraitApplicationId),
+    /// The element type of the cursor and that of the `Iterable` type, which are equal.
+    pub(in crate::compilation) elements: (TypeId, TypeId),
+}
+
+/// Returns what the trait `application` says about the cursor of `subject`, or nothing when it isn't `Iterable`.
+pub(in crate::compilation) fn cursor_guarantee(
+    context: &CompilationBindingContext<'_>,
+    subject: TypeId,
+    application: TraitApplicationId,
+) -> Result<Option<CursorGuarantee>, FactQueryError> {
+    let values = context.semantic_values();
+
+    let protocol = context.compilation().available_compiler_known_symbols().iteration_protocol();
+
+    let Some(protocol) = protocol
+        .filter(|protocol| values.trait_application_data(application).definition() == protocol.iterable_trait())
+    else {
+        return Ok(None);
+    };
+
+    let member = |subject, application, member| {
+        values.intern_type(TypeData::TypeValuedMemberProjection { subject, application, member })
+    };
+
+    let cursor = member(subject, application, protocol.iterable_cursor())?;
+
+    let iterator = implementation_requirement(values, cursor, protocol.iterator_trait(), [], [])?.trait_application();
+
+    Ok(Some(CursorGuarantee {
+        iterator: (cursor, iterator),
+        elements: (
+            member(cursor, iterator, protocol.iterator_element())?,
+            member(subject, application, protocol.iterable_element())?,
+        ),
+    }))
 }
 
 fn iteration_subject_type(
@@ -507,88 +638,6 @@ fn iteration_source(
             )
             .into()
         })
-}
-
-fn iteration_candidate(
-    binding_context: &CompilationBindingContext<'_>,
-    input: IterationInput,
-    cursor_type: TypeId,
-    element_type: TypeId,
-    iterable: ProtocolCandidate<'_>,
-    iterator: ProtocolCandidate<'_>,
-) -> Result<Option<IterationSourceCandidate>, FactQueryError> {
-    let values = binding_context.semantic_values();
-
-    let iterable_witness = values
-        .intern_implementation_instance(ImplementationInstanceData::new(
-            iterable.candidate.implementation(),
-            iterable.candidate.substitution(),
-        ))
-        .map_err(FactQueryError::SemanticValueStore)?;
-
-    let iterator_witness = values
-        .intern_implementation_instance(ImplementationInstanceData::new(
-            iterator.candidate.implementation(),
-            iterator.candidate.substitution(),
-        ))
-        .map_err(FactQueryError::SemanticValueStore)?;
-
-    let iterable_application = values.trait_application_data(iterable.requirement.trait_application());
-
-    let iterator_application = values.trait_application_data(iterator.requirement.trait_application());
-
-    let iterate_member = callable_instance(values, iterable.member.into(), [iterable_application.substitution()])?;
-
-    let iterable_fulfillments = implementation_fulfillments(binding_context, iterable.candidate.implementation())?;
-
-    let Some(iterate_fulfillment) = implementation_callable_instance(
-        binding_context,
-        iterable_fulfillments.callables,
-        iterable.member,
-        iterable_application.substitution(),
-        iterable.candidate.substitution(),
-    )?
-    else {
-        return Ok(None);
-    };
-
-    let iterate_fulfillment = iterate_fulfillment.instance();
-
-    let next_member = callable_instance(values, iterator.member.into(), [iterator_application.substitution()])?;
-
-    let iterator_fulfillments = implementation_fulfillments(binding_context, iterator.candidate.implementation())?;
-
-    let Some(next_fulfillment) = implementation_callable_instance(
-        binding_context,
-        iterator_fulfillments.callables,
-        iterator.member,
-        iterator_application.substitution(),
-        iterator.candidate.substitution(),
-    )?
-    else {
-        return Ok(None);
-    };
-
-    let next_fulfillment = next_fulfillment.instance();
-
-    let selection = SelectedIterationSource::new(
-        input.expression,
-        BoundIterationSource::new(input.source, input.mode),
-        SelectedIterationTypes::new(input.source_type, cursor_type, element_type),
-        SelectedIterationProtocolOperation::new(
-            iterable.requirement,
-            iterable_witness,
-            iterate_member,
-            iterate_fulfillment,
-        ),
-        SelectedIterationProtocolOperation::new(iterator.requirement, iterator_witness, next_member, next_fulfillment),
-    );
-
-    Ok(Some(IterationSourceCandidate::new(
-        iterable.candidate.key().clone(),
-        iterator.candidate.key().clone(),
-        selection,
-    )))
 }
 
 fn select_iteration(
@@ -1144,9 +1193,13 @@ mod tests {
 
         let mut diagnostics = DiagnosticBag::new();
 
+        let context = compilation
+            .checker_context_for(&key, &cancellation)
+            .unwrap_or_else(|error| panic!("checker context must be available: {error:?}"));
+
         let candidates = compilation
             .iteration_candidates(
-                &binding_context,
+                &context,
                 IterationInput {
                     expression: iteration,
                     source,
@@ -1164,10 +1217,6 @@ mod tests {
         assert!(!candidates.1);
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
 
-        let context = compilation
-            .checker_context_for(&key, &cancellation)
-            .unwrap_or_else(|error| panic!("checker context must be available: {error:?}"));
-
         let selected = select_iteration(bound.value(), iteration, source, mode, candidates.0, &context)
             .unwrap_or_else(|error| panic!("iteration selection must complete: {error:?}"));
 
@@ -1181,21 +1230,21 @@ mod tests {
         assert_eq!(selected.source_type(), source_type);
         assert_eq!(selected.cursor_type(), cursor_type);
         assert_eq!(selected.element_type(), element_type);
-        assert_eq!(selected.iterable_requirement().subject(), subject_type);
-        assert_eq!(selected.iterator_requirement().subject(), cursor_type);
+        assert_eq!(selected.iterable().requirement().subject(), subject_type);
+        assert_eq!(selected.iterator().requirement().subject(), cursor_type);
 
-        let iterable_witness = binding_context
-            .semantic_values()
-            .implementation_instance_data(selected.iterable_witness());
+        let iterable_witness = binding_context.semantic_values().implementation_instance_data(
+            selected.iterable().witness().expect("the source declares the implementation"),
+        );
 
-        let iterator_witness = binding_context
-            .semantic_values()
-            .implementation_instance_data(selected.iterator_witness());
+        let iterator_witness = binding_context.semantic_values().implementation_instance_data(
+            selected.iterator().witness().expect("the source declares the implementation"),
+        );
 
         assert_ne!(iterable_witness.definition(), iterator_witness.definition());
 
         assert_eq!(
-            selected.iterate_member().definition().symbol().kind(),
+            selected.iterable().member().definition().symbol().kind(),
             SymbolKind::TraitCallableMember
         );
 
@@ -1205,7 +1254,7 @@ mod tests {
         );
 
         assert_eq!(
-            selected.next_member().definition().symbol().kind(),
+            selected.iterator().member().definition().symbol().kind(),
             SymbolKind::TraitCallableMember
         );
 

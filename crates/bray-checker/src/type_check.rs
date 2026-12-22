@@ -7,6 +7,7 @@ mod dependencies;
 mod inference;
 mod input;
 mod literal;
+mod open_call;
 mod propagation;
 mod region;
 mod session;

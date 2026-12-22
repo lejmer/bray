@@ -294,12 +294,12 @@ fn push_iteration_dependencies(
         }
     }
 
-    for target in [
-        iteration.iterate_member(),
-        iteration.iterate(),
-        iteration.next_member(),
-        iteration.next(),
-    ] {
+    let operations = [iteration.iterable(), iteration.iterator()];
+
+    for target in operations
+        .iter()
+        .flat_map(|operation| [operation.member(), operation.callable()])
+    {
         dependencies.push(target.definition().symbol());
 
         if internal.is_none() {
@@ -307,10 +307,11 @@ fn push_iteration_dependencies(
         }
     }
 
-    for witness in [
-        SelectedImplementationWitness::new(iteration.iterable_requirement(), iteration.iterable_witness()),
-        SelectedImplementationWitness::new(iteration.iterator_requirement(), iteration.iterator_witness()),
-    ] {
+    for witness in operations.iter().filter_map(|operation| {
+        operation
+            .witness()
+            .map(|witness| SelectedImplementationWitness::new(operation.requirement(), witness))
+    }) {
         internal = internal.or(push_witness_dependencies(
             semantic_values,
             symbols,

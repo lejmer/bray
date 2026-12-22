@@ -144,13 +144,13 @@ mod tests {
             expression,
             BoundIterationSource::new(source, IterationSourceMode::Shared),
             SelectedIterationTypes::new(ty, ty, ty),
-            SelectedIterationProtocolOperation::new(
+            SelectedIterationProtocolOperation::implemented(
                 requirement,
                 witness,
                 callable_instance(member.into()),
                 callable_instance(fulfillment.into()),
             ),
-            SelectedIterationProtocolOperation::new(
+            SelectedIterationProtocolOperation::implemented(
                 requirement,
                 witness,
                 callable_instance(member.into()),

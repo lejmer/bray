@@ -191,9 +191,6 @@ where
         | ImplementationHook::CharacterIsAlphabetic
         | ImplementationHook::CharacterIsNumeric
         | ImplementationHook::CharacterIsWhitespace
-        | ImplementationHook::RangeSharedIterate
-        | ImplementationHook::RangeMoveIterate
-        | ImplementationHook::RangeNext
         | ImplementationHook::GuardedNew
         | ImplementationHook::GuardedAddress
         | ImplementationHook::TestingFail => Ok(None),

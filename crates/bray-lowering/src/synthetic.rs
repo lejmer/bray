@@ -8,6 +8,7 @@ mod iteration;
 mod lifecycle;
 mod numeric;
 mod operator;
+mod range;
 mod sequence;
 
 pub use comparison::{TypeFormPart, lower_type_form_comparison};

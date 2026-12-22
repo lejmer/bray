@@ -262,6 +262,66 @@ trusted func a_predicate_iterates_over_a_list() -> Result<unit, std.memory.Memor
     return Ok(unit);
 }
 
+func sum<I>(pos values: I) -> i32
+    with(I: Iterable, I(Iterable).Element == i32, disposable<I(Iterable).Cursor>())
+{
+    let mut total: i32 = 0;
+
+    for value in move values
+    {
+        total += value;
+    }
+
+    return total;
+}
+
+func has_negative<I>(pos values: I) -> bool
+    with(I: Iterable, I(Iterable).Element == i32, I(Iterable).Cursor: FiniteIterator, disposable<I(Iterable).Cursor>())
+{
+    return any(
+        {
+            each value in move values
+            {
+                yield value < 0;
+            }
+        }
+    );
+}
+
+func walked_length<S>(pos values: &S) -> usize
+    with(&S: Iterable, disposable<(&S)(Iterable).Cursor>(), disposable<(&S)(Iterable).Element>())
+{
+    let mut total: usize = 0;
+
+    for _ in values.*
+    {
+        total += 1;
+    }
+
+    return total;
+}
+
+@test
+trusted func generic_code_iterates_over_the_source_of_its_caller() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut values: std.collection.List<i32> = try std.collection.List<i32>();
+
+    try std.collection.push<i32>(&mut values, 4);
+    try std.collection.push<i32>(&mut values, -5);
+
+    assert(walked_length(&values) == 2);
+    assert(walked_length(&[1, 2, 3]) == 3);
+
+    assert(has_negative([1, -2, 3]));
+    assert(!has_negative(0..4));
+
+    assert(sum([1, 2, 3]) == 6);
+    assert(sum(0..5) == 10);
+    assert(sum(values) == -1);
+
+    return Ok(unit);
+}
+
 @test
 trusted func list_mutation_edges() -> Result<unit, std.memory.MemoryLayoutError>
 {

@@ -56,6 +56,14 @@ pub fn projected_storage_type<C: CheckerRequestContext + ?Sized>(
         (TypeData::Tuple(elements), StorageProjection::TupleElement(index)) => {
             usize::try_from(index.raw()).ok().and_then(|index| elements.get(index)).copied()
         }
+        // Source can't name the bounds of a range. Its representation is a pair of them.
+        (TypeData::Named { .. }, StorageProjection::TupleElement(_)) => {
+            context.available_compiler_known_symbols().unary_representation_argument(
+                context.semantic_values(),
+                bray_compiler_known::RepresentationRole::Range,
+                owner,
+            )
+        }
         (TypeData::Named { definition, substitution }, projection) => {
             let member = match (*definition, projection) {
                 (bray_symbols::NamedTypeSymbolId::Struct(structure), StorageProjection::ProductField(field))

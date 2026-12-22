@@ -1,10 +1,10 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bray_binder::{BindingQueryContext, BindingQueryError, PredicateClauseBindingContext, SymbolQueryProvider};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AnySymbolId, CheckedConstraint, GenericConstraintSet, GenericConstraintsQuery, GenericDeclarationTemplateQuery,
-    GenericOwnerId, GenericTypeConstraintsQuery, SymbolQueryContract, SymbolQueryRequest,
+    GenericOwnerId, GenericTypeConstraintsQuery, SymbolOrdinal, SymbolQueryContract, SymbolQueryRequest,
 };
 use bray_syntax::{ExpressionSyntax, SyntaxWalkControl, WithClauseSyntax, syntax_node_view, walk_direct_child_nodes};
 
@@ -82,14 +82,57 @@ fn bind_generic_type_constraints(
         constraints.push(constraint);
     }
 
-    let first_ordinal =
-        u32::try_from(template.value().constraints().len()).expect("a declaration has fewer than 2^32 constraints");
+    let implied = implied_constraints(context, &constraints, template.value().constraints().len())?;
 
-    let refined = crate::compilation::trait_refinement::refined_constraints(context, &constraints, first_ordinal)?;
-
-    constraints.extend(refined);
+    constraints.extend(implied);
 
     Ok(DiagnosticResult::new(GenericConstraintSet::new(constraints), diagnostics))
+}
+
+/// Returns what `constraints` establish beyond what they say, numbered from `first`. A type that meets a refinement
+/// implements the refined trait. The cursor of an `Iterable` type implements `Iterator` with the same elements.
+fn implied_constraints(
+    context: &CompilationBindingContext<'_>,
+    constraints: &[CheckedConstraint],
+    first: usize,
+) -> BindingQueryResult<Vec<CheckedConstraint>> {
+    let mut ordinals = (first..).map(|ordinal| {
+        SymbolOrdinal::new(u32::try_from(ordinal).expect("a declaration has fewer than 2^32 constraints"))
+    });
+
+    let mut ordinal = || ordinals.next().expect("the ordinals don't end");
+    let refined = crate::compilation::trait_refinement::refined_requirements(context, constraints)?;
+
+    let mut implied = refined
+        .iter()
+        .map(|(subject, application)| CheckedConstraint::trait_satisfaction(ordinal(), *subject, *application))
+        .collect::<Vec<_>>();
+
+    let stated = constraints
+        .iter()
+        .filter_map(|constraint| constraint.trait_satisfaction_requirement())
+        .chain(refined)
+        .collect::<BTreeSet<_>>();
+
+    for (subject, application) in &stated {
+        let Some(cursor) = crate::compilation::iteration::cursor_guarantee(context, *subject, *application)
+            .map_err(BindingQueryError::Upstream)?
+        else {
+            continue;
+        };
+
+        if !stated.contains(&cursor.iterator) {
+            let (subject, application) = cursor.iterator;
+
+            implied.push(CheckedConstraint::trait_satisfaction(ordinal(), subject, application));
+        }
+
+        let (left, right) = cursor.elements;
+
+        implied.push(CheckedConstraint::type_equality(ordinal(), left, right));
+    }
+
+    Ok(implied)
 }
 
 fn bind_generic_constraints(

@@ -2,8 +2,8 @@
 
 use bray_bound_tree::{
     BoundCallableTarget, BoundReferenceTarget, CheckedSemanticSelections, ConstructionTarget, ConversionTarget,
-    IndexTarget, OperatorTarget, SelectedConversion, SelectedIterationSource, SelectedOperation, SelectedPropagation,
-    SelectedPropagationBoundary, SemanticSelection,
+    IndexTarget, OperatorTarget, SelectedConversion, SelectedIterationProtocolOperation, SelectedIterationSource,
+    SelectedOperation, SelectedPropagation, SelectedPropagationBoundary, SemanticSelection,
 };
 use bray_symbols::{
     AnyLocalSymbolId, CallableInstanceData, ImplementationInstanceId, ImplementationRequirementKey,
@@ -151,8 +151,8 @@ impl InspectionSelectionTarget {
             Self::Iteration { iteration } => format!(
                 "{} iteration via {} then {}",
                 iteration.mode,
-                iteration.iterate.fulfillment.text(),
-                iteration.next.fulfillment.text()
+                iteration.iterate.callable().text(),
+                iteration.next.callable().text()
             ),
             Self::ScopedUse { enter, exit, .. } => {
                 format!("enter {} then exit {}", enter.text(), exit.text())
@@ -190,10 +190,27 @@ impl InspectionImplementationEvidence {
 }
 
 #[derive(Serialize)]
-struct InspectionProtocolOperation {
-    member: InspectionSymbolIdentity,
-    fulfillment: InspectionSymbolIdentity,
-    evidence: Box<InspectionImplementationEvidence>,
+#[serde(untagged)]
+enum InspectionProtocolOperation {
+    Implemented {
+        member: InspectionSymbolIdentity,
+        fulfillment: InspectionSymbolIdentity,
+        evidence: Box<InspectionImplementationEvidence>,
+    },
+    Constrained {
+        member: InspectionSymbolIdentity,
+        requirement: Box<InspectionRequirement>,
+    },
+}
+
+impl InspectionProtocolOperation {
+    /// Returns the function that a call names.
+    fn callable(&self) -> &InspectionSymbolIdentity {
+        match self {
+            Self::Implemented { fulfillment, .. } => fulfillment,
+            Self::Constrained { member, .. } => member,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -556,38 +573,30 @@ fn iteration_target(
             source_type: InspectionType::from_type(semantic_values, symbols, iteration.source_type())?,
             cursor_type: InspectionType::from_type(semantic_values, symbols, iteration.cursor_type())?,
             element_type: InspectionType::from_type(semantic_values, symbols, iteration.element_type())?,
-            iterate: protocol_operation(
-                iteration.iterate_member(),
-                iteration.iterate(),
-                iteration.iterable_requirement(),
-                iteration.iterable_witness(),
-                symbols,
-                semantic_values,
-            )?,
-            next: protocol_operation(
-                iteration.next_member(),
-                iteration.next(),
-                iteration.iterator_requirement(),
-                iteration.iterator_witness(),
-                symbols,
-                semantic_values,
-            )?,
+            iterate: protocol_operation(iteration.iterable(), symbols, semantic_values)?,
+            next: protocol_operation(iteration.iterator(), symbols, semantic_values)?,
         }),
     })
 }
 
 fn protocol_operation(
-    member: CallableInstanceData,
-    fulfillment: CallableInstanceData,
-    requirement: ImplementationRequirementKey,
-    witness: ImplementationInstanceId,
+    operation: SelectedIterationProtocolOperation,
     symbols: &SymbolGraph,
     semantic_values: &SemanticValueStore,
 ) -> Result<InspectionProtocolOperation, TypeInspectionError> {
-    Ok(InspectionProtocolOperation {
-        member: callable_identity(symbols, member),
-        fulfillment: callable_identity(symbols, fulfillment),
-        evidence: Box::new(implementation_evidence(requirement, witness, symbols, semantic_values)?),
+    let member = callable_identity(symbols, operation.member());
+    let requirement = operation.requirement();
+
+    Ok(match operation.witness() {
+        Some(witness) => InspectionProtocolOperation::Implemented {
+            member,
+            fulfillment: callable_identity(symbols, operation.callable()),
+            evidence: Box::new(implementation_evidence(requirement, witness, symbols, semantic_values)?),
+        },
+        None => InspectionProtocolOperation::Constrained {
+            member,
+            requirement: Box::new(inspection_requirement(requirement, symbols, semantic_values)?),
+        },
     })
 }
 

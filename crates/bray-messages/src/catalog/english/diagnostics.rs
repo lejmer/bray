@@ -2800,6 +2800,17 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
             MessageTemplatePart::Text(" implements `FiniteIterator` but not `Iterator`"),
         ]),
+        DiagnosticKind::CheckingIterableCursorNotIterator => MessageTemplate::new(&[
+            MessageTemplatePart::Text("the `Cursor` of this `Iterable` implementation is "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+            MessageTemplatePart::Text(", which doesn't implement `Iterator`"),
+        ]),
+        DiagnosticKind::CheckingIterableElementMismatch => MessageTemplate::new(&[
+            MessageTemplatePart::Text("this `Iterable` implementation declares elements of type "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ExpectedType),
+            MessageTemplatePart::Text(", but its cursor gives elements of type "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+        ]),
         DiagnosticKind::CheckingFoldElementNotBool => MessageTemplate::new(&[
             MessageTemplatePart::Text("`all` and `any` need `bool` elements, but this source gives "),
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),

@@ -73,8 +73,11 @@ impl Lowerer<'_> {
                     _ => panic!("generator iterate retains its generator receiver"),
                 };
 
-                let (block, value) =
-                    self.generator_cursor(id, block, value, generator, self.expression_type(id), hook)?;
+                let cursor = self.expression_type(id);
+
+                let (block, value) = self
+                    .iteration_lowering(id)
+                    .generator_cursor(block, value, generator, cursor, hook)?;
 
                 Ok(Some(LoweredExpression::continuing(
                     block,
@@ -96,8 +99,11 @@ impl Lowerer<'_> {
                 let operand = lowered.value.expect("generator next retains its staged receiver");
                 let cursor = self.staged_receiver_target(&operand, receiver.target_type());
 
-                self.generator_next(id, current, cursor, self.expression_type(id), hook)
-                    .map(Some)
+                let result = self.expression_type(id);
+
+                let (block, value) = self.iteration_lowering(id).generator_next(current, cursor, result, hook)?;
+
+                Ok(Some(LoweredExpression::continuing(block, Some(value), source)))
             }
             _ => Ok(None),
         }
@@ -170,8 +176,13 @@ impl Lowerer<'_> {
             // Consuming a borrowed generator selects the shared protocol on the borrowed generator.
             let generator = self.input.semantic_values().unborrowed_type(selection.source_type());
 
-            let (continuation, value) =
-                self.generator_cursor(id, current, source_operand, generator, selection.cursor_type(), hook)?;
+            let (continuation, value) = self.iteration_lowering(id).generator_cursor(
+                current,
+                source_operand,
+                generator,
+                selection.cursor_type(),
+                hook,
+            )?;
 
             current = continuation;
 
@@ -181,15 +192,7 @@ impl Lowerer<'_> {
                 id,
                 current,
                 Self::retained_source(&source),
-                MirCall::protocol(
-                    MirCallTarget::Direct(MirCallableReference::new(selection.iterate(), CallableAbi::Bray)),
-                    bray_bound_tree::BoundCallResult::Immediate(selection.cursor_type()),
-                    [source_operand],
-                    [bray_bound_tree::SelectedImplementationWitness::new(
-                        selection.iterable_requirement(),
-                        selection.iterable_witness(),
-                    )],
-                ),
+                protocol_call(selection.iterable(), source_operand, selection.cursor_type()),
                 selection.cursor_type(),
             )?;
 
@@ -257,7 +260,7 @@ impl Lowerer<'_> {
         }
 
         let (item, exhausted) = if self.is_range_type(selection.cursor_type()) {
-            let next = self.push_range_step(id, header, cursor, selection.cursor_type())?;
+            let next = self.iteration_lowering(id).range_step(header, &cursor)?;
 
             let present =
                 self.push_nullable_present(id, next.item, Self::retained_source(&source), next.value, step_type)?;
@@ -382,12 +385,8 @@ impl Lowerer<'_> {
             .available_compiler_known_symbols()
             .symbol_implementation(selection.next().definition().symbol())
         {
-            let next = self.generator_next(id, header, Self::retained_place(cursor), step_type, hook)?;
-
-            (
-                next.block.expect("generator next completes"),
-                next.value.expect("generator next returns a nullable element"),
-            )
+            self.iteration_lowering(id)
+                .generator_next(header, Self::retained_place(cursor), step_type, hook)?
         } else {
             let receiver_type = self.input.semantic_values().intern_type(bray_symbols::TypeData::Borrow {
                 kind: BorrowKind::Mutable,
@@ -405,15 +404,7 @@ impl Lowerer<'_> {
                 receiver_type,
             )?;
 
-            let call = MirCall::protocol(
-                MirCallTarget::Direct(MirCallableReference::new(selection.next(), CallableAbi::Bray)),
-                bray_bound_tree::BoundCallResult::Immediate(step_type),
-                [receiver],
-                [bray_bound_tree::SelectedImplementationWitness::new(
-                    selection.iterator_requirement(),
-                    selection.iterator_witness(),
-                )],
-            );
+            let call = protocol_call(selection.iterator(), receiver, step_type);
 
             let call = if selection.is_finite() {
                 call.with_finite_step()
@@ -528,5 +519,29 @@ impl Lowerer<'_> {
             .unwrap_or_else(|| panic!("lowering contract violation: MissingBoundNode {value:?}", value = expression));
 
         self.place_for_identity(id, ty, origin)
+    }
+}
+
+/// Returns the call of an operation of an iteration protocol with its only input.
+fn protocol_call(
+    operation: bray_bound_tree::SelectedIterationProtocolOperation,
+    input: MirOperand,
+    result: bray_symbols::TypeId,
+) -> MirCall {
+    let witness = operation
+        .witness()
+        .map(|witness| bray_bound_tree::SelectedImplementationWitness::new(operation.requirement(), witness));
+
+    let call = MirCall::protocol(
+        MirCallTarget::Direct(MirCallableReference::new(operation.callable(), CallableAbi::Bray)),
+        bray_bound_tree::BoundCallResult::Immediate(result),
+        [input],
+        witness,
+    );
+
+    if witness.is_some() {
+        call
+    } else {
+        call.with_trait_dispatch(operation.requirement())
     }
 }

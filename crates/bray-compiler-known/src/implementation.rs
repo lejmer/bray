@@ -456,11 +456,14 @@ impl ImplementationHook {
         )
     }
 
-    /// Whether this operation makes or advances the cursor over a generator, an array or a slice.
+    /// Whether this operation makes or advances the cursor over a range, a generator, an array or a slice.
     pub const fn is_cursor_operation(self) -> bool {
         matches!(
             self,
-            Self::GeneratorSharedIterate
+            Self::RangeSharedIterate
+                | Self::RangeMoveIterate
+                | Self::RangeNext
+                | Self::GeneratorSharedIterate
                 | Self::GeneratorMoveIterate
                 | Self::GeneratorSharedNext
                 | Self::GeneratorMoveNext
