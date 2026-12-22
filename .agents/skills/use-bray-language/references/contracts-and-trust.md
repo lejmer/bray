@@ -45,7 +45,7 @@ func reserve(pos length: usize, capacity: usize, requested: usize) -> usize
 
 Each clause accepts a comma-separated list of predicate expressions. Put every wrapped entry on its own line with a trailing comma. A short single-entry clause can remain inline.
 
-Ordinary requirements are proved from available conditions or checked at runtime when the declaration permits it. A failed runtime requirement panics. Postconditions become available after normal completion, including `Result.Error`, and remain available while every value, storage identity, capability, and version they mention remains valid.
+The compiler proves ordinary requirements from the available conditions and rejects a call when it can't. Only an entry written as `assert(...)` is checked at runtime where the proof is missing, and a failed check panics. Postconditions become available after normal completion, including `Result.Error`, and remain available while every value, storage identity, capability, and version they mention remains valid.
 
 `result` is the compiler-introduced postcondition binding for a declaration's normal completion value. Use it only in `ensures(...)` on a declaration that produces a value.
 
@@ -58,7 +58,7 @@ See [contract clauses](https://github.com/lejmer/bray/blob/develop/docs/language
 The [constant eligibility contrast](https://github.com/lejmer/bray/blob/develop/docs/language/contracts-and-trust/execution-guarantees.md#constant-eligibility-example)
 shows a pure, total function whose predicate call is rejected until it exposes `const`. The
 [ordinary requirement contrast](https://github.com/lejmer/bray/blob/develop/docs/language/contracts-and-trust/preconditions-and-postconditions.md#ordinary-requirement-example)
-separates an ordinary call's runtime check from rejection of a redundant trust boundary.
+shows a requirement that the caller has to establish and the rejection of a redundant trust boundary.
 
 `executes(pure, total)` declares independent execution properties. `when(...)` guards guarantees by conditions at execution
 entry. The ordinary body still produces the result.
