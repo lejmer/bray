@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::BoundSourceAnchor;
 use bray_ir::{MirSourceAnchor, MirStorageKind, MirUnit};
@@ -74,7 +74,7 @@ pub fn escaping_borrows(
 
     for loan in &conflicts.outliving {
         let LoanOrigin::Borrow(operation) = loans.loan(*loan).origin() else {
-            panic!("only the body borrows the storage of its scopes, not {loan:?}");
+            panic!("only a borrow operation borrows the storage of a scope or of a call, not {loan:?}");
         };
 
         escaping.insert((*loan, BorrowExit::Scope), BodyLocation::Operation(operation));
@@ -176,13 +176,50 @@ pub fn escaping_borrows(
     Ok(found)
 }
 
+/// Returns the positions of the inputs that the result of a body borrows from: those whose own storage it borrows, and
+/// those whose borrows it can hold.
+pub fn inputs_in_result(unit: &MirUnit, facts: &BodyFacts, loans: &BodyLoans<'_>) -> (Vec<u32>, Vec<u32>) {
+    let BodyLoans { loans, held, .. } = loans;
+    let analysis = LoanAnalysis::new(unit, facts, loans);
+    let mut kept = DenseSet::empty(loans.len());
+
+    for block in facts.order() {
+        held.replay(&analysis, unit, *block, |location, state| {
+            if let Some(Completion { result: Some(result) }) = completion_at(unit, location) {
+                kept.union_with(&analysis.operand(state, result));
+                kept.union_with(&analysis.reached_through_operand(state, result));
+            }
+        });
+    }
+
+    let (mut lent, mut handed_on) = (BTreeSet::new(), BTreeSet::new());
+
+    for loan in kept.iter().map(|loan| loans.loan(loan)) {
+        let storage = unit
+            .storage(loan.place().storage())
+            .expect("a borrowed storage belongs to its body");
+
+        if let MirStorageKind::Parameter(position) | MirStorageKind::BorrowedParameter(position) = *storage.kind() {
+            let positions = if loan.is_behind_reference() {
+                &mut handed_on
+            } else {
+                &mut lent
+            };
+
+            positions.insert(position);
+        }
+    }
+
+    (lent.into_iter().collect(), handed_on.into_iter().collect())
+}
+
 /// Drops the borrows inside inputs that the result holds only because it holds a borrow of a raw place whose pointer came
 /// from such an input. The declaration of the body says what such a result depends on, and vouches that the target lives
 /// that long. The body's own storage never does, so a pointer into it still counts.
 fn drop_vouched_results(ownership: &BodyOwnership<'_>, escaping: &mut BTreeMap<(LoanId, BorrowExit), BodyLocation>) {
     let BodyOwnership { unit, facts, loans, .. } = ownership;
 
-    let came_in = |loan| !matches!(loans.loans.loan(loan).origin(), LoanOrigin::Borrow(_));
+    let came_in = |loan| !loans.loans.loan(loan).is_made_by_body();
 
     if !escaping.keys().any(|&(loan, exit)| exit == BorrowExit::Result && came_in(loan)) {
         return;
@@ -340,8 +377,10 @@ fn escaping_borrow(
         exit,
         limit: match loan.origin() {
             LoanOrigin::Borrow(_) if declared => BorrowLimit::Declaration,
-            LoanOrigin::Borrow(_) => BorrowLimit::Storage,
-            LoanOrigin::Lent(_) | LoanOrigin::Contents(_) | LoanOrigin::Pointer(_) => BorrowLimit::Declaration,
+            LoanOrigin::Borrow(_) | LoanOrigin::Default(_) => BorrowLimit::Storage,
+            LoanOrigin::Lent(_) | LoanOrigin::Contents(_) | LoanOrigin::Pointer(_) | LoanOrigin::Static => {
+                BorrowLimit::Declaration
+            }
         },
         storage: made.unwrap_or(definition.source_anchor()),
         input: match storage.kind() {

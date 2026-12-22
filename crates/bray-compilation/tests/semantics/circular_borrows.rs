@@ -304,3 +304,45 @@ fn copies_of_a_shared_borrow_count_where_the_caller_lent_only_one() {
         );
     }
 }
+
+/// What the receiver of a destructor leads to belongs to others, who still use it after the value has ended.
+#[test]
+fn a_destructor_stores_no_borrow_that_its_receiver_ends() {
+    for (store, kind) in [
+        (
+            "self.node.link = &self.own;",
+            Some(DiagnosticKind::CheckingEscapingStorageDependency),
+        ),
+        (
+            "self.node.link = &self.node.value;",
+            Some(DiagnosticKind::CheckingCircularBorrow),
+        ),
+        (
+            "let node = self.node; node.link = &node.value;",
+            Some(DiagnosticKind::CheckingCircularBorrow),
+        ),
+        // Whoever ends the owner doesn't learn that one node now leads to the other.
+        (
+            "self.node.link = &self.second.value;",
+            Some(DiagnosticKind::CheckingCircularBorrow),
+        ),
+        ("self.node.link = self.other;", None),
+    ] {
+        let source = format!(
+            r#"
+            module app;
+
+            struct Node {{ mut value: i32; mut link: &i32; }}
+            struct Owner {{ node: &mut Node; second: &mut Node; other: &i32; own: i32; destruct() {{ {store} }} }}
+            "#
+        );
+
+        let application = compilation(&source);
+        let diagnostics = application.check_diagnostics();
+
+        match kind {
+            Some(kind) => assert_goal_state_diagnostic_kind(diagnostics, kind),
+            None => assert!(!diagnostics.has_errors(), "{store}: {diagnostics:#?}"),
+        }
+    }
+}

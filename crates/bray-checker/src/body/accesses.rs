@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use bray_bound_tree::{BoundSourceAnchor, StorageAccessId};
 use bray_ir::{
-    MirBlockId, MirOperand, MirOperationId, MirOperationKind, MirPatternPredicate, MirPlace, MirPlaceEffect,
-    MirProjection, MirSourceAnchor, MirStorageId, MirUnit,
+    MirBlockId, MirOperand, MirOperationKind, MirPatternPredicate, MirPlace, MirPlaceEffect, MirProjection,
+    MirSourceAnchor, MirStorageId, MirUnit,
 };
 use bray_symbols::{SemanticValueStoreError, UnionVariantSymbolId};
 
@@ -131,18 +131,28 @@ pub fn rejected_accesses(
         });
     }
 
-    let mut borrowed = BTreeMap::<_, (MirPlaceEffect, Vec<MirOperationId>, bool)>::new();
+    let mut borrowed = BTreeMap::<_, (MirPlaceEffect, Vec<Option<BoundSourceAnchor>>, bool)>::new();
 
     for conflict in &conflicts.accesses {
-        let LoanOrigin::Borrow(borrow) = loans.loan(conflict.loan).origin() else {
-            panic!(
-                "an access only conflicts with a borrow of the body, not with {:?}",
-                conflict.loan
-            );
-        };
-
         if let Some(access) = planned_access(unit, conflict.location, conflict.storage, &conflict.projections) {
-            let overlap = conflict_overlap(ownership, obligations, borrow, conflict)?;
+            let (borrow, overlap) = match loans.loan(conflict.loan).origin() {
+                LoanOrigin::Borrow(borrow) => (
+                    source(unit, BodyLocation::Operation(borrow)),
+                    conflict_overlap(ownership, obligations, borrow, conflict)?,
+                ),
+                // The default borrows the whole input.
+                LoanOrigin::Default(holder) => {
+                    let holder = unit.storage(holder).expect("an input belongs to its body");
+
+                    let source = match holder.source() {
+                        MirSourceAnchor::Source(source) => Some(source.source_anchor()),
+                        _ => None,
+                    };
+
+                    (source, Overlap::Meeting)
+                }
+                origin => panic!("no access conflicts with a borrow that came in, {origin:?}"),
+            };
 
             if overlap == Overlap::Apart {
                 continue;
@@ -156,19 +166,19 @@ pub fn rejected_accesses(
         }
     }
 
-    for (access, (effect, mut borrows, unknown_elements)) in borrowed {
-        borrows.sort_unstable();
-        borrows.dedup();
+    for (access, (effect, borrows, unknown_elements)) in borrowed {
+        let mut origins = Vec::with_capacity(borrows.len());
 
-        let origins = borrows
-            .into_iter()
-            .filter_map(|borrow| source(unit, BodyLocation::Operation(borrow)).map(RejectionOrigin::Source))
-            .collect();
+        for borrow in borrows.into_iter().flatten().map(RejectionOrigin::Source) {
+            if !origins.contains(&borrow) {
+                origins.push(borrow);
+            }
+        }
 
         rejected.entry(access).or_insert_with(|| RejectedAccess {
             access,
             effect,
-            reason: AccessRejection::Borrowed { origins, unknown_elements },
+            reason: AccessRejection::Borrowed { origins: origins.into(), unknown_elements },
         });
     }
 
@@ -295,7 +305,7 @@ pub(super) fn move_origin(unit: &MirUnit, moved: &Move) -> Option<RejectionOrigi
 }
 
 /// Returns the planned access with which a location reaches a place.
-fn planned_access(
+pub(super) fn planned_access(
     unit: &MirUnit,
     location: BodyLocation,
     storage: MirStorageId,

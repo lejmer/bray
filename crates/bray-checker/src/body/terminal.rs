@@ -225,11 +225,12 @@ impl TerminalScan<'_> {
         let data = self.loans.loan(loan);
 
         match data.origin() {
-            LoanOrigin::Borrow(_) => {
+            LoanOrigin::Borrow(_) | LoanOrigin::Default(_) => {
                 Some(data.place().storage()) == self.receiver && self.is_part_projections(data.place().projections())
             }
             LoanOrigin::Lent(position) => position == 0,
             LoanOrigin::Contents(position) | LoanOrigin::Pointer(position) => position == 0 && self.keeps_borrowed,
+            LoanOrigin::Static => false,
         }
     }
 

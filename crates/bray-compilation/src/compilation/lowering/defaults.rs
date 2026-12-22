@@ -1,13 +1,13 @@
 //! What a body knows about the default values that it evaluates for omitted arguments and fields.
 
-use std::collections::hash_map::Entry;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
+use bray_checker::body::DefaultBorrow;
 use bray_ir::{MirCall, MirCallTarget, MirDefaultOwner, MirOperationId, MirOperationKind, MirUnit};
 use bray_symbols::{
-    AnySymbolId, BorrowKind, CallFacts, CallableConstness, CallableSymbolId, GenericSubstitutionId, TypeData, TypeId,
+    AnySymbolId, CallFacts, CallableConstness, CallableSymbolId, GenericSubstitutionId, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -112,48 +112,53 @@ impl Compilation {
         Ok(defaults)
     }
 
-    /// Returns, for the type of each argument that a default value of a body looks at and the type of the default's
-    /// result, whether the result can borrow the argument's storage.
-    ///
-    /// An argument that is itself a borrow usually hands that borrow on, so only a result with a place for a borrow of the
-    /// borrow can. For a result that is a borrow, any other argument can lend only itself and the values it holds as parts.
-    pub(super) fn default_borrows(&self, mir: &MirUnit) -> Result<HashMap<(TypeId, TypeId), bool>, FactQueryError> {
-        let values = self.semantic_value_store()?;
+    /// Returns the inputs of a callable that can borrow from an earlier input, because the default of their parameter
+    /// does. The caller hands both over, so the callable has to leave the earlier one alone while the borrow is in use.
+    pub(super) fn default_borrows(
+        &self,
+        callable: CallableSymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<DefaultBorrow>, FactQueryError> {
+        let context = self.binding_context(cancellation)?;
 
-        let target = |ty| match values.type_data(ty) {
-            TypeData::Borrow { target, .. } => Some(*target),
-            _ => None,
-        };
+        let (signature, contract) = self.signature_and_contract(callable, cancellation)?;
 
-        let mut borrows = HashMap::new();
+        let mut mutable = TypeContents::mutable_borrows();
+        let mut inputs = None;
+        let mut borrows = Vec::new();
 
-        for operation in mir.operations() {
-            let MirOperationKind::Call(call) = operation.kind() else {
-                continue;
-            };
+        // A call through a trait gets the defaults of the trait.
+        for declaration in [&signature, &contract] {
+            let first = u32::from(declaration.value().receiver().is_some());
 
-            if !matches!(call.target(), MirCallTarget::DefaultValue { .. } | MirCallTarget::Predicate(_)) {
-                continue;
-            }
-
-            let result = call.result().ty();
-
-            for argument in call.arguments() {
-                let Some(argument) = mir.operand_type(argument.value()).and_then(target) else {
+            for (parameter, holder) in declaration.value().parameters().iter().zip(first..) {
+                let Some(provider) = context
+                    .callable_parameter_default_provider(*parameter)
+                    .map_err(binding_query_error)?
+                else {
                     continue;
                 };
 
-                if let Entry::Vacant(entry) = borrows.entry((argument, result)) {
-                    entry.insert(match (target(argument), target(result)) {
-                        (Some(_), Some(result)) => argument == result,
-                        (None, Some(result)) => self.may_contain(argument, &mut TypeContents::part(result))?,
-                        // A part of a type that the body doesn't know can hide such a place.
-                        (Some(_), None) => {
-                            self.may_contain(result, &mut TypeContents::place(BorrowKind::Shared, argument))?
-                                || self.may_contain(result, &mut TypeContents::unknown_parts())?
-                        }
-                        (None, None) => true,
-                    });
+                // A default with errors has no facts, and its errors are reported where it is checked.
+                let Some(facts) = self.known_call_facts(provider.into(), cancellation)? else {
+                    continue;
+                };
+
+                let types = match &inputs {
+                    Some(types) => types,
+                    None => inputs.insert(self.declared_inputs(callable, cancellation)?.0),
+                };
+
+                for (lender, ty) in (0..holder).zip(types) {
+                    // What a shared borrow leads to stays as it is, whatever the callable does with the borrow.
+                    let is_borrowed =
+                        facts.lends(lender) || facts.hands_on(lender) && self.may_contain(*ty, &mut mutable)?;
+
+                    let borrow = DefaultBorrow { holder, lender };
+
+                    if is_borrowed && !borrows.contains(&borrow) {
+                        borrows.push(borrow);
+                    }
                 }
             }
         }

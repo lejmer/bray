@@ -45,7 +45,7 @@ impl Lowerer<'_> {
 
         let (current, operand) = self.consume_staged_input(input, current, source, operand, true)?;
 
-        let operand = self.materialize_call_input(input, current, source, operand, ty)?;
+        let operand = self.materialize_call_input(input, receiver.expression(), current, source, operand, ty)?;
 
         Ok((
             LoweredExpression::continuing(current, Some(operand), Self::retained_source(source)),
@@ -90,7 +90,7 @@ impl Lowerer<'_> {
             self.convert_operand(call, current, Self::retained_source(source), operand, conversion)?;
 
         let ty = self.builder.operand_type(&operand);
-        let operand = self.materialize_call_input(input, current, source, operand, ty)?;
+        let operand = self.materialize_call_input(input, *expression, current, source, operand, ty)?;
 
         Ok(LoweredExpression::continuing(
             current,

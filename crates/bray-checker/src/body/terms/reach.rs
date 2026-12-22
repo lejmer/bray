@@ -7,8 +7,8 @@ use bray_ir::{
     MirStorageKind, MirTerminatorKind, MirUnit,
 };
 use bray_symbols::{
-    AnySymbolId, BorrowKind, CallableConstness, CallablePhaseBehaviors, ExecutionProperty, SemanticValueStore,
-    TypeData, TypeId,
+    AnySymbolId, BorrowKind, CallFacts, CallableConstness, CallablePhaseBehaviors, ExecutionProperty,
+    SemanticValueStore, TypeData, TypeId,
 };
 
 use super::ends::{changes_at_end, made_futures};
@@ -139,7 +139,12 @@ impl Reach {
         let futures = made_futures(unit, loans);
 
         let runs_code = |(id, operation): &(MirOperationId, &MirOperation)| {
-            let is_pure_default = evaluates_default(operation.kind()) && (loans.rules.default_is_pure)(*id);
+            let is_pure_default = evaluates_default(operation.kind())
+                && loans
+                    .rules
+                    .defaults
+                    .get(id)
+                    .is_some_and(|facts| facts.keeps(ExecutionProperty::Pure));
 
             !is_pure_default && !idle.contains(id)
         };
@@ -192,7 +197,9 @@ impl Reach {
                             let mut given =
                                 GivenLoans::new(loans, writes.passes_shared_borrows(), writes.reaches_outside());
 
-                            if evaluates_default(operation) && (loans.rules.default_changes_inputs)(id) {
+                            if evaluates_default(operation)
+                                && loans.rules.defaults.get(&id).is_none_or(CallFacts::changes_inputs)
+                            {
                                 let reached = given.with(None);
 
                                 analysis.add_operation_loans(state, operation, reached);

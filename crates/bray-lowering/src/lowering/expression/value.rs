@@ -180,6 +180,7 @@ impl Lowerer<'_> {
                                     expression: id,
                                     ordinal: bray_symbols::SymbolOrdinal::new(ordinal),
                                 },
+                                expression,
                                 block,
                                 &source,
                                 value,

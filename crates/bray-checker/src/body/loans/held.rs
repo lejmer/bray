@@ -1,5 +1,6 @@
 use super::super::dense::DenseSet;
-use super::places::{LoanId, Loans};
+use super::model::LoanId;
+use super::places::Loans;
 use super::rows::Part;
 
 /// The loans that one value may hold.

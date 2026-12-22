@@ -162,7 +162,7 @@ impl Lowerer<'_> {
         )?;
 
         let ty = self.builder.operand_type(&value);
-        let value = self.materialize_call_input(site, current, source, value, ty)?;
+        let value = self.materialize_call_input(site, expression, current, source, value, ty)?;
 
         Ok((current, value))
     }
@@ -296,9 +296,11 @@ impl Lowerer<'_> {
             })
     }
 
+    /// Moves an evaluated input of a call into its private storage. `written` is the expression that gives the input.
     pub(super) fn materialize_call_input(
         &mut self,
         input: bray_bound_tree::BoundExecutionSite,
+        written: BoundExpressionId,
         block: MirBlockId,
         source: &MirSourceAnchor,
         value: MirOperand,
@@ -337,8 +339,8 @@ impl Lowerer<'_> {
             .input
             .unit()
             .view()
-            .expression(expression)
-            .expect("selected input retains its source owner")
+            .expression(written)
+            .expect("selected input retains its source")
             .origin();
 
         let place = self.place_for_identity(identity, ty, origin)?;

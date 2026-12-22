@@ -103,7 +103,7 @@ impl Lowerer<'_> {
                 conversion.target_type()
             };
 
-            let operand = self.materialize_call_input(input, current, &source, operand, operand_type)?;
+            let operand = self.materialize_call_input(input, *expression, current, &source, operand, operand_type)?;
 
             arguments.push((runtime_index, operand, operand_type));
         }

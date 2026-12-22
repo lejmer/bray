@@ -8,7 +8,7 @@ use hashbrown::HashMap;
 
 use super::super::terms::value_id;
 use super::declared::BorrowRules;
-use super::places::Holder;
+use super::model::Holder;
 
 /// A fixed part of a value whose borrows are tracked on their own.
 ///

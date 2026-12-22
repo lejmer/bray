@@ -177,7 +177,7 @@ fn owning_loans<E>(
 
         let is_owner = match loan.origin() {
             LoanOrigin::Borrow(_) if is_exact => true,
-            LoanOrigin::Borrow(_) => may_store(loan.place().ty(), moved)?,
+            LoanOrigin::Borrow(_) | LoanOrigin::Default(_) | LoanOrigin::Static => may_store(loan.place().ty(), moved)?,
             LoanOrigin::Lent(_) => may_store(loans.values().unborrowed_type(loan.place().ty()), moved)?,
             LoanOrigin::Contents(_) | LoanOrigin::Pointer(_) => false,
         };
@@ -196,7 +196,7 @@ fn owning_loans<E>(
                 // An input that has only raw pointers leads to no owner that a reference reaches.
                 LoanOrigin::Contents(_) => loans.carries_references(loans.loan(*id).place().ty()),
                 LoanOrigin::Pointer(_) => false,
-                LoanOrigin::Borrow(_) | LoanOrigin::Lent(_) => true,
+                LoanOrigin::Borrow(_) | LoanOrigin::Default(_) | LoanOrigin::Static | LoanOrigin::Lent(_) => true,
             })
             .collect();
     }

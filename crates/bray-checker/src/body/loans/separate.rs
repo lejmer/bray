@@ -1,8 +1,56 @@
-use bray_ir::{MirPlace, MirStorageId};
+use bray_ir::{MirPlace, MirProjectionKind, MirStorageId, MirStorageKind, MirUnit};
+use bray_symbols::{BorrowKind, SemanticValueStore, TypeData};
 
 use super::super::dense::{DenseIndex, DenseSet};
-use super::places::{LoanId, LoanOrigin, Loans};
-use super::rows::PlaceRows;
+use super::declared::BorrowRules;
+use super::model::{Loan, LoanId, LoanOrigin};
+use super::places::Loans;
+use super::rows::{PlaceRows, Rows};
+
+impl Rows {
+    /// Adds a loan for what each part of a static leads to, for the parts that the body names and for the rest. Returns
+    /// the rows of the parts with their loans.
+    pub(super) fn static_loans(
+        &self,
+        unit: &MirUnit,
+        values: &SemanticValueStore,
+        rules: &BorrowRules<'_>,
+        loans: &mut Vec<Loan>,
+    ) -> Box<[(PlaceRows, LoanId)]> {
+        let mut found = Vec::new();
+
+        for (storage, data) in unit.storages_with_ids() {
+            let (Some(_), Some(row)) = (data.kind().static_declaration(), self.storage(storage)) else {
+                continue;
+            };
+
+            let mut parts = Vec::new();
+
+            self.add_smallest_parts(row, &mut Vec::new(), &mut Vec::new(), &mut parts);
+
+            for (rows, path, ty) in parts {
+                let part = MirPlace::new(storage, path, ty);
+
+                let place = match values.type_data(ty) {
+                    TypeData::Borrow { target, .. } => part.project(MirProjectionKind::Dereference, *target),
+                    _ => part,
+                };
+
+                found.push((rows, LoanId::from_index(loans.len())));
+
+                loans.push(Loan {
+                    origin: LoanOrigin::Static,
+                    kind: BorrowKind::Shared,
+                    carries_borrows: (rules.carries_borrows)(place.ty()),
+                    takes_named: (rules.names_borrows)(place.ty()),
+                    place,
+                });
+            }
+        }
+
+        found.into_boxed_slice()
+    }
+}
 
 impl Loans<'_> {
     /// Returns these loans for an analysis in which each part of an owned input that the body names, and the rest of its
@@ -15,7 +63,13 @@ impl Loans<'_> {
         for (storage, contents, _) in &self.inputs {
             let whole = self.loan(*contents);
 
-            if !matches!(whole.origin(), LoanOrigin::Contents(_)) {
+            // Nobody sees what a destructor does with the parts of its value, so they stay together.
+            let is_kept_by_caller = self
+                .unit
+                .storage(*storage)
+                .is_some_and(|data| matches!(data.kind(), MirStorageKind::BorrowedParameter(_)));
+
+            if is_kept_by_caller || !matches!(whole.origin(), LoanOrigin::Contents(_)) {
                 continue;
             }
 

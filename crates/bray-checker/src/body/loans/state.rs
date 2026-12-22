@@ -3,7 +3,8 @@ use bray_symbols::BorrowKind;
 
 use super::super::dense::{DenseRows, DenseSet};
 use super::held::{Held, HeldValue};
-use super::places::{Holder, Loan, LoanId, Loans};
+use super::model::{Holder, Loan, LoanId};
+use super::places::Loans;
 use super::rows::{Part, PlaceRows};
 
 /// Which loans each storage and value may hold at one point of a body.
@@ -37,7 +38,7 @@ impl LoanState {
         }
     }
 
-    /// Returns what the inputs hold when the body starts.
+    /// Returns what the inputs and the statics hold when the body starts.
     pub(super) fn entry(loans: &Loans<'_>) -> Self {
         let mut state = Self::empty(loans);
 
@@ -49,6 +50,7 @@ impl LoanState {
             let mut held = Held::nothing(loans);
 
             held.own.insert(*own);
+            loans.default_borrows(*storage).for_each(|loan| held.own.insert(loan));
 
             if let Some(inside) = inside {
                 held.inside.insert(*inside);
@@ -61,6 +63,19 @@ impl LoanState {
             let mut held = DenseSet::empty(loans.len());
 
             held.insert(loan);
+
+            loans
+                .default_borrows(loans.loan(loan).place().storage())
+                .for_each(|loan| held.insert(loan));
+
+            state.add_to_row(loans, rows.row, &Held::anywhere(held));
+        }
+
+        for (rows, loan) in &loans.statics {
+            let mut held = DenseSet::empty(loans.len());
+
+            held.insert(*loan);
+
             state.add_to_row(loans, rows.row, &Held::anywhere(held));
         }
 

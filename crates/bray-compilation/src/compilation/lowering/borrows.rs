@@ -73,8 +73,6 @@ enum Content {
         /// Whether a value of a type that the body doesn't know can hold a borrow that the body makes.
         unknown_takes_borrows: bool,
     },
-    /// A value of this type as a part of the value. What lies behind a borrow is no part of it.
-    Part(TypeId),
 }
 
 /// Which types can contain something. A type whose structure isn't known here, such as a trait view or an opaque
@@ -218,11 +216,6 @@ impl TypeContents {
         Self::of(Content::Whole { ty, unknown_takes_borrows })
     }
 
-    /// Answers whether a value can hold a value of a type as a part of it.
-    pub(super) fn part(ty: TypeId) -> Self {
-        Self::of(Content::Part(ty))
-    }
-
     fn of(content: Content) -> Self {
         Self {
             types: HashMap::new(),
@@ -276,7 +269,6 @@ impl Compilation {
 
         let is_whole = match known.content {
             Content::Whole { ty: whole, .. } => may_be_struct(values, ty, whole),
-            Content::Part(part) => ty == part,
             _ => false,
         };
 
@@ -296,7 +288,7 @@ impl Compilation {
                 Content::Behind => self.leads_to_contents(*target, visiting, known)?,
                 Content::MutableBorrow => *kind == BorrowKind::Mutable,
                 // What lies behind a borrow is no part of the value.
-                Content::Completion | Content::UnknownPart | Content::UnknownPartOrPointer | Content::Part(_) => false,
+                Content::Completion | Content::UnknownPart | Content::UnknownPartOrPointer => false,
                 Content::Whole { .. } => {
                     *kind == BorrowKind::Mutable && self.may_contain_within(*target, visiting, known)?
                 }
@@ -475,8 +467,7 @@ impl Compilation {
                 | Content::RawPointer
                 | Content::UnknownPart
                 | Content::UnknownPartOrPointer
-                | Content::SharedChange
-                | Content::Part(_) => true,
+                | Content::SharedChange => true,
                 Content::LentBorrow
                 | Content::LentReference
                 | Content::StoredLentBorrow

@@ -7,7 +7,8 @@ use hashbrown::HashMap;
 
 use super::super::facts::BodyFacts;
 use super::declared::{BorrowRules, PlacedPart};
-use super::places::{LoanId, LoanOrigin, is_shared_reference};
+use super::model::{LoanId, LoanOrigin};
+use super::places::is_shared_reference;
 
 /// A part of an input that the declaration of a call names, as a place of the body.
 #[derive(Clone, Debug)]

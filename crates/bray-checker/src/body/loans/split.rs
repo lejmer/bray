@@ -2,7 +2,8 @@ use bray_symbols::{BorrowKind, TypeId};
 
 use super::super::dense::DenseSet;
 use super::held::{Held, HeldValue};
-use super::places::{LoanId, Loans};
+use super::model::LoanId;
+use super::places::Loans;
 use super::state::LoanState;
 
 impl LoanState {
