@@ -47,7 +47,7 @@ impl<'syntax> SyntaxNodeView<'syntax> {
 
     /// Returns whether this node contains explicit parser recovery.
     pub fn is_recovered(&self) -> bool {
-        self.kind() == SyntaxKind::SkippedSyntax || self.node.contains_recovery(self.start)
+        self.kind() == SyntaxKind::SkippedSyntax || self.node.contains_recovery()
     }
 
     /// Returns descendant syntax tokens in source order.

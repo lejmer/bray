@@ -165,7 +165,7 @@ impl SourceUnitSyntax {
 
     /// Returns whether this source unit contains parser recovery syntax.
     pub fn is_recovered(&self) -> bool {
-        self.node.contains_recovery(TextSize::ZERO)
+        self.node.contains_recovery()
     }
 
     /// Returns this source unit's syntax tokens in source order, including EOF.

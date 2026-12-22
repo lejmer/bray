@@ -57,7 +57,3 @@ pub(crate) fn skipped_syntax<'syntax>(
 ) -> impl Iterator<Item = SkippedSyntax> + 'syntax {
     skipped_syntax_nodes(source, node, start)
 }
-
-pub(crate) fn contains_recovery(node: &GreenNode, start: TextSize) -> bool {
-    node.contains_recovery(start)
-}

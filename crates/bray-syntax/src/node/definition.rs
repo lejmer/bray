@@ -293,7 +293,7 @@ macro_rules! define_source_syntax_node {
 
             /// Returns whether this node contains parser recovery.
             pub fn is_recovered(&self) -> bool {
-                $crate::node::contains_recovery(&self.node, self.start)
+                self.node.contains_recovery()
             }
 
             $(
