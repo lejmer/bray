@@ -186,7 +186,7 @@ pub use surface_kind::catalog_declaration_symbol_kind;
 pub use value::{
     BorrowKind, CallImplementation, CallableAbi, CallableConstness, CallableDefinitionId, CallableExecution,
     CallableInstanceData, CallableInstanceId, CallableParameterData, CallableParameterMode, CallableParameterName,
-    CallablePosition, CallableTrust, CallableTypeData, ConstantBinaryOperation, ConstantProjection,
+    CallablePosition, CallableTrust, CallableTypeData, ConstantBinaryOperation, ConstantPlaceStep, ConstantProjection,
     ConstantProjectionKind, ConstantTermData, ConstantTermId, ConstantUnaryOperation, ConstantValueData,
     ConstantValueId, ConstantValueKind, GenericArgument, GenericArgumentKind, GenericBinding, GenericOwnerId,
     GenericSubstitutionData, GenericSubstitutionId, GenericSubstitutionShapeError, IdMap, ImplementationInstanceData,

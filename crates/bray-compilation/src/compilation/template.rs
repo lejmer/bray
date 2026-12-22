@@ -7,6 +7,7 @@ mod conversion;
 mod index;
 mod inputs;
 mod iteration;
+mod memory;
 mod pattern;
 mod place;
 mod projection;

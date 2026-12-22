@@ -57,9 +57,17 @@ pub(super) fn validate_constant_value_data(
         let ty = tables.types.get(store, data.ty());
 
         assert!(
-            matches!(ty, TypeData::Borrow { kind: crate::BorrowKind::Shared, target }
-            if *target == borrowed.ty()),
-            "constant observation retains its shared referent type: {data:?}"
+            matches!(ty, TypeData::Borrow { target, .. } if *target == borrowed.ty()),
+            "constant observation retains its referent type: {data:?}"
+        );
+    }
+
+    if let ConstantValueKind::Place { .. } = data.kind() {
+        let ty = tables.types.get(store, data.ty());
+
+        assert!(
+            matches!(ty, TypeData::Borrow { kind: crate::BorrowKind::Mutable, .. }),
+            "a place has the type of the mutable borrow that names it: {data:?}"
         );
     }
 }

@@ -267,6 +267,7 @@ pub enum DiagnosticLabelKind {
     MissingMutationAuthority,
     /// Label for an operation that requires storage ownership.
     MissingStorageOwnership,
+    UnsizedValue,
     /// Label for an operation on a union payload whose variant may be inactive.
     InactiveUnionPayload,
     /// Label for a value whose dependency cannot leave its storage scope.
@@ -401,6 +402,7 @@ impl DiagnosticLabelKind {
             Self::ConflictingBorrowOperation => "conflicting_borrow_operation",
             Self::MissingMutationAuthority => "missing_mutation_authority",
             Self::MissingStorageOwnership => "missing_storage_ownership",
+            Self::UnsizedValue => "unsized_value",
             Self::InactiveUnionPayload => "inactive_union_payload",
             Self::EscapingStorageDependency => "escaping_storage_dependency",
             Self::OutlivingLentBorrow => "outliving_lent_borrow",

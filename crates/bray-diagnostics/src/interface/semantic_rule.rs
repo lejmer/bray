@@ -273,12 +273,10 @@ define_interface_rules! {
         TemplateExecutionRequirementOrder => "template_execution_requirement_order";
         /// Two template inputs have the same kind.
         InputKindDuplicate => "input_kind_duplicate";
-        /// A template input has a state output outside a constant callable body.
-        StateOutputOutsideConstantBody => "state_output_outside_constant_body";
-        /// A template input that is neither the receiver nor a parameter has a state output.
-        StateOutputInputKind => "state_output_input_kind";
-        /// A template input has a state output whose node type differs from the input type.
-        StateOutputType => "state_output_type";
+        /// A template that runs no code has memory.
+        MemoryOutsideCode => "memory_outside_code";
+        /// A node that stands for memory does not have the unit type.
+        MemoryType => "memory_type";
         /// A generic type input names a symbol that is not a generic type parameter.
         GenericTypeInputKind => "generic_type_input_kind";
         /// A generic constant input names a symbol that is not a generic constant parameter.
@@ -297,8 +295,8 @@ define_interface_rules! {
         VariantTypeNotNamed => "variant_type_not_named";
         /// An array transform reads a subject that is not an array.
         ArrayTransformSubjectNotArray => "array_transform_subject_not_array";
-        /// A template state output depends on a binding node outside the construct that binds it.
-        StateOutputUnbound => "state_output_unbound";
+        /// The final memory of a template depends on a binding node outside the construct that binds it.
+        MemoryUnbound => "memory_unbound";
         /// A node with an unsigned value width has a type without an integer representation.
         UnsignedWidthType => "unsigned_width_type";
         /// A call has a different number of argument ordinals than arguments.

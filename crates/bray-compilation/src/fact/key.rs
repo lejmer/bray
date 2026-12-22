@@ -209,6 +209,7 @@ pub(crate) struct ConstantCallQueryKey {
     selected_implementation: Option<ImplementationInstanceId>,
     implementation_witnesses: Arc<[ImplementationInstanceId]>,
     arguments: Arc<[ConstantValueId]>,
+    memory: Option<ConstantValueId>,
     result_type: TypeId,
     target: TargetProfile,
     limits: bray_checker::ConstantEvaluationLimits,
@@ -345,6 +346,7 @@ pub(crate) struct ConstantCallDependencyKey {
     selected_implementation: Option<ImplementationInstanceId>,
     implementation_witnesses: Arc<[ImplementationInstanceId]>,
     arguments: Arc<[ConstantValueId]>,
+    memory: Option<ConstantValueId>,
     result_type: TypeId,
     target: TargetProfile,
     observation: bool,
@@ -364,6 +366,7 @@ impl ConstantCallQueryKey {
             selected_implementation,
             implementation_witnesses: bray_base::shared_slice(selected_implementation),
             arguments: arguments.into(),
+            memory: None,
             result_type,
             target,
             limits,
@@ -426,6 +429,16 @@ impl ConstantCallQueryKey {
         self.limits
     }
 
+    pub(crate) const fn with_memory(mut self, memory: Option<ConstantValueId>) -> Self {
+        self.memory = memory;
+
+        self
+    }
+
+    pub(crate) const fn memory(&self) -> Option<ConstantValueId> {
+        self.memory
+    }
+
     pub(crate) fn dependency_key(&self) -> ConstantCallDependencyKey {
         ConstantCallDependencyKey {
             invocation: self.invocation.clone(),
@@ -433,6 +446,7 @@ impl ConstantCallQueryKey {
             selected_implementation: self.selected_implementation,
             implementation_witnesses: Arc::clone(&self.implementation_witnesses),
             arguments: Arc::clone(&self.arguments),
+            memory: self.memory,
             result_type: self.result_type,
             // Cycle coordination owns its key independently of the cache entry.
             target: self.target.clone(),

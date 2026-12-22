@@ -1122,6 +1122,10 @@ impl DiagnosticKind {
                 &[StorageAccess],
                 note_components!(&[StorageAccess], DiagnosticNoteKind::TakeOwnershipOrCopy),
             ),
+            Self::CheckingUnsizedValue => Self::quality_source(
+                &[StorageAccess],
+                note_components!(&[StorageAccess], DiagnosticNoteKind::BorrowUnsizedStorage),
+            ),
             Self::CheckingInactiveUnionPayload => Self::quality_source(
                 &[StorageAccess],
                 note_components!(&[StorageAccess], DiagnosticNoteKind::CheckActiveVariant),

@@ -14,6 +14,7 @@ mod limits;
 mod literal;
 mod machine;
 mod materialization;
+mod memory;
 mod operation;
 pub(crate) mod operator;
 mod sequence;

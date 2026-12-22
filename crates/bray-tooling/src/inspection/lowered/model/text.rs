@@ -24,6 +24,7 @@ pub(super) fn constant_text(value: bray_symbols::ConstantValueId, semantic_value
         ConstantValueKind::Unit => String::from("()"),
         ConstantValueKind::StaticAddress(_) => String::from("<static-address>"),
         ConstantValueKind::Borrowed(_) => String::from("<constant-observation>"),
+        ConstantValueKind::Place { .. } => String::from("<constant-place>"),
         ConstantValueKind::NullableAbsent => String::from("none"),
         ConstantValueKind::NullablePresent(_) => String::from("some(<constant>)"),
         ConstantValueKind::Tuple(values) => format!("<tuple:{}>", values.len()),

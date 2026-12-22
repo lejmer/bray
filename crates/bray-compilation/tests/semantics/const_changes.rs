@@ -33,6 +33,57 @@ const COUNTER: &str = "
 
     const func value_of(pos counter: &mut Counter) -> &mut usize { return &mut counter.value; }
 
+    struct Slot<T> { mut item: T; }
+
+    const func put<T>(pos slot: &mut Slot<T>, pos value: T) with(T: Copyable) { slot.item = value; }
+
+    union Pick { Left(pos place: &mut usize); Right(pos value: usize); }
+
+    struct Countdown { mut left: usize; }
+
+    impl CountdownIterator = Countdown(Iterator)
+    {
+        type Element = usize;
+
+        const mut func next() -> usize?
+        {
+            if self.left == 0 { return none; }
+
+            self.left -= 1;
+
+            return self.left + 1;
+        }
+    }
+
+    impl CountdownFinite = Countdown(FiniteIterator) {}
+
+    impl CountdownIterable = Countdown(Iterable)
+    {
+        type Element = usize;
+        type Cursor = Countdown;
+
+        const consume func iterate() -> Countdown { return self; }
+    }
+
+    const func raise(pos values: &mut [usize]) { for value in mut values.* { value.* += 3; } }
+
+    const func later(pos first: &mut usize, pos second: &mut usize) -> &mut usize { return second; }
+
+    const func exchange<T>(pos left: &mut T, pos right: &mut T) with(T: Copyable)
+    {
+        let held: T = left.*;
+
+        left.* = right.*;
+        right.* = held;
+    }
+
+    const func bumped(pos value: &mut usize) -> usize { value.* += 1; return value.*; }
+
+    const func given(pos value: usize = { let mut kept: usize = 4; let held = &mut kept; held.* += 1; yield kept; }) -> usize
+    {
+        return value;
+    }
+
     const func swap(pos left: &mut usize, pos right: &mut usize)
     {
         let held: usize = left.*;
@@ -147,7 +198,7 @@ fn a_constant_body_reads_through_a_borrow_that_a_call_returned() {
 }
 
 #[test]
-fn a_constant_body_cannot_change_storage_through_a_borrow_that_a_call_returned() {
+fn a_constant_body_changes_storage_through_a_borrow_that_a_call_returned() {
     for body in [
         "let value = value_of(&mut counter); value.* = 6; return counter.value;",
         "let value = value_of(&mut counter); place(value, 6); return counter.value;",
@@ -155,11 +206,106 @@ fn a_constant_body_cannot_change_storage_through_a_borrow_that_a_call_returned()
         "let mut holder: Holder = { item = &mut counter.value }; holder.item.* = 6; return item_of(&holder);",
         "let mut holder: Holder = { item = &mut counter.value }; place(holder.item, 6); return item_of(&holder);",
         "for step in mut counter.steps { step.* = 3; } return counter.steps[0] + counter.steps[1];",
+        "let chosen = later(&mut counter.steps[0], &mut counter.steps[1]); chosen.* = 6; return counter.steps[1];",
     ] {
-        assert_goal_state_diagnostic_kind(
-            compilation(&needs_six(body)).check_diagnostics(),
-            DiagnosticKind::CheckingInvalidConstantExpression,
+        assert_returns_six(body);
+    }
+}
+
+#[test]
+fn a_constant_body_changes_the_part_that_a_borrow_names() {
+    for body in [
+        "let part = &mut counter.steps[0..2]; part[1] = 6; return counter.steps[1];",
+        "let part = &mut counter.steps[0..2]; let tail = &mut part[1..2]; tail[0] = 6; return counter.steps[1];",
+        "let steps: &mut [usize] = &mut counter.steps[0..2]; steps[0] = steps.length() + 4; return counter.steps[0];",
+        "let mut rows: [[usize; 2]; 2] = [[0, 0], [0, 0]]; for row in mut rows { for cell in mut row.* { cell.* += 3; } } return rows[0][1] + rows[1][0];",
+        "for step in mut counter.steps { step.* = 6; break; } return counter.steps[0] + counter.steps[1];",
+        "let found: (&mut usize)? = &mut counter.value; if let ?value = found { value.* = 6; } return counter.value;",
+        "let mut index: usize = 0; while index < 2 { let held = &mut counter.steps[index]; held.* = 3; index += 1; } return counter.steps[0] + counter.steps[1];",
+        "for index in 0..2 { let mut fresh: usize = 0; let held = &mut fresh; held.* += 2; counter.value += fresh; } return counter.value + 1;",
+    ] {
+        assert_returns_six(body);
+    }
+}
+
+#[test]
+fn a_constant_borrow_can_move_to_another_variable() {
+    for body in [
+        "let mut inner: Holder = { item = &mut counter.value }; let outer = &mut inner; outer.item.* = 6; return counter.value;",
+        "let mut other: usize = 0; { let mut holder: Holder = { item = &mut counter.value }; holder.item = &mut other; holder.item.* = 5; } return counter.value + other;",
+        "let held = &mut counter; held.value = 6; let seen = &held.value; return seen.*;",
+        "let mut other: usize = 6; exchange<usize>(&mut counter.value, &mut other); return counter.value;",
+    ] {
+        assert_returns_six(body);
+    }
+}
+
+#[test]
+fn a_constant_value_keeps_a_borrow_in_one_of_its_parts() {
+    for body in [
+        "let mut slot: Slot<&mut usize> = { item = &mut counter.value }; slot.item.* = 6; return counter.value;",
+        "let mut slot: Slot<usize> = { item = 1 }; put<usize>(&mut slot, 6); return slot.item;",
+        "let pair: (&mut usize, usize) = (&mut counter.value, 5); pair.0.* += pair.1; return counter.value;",
+        "let held: [&mut usize; 1] = [&mut counter.value]; held[0].* = 6; return counter.value;",
+        "let picked = Pick.Left(&mut counter.value); match picked { case .Left(held) { held.* = 6; } case .Right(_) { } } return counter.value;",
+        "let held = if counter.value == 1 { yield &mut counter.steps[0]; } else { yield &mut counter.steps[1]; }; held.* = 6; return counter.steps[0];",
+        "let mut held = &mut counter.steps[0]; held.* = 1; held = &mut counter.steps[1]; held.* = 5; return counter.steps[0] + counter.steps[1];",
+        "let copy = counter.steps; let held = &mut counter.steps[0]; held.* = 9; return copy[0] + 6;",
+    ] {
+        assert_returns_six(body);
+    }
+}
+
+#[test]
+fn a_constant_argument_gives_each_of_its_parts_its_own_type() {
+    for (function, argument) in [
+        (
+            "sum(pos parts: [usize; 3]) -> usize { let mut kept = parts[1]; let held = &mut kept; held.* += 4; return kept; }",
+            "[1, 2, 3]",
+        ),
+        (
+            "sum(pos parts: (usize, usize)) -> usize { let mut kept = parts.1; let held = &mut kept; held.* += 4; return kept; }",
+            "(1, 2)",
+        ),
+        (
+            "sum(pos parts: Slot<usize>) -> usize { let mut kept = parts.item; let held = &mut kept; held.* += 4; return kept; }",
+            "{ item = 2 }",
+        ),
+        (
+            "sum(pos parts: usize?) -> usize { if let ?part = parts { let mut kept = part; let held = &mut kept; held.* += 4; return kept; } return 0; }",
+            "2",
+        ),
+    ] {
+        let source = format!(
+            "{COUNTER}
+            const func {function}
+            func build() -> [u8; sum({argument})] {{ let bytes: [u8; 6] = [0; 6]; return bytes; }}"
         );
+
+        assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), None, &source);
+    }
+}
+
+#[test]
+fn a_constant_loop_changes_the_cursor_that_it_iterates() {
+    for body in [
+        "let mut total: usize = 0; for item in move Countdown { left = 3 } { total += item; } return total;",
+        "let mut source: Countdown = { left = 6 }; let held = &mut source; if let ?first = held.next() { return first; } return 0;",
+        "raise(&mut counter.steps[0..2]); return counter.steps[0] + counter.steps[1];",
+    ] {
+        assert_returns_six(body);
+    }
+}
+
+#[test]
+fn a_constant_borrow_can_name_storage_without_a_variable() {
+    for body in [
+        "return bumped(&mut 5);",
+        "return counter.value + given();",
+        "let grow = const lambda() -> usize { let mut kept: usize = 5; let held = &mut kept; held.* += 1; return kept; }; return grow();",
+        "let grow = const lambda(pos target: &mut usize) { let mut kept: usize = 4; place(&mut kept, 5); target.* += kept; }; grow(&mut counter.value); return counter.value;",
+    ] {
+        assert_returns_six(body);
     }
 }
 

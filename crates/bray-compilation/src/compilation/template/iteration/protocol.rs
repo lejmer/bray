@@ -26,7 +26,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         witness: bray_symbols::ImplementationInstanceId,
         argument: CheckedTemplateNodeId,
         result: TypeId,
-        mutable: bool,
+        changes_input: bool,
     ) -> Result<CheckedTemplateNodeId, FactQueryError> {
         let (declaration, substitution) = (callable.definition().symbol(), callable.substitution());
 
@@ -39,11 +39,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             [0],
             Some(CheckedTemplateDispatch::Implementation(key, implementation)),
         )
-        .with_state_inputs(if mutable {
-            vec![0]
-        } else {
-            Vec::new()
-        });
+        .with_state_inputs(changes_input.then_some(0));
+
+        let operation = self.called(operation, result)?;
 
         Ok(self.push_node(operation, result))
     }
@@ -59,8 +57,6 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             selected.cursor_type(),
         );
 
-        let mut argument = self.expression(source)?;
-
         let primitive = matches!(
             self.context
                 .compilation()
@@ -72,23 +68,13 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             )
         );
 
-        if !primitive && mode != IterationSourceMode::Move {
-            let kind = if mode == IterationSourceMode::Shared {
-                BorrowKind::Shared
-            } else {
-                BorrowKind::Mutable
-            };
-
-            let target = self.nodes[usize::try_from(argument.raw()).expect("checked source fits host")].ty();
-
-            let ty = self.context.semantic_values().intern_type(TypeData::Borrow { kind, target })?;
-
-            argument = self.push_node(CheckedTemplateOperation::Borrow { kind, operand: argument }, ty);
-        }
-
         let cursor = if primitive {
+            let argument = self.operand(source)?;
+
             self.push_node(CheckedTemplateOperation::Convert { value: argument, target: ty }, ty)
         } else {
+            let argument = self.iteration_source(source, mode)?;
+
             self.protocol_call(iterate, witness, argument, ty, false)?
         };
 
@@ -105,9 +91,41 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             .root_identity(access)
             .expect("iteration cursor has its own storage identity");
 
-        self.introduce_state(root, cursor);
+        // The cursor of a range is advanced in place. Any other cursor is changed by its `next` through a borrow.
+        if primitive {
+            self.borrowed.remove(&root);
+        } else {
+            self.borrowed.insert(root);
+        }
+
+        self.introduce_variable(root, cursor)?;
 
         Ok(root)
+    }
+
+    fn iteration_source(
+        &mut self,
+        source: BoundExpressionId,
+        mode: IterationSourceMode,
+    ) -> Result<CheckedTemplateNodeId, FactQueryError> {
+        let kind = match mode {
+            IterationSourceMode::Move => return self.expression(source),
+            IterationSourceMode::Shared => BorrowKind::Shared,
+            IterationSourceMode::Mutable if self.kind.runs_code() => {
+                let ty = self.types.expression(source).expect("an iteration source has its type").ty();
+
+                let ty = self.context.semantic_values().unborrowed_type(ty);
+
+                return self.mutable_place(source, ty);
+            }
+            IterationSourceMode::Mutable => BorrowKind::Mutable,
+        };
+
+        let operand = self.operand(source)?;
+        let target = self.node_type(operand);
+        let ty = self.context.semantic_values().intern_type(TypeData::Borrow { kind, target })?;
+
+        Ok(self.push_node(CheckedTemplateOperation::Borrow { kind, operand }, ty))
     }
 
     fn iteration_step(
@@ -126,30 +144,36 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
         let result_type = self.context.semantic_values().intern_type(TypeData::Nullable(element))?;
 
-        let cursor = self
-            .current_state(root)
-            .expect("iteration cursor is initialized before its step");
-
-        let (next, state) = if self
-            .context
-            .compilation()
-            .available_compiler_known_symbols()
-            .symbol_implementation(next.definition().symbol())
-            == Some(bray_compiler_known::ImplementationHook::RangeNext)
-        {
-            self.range_step(cursor, cursor_type, result_type)?
+        let next = if let Some(place) = self.places.get(&root).copied() {
+            self.protocol_call(next, witness, place, result_type, false)?
         } else {
-            let next = self.protocol_call(next, witness, cursor, result_type, true)?;
+            let cursor = self
+                .current_state(root)
+                .expect("iteration cursor is initialized before its step");
 
-            let state = self.push_node(
-                CheckedTemplateOperation::StateAfter { operation: next, ordinal: 0 },
-                cursor_type,
-            );
+            let (next, state) = if self
+                .context
+                .compilation()
+                .available_compiler_known_symbols()
+                .symbol_implementation(next.definition().symbol())
+                == Some(bray_compiler_known::ImplementationHook::RangeNext)
+            {
+                self.range_step(cursor, cursor_type, result_type)?
+            } else {
+                let next = self.protocol_call(next, witness, cursor, result_type, true)?;
 
-            (next, state)
+                let state = self.push_node(
+                    CheckedTemplateOperation::StateAfter { operation: next, ordinal: 0 },
+                    cursor_type,
+                );
+
+                (next, state)
+            };
+
+            self.assign_state(root, state);
+
+            next
         };
-
-        self.assign_state(root, state);
 
         let boolean = self
             .context
@@ -261,14 +285,16 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
         Ok(CheckedTemplateOperation::Sequence { before: operation, value })
     }
+
+    /// Advances the range cursor that a call of `next` names.
     pub(in crate::compilation::template) fn advance_range(
         &mut self,
         expression: BoundExpressionId,
-        path: &bray_bound_tree::StoragePath,
+        receiver: &bray_bound_tree::SelectedReceiver,
     ) -> Result<CheckedTemplateOperation, FactQueryError> {
-        let (base, component) = self.prepare_state_path(path)?;
-
-        let cursor_type = self.nodes[usize::try_from(component.raw()).expect("checked cursor fits host")].ty();
+        let ty = receiver.input_type(self.context.semantic_values())?;
+        let cursor_type = self.mutable_target(ty).expect("a call of `next` changes its cursor");
+        let place = self.mutable_place(receiver.expression(), cursor_type)?;
 
         let result_type = self
             .types
@@ -276,15 +302,11 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             .expect("range next retains its nullable result")
             .ty();
 
-        let (result, value) = self.range_step(component, cursor_type, result_type)?;
+        let cursor = self.load(place);
 
-        let subject = self.state_values[&path.root];
+        let (result, value) = self.range_step(cursor, cursor_type, result_type)?;
 
-        let ty = self.nodes[usize::try_from(subject.raw()).expect("checked range owner fits host")].ty();
-
-        let state = self.push_node(CheckedTemplateOperation::Update { subject, base, component, value }, ty);
-
-        self.assign_state(path.root, state);
+        self.store(place, value);
 
         Ok(CheckedTemplateOperation::Sequence { before: result, value: result })
     }

@@ -51,7 +51,7 @@ fn physical_constant<'context>(
     let ty = types.map(representation)?;
 
     match constant.data().kind() {
-        bray_symbols::ConstantValueKind::Borrowed(_) => {
+        bray_symbols::ConstantValueKind::Borrowed(_) | bray_symbols::ConstantValueKind::Place { .. } => {
             panic!("constant observation reached constant realization")
         }
         bray_symbols::ConstantValueKind::Boolean(value) => {

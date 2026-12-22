@@ -483,6 +483,10 @@ fn storage_access_label_and_hint(kind: DiagnosticKind) -> (DiagnosticLabelKind, 
             DiagnosticLabelKind::MissingStorageOwnership,
             Some(DiagnosticNoteKind::TakeOwnershipOrCopy),
         ),
+        DiagnosticKind::CheckingUnsizedValue => (
+            DiagnosticLabelKind::UnsizedValue,
+            Some(DiagnosticNoteKind::BorrowUnsizedStorage),
+        ),
         DiagnosticKind::CheckingInactiveUnionPayload => (
             DiagnosticLabelKind::InactiveUnionPayload,
             Some(DiagnosticNoteKind::CheckActiveVariant),

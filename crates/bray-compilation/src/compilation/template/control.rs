@@ -39,7 +39,7 @@ pub(super) struct TemplateExit {
     pub(super) target: ExitTarget,
     path: TemplatePath,
     pub(super) value: CheckedTemplateNodeId,
-    updates: std::collections::BTreeMap<bray_bound_tree::StorageIdentityId, CheckedTemplateNodeId>,
+    updates: std::collections::BTreeMap<super::state::StateOwner, CheckedTemplateNodeId>,
 }
 
 impl SourceTemplateBuilder<'_, '_, '_> {
@@ -91,12 +91,18 @@ impl SourceTemplateBuilder<'_, '_, '_> {
     }
 
     /// Returns a value adapted to the type that receives it, such as a plain value that a nullable type accepts.
-    pub(super) fn converted(&mut self, value: CheckedTemplateNodeId, ty: TypeId) -> CheckedTemplateNodeId {
-        if self.nodes[usize::try_from(value.raw()).expect("checked value fits host")].ty() == ty {
-            value
-        } else {
-            self.push_node(CheckedTemplateOperation::Convert { value, target: ty }, ty)
+    pub(super) fn converted(
+        &mut self,
+        value: CheckedTemplateNodeId,
+        ty: TypeId,
+    ) -> Result<CheckedTemplateNodeId, FactQueryError> {
+        let value = self.shared_when_needed(value, ty)?;
+
+        if self.node_type(value) == ty {
+            return Ok(value);
         }
+
+        Ok(self.push_node(CheckedTemplateOperation::Convert { value, target: ty }, ty))
     }
 
     /// Starts a region that exits can leave. It returns the enclosing region with the same target.
@@ -110,11 +116,15 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         self.regions.insert(target, start)
     }
 
-    pub(super) fn record_exit(&mut self, target: ExitTarget, value: CheckedTemplateNodeId) {
+    pub(super) fn record_exit(
+        &mut self,
+        target: ExitTarget,
+        value: CheckedTemplateNodeId,
+    ) -> Result<(), FactQueryError> {
         let RegionStart { ty, checkpoint: region, .. } =
             *self.regions.get(&target).expect("source exit has its owning region");
 
-        let value = self.converted(value, ty);
+        let value = self.converted(value, ty)?;
         let value = self.sequence(value);
 
         // An exit that leaves a loop first gives its state to the loop, which passes it on.
@@ -124,6 +134,8 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         self.exits.push(TemplateExit { target, path: self.path, value, updates });
 
         self.path = TemplatePath::Unreachable;
+
+        Ok(())
     }
 
     pub(super) fn finish_exit(
@@ -190,7 +202,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             panic!("checked propagation has one operand");
         };
 
-        let subject = self.expression(*operand)?;
+        let subject = self.operand(*operand)?;
 
         let boolean = self
             .context
@@ -253,7 +265,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         self.record_exit(
             ExitTarget::Boundary(selection.boundary().expect("constant propagation has a value boundary")),
             exit,
-        );
+        )?;
 
         self.path = self.refine_path(path, condition, true)?;
 
@@ -279,7 +291,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             _ => panic!("checked catch has one operand"),
         };
 
-        let value = self.converted(value, success);
+        let value = self.converted(value, success)?;
 
         Ok(CheckedTemplateOperation::construct(
             Some(result.success_variant().into()),
@@ -340,12 +352,8 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                         .expect("checked binding pattern retains its semantics")
                         .input_type();
 
-                    if self.bind_mutable_borrow(binding)? {
-                        continue;
-                    }
-
                     let value = self.expression(binding.initializer())?;
-                    let value = self.converted(value, ty);
+                    let value = self.converted(value, ty)?;
                     let value = self.record_evaluation(value);
 
                     self.bind_pattern_value(binding.pattern(), value)?;
@@ -414,9 +422,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             }
         };
 
-        self.record_exit(target, value);
-
-        Ok(())
+        self.record_exit(target, value)
     }
 
     pub(super) fn conditional(
@@ -482,7 +488,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         ty: TypeId,
     ) -> Result<CheckedTemplateOperation, FactQueryError> {
         let evaluation = self.evaluation;
-        let subject = self.expression(expression.subject())?;
+        let subject = self.operand(expression.subject())?;
         let subject = self.record_evaluation(subject);
 
         let exhaustive = self

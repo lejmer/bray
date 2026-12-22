@@ -21,55 +21,13 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 .and_then(|target| self.storage.binding(target));
 
             if let Some(bray_bound_tree::StorageBinding::Identity(root)) = binding {
-                let value = self.materialize(value);
-
-                self.introduce_state(root, value);
+                self.introduce_variable(root, value)?;
             } else {
                 self.bindings.insert(reference, value);
             }
         }
 
         Ok(())
-    }
-
-    /// Binds a local to the storage that its mutable borrow reaches, when this template holds that storage.
-    ///
-    /// Such a local has no value of its own, because each use observes the storage as it is then.
-    pub(super) fn bind_mutable_borrow(
-        &mut self,
-        binding: &bray_bound_tree::BoundLocalBinding,
-    ) -> Result<bool, FactQueryError> {
-        let bound = self.unit.view().pattern(binding.pattern()).expect("checked pattern exists");
-
-        let checked = self
-            .patterns
-            .pattern(binding.pattern())
-            .expect("checked pattern retains its semantics");
-
-        if !bound.children().is_empty()
-            || !matches!(
-                self.context.semantic_values().type_data(checked.input_type()),
-                bray_symbols::TypeData::Borrow { kind: bray_symbols::BorrowKind::Mutable, .. }
-            )
-        {
-            return Ok(false);
-        }
-
-        let Some(path) = self.borrowed_path(binding.initializer())? else {
-            return Ok(false);
-        };
-
-        let locals = checked.bindings(bound).collect::<Vec<_>>();
-        let value = self.expression(binding.initializer())?;
-
-        self.record_evaluation(value);
-
-        for local in locals {
-            self.borrowed_paths
-                .insert(BoundReferenceTarget::Local(local.into()), path.clone());
-        }
-
-        Ok(true)
     }
 
     fn pattern_binding_values(
@@ -243,9 +201,8 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             return Err(super::build::incomplete("unsupported const pattern projection"));
         }
 
-        let operation = self.value_projection(subject, projection.into())?;
-
-        let value = self.push_node(operation, checked.input_type());
+        let part = self.storage_part(self.node_type(subject), projection.into())?;
+        let value = self.push_node(part.of(subject), checked.input_type());
 
         self.pattern_values.insert(pattern, value);
 

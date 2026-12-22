@@ -27,18 +27,18 @@ where
         operand: CheckedTemplateNodeId,
         ty: TypeId,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
-        if self.initializes_static()
+        if kind == bray_symbols::BorrowKind::Mutable {
+            // A borrow of storage that a constant evaluation can change is the place of a variable.
+            Err(TemplateEvaluationFailure::invalid_expression(
+                bray_diagnostics::DiagnosticExpressionCategory::Borrow,
+            ))
+        } else if self.initializes_static()
             && matches!(
                 self.template().nodes()[template_index(operand.raw())].operation(),
                 CheckedTemplateOperation::Declaration { .. }
             )
         {
-            self.evaluate_static_address(kind, operand, ty)
-        } else if kind == bray_symbols::BorrowKind::Mutable {
-            // A template keeps the changes of the storage it holds, so this borrow reaches other storage.
-            Err(TemplateEvaluationFailure::invalid_expression(
-                bray_diagnostics::DiagnosticExpressionCategory::Borrow,
-            ))
+            self.evaluate_static_address(operand, ty)
         } else {
             let value = self.evaluate_node(operand)?;
 
@@ -60,47 +60,11 @@ where
         }))
     }
 
-    pub(super) fn evaluate_slice(
-        &mut self,
-        subject: CheckedTemplateNodeId,
-        lower: Option<CheckedTemplateNodeId>,
-        upper: Option<CheckedTemplateNodeId>,
-        ty: TypeId,
-    ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
-        let subject = self.evaluate_node(subject)?;
-        let subject = self.observed_value(subject)?;
-
-        let ConstantValueKind::Array(elements) = subject.kind() else {
-            panic!("constant slice must receive an array, actual: {subject:?}");
-        };
-
-        let lower = lower.map(|bound| self.evaluate_index_bound(bound)).transpose()?;
-
-        let upper = upper.map(|bound| self.evaluate_index_bound(bound)).transpose()?;
-
-        let elements = crate::constant::array::slice_elements(elements, lower, upper).ok_or_else(|| {
-            TemplateEvaluationFailure::invalid_expression(bray_diagnostics::DiagnosticExpressionCategory::Indexing)
-        })?;
-
-        self.budget
-            .try_charge_elements(elements.len())
-            .map_err(TemplateEvaluationFailure::Diagnostic)?;
-
-        Ok(self.intern_value(ty, ConstantValueKind::array(elements.iter().copied())))
-    }
-
     pub(super) fn evaluate_static_address(
         &mut self,
-        kind: bray_symbols::BorrowKind,
         operand: CheckedTemplateNodeId,
         ty: TypeId,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
-        if !self.initializes_static() || kind != bray_symbols::BorrowKind::Shared {
-            panic!(
-                "constant static address requires a shared borrow in a static initializer, kind: {kind:?}, operand: {operand:?}"
-            );
-        }
-
         let index = template_index(operand.raw());
 
         let Some(CheckedTemplateOperation::Declaration {
@@ -398,6 +362,10 @@ where
             return Ok(value);
         }
 
+        if let ConstantValueKind::Place { .. } = data.kind() {
+            return self.convert_place(value, target);
+        }
+
         if let bray_symbols::TypeData::Borrow { target: referent, .. } =
             self.context.semantic_values().type_data(target)
         {
@@ -489,34 +457,41 @@ where
         Ok(self.intern_value(target, kind))
     }
 
-    pub(in crate::constant::template::evaluation) fn evaluate_projection(
+    /// Converts a mutable borrow to the type of another mutable borrow, or puts it in a nullable value.
+    fn convert_place(
         &self,
-        subject: ConstantValueId,
-        member: AnySymbolId,
-        ty: TypeId,
+        place: ConstantValueId,
+        target: TypeId,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
-        let subject = self.observed_value(subject)?;
+        use bray_symbols::{BorrowKind, ConstantPlaceStep, TypeData};
 
-        let value = match (subject.kind(), member) {
-            (ConstantValueKind::Product(fields), AnySymbolId::StructField(field)) => {
-                fields.iter().find(|entry| entry.0 == field).map(|entry| entry.1)
-            }
-            (ConstantValueKind::Union { fields, .. }, AnySymbolId::UnionPayloadField(field)) => {
-                fields.iter().find(|entry| entry.0 == field).map(|entry| entry.1)
-            }
-            _ => None,
-        }
-        .unwrap_or_else(|| {
-            panic!("evaluate_projection requires constant projection field, subject: {subject:?}, ty: {ty:?}")
-        });
+        let values = self.context.semantic_values();
+        let source = values.constant_value_data(place).ty();
 
-        let value_data = self.context.semantic_values().constant_value_data(value);
+        if let TypeData::Nullable(contained) = *values.type_data(target) {
+            let place = if contained == source {
+                place
+            } else {
+                self.convert_place(place, contained)?
+            };
 
-        if value_data.ty() != ty {
-            panic!("checked constant projection must produce type {ty:?}, actual: {value_data:?}");
+            return Ok(self.intern_value(target, ConstantValueKind::NullablePresent(place)));
         }
 
-        Ok(value)
+        // A mutable borrow of an array is also one of a slice with all its elements.
+        if let TypeData::Borrow { kind: BorrowKind::Mutable, target: slice } = *values.type_data(target)
+            && matches!(values.type_data(slice), TypeData::Slice(_))
+        {
+            let count = crate::constant::memory::place_length(values, place);
+            let elements = ConstantPlaceStep::Elements { start: 0, count };
+
+            return Ok(crate::constant::memory::part_place(values, place, elements, target)
+                .expect("an array has all its elements"));
+        }
+
+        Err(TemplateEvaluationFailure::invalid_expression(
+            bray_diagnostics::DiagnosticExpressionCategory::Conversion,
+        ))
     }
 
     pub(in crate::constant::template::evaluation) fn observed_value(
@@ -581,24 +556,5 @@ where
         };
 
         Ok(self.intern_value(ty, ConstantValueKind::Boolean(*active == variant)))
-    }
-
-    pub(super) fn evaluate_tuple_element(
-        &mut self,
-        subject: CheckedTemplateNodeId,
-        index: bray_symbols::SymbolOrdinal,
-    ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
-        let subject = self.evaluate_node(subject)?;
-        let subject = self.observed_value(subject)?;
-
-        let ConstantValueKind::Tuple(elements) = subject.kind() else {
-            panic!("constant tuple projection must receive a tuple, actual: {subject:?}");
-        };
-
-        Ok(index
-            .to_index()
-            .and_then(|index| elements.get(index))
-            .copied()
-            .unwrap_or_else(|| panic!("checked constant tuple index {index:?} must exist in the tuple")))
     }
 }

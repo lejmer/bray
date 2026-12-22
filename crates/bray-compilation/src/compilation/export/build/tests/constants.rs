@@ -100,6 +100,50 @@ fn imported_constant_templates_preserve_materialization_checks() {
 }
 
 #[test]
+fn an_imported_constant_function_changes_what_its_caller_owns() {
+    let provider = compilation(
+        "
+        module api;
+        struct Holder { mut item: &mut usize; }
+        const func through(pos holder: &mut Holder, pos value: usize) { holder.item.* = value; }
+        const func later(pos first: &mut usize, pos second: &mut usize) -> &mut usize { return second; }
+        const func kept(pos value: usize = { let mut own: usize = 1; let held = &mut own; held.* += 1; yield own; }) -> usize
+        {
+            return value;
+        }
+        const func grown<T>(pos values: &mut [T], pos value: T) with(T: Copyable)
+        {
+            for item in mut values.* { item.* = value; }
+        }
+    ",
+    );
+
+    assert!(provider.check_diagnostics().is_empty(), "{:?}", provider.check_diagnostics());
+
+    let consumer = crate::test_support::compilation_with_dependencies(
+        "
+        module app;
+        using example.package.api;
+        const func six() -> usize
+        {
+            let mut values: [usize; 2] = [0, 0];
+            let mut last: usize = 0;
+            example.package.api.grown<usize>(&mut values[0..2], 1);
+            let chosen = example.package.api.later(&mut values[0], &mut last);
+            chosen.* = 2;
+            let mut holder: example.package.api.Holder = { item = &mut values[1] };
+            example.package.api.through(&mut holder, 1);
+            return values[0] + values[1] + last + example.package.api.kept();
+        }
+        func main() -> i32 { let bytes: [u8; six()] = [0; 6]; return 0; }
+    ",
+        [implementation_dependency(export(&provider))],
+    );
+
+    assert!(consumer.check_diagnostics().is_empty(), "{:?}", consumer.check_diagnostics());
+}
+
+#[test]
 fn an_exported_body_can_declare_constants() {
     let provider = compilation(
         r#"

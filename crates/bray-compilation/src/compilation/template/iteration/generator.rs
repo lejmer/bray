@@ -241,8 +241,8 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             unreachable!("an element of an array generator is nullable while the generator runs");
         };
 
-        let value = self.converted(value, element);
-        let value = self.converted(value, slot);
+        let value = self.converted(value, element)?;
+        let value = self.converted(value, slot)?;
 
         let component = self.push_node(
             CheckedTemplateOperation::Index { call: None, subject: elements, index: count },

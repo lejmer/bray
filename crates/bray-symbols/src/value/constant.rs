@@ -269,13 +269,52 @@ pub enum ConstantValueKind<I: SemanticIds = SymbolIds> {
         )]
         fields: Arc<[(I::Symbol<UnionPayloadFieldSymbolId>, I::ConstantValue)]>,
     },
+    /// The storage that a mutable borrow names while an evaluation runs, never materialized as stored data.
+    #[semantic(tag = 17)]
+    Place {
+        /// The number of the variable in the memory of the evaluation.
+        cell: u32,
+        /// The way from the variable to the part that is borrowed.
+        path: Arc<[ConstantPlaceStep<I>]>,
+    },
+}
+
+/// One step from a place to a part of it.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub enum ConstantPlaceStep<I: SemanticIds = SymbolIds> {
+    /// A field of a struct.
+    #[semantic(tag = 1)]
+    StructField(I::Symbol<StructFieldSymbolId>),
+    /// A payload field of the active variant of a union.
+    #[semantic(tag = 2)]
+    UnionPayloadField(I::Symbol<UnionPayloadFieldSymbolId>),
+    /// An element of a tuple.
+    #[semantic(tag = 3)]
+    TupleElement(crate::SymbolOrdinal),
+    /// The value of a nullable value that is present.
+    #[semantic(tag = 4)]
+    NullableValue,
+    /// An element of an array.
+    #[semantic(tag = 5)]
+    Element(u64),
+    /// Consecutive elements of an array. No other step follows it.
+    #[semantic(tag = 6)]
+    Elements {
+        /// The first element.
+        start: u64,
+        /// How many elements there are.
+        count: u64,
+    },
 }
 
 impl<I: SemanticIds> ConstantValueKind<I> {
-    /// Returns whether a package interface can hold this value. Recovery values, addresses and
+    /// Returns whether a package interface can hold this value. Recovery values, addresses, places and
     /// evaluation-time observations stay inside one compilation.
     pub const fn is_portable(&self) -> bool {
-        !matches!(self, Self::Error | Self::StaticAddress(_) | Self::Borrowed(_))
+        !matches!(
+            self,
+            Self::Error | Self::StaticAddress(_) | Self::Borrowed(_) | Self::Place { .. }
+        )
     }
 
     const fn validate(&self) -> Result<(), bray_diagnostics::DiagnosticSemanticValueDefect> {

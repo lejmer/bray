@@ -116,7 +116,7 @@ impl<'binding_context, 'compilation> StructuralValueEncoder<'binding_context, 'c
         let data = self.values.constant_value_data(id);
 
         assert!(
-            !matches!(data.kind(), ConstantValueKind::Borrowed(_)),
+            !matches!(data.kind(), ConstantValueKind::Borrowed(_) | ConstantValueKind::Place { .. }),
             "constant observation reached materialized output"
         );
 

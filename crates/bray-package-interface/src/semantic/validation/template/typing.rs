@@ -28,6 +28,15 @@ pub(super) fn validate_operation_type(
         representation_type(semantics, value, bray_compiler_known::RepresentationRole::ScalarBool)
     };
 
+    let is_memory = |memory| node_type(template, memory).is_some_and(|ty| is_unit(semantics, ty));
+
+    // A projection of a mutable borrow gives a mutable borrow of the part.
+    let part = |subject: CheckedTemplateNodeId| {
+        mutable_target(semantics, node_type(template, subject))
+            .and_then(|_| mutable_target(semantics, Some(ty)))
+            .unwrap_or(ty)
+    };
+
     match node.operation() {
         InterfaceCheckedTemplateOperation::Unreachable
         | InterfaceCheckedTemplateOperation::Binary { .. }
@@ -37,8 +46,31 @@ pub(super) fn validate_operation_type(
         | InterfaceCheckedTemplateOperation::Slice { call: Some(_), .. }
         | InterfaceCheckedTemplateOperation::Constant { .. }
         | InterfaceCheckedTemplateOperation::Declaration { .. }
-        | InterfaceCheckedTemplateOperation::Call { .. }
+        | InterfaceCheckedTemplateOperation::Call { memory: None, .. }
         | InterfaceCheckedTemplateOperation::Project { .. } => Ok(()),
+        InterfaceCheckedTemplateOperation::Call { memory: Some(memory), .. } => {
+            ensure(is_memory(*memory), Rule::MemoryType)
+        }
+        InterfaceCheckedTemplateOperation::Memory { .. } => ensure(is_unit(semantics, ty), Rule::MemoryType),
+        InterfaceCheckedTemplateOperation::Cell { .. } => {
+            ensure(mutable_target(semantics, Some(ty)).is_some(), Rule::ProjectedValueType)
+        }
+        InterfaceCheckedTemplateOperation::Load { memory, place } => {
+            ensure(is_memory(*memory), Rule::MemoryType)?;
+
+            ensure(
+                mutable_target(semantics, node_type(template, *place)) == Some(ty),
+                Rule::ProjectedValueType,
+            )
+        }
+        InterfaceCheckedTemplateOperation::Store { memory, place, value } => {
+            ensure(is_memory(*memory) && is_unit(semantics, ty), Rule::MemoryType)?;
+
+            ensure(
+                mutable_target(semantics, node_type(template, *place)) == node_type(template, *value),
+                Rule::ProjectedValueType,
+            )
+        }
         InterfaceCheckedTemplateOperation::LoopValue { initial: value }
         | InterfaceCheckedTemplateOperation::Snapshot { value }
         | InterfaceCheckedTemplateOperation::Sequence { value, .. }
@@ -56,6 +88,7 @@ pub(super) fn validate_operation_type(
                 matches!(
                     source,
                     InterfaceCheckedTemplateOperation::Call { state_inputs: Some(_), .. }
+                        | InterfaceCheckedTemplateOperation::Call { memory: Some(_), .. }
                         | InterfaceCheckedTemplateOperation::Conditional { .. }
                         | InterfaceCheckedTemplateOperation::Loop { .. }
                 ),
@@ -153,11 +186,12 @@ pub(super) fn validate_operation_type(
             Rule::ConstructTypeNotNamed,
         ),
         InterfaceCheckedTemplateOperation::Index { subject, call: None, .. } => ensure(
-            indexed_element_type(semantics, template, *subject) == Some(ty),
+            indexed_element_type(semantics, template, *subject)
+                .is_some_and(|element| element == ty || element == part(*subject)),
             Rule::ProjectedValueType,
         ),
         InterfaceCheckedTemplateOperation::Slice { subject, call: None, .. } => ensure(
-            matches!(type_at(semantics, ty), Some(InterfaceType::Slice(element))
+            matches!(type_at(semantics, part(*subject)), Some(InterfaceType::Slice(element))
                 if indexed_element_type(semantics, template, *subject) == Some(*element)),
             Rule::SliceType,
         ),
@@ -189,11 +223,12 @@ pub(super) fn validate_operation_type(
         }
         InterfaceCheckedTemplateOperation::NullableValue { subject } => ensure(
             matches!(node_type(template, *subject).and_then(|ty| unborrowed_type(semantics, ty)),
-                Some(InterfaceType::Nullable(value)) if *value == ty),
+                Some(InterfaceType::Nullable(value)) if *value == ty || *value == part(*subject)),
             Rule::ProjectedValueType,
         ),
         InterfaceCheckedTemplateOperation::TupleElement { subject, index } => ensure(
-            tuple_element_type(semantics, template, *subject, *index) == Some(ty),
+            tuple_element_type(semantics, template, *subject, *index)
+                .is_some_and(|element| element == ty || element == part(*subject)),
             Rule::ProjectedValueType,
         ),
         InterfaceCheckedTemplateOperation::Target { subject } => ensure(
@@ -202,6 +237,22 @@ pub(super) fn validate_operation_type(
             Rule::ProjectedValueType,
         ),
     }
+}
+
+/// Returns the type that a mutable borrow leads to.
+fn mutable_target(
+    semantics: &InterfaceSemantics,
+    ty: Option<crate::InterfaceTypeId>,
+) -> Option<crate::InterfaceTypeId> {
+    match type_at(semantics, ty?)? {
+        InterfaceType::Borrow { kind: bray_symbols::BorrowKind::Mutable, target } => Some(*target),
+        _ => None,
+    }
+}
+
+/// Returns whether a type is the unit type, which the memory of a template has.
+pub(super) fn is_unit(semantics: &InterfaceSemantics, ty: crate::InterfaceTypeId) -> bool {
+    matches!(type_at(semantics, ty), Some(InterfaceType::Tuple(elements)) if elements.is_empty())
 }
 
 /// Reports `rule` unless the checked condition holds.

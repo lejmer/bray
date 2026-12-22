@@ -527,6 +527,8 @@ define_diagnostic_kinds! {
     CheckingMissingMutationAuthority,
     /// An operation requires ownership of storage reached only through a borrow.
     CheckingMissingStorageOwnership,
+    /// An operation takes a slice or a trait view, which has no fixed size, as a value.
+    CheckingUnsizedValue,
     /// An operation reaches a union payload whose variant is not proven to be active.
     CheckingInactiveUnionPayload,
     /// A value leaving a scope retains a dependency on storage owned by that scope.
@@ -1069,6 +1071,7 @@ impl DiagnosticKind {
             Self::CheckingConflictingBorrow => 7036,
             Self::CheckingMissingMutationAuthority => 7037,
             Self::CheckingMissingStorageOwnership => 7039,
+            Self::CheckingUnsizedValue => 7190,
             Self::CheckingInactiveUnionPayload => 7141,
             Self::CheckingEscapingStorageDependency => 7113,
             Self::CheckingUndeclaredResultBorrow => 7151,
@@ -1474,6 +1477,7 @@ impl DiagnosticKind {
             Self::CheckingConflictingBorrow => "checking_conflicting_borrow",
             Self::CheckingMissingMutationAuthority => "checking_missing_mutation_authority",
             Self::CheckingMissingStorageOwnership => "checking_missing_storage_ownership",
+            Self::CheckingUnsizedValue => "checking_unsized_value",
             Self::CheckingInactiveUnionPayload => "checking_inactive_union_payload",
             Self::CheckingEscapingStorageDependency => "checking_escaping_storage_dependency",
             Self::CheckingUndeclaredResultBorrow => "checking_undeclared_result_borrow",

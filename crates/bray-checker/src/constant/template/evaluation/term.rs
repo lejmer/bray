@@ -1,9 +1,9 @@
 use crate::constant::operator::binary_operator;
 use bray_compiler_known::IntegerRepresentation;
 use bray_symbols::{
-    AnyConstantDefinitionId, ConstantBinaryOperation, ConstantInstanceKey, ConstantProjection, ConstantProjectionKind,
-    ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind, ImplementationInstanceId,
-    TargetSizedIntegerType, TypeId,
+    AnyConstantDefinitionId, AnySymbolId, ConstantBinaryOperation, ConstantInstanceKey, ConstantProjection,
+    ConstantProjectionKind, ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind,
+    ImplementationInstanceId, TargetSizedIntegerType, TypeData, TypeId,
 };
 
 use super::evaluator::TemplateEvaluator;
@@ -117,7 +117,17 @@ where
             bray_compiler_known::RepresentationRole::ScalarBool,
         );
 
-        let arguments = constant_arguments(values, self.arguments);
+        // A requirement observes the values that mutable borrows lead to.
+        let observed = match self.memory {
+            Some(_) => {
+                let memory = self.caller_memory();
+
+                self.arguments.iter().map(|argument| memory.observed(*argument)).collect()
+            }
+            None => self.arguments.to_vec(),
+        };
+
+        let arguments = constant_arguments(values, &observed);
 
         for (index, requirement) in requirements.iter().enumerate() {
             let established = if requirement.domain() == bray_symbols::PredicateDomain::Value {
@@ -149,7 +159,7 @@ where
                 evaluator.selected_implementation = self.selected_implementation;
                 evaluator.implementation_witnesses = self.implementation_witnesses;
                 evaluator.contextual_self = self.contextual_self;
-                evaluator.arguments = self.arguments;
+                evaluator.arguments = &observed;
 
                 let result = evaluator.evaluate_generic_inputs().and_then(|()| {
                     evaluator.evaluate_result(bray_bound_tree::CheckedTemplateKind::CallableContract, boolean)
@@ -274,14 +284,25 @@ where
             Ok(evaluator.intern_value(ty, ConstantValueKind::Boolean(active == variant)))
         }
         ConstantTermData::NullablePresent(value) => {
-            let value = evaluator.evaluate_term(*value, ty)?;
+            let contained = match evaluator.context.semantic_values().type_data(ty) {
+                TypeData::Nullable(contained) => *contained,
+                _ => ty,
+            };
+
+            let value = evaluator.evaluate_term(*value, contained)?;
 
             Ok(evaluator.intern_value(ty, ConstantValueKind::NullablePresent(value)))
         }
         ConstantTermData::Tuple(values) => {
+            let types = match evaluator.context.semantic_values().type_data(ty) {
+                TypeData::Tuple(types) => types.as_ref(),
+                _ => &[],
+            };
+
             let values = values
                 .iter()
-                .map(|value| evaluator.evaluate_term(*value, ty))
+                .enumerate()
+                .map(|(index, value)| evaluator.evaluate_term(*value, types.get(index).copied().unwrap_or(ty)))
                 .collect::<Result<Vec<_>, _>>()?;
 
             evaluator
@@ -294,7 +315,7 @@ where
         ConstantTermData::RepeatedArray { value, count } => {
             let data = evaluator.context.semantic_values().type_data(ty);
 
-            let bray_symbols::TypeData::Array { element, .. } = data else {
+            let TypeData::Array { element, .. } = data else {
                 panic!("checked repeated-array term retains its array type");
             };
 
@@ -315,9 +336,14 @@ where
             evaluator.repeat_array_value(value, count, ty)
         }
         ConstantTermData::Array(values) => {
+            let element = match evaluator.context.semantic_values().type_data(ty) {
+                TypeData::Array { element, .. } => *element,
+                _ => ty,
+            };
+
             let values = values
                 .iter()
-                .map(|value| evaluator.evaluate_term(*value, ty))
+                .map(|value| evaluator.evaluate_term(*value, element))
                 .collect::<Result<Vec<_>, _>>()?;
 
             evaluator
@@ -328,10 +354,7 @@ where
             Ok(evaluator.intern_value(ty, ConstantValueKind::Array(values.into())))
         }
         ConstantTermData::Product(fields) => {
-            let fields = fields
-                .iter()
-                .map(|field| evaluator.evaluate_term(field.1, ty).map(|value| (field.0, value)))
-                .collect::<Result<Vec<_>, _>>()?;
+            let fields = evaluate_fields(evaluator, fields, ty)?;
 
             evaluator
                 .budget
@@ -341,10 +364,7 @@ where
             Ok(evaluator.intern_value(ty, ConstantValueKind::Product(fields.into())))
         }
         ConstantTermData::Union { variant, fields } => {
-            let fields = fields
-                .iter()
-                .map(|field| evaluator.evaluate_term(field.1, ty).map(|value| (field.0, value)))
-                .collect::<Result<Vec<_>, _>>()?;
+            let fields = evaluate_fields(evaluator, fields, ty)?;
 
             evaluator
                 .budget
@@ -437,6 +457,43 @@ where
             panic!("constant term must be closed before evaluation, term: {term:?}, type: {ty:?}")
         }
     }
+}
+
+/// Evaluates the fields of a value of type `owner`. Each field has its own type.
+fn evaluate_fields<C, F>(
+    evaluator: &mut TemplateEvaluator<'_, C>,
+    fields: &[(F, ConstantTermId)],
+    owner: TypeId,
+) -> Result<Vec<(F, ConstantValueId)>, TemplateEvaluationFailure>
+where
+    C: CheckerRequestContext + ?Sized,
+    F: Copy + Into<AnySymbolId>,
+{
+    let context = evaluator.context;
+
+    let TypeData::Named { substitution, .. } = *context.semantic_values().type_data(owner) else {
+        // The value is an operand, and only its parts are used.
+        return fields
+            .iter()
+            .map(|(field, term)| Ok((*field, evaluator.evaluate_term(*term, owner)?)))
+            .collect();
+    };
+
+    fields
+        .iter()
+        .map(|(field, term)| {
+            let declared = context
+                .storage_declaration_type((*field).into())
+                .map_err(|error| evaluator.record_query_failure(error))?;
+
+            let ty = crate::constant::checked_substituted_type(context, declared.value(), substitution)
+                .map_err(|error| evaluator.record_query_failure(error))?;
+
+            let ty = ty.value().expect("a checked construction has fields with valid types");
+
+            Ok((*field, evaluator.evaluate_term(*term, ty)?))
+        })
+        .collect()
 }
 
 /// Whether the left operand of `&&` or `||` decides the result, so that the right one isn't evaluated.

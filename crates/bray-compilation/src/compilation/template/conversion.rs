@@ -3,10 +3,43 @@ use bray_bound_tree::{
     CheckedTemplateDispatch, CheckedTemplateNodeId, CheckedTemplateOperation, ConversionTarget, SelectedConversion,
 };
 
+use bray_symbols::{BorrowKind, TypeData, TypeId};
+
 use super::build::SourceTemplateBuilder;
 use crate::fact::FactQueryError;
 
 impl SourceTemplateBuilder<'_, '_, '_> {
+    /// Returns a shared borrow of what a mutable borrow leads to, or the value there, when `ty` doesn't take the mutable
+    /// borrow itself.
+    pub(super) fn shared_when_needed(
+        &mut self,
+        value: CheckedTemplateNodeId,
+        ty: TypeId,
+    ) -> Result<CheckedTemplateNodeId, FactQueryError> {
+        let values = self.context.semantic_values();
+
+        let ty = match values.type_data(ty) {
+            TypeData::Nullable(ty) => *ty,
+            _ => ty,
+        };
+
+        let TypeData::Borrow { kind: BorrowKind::Mutable, target } = *values.type_data(self.node_type(value)) else {
+            return Ok(value);
+        };
+
+        match *values.type_data(ty) {
+            _ if !self.kind.runs_code() => Ok(value),
+            TypeData::Borrow { kind: BorrowKind::Mutable, .. } => Ok(value),
+            TypeData::Borrow { kind: BorrowKind::Shared, .. } => {
+                let operand = self.load(value);
+                let ty = values.intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target })?;
+
+                Ok(self.push_node(CheckedTemplateOperation::Borrow { kind: BorrowKind::Shared, operand }, ty))
+            }
+            _ => self.reached_value(value, ty),
+        }
+    }
+
     pub(super) fn conversion_operation(
         &mut self,
         value: CheckedTemplateNodeId,
@@ -32,13 +65,17 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             | ConversionTarget::NullablePresent
             | ConversionTarget::BuiltInScalar
             | ConversionTarget::CVariadicPromotion => {
+                let value = self.shared_when_needed(value, conversion.target_type())?;
+
                 return Ok(CheckedTemplateOperation::Convert { value, target: conversion.target_type() });
             }
         };
 
         let (callable, substitution) = (callable.definition().symbol(), callable.substitution());
 
-        Ok(CheckedTemplateOperation::call(callable, substitution, [value], Some(dispatch)))
+        let call = CheckedTemplateOperation::call(callable, substitution, [value], Some(dispatch));
+
+        self.called(call, conversion.target_type())
     }
 
     fn composite_conversion(

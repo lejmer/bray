@@ -102,7 +102,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         node
     }
 
-    fn node(&self, node: CheckedTemplateNodeId) -> &CheckedTemplateNode {
+    pub(in crate::compilation::template) fn node(&self, node: CheckedTemplateNodeId) -> &CheckedTemplateNode {
         &self.nodes[usize::try_from(node.raw()).expect("checked template node fits host")]
     }
 }

@@ -183,6 +183,8 @@ pub enum CheckedTemplateOperation<I: SemanticIds = SymbolIds> {
         /// The receiver-first mutable inputs whose final state the caller reads.
         /// It is present, and may be empty, for a callable that isn't declared `const`.
         state_inputs: Option<Arc<[u32]>>,
+        /// The memory that the call can change. The memory after the call is its only state output.
+        memory: Option<CheckedTemplateNodeId>,
         /// Saved implementation declarations and generic applications in lookup priority order.
         #[expect(
             clippy::type_complexity,
@@ -327,6 +329,37 @@ pub enum CheckedTemplateOperation<I: SemanticIds = SymbolIds> {
     /// Reads one explicitly materialized template-local temporary.
     #[semantic(tag = 11)]
     Temporary(CheckedTemplateTemporaryId),
+    /// The memory at the start of a body: the caller's variables, and the variables of this body, which have no value
+    /// yet. Only variables that a mutable borrow can name live in memory.
+    #[semantic(tag = 34)]
+    Memory {
+        /// The number of variables of this body.
+        cells: u32,
+    },
+    /// The place of a variable of this body.
+    #[semantic(tag = 35)]
+    Cell {
+        /// The number of the variable in this body.
+        cell: u32,
+    },
+    /// Reads the value at a place.
+    #[semantic(tag = 36)]
+    Load {
+        /// The memory that is read.
+        memory: CheckedTemplateNodeId,
+        /// The mutable borrow that names the place.
+        place: CheckedTemplateNodeId,
+    },
+    /// The memory after the value at a place is replaced.
+    #[semantic(tag = 37)]
+    Store {
+        /// The memory before the change.
+        memory: CheckedTemplateNodeId,
+        /// The mutable borrow that names the place.
+        place: CheckedTemplateNodeId,
+        /// The new value.
+        value: CheckedTemplateNodeId,
+    },
 }
 
 impl<I: SemanticIds> CheckedTemplateOperation<I> {
@@ -384,6 +417,7 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
             arguments,
             ordinals: shared_slice(ordinals),
             state_inputs: None,
+            memory: None,
             implementation_witnesses: Arc::from([]),
             dispatch,
         }
@@ -403,6 +437,7 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
             arguments: shared_slice(arguments),
             ordinals: shared_slice(ordinals),
             state_inputs: None,
+            memory: None,
             implementation_witnesses: Arc::from([]),
             dispatch,
         }
@@ -448,6 +483,7 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
         ordinal: u32,
     ) -> Option<(Option<CheckedTemplateNodeId>, Option<CheckedTemplateNodeId>)> {
         match self {
+            Self::Call { memory: Some(memory), .. } => (ordinal == 0).then_some((Some(*memory), None)),
             Self::Call { .. } => self.state_argument(ordinal).map(|value| (Some(value), None)),
             Self::Conditional { state_outputs, .. } => state_outputs.get(usize::try_from(ordinal).ok()?).copied(),
             Self::Loop { next, outputs, .. } => {
@@ -466,6 +502,17 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
         };
 
         *state_inputs = Some(shared_slice(inputs));
+
+        self
+    }
+
+    /// Lets the call read and change the caller's memory.
+    pub fn with_memory(mut self, memory: Option<CheckedTemplateNodeId>) -> Self {
+        let Self::Call { memory: current, .. } = &mut self else {
+            panic!("only a call reads and changes the memory of its caller");
+        };
+
+        *current = memory;
 
         self
     }
@@ -491,10 +538,24 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
     /// Rebinds operand identities when applying a checked graph to existing inputs.
     pub fn map_node_references(&mut self, mut map: impl FnMut(CheckedTemplateNodeId) -> CheckedTemplateNodeId) {
         match self {
-            Self::Call { arguments, .. } | Self::Tuple(arguments) | Self::Array(arguments) => {
+            Self::Call { arguments, memory, .. } => {
+                for argument in Arc::make_mut(arguments).iter_mut().chain(memory) {
+                    *argument = map(*argument);
+                }
+            }
+            Self::Tuple(arguments) | Self::Array(arguments) => {
                 for argument in Arc::make_mut(arguments) {
                     *argument = map(*argument);
                 }
+            }
+            Self::Load { memory, place } => {
+                *memory = map(*memory);
+                *place = map(*place);
+            }
+            Self::Store { memory, place, value } => {
+                *memory = map(*memory);
+                *place = map(*place);
+                *value = map(*value);
             }
             Self::Construct { fields, .. } => {
                 for field in Arc::make_mut(fields) {
@@ -584,6 +645,8 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
             | Self::Input(_)
             | Self::Constant { .. }
             | Self::Declaration { .. }
+            | Self::Memory { .. }
+            | Self::Cell { .. }
             | Self::Temporary(_) => {}
         }
     }
@@ -594,10 +657,24 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
         mut visit: impl FnMut(CheckedTemplateNodeId) -> Result<(), E>,
     ) -> Result<(), E> {
         match self {
-            Self::Call { arguments, .. } | Self::Tuple(arguments) | Self::Array(arguments) => {
+            Self::Call { arguments, memory, .. } => {
+                for argument in arguments.iter().chain(memory) {
+                    visit(*argument)?;
+                }
+            }
+            Self::Tuple(arguments) | Self::Array(arguments) => {
                 for argument in arguments.iter() {
                     visit(*argument)?;
                 }
+            }
+            Self::Load { memory, place } => {
+                visit(*memory)?;
+                visit(*place)?;
+            }
+            Self::Store { memory, place, value } => {
+                visit(*memory)?;
+                visit(*place)?;
+                visit(*value)?;
             }
             Self::Construct { fields, .. } => {
                 for field in fields.iter() {
@@ -686,6 +763,8 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
             | Self::Input(_)
             | Self::Constant { .. }
             | Self::Declaration { .. }
+            | Self::Memory { .. }
+            | Self::Cell { .. }
             | Self::Temporary(_) => {}
         }
 

@@ -13,6 +13,8 @@ use bray_source::SourceSpan;
 use bray_symbols::TypeId;
 use std::collections::BTreeMap;
 
+use crate::compilation::template::state::StateOwner;
+
 pub(in crate::compilation) struct SourceTemplateInput {
     pub(in crate::compilation::template) kind: CheckedTemplateInputKind,
     pub(in crate::compilation) target: Option<BoundReferenceTarget>,
@@ -120,7 +122,7 @@ pub(in crate::compilation) fn build_source_template(
         builder.open_region(region, result_type);
 
         let result = builder.expression(root)?;
-        let result = builder.converted(result, result_type);
+        let result = builder.converted(result, result_type)?;
 
         builder.finish_exit(region, result)?
     };
@@ -129,26 +131,6 @@ pub(in crate::compilation) fn build_source_template(
         builder.exits.is_empty(),
         "checked template resolves every selected value boundary"
     );
-
-    for (target, id) in &builder.input_ids {
-        let input = &mut builder.inputs[usize::try_from(id.raw()).expect("checked input fits host")];
-
-        if input.state_output().is_some() {
-            let binding = bray_bound_tree::StorageBindingTarget::from_reference_target(*target)
-                .and_then(|target| builder.storage.binding(target))
-                .expect("mutable formal retains its storage binding");
-
-            let root = match binding {
-                bray_bound_tree::StorageBinding::Identity(root) => root,
-                bray_bound_tree::StorageBinding::Access(access) => builder
-                    .storage
-                    .root_identity(access)
-                    .expect("mutable formal frame retains its entry storage"),
-            };
-
-            *input = input.clone().with_state_output(Some(builder.state_values[&root]));
-        }
-    }
 
     if builder.diagnostics.has_errors() {
         return Ok(DiagnosticResult::new(None, builder.diagnostics));
@@ -172,18 +154,12 @@ pub(in crate::compilation) fn build_source_template(
 
     sources.resize(builder.nodes.len(), whole);
 
-    let template = CheckedTemplate::from_checked_parts(
-        request.kind,
-        builder.inputs,
-        builder.nodes,
-        builder.temporaries,
-        result,
-        request.behavior,
-    );
+    let diagnostics = std::mem::take(&mut builder.diagnostics);
+    let template = builder.finish(result, request.behavior, &mut sources);
 
     let template = SourceTemplate { template, sources: sources.into() };
 
-    Ok(DiagnosticResult::new(Some(template), builder.diagnostics))
+    Ok(DiagnosticResult::new(Some(template), diagnostics))
 }
 
 pub(in crate::compilation) struct SourceTemplateBuilder<'context, 'compilation, 'unit> {
@@ -205,10 +181,13 @@ pub(in crate::compilation) struct SourceTemplateBuilder<'context, 'compilation, 
     pub(in crate::compilation::template) temporaries: Vec<bray_bound_tree::CheckedTemplateTemporary>,
     pub(super) expression_nodes: BTreeMap<BoundExpressionId, (CheckedTemplateNodeId, Option<CheckedTemplateNodeId>)>,
     pub(in crate::compilation::template) bindings: BTreeMap<BoundReferenceTarget, CheckedTemplateNodeId>,
-    /// The storage that each local with a mutable borrow reaches, where this template holds that storage.
-    pub(in crate::compilation::template) borrowed_paths: BTreeMap<BoundReferenceTarget, bray_bound_tree::StoragePath>,
-    pub(in crate::compilation::template) state_values:
-        BTreeMap<bray_bound_tree::StorageIdentityId, CheckedTemplateNodeId>,
+    /// The variables that a mutable borrow names somewhere in the code.
+    pub(in crate::compilation::template) borrowed: std::collections::BTreeSet<bray_bound_tree::StorageIdentityId>,
+    /// The mutable borrow of each variable that has a place in memory.
+    pub(in crate::compilation::template) places: BTreeMap<bray_bound_tree::StorageIdentityId, CheckedTemplateNodeId>,
+    /// The number of variables that this template has in memory.
+    pub(in crate::compilation::template) cells: u32,
+    pub(in crate::compilation::template) state_values: BTreeMap<super::super::state::StateOwner, CheckedTemplateNodeId>,
     pub(in crate::compilation::template) state_changes: Vec<super::super::state::StateChange>,
     pub(in crate::compilation::template) loops: Vec<super::super::iteration::LoopScope>,
     pub(in crate::compilation::template) path: super::super::control::TemplatePath,
@@ -228,12 +207,6 @@ pub(in crate::compilation) struct SourceTemplateBuilder<'context, 'compilation, 
 }
 
 impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation, 'unit> {
-    /// Whether the template computes a value by running code, which can change its own storage. The other templates only
-    /// observe values.
-    pub(in crate::compilation::template) fn runs_code(&self) -> bool {
-        self.kind == CheckedTemplateKind::ConstantCallableBody || self.kind.is_initializer()
-    }
-
     pub(super) fn new(
         context: &'context CompilationBindingContext<'compilation>,
         request: &SourceTemplateRequest<'unit>,
@@ -246,7 +219,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
         let mut input_ids = BTreeMap::new();
         let mut nodes = Vec::new();
         let bindings = BTreeMap::new();
-        let mut state_values = BTreeMap::new();
+        let mut variables = Vec::new();
 
         for input in &request.inputs {
             let id = CheckedTemplateInputId::new(index(inputs.len()));
@@ -262,12 +235,11 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                 .and_then(bray_bound_tree::StorageBindingTarget::from_reference_target)
                 .and_then(|target| request.storage.binding(target));
 
-            let state_type = (request.kind == CheckedTemplateKind::ConstantCallableBody)
-                .then(|| mutable_referent(context, request.storage, input.ty, binding))
-                .flatten();
-
-            let ty = state_type.unwrap_or(input.ty);
-            let mut checked = CheckedTemplateInput::new(input.kind.clone(), ty);
+            let ty = if request.kind.runs_code() && input.kind == CheckedTemplateInputKind::Receiver {
+                receiver_type(context, request.storage, input.ty, binding)?
+            } else {
+                input.ty
+            };
 
             let root = binding.and_then(|binding| match binding {
                 bray_bound_tree::StorageBinding::Identity(root) => Some(root),
@@ -278,22 +250,17 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                 let value = CheckedTemplateNodeId::new(index(nodes.len()));
 
                 nodes.push(CheckedTemplateNode::new(CheckedTemplateOperation::Input(id), ty));
-
-                state_values.insert(root, value);
-
-                if state_type.is_some() {
-                    checked = checked.with_state_output(Some(value));
-                }
+                variables.push((root, value));
             }
 
-            inputs.push(checked);
+            inputs.push(CheckedTemplateInput::new(input.kind.clone(), ty));
         }
 
         let generator_observations = context
             .compilation()
             .generator_observations(request.unit.key(), context.cancellation())?;
 
-        Ok(Self {
+        let mut builder = Self {
             generator_observations,
             generator_values: BTreeMap::new(),
             generator_targets: BTreeMap::new(),
@@ -313,8 +280,10 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
             temporaries: Vec::new(),
             expression_nodes: BTreeMap::new(),
             bindings,
-            borrowed_paths: BTreeMap::new(),
-            state_values,
+            borrowed: super::super::place::borrowed_variables(request.storage),
+            places: BTreeMap::new(),
+            cells: 0,
+            state_values: BTreeMap::new(),
             state_changes: Vec::new(),
             loops: Vec::new(),
             path: super::super::control::TemplatePath::Always,
@@ -323,7 +292,98 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
             exits: Vec::new(),
             diagnostics: DiagnosticBag::new(),
             pattern_values: BTreeMap::new(),
-        })
+        };
+
+        if builder.kind.runs_code() {
+            let unit = context.semantic_values().intern_type(bray_symbols::TypeData::tuple([]))?;
+
+            let memory = builder.push_node(CheckedTemplateOperation::Memory { cells: 0 }, unit);
+
+            builder.state_values.insert(StateOwner::Memory, memory);
+        }
+
+        for (root, value) in variables {
+            if builder.kind.runs_code() && builder.borrowed.contains(&root) {
+                builder.introduce_variable(root, value)?;
+            } else {
+                builder.state_values.insert(root.into(), value);
+            }
+        }
+
+        Ok(builder)
+    }
+
+    /// Completes the template. Code that never uses its memory has none.
+    fn finish(
+        mut self,
+        mut result: CheckedTemplateNodeId,
+        behavior: CheckedTemplateBehavior,
+        sources: &mut Vec<SourceSpan>,
+    ) -> CheckedTemplate {
+        let mut last = self.state_values.get(&StateOwner::Memory).copied();
+
+        let first = self
+            .nodes
+            .iter()
+            .position(|node| matches!(node.operation(), CheckedTemplateOperation::Memory { .. }));
+
+        if let (Some(first), Some(unit)) = (first, last.map(|last| self.node_type(last))) {
+            let id = CheckedTemplateNodeId::new(index(first));
+
+            self.nodes[first] = CheckedTemplateNode::new(CheckedTemplateOperation::Memory { cells: self.cells }, unit);
+
+            let is_used = self.nodes.iter().any(|node| {
+                node.operation()
+                    .try_for_each_node_reference(|node| {
+                        if node == id {
+                            Err(())
+                        } else {
+                            Ok(())
+                        }
+                    })
+                    .is_err()
+            });
+
+            if last == Some(id) {
+                last = None;
+            }
+
+            if !is_used {
+                let moved = |node: CheckedTemplateNodeId| {
+                    if node > id {
+                        CheckedTemplateNodeId::new(node.raw() - 1)
+                    } else {
+                        node
+                    }
+                };
+
+                self.nodes.remove(first);
+                sources.remove(first);
+
+                for node in &mut self.nodes {
+                    let mut operation = node.operation().clone();
+
+                    operation.map_node_references(moved);
+
+                    *node = CheckedTemplateNode::new(operation, node.ty())
+                        .with_unsigned_integer_bits(node.unsigned_integer_bits());
+                }
+
+                for temporary in &mut self.temporaries {
+                    *temporary =
+                        bray_bound_tree::CheckedTemplateTemporary::new(moved(temporary.initializer()), temporary.ty());
+                }
+
+                result = moved(result);
+            }
+        }
+
+        CheckedTemplate::from_checked_parts(self.kind, self.inputs, self.nodes, self.temporaries, result, behavior)
+            .with_memory(last)
+    }
+
+    pub(in crate::compilation::template) fn node_type(&self, node: CheckedTemplateNodeId) -> TypeId {
+        self.node(node).ty()
     }
 }
 
@@ -331,27 +391,34 @@ pub(in crate::compilation::template) fn index(length: usize) -> u32 {
     u32::try_from(length).expect("checked source template identity fits its bound unit")
 }
 
-/// Returns the type of the storage that a body can change through an input. The type of a receiver input leaves out its
-/// borrow, which the storage plan keeps.
-fn mutable_referent(
+/// Returns the type of a receiver with its borrow when the code can change the receiver. The declared type of a receiver
+/// leaves out the borrow, which the storage plan keeps.
+fn receiver_type(
     context: &CompilationBindingContext<'_>,
     storage: &bray_bound_tree::StoragePlan,
     ty: TypeId,
     binding: Option<bray_bound_tree::StorageBinding>,
-) -> Option<TypeId> {
-    if let bray_symbols::TypeData::Borrow { kind: bray_symbols::BorrowKind::Mutable, target } =
-        context.semantic_values().type_data(ty)
-    {
-        return Some(*target);
-    }
-
+) -> Result<TypeId, FactQueryError> {
     let Some(bray_bound_tree::StorageBinding::Access(access)) = binding else {
-        return None;
+        return Ok(ty);
     };
 
-    let capability = storage.access(access)?.root().borrow_capability()?;
+    let is_mutable = storage
+        .access(access)
+        .and_then(|access| access.root().borrow_capability())
+        .and_then(|capability| storage.borrow_capability(capability))
+        .is_some_and(|capability| capability.kind() == bray_symbols::BorrowKind::Mutable);
 
-    (storage.borrow_capability(capability)?.kind() == bray_symbols::BorrowKind::Mutable).then_some(ty)
+    if !is_mutable {
+        return Ok(ty);
+    }
+
+    let ty = bray_symbols::TypeData::Borrow {
+        kind: bray_symbols::BorrowKind::Mutable,
+        target: ty,
+    };
+
+    Ok(context.semantic_values().intern_type(ty)?)
 }
 
 pub(in crate::compilation::template) fn incomplete(reason: &'static str) -> FactQueryError {

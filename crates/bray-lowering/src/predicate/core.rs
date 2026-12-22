@@ -421,6 +421,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                 arguments,
                 ordinals,
                 state_inputs,
+                memory: _,
                 dispatch,
                 implementation_witnesses,
             } => {

@@ -1,9 +1,8 @@
 use crate::fact::FactQueryError;
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundStructuredExpressionKind, CheckedTemplateInput,
-    CheckedTemplateKind, CheckedTemplateNode, CheckedTemplateNodeId, CheckedTemplateOperation, SelectedOperation,
-    SemanticSelection,
+    BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, CheckedTemplateInput, CheckedTemplateKind,
+    CheckedTemplateNode, CheckedTemplateNodeId, CheckedTemplateOperation, SelectedOperation, SemanticSelection,
 };
 use bray_symbols::{ConstantBinaryOperation, TypeData, TypeId};
 
@@ -23,7 +22,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
             panic!("checked pattern test has one pattern");
         };
 
-        let subject = self.expression(*subject)?;
+        let subject = self.operand(*subject)?;
 
         self.bind_pattern_value(*pattern, subject)?;
 
@@ -98,47 +97,24 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
         }
     }
 
+    /// Builds the value of an expression as its storage has it now.
     pub(in crate::compilation::template) fn place_expression(
+        &mut self,
+        expression: BoundExpressionId,
+    ) -> Result<CheckedTemplateNodeId, FactQueryError> {
+        let location = self.location(expression)?;
+        let value = self.read(location);
+
+        self.sources.resize(self.nodes.len(), expression);
+
+        Ok(value)
+    }
+
+    /// Computes the value of an expression that doesn't name storage.
+    pub(in crate::compilation::template) fn computed(
         &mut self,
         expression_id: BoundExpressionId,
     ) -> Result<CheckedTemplateNodeId, FactQueryError> {
-        // Consume the owning alias analysis for value reads. An alias binding's initializer
-        // is not a new snapshot of the storage reached by subsequent accesses.
-        if self.types.expression(expression_id).is_some_and(|ty| {
-            !matches!(
-                self.context.semantic_values().type_data(ty.ty()),
-                bray_symbols::TypeData::Borrow { .. }
-            )
-        }) {
-            let path = self
-                .storage
-                .node_plans(expression_id.into())
-                .filter(|plan| plan.purpose() == bray_bound_tree::StorageAccessPurpose::Read)
-                .find_map(|plan| self.access_path(plan.access()));
-
-            if let Some(path) = path
-                && let Some(root) = self.current_state(path.root)
-            {
-                let value = self.project_path(root, &path.projections)?;
-
-                return Ok(value);
-            }
-        }
-
-        let target = match self.unit.view().expression(expression_id) {
-            Some(BoundExpression::Name(name)) => Some(name.target()),
-            Some(BoundExpression::PatternReference(reference)) => {
-                Some(BoundReferenceTarget::Local(reference.binding().into()))
-            }
-            _ => None,
-        };
-
-        if let Some(target) = target
-            && let Some(node) = self.reference_value(target)?
-        {
-            return Ok(node);
-        }
-
         if let Some((node, _)) = self.expression_nodes.get(&expression_id) {
             return Ok(*node);
         }
@@ -336,16 +312,18 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                         return Err(incomplete("invalid_borrow_operand_count"));
                     };
 
-                    if let Some(path) = self.borrowed_path(expression_id)? {
-                        let (_, value) = self.prepare_state_path(&path)?;
+                    let kind = expression.borrow_kind().ok_or_else(|| incomplete("missing_borrow_kind"))?;
+
+                    if kind == bray_symbols::BorrowKind::Mutable && self.kind.runs_code() {
+                        let target = self.mutable_target(ty).expect("a mutable borrow has its own type");
+                        let value = self.mutable_place(*operand, target)?;
 
                         return Ok(CheckedTemplateOperation::Sequence { before: value, value });
                     }
 
-                    Ok(CheckedTemplateOperation::Borrow {
-                        kind: expression.borrow_kind().ok_or_else(|| incomplete("missing_borrow_kind"))?,
-                        operand: self.place_expression(*operand)?,
-                    })
+                    let operand = self.place_expression(*operand)?;
+
+                    Ok(CheckedTemplateOperation::Borrow { kind, operand })
                 }
                 BoundStructuredExpressionKind::ElementIndex | BoundStructuredExpressionKind::SliceIndex => {
                     self.index(expression_id, expression)
@@ -398,31 +376,12 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                 }
                 _ => Err(incomplete("unsupported_structured_expression")),
             },
-            BoundExpression::MemberAccess(member) => {
-                if member.selector() == Some(&bray_bound_tree::BoundMemberSelector::Target) {
-                    return self.target_selection(member.receiver());
+            BoundExpression::MemberAccess(_) => match self.selections.expression(expression_id) {
+                Some(SemanticSelection::Operation(SelectedOperation::Construction(construction))) => {
+                    self.construction(construction)
                 }
-
-                if let Some(bray_bound_tree::BoundMemberSelector::TupleElement(index)) = member.selector() {
-                    return Ok(CheckedTemplateOperation::TupleElement {
-                        subject: self.place_expression(member.receiver())?,
-                        index: bray_symbols::SymbolOrdinal::new(*index),
-                    });
-                }
-
-                match self.selections.expression(expression_id) {
-                    Some(SemanticSelection::Operation(SelectedOperation::Member(target))) => {
-                        Ok(CheckedTemplateOperation::Project {
-                            subject: self.place_expression(member.receiver())?,
-                            member: target.member(),
-                        })
-                    }
-                    Some(SemanticSelection::Operation(SelectedOperation::Construction(construction))) => {
-                        self.construction(construction)
-                    }
-                    _ => Err(incomplete("invalid_member_access_selection")),
-                }
-            }
+                _ => Err(incomplete("invalid_member_access_selection")),
+            },
             _ => Err(incomplete("unsupported_template_expression")),
         }
     }

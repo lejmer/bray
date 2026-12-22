@@ -181,7 +181,8 @@ impl ConstantCallResolver for CompilationConstantCallResolver<'_> {
         )
         .with_implementation_witnesses(witnesses)
         .with_observation(request.is_observation())
-        .with_checked_caller(request.has_checked_caller());
+        .with_checked_caller(request.has_checked_caller())
+        .with_memory(request.memory());
 
         match self.compilation.constant_call_with_cancellation(&request, self.cancellation) {
             Ok(result) => match result.value() {
@@ -440,7 +441,8 @@ impl Compilation {
         )
         .with_implementation_witnesses(request.implementation_witnesses())
         .with_observation(request.is_observation())
-        .with_checked_caller(request.has_checked_caller());
+        .with_checked_caller(request.has_checked_caller())
+        .with_memory(request.memory());
 
         let cell = self.state.constant_calls.cell(key.clone())?;
 
@@ -518,7 +520,8 @@ impl Compilation {
         )
         .with_implementation_witnesses(key.implementation_witnesses().iter().copied())
         .with_observation(key.is_observation())
-        .with_checked_caller(key.has_checked_caller());
+        .with_checked_caller(key.has_checked_caller())
+        .with_memory(key.memory());
 
         let evaluated = checker_result(evaluate_constant_call(
             &context,
@@ -529,13 +532,7 @@ impl Compilation {
             contract.requirements(),
             || match target {
                 bray_checker::ConstantCallTarget::Declaration(callable) => {
-                    match self.compiler_known_constant_call(
-                        *callable,
-                        key.arguments(),
-                        result_type,
-                        key.limits(),
-                        cancellation,
-                    ) {
+                    match self.compiler_known_constant_call(*callable, &request, cancellation) {
                         Ok(result) => bray_checker::CheckerOutcome::Complete(result),
                         Err(error) => bray_checker::CheckerOutcome::UpstreamFailure(error),
                     }
@@ -649,11 +646,11 @@ impl Compilation {
     fn compiler_known_constant_call(
         &self,
         callable: bray_symbols::CallableInstanceData,
-        arguments: &[bray_symbols::ConstantValueId],
-        result_type: bray_symbols::TypeId,
-        limits: bray_checker::ConstantEvaluationLimits,
+        request: &ConstantCallRequest,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<Option<EvaluatedConstantCall>>, FactQueryError> {
+        let (arguments, result_type, limits) = (request.arguments(), request.result_type(), request.limits());
+
         let context = self.checker_context(cancellation)?;
 
         let hook = context
@@ -685,6 +682,7 @@ impl Compilation {
             callable,
             hook.hook(),
             arguments,
+            request.memory(),
             result_type,
             limits,
         ))

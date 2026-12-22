@@ -550,7 +550,7 @@ impl Compilation {
                 );
 
             match data.kind() {
-                bray_symbols::ConstantValueKind::Borrowed(_) => {
+                bray_symbols::ConstantValueKind::Borrowed(_) | bray_symbols::ConstantValueKind::Place { .. } => {
                     panic!("constant observation reached materialized static output")
                 }
                 bray_symbols::ConstantValueKind::StaticAddress(reference) => {

@@ -45,7 +45,7 @@ pub fn demanded_constants<'a>(units: impl IntoIterator<Item = &'a MirUnit>) -> C
 /// Returns constant values directly retained by one aggregate constant.
 pub fn child_constants(kind: &ConstantValueKind) -> impl Iterator<Item = ConstantValueId> {
     let values: Vec<_> = match kind {
-        ConstantValueKind::Borrowed(_) => {
+        ConstantValueKind::Borrowed(_) | ConstantValueKind::Place { .. } => {
             panic!("constant observation reached generated-code demands")
         }
         ConstantValueKind::NullablePresent(value) => vec![*value],
