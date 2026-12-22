@@ -5,7 +5,7 @@ use bray_package_interface::{ImportedImplementation, ImportedSemanticRecord, Int
 use bray_symbols::{
     AnySymbolId, CallFacts, CallableContractTemplate, CallableSignatureTemplate, GenericArgumentTemplate,
     GenericDeclarationTemplate, GenericOwnerId, ImportedSemanticAddress, PredicateDefinitionState,
-    PredicateSemanticSummary, TraitApplicationTemplate, UnevaluatedDefaultTemplate,
+    PredicateDefinitionSymbolId, PredicateSemanticSummary, TraitApplicationTemplate, UnevaluatedDefaultTemplate,
 };
 
 use crate::compilation::binder::CompilationBindingContext;
@@ -76,6 +76,7 @@ pub(super) fn imported_callable_parameter_default(
 
 pub(super) fn imported_predicate_definition(
     context: &CompilationBindingContext<'_>,
+    owner: PredicateDefinitionSymbolId,
     address: ImportedSemanticAddress,
 ) -> BindingQueryResult<DiagnosticResult<PredicateDefinitionState>> {
     let result = imported_records(context, address, InterfaceSemanticRecordKind::PredicateDefinition)?;
@@ -88,7 +89,12 @@ pub(super) fn imported_predicate_definition(
         ));
     };
 
-    Ok(DiagnosticResult::new(*definition.state(), result.diagnostics().clone()))
+    let rejection = target_mismatch(context, owner.into_any(), address)?;
+
+    Ok(DiagnosticResult::new(
+        *definition.state(),
+        result.diagnostics().merged(&rejection),
+    ))
 }
 
 pub(super) fn imported_predicate_signature(
@@ -341,8 +347,20 @@ pub(in crate::compilation) fn imported_target_dependencies(
         .collect())
 }
 
-/// Rejects an imported callable whose results or contract read target facts that differ here.
-pub(super) fn target_mismatch(
+/// Returns which target properties and layouts an imported record depends on.
+pub(in crate::compilation) fn imported_target_inputs(
+    context: &CompilationBindingContext<'_>,
+    address: ImportedSemanticAddress,
+) -> BindingQueryResult<bray_symbols::TargetInputs> {
+    let recorded = imported_target_dependencies(context, address)?;
+
+    Ok(bray_symbols::TargetInputs::new(
+        recorded.iter().map(bray_symbols::TargetDependency::input),
+    ))
+}
+
+/// Rejects an imported declaration whose results, contract or condition read target facts that differ here.
+pub(in crate::compilation) fn target_mismatch(
     context: &CompilationBindingContext<'_>,
     owner: AnySymbolId,
     address: ImportedSemanticAddress,

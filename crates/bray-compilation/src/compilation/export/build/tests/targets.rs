@@ -167,6 +167,98 @@ fn a_target_property_in_a_contract_rejects_the_import_on_another_target() {
 }
 
 #[test]
+fn a_target_property_in_a_condition_rejects_the_import_on_another_target() {
+    const REQUIRING: &str = r#"
+        module app;
+
+        using example.package.api.named;
+
+        func caller(pos value: bool)
+            requires(example.package.api.named(value = value))
+        {
+        }
+    "#;
+
+    const CREATING: &str = r#"
+        module app;
+
+        using example.package.api.Item;
+
+        func caller() -> example.package.api.Item
+        {
+            return example.package.api.Item { value = true };
+        }
+    "#;
+
+    const RELYING: &str = r#"
+        module app;
+
+        using example.package.api.Item;
+
+        func caller(pos item: &example.package.api.Item) -> bool
+            ensures(result)
+        {
+            return item.value;
+        }
+    "#;
+
+    const IMPLEMENTING: &str = r#"
+        module app;
+
+        using example.package.api.Counted;
+
+        struct Pair { first: u32; }
+
+        impl PairCounted = Pair(example.package.api.Counted)
+        {
+            const func count() -> usize ensures(result == 1) executes(pure, total) { return 1; }
+        }
+    "#;
+
+    const CONSTRAINED: &str = r#"
+        module app;
+
+        using example.package.api.Counted;
+
+        func caller<T>(pos value: &T) -> usize
+            with(T: example.package.api.Counted)
+            ensures(result > 0)
+        {
+            return value.count();
+        }
+    "#;
+
+    for (declaration, source) in [
+        ("predicate named(value: bool) = value == NAMED;", REQUIRING),
+        (
+            "predicate named(value: bool) = inner(value = value); predicate inner(value: bool) = value == NAMED;",
+            REQUIRING,
+        ),
+        (
+            "predicate named(value: bool) = value == NAMED;
+            func flag() -> bool ensures(named(value = result)) { return NAMED; }",
+            CALLER,
+        ),
+        ("struct Item requires(self.value == NAMED) { value: bool; }", CREATING),
+        ("struct Item requires(self.value == NAMED) { value: bool; }", RELYING),
+        (
+            "trait Counted requires(NAMED && self.count() > 0) { const func count() -> usize executes(pure, total); }",
+            IMPLEMENTING,
+        ),
+        (
+            "trait Counted requires(NAMED && self.count() > 0) { const func count() -> usize executes(pure, total); }",
+            CONSTRAINED,
+        ),
+    ] {
+        let provider = provider(&format!(
+            "const NAMED: bool = target.identity.SYSTEM == \"{{system}}\";\n{declaration}"
+        ));
+
+        assert_loads_only_on_its_target(&provider, source);
+    }
+}
+
+#[test]
 fn a_portable_result_loads_on_another_target() {
     let provider = provider(
         r#"
@@ -433,7 +525,7 @@ fn assert_loads_only_on_its_target(provider: &Compilation, source: &str) {
     only_mismatch(&other);
 }
 
-/// Returns the one error that rejects an imported callable.
+/// Returns the one error that rejects an imported declaration.
 fn only_mismatch(consumer: &Compilation) -> bray_diagnostics::Diagnostic {
     let mismatches = consumer
         .check_diagnostics()
@@ -444,7 +536,7 @@ fn only_mismatch(consumer: &Compilation) -> bray_diagnostics::Diagnostic {
 
     let [mismatch] = &mismatches[..] else {
         panic!(
-            "another target must reject the callable once: {:?}",
+            "another target must reject the declaration once: {:?}",
             consumer.check_diagnostics()
         );
     };

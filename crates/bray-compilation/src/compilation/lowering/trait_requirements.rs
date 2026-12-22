@@ -95,7 +95,10 @@ impl Compilation {
                     trusted: Vec::new(),
                     implied: Vec::new(),
                     implied_trusted: Vec::new(),
+                    traits: Vec::new(),
                 });
+
+                requirement.traits.push(declaration);
 
                 for (condition, domain) in self.required_by_trait(*implemented, cancellation)? {
                     if domain == PredicateDomain::Trusted {

@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use bray_bound_tree::{BoundUnitKey, StoragePlan};
@@ -22,8 +22,8 @@ use bray_ir::{
 use bray_lowering::{CompileTimeUnit, EndCalls};
 use bray_source::{SourceSpan, TextRange};
 use bray_symbols::{
-    CallFacts, CallableSymbolId, DeclaredCopyContract, ExecutionProperty, NamedTypeSymbolId, StructSymbolId,
-    SymbolGraph, TargetInputs, TypeData, TypeId,
+    AnySymbolId, CallFacts, CallableSymbolId, DeclaredCopyContract, ExecutionProperty, NamedTypeSymbolId,
+    StructSymbolId, SymbolGraph, TargetInputs, TypeData, TypeId,
 };
 use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 
@@ -61,6 +61,8 @@ pub(super) struct Elaboration {
     cleanup: Option<(MirCleanupPlan, MirCleanupScalars)>,
     /// Whether the decisions use the size limit, which depends on the width of a pointer.
     reads_pointer_width: bool,
+    /// The types and the traits whose requirements the decisions rely on.
+    requiring: BTreeSet<AnySymbolId>,
 }
 
 impl Compilation {
@@ -86,15 +88,19 @@ impl Compilation {
 
         let other_errors = guarded.merged(&misaligned);
 
-        let Elaboration { checks, cleanup, reads_pointer_width } = match checked {
+        let Elaboration { checks, cleanup, reads_pointer_width, requiring } = match checked {
             Ok(_) if other_errors.has_errors() => return Ok(Err(other_errors)),
             Ok(elaboration) => elaboration,
             Err(errors) => return Ok(Err(errors.merged(&other_errors))),
         };
 
-        let targets = self
+        let mut targets = self
             .assumed_targets(&mir, key, reads_pointer_width, cancellation)?
             .union(&layouts);
+
+        for declaration in requiring {
+            targets = targets.union(&self.declared_targets(declaration, cancellation)?);
+        }
 
         let mir = bray_lowering::record_decided_checks(mir, &checks);
 
@@ -368,6 +374,7 @@ impl Compilation {
             checks,
             cleanup,
             reads_pointer_width: proofs.reads_pointer_width,
+            requiring: proofs.own_clauses.requiring_declarations(),
         }))
     }
 
@@ -381,7 +388,7 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticBag, FactQueryError> {
         let BodyProofs { own_clauses, obligations, compile_time, .. } = *proofs;
-        let mut errors = DiagnosticBag::new();
+        let mut errors = self.foreign_requirement_errors(own_clauses.requiring_declarations(), cancellation)?;
 
         let UnprovenClauses {
             requirements,
@@ -393,7 +400,7 @@ impl Compilation {
         if !requirements.is_empty() {
             let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
 
-            errors = self.check_unit(key, cancellation, |request| {
+            let unproven = self.check_unit(key, cancellation, |request| {
                 unproven_requirement_diagnostics(
                     request,
                     expressions.result().value().selections(),
@@ -401,6 +408,8 @@ impl Compilation {
                     compile_time,
                 )
             })?;
+
+            errors = errors.merged(&unproven);
         }
 
         if !values.is_empty() {

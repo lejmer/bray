@@ -14,8 +14,8 @@ use bray_ir::{MirOperationKind, MirStorageId, MirStorageKind, MirUnit};
 use bray_lowering::{EndCalls, LoweredUnit};
 use bray_symbols::{
     AnySymbolId, CallFacts, CallImplementation, CallableContractClauseKind, CallableDefinitionId, CallableInstanceData,
-    CallableSymbolId, CheckedConstraintKind, ConstantTermId, ImplementationRequirementKey, SelfTypeContext,
-    StaticStorageDuration, StaticSymbolId, SymbolKind, TargetDependency, TargetInput, TargetInputs,
+    CallableSymbolId, CheckedConstraintKind, ConstantTermId, ImplementationRequirementKey, PredicateDefinitionSymbolId,
+    SelfTypeContext, StaticStorageDuration, StaticSymbolId, SymbolKind, TargetInput, TargetInputs,
 };
 use bray_target::TargetPropertyKind;
 
@@ -24,7 +24,7 @@ use super::borrows::{TypeContents, declared_callee};
 use super::clauses::{postcondition, predicates};
 use super::elaboration::BodyAnalysis;
 use crate::compilation::binder::{
-    binding_query_error, contract_target_inputs, imported_call_facts, imported_target_dependencies,
+    binding_query_error, contract_target_inputs, imported_call_facts, imported_target_inputs,
 };
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult};
 
@@ -107,13 +107,15 @@ impl Compilation {
     }
 
     /// Returns the properties of the target that the checked result of a declaration in this package relies on: what
-    /// its callers know about it, and what the body check relied on in each body that it can reach in this package.
+    /// its users know about it, and what the body check relied on in each body that it can reach in this package.
     pub(in crate::compilation) fn exported_targets(
         &self,
         owner: AnySymbolId,
         cancellation: &CancellationToken,
     ) -> Result<TargetInputs, FactQueryError> {
-        let mut targets = self.visible_targets(owner, cancellation)?;
+        let mut targets = self
+            .visible_targets(owner, cancellation)?
+            .union(&self.condition_targets(owner, cancellation)?);
 
         let Some(callable) = CallableDefinitionId::try_new(owner) else {
             return Ok(targets);
@@ -148,6 +150,27 @@ impl Compilation {
         }
 
         Ok(targets)
+    }
+
+    /// Returns the properties of the target that the condition of a predicate of this package depends on, or what one of
+    /// its types or traits requires of its values.
+    fn condition_targets(
+        &self,
+        owner: AnySymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<TargetInputs, FactQueryError> {
+        let keys = if let Some(predicate) = PredicateDefinitionSymbolId::try_from_any(owner) {
+            self.predicate_definition_key(predicate)?.into_iter().collect()
+        } else if let Some(SelfTypeContext::NamedType(_) | SelfTypeContext::Trait(_)) = SelfTypeContext::try_new(owner)
+        {
+            self.type_requirement_keys(owner)?
+        } else {
+            Vec::new()
+        };
+
+        keys.into_iter().try_fold(TargetInputs::EMPTY, |targets, key| {
+            Ok(targets.union(&self.unit_target_inputs(key, cancellation)?))
+        })
     }
 
     /// Returns the properties of the target that what callers know about a declaration's body depends on.
@@ -281,12 +304,7 @@ impl Compilation {
         reads_pointer_width: bool,
         cancellation: &CancellationToken,
     ) -> Result<TargetInputs, FactQueryError> {
-        let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
-        let semantics = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
-
-        let mut targets =
-            self.constant_target_inputs(bound.result().value(), semantics.result().value(), cancellation)?;
-
+        let mut targets = self.unit_target_inputs(key.clone(), cancellation)?;
         let mut called = BTreeSet::new();
 
         called.extend(self.body_callable(key)?.map(CallableSymbolId::into_any));
@@ -321,8 +339,9 @@ impl Compilation {
         Ok(targets)
     }
 
-    /// Returns the properties of the target that the contract of a callable or a default value depends on.
-    fn declared_targets(
+    /// Returns the properties of the target that the contract of a callable, a default value, or what a type or a trait
+    /// requires depends on.
+    pub(super) fn declared_targets(
         &self,
         declaration: AnySymbolId,
         cancellation: &CancellationToken,
@@ -330,16 +349,16 @@ impl Compilation {
         let context = self.binding_context(cancellation)?;
 
         if let Some(address) = context.imported_semantic_address(declaration).map_err(binding_query_error)? {
-            let recorded = imported_target_dependencies(&context, address).map_err(binding_query_error)?;
-
-            return Ok(TargetInputs::new(recorded.iter().map(TargetDependency::input)));
+            return imported_target_inputs(&context, address).map_err(binding_query_error);
         }
 
         if let Some(callable) = CallableSymbolId::try_from_any(declaration) {
             return contract_target_inputs(&context, callable).map_err(binding_query_error);
         }
 
-        self.visible_targets(declaration, cancellation)
+        Ok(self
+            .visible_targets(declaration, cancellation)?
+            .union(&self.condition_targets(declaration, cancellation)?))
     }
 
     /// Returns the statics of a body that have one instance for each thread, so that their borrows can't leave the body.

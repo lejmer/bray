@@ -50,6 +50,12 @@ impl Compilation {
             return Ok(DiagnosticBag::new());
         }
 
+        let foreign = self.foreign_requirement_errors([declaration], cancellation)?;
+
+        if foreign.has_errors() {
+            return Ok(foreign);
+        }
+
         let subject = coherence.value().subject();
 
         let ensures = required

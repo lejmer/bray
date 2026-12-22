@@ -1,10 +1,10 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundExpression, BoundNodeOrigin, BoundUnitKey, BoundUnitKind};
 use bray_checker::body::{
-    BodyClauses, Postcondition, PredicateCondition, TypeRequirements, UnprovenPostcondition, WriteSet,
+    BodyClauses, Postcondition, PredicateCondition, TypeRequirement, TypeRequirements, UnprovenPostcondition, WriteSet,
     changed_input_diagnostic, unfollowed_requirement_diagnostics, unproven_postcondition_diagnostics,
 };
 use bray_checker::contract_argument_names;
@@ -14,11 +14,12 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticId, DiagnosticName, DiagnosticOw
 use bray_ir::{MirCallTarget, MirOperationKind, MirPredicateReference, MirUnit};
 use bray_source::SourceSpan;
 use bray_symbols::{
-    CallableContractClause, CallableContractClauseKind, CallableContractTemplate, CallableContractTemplateQuery,
-    CallableDefinitionId, CallableInstanceData, CallablePredicateContractsQuery, CallableSymbolId, CallableTypeData,
-    ConstantTermData, ConstantTermId, ConstantUnaryOperation, GenericOwnerId, PredicateDefinitionState,
-    PredicateDefinitionSymbolId, PredicateDomain, PredicateInstanceData, PredicateSemanticSummary,
-    PredicateSignatureTemplateQuery, PredicateSymbolId, SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
+    AnySymbolId, CallableContractClause, CallableContractClauseKind, CallableContractTemplate,
+    CallableContractTemplateQuery, CallableDefinitionId, CallableInstanceData, CallablePredicateContractsQuery,
+    CallableSymbolId, CallableTypeData, ConstantTermData, ConstantTermId, ConstantUnaryOperation, GenericOwnerId,
+    PredicateDefinitionState, PredicateDefinitionSymbolId, PredicateDomain, PredicateInstanceData,
+    PredicateSemanticSummary, PredicateSignatureTemplateQuery, PredicateSymbolId, SymbolOrdinal, SymbolQueryRequest,
+    TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -57,6 +58,11 @@ pub(super) struct OwnClauses {
 
 impl OwnClauses {
     /// Whether the body has to prove something about the points where it completes, or about how it runs.
+    /// Returns the types and the traits whose requirements the body proves or relies on.
+    pub(super) fn requiring_declarations(&self) -> BTreeSet<AnySymbolId> {
+        self.types.values().flat_map(TypeRequirement::declarations).collect()
+    }
+
     pub(super) fn needs_proofs(&self) -> bool {
         !(self.ensures.is_empty() && self.promises.promises.is_empty())
     }
