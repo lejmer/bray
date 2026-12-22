@@ -553,6 +553,8 @@ define_diagnostic_categories! {
     CheckingUnsizedValue,
     /// An operation reaches a union payload whose variant is not proven to be active.
     CheckingInactiveUnionPayload,
+    /// An operation reaches the value in a nullable that is not proven to be present.
+    CheckingAbsentNullableValue,
     /// A value leaving a scope retains a dependency on storage owned by that scope.
     CheckingEscapingStorageDependency,
     /// The result holds a borrow that the declaration only borrows for the call.
@@ -1105,6 +1107,7 @@ impl DiagnosticKind {
             Self::CheckingMissingStorageOwnership => 7039,
             Self::CheckingUnsizedValue => 7190,
             Self::CheckingInactiveUnionPayload => 7141,
+            Self::CheckingAbsentNullableValue => 7198,
             Self::CheckingEscapingStorageDependency => 7113,
             Self::CheckingUndeclaredResultBorrow => 7151,
             Self::CheckingStoredLentBorrow => 7152,
@@ -1521,6 +1524,7 @@ impl DiagnosticKind {
             Self::CheckingMissingStorageOwnership => "checking_missing_storage_ownership",
             Self::CheckingUnsizedValue => "checking_unsized_value",
             Self::CheckingInactiveUnionPayload => "checking_inactive_union_payload",
+            Self::CheckingAbsentNullableValue => "checking_absent_nullable_value",
             Self::CheckingEscapingStorageDependency => "checking_escaping_storage_dependency",
             Self::CheckingUndeclaredResultBorrow => "checking_undeclared_result_borrow",
             Self::CheckingStoredLentBorrow => "checking_stored_lent_borrow",

@@ -443,6 +443,9 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::InactiveUnionPayload => MessageTemplate::new(&[MessageTemplatePart::Text(
             "match this variant before using its fields",
         )]),
+        DiagnosticLabelKind::AbsentNullableValue => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "the nullable may hold nothing here",
+        )]),
         DiagnosticLabelKind::EscapingStorageDependency => MessageTemplate::new(ESCAPING_STORAGE_DEPENDENCY),
         DiagnosticLabelKind::OutlivingLentBorrow => MessageTemplate::new(OUTLIVING_LENT_BORROW),
         DiagnosticLabelKind::StoredBorrow => MessageTemplate::new(STORED_BORROW),

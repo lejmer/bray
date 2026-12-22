@@ -296,7 +296,7 @@ impl BodyPremises<'_> {
     }
 
     /// Returns the condition a pattern test of `subject` checks. Shape tests say nothing a proof reads.
-    pub(super) fn pattern_test(
+    pub(in crate::body) fn pattern_test(
         &self,
         at: BodyLocation,
         subject: &MirOperand,
