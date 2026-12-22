@@ -145,3 +145,77 @@ fn a_constant_that_needs_broken_code_gets_only_the_error_of_that_code() {
         &[],
     );
 }
+
+#[test]
+fn a_member_with_other_parameters_than_its_trait_is_reported() {
+    let incompatible = DiagnosticKind::CheckingIncompatibleTraitFulfillment;
+
+    let borrows_more = "func show(pos item: &Item) {}";
+
+    assert_errors(
+        &format!("impl ItemShown = Item(Shown) {{ {borrows_more} }}"),
+        &[(incompatible, borrows_more)],
+    );
+
+    let compares_nothing = "const func equals() -> bool { return true; }";
+
+    assert_errors(
+        &format!(
+            r"
+                impl ItemEquatable = Item(Equatable<Item>) {{ {compares_nothing} }}
+
+                const SAME: bool = Item {{ id = 1 }} == Item {{ id = 1 }};
+            "
+        ),
+        &[(incompatible, compares_nothing)],
+    );
+}
+
+#[test]
+fn a_trait_that_nothing_declares_is_reported_in_a_with_clause() {
+    assert_errors(
+        "func f<T>() with(T: Missing) {}",
+        &[(DiagnosticKind::BindingUnresolvedName, "Missing")],
+    );
+}
+
+#[test]
+fn an_array_generator_needs_a_source_that_it_can_iterate() {
+    for (body, valid) in [("0", false), ("0..3", true)] {
+        let generator = format!("each index in {body} {{ yield 1; }}");
+        let source = format!("func f() -> [i32; 3] {{ return [{generator}]; }}");
+
+        let error = (DiagnosticKind::CheckingNoApplicableCandidate, generator.as_str());
+
+        let expected: &[_] = if valid {
+            &[]
+        } else {
+            &[error]
+        };
+
+        assert_errors(&source, expected);
+    }
+}
+
+#[test]
+fn a_program_with_a_missing_name_gets_a_syntax_error() {
+    for declarations in [
+        "const = 1;",
+        "const N = 1;",
+        "func f(with: i32) {}",
+        "func f<T>() when(T:) {}",
+        "impl ItemShown = Item(Shown) { func () {} }",
+        "impl ItemCapacity = Item(Capacity) { const : usize = 1; }",
+        "impl ItemCapacity = Item(Capacity) { const VALUE; } const N: usize = Item(Capacity).VALUE;",
+        "impl ItemCapacity = Item(Capacity) { const VALUE: usize; } const N: usize = Item(Capacity).VALUE;",
+        "trait Loud = Shown { func (); }",
+        "trait Counted { predicate () = true; } impl ItemCounted = Item(Counted) { predicate () = true; }",
+    ] {
+        let source = format!("{DECLARATIONS}{declarations}");
+
+        assert_goal_state_diagnostic_kind(
+            compilation(&source).check_diagnostics(),
+            DiagnosticKind::SyntaxExpectedToken,
+        );
+    }
+}

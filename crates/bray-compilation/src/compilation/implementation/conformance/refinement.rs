@@ -52,6 +52,11 @@ impl Compilation {
         for restated in restated_members {
             cancellation.check()?;
 
+            // A member without a name is a syntax error already.
+            if symbols.member_name(restated.into()).is_none() {
+                continue;
+            }
+
             let slot = member_slot(symbols, None, restated.into(), MemberKind::Callable)?;
 
             let super::member::MemberSlot::Named(_, name) = &slot else {

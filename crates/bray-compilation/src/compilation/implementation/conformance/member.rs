@@ -24,6 +24,16 @@ pub(super) enum MemberKind {
     ScopeExit,
 }
 
+impl MemberKind {
+    /// Whether a declaration of a member of this kind states a name.
+    pub(super) const fn has_name(self) -> bool {
+        match self {
+            Self::Callable | Self::Constant | Self::Type | Self::Predicate | Self::CallableOverload => true,
+            Self::Constructor | Self::Finalizer | Self::Destructor | Self::ScopeEnter | Self::ScopeExit => false,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(super) enum MemberSlot {
     Named(MemberKind, bray_symbols::SymbolName),

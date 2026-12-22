@@ -208,7 +208,10 @@ impl Compilation {
         writes: Option<&WriteSet>,
         is_opaque: bool,
     ) -> Result<bool, FactQueryError> {
-        let Some((kind, target)) = reach[usize::try_from(position).expect("a position fits")].lent else {
+        let position_index = usize::try_from(position).expect("a position fits");
+
+        // An implementation that takes more inputs than the member of its trait is an error already.
+        let Some((kind, target)) = reach.get(position_index).and_then(|input| input.lent) else {
             return Ok(false);
         };
 
