@@ -501,25 +501,36 @@ pub(super) fn borrowed_place<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     expression: BoundExpressionId,
 ) -> BoundExpressionId {
+    let expression = without_trust(request, expression);
+
     match request.view().expression(expression) {
         Some(BoundExpression::Structured(borrow)) if borrow.kind() == BoundStructuredExpressionKind::Borrow => {
             let [place] = borrow.operands() else {
                 panic!("borrow {expression:?} has one operand");
             };
 
-            *place
-        }
-        Some(BoundExpression::Structured(boundary))
-            if boundary.kind() == BoundStructuredExpressionKind::TrustBoundary =>
-        {
-            let [trusted] = boundary.operands() else {
-                panic!("trust boundary {expression:?} has one operand");
-            };
-
-            borrowed_place(request, *trusted)
+            without_trust(request, *place)
         }
         _ => expression,
     }
+}
+
+/// Returns an expression without any `trusted` around it.
+fn without_trust<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    mut expression: BoundExpressionId,
+) -> BoundExpressionId {
+    while let Some(BoundExpression::Structured(boundary)) = request.view().expression(expression)
+        && boundary.kind() == BoundStructuredExpressionKind::TrustBoundary
+    {
+        let [trusted] = boundary.operands() else {
+            panic!("trust boundary {expression:?} has one operand");
+        };
+
+        expression = *trusted;
+    }
+
+    expression
 }
 
 /// Returns how the inputs of a call are shown as the callee declares them and as the caller supplies them.

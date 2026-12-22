@@ -102,6 +102,7 @@ fn a_trust_boundary_without_such_an_operation_is_redundant() {
     for (body, boundary) in [
         ("return trusted 3;", "trusted 3"),
         ("return trusted wrapper();", "trusted wrapper()"),
+        ("let value: u32 = 3; return trusted(value);", "trusted(value)"),
         ("return trusted { yield wrapper(); };", "trusted { yield wrapper(); }"),
     ] {
         assert_eq!(

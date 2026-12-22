@@ -24,7 +24,14 @@ where
                     return self.recovery_access(id);
                 };
 
-                let access = self.plan_expression(operand, None)?;
+                // Only a name has no use of its own. A name relies on no trust, so its boundary is an error already.
+                let purpose = matches!(
+                    self.request.view().expression(operand),
+                    Some(BoundExpression::Name(_) | BoundExpression::PatternReference(_))
+                )
+                .then_some(StorageAccessPurpose::Read);
+
+                let access = self.plan_expression(operand, purpose)?;
 
                 let access = if self.builder().value_slot(operand).is_some() {
                     // A produced value moves through the boundary. The boundary's
