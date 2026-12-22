@@ -62,7 +62,7 @@ internal struct WaitQueue
             event = 0,
         };
 
-        match std.collection.push<WaiterEntry>(&mut self.entries, entry)
+        match self.entries.push(entry)
         {
             case Ok(_) {}
             case Error(_) { panic("channel waiter storage cannot be allocated"); }
@@ -75,7 +75,7 @@ internal struct WaitQueue
 
     func is_empty() -> bool
     {
-        return self.head == std.collection.length<WaiterEntry>(&self.entries);
+        return self.head == self.entries.length();
     }
 
     func is_head(pos ticket: usize) -> bool
@@ -186,7 +186,7 @@ internal struct WaitQueue
 
     mut func skip_cancelled()
     {
-        let length: usize = std.collection.length<WaiterEntry>(&self.entries);
+        let length: usize = self.entries.length();
         let mut next_head: usize = self.head;
 
         {
@@ -202,14 +202,14 @@ internal struct WaitQueue
 
         if self.head == length
         {
-            std.collection.clear<WaiterEntry>(&mut self.entries);
+            self.entries.clear();
             self.head = 0;
         }
     }
 
     trusted mut func compact()
     {
-        let length: usize = std.collection.length<WaiterEntry>(&self.entries);
+        let length: usize = self.entries.length();
 
         if self.head < 64 || self.head < length - self.head
         {
@@ -227,7 +227,7 @@ internal struct WaitQueue
             }
         }
 
-        std.collection.truncate<WaiterEntry>(&mut self.entries, new_length = remaining);
+        self.entries.truncate(new_length = remaining);
         self.head = 0;
     }
 }
