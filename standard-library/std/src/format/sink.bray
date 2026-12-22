@@ -44,6 +44,7 @@ trait Sink<Failure>
     }
 }
 
+/// Collects formatted bytes in owned growable storage.
 struct ByteSink
 {
     internal mut buffer: std.bytes.Buffer;
@@ -58,6 +59,18 @@ struct ByteSink
         };
 
         return Ok(sink);
+    }
+
+    /// Borrows the bytes written so far.
+    func as_bytes() -> &[u8]
+    {
+        return self.buffer.as_slice();
+    }
+
+    /// Returns the written bytes without copying them.
+    consume func into_bytes() -> std.bytes.Buffer
+    {
+        return self.buffer;
     }
 }
 
@@ -79,16 +92,6 @@ impl ByteSinkFormatting = ByteSink(Sink<std.memory.MemoryLayoutError>)
     }
 }
 
-func bytes(pos sink: &ByteSink) -> &[u8]
-{
-    return sink.buffer.as_slice();
-}
-
-func into_bytes(pos sink: ByteSink) -> std.bytes.Buffer
-{
-    return sink.buffer;
-}
-
 /// Describes a counting destination failure.
 union CountingSinkError
 {
@@ -99,14 +102,20 @@ union CountingSinkError
 /// Counts formatted bytes without storing them.
 struct CountingSink
 {
-    internal mut length: usize;
+    internal mut count: usize;
 
     construct() -> Self
     {
         return
         {
-            length = 0,
+            count = 0,
         };
+    }
+
+    /// Returns the number of accepted bytes.
+    func length() -> usize
+    {
+        return self.count;
     }
 }
 
@@ -114,7 +123,7 @@ impl CountingSinkFormatting = CountingSink(Sink<CountingSinkError>)
 {
     mut func prepare(additional: usize) -> Result<unit, CountingSinkError>
     {
-        _ = try checked_count(length = self.length, additional = additional);
+        _ = try checked_count(length = self.count, additional = additional);
 
         return Ok(unit);
     }
@@ -123,14 +132,14 @@ impl CountingSinkFormatting = CountingSink(Sink<CountingSinkError>)
     {
         let count: usize = source.length();
 
-        self.length = try checked_count(length = self.length, additional = count);
+        self.count = try checked_count(length = self.count, additional = count);
 
         return Ok(unit);
     }
 
     mut func write_repeated(value: u8, count: usize) -> Result<unit, CountingSinkError>
     {
-        self.length = try checked_count(length = self.length, additional = count);
+        self.count = try checked_count(length = self.count, additional = count);
 
         return Ok(unit);
     }
@@ -146,12 +155,6 @@ internal func checked_count(length: usize, additional: usize) -> Result<usize, C
     }
 
     return Ok(length + additional);
-}
-
-/// Returns the number of bytes accepted by a counting destination.
-func formatted_length(pos sink: &CountingSink) -> usize
-{
-    return sink.length;
 }
 
 /// Describes a borrowed fixed destination failure.
@@ -178,6 +181,12 @@ struct FixedSink
             capacity = capacity,
             length = 0,
         };
+    }
+
+    /// Ends the borrow of the destination and returns the number of written bytes.
+    consume func finish() -> usize
+    {
+        return self.length;
     }
 }
 
@@ -238,12 +247,7 @@ internal func ensure_fixed_capacity(
     return Ok(unit);
 }
 
-/// Finishes a fixed destination and returns its initialized length.
-func finish_fixed(pos sink: FixedSink) -> usize
-{
-    return sink.length;
-}
-
+/// Collects formatted text in owned growable storage.
 struct TextSink
 {
     internal mut bytes: ByteSink;
@@ -258,6 +262,18 @@ struct TextSink
         };
 
         return Ok(result);
+    }
+
+    /// Copies the written bytes into an owned string when they are valid UTF-8.
+    func to_string() -> Result<string, std.string.Utf8Error>
+    {
+        return string.from_utf8(self.bytes.as_bytes());
+    }
+
+    /// Borrows the byte destination that stores the text.
+    mut func as_byte_sink_mut() -> &mut ByteSink
+    {
+        return &mut self.bytes;
     }
 }
 
@@ -277,14 +293,4 @@ impl TextSinkFormatting = TextSink(Sink<std.memory.MemoryLayoutError>)
     {
         return (&mut self.bytes)(Sink<std.memory.MemoryLayoutError>).write_repeated(value = value, count = count);
     }
-}
-
-func text(pos sink: &TextSink) -> Result<string, std.string.Utf8Error>
-{
-    return string.from_utf8(bytes(&sink.bytes));
-}
-
-func text_bytes(pos sink: &mut TextSink) -> &mut ByteSink
-{
-    return &mut sink.bytes;
 }

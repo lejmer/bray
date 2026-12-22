@@ -39,7 +39,7 @@ struct Path
         return Path.from_native(native);
     }
 
-    func to_native() -> &NativeText
+    func as_native() -> &NativeText
         executes(pure, total)
     {
         return &self.native;

@@ -27,14 +27,16 @@ func main()
         let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
         let value: r64 = index as r64 + 0.125;
 
-        match consume std.format.write_to<r64, std.format.FixedSink, std.format.FixedSinkError>(
-            &mut sink, std.format.Argument<r64>(&value, options = std.format.Options()))
+        match consume std.format.Argument<r64>(&value, options = std.format.Options()).write_to<
+            std.format.FixedSink,
+            std.format.FixedSinkError
+        >(&mut sink)
         {
             case Ok(_) {}
             case Error(_) { assert(false); }
         }
 
-        total += std.format.finish_fixed(sink);
+        total += sink.finish();
         index += 1;
     }
 
@@ -76,14 +78,16 @@ func main()
         let value: r64 = 0.1;
         let precision: usize = if index % 2 == 0 { yield 40; } else { yield 80; };
 
-        match consume std.format.write_to<r64, std.format.FixedSink, std.format.FixedSinkError>(
-            &mut sink, std.format.Argument<r64>(&value, options = std.format.Options(precision = precision)))
+        match consume std.format.Argument<r64>(&value, options = std.format.Options(precision = precision)).write_to<
+            std.format.FixedSink,
+            std.format.FixedSinkError
+        >(&mut sink)
         {
             case Ok(_) {}
             case Error(_) { assert(false); }
         }
 
-        total += std.format.finish_fixed(sink);
+        total += sink.finish();
         index += 1;
     }
 
@@ -122,8 +126,10 @@ func main()
 
     while index < 1024
     {
-        match consume std.format.write_to<r64, std.format.CountingSink, std.format.CountingSinkError>(
-            &mut sink, std.format.Argument<r64>(&value, options = std.format.Options(precision = 3, width = 1000000)))
+        match consume std.format.Argument<r64>(&value, options = std.format.Options(precision = 3, width = 1000000)).write_to<
+            std.format.CountingSink,
+            std.format.CountingSinkError
+        >(&mut sink)
         {
             case Ok(_) {}
             case Error(_) { assert(false); }
@@ -132,7 +138,7 @@ func main()
         index += 1;
     }
 
-    assert(std.format.formatted_length(&sink) == 1024000000);
+    assert(sink.length() == 1024000000);
 }
 "#,
     expected_output: ExpectedOutput::Empty,
@@ -168,11 +174,11 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
     {
         let value: r64 = index as r64 + 0.125;
 
-        try std.format.write<r64>(&mut sink, std.format.Argument<r64>(&value));
+        try std.format.Argument<r64>(&value).write_to<std.format.ByteSink, std.memory.MemoryLayoutError>(&mut sink);
         index += 1;
     }
 
-    assert(std.format.bytes(&sink).length() == 7082);
+    assert(sink.as_bytes().length() == 7082);
 
     return Ok(unit);
 }
@@ -247,8 +253,10 @@ func main()
 
         while index < 1024
         {
-            match consume std.format.write_to<c128, std.io.FormattingSink<ValidatingWriter>, std.io.IoError>(
-                &mut sink, std.format.Argument<c128>(&value, options = std.format.Options(precision = 2)))
+            match consume std.format.Argument<c128>(&value, options = std.format.Options(precision = 2)).write_to<
+                std.io.FormattingSink<ValidatingWriter>,
+                std.io.IoError
+            >(&mut sink)
             {
                 case Ok(_) {}
                 case Error(_) { assert(false); }

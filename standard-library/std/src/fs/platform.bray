@@ -292,7 +292,7 @@ internal func platform_path(pos path: &std.path.Path) -> PlatformPath
         trusted core.memory.initialized_range_as<u8>(pointer = result.address, count = result.length as usize),
     )
 {
-    let bytes: &[u8] = internal std.path.native_bytes(path.to_native());
+    let bytes: &[u8] = internal std.path.native_bytes(path.as_native());
 
     // A zero-length slice can have a null pointer. The provider uses a static
     // terminator for that case without allocating.
