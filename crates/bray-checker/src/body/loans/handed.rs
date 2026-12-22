@@ -38,16 +38,14 @@ struct HandedOver {
     position: u32,
     /// The loans of the input itself, without what lies inside what it borrows.
     own: DenseSet<LoanId>,
-    /// The loans that the input holds.
-    leads_to: DenseSet<LoanId>,
     /// The loans that the callee may store in what it can change.
     passed_on: DenseSet<LoanId>,
     /// The loans of which the input may hold more than one borrow, such as the borrows of two parts of one value.
     several: DenseSet<LoanId>,
     /// Whether the callee can store a borrow that the body can name in what the input leads to.
     stores_named: bool,
-    /// Whether the callee may change what the input leads to at all.
-    is_changed: bool,
+    /// The loans through which the callee may store a borrow in what the input leads to.
+    changed: DenseSet<LoanId>,
 }
 
 impl LoanAnalysis<'_> {
@@ -173,7 +171,22 @@ impl LoanAnalysis<'_> {
             leads_to.union_with(&held.inside);
             given.arguments.union_with(&leads_to);
 
-            let BorrowRules { stores_named, leads_to_borrows, .. } = self.loans.rules;
+            let BorrowRules {
+                stores_named,
+                leads_to_borrows,
+                stores_behind_target,
+                ..
+            } = self.loans.rules;
+
+            // Code that gets `&mut [u64]` can only store numbers, whatever the value around them holds. Code that gets
+            // `&mut &[Item]` can't store anything in the items, though the inner borrow can come from a mutable one.
+            let changed = if !leads_to_borrows(ty) || writes.is_some_and(|writes| !writes.includes(position)) {
+                self.nothing().own
+            } else if stores_behind_target(ty) {
+                state.changeable(self.loans, &leads_to)
+            } else {
+                state.directly_changeable(self.loans, &own)
+            };
 
             // A call stores what lies inside its inputs only in the storage that it can change. When the declaration
             // names parts of this input, those are all it can change.
@@ -185,11 +198,9 @@ impl LoanAnalysis<'_> {
             handed.push(HandedOver {
                 position,
                 own,
-                leads_to,
                 passed_on: stored.unwrap_or(passed_on),
                 several,
-                // Code that gets `&mut [u64]` can only store numbers, whatever the value around them holds.
-                is_changed: leads_to_borrows(ty) && writes.is_none_or(|writes| writes.includes(position)),
+                changed,
                 stores_named: match written_parts {
                     Some(written) => written.iter().any(|part| stores_named(part.place.ty())),
                     None => stores_named(ty),
@@ -240,9 +251,9 @@ impl LoanState {
         let mut stored = Vec::new();
         let mut split = Vec::new();
 
-        for (target, into) in inputs.iter().enumerate().filter(|(_, into)| into.is_changed) {
-            let written = self
-                .changeable(loans, &into.leads_to)
+        for (target, into) in inputs.iter().enumerate() {
+            let written = into
+                .changed
                 .iter()
                 .filter(|loan| loans.loan(*loan).carries_borrows())
                 .map(|loan| (loan, self.borrows_around(loans, loan)))

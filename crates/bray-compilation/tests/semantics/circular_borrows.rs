@@ -346,3 +346,28 @@ fn a_destructor_stores_no_borrow_that_its_receiver_ends() {
         }
     }
 }
+
+#[test]
+fn a_callee_stores_borrows_only_where_its_input_lets_it() {
+    let cursors = r#"
+        struct Item { mut busy: bool; mut name: &u32; }
+        struct Cursors { mut first: &[Item]; mut second: &[Item]; }
+
+        func advance(pos cursors: &mut Cursors) {}
+    "#;
+
+    // The shared borrows come from a mutable one, but a callee can't write to the items through them.
+    for body in [
+        "func any(pos items: &mut [Item]) -> bool { for item in items.* { if item.busy { return true; } } return false; }",
+        "struct Held { mut items: [Item; 3]; }
+        func any(pos held: &mut Held) -> bool { for item in held.items { if item.busy { return true; } } return false; }",
+        "func both(pos items: &mut [Item])
+        {
+            let mut cursors: Cursors = { first = &items.*, second = &items.* };
+
+            advance(&mut cursors);
+        }",
+    ] {
+        assert_circular(&format!("{cursors}{body}"), &[]);
+    }
+}
