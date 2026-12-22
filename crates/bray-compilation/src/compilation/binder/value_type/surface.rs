@@ -510,7 +510,7 @@ impl DeclaredValueTypeBinding<'_> {
                     .context
                     .resolve_symbol_query(SymbolQueryRequest::<StaticDeclaredTypeQuery>::new(static_symbol))?;
 
-                self.static_reference_type(static_symbol, owned_template(declared.value()))
+                static_reference_type(self.context, static_symbol, owned_template(declared.value()))
             }
             AnySymbolId::TraitConstantMember(member) => self
                 .context
@@ -527,85 +527,6 @@ impl DeclaredValueTypeBinding<'_> {
                 SemanticQueryViolation::Unsupported(SemanticDataKind::ConstantDefinition),
             )),
         }
-    }
-
-    fn static_reference_type(
-        &self,
-        declaration: bray_symbols::StaticSymbolId,
-        declared: TypeExpressionTemplate,
-    ) -> BindingQueryResult<TypeExpressionTemplate> {
-        let record = self.context.static_symbol(declaration)?.ok_or_else(|| {
-            binding_contract(
-                SemanticQueryContext::Symbol(declaration.into()),
-                SemanticQueryViolation::Missing(SemanticDataKind::DeclarationRecord),
-            )
-        })?;
-
-        let exposes_address = match record.syntax_anchor() {
-            Some(anchor) => {
-                let syntax = anchor
-                    .find_descendant::<StaticDeclarationSyntax>(self.context.compilation().syntax_tree())
-                    .ok_or_else(|| {
-                        binding_contract(
-                            SemanticQueryContext::Symbol(declaration.into()),
-                            SemanticQueryViolation::Missing(SemanticDataKind::Syntax),
-                        )
-                    })?;
-
-                syntax.static_declaration_modifiers().extern_token().is_some()
-                    || (syntax.mut_token().is_some() && syntax.static_directives().symbol_directives().next().is_some())
-            }
-            None => self
-                .context
-                .compilation()
-                .imported_native_boundary_with_cancellation(declaration.into(), self.context.cancellation())
-                .map_err(super::super::symbol::binder_error)?
-                .is_some_and(|boundary| {
-                    matches!(
-                        boundary.kind(),
-                        bray_package_interface::InterfaceNativeBoundaryKind::Static { .. }
-                    )
-                }),
-        };
-
-        if !exposes_address {
-            return Ok(declared);
-        }
-
-        let available = self.context.compilation().available_compiler_known_symbols();
-
-        let raw_pointer = available
-            .representation_symbol::<bray_symbols::StructSymbolId>(RepresentationRole::RawPointer)
-            .ok_or_else(|| {
-                binding_contract(
-                    SemanticQueryContext::CompilerKnownRepresentation(RepresentationRole::RawPointer),
-                    SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-                )
-            })?;
-
-        let raw_pointer = available.provider().symbol(raw_pointer).ok_or_else(|| {
-            binding_contract(
-                SemanticQueryContext::Symbol(raw_pointer.into()),
-                SemanticQueryViolation::Missing(SemanticDataKind::DeclarationRecord),
-            )
-        })?;
-
-        let [parameter] = raw_pointer.generic_type_parameters() else {
-            return Err(binding_contract(
-                SemanticQueryContext::Symbol(raw_pointer.id().into()),
-                SemanticQueryViolation::CountMismatch {
-                    data: SemanticDataKind::GenericSubstitution,
-                    expected: 1,
-                    actual: raw_pointer.generic_type_parameters().len(),
-                },
-            ));
-        };
-
-        Ok(TypeExpressionTemplate::Named {
-            definition: NamedTypeSymbolId::Struct(raw_pointer.id()),
-            parameters: Arc::from([GenericParameterSymbolId::Type(*parameter)]),
-            arguments: Arc::from([GenericArgumentTemplate::Type(declared)]),
-        })
     }
 
     pub(super) fn bind_reference_type(&mut self, target: BoundReferenceTarget) -> BindingQueryResult<()> {
@@ -696,4 +617,83 @@ fn owned_template(template: &TypeExpressionTemplate) -> TypeExpressionTemplate {
 
 const fn surface_value(symbol: AnySymbolId) -> DeclaredValueTypeTerm {
     DeclaredValueTypeTerm::Value(BoundReferenceTarget::Surface(symbol))
+}
+
+/// Returns the type of a reference to a static, which gives a raw pointer to native storage.
+pub(in crate::compilation::binder) fn static_reference_type(
+    context: &CompilationBindingContext<'_>,
+    declaration: bray_symbols::StaticSymbolId,
+    declared: TypeExpressionTemplate,
+) -> BindingQueryResult<TypeExpressionTemplate> {
+    let record = context.static_symbol(declaration)?.ok_or_else(|| {
+        binding_contract(
+            SemanticQueryContext::Symbol(declaration.into()),
+            SemanticQueryViolation::Missing(SemanticDataKind::DeclarationRecord),
+        )
+    })?;
+
+    let exposes_address = match record.syntax_anchor() {
+        Some(anchor) => {
+            let syntax = anchor
+                .find_descendant::<StaticDeclarationSyntax>(context.compilation().syntax_tree())
+                .ok_or_else(|| {
+                    binding_contract(
+                        SemanticQueryContext::Symbol(declaration.into()),
+                        SemanticQueryViolation::Missing(SemanticDataKind::Syntax),
+                    )
+                })?;
+
+            syntax.static_declaration_modifiers().extern_token().is_some()
+                || (syntax.mut_token().is_some() && syntax.static_directives().symbol_directives().next().is_some())
+        }
+        None => context
+            .compilation()
+            .imported_native_boundary_with_cancellation(declaration.into(), context.cancellation())
+            .map_err(super::super::symbol::binder_error)?
+            .is_some_and(|boundary| {
+                matches!(
+                    boundary.kind(),
+                    bray_package_interface::InterfaceNativeBoundaryKind::Static { .. }
+                )
+            }),
+    };
+
+    if !exposes_address {
+        return Ok(declared);
+    }
+
+    let available = context.compilation().available_compiler_known_symbols();
+
+    let raw_pointer = available
+        .representation_symbol::<bray_symbols::StructSymbolId>(RepresentationRole::RawPointer)
+        .ok_or_else(|| {
+            binding_contract(
+                SemanticQueryContext::CompilerKnownRepresentation(RepresentationRole::RawPointer),
+                SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
+            )
+        })?;
+
+    let raw_pointer = available.provider().symbol(raw_pointer).ok_or_else(|| {
+        binding_contract(
+            SemanticQueryContext::Symbol(raw_pointer.into()),
+            SemanticQueryViolation::Missing(SemanticDataKind::DeclarationRecord),
+        )
+    })?;
+
+    let [parameter] = raw_pointer.generic_type_parameters() else {
+        return Err(binding_contract(
+            SemanticQueryContext::Symbol(raw_pointer.id().into()),
+            SemanticQueryViolation::CountMismatch {
+                data: SemanticDataKind::GenericSubstitution,
+                expected: 1,
+                actual: raw_pointer.generic_type_parameters().len(),
+            },
+        ));
+    };
+
+    Ok(TypeExpressionTemplate::Named {
+        definition: NamedTypeSymbolId::Struct(raw_pointer.id()),
+        parameters: Arc::from([GenericParameterSymbolId::Type(*parameter)]),
+        arguments: Arc::from([GenericArgumentTemplate::Type(declared)]),
+    })
 }

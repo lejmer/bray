@@ -11,7 +11,7 @@ use super::binding::NameLookupResult;
 use super::category::ResolvedName;
 use crate::{BindingQueryContext, binder::Binder};
 
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct NameReference {
     text: String,
     span: SourceSpan,
@@ -19,7 +19,7 @@ pub(crate) struct NameReference {
 }
 
 /// Where a diagnostic finds the spelling of one name reference.
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 enum ReferenceSpelling {
     /// The reference text the user wrote in Bray source.
     Source {

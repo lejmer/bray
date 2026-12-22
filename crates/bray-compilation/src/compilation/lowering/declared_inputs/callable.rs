@@ -15,7 +15,7 @@ use bray_symbols::{
 
 use super::super::borrows::{TypeContents, called, declared_operation};
 use crate::compilation::Compilation;
-use crate::compilation::binder::{ClauseInputs, binding_query_error, guarded_access_paths};
+use crate::compilation::binder::{ClauseInputs, binding_query_error, guarded_access_clauses};
 use crate::compilation::implementation::fulfilled_callable;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -177,8 +177,6 @@ impl Compilation {
         completions: &mut TypeContents,
         cancellation: &CancellationToken,
     ) -> Result<DeclaredInputs, FactQueryError> {
-        let values = self.semantic_value_store()?;
-
         let (signature, contract) = self.signature_and_contract(callable, cancellation)?;
 
         // The group's clauses limit what the declaration's clauses allow.
@@ -186,25 +184,27 @@ impl Compilation {
             Some(group) => {
                 let context = self.binding_context(cancellation)?;
 
-                let (borrows, writes) = guarded_access_paths(&context, callable, group).map_err(binding_query_error)?;
-
-                let isolated = signature.value().clauses().isolated().iter().cloned();
-
-                Some(AccessClauses::new(borrows, writes, isolated))
+                Some(guarded_access_clauses(&context, callable, group).map_err(binding_query_error)?)
             }
             None => None,
         };
 
         // A type with an invalid constant is an error already, so nothing is ruled out here.
+        let (inputs, result) = self.declared_types(callable, signature.value(), cancellation)?;
+
         let own = CallTerms {
-            inputs: ClauseInputs::of_signature(signature.value(), values),
-            result: self.resolve_declared_type(signature.value().result(), cancellation)?,
+            inputs,
+            result,
             clauses: guarded.as_ref().unwrap_or(signature.value().clauses()),
         };
 
+        let stated_by = self.contract_callable(callable, cancellation)?;
+
+        let (inputs, result) = self.declared_types(stated_by, contract.value(), cancellation)?;
+
         let contract = CallTerms {
-            inputs: ClauseInputs::of_signature(contract.value(), values),
-            result: self.resolve_declared_type(contract.value().result(), cancellation)?,
+            inputs,
+            result,
             clauses: contract.value().clauses(),
         };
 
@@ -251,7 +251,7 @@ impl Compilation {
             Some(paths) => {
                 let named_inputs = paths
                     .iter()
-                    .filter_map(|path| input_position(path.root(), first))
+                    .filter_map(|path| input_position(*path.root(), first))
                     .collect::<Vec<_>>();
 
                 let behind_pointers = self.behind_pointers(named_by, &paths, cancellation)?;
@@ -333,7 +333,7 @@ impl Compilation {
         // The clause of a fulfillment can only narrow what the trait says, also when the trait's result type says it.
         let kept = |root| match &kept_paths {
             Some(paths) => {
-                paths.iter().any(|path| path.root() == root) && (contract.clauses.borrows().is_some() || has_place)
+                paths.iter().any(|path| *path.root() == root) && (contract.clauses.borrows().is_some() || has_place)
             }
             None => has_place,
         };
@@ -395,7 +395,7 @@ impl Compilation {
                 lent == BorrowKind::Shared
                     || kept_paths.as_deref().is_none_or(|paths| {
                         paths.iter().any(|entry| {
-                            entry.root() == root
+                            *entry.root() == root
                                 && entry.borrow() == Some(BorrowKind::Mutable)
                                 && path.starts_with(entry.steps())
                         })
@@ -446,9 +446,9 @@ impl Compilation {
                 .iter()
                 .chain(own.clauses.isolated())
                 .filter_map(|isolation| {
-                    let storage = input_position(isolation.storage().root(), first)?;
+                    let storage = input_position(*isolation.storage().root(), first)?;
 
-                    Some((storage, input_position(isolation.from().root(), first)))
+                    Some((storage, input_position(*isolation.from().root(), first)))
                 })
                 .collect(),
         })
@@ -469,7 +469,7 @@ impl Compilation {
         let mut names_stored = Vec::new();
 
         for path in paths {
-            let position = input_position(path.root(), first);
+            let position = input_position(*path.root(), first);
 
             let target = position.and_then(|position| reach[usize::try_from(position).expect("a position fits")].lent);
 
@@ -544,14 +544,26 @@ impl Compilation {
                 .map_err(binding_query_error)
         };
 
-        let contract = match callable.into_any() {
-            AnySymbolId::TraitCallableFulfillment(fulfillment) => {
-                fulfilled_callable(&context, fulfillment)?.map_or(callable, Into::into)
-            }
-            _ => callable,
+        Ok((
+            signature(callable)?,
+            signature(self.contract_callable(callable, cancellation)?)?,
+        ))
+    }
+
+    /// Returns the callable whose declaration states what the callers of a callable rely on: the trait's member for a
+    /// fulfillment, and otherwise the callable itself.
+    fn contract_callable(
+        &self,
+        callable: CallableSymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<CallableSymbolId, FactQueryError> {
+        let AnySymbolId::TraitCallableFulfillment(fulfillment) = callable.into_any() else {
+            return Ok(callable);
         };
 
-        Ok((signature(callable)?, signature(contract)?))
+        let fulfilled = fulfilled_callable(&self.binding_context(cancellation)?, fulfillment)?;
+
+        Ok(fulfilled.map_or(callable, Into::into))
     }
 }
 
@@ -577,14 +589,18 @@ pub(super) fn input_position(root: AccessPathRoot, first: u32) -> Option<u32> {
     match root {
         AccessPathRoot::Receiver => Some(0),
         AccessPathRoot::Parameter(position) => Some(first + position.raw()),
-        AccessPathRoot::External => None,
+        AccessPathRoot::External | AccessPathRoot::Static(_) => None,
     }
 }
 
 /// Returns the steps of the parts of an input that a kind of clause names. A missing clause names the whole input.
 pub(super) fn entries(paths: Option<&[AccessPath]>, root: AccessPathRoot) -> Vec<&[AccessPathStep]> {
     match paths {
-        Some(paths) => paths.iter().filter(|path| path.root() == root).map(AccessPath::steps).collect(),
+        Some(paths) => paths
+            .iter()
+            .filter(|path| *path.root() == root)
+            .map(AccessPath::steps)
+            .collect(),
         None => vec![&[]],
     }
 }
@@ -605,9 +621,10 @@ pub(super) fn named_paths(contract: Option<&[AccessPath]>, own: Option<&[AccessP
 pub(super) fn declared_writes(named: Option<&[AccessPath]>, first: u32) -> Option<WriteSet> {
     let named = named?;
 
-    let inputs = named.iter().filter_map(|path| input_position(path.root(), first));
+    let inputs = named.iter().filter_map(|path| input_position(*path.root(), first));
 
-    let external = named.iter().any(|path| path.root() == AccessPathRoot::External);
+    let external = named.iter().any(|path| *path.root() == AccessPathRoot::External);
+    let statics = named.iter().filter(|path| matches!(path.root(), AccessPathRoot::Static(_)));
 
-    Some(WriteSet::listed(inputs, external))
+    Some(WriteSet::listed(inputs, external, statics.cloned()))
 }

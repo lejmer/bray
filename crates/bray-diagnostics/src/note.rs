@@ -274,8 +274,8 @@ pub enum DiagnosticNoteKind {
     RemoveTrustBoundary,
     /// Borrow an input that a postcondition mentions, or state the condition about the result.
     BorrowMentionedInput,
-    /// Remove `external` from the write set of a `const` function, or remove `const`.
-    RemoveExternalWrite,
+    /// Remove a static or `external` from the write set of a `const` function, or remove `const`.
+    RemoveOutsideWrite,
     /// Borrow with `&` an entry that the call is lent only shared.
     BorrowEntryShared,
     /// Name an owned input in a `borrows(...)` clause without `&`.
@@ -466,7 +466,7 @@ impl DiagnosticNoteKind {
             Self::AddTrustBoundary => "add_trust_boundary",
             Self::RemoveTrustBoundary => "remove_trust_boundary",
             Self::BorrowMentionedInput => "borrow_mentioned_input",
-            Self::RemoveExternalWrite => "remove_external_write",
+            Self::RemoveOutsideWrite => "remove_outside_write",
             Self::BorrowEntryShared => "borrow_entry_shared",
             Self::NameOwnedEntryValue => "name_owned_entry_value",
             Self::KeepIsolatedStorageUnreached => "keep_isolated_storage_unreached",

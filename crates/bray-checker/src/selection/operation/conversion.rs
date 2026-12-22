@@ -224,7 +224,7 @@ where
             None => {
                 // A `const` callable changes only what its inputs reach.
                 let stays_inside = source.constness() == CallableConstness::Constant
-                    || limit.iter().any(|allowed| allowed.root() == AccessPathRoot::External);
+                    || limit.iter().any(|allowed| *allowed.root() == AccessPathRoot::External);
 
                 stays_inside && within(&borrowing_inputs(request, source)?, limit)
             }

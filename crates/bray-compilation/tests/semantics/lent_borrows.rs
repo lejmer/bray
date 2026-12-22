@@ -1213,3 +1213,59 @@ fn a_raw_pointer_is_a_place_for_a_lent_borrow_unless_the_value_owns_its_target()
         }
     }
 }
+
+/// A constraint that says what a type parameter stands for says where the declaration has a place for a borrow.
+#[test]
+fn a_type_parameter_with_a_known_type_has_the_places_of_that_type() {
+    const VIEW: &str = r#"
+        struct View { item: &Item; }
+        func made<T>(pos item: &Item) -> T with(T == View) { return { item = item }; }
+        func put<T>(pos slot: &mut Slot<T>, pos item: &Item) with(T == View) { slot.item = { item = item }; }
+    "#;
+
+    for (use_of_call, valid) in [
+        ("let held = made<View>(&item);", true),
+        (
+            "let held = made<View>(&item); item.id = 2; let last: i32 = held.item.id;",
+            false,
+        ),
+        (
+            "let mut slot: Slot<View> = { item = { item = &other } }; put<View>(&mut slot, &item); item.id = 2;",
+            true,
+        ),
+        (
+            "let mut slot: Slot<View> = { item = { item = &other } }; put<View>(&mut slot, &item); item.id = 2; let last: i32 = slot.item.item.id;",
+            false,
+        ),
+    ] {
+        assert_borrows(
+            &format!(
+                r#"
+                {VIEW}
+                func caller()
+                {{
+                    let mut item: Item = {{ id = 1 }};
+                    let other: Item = {{ id = 1 }};
+
+                    {use_of_call}
+                }}
+                "#
+            ),
+            valid,
+        );
+    }
+}
+
+/// An implementation knows more than its trait says, and callers of the trait rely only on the trait.
+#[test]
+fn a_known_type_in_an_implementation_does_not_widen_what_its_trait_says() {
+    assert_rejected(
+        r#"
+        struct View { item: &Item; }
+        trait Store { mut func store(pos item: &Item); }
+        impl Slot<T>(Store) with(T == View) { mut func store(pos item: &Item) { self.item = { item = item }; } }
+        "#,
+        DiagnosticKind::CheckingStoredLentBorrow,
+        None,
+    );
+}

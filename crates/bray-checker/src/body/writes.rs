@@ -1,13 +1,28 @@
 use bray_bound_tree::CheckedMemoryOperationKind;
-use bray_ir::{MirMemoryOperation, MirOperand, MirOperationKind};
-use bray_symbols::TypeId;
+use bray_ir::{MirFieldReference, MirMemoryOperation, MirOperand, MirOperationKind, MirProjection, MirProjectionKind};
+use bray_symbols::{AccessPath, AccessPathRoot, AccessPathStep, StaticSymbolId, TypeId};
 
 /// The storage that some code may change, besides the storage that it creates.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct WriteSet {
     inputs: WrittenInputs,
-    /// Whether the code may change storage that its inputs don't lead to.
-    outside: bool,
+    outside: OutsideStorage,
+}
+
+/// The storage that some code may change without an input that leads to it.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum OutsideStorage {
+    /// The parts of statics that these entries name, and the storage outside the program when it is `external`.
+    Listed {
+        statics: Vec<AccessPath>,
+        external: bool,
+    },
+    /// Every static, and the storage outside the program.
+    All,
+}
+
+impl OutsideStorage {
+    const NOTHING: Self = Self::Listed { statics: Vec::new(), external: false };
 }
 
 /// The inputs through which some code may change storage.
@@ -26,23 +41,33 @@ impl WriteSet {
     pub const fn nothing() -> Self {
         Self {
             inputs: WrittenInputs::Listed(Vec::new()),
-            outside: false,
+            outside: OutsideStorage::NOTHING,
         }
     }
 
     /// Returns the set of code that may change what its inputs lead to through mutable borrows and owned values.
     pub const fn mutable_inputs() -> Self {
-        Self { inputs: WrittenInputs::Mutable, outside: false }
+        Self {
+            inputs: WrittenInputs::Mutable,
+            outside: OutsideStorage::NOTHING,
+        }
     }
 
     /// Returns the set of code that nothing limits.
     pub const fn anything() -> Self {
-        Self { inputs: WrittenInputs::All, outside: true }
+        Self {
+            inputs: WrittenInputs::All,
+            outside: OutsideStorage::All,
+        }
     }
 
-    /// Returns the set that a declaration lists: what the inputs at some positions lead to, and perhaps the storage
-    /// outside the program.
-    pub fn listed(inputs: impl IntoIterator<Item = u32>, external: bool) -> Self {
+    /// Returns the set that a declaration lists: what the inputs at some positions lead to, perhaps the storage outside
+    /// the program, and what some entries with a static as their root lead to.
+    pub fn listed(
+        inputs: impl IntoIterator<Item = u32>,
+        external: bool,
+        statics: impl IntoIterator<Item = AccessPath>,
+    ) -> Self {
         let mut inputs = inputs.into_iter().collect::<Vec<_>>();
 
         inputs.sort_unstable();
@@ -50,7 +75,7 @@ impl WriteSet {
 
         Self {
             inputs: WrittenInputs::Listed(inputs),
-            outside: external,
+            outside: OutsideStorage::Listed { statics: statics.into_iter().collect(), external },
         }
     }
 
@@ -60,13 +85,43 @@ impl WriteSet {
     }
 
     /// Whether the code may change storage that its inputs don't lead to.
-    pub const fn reaches_outside(&self) -> bool {
-        self.outside
+    pub fn reaches_outside(&self) -> bool {
+        self.outside != OutsideStorage::NOTHING
+    }
+
+    /// Whether the code may change the storage outside the program.
+    pub(in crate::body) const fn includes_external(&self) -> bool {
+        matches!(
+            self.outside,
+            OutsideStorage::All | OutsideStorage::Listed { external: true, .. }
+        )
+    }
+
+    /// Whether the code may change whatever other code can change without an input that leads to it.
+    pub(in crate::body) fn includes_outside(&self, other: &Self) -> bool {
+        match (&self.outside, &other.outside) {
+            (OutsideStorage::All, _) => true,
+            (_, OutsideStorage::All) => false,
+            (
+                OutsideStorage::Listed { statics, external },
+                OutsideStorage::Listed { statics: named, external: other },
+            ) => (*external || !other) && named.iter().all(|path| statics.iter().any(|allowed| allowed.covers(path))),
+        }
+    }
+
+    /// Whether the code may change what a part of a static leads to.
+    pub(in crate::body) fn includes_static(&self, declaration: StaticSymbolId, part: &[MirProjection]) -> bool {
+        match &self.outside {
+            OutsideStorage::All => true,
+            OutsideStorage::Listed { statics, .. } => statics
+                .iter()
+                .any(|path| *path.root() == AccessPathRoot::Static(declaration) && leads_to(path.steps(), part)),
+        }
     }
 
     /// Whether the code may change everything that it reaches from any input, also what it finds behind a shared borrow.
     pub(in crate::body) const fn is_unlimited(&self) -> bool {
-        self.outside && matches!(self.inputs, WrittenInputs::All)
+        matches!((&self.inputs, &self.outside), (WrittenInputs::All, OutsideStorage::All))
     }
 
     /// Whether a declaration lists the inputs that the code may change.
@@ -129,4 +184,40 @@ pub(in crate::body) fn changed_operands(memory: &MirMemoryOperation) -> impl Ite
         .enumerate()
         .filter(move |(index, _)| !kind.takes_value(*index) && source != Some(*index))
         .map(|(_, (operand, ty))| (operand, *ty))
+}
+
+/// Whether a part lies within what the steps of a clause entry select from the same storage.
+///
+/// A step through a borrow or a box is written only where the entry selects the target itself.
+fn leads_to(steps: &[AccessPathStep], part: &[MirProjection]) -> bool {
+    let is_target =
+        |kind: &MirProjectionKind| matches!(kind, MirProjectionKind::Dereference | MirProjectionKind::OwnedTarget);
+
+    let mut part = part.iter().map(MirProjection::kind).peekable();
+
+    steps.iter().all(|step| {
+        if !matches!(step, AccessPathStep::Target) {
+            while part.next_if(|kind| is_target(kind)).is_some() {}
+        }
+
+        match (step, part.next()) {
+            (AccessPathStep::Field(field), Some(MirProjectionKind::Field(MirFieldReference::Struct(selected)))) => {
+                field == selected
+            }
+            (AccessPathStep::TupleElement(index), Some(MirProjectionKind::TupleField(selected))) => {
+                index.raw() == *selected
+            }
+            (AccessPathStep::Target, Some(kind)) => is_target(kind),
+            (
+                AccessPathStep::Element | AccessPathStep::Range,
+                Some(
+                    MirProjectionKind::Index(_)
+                    | MirProjectionKind::Slice { .. }
+                    | MirProjectionKind::ElementFromStart(_)
+                    | MirProjectionKind::ElementFromEnd(_),
+                ),
+            ) => true,
+            _ => false,
+        }
+    })
 }

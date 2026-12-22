@@ -590,7 +590,7 @@ define_diagnostic_kinds! {
     /// A body can change storage that its declaration doesn't let a call change.
     CheckingWriteSetExceeded,
     /// A `const` declaration names storage outside the program in its write set.
-    CheckingConstantWritesExternal,
+    CheckingConstantWritesOutside,
     /// Normal ownership end retains a possibly fallible finalization obligation.
     CheckingUnresolvedFinalization,
     /// Remaining implicit finalization requires asynchronous execution.
@@ -1096,7 +1096,7 @@ impl DiagnosticKind {
             Self::CheckingContractAssertionNotCheckable => 7146,
             Self::CheckingContractAssertionUnderTotal => 7147,
             Self::CheckingWriteSetExceeded => 7153,
-            Self::CheckingConstantWritesExternal => 7154,
+            Self::CheckingConstantWritesOutside => 7154,
             Self::CheckingUnresolvedFinalization => 7125,
             Self::CheckingAsyncFinalizationOutsideAsyncCallable => 7126,
             Self::CheckingCallableResultRequired => 7121,
@@ -1499,7 +1499,7 @@ impl DiagnosticKind {
             Self::CheckingContractAssertionNotCheckable => "checking_contract_assertion_not_checkable",
             Self::CheckingContractAssertionUnderTotal => "checking_contract_assertion_under_total",
             Self::CheckingWriteSetExceeded => "checking_write_set_exceeded",
-            Self::CheckingConstantWritesExternal => "checking_constant_writes_external",
+            Self::CheckingConstantWritesOutside => "checking_constant_writes_outside",
             Self::CheckingUnresolvedFinalization => "checking_unresolved_finalization",
             Self::CheckingAsyncFinalizationOutsideAsyncCallable => "checking_async_finalization_outside_async_callable",
             Self::CheckingCallableResultRequired => "checking_callable_result_required",

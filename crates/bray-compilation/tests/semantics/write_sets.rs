@@ -42,7 +42,7 @@ fn errors(body: &str) -> Vec<(DiagnosticKind, String)> {
 
             if matches!(
                 diagnostic.kind(),
-                DiagnosticKind::CheckingWriteSetExceeded | DiagnosticKind::CheckingConstantWritesExternal
+                DiagnosticKind::CheckingWriteSetExceeded | DiagnosticKind::CheckingConstantWritesOutside
             ) {
                 bray_testing::assert_goal_state_diagnostic(diagnostic);
             }
@@ -212,7 +212,7 @@ fn a_const_declaration_states_a_smaller_write_set() {
 
     assert_eq!(
         errors("const func outside(pos cell: &mut Cell) writes(cell, external) {}"),
-        [(DiagnosticKind::CheckingConstantWritesExternal, "external".to_owned())]
+        [(DiagnosticKind::CheckingConstantWritesOutside, "external".to_owned())]
     );
 
     let source = format!(
@@ -229,7 +229,7 @@ fn a_const_declaration_states_a_smaller_write_set() {
 
     bray_testing::assert_goal_state_diagnostic_kind(
         application.check_diagnostics(),
-        DiagnosticKind::CheckingConstantWritesExternal,
+        DiagnosticKind::CheckingConstantWritesOutside,
     );
 }
 
@@ -539,5 +539,74 @@ fn code_that_gets_a_returned_raw_pointer_changes_only_what_the_pointer_borrows()
         } else {
             assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingPostconditionNotProven);
         }
+    }
+}
+
+const STATICS: &str = r#"
+    struct Stats { hits: core.atomic.Atomic<usize>; misses: core.atomic.Atomic<usize>; }
+
+    static OTHER: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+    static STATS: Stats = { hits = core.atomic.initialize<usize>(0), misses = core.atomic.initialize<usize>(0) };
+
+    func bump(pos cell: &core.atomic.Atomic<usize>) writes(cell) { core.atomic.store<usize, 0>(cell, 1); }
+    func one() writes(COUNT) { bump(&COUNT); }
+"#;
+
+#[test]
+fn a_body_changes_only_the_parts_of_statics_that_its_clause_names() {
+    for (clause, call, valid) in [
+        ("COUNT", "bump(&COUNT)", true),
+        ("app.COUNT", "bump(&COUNT)", true),
+        ("(COUNT)", "bump(&COUNT)", true),
+        ("OTHER", "bump(&COUNT)", false),
+        ("external", "bump(&COUNT)", false),
+        ("STATS", "bump(&STATS.hits)", true),
+        ("app.STATS.hits", "bump(&STATS.hits)", true),
+        ("STATS.hits", "bump(&STATS.misses)", false),
+        ("COUNT", "one()", true),
+        ("COUNT, OTHER", "one()", true),
+        ("OTHER", "one()", false),
+        ("external", "one()", false),
+        ("COUNT", "shows(&{ value = 1 })", false),
+        ("COUNT", "anything(&mut { value = 1 })", false),
+    ] {
+        let body = format!("{STATICS} func check() writes({clause}) {{ {call}; }}");
+
+        let expected: &[&str] = if valid {
+            &[]
+        } else {
+            &[call]
+        };
+
+        assert_exceeded(&body, expected);
+    }
+}
+
+#[test]
+fn a_const_function_names_no_static_in_its_write_set() {
+    assert_eq!(
+        errors("const func outside(pos cell: &mut Cell) writes(cell, COUNT) {}"),
+        [(DiagnosticKind::CheckingConstantWritesOutside, "COUNT".to_owned())]
+    );
+}
+
+#[test]
+fn a_write_set_with_an_unknown_or_wrong_static_name_is_rejected() {
+    for (entry, kind, name) in [
+        ("app.MISSING", DiagnosticKind::BindingUnresolvedName, "MISSING"),
+        ("STATS.missing", DiagnosticKind::BindingUnresolvedName, "missing"),
+        ("LIMIT", DiagnosticKind::BindingWrongNameKind, "LIMIT"),
+        ("TABLE", DiagnosticKind::CheckingAccessPathClauseUnsupported, "TABLE"),
+    ] {
+        let body = format!(
+            r#"
+            {STATICS}
+            const LIMIT: usize = 3;
+            static TABLE<const SIZE: usize>: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(SIZE);
+            func check() writes({entry}) {{}}
+            "#
+        );
+
+        assert_eq!(errors(&body), [(kind, name.to_owned())], "{entry}");
     }
 }

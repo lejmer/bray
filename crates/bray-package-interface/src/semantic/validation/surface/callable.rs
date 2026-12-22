@@ -418,31 +418,35 @@ impl InterfaceSemantics {
     }
 }
 
-/// Checks that each entry of the access clauses of a callable starts from one of its inputs, or from `external` where that
-/// has a meaning.
+/// Checks that each entry of the access clauses of a callable starts from one of its inputs, or from a static or `external`
+/// where that has a meaning.
 fn validate_clause_roots(
     clauses: &bray_symbols::AccessClauses<InterfaceIds>,
     has_receiver: bool,
     parameters: usize,
     subject: Option<Subject>,
 ) -> Result<(), InterfaceValidationError> {
-    let borrows = clauses.borrows().unwrap_or_default().iter().map(|entry| (entry, false));
-    let writes = clauses.writes().unwrap_or_default().iter().map(|entry| (entry, true));
+    let entries = [clauses.borrows(), clauses.writes()];
+    let entries = entries.into_iter().flatten().flatten().map(|entry| (entry, false, false));
 
-    // An `isolated(...)` postcondition is isolated from a path or from `external`, like a write.
-    let isolated = clauses
-        .isolated()
-        .iter()
-        .flat_map(|isolation| [(isolation.storage(), false), (isolation.from(), true)]);
+    // An `isolated(...)` postcondition names storage that an input leads to. It is isolated from such storage or from
+    // `external`.
+    let isolated = clauses.isolated().iter().flat_map(|isolation| {
+        [
+            (isolation.storage(), true, true),
+            (isolation.from(), true, false),
+        ]
+    });
 
-    for (entry, is_write) in borrows.chain(writes).chain(isolated) {
+    for (entry, is_isolated, is_storage) in entries.chain(isolated) {
         let is_valid = match entry.root() {
             bray_symbols::AccessPathRoot::Receiver => has_receiver,
             bray_symbols::AccessPathRoot::Parameter(ordinal) => {
                 ordinal.to_index().is_some_and(|ordinal| ordinal < parameters)
             }
-            // A result keeps only borrows that a call is lent, and storage outside the program isn't. It has no parts.
-            bray_symbols::AccessPathRoot::External => is_write && entry.steps().is_empty(),
+            // Storage outside the program has no parts.
+            bray_symbols::AccessPathRoot::External => !is_storage && entry.steps().is_empty(),
+            bray_symbols::AccessPathRoot::Static(_) => !is_isolated,
         };
 
         if !is_valid {

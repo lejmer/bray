@@ -31,7 +31,7 @@ impl Compilation {
         for (parameter, position) in declaration.parameters().iter().zip(first..) {
             let mut naming = paths
                 .iter()
-                .filter(|path| input_position(path.root(), first) == Some(position))
+                .filter(|path| input_position(*path.root(), first) == Some(position))
                 .peekable();
 
             if naming.peek().is_none()

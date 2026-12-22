@@ -328,11 +328,10 @@ impl Compilation {
                     break;
                 }
 
-                let (borrows, _) =
-                    crate::compilation::binder::guarded_access_paths(&binding_context, declaration, *group)
-                        .map_err(binding_query_error)?;
+                let clauses = crate::compilation::binder::guarded_access_clauses(&binding_context, declaration, *group)
+                    .map_err(binding_query_error)?;
 
-                promised = covered(borrows.as_deref());
+                promised = covered(clauses.borrows());
             }
 
             if !promised {

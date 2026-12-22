@@ -226,7 +226,7 @@ pub enum DiagnosticLabelKind {
     /// The declaration that limits what a call can change.
     WriteSetLimit,
     /// An `external` entry that a `const` declaration can't have.
-    ConstantExternalWrite,
+    ConstantOutsideWrite,
     /// A postcondition mention of an owned input that the body changes or moves.
     ChangedOwnedInput,
     /// A compound execution-context requirement lacks caller evidence.
@@ -380,7 +380,7 @@ impl DiagnosticLabelKind {
             Self::TotalPromise => "total_promise",
             Self::WriteOutsideWriteSet => "write_outside_write_set",
             Self::WriteSetLimit => "write_set_limit",
-            Self::ConstantExternalWrite => "constant_external_write",
+            Self::ConstantOutsideWrite => "constant_outside_write",
             Self::ChangedOwnedInput => "changed_owned_input",
             Self::ExecutionRequirementFailure => "execution_requirement_failure",
             Self::CallableResultRequired => "callable_result_required",
