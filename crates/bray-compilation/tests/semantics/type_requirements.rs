@@ -757,3 +757,14 @@ fn a_value_is_checked_where_its_scope_ends() {
         ]
     );
 }
+
+#[test]
+fn a_loop_over_a_range_can_change_values_with_requirements() {
+    assert_unproven(
+        &[
+            "func widened(pos range: &mut Span, pos limit: u32) { for step in 0..limit { if range.end < 90 { range.end += 1; } } }",
+            "func moved(pos range: &mut Span, pos limit: u32) { for step in 0..limit { range.end = step; } }",
+        ],
+        &[2],
+    );
+}
