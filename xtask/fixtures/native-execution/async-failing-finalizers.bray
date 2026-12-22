@@ -1,0 +1,103 @@
+module async_failing_finalizers;
+
+using core.atomic;
+using std.task;
+
+internal static FINISHED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+internal static DESTROYED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+struct Session
+{
+    async finalize()
+    {
+        await std.task.yield_now();
+
+        _ = core.atomic.fetch_add<usize, 0>(&FINISHED, value = 1);
+    }
+
+    destruct()
+    {
+        _ = core.atomic.fetch_add<usize, 0>(&DESTROYED, value = 1);
+    }
+}
+
+struct Panicking
+{
+    async finalize()
+    {
+        await std.task.yield_now();
+
+        _ = core.atomic.fetch_add<usize, 0>(&FINISHED, value = 1);
+
+        panic("finalizer");
+    }
+
+    destruct()
+    {
+        _ = core.atomic.fetch_add<usize, 0>(&DESTROYED, value = 1);
+    }
+}
+
+async func child(pos session: Session)
+{
+    await std.task.yield_now();
+}
+
+func fail<T>(pos value: T)
+{
+    panic("");
+}
+
+async func fail_later<T>(pos value: T)
+{
+    panic("");
+}
+
+func verify(ended: usize)
+{
+    assert(core.atomic.exchange<usize, 0>(&FINISHED, value = 0) == ended, "finalizer did not run to its end once");
+    assert(core.atomic.exchange<usize, 0>(&DESTROYED, value = 0) == ended, "value was not destroyed once");
+}
+
+async func main()
+{
+    // Synchronous code waits within the execution that called it.
+    _ = catch
+    {
+        fail(Session {});
+
+        yield unit;
+    };
+
+    verify(ended = 1);
+
+    _ = catch
+    {
+        fail(Panicking {});
+
+        yield unit;
+    };
+
+    verify(ended = 1);
+
+    // The task hasn't ended when synchronous code fails with it.
+    _ = catch
+    {
+        fail(child(Session {}).start());
+
+        yield unit;
+    };
+
+    verify(ended = 1);
+
+    // The finalizer of a value that a panic ends can panic itself.
+    _ = catch
+    {
+        await fail_later(Panicking {});
+
+        yield unit;
+    };
+
+    verify(ended = 1);
+}

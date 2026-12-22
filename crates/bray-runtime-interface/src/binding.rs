@@ -108,6 +108,7 @@ impl NativeEntryKind {
             | RuntimeAbiRole::RootCompletionResolution
             | RuntimeAbiRole::RootCancellationRequest
             | RuntimeAbiRole::TaskStart
+            | RuntimeAbiRole::InactiveFrameExecution
             | RuntimeAbiRole::TaskDestruction
             | RuntimeAbiRole::TaskResolution
             | RuntimeAbiRole::TaskEventSignal

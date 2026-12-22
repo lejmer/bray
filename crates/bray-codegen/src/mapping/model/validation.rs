@@ -288,7 +288,8 @@ fn operation_runtime_references(
             MirAsyncOperation::ResumeFrame { runtime, .. }
             | MirAsyncOperation::RequestTaskCancellation { runtime, .. }
             | MirAsyncOperation::ObserveCurrentRunCancellation { runtime }
-            | MirAsyncOperation::ResolveTask { runtime, .. },
+            | MirAsyncOperation::ResolveTask { runtime, .. }
+            | MirAsyncOperation::RunInactiveFrame { runtime, .. },
         )
         | MirOperationKind::Host(
             MirHostOperation::InitializeRuntime { runtime }
@@ -339,14 +340,22 @@ fn operation_runtime_references(
         ) => [None, None, None],
     };
 
-    let owner_release = match operation {
-        MirOperationKind::Async(MirAsyncOperation::StartTask { .. }) => Some(RuntimeAbiRole::TaskDestruction),
-        _ => None,
+    // A rejected start leaves its owner with the caller, which releases it.
+    let owner_release: &[RuntimeAbiRole] = match operation {
+        MirOperationKind::Async(MirAsyncOperation::StartTask { .. }) => &[RuntimeAbiRole::TaskDestruction],
+        MirOperationKind::Async(MirAsyncOperation::RunInactiveFrame { .. }) => &[
+            RuntimeAbiRole::InactiveFrameBroadcast,
+            RuntimeAbiRole::InactiveFrameResolution,
+            RuntimeAbiRole::ActivationCallback,
+            RuntimeAbiRole::ActivationActionReadiness,
+            RuntimeAbiRole::PanicReportSuppression,
+        ],
+        _ => &[],
     };
 
     references
         .into_iter()
-        .chain(owner_release.map(|role| Some(MirRuntimeReference::new(role, abi))))
+        .chain(owner_release.iter().map(move |role| Some(MirRuntimeReference::new(*role, abi))))
 }
 
 fn terminator_runtime_references(terminator: &MirTerminatorKind) -> [Option<MirRuntimeReference>; 3] {

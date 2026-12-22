@@ -143,6 +143,10 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 frame: self.operand()?,
                 runtime: self.runtime_reference()?,
             }),
+            17 => Ok(Operation::RunInactiveFrame {
+                frame: self.operand()?,
+                runtime: self.runtime_reference()?,
+            }),
             other => Err(unknown_tag(field, other)),
         }
     }

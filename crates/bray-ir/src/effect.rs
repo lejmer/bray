@@ -251,6 +251,7 @@ fn visit_async_operation(
         | MirAsyncOperation::BroadcastInactiveFrame { .. }
         | MirAsyncOperation::ResolveInactiveFrame { .. }
         | MirAsyncOperation::QuiesceInactiveFrame { .. }
+        | MirAsyncOperation::RunInactiveFrame { .. }
         | MirAsyncOperation::DestroyInactiveFrame { .. }
         | MirAsyncOperation::DestroyTerminalTask { .. } => {}
     }

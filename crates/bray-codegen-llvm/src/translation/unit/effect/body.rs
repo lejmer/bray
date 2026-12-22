@@ -721,6 +721,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 Ok(None)
             }
+            MirAsyncOperation::RunInactiveFrame { frame, runtime } => {
+                self.run_inactive_frame(frame, *runtime)?;
+
+                Ok(None)
+            }
             MirAsyncOperation::ReportCleanupIncident { incident, runtime, .. } => {
                 self.report_cleanup_incident(operation_id, incident, *runtime)?;
 

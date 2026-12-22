@@ -934,6 +934,56 @@ fn synchronous_incident_quiescence_retains_the_inactive_future() {
 }
 
 #[test]
+fn synchronous_resolution_runs_only_an_async_finalizer_in_its_own_frame() {
+    let compilation = compilation(
+        r#"
+        module app;
+        struct Waiting { async finalize() {} }
+        struct Graceful { finalize() {} }
+        struct Pair { first: Waiting; second: Waiting; }
+        func waiting(pos value: Waiting) { panic(""); }
+        func graceful(pos value: Graceful) { panic(""); }
+        func pair(pos value: Pair) { panic(""); }
+    "#,
+    );
+
+    let target = codegen_target(&compilation);
+
+    // The parts of a pair wait in the cleanup that each of them selects.
+    for (function, waits, requirements) in [("waiting", 1, 2), ("graceful", 0, 1), ("pair", 0, 0)] {
+        let ty = crate::test_support::source_function_parameter_type(&compilation, function);
+
+        let generated = generated_lifecycle(
+            &compilation,
+            &target,
+            MirHelperReference::Cleanup { phase: MirCleanupPhase::LifecycleResolution, ty },
+            96,
+        );
+
+        assert!(generated.frame_descriptor().is_none(), "{function} has no caller to suspend");
+        assert_eq!(generated.validate(), Ok(()), "{function}");
+
+        let runs = generated.operations().iter().filter(|operation| {
+            matches!(
+                operation.kind(),
+                MirOperationKind::Async(bray_ir::MirAsyncOperation::RunInactiveFrame { .. })
+            )
+        });
+
+        assert_eq!(runs.count(), waits, "{function}: {:?}", generated.operations());
+
+        // Admission holds the frame of the wait, so a failing exit never allocates it.
+        assert_eq!(
+            compilation
+                .owner_outgoing_capacity(ty, &crate::fact::CancellationToken::new())
+                .expect("fixture owner has its cleanup requirements"),
+            requirements,
+            "{function}"
+        );
+    }
+}
+
+#[test]
 fn incident_quiescence_keeps_erased_capture_work_nontrivial() {
     let compilation = compilation("module app; func main() {}");
 
