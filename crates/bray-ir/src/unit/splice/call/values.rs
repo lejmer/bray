@@ -1,9 +1,8 @@
 use super::super::mapping::LocalIds;
 use crate::unit::local_id_remap::MirLocalIdMapping;
-use crate::{
-    MirBlockId, MirCapacityError, MirOperand, MirOperationId, MirStorageId, MirUnit, MirUnitBuilder, MirValueId,
-};
-use std::collections::{BTreeMap, BTreeSet};
+use crate::unit::replacement::continuation_values;
+use crate::{MirBlockId, MirCapacityError, MirOperationId, MirStorageId, MirUnit, MirUnitBuilder, MirValueId};
+use std::collections::BTreeMap;
 
 pub(super) struct InlineValues {
     pub(super) parameter_order: Vec<MirStorageId>,
@@ -23,7 +22,14 @@ impl InlineValues {
         builder: &mut MirUnitBuilder,
     ) -> Result<Self, MirCapacityError> {
         let source = caller.operation(site.0).expect("call operation").source();
-        let retained = continuation_values(caller, site.1, site.0);
+
+        let retained = continuation_values(
+            site.1.parameters(),
+            site.1.operations(),
+            site.0,
+            site.1.terminator().kind(),
+            |operation| caller.operation(operation).expect("a block lists operations of its body"),
+        );
 
         let mut values = Self {
             parameter_order: parameters.values().copied().collect(),
@@ -74,52 +80,6 @@ impl InlineValues {
             ids.values[old.to_index().expect("caller value slot")] = Some(value);
         }
     }
-}
-
-fn continuation_values(unit: &MirUnit, block: &crate::MirBlock, site: MirOperationId) -> BTreeSet<MirValueId> {
-    // Expanded effects retain arena identities while inserting work before an old
-    // suffix. Only execution order establishes which values exist at this call.
-    let available = block
-        .parameters()
-        .iter()
-        .copied()
-        .chain(
-            block
-                .operations()
-                .iter()
-                .take_while(|operation| **operation != site)
-                .filter_map(|operation| unit.operation(*operation).expect("valid prefix operation").result()),
-        )
-        .collect::<BTreeSet<_>>();
-
-    let mut values = BTreeSet::new();
-
-    let mut visit = |operand: &MirOperand| {
-        if let MirOperand::Value(value) = operand
-            && available.contains(value)
-        {
-            values.insert(*value);
-        }
-    };
-
-    for operation in block.operations().iter().skip_while(|operation| **operation != site).skip(1) {
-        unit.operation(*operation)
-            .expect("valid suffix operation")
-            .kind()
-            .for_each_operand(&mut visit);
-    }
-
-    let terminator = block.terminator().kind();
-
-    terminator.for_each_input(&mut visit);
-
-    terminator.for_each_edge(|edge| {
-        for argument in edge.arguments() {
-            argument.for_each_operand(&mut visit);
-        }
-    });
-
-    values
 }
 
 #[cfg(test)]
@@ -201,7 +161,13 @@ mod tests {
         let block = unit.block(entry).expect("fixture MIR block must exist");
 
         assert_eq!(
-            continuation_values(&unit, block, site.operation()),
+            continuation_values(
+                block.parameters(),
+                block.operations(),
+                site.operation(),
+                block.terminator().kind(),
+                |operation| unit.operation(operation).expect("fixture operation must exist"),
+            ),
             BTreeSet::from([prefix.result().expect("fixture `result` call must succeed")]),
         );
     }

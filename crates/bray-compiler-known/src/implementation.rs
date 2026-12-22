@@ -469,10 +469,14 @@ impl ImplementationHook {
                 | Self::GeneratorMoveIterate
                 | Self::GeneratorSharedNext
                 | Self::GeneratorMoveNext
-                | Self::SequenceIterate
-                | Self::SequenceNext
-                | Self::ArrayMoveIterate
-                | Self::ArrayMoveNext
+        ) || self.is_sequence_cursor_operation()
+    }
+
+    /// Whether this operation makes or advances the cursor over an array or a slice.
+    pub const fn is_sequence_cursor_operation(self) -> bool {
+        matches!(
+            self,
+            Self::SequenceIterate | Self::SequenceNext | Self::ArrayMoveIterate | Self::ArrayMoveNext
         )
     }
 

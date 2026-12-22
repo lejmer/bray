@@ -77,6 +77,32 @@ func take_two(pos items: [Item; 4]) -> i32
     return taken;
 }
 
+// The steps stand between values that the tuple needs together.
+func opening(pos values: &[i32], pos scale: i32) -> i32
+{
+    let mut cursor = values.iterate();
+    let steps = (scale * 10, cursor.next(), scale * 100, cursor.next(), cursor.next());
+
+    let mut total = steps.0 + steps.2;
+
+    if let ?value = steps.1
+    {
+        total += value.*;
+    }
+
+    if let ?value = steps.3
+    {
+        total += value.* * 2;
+    }
+
+    if steps.4 matches none
+    {
+        total += 1000;
+    }
+
+    return total;
+}
+
 func main() -> i32
 {
     let mut values: [i32; 3] = [1, 2, 3];
@@ -137,6 +163,13 @@ func main() -> i32
     if ended() != 1243
     {
         return 8;
+    }
+
+    let pair: [i32; 2] = [3, 4];
+
+    if opening(&pair[..], 2) != 1231
+    {
+        return 9;
     }
 
     return 0;
