@@ -2,6 +2,7 @@ mod command;
 mod execution;
 mod generator;
 mod inspection;
+mod message_catalog;
 pub(super) use generator::DiagnosticProjectGeneratorFailureJson;
 
 pub(super) use command::{

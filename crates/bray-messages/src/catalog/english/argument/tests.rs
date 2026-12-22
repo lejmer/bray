@@ -1,17 +1,14 @@
 use bray_diagnostics::{
-    DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticArtifactKind, DiagnosticCallableOverloadArm,
-    DiagnosticCallableOverloadProblem, DiagnosticInterfaceDeclarationIdentity, DiagnosticInterfaceLimit,
-    DiagnosticInterfaceSymbolIdentity, DiagnosticInterfaceSymbolKind, DiagnosticInterfaceSynthesizedIdentity,
-    DiagnosticIoErrorKind, DiagnosticLinkInputKind, DiagnosticLinkRequirement, DiagnosticType,
+    DiagnosticArgValue, DiagnosticArtifactKind, DiagnosticCallableOverloadArm, DiagnosticCallableOverloadProblem,
+    DiagnosticInterfaceDeclarationIdentity, DiagnosticInterfaceLimit, DiagnosticInterfaceSymbolIdentity,
+    DiagnosticInterfaceSymbolKind, DiagnosticInterfaceSynthesizedIdentity, DiagnosticIoErrorKind,
+    DiagnosticLinkInputKind, DiagnosticLinkRequirement, DiagnosticType,
 };
 use bray_source::{
     LineIndex, SourceId, SourceIdentity, SourceInputKind, SourceLocation, SourceOrigin, SourceSnapshot, SourceSpan,
     SourceVersion, TextRange, TextSize,
 };
 use bray_syntax::SyntaxKind;
-
-use crate::DiagnosticLocale;
-use crate::argument::ArgumentFormatter;
 
 use super::format_value;
 
@@ -27,84 +24,35 @@ fn bitcode_labels_do_not_assume_a_backend() {
 }
 
 #[test]
-fn argument_formatter_formats_representative_english_values() {
+fn representative_values_render_in_english() {
     let span = SourceSpan::new(SourceId::new(2), TextRange::new(TextSize::new(3), TextSize::new(8)));
 
-    let args = vec![
-        DiagnosticArg::new(DiagnosticArgName::Byte, DiagnosticArgValue::Byte(0xff)),
-        DiagnosticArg::new(DiagnosticArgName::Character, DiagnosticArgValue::Character('x')),
-        DiagnosticArg::new(
-            DiagnosticArgName::IoErrorKind,
+    for (value, expected) in [
+        (DiagnosticArgValue::Byte(0xff), "0xFF"),
+        (DiagnosticArgValue::Character('x'), "'x'"),
+        (
             DiagnosticArgValue::IoErrorKind(DiagnosticIoErrorKind::PermissionDenied),
+            "permission denied",
         ),
-        DiagnosticArg::new(
-            DiagnosticArgName::SourceInputKind,
+        (
             DiagnosticArgValue::SourceInputKind(SourceInputKind::GeneratedText),
+            "generated text",
         ),
-        DiagnosticArg::expected_syntax_kind(SyntaxKind::FuncKeyword),
-        DiagnosticArg::trait_member_kind(SyntaxKind::EnterKeyword),
-        DiagnosticArg::token_text(crate::test_support::snippet("main\n")),
-        DiagnosticArg::new(DiagnosticArgName::SourceSpan, DiagnosticArgValue::SourceSpan(span)),
-        DiagnosticArg::new(DiagnosticArgName::WorkerCount, DiagnosticArgValue::WorkerCount(4)),
-        DiagnosticArg::new(
-            DiagnosticArgName::InterfaceLimit,
+        (DiagnosticArgValue::SyntaxKind(SyntaxKind::FuncKeyword), "'func'"),
+        (DiagnosticArgValue::SyntaxKind(SyntaxKind::EnterKeyword), "'enter'"),
+        (
+            DiagnosticArgValue::TokenText(crate::test_support::snippet("main\n")),
+            "'main...'",
+        ),
+        (DiagnosticArgValue::SourceSpan(span), "source 2:3..8"),
+        (DiagnosticArgValue::WorkerCount(4), "4"),
+        (
             DiagnosticArgValue::InterfaceLimit(DiagnosticInterfaceLimit::ImplementationEntryCount),
+            "implementation artifact entry count",
         ),
-    ];
-
-    let formatter = ArgumentFormatter::new(DiagnosticLocale::English);
-
-    assert_eq!(
-        formatter.format_named_arg(&args, DiagnosticArgName::Byte).as_deref(),
-        Some("0xFF")
-    );
-
-    assert_eq!(
-        formatter.format_named_arg(&args, DiagnosticArgName::Character).as_deref(),
-        Some("'x'")
-    );
-
-    assert_eq!(
-        formatter.format_named_arg(&args, DiagnosticArgName::IoErrorKind).as_deref(),
-        Some("permission denied")
-    );
-
-    assert_eq!(
-        formatter.format_named_arg(&args, DiagnosticArgName::SourceInputKind).as_deref(),
-        Some("generated text")
-    );
-
-    assert_eq!(
-        formatter
-            .format_named_arg(&args, DiagnosticArgName::ExpectedSyntaxKind)
-            .as_deref(),
-        Some("'func'")
-    );
-
-    assert_eq!(
-        formatter.format_named_arg(&args, DiagnosticArgName::TraitMemberName).as_deref(),
-        Some("'enter'")
-    );
-
-    assert_eq!(
-        formatter.format_named_arg(&args, DiagnosticArgName::TokenText).as_deref(),
-        Some("'main...'")
-    );
-
-    assert_eq!(
-        formatter.format_named_arg(&args, DiagnosticArgName::SourceSpan).as_deref(),
-        Some("source 2:3..8")
-    );
-
-    assert_eq!(
-        formatter.format_named_arg(&args, DiagnosticArgName::WorkerCount).as_deref(),
-        Some("4")
-    );
-
-    assert_eq!(
-        formatter.format_named_arg(&args, DiagnosticArgName::InterfaceLimit).as_deref(),
-        Some("implementation artifact entry count")
-    );
+    ] {
+        assert_eq!(format_value(&value), expected);
+    }
 }
 
 #[test]

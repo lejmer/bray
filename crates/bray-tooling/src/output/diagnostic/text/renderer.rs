@@ -14,9 +14,9 @@ use crate::output::{color_bright_text, color_note_heading, color_severity_label}
 pub(crate) fn write_text_diagnostics(
     diagnostics: &DiagnosticBag,
     sources: Option<&SourceStore>,
+    renderer: DiagnosticRenderer,
     writer: &mut impl Write,
 ) -> io::Result<()> {
-    let renderer = DiagnosticRenderer::english();
     let source_map = DiagnosticSourceMap::new(sources);
 
     let mut first_diagnostic = true;
@@ -77,7 +77,7 @@ fn write_labels(
         writeln!(
             writer,
             "{}: {} at {}",
-            color_note_heading(renderer.render_note_heading(RenderedDiagnosticNoteKind::Note)),
+            color_note_heading(&renderer.render_note_heading(RenderedDiagnosticNoteKind::Note)),
             label.message(),
             location,
         )?;
@@ -101,7 +101,7 @@ fn write_related_locations(
         writeln!(
             writer,
             "{}: {} at {}",
-            color_note_heading(renderer.render_related_location_heading()),
+            color_note_heading(&renderer.render_related_location_heading()),
             related.message(),
             location,
         )?;
@@ -119,7 +119,7 @@ fn write_suggestions(
         writeln!(
             writer,
             "{}: {}",
-            color_note_heading(renderer.render_note_heading(bray_messages::RenderedDiagnosticNoteKind::Help)),
+            color_note_heading(&renderer.render_note_heading(bray_messages::RenderedDiagnosticNoteKind::Help)),
             suggestion.message(),
         )?;
     }
@@ -153,7 +153,7 @@ fn write_notes(
         writeln!(
             writer,
             "{}: {}",
-            color_note_heading(renderer.render_note_heading(note.rendered_kind())),
+            color_note_heading(&renderer.render_note_heading(note.rendered_kind())),
             note.message()
         )?;
     }
@@ -592,7 +592,7 @@ mod tests {
     fn render(bag: &DiagnosticBag, sources: Option<&SourceStore>) -> String {
         let mut output = Vec::new();
 
-        match write_text_diagnostics(bag, sources, &mut output) {
+        match write_text_diagnostics(bag, sources, bray_messages::DiagnosticRenderer::english(), &mut output) {
             Ok(()) => {}
             Err(error) => panic!("text diagnostics should write: {error:?}"),
         }

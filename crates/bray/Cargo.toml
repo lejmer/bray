@@ -41,6 +41,7 @@ serde_json = "1"
 
 [dev-dependencies]
 bray-driver = { path = "../bray-driver" }
+bray-messages = { path = "../bray-messages", features = ["test-support"] }
 bray-testing = { path = "../bray-testing" }
 
 [lints]

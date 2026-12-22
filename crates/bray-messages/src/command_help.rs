@@ -15,6 +15,10 @@ pub const TOOLCHAIN_ROOT: &str = "Load compiler, standard library, and runtime a
 pub const CPU_COUNT: &str = "Run compiler work with at most N worker threads. N must be positive";
 /// Describes the output-format option.
 pub const OUTPUT_FORMAT: &str = "Render command diagnostics and reports in the selected format";
+/// Describes the message locale option.
+pub const LOCALE: &str = "Show diagnostics in the language TAG when it is installed. Repeat it in order of preference";
+/// Describes the message catalog option.
+pub const MESSAGE_CATALOGS: &str = "Load translated messages from DIRECTORY";
 /// Describes plain-text output.
 pub const OUTPUT_TEXT: &str = "Human-readable terminal output";
 /// Describes JSON output.

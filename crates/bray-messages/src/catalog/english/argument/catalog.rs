@@ -52,6 +52,10 @@ pub(crate) const USER_FACING_SOURCES: &[(&str, &str)] = &[
     ("argument/project/dependency.rs", include_str!("project/dependency.rs")),
     ("argument/project/generator.rs", include_str!("project/generator.rs")),
     ("argument/project/manifest.rs", include_str!("project/manifest.rs")),
+    (
+        "argument/project/message_catalog.rs",
+        include_str!("project/message_catalog.rs"),
+    ),
     ("argument/project/selection.rs", include_str!("project/selection.rs")),
     ("argument/selection.rs", include_str!("selection.rs")),
     ("argument/selection/candidate.rs", include_str!("selection/candidate.rs")),

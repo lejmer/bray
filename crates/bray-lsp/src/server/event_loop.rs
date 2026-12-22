@@ -4,16 +4,17 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use bray_compilation::{CancellationToken, WorkerBudget};
-use bray_messages::{LanguageServerDocumentNotification, LanguageServerMessage, LanguageServerMessageRenderer};
+use bray_messages::{DiagnosticRenderer, LanguageServerDocumentNotification, LanguageServerMessage};
 use bray_project::ProjectGraph;
 use bray_standard_library::StandardLibraryRoot;
 use bray_target::TargetIdentity;
+use bray_tooling::MessageCatalogSelection;
 use crossbeam_channel::Sender;
 use serde_json::{Value, json};
 
 use super::client::{
-    ClientConfiguration, client_configuration, initialize_result, log_failure, log_invalid_notification,
-    publish_workspace_error, register_watched_files, show_error,
+    ClientConfiguration, initialize_result, log_failure, log_invalid_notification, publish_workspace_error,
+    register_watched_files, show_error, warn_translations_unavailable,
 };
 use super::requests::{PendingTask, RequestPreparationError, diagnostic_task, prepare_request, request_key};
 use crate::model::{
@@ -30,7 +31,7 @@ use crate::workspace::{CompilationRevision, DocumentSnapshot, Workspace, Workspa
 const PUBLISH_DIAGNOSTICS: &str = "textDocument/publishDiagnostics";
 
 /// Answers one query against one document snapshot. Tests replace it to inject failures.
-type QueryExecutor = fn(&DocumentSnapshot, Query, &CancellationToken) -> Result<Value, QueryError>;
+type QueryExecutor = fn(&DocumentSnapshot, Query, DiagnosticRenderer, &CancellationToken) -> Result<Value, QueryError>;
 
 /// Bray language server for one validated project graph.
 pub struct LanguageServer {
@@ -39,6 +40,7 @@ pub struct LanguageServer {
     target: TargetIdentity,
     standard_library: Option<StandardLibraryRoot>,
     worker_budget: WorkerBudget,
+    messages: MessageCatalogSelection,
 }
 
 impl LanguageServer {
@@ -46,12 +48,15 @@ impl LanguageServer {
     ///
     /// `workspace_root` must be absolute, because every source path and document URI is formed beneath it. Products
     /// that consume the standard library compile against the `standard_library` bundle, as `bray check` does.
+    ///
+    /// `messages` selects the language of diagnostics. The locale of the client follows its requested locales.
     pub fn new(
         workspace_root: impl Into<PathBuf>,
         graph: Arc<ProjectGraph>,
         target: TargetIdentity,
         standard_library: Option<StandardLibraryRoot>,
         worker_budget: WorkerBudget,
+        messages: MessageCatalogSelection,
     ) -> Self {
         let workspace_root = workspace_root.into();
 
@@ -66,6 +71,7 @@ impl LanguageServer {
             target,
             standard_library,
             worker_budget,
+            messages,
         }
     }
 
@@ -79,7 +85,7 @@ impl LanguageServer {
             self.worker_budget,
         );
 
-        run_event_loop(input, output, &mut workspace, self.worker_budget.get(), execute)
+        run_event_loop(input, output, &mut workspace, self.worker_budget.get(), self.messages, execute)
     }
 }
 
@@ -117,6 +123,7 @@ fn run_event_loop(
     output: &mut dyn Write,
     workspace: &mut Workspace,
     worker_count: usize,
+    messages: MessageCatalogSelection,
     executor: QueryExecutor,
 ) -> io::Result<()> {
     let (sender, receiver) = crossbeam_channel::unbounded();
@@ -129,7 +136,7 @@ fn run_event_loop(
     let mut active = 0_usize;
     let mut reader_closed = false;
     let mut next_diagnostic_id = 0_u64;
-    let mut client = ClientConfiguration::default();
+    let mut client = ClientConfiguration::new(messages);
 
     loop {
         while active < worker_count {
@@ -139,7 +146,7 @@ fn run_event_loop(
 
             active += 1;
 
-            spawn_task(task, sender.clone(), executor);
+            spawn_task(task, sender.clone(), client.renderer, executor);
         }
 
         if reader_closed && active == 0 && pending.is_empty() {
@@ -177,7 +184,7 @@ fn run_event_loop(
                     diagnostics.remove(&task.uri);
                 }
 
-                publish_completed(task, workspace, output, client.renderer)?;
+                publish_completed(task, workspace, output)?;
             }
             Event::ReaderClosed => reader_closed = true,
             Event::ReaderFailed(error) => return Err(error),
@@ -207,9 +214,9 @@ fn spawn_reader(mut input: Box<dyn Read + Send>, sender: Sender<Event>) {
     });
 }
 
-fn spawn_task(task: PendingTask, sender: Sender<Event>, executor: QueryExecutor) {
+fn spawn_task(task: PendingTask, sender: Sender<Event>, renderer: DiagnosticRenderer, executor: QueryExecutor) {
     std::thread::spawn(move || {
-        let result = contain(|| executor(&task.document, task.query, &task.cancellation))
+        let result = contain(|| executor(&task.document, task.query, renderer, &task.cancellation))
             .unwrap_or_else(|panic| Err(QueryError::Panicked(panic)));
 
         let completed = CompletedTask {
@@ -256,14 +263,18 @@ fn handle_message(
                                 "reason": "invalid_params",
                                 "cause": cause.to_string(),
                             }),
-                            client.renderer,
                         );
                     }
                 };
 
-                *client = client_configuration(&params);
+                let initialized = client.initialize(&params);
 
-                return write_result(output, id, initialize_result());
+                write_result(output, id, initialize_result())?;
+
+                return match initialized {
+                    Ok(()) => Ok(()),
+                    Err(failure) => warn_translations_unavailable(output, &failure),
+                };
             }
 
             if method == "shutdown" {
@@ -282,27 +293,13 @@ fn handle_message(
                             "reason": "invalid_params",
                             "cause": cause.to_string(),
                         }),
-                        client.renderer,
                     );
                 }
                 Err(RequestPreparationError::MethodNotFound) => {
-                    return write_error(
-                        output,
-                        id,
-                        METHOD_NOT_FOUND,
-                        LanguageServerMessage::MethodNotFound,
-                        client.renderer,
-                    );
+                    return write_error(output, id, METHOD_NOT_FOUND, LanguageServerMessage::MethodNotFound);
                 }
                 Err(RequestPreparationError::Workspace(error)) => {
-                    return write_error_with_data(
-                        output,
-                        id,
-                        INTERNAL_ERROR,
-                        error.message(),
-                        error.data(),
-                        client.renderer,
-                    );
+                    return write_error_with_data(output, id, INTERNAL_ERROR, error.message(), error.data());
                 }
             };
 
@@ -345,12 +342,7 @@ fn handle_message(
                 let params = match serde_json::from_value::<DidOpenParams>(params) {
                     Ok(params) => params,
                     Err(error) => {
-                        return log_invalid_notification(
-                            output,
-                            LanguageServerDocumentNotification::DidOpen,
-                            &error,
-                            client.renderer,
-                        );
+                        return log_invalid_notification(output, LanguageServerDocumentNotification::DidOpen, &error);
                     }
                 };
 
@@ -364,19 +356,14 @@ fn handle_message(
                     Ok(update) => {
                         queue_workspace_update(update, workspace, pending, requests, diagnostics, next_diagnostic_id);
                     }
-                    Err(error) => publish_workspace_error(output, &error, client.renderer)?,
+                    Err(error) => publish_workspace_error(output, &error)?,
                 }
             }
             "textDocument/didChange" => {
                 let params = match serde_json::from_value::<DidChangeParams>(params) {
                     Ok(params) => params,
                     Err(error) => {
-                        return log_invalid_notification(
-                            output,
-                            LanguageServerDocumentNotification::DidChange,
-                            &error,
-                            client.renderer,
-                        );
+                        return log_invalid_notification(output, LanguageServerDocumentNotification::DidChange, &error);
                     }
                 };
 
@@ -390,19 +377,14 @@ fn handle_message(
                     Ok(update) => {
                         queue_workspace_update(update, workspace, pending, requests, diagnostics, next_diagnostic_id);
                     }
-                    Err(error) => publish_workspace_error(output, &error, client.renderer)?,
+                    Err(error) => publish_workspace_error(output, &error)?,
                 }
             }
             "textDocument/didClose" => {
                 let params = match serde_json::from_value::<DidCloseParams>(params) {
                     Ok(params) => params,
                     Err(error) => {
-                        return log_invalid_notification(
-                            output,
-                            LanguageServerDocumentNotification::DidClose,
-                            &error,
-                            client.renderer,
-                        );
+                        return log_invalid_notification(output, LanguageServerDocumentNotification::DidClose, &error);
                     }
                 };
 
@@ -419,7 +401,7 @@ fn handle_message(
                             queue_diagnostics(document, pending, diagnostics, next_diagnostic_id);
                         }
                     }
-                    Err(error) => publish_workspace_error(output, &error, client.renderer)?,
+                    Err(error) => publish_workspace_error(output, &error)?,
                 }
 
                 write_notification(
@@ -439,7 +421,6 @@ fn handle_message(
                             output,
                             LanguageServerDocumentNotification::DidChangeWatchedFiles,
                             &error,
-                            client.renderer,
                         );
                     }
                 };
@@ -452,7 +433,7 @@ fn handle_message(
                             queue_diagnostics(document, pending, diagnostics, next_diagnostic_id);
                         }
                     }
-                    Err(error) => publish_workspace_error(output, &error, client.renderer)?,
+                    Err(error) => publish_workspace_error(output, &error)?,
                 }
             }
             _ => {}
@@ -463,15 +444,10 @@ fn handle_message(
     Ok(())
 }
 
-fn publish_completed(
-    task: CompletedTask,
-    workspace: &Workspace,
-    output: &mut dyn Write,
-    renderer: LanguageServerMessageRenderer,
-) -> io::Result<()> {
+fn publish_completed(task: CompletedTask, workspace: &Workspace, output: &mut dyn Write) -> io::Result<()> {
     // A panic is a compiler bug, so it is reported even when its result is cancelled or stale.
     if let Err(QueryError::Panicked(panic)) = &task.result {
-        log_failure(output, LanguageServerMessage::CompilerPanicked, &panic.data(), renderer)?;
+        log_failure(output, LanguageServerMessage::CompilerPanicked, &panic.data())?;
 
         return match task.id {
             Some(id) => write_error_with_data(
@@ -480,15 +456,14 @@ fn publish_completed(
                 INTERNAL_ERROR,
                 LanguageServerMessage::CompilerPanicked,
                 panic.data(),
-                renderer,
             ),
-            None => show_error(output, LanguageServerMessage::CompilerPanicked, renderer),
+            None => show_error(output, LanguageServerMessage::CompilerPanicked),
         };
     }
 
     if task.cancellation.is_cancelled() || matches!(task.result, Err(QueryError::Cancelled)) {
         if let Some(id) = task.id {
-            return write_error(output, id, REQUEST_CANCELLED, LanguageServerMessage::RequestCancelled, renderer);
+            return write_error(output, id, REQUEST_CANCELLED, LanguageServerMessage::RequestCancelled);
         }
 
         return Ok(());
@@ -496,7 +471,7 @@ fn publish_completed(
 
     if !workspace.is_current(&task.compilation_revision) {
         if let Some(id) = task.id {
-            return write_error(output, id, CONTENT_MODIFIED, LanguageServerMessage::ContentModified, renderer);
+            return write_error(output, id, CONTENT_MODIFIED, LanguageServerMessage::ContentModified);
         }
 
         return Ok(());
@@ -504,14 +479,9 @@ fn publish_completed(
 
     match (task.id, task.result) {
         (Some(id), Ok(result)) => write_result(output, id, result),
-        (Some(id), Err(error)) => write_error_with_data(
-            output,
-            id,
-            INTERNAL_ERROR,
-            LanguageServerMessage::QueryFailed,
-            error.data(),
-            renderer,
-        ),
+        (Some(id), Err(error)) => {
+            write_error_with_data(output, id, INTERNAL_ERROR, LanguageServerMessage::QueryFailed, error.data())
+        }
         (None, Ok(report)) => {
             let diagnostics = report.get("items").cloned().unwrap_or_else(|| json!([]));
 
@@ -525,7 +495,7 @@ fn publish_completed(
                 }),
             )
         }
-        (None, Err(error)) => log_failure(output, LanguageServerMessage::QueryFailed, &error.data(), renderer),
+        (None, Err(error)) => log_failure(output, LanguageServerMessage::QueryFailed, &error.data()),
     }
 }
 
@@ -627,7 +597,9 @@ mod tests {
     use std::time::Duration;
 
     use bray_compilation::{CancellationToken, WorkerBudget};
+    use bray_messages::DiagnosticRenderer;
     use bray_project::load_project_graph;
+    use bray_tooling::MessageCatalogSelection;
     use serde_json::{Value, json};
 
     use super::{
@@ -692,6 +664,7 @@ mod tests {
             target,
             None,
             WorkerBudget::new(2).unwrap_or_else(|error| panic!("test worker budget should form: {error:?}")),
+            MessageCatalogSelection::default(),
         );
 
         let responses = std::thread::scope(|scope| {
@@ -824,8 +797,15 @@ mod tests {
         std::thread::spawn(move || {
             let mut output = Vec::new();
 
-            let result = LanguageServer::new(root, Arc::new(graph), target, None, WorkerBudget::serial())
-                .run(Box::new(reader), &mut output);
+            let result = LanguageServer::new(
+                root,
+                Arc::new(graph),
+                target,
+                None,
+                WorkerBudget::serial(),
+                MessageCatalogSelection::default(),
+            )
+            .run(Box::new(reader), &mut output);
 
             let _ = sender.send(result);
         });
@@ -851,11 +831,12 @@ mod tests {
         fn panic_on_hover(
             document: &DocumentSnapshot,
             query: Query,
+            renderer: DiagnosticRenderer,
             cancellation: &CancellationToken,
         ) -> Result<Value, QueryError> {
             assert!(!matches!(query, Query::Hover(_)), "injected hover panic");
 
-            execute(document, query, cancellation)
+            execute(document, query, renderer, cancellation)
         }
 
         let fixture = ProjectFixture::new();
@@ -893,8 +874,15 @@ mod tests {
         let mut workspace = Workspace::new(fixture.path(), Arc::new(graph), target, None, WorkerBudget::serial());
         let mut output = Vec::new();
 
-        run_event_loop(Box::new(Cursor::new(input)), &mut output, &mut workspace, 1, panic_on_hover)
-            .expect("the server serves until its input closes");
+        run_event_loop(
+            Box::new(Cursor::new(input)),
+            &mut output,
+            &mut workspace,
+            1,
+            MessageCatalogSelection::default(),
+            panic_on_hover,
+        )
+        .expect("the server serves until its input closes");
 
         let mut output = output.as_slice();
         let mut responses = BTreeMap::new();
@@ -994,8 +982,15 @@ mod tests {
 
         let mut output = Vec::new();
 
-        run_event_loop(Box::new(Cursor::new(input)), &mut output, &mut workspace, 1, execute)
-            .expect("the server serves until its input closes");
+        run_event_loop(
+            Box::new(Cursor::new(input)),
+            &mut output,
+            &mut workspace,
+            1,
+            MessageCatalogSelection::default(),
+            execute,
+        )
+        .expect("the server serves until its input closes");
 
         let mut output = output.as_slice();
         let mut registrations = Vec::new();

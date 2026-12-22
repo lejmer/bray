@@ -2415,12 +2415,12 @@ const NOTE_REFUTABLE_PATTERN_REQUIRES_CONDITIONAL_CONTEXT: &[MessageTemplatePart
     "use this pattern in a match or another conditional pattern context",
 )];
 
-pub(crate) const fn severity_label(severity: SeverityKind) -> &'static str {
+pub(crate) const fn severity_template(severity: SeverityKind) -> MessageTemplate {
     match severity {
-        SeverityKind::Error => "error",
-        SeverityKind::Warning => "warning",
-        SeverityKind::Note => "note",
-        SeverityKind::Help => "help",
+        SeverityKind::Error => MessageTemplate::new(&[MessageTemplatePart::Text("error")]),
+        SeverityKind::Warning => MessageTemplate::new(&[MessageTemplatePart::Text("warning")]),
+        SeverityKind::Note => MessageTemplate::new(&[MessageTemplatePart::Text("note")]),
+        SeverityKind::Help => MessageTemplate::new(&[MessageTemplatePart::Text("help")]),
     }
 }
 
@@ -2601,13 +2601,6 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ExternalToolExitRequiresCorrection
         | DiagnosticNoteKind::RuntimeArtifactMustBeUsable
         | DiagnosticNoteKind::StandardLibraryDependencyRequired => RenderedDiagnosticNoteKind::Help,
-    }
-}
-
-pub(crate) const fn note_heading(kind: RenderedDiagnosticNoteKind) -> &'static str {
-    match kind {
-        RenderedDiagnosticNoteKind::Note => "note",
-        RenderedDiagnosticNoteKind::Help => "help",
     }
 }
 
@@ -3917,6 +3910,6 @@ const fn constant_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
     }
 }
 
-pub(crate) const fn related_location_heading() -> &'static str {
-    "related"
+pub(crate) const fn related_location_heading_template() -> MessageTemplate {
+    MessageTemplate::new(&[MessageTemplatePart::Text("related")])
 }

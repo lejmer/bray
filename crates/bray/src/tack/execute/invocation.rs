@@ -5,6 +5,7 @@ use std::process::ExitCode;
 use bray_diagnostics::{
     DiagnosticBag, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
 };
+use bray_messages::DiagnosticRenderer;
 use bray_tooling::{OutputFormat, load_workspace_graph, write_diagnostic_groups, write_diagnostics};
 
 use super::product::{run_build, run_check, run_inspect, run_one};
@@ -43,6 +44,7 @@ pub fn run_tack(arguments: impl IntoIterator<Item = OsString>) -> ExitCode {
         write_tack_output_failure(
             DiagnosticProjectOperation::StandardError,
             error.kind(),
+            result.renderer(),
             FailedTackStream::StandardError,
             &mut stdout,
             &mut stderr,
@@ -55,6 +57,7 @@ pub fn run_tack(arguments: impl IntoIterator<Item = OsString>) -> ExitCode {
         write_tack_output_failure(
             DiagnosticProjectOperation::StandardOutput,
             error.kind(),
+            result.renderer(),
             FailedTackStream::StandardOutput,
             &mut stdout,
             &mut stderr,
@@ -64,8 +67,13 @@ pub fn run_tack(arguments: impl IntoIterator<Item = OsString>) -> ExitCode {
     }
 
     if !result.diagnostics().is_empty()
-        && let Err(error) =
-            write_diagnostic_groups(result.diagnostic_groups(), result.output_format(), &mut stdout, &mut stderr)
+        && let Err(error) = write_diagnostic_groups(
+            result.diagnostic_groups(),
+            result.renderer(),
+            result.output_format(),
+            &mut stdout,
+            &mut stderr,
+        )
     {
         let failed_stream = match result.output_format() {
             OutputFormat::Text => FailedTackStream::StandardError,
@@ -75,6 +83,7 @@ pub fn run_tack(arguments: impl IntoIterator<Item = OsString>) -> ExitCode {
         write_tack_output_failure(
             DiagnosticProjectOperation::DiagnosticOutput,
             error.kind(),
+            result.renderer(),
             failed_stream,
             &mut stdout,
             &mut stderr,
@@ -95,6 +104,7 @@ enum FailedTackStream {
 fn write_tack_output_failure(
     operation: DiagnosticProjectOperation,
     error: io::ErrorKind,
+    renderer: DiagnosticRenderer,
     failed_stream: FailedTackStream,
     stdout: &mut impl Write,
     stderr: &mut impl Write,
@@ -109,10 +119,10 @@ fn write_tack_output_failure(
 
     let _ = match failed_stream {
         FailedTackStream::StandardOutput => {
-            write_diagnostics(&diagnostics, None, OutputFormat::Text, &mut io::sink(), stderr)
+            write_diagnostics(&diagnostics, None, renderer, OutputFormat::Text, &mut io::sink(), stderr)
         }
         FailedTackStream::StandardError => {
-            write_diagnostics(&diagnostics, None, OutputFormat::Text, &mut io::sink(), stdout)
+            write_diagnostics(&diagnostics, None, renderer, OutputFormat::Text, &mut io::sink(), stdout)
         }
     };
 }
@@ -122,7 +132,7 @@ pub fn run_tack_result(arguments: impl IntoIterator<Item = OsString>) -> TackRun
     run_tack_result_with_input(arguments, &NativeToolExecutor, io::empty())
 }
 
-fn run_tack_result_with_input(
+pub(in crate::tack) fn run_tack_result_with_input(
     arguments: impl IntoIterator<Item = OsString>,
     executor: &dyn ToolExecutor,
     stdin: impl Read + Send + 'static,
@@ -159,10 +169,12 @@ fn run_tack_result_with_input_and_output(
         Err(error) => {
             let exit_code = error.exit_code();
             let output_format = error.output_format();
+            let renderer = error.renderer();
 
             let (diagnostics, stdout, stderr) = error.into_output();
 
-            return TackRunResult::with_output(exit_code, diagnostics, output_format, stdout, stderr);
+            return TackRunResult::with_output(exit_code, diagnostics, output_format, stdout, stderr)
+                .with_renderer(renderer);
         }
     };
 
@@ -176,18 +188,19 @@ fn execute_invocation(
     protocol_output: &mut dyn Write,
     interactive: bool,
 ) -> TackRunResult {
-    let progress = WorkflowProgress::new(
-        interactive && invocation.output_format() == OutputFormat::Text,
-        invocation.verbose(),
-    );
+    let output_format = invocation.output_format();
+
+    let renderer = invocation.renderer();
+
+    let progress = WorkflowProgress::new(interactive && output_format == OutputFormat::Text, invocation.verbose());
 
     let mut result = execute_invocation_with_progress(invocation, executor, stdin, protocol_output, &progress);
 
     if let Err(report_failure) = progress.write_to_result(&mut result) {
-        return failure(operation_diagnostics(report_failure), result.output_format());
+        result = failure(operation_diagnostics(report_failure), output_format);
     }
 
-    result
+    result.with_renderer(renderer)
 }
 
 fn execute_invocation_with_progress(
@@ -197,6 +210,9 @@ fn execute_invocation_with_progress(
     protocol_output: &mut dyn Write,
     progress: &WorkflowProgress,
 ) -> TackRunResult {
+    // The parts below do not include the message languages, which child tools need after the invocation is taken apart.
+    let messages = invocation.messages().clone();
+
     let (workspace_root, toolchain_root, source_authority, worker_count, output_format, profile, command) =
         invocation.into_parts();
 
@@ -249,6 +265,7 @@ fn execute_invocation_with_progress(
             return run_format(
                 &workspace_root,
                 worker_count,
+                &messages,
                 check,
                 configuration,
                 files,
@@ -282,6 +299,7 @@ fn execute_invocation_with_progress(
             &graph,
             &toolchain.standard_library_root(),
             worker_count,
+            &messages,
             target.as_ref(),
             output_format,
             executor,
@@ -298,7 +316,8 @@ fn execute_invocation_with_progress(
         output_format,
         profile.as_ref(),
         executor,
-    );
+    )
+    .with_messages(messages);
 
     match command {
         TackCommand::Check(selection) => run_check(compiler, &selection),
@@ -577,6 +596,7 @@ mod tests {
             bray_tooling::write_diagnostics(
                 result.diagnostics(),
                 None,
+                result.renderer(),
                 result.output_format(),
                 &mut stdout,
                 &mut stderr,
