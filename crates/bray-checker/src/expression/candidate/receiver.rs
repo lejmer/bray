@@ -35,6 +35,10 @@ where
         }
 
         match request.view().expression(expression) {
+            // A type or a module doesn't hold its members, so each of them is a value of its own, such as a union variant.
+            Some(BoundExpression::MemberAccess(member)) if is_qualifier(request, member_targets, member.receiver()) => {
+                return Ok(crate::ReceiverCapability::Owned);
+            }
             Some(BoundExpression::MemberAccess(member)) => {
                 match member.selector() {
                     Some(BoundMemberSelector::Name(_)) => {
@@ -98,6 +102,21 @@ fn is_sequence(values: &SemanticValueStore, mut ty: TypeId) -> bool {
             _ => return false,
         }
     }
+}
+
+/// Whether an expression names a type or a module instead of a value.
+pub(super) fn is_qualifier<C>(
+    request: CheckerUnitView<'_, C>,
+    member_targets: &BTreeMap<BoundExpressionId, bray_bound_tree::MemberTarget>,
+    expression: BoundExpressionId,
+) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    request.view().is_compile_time_qualifier(expression, None)
+        || member_targets
+            .get(&expression)
+            .is_some_and(bray_bound_tree::MemberTarget::is_type_qualifier)
 }
 
 const fn borrow_receiver_capability(
