@@ -4,6 +4,7 @@ use bray_bound_tree::BoundSourceAnchor;
 use bray_ir::{MirSourceAnchor, MirStorageKind, MirUnit};
 use bray_symbols::SemanticValueStoreError;
 
+use super::BodyFacts;
 use super::accesses::{BodyOwnership, source};
 use super::apart::stored_behind_other_element;
 use super::completion::{Completion, completion_at};

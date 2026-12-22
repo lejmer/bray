@@ -22,8 +22,8 @@ use bray_ir::{
 use bray_lowering::{CompileTimeUnit, EndCalls};
 use bray_source::{SourceSpan, TextRange};
 use bray_symbols::{
-    AnySymbolId, CallFacts, CallableSymbolId, DeclaredCopyContract, ExecutionProperty, NamedTypeSymbolId,
-    StructSymbolId, SymbolGraph, TargetInputs, TypeData, TypeId,
+    AnySymbolId, CallFacts, CallableSymbolId, DeclaredCopyContract, NamedTypeSymbolId, StructSymbolId, SymbolGraph,
+    TargetInputs, TypeData, TypeId,
 };
 use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 

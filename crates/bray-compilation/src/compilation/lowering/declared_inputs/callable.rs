@@ -10,7 +10,8 @@ use bray_diagnostics::DiagnosticResult;
 use bray_ir::{MirCallTarget, MirOperand, MirOperationKind, MirUnit};
 use bray_symbols::{
     AccessClauses, AccessPath, AccessPathRoot, AccessPathStep, AnySymbolId, BorrowKind, CallableSignatureQuery,
-    CallableSignatureTemplate, CallableSymbolId, ReceiverMode, SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
+    CallableSignatureTemplate, CallableSymbolId, ReceiverMode, SymbolKind, SymbolOrdinal, SymbolQueryRequest, TypeData,
+    TypeId,
 };
 
 use super::super::borrows::{TypeContents, called, declared_operation};
@@ -39,6 +40,9 @@ struct CallTerms<'terms> {
     /// The type of the result, or none when it has an invalid constant.
     result: Option<TypeId>,
     clauses: &'terms AccessClauses,
+    /// Whether the value that the receiver borrows ends after the call. The result then keeps a borrow of it only when a
+    /// clause says so.
+    ends_receiver: bool,
 }
 
 impl Compilation {
@@ -137,6 +141,7 @@ impl Compilation {
             inputs: ClauseInputs::of_type(callable),
             result: Some(callable.result()),
             clauses: callable.phase_behaviors().body().clauses(),
+            ends_receiver: false,
         };
 
         // The declaration behind the value can know the types that type parameters stand for.
@@ -192,10 +197,13 @@ impl Compilation {
         // A type with an invalid constant is an error already, so nothing is ruled out here.
         let (inputs, result) = self.declared_types(callable, signature.value(), cancellation)?;
 
+        let ends_receiver = callable.kind() == SymbolKind::Finalizer;
+
         let own = CallTerms {
             inputs,
             result,
             clauses: guarded.as_ref().unwrap_or(signature.value().clauses()),
+            ends_receiver,
         };
 
         let stated_by = self.contract_callable(callable, cancellation)?;
@@ -206,6 +214,7 @@ impl Compilation {
             inputs,
             result,
             clauses: contract.value().clauses(),
+            ends_receiver,
         };
 
         self.inputs_of_terms(&own, &contract, false, places, completions, cancellation)
@@ -335,7 +344,7 @@ impl Compilation {
             Some(paths) => {
                 paths.iter().any(|path| *path.root() == root) && (contract.clauses.borrows().is_some() || has_place)
             }
-            None => has_place,
+            None => has_place && !(contract.ends_receiver && root == AccessPathRoot::Receiver),
         };
 
         let receiver = own.inputs.receiver().map(|receiver| match receiver.mode() {
