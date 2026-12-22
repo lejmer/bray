@@ -1,7 +1,7 @@
 use bray_binder::SymbolQueryProvider;
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    CallableConstness, CallableParameterTypeTemplate, CallableSignatureQuery, CallableSignatureTemplate,
+    CallableConstness, CallableExecution, CallableParameterTypeTemplate, CallableSignatureQuery, CallableSignatureTemplate,
     CallableSymbolId, CallableTypeTemplate, RuntimeDefaultPresence, SymbolQueryRequest, TypeData,
     TypeExpressionTemplate,
 };
@@ -148,8 +148,10 @@ pub(in crate::compilation::implementation::conformance) fn callable_is_compatibl
         }
     }
 
-    // Where the trait member returns `T?`, the implementation member can return `T`.
+    // Where the trait member returns `T?`, the implementation member can return `T`. An asynchronous member can't yet: its
+    // callers hold a future of `T?`, and nothing turns a future of `T` into one.
     let present_result = match requirement_type.result() {
+        _ if fulfillment_type.execution() == CallableExecution::Asynchronous => None,
         TypeExpressionTemplate::Nullable(target) => Some(target.as_ref().clone()),
         TypeExpressionTemplate::Resolved(ty) => match values.type_data(*ty) {
             TypeData::Nullable(target) => Some(TypeExpressionTemplate::Resolved(*target)),
