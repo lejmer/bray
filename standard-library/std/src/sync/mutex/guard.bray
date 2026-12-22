@@ -4,7 +4,6 @@ using core.atomic;
 using core.memory;
 using std.memory;
 using internal std.sync.mutex;
-using internal std.sync.tickets;
 
 struct MutexGuard<T>
     requires(trusted std.sync.mutex.acquired(&self.acquisition))
@@ -36,16 +35,16 @@ struct MutexGuard<T>
     trusted destruct()
         executes(total)
     {
-        _ = core.atomic.fetch_add<u32, 3>(&self.mutex.tickets, std.sync.tickets.CAPACITY);
-
-        core.atomic.notify_all<u32>(&self.mutex.tickets);
+        internal std.sync.mutex.release(&self.mutex.tickets);
     }
 
     internal trusted func pointer() -> DataPointer<T>
         ensures(
+            trusted core.memory.valid_read<T>(pointer = result, count = 1),
             trusted core.memory.valid_write<T>(pointer = result, count = 1),
             trusted core.memory.aligned_for<T>(pointer = result),
             trusted core.memory.initialized_as<T>(pointer = result),
+            trusted core.memory.shared_alias_valid<T>(pointer = result, count = 1),
             trusted core.memory.exclusive_alias_valid<T>(pointer = result, count = 1),
             trusted core.memory.epoch_current<T>(pointer = result, count = 1),
             trusted core.memory.synchronized_access<T>(pointer = result, count = 1),

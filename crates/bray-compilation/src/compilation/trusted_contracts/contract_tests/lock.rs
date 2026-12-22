@@ -122,6 +122,59 @@ fn production_rw_lock_requires_distinct_acquisition_authority() {
 
 #[test]
 #[ignore = "tier:proof"]
+fn production_locks_require_the_end_of_every_change() {
+    let unfinished = Some(DiagnosticKind::CheckingUnresolvedFinalization);
+    let unproven = Some(DiagnosticKind::CheckingRequirementNotProven);
+
+    for (body, expected) in [
+        ("let guard = mutex.lock(); let value = guard.get().*;", None),
+        ("let mut guard = mutex.lock(); guard.get_mut().* = 9; guard.keep();", None),
+        ("let mut guard = mutex.lock(); guard.get_mut().* = 9; guard.keep(); guard.unlock();", None),
+        ("let mut guard = mutex.lock(); guard.get_mut().* = 9;", unfinished),
+        (
+            "let mut guard = mutex.lock(); guard.get_mut().* = 9; if stop { return; } guard.keep();",
+            unfinished,
+        ),
+        ("let mut guard = mutex.lock(); guard.get_mut().* = 9; guard.unlock();", unproven),
+        (
+            "let mut guard = mutex.lock(); guard.get_mut().* = 9; guard = condition.wait(guard);",
+            unproven,
+        ),
+        ("let mut guard = condition.wait(mutex.lock());", None),
+        ("let guard = mutex.lock_for_repair();", unfinished),
+        ("let mut guard = mutex.lock_for_repair(); guard.keep();", None),
+        ("let mut guard = lock.write(); guard.get_mut().* = 9;", unfinished),
+        ("let mut guard = lock.write(); guard.get_mut().* = 9; guard.keep();", None),
+        ("let guard = lock.write_for_repair();", unfinished),
+    ] {
+        let source = format!(
+            r#"
+            module app;
+
+            using std.sync;
+
+            func production_probe(
+                pos mutex: &std.sync.Mutex<u32>,
+                pos lock: &std.sync.RwLock<u32>,
+                pos condition: &std.sync.ConditionVariable,
+                pos stop: bool,
+            )
+            {{
+                {body}
+            }}
+            "#
+        );
+
+        let compilation = production_sync_compilation(&source);
+
+        let checked = crate::test_support::source_function_lowering(&compilation, "production_probe");
+
+        bray_testing::assert_goal_state_diagnostic_outcome(checked.diagnostics(), expected, &source);
+    }
+}
+
+#[test]
+#[ignore = "tier:proof"]
 fn production_lock_declarations_check_their_own_bodies() {
     let compilation = production_sync_compilation(
         r#"module app;

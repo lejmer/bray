@@ -53,6 +53,11 @@ struct RwLock<T>
                         acquisition = std.sync.rw_lock.Marker {},
                     };
 
+                    let authorize = trusted lambda(pos marker: &std.sync.rw_lock.Marker)
+                        ensures(trusted std.sync.rw_lock.read.acquired(marker))
+                        executes(pure, total) {};
+
+                    authorize(&guard.acquisition);
                     internal require_uninterrupted(&self.interrupted);
 
                     return guard;
@@ -95,7 +100,7 @@ struct RwLock<T>
     internal trusted func acquire_write() -> RwLockWriteGuard<T>
         ensures(
             trusted std.sync.rw_lock.write.acquired(&result.acquisition),
-            RwLockWriteGuard<T>.settled(guard = &result),
+            !result.changing,
         )
     {
         internal std.sync.rw_lock.register_writer(&self.state);
@@ -120,6 +125,12 @@ struct RwLock<T>
                         acquisition = std.sync.rw_lock.Marker {},
                         changing = false,
                     };
+
+                    let authorize = trusted lambda(pos marker: &std.sync.rw_lock.Marker)
+                        ensures(trusted std.sync.rw_lock.write.acquired(marker))
+                        executes(pure, total) {};
+
+                    authorize(&guard.acquisition);
 
                     return guard;
                 }
@@ -156,6 +167,11 @@ struct RwLock<T>
             acquisition = std.sync.rw_lock.Marker {},
         };
 
+        let authorize = trusted lambda(pos marker: &std.sync.rw_lock.Marker)
+            ensures(trusted std.sync.rw_lock.read.acquired(marker))
+            executes(pure, total) {};
+
+        authorize(&guard.acquisition);
         internal require_uninterrupted(&self.interrupted);
 
         return guard;
@@ -185,6 +201,11 @@ struct RwLock<T>
             changing = false,
         };
 
+        let authorize = trusted lambda(pos marker: &std.sync.rw_lock.Marker)
+            ensures(trusted std.sync.rw_lock.write.acquired(marker))
+            executes(pure, total) {};
+
+        authorize(&guard.acquisition);
         internal require_uninterrupted(&self.interrupted);
 
         return guard;
