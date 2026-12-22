@@ -46,23 +46,95 @@ struct Queue<T>
     {
         return self.storage.pop_front();
     }
-}
 
-/// Makes the common deque-backed adapter operations available to `Queue<T>`.
-impl QueueDequeAdapter = Queue<T>(DequeAdapter<T>)
-{
+    /// Returns the number of stored values.
+    func length() -> usize
+    {
+        return self.storage.length();
+    }
+
+    /// Returns the number of values that fit without reallocating.
+    func capacity() -> usize
+    {
+        return self.storage.capacity();
+    }
+
+    /// Reports whether the queue contains no values.
+    func is_empty() -> bool
+    {
+        return self.storage.is_empty();
+    }
+
+    /// Reserves capacity for at least `additional` more values.
+    trusted mut func reserve(additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
+    {
+        return self.storage.reserve(additional = additional);
+    }
+
+    /// Reserves capacity for `additional` more values without extra room for growth.
+    trusted mut func reserve_exact(additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
+    {
+        return self.storage.reserve_exact(additional = additional);
+    }
+
+    /// Reduces the capacity to the number of stored values.
+    trusted mut func shrink_to_fit() -> Result<unit, std.memory.MemoryLayoutError>
+    {
+        return self.storage.shrink_to_fit();
+    }
+
+    /// Drops every stored value and keeps the allocation.
+    trusted mut func clear()
+        with(disposable<T>())
+    {
+        self.storage.clear();
+    }
+
+    /// Borrows the underlying deque, whose front is the front of the queue.
     func as_deque() -> &Deque<T>
     {
         return &self.storage;
     }
 
-    mut func as_deque_mut() -> &mut Deque<T>
-    {
-        return &mut self.storage;
-    }
-
+    /// Consumes the queue and returns its underlying deque.
     consume func into_deque() -> Deque<T>
     {
         return self.storage;
+    }
+}
+
+/// Iterates from the front to the back, in the order of `dequeue`.
+impl QueueReadIterable = &Queue<T>(Iterable)
+{
+    type Element = &T;
+    type Cursor = DequeReadCursor<T>;
+
+    consume func iterate() -> DequeReadCursor<T>
+    {
+        return self.as_deque()(Iterable).iterate();
+    }
+}
+
+/// Iterates from the front to the back, in the order of `dequeue`.
+impl QueueWriteIterable = &mut Queue<T>(Iterable)
+{
+    type Element = &mut T;
+    type Cursor = DequeWriteCursor<T>;
+
+    consume func iterate() -> DequeWriteCursor<T>
+    {
+        return (&mut self.storage)(Iterable).iterate();
+    }
+}
+
+/// Yields owned values in the order of `dequeue`. The cursor drops the values it has not yielded.
+impl QueueMoveIterable = Queue<T>(Iterable)
+{
+    type Element = T;
+    type Cursor = DequeMoveCursor<T>;
+
+    consume func iterate() -> DequeMoveCursor<T>
+    {
+        return self.into_deque()(Iterable).iterate();
     }
 }
