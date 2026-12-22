@@ -129,30 +129,12 @@ impl Compilation {
             return false;
         }
 
-        let mut incomplete = false;
-
-        bray_syntax::walk_syntax_tree(self.syntax_tree(), |event| {
-            if let bray_syntax::SyntaxWalkEvent::EnterNode(node) = event {
-                let missing_name = node
-                    .cast::<bray_syntax::ParameterSyntax>()
-                    .is_some_and(|parameter| parameter.identifier_token().is_missing())
-                    || node
-                        .cast::<bray_syntax::PredicateParameterSyntax>()
-                        .is_some_and(|parameter| parameter.identifier_token().is_missing());
-
-                if !missing_name {
-                    return bray_syntax::SyntaxWalkControl::Continue;
-                }
-
-                incomplete = true;
-
-                return bray_syntax::SyntaxWalkControl::Stop;
-            }
-
-            bray_syntax::SyntaxWalkControl::Continue
-        });
-
-        incomplete
+        // The parser reports a missing name, so only the sources with errors can lack one.
+        self.sources()
+            .iter()
+            .filter_map(|source| self.source_unit_syntax(source.source_id()))
+            .filter(|syntax| syntax.diagnostics().has_errors())
+            .any(|syntax| has_nameless_parameter(syntax.source_unit()))
     }
 
     fn compute_semantic_diagnostics(
@@ -448,6 +430,30 @@ impl Compilation {
 
         Ok(diagnostics)
     }
+}
+
+/// Reports whether recovery left a parameter of a callable or predicate without its name.
+fn has_nameless_parameter(source_unit: &bray_syntax::SourceUnitSyntax) -> bool {
+    let mut nameless = false;
+
+    bray_syntax::walk_source_unit(source_unit, |event| {
+        if let bray_syntax::SyntaxWalkEvent::EnterNode(node) = event {
+            nameless = node
+                .cast::<bray_syntax::ParameterSyntax>()
+                .is_some_and(|parameter| parameter.identifier_token().is_missing())
+                || node
+                    .cast::<bray_syntax::PredicateParameterSyntax>()
+                    .is_some_and(|parameter| parameter.identifier_token().is_missing());
+        }
+
+        if nameless {
+            bray_syntax::SyntaxWalkControl::Stop
+        } else {
+            bray_syntax::SyntaxWalkControl::Continue
+        }
+    });
+
+    nameless
 }
 
 pub(super) fn ordered_diagnostic_collections<'diagnostic>(

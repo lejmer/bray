@@ -20,7 +20,7 @@ mod test_support;
 pub use compilation::{
     BuildConfiguration, CodegenPreparationError, Compilation, CompilationLoadError, CompletionCandidate,
     CompletionPosition, EmissionCodegenError, EmissionCodegenErrorKind, ExpressionTypesView, ForeignQueryError,
-    LinkedProductEmissionError, LiteralValuesView, NativeProductPlan, NativeProductPlanningError,
+    IdentifierMeaning, LinkedProductEmissionError, LiteralValuesView, NativeProductPlan, NativeProductPlanningError,
     PackageInterfaceExportError, PackageInterfaceInvalidCompilationCause, PackageInterfaceRequestMismatch,
     ProductEmissionError, ProductEmissionErrorKind, ProductEmissionInputs, ProductQueryError, ProductSourceGraph,
     SemanticAvailability, SemanticQueryError, SemanticSelectionsView, TestDiscovery, diagnostic_native_artifact_cause,

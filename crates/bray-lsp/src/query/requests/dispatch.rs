@@ -1,4 +1,5 @@
-use super::super::semantic::{code_actions, diagnostics, semantic_tokens};
+use super::super::semantic::{code_actions, diagnostics};
+use super::super::tokens::semantic_tokens;
 use super::QueryError;
 use super::completion::{completion, resolve_completion};
 use super::navigation::{definition, document_symbols, hover, references};
@@ -110,18 +111,15 @@ mod tests {
         ));
     }
 
-    use bray_compilation::{Compilation, CompilationOptions, CompilationRequest, WorkerBudget};
+    use bray_compilation::WorkerBudget;
     use bray_messages::DiagnosticRenderer;
-    use bray_source::{SourceId, SourceIdentity, SourceInput, SourceVersion};
     use bray_standard_library::PackageSourceAuthority;
-    use bray_symbols::{PackageIdentity, ProductIdentity, ProductKind};
 
-    use super::{
-        QueryError, completion, definition, document_symbols, hover, references, resolve_completion, signature_help,
-    };
+    use super::{completion, definition, document_symbols, hover, references, resolve_completion, signature_help};
     use crate::model::Position;
-    use crate::query::semantic::{diagnostics, semantic_tokens};
-    use crate::workspace::{CompilationRevision, DocumentSnapshot, Workspace};
+    use crate::query::semantic::diagnostics;
+    use crate::test_support::{document, document_after, feature_document};
+    use crate::workspace::{DocumentSnapshot, Workspace};
 
     #[test]
     fn hover_reports_source_and_type_information() {
@@ -536,53 +534,6 @@ mod tests {
     }
 
     #[test]
-    fn semantic_tokens_cover_keywords_and_comments() {
-        let document = feature_document();
-        let cancellation = bray_compilation::CancellationToken::new();
-
-        let tokens = semantic_tokens(&document, &cancellation, false)
-            .unwrap_or_else(|error| panic!("semantic tokens should complete: {error:?}"));
-
-        assert!(!tokens.data.is_empty());
-        assert!(tokens.data.as_chunks::<5>().0.iter().any(|token| token[3] == 7));
-        assert!(tokens.data.as_chunks::<5>().0.iter().any(|token| token[3] == 8));
-        assert!(tokens.data.as_chunks::<5>().0.iter().any(|token| token[3] == 11));
-        assert!(tokens.data.as_chunks::<5>().0.iter().any(|token| token[3] == 13));
-        assert!(tokens.data.as_chunks::<5>().0.iter().any(|token| token[3] == 15));
-    }
-
-    #[test]
-    fn multiline_tokens_are_split_when_the_client_does_not_support_them() {
-        let document = document(concat!("module app;\n", "/* first\n", "   second */\n",));
-
-        let cancellation = bray_compilation::CancellationToken::new();
-
-        let tokens = semantic_tokens(&document, &cancellation, false)
-            .unwrap_or_else(|error| panic!("semantic tokens should complete: {error:?}"));
-
-        let comment_lines = absolute_tokens(&tokens.data)
-            .into_iter()
-            .filter(|token| token.3 == 15)
-            .map(|token| token.0)
-            .collect::<Vec<_>>();
-
-        assert_eq!(comment_lines, [1, 2]);
-    }
-
-    #[test]
-    fn cancelled_queries_stop_before_publishing_results() {
-        let document = document("module app;\n");
-        let cancellation = bray_compilation::CancellationToken::new();
-
-        cancellation.cancel();
-
-        assert!(matches!(
-            semantic_tokens(&document, &cancellation, false),
-            Err(QueryError::Cancelled)
-        ));
-    }
-
-    #[test]
     fn diagnostics_render_localized_messages() {
         let document = document("module app\n");
         let cancellation = bray_compilation::CancellationToken::new();
@@ -662,13 +613,15 @@ mod tests {
             .get(document.source_id)
             .unwrap_or_else(|| panic!("test source should exist"));
 
+        let mut lines = super::super::presentation::LineIndexes::default();
+
         let mut checked = document
             .compilation
             .check_diagnostics()
             .iter()
             .filter_map(|diagnostic| {
                 let span = diagnostic.primary_span()?;
-                let range = super::super::presentation::lsp_range(source, span.range())?;
+                let range = lines.range(source, span.range())?;
 
                 (span.source_id() == document.source_id).then_some((diagnostic.kind().code().raw(), range))
             })
@@ -736,98 +689,9 @@ mod tests {
     /// A module that a library product leaves out, so its declarations shift the numbering of the discovered ones.
     const UNSELECTED_SOURCE: &str = "@test\nmodule app.tests;\n\nfunc unselected(first: i32, second: i32) {}\n";
 
-    fn feature_document() -> DocumentSnapshot {
-        document(concat!(
-            "module app;\n",
-            "\n",
-            "func add(pos left: i32, pos right: i32) -> i32\n",
-            "{\n",
-            "    return left + right;\n",
-            "}\n",
-            "\n",
-            "func main()\n",
-            "{\n",
-            "    let value: i32 = add(1, 2);\n",
-            "    value;\n",
-            "}\n",
-            "// trailing comment\n",
-        ))
-    }
-
-    fn document(text: &str) -> DocumentSnapshot {
-        document_after(&[], text)
-    }
-
-    /// Opens `text` in a product whose `earlier` sources come before it.
-    fn document_after(earlier: &[&str], text: &str) -> DocumentSnapshot {
-        let Some(package) = PackageIdentity::try_new("test.package") else {
-            panic!("test package identity should be valid");
-        };
-
-        let earlier_uris = (0..earlier.len()).map(|index| format!("file:///earlier{index}.bray"));
-
-        let sources = earlier
-            .iter()
-            .zip(earlier_uris)
-            .chain([(&text, String::from("file:///test.bray"))])
-            .zip(0..)
-            .map(|((text, uri), identity)| {
-                SourceInput::lsp_open_document(SourceIdentity::new(identity), uri, SourceVersion::new(1), *text)
-            })
-            .collect::<Vec<_>>();
-
-        let source_id = SourceId::new(earlier.len().try_into().expect("the test has few sources"));
-
-        let request = CompilationRequest::with_options(
-            package.clone(),
-            sources,
-            CompilationOptions::new(
-                WorkerBudget::serial(),
-                ProductKind::Library,
-                bray_compilation::SelectedTarget::baseline(),
-            ),
-        );
-
-        let compilation =
-            Compilation::load(request).unwrap_or_else(|error| panic!("test compilation should load: {error:?}"));
-
-        let product = ProductIdentity::try_new(package, "test")
-            .unwrap_or_else(|| panic!("test product identity should be valid"));
-
-        let target = bray_compilation::SelectedTarget::baseline().profile().identity().clone();
-
-        DocumentSnapshot {
-            compilation: std::sync::Arc::new(compilation),
-            source_id,
-            uri: String::from("file:///test.bray"),
-            revision: 1,
-            compilation_revision: CompilationRevision { product, target, generation: 1 },
-        }
-    }
-
     fn contains_symbol(symbols: &[crate::model::DocumentSymbol], name: &str) -> bool {
         symbols
             .iter()
             .any(|symbol| symbol.name == name || contains_symbol(&symbol.children, name))
-    }
-
-    fn absolute_tokens(data: &[u32]) -> Vec<(u32, u32, u32, u32)> {
-        let mut line = 0_u32;
-        let mut character = 0_u32;
-        let mut tokens = Vec::new();
-
-        for token in data.as_chunks::<5>().0 {
-            line = line.saturating_add(token[0]);
-
-            character = if token[0] == 0 {
-                character.saturating_add(token[1])
-            } else {
-                token[1]
-            };
-
-            tokens.push((line, character, token[2], token[3]));
-        }
-
-        tokens
     }
 }
