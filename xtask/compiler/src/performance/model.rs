@@ -102,6 +102,7 @@ pub(super) struct PeerReport {
 pub(super) struct WorkloadCompilationReport {
     pub process_scope: String,
     pub process_elapsed_nanoseconds: u64,
+    pub process_cpu_nanoseconds: u64,
     pub compiler_scope: String,
     pub compiler_elapsed_nanoseconds: u64,
     pub compiler_components_nanoseconds: BTreeMap<String, u64>,
@@ -164,6 +165,7 @@ pub(super) struct CompilationBuildReport {
     pub toolchain: String,
     pub source_sha256: String,
     pub elapsed_nanoseconds: u64,
+    pub cpu_nanoseconds: u64,
     pub authority: CompilationAuthority,
     pub compiler: ToolInvocationReport,
     pub linker: LinkerInvocationReport,
@@ -261,11 +263,15 @@ pub(super) struct ExecutionStatistics {
     pub inner_iterations: u64,
     pub timer_resolution_nanoseconds: u64,
     pub raw_samples_nanoseconds: Vec<u64>,
+    /// The processor time of each whole process, also where the elapsed samples cover only a part of it.
+    pub cpu_samples_nanoseconds: Vec<u64>,
     pub samples_picoseconds: Vec<u64>,
     pub minimum_picoseconds: u64,
     pub median_picoseconds: u64,
     pub median_absolute_deviation_picoseconds: u64,
     pub maximum_picoseconds: u64,
+    /// The mean evens out the coarse steps in which Windows counts processor time. A median would keep them.
+    pub mean_cpu_picoseconds: u64,
     pub median_units_per_second: u64,
 }
 
@@ -375,18 +381,27 @@ pub(super) struct ComparisonReport {
     pub candidate_identity: ReportIdentity,
     pub baseline_conformance_failures: Vec<String>,
     pub candidate_conformance_failures: Vec<String>,
-    pub application_compilation: BTreeMap<CompilationLanguage, MetricComparison>,
-    pub library_compilation: BTreeMap<CompilationLanguage, MetricComparison>,
+    pub application_compilation: BTreeMap<CompilationLanguage, CompilationTimeComparison>,
+    pub library_compilation: BTreeMap<CompilationLanguage, CompilationTimeComparison>,
     pub workloads: Vec<WorkloadComparison>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub(super) struct CompilationTimeComparison {
+    pub elapsed: MetricComparison,
+    pub cpu: MetricComparison,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub(super) struct WorkloadComparison {
     pub id: String,
     pub compilation_process: MetricComparison,
+    pub compilation_cpu: MetricComparison,
     pub compiler_work: MetricComparison,
     pub process_execution: MetricComparison,
+    pub process_execution_cpu: MetricComparison,
     pub bray_execution: MetricComparison,
+    pub bray_execution_cpu: MetricComparison,
     pub compiler_operations: BTreeMap<String, MetricComparison>,
     pub compiler_metrics: BTreeMap<String, MetricComparison>,
     pub artifacts: Vec<ArtifactComparison>,
@@ -397,9 +412,12 @@ pub(super) struct WorkloadComparison {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub(super) struct PeerComparison {
     pub compilation_process: MetricComparison,
+    pub compilation_cpu: MetricComparison,
     pub compiler_work: MetricComparison,
     pub process_execution: MetricComparison,
+    pub process_execution_cpu: MetricComparison,
     pub controlled_execution: MetricComparison,
+    pub controlled_execution_cpu: MetricComparison,
     pub artifacts: Vec<ArtifactComparison>,
 }
 

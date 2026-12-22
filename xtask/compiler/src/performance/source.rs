@@ -191,7 +191,7 @@ trusted func retain_bytes(pos bytes: &[u8]) -> usize
     let pointer: DataPointer<u8> = internal std.memory.slice_pointer<u8>(bytes, count = 4096);
     let region: DataPointer<[u8; 4096]> = trusted std.memory.reinterpret<[u8; 4096], u8>(pointer);
 
-    let observed: (usize,) = core.target.assembly<(usize, DataPointer<[u8; 4096]>), (usize,)>(
+    let observed: (usize,) = trusted core.target.assembly<(usize, DataPointer<[u8; 4096]>), (usize,)>(
         template = "",
         constraints = "+reg,m",
         clobbers = "",
@@ -236,7 +236,7 @@ trusted func opaque_array_pointer(pos pointer: DataPointer<[u8; 4096]>) -> DataP
     )
     uses(device_memory, intrinsic, raw_memory, unchecked_alias, unchecked_init)
 {
-    let observed: (DataPointer<[u8; 4096]>,) = core.target.assembly<
+    let observed: (DataPointer<[u8; 4096]>,) = trusted core.target.assembly<
         (DataPointer<[u8; 4096]>,),
         (DataPointer<[u8; 4096]>,),
     >(template = "", constraints = "+reg", clobbers = "", features = "", options = 1, inputs = (pointer,));

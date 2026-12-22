@@ -1,6 +1,7 @@
 use std::num::NonZeroU64;
 
 use super::model::ExecutionStatistics;
+use super::process::Timing;
 
 pub(super) fn calibrated_inner_iterations<'a>(
     seed_inner_iterations: NonZeroU64,
@@ -39,17 +40,22 @@ fn calibration_median(samples: &[u64]) -> Result<u64, String> {
 }
 
 pub(super) fn summarize(
-    mut raw_samples_nanoseconds: Vec<u64>,
+    samples: &[Timing],
     units: u64,
     scope: &str,
     inner_iterations: u64,
     timer_resolution_nanoseconds: u64,
 ) -> Option<ExecutionStatistics> {
-    if raw_samples_nanoseconds.is_empty() || inner_iterations == 0 || timer_resolution_nanoseconds == 0 {
+    if samples.is_empty() || inner_iterations == 0 || timer_resolution_nanoseconds == 0 {
         return None;
     }
 
+    let mut raw_samples_nanoseconds = samples.iter().map(|sample| sample.elapsed_nanoseconds).collect::<Vec<_>>();
+
+    let mut cpu_samples_nanoseconds = samples.iter().map(|sample| sample.cpu_nanoseconds).collect::<Vec<_>>();
+
     raw_samples_nanoseconds.sort_unstable();
+    cpu_samples_nanoseconds.sort_unstable();
 
     let samples_picoseconds = raw_samples_nanoseconds
         .iter()
@@ -73,6 +79,8 @@ pub(super) fn summarize(
 
     let median_absolute_deviation_picoseconds = median(&deviations);
 
+    let mean_cpu_picoseconds = mean_picoseconds(&cpu_samples_nanoseconds, inner_iterations);
+
     let median_units_per_second = units
         .saturating_mul(1_000_000_000_000)
         .checked_div(median_picoseconds.max(1))
@@ -83,13 +91,22 @@ pub(super) fn summarize(
         inner_iterations,
         timer_resolution_nanoseconds,
         raw_samples_nanoseconds,
+        cpu_samples_nanoseconds,
         samples_picoseconds,
         minimum_picoseconds,
         median_picoseconds,
         median_absolute_deviation_picoseconds,
         maximum_picoseconds,
+        mean_cpu_picoseconds,
         median_units_per_second,
     })
+}
+
+fn mean_picoseconds(samples_nanoseconds: &[u64], inner_iterations: u64) -> u64 {
+    let total = samples_nanoseconds.iter().copied().map(u128::from).sum::<u128>();
+    let executions = samples_nanoseconds.len() as u128 * u128::from(inner_iterations);
+
+    u64::try_from(total.saturating_mul(1_000) / executions).unwrap_or(u64::MAX)
 }
 
 pub(super) fn timer_resolution_nanoseconds() -> Result<u64, String> {

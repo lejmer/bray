@@ -55,6 +55,12 @@ inkwell = { version = "=0.11.0", default-features = false, features = ["llvm23-1
 [target.'cfg(windows)'.dependencies]
 # Selects the pinned LLVM version. The build script links the LLVM library itself on Windows.
 inkwell = { version = "=0.11.0", default-features = false, features = ["llvm23-1-no-llvm-linking"] }
+# Reports the processor time of a process tree through a safe interface.
+win32job = "2.1.0"
+
+[target.'cfg(unix)'.dependencies]
+# Reports the processor time of a child process through a safe interface.
+wait4 = "0.2.0"
 
 [[bin]]
 name = "xtask-compiler"

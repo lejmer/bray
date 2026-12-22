@@ -2,7 +2,6 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Instant;
 
 use bray_target::{NativeTarget, ObjectFormat};
 
@@ -10,6 +9,7 @@ use super::super::model::{
     PeerBatching, PeerBuildConfiguration, PeerCompilerConfiguration, PeerLanguage, RuntimeLinkage,
     WorkloadCompilationReport,
 };
+use super::super::process::Timing;
 use super::source::{PeerSource, sources};
 
 const RUST_INNER_ITERATIONS_ENVIRONMENT: &str = "BRAY_PERFORMANCE_INNER_ITERATIONS";
@@ -618,12 +618,16 @@ pub(in crate::performance) fn run_compiler(
     program: impl AsRef<std::ffi::OsStr>,
     configuration: &PeerCompilerConfiguration,
     description: &str,
-) -> Result<(), String> {
+) -> Result<Timing, String> {
     let mut command = Command::new(program);
 
     command.args(&configuration.arguments).envs(&configuration.environment);
 
-    xtask::command::require_compiler_success(command, description).map(|_| ())
+    let (timing, output) = crate::performance::process::require_success(command, description)?;
+
+    xtask::command::print_compiler_warnings(description, &output);
+
+    Ok(timing)
 }
 
 fn peer_batching(inner_iterations: Option<NonZeroU64>) -> PeerBatching {
@@ -766,10 +770,6 @@ pub(in crate::performance) fn command_identity(command: &mut Command, tool: &str
     let identity = String::from_utf8_lossy(&output.stdout);
 
     Ok(identity.lines().next().unwrap_or_default().trim().to_owned())
-}
-
-pub(in crate::performance) fn elapsed_nanoseconds(started: Instant) -> u64 {
-    u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX)
 }
 
 #[cfg(test)]

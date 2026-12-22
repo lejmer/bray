@@ -1,6 +1,5 @@
 use std::path::Path;
 use std::process::Command;
-use std::time::Instant;
 
 use bray_target::NativeTarget;
 
@@ -42,7 +41,7 @@ pub(super) fn build(
     std::fs::write(&source, source_contents)
         .map_err(|error| format!("could not write {}: {error}", source.display()))?;
 
-    let (elapsed_nanoseconds, configuration, evidence, linker_map, reuse) = match kind {
+    let (timing, configuration, evidence, linker_map, reuse) = match kind {
         CompilationKind::Application => {
             let timed_output = output.join("timed");
             let evidence_output = output.join("evidence");
@@ -62,11 +61,11 @@ pub(super) fn build(
             let evidence =
                 build_configuration(root, kind, &source, &evidence_executable, Some(&linker_map_path), target)?;
 
-            let started = Instant::now();
-
-            crate::performance::peer::run_compiler("rustc", &timed_configuration, "building matched Rust application")?;
-
-            let elapsed_nanoseconds = crate::performance::peer::elapsed_nanoseconds(started);
+            let timing = crate::performance::peer::run_compiler(
+                "rustc",
+                &timed_configuration,
+                "building matched Rust application",
+            )?;
 
             crate::performance::peer::run_compiler("rustc", &evidence, "collecting matched Rust application evidence")?;
 
@@ -78,26 +77,18 @@ pub(super) fn build(
 
             let reuse = reuse_evidence(std::slice::from_ref(&artifact), super::evidence::rust_reuse_role);
 
-            (
-                elapsed_nanoseconds,
-                timed_configuration,
-                Some(evidence),
-                artifact.linker_map,
-                reuse,
-            )
+            (timing, timed_configuration, Some(evidence), artifact.linker_map, reuse)
         }
         CompilationKind::Library => {
             let object = output.join(super::shared::object_name(target));
             let configuration = build_configuration(root, kind, &source, &object, None, target)?;
-            let started = Instant::now();
 
-            crate::performance::peer::run_compiler("rustc", &configuration, "building matched Rust library")?;
-
-            let elapsed_nanoseconds = crate::performance::peer::elapsed_nanoseconds(started);
+            let timing =
+                crate::performance::peer::run_compiler("rustc", &configuration, "building matched Rust library")?;
 
             super::shared::require_object(&object)?;
 
-            (elapsed_nanoseconds, configuration, None, None, empty_reuse_evidence())
+            (timing, configuration, None, None, empty_reuse_evidence())
         }
     };
 
@@ -106,7 +97,7 @@ pub(super) fn build(
         toolchain: crate::performance::peer::command_identity(Command::new("rustc").arg("--version"), "rustc")?,
         source: source_contents,
         kind,
-        elapsed_nanoseconds,
+        timing,
         packages,
         modules,
         configuration,

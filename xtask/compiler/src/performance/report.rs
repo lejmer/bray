@@ -2,7 +2,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use super::model::{
-    ArtifactKind, ComparisonReport, CompilationLanguage, MetricComparison, Observation, ObservationComparison,
+    ArtifactKind, ComparisonReport, CompilationLanguage, CompilationTimeComparison, Observation, ObservationComparison,
     PerformanceReport,
 };
 
@@ -31,6 +31,10 @@ fn render_candidate(report: &PerformanceReport) -> Result<String, String> {
         <p>The primary execution duration is the language-controlled workload execution. Process duration also includes \
         executable startup and teardown. Throughput uses the controlled duration. Very small workloads repeat \
         inside one controlled interval, and the reported duration is adjusted to one workload execution.</p>\
+        <p>CPU columns show the processor time that all threads of a process and the processes it started used. \
+        Compare them when other programs use the machine, because durations then also contain waiting time. The \
+        controlled CPU column covers the whole process, not only the controlled interval, and execution columns show \
+        the mean of all samples.</p>\
         <p>The declared runtime policy applies to Bray, Rust, and C++. Actual dynamic dependencies are recorded above. \
         Target operating-system libraries may remain dynamic.</p></section>",
     );
@@ -79,8 +83,9 @@ fn render_candidate(report: &PerformanceReport) -> Result<String, String> {
 
     html.push_str(
         "<section><h2>Workloads</h2><div class=\"table-scroll\"><table><thead><tr>\
-        <th>Workload</th><th>Language</th><th>Compiler process</th><th>Compiler work</th>\
-        <th>Controlled median</th><th>Controlled MAD</th><th>Process median</th>\
+        <th>Workload</th><th>Language</th><th>Compiler process</th><th>Compiler CPU</th>\
+        <th>Compiler work</th><th>Controlled median</th><th>Controlled MAD</th><th>Controlled CPU</th>\
+        <th>Process median</th><th>Process CPU</th>\
         <th>Throughput</th><th>Executable</th><th>Allocations</th><th>Allocated</th><th>Copied</th>
         </tr></thead><tbody>",
     );
@@ -156,14 +161,15 @@ fn candidate_row(
 
     let _ = write!(
         html,
-        "<tr{row_class}><th>{}</th><td>{}</td><td {} {}>{}</td><td {} {}>{}</td>\
-        <td {} {}>{}</td><td {} {}>{}</td><td {} {}>{}</td>\
+        "<tr{row_class}><th>{}</th><td>{}</td><td {} {}>{}</td><td>{}</td><td {} {}>{}</td>\
+        <td {} {}>{}</td><td {} {}>{}</td><td>{}</td><td {} {}>{}</td><td>{}</td>\
         <td {}>{} {}/s</td><td {}>{}</td><td {}>{}</td><td {}>{}</td><td {}>{}</td></tr>",
         escape(&workload.id),
         language,
         winner_class(Some(compilation.process_elapsed_nanoseconds), winners.compilation_process),
         super::format::nanoseconds_title(compilation.process_elapsed_nanoseconds),
         milliseconds(compilation.process_elapsed_nanoseconds),
+        milliseconds(compilation.process_cpu_nanoseconds),
         winner_class(Some(compilation.compiler_elapsed_nanoseconds), winners.compiler_work),
         super::format::nanoseconds_title(compilation.compiler_elapsed_nanoseconds),
         milliseconds(compilation.compiler_elapsed_nanoseconds),
@@ -173,9 +179,11 @@ fn candidate_row(
         winner_class(Some(controlled.median_absolute_deviation_picoseconds), winners.controlled_mad),
         picoseconds_title(controlled.median_absolute_deviation_picoseconds),
         picoseconds_milliseconds(controlled.median_absolute_deviation_picoseconds),
+        picoseconds_milliseconds(controlled.mean_cpu_picoseconds),
         winner_class(Some(process.median_picoseconds), winners.process_median),
         picoseconds_title(process.median_picoseconds),
         picoseconds_milliseconds(process.median_picoseconds),
+        picoseconds_milliseconds(process.mean_cpu_picoseconds),
         winner_class(Some(controlled.median_units_per_second), winners.throughput),
         grouped(controlled.median_units_per_second),
         escape(&workload.units),
@@ -205,22 +213,26 @@ pub(super) fn write_comparison(path: &Path, comparison: &ComparisonReport) -> Re
 fn compilation_changes(
     html: &mut BoundedHtml,
     title: &str,
-    changes: &std::collections::BTreeMap<CompilationLanguage, MetricComparison>,
+    changes: &std::collections::BTreeMap<CompilationLanguage, CompilationTimeComparison>,
 ) {
     let _ = write!(
         html,
         "<section><h2>{}</h2><div class=\"table-scroll\"><table><thead><tr>\
-        <th>Language</th><th>Baseline</th><th>Candidate</th><th>Change</th></tr></thead><tbody>",
+        <th>Language</th><th>Baseline</th><th>Candidate</th><th>Change</th>\
+        <th>Baseline CPU</th><th>Candidate CPU</th><th>CPU change</th></tr></thead><tbody>",
         escape(title),
     );
 
     for (language, change) in changes {
         let _ = write!(
             html,
-            "<tr><th>{language:?}</th><td>{}</td><td>{}</td><td>{}</td></tr>",
-            milliseconds(change.baseline),
-            milliseconds(change.candidate),
-            comparison_metric(*change, MetricUnit::Duration),
+            "<tr><th>{language:?}</th><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+            milliseconds(change.elapsed.baseline),
+            milliseconds(change.elapsed.candidate),
+            comparison_metric(change.elapsed, MetricUnit::Duration),
+            milliseconds(change.cpu.baseline),
+            milliseconds(change.cpu.candidate),
+            comparison_metric(change.cpu, MetricUnit::Duration),
         );
     }
 
@@ -252,8 +264,9 @@ fn render_comparison(comparison: &ComparisonReport) -> Result<String, String> {
     html.push_str(
         "<section><h2>Changes</h2><p>Negative duration and size changes are improvements. \
         Timing changes within the noise boundary are marked indeterminate.</p><div class=\"table-scroll\">\
-        <table><thead><tr><th>Workload</th><th>Language</th><th>Compiler process</th><th>Compiler work</th>\
-        <th>Controlled duration</th><th>Process duration</th>\
+        <table><thead><tr><th>Workload</th><th>Language</th><th>Compiler process</th><th>Compiler CPU</th>\
+        <th>Compiler work</th><th>Controlled duration</th><th>Controlled CPU</th>\
+        <th>Process duration</th><th>Process CPU</th>\
         <th>Executable size</th><th>Retained inputs</th></tr></thead><tbody>",
     );
 
@@ -276,12 +289,16 @@ fn render_comparison(comparison: &ComparisonReport) -> Result<String, String> {
 
         let _ = write!(
             html,
-            "<tr class=\"bray-row\"><th>{}</th><td>Bray</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+            "<tr class=\"bray-row\"><th>{}</th><td>Bray</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td>\
+            <td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
             escape(&workload.id),
             comparison_metric(workload.compilation_process, MetricUnit::Duration),
+            comparison_metric(workload.compilation_cpu, MetricUnit::Duration),
             comparison_metric(workload.compiler_work, MetricUnit::Duration),
             comparison_metric(workload.bray_execution, MetricUnit::PicosecondsDuration),
+            comparison_metric(workload.bray_execution_cpu, MetricUnit::PicosecondsDuration),
             comparison_metric(workload.process_execution, MetricUnit::PicosecondsDuration),
+            comparison_metric(workload.process_execution_cpu, MetricUnit::PicosecondsDuration),
             executable.map_or_else(
                 || "Unavailable".to_owned(),
                 |artifact| comparison_metric(artifact.bytes, MetricUnit::Bytes)
@@ -290,16 +307,7 @@ fn render_comparison(comparison: &ComparisonReport) -> Result<String, String> {
         );
 
         for (language, peer) in &workload.peers {
-            comparison_row(
-                &mut html,
-                &workload.id,
-                peer_language(*language),
-                peer.compilation_process,
-                peer.compiler_work,
-                peer.controlled_execution,
-                peer.process_execution,
-                &peer.artifacts,
-            );
+            comparison_row(&mut html, &workload.id, peer_language(*language), peer);
         }
     }
 
@@ -312,18 +320,8 @@ fn render_comparison(comparison: &ComparisonReport) -> Result<String, String> {
     finish(html)
 }
 
-#[expect(clippy::too_many_arguments, reason = "each argument fills a separate column of one comparison row")]
-fn comparison_row(
-    html: &mut BoundedHtml,
-    workload: &str,
-    language: &str,
-    compilation_process: MetricComparison,
-    compiler_work: MetricComparison,
-    controlled: MetricComparison,
-    process: MetricComparison,
-    artifacts: &[super::model::ArtifactComparison],
-) {
-    let executable = artifacts.iter().find(|artifact| artifact.kind == ArtifactKind::Executable);
+fn comparison_row(html: &mut BoundedHtml, workload: &str, language: &str, peer: &super::model::PeerComparison) {
+    let executable = peer.artifacts.iter().find(|artifact| artifact.kind == ArtifactKind::Executable);
 
     let retained = executable.map_or_else(
         || "Unavailable".to_owned(),
@@ -338,13 +336,17 @@ fn comparison_row(
 
     let _ = write!(
         html,
-        "<tr><th>{}</th><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+        "<tr><th>{}</th><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td>\
+        <td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
         escape(workload),
         language,
-        comparison_metric(compilation_process, MetricUnit::Duration),
-        comparison_metric(compiler_work, MetricUnit::Duration),
-        comparison_metric(controlled, MetricUnit::PicosecondsDuration),
-        comparison_metric(process, MetricUnit::PicosecondsDuration),
+        comparison_metric(peer.compilation_process, MetricUnit::Duration),
+        comparison_metric(peer.compilation_cpu, MetricUnit::Duration),
+        comparison_metric(peer.compiler_work, MetricUnit::Duration),
+        comparison_metric(peer.controlled_execution, MetricUnit::PicosecondsDuration),
+        comparison_metric(peer.controlled_execution_cpu, MetricUnit::PicosecondsDuration),
+        comparison_metric(peer.process_execution, MetricUnit::PicosecondsDuration),
+        comparison_metric(peer.process_execution_cpu, MetricUnit::PicosecondsDuration),
         executable.map_or_else(
             || "Unavailable".to_owned(),
             |artifact| comparison_metric(artifact.bytes, MetricUnit::Bytes)
@@ -859,12 +861,16 @@ mod tests {
             let peer = &workload.peers[&language];
 
             assert!(first.contains(&format!(
-                "<tr><th>{}</th><td>{name}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td>",
+                "<tr><th>{}</th><td>{name}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td>\
+                <td>{}</td><td>{}</td><td>{}</td>",
                 escape(&workload.id),
                 comparison_metric(peer.compilation_process, MetricUnit::Duration),
+                comparison_metric(peer.compilation_cpu, MetricUnit::Duration),
                 comparison_metric(peer.compiler_work, MetricUnit::Duration),
                 comparison_metric(peer.controlled_execution, MetricUnit::PicosecondsDuration),
+                comparison_metric(peer.controlled_execution_cpu, MetricUnit::PicosecondsDuration),
                 comparison_metric(peer.process_execution, MetricUnit::PicosecondsDuration),
+                comparison_metric(peer.process_execution_cpu, MetricUnit::PicosecondsDuration),
             )));
         }
 

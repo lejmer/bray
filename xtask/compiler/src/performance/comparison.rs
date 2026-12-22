@@ -2,8 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::model::{
     ArtifactComparison, ArtifactKind, ChangeAssessment, ComparisonReport, CompilationComparisonReport,
-    CompilationLanguage, MetricComparison, Observation, ObservationComparison, ObservationComparisonReport,
-    PeerComparison, PerformanceReport, SCHEMA_REVISION, WorkloadComparison,
+    CompilationLanguage, CompilationTimeComparison, ExecutionStatistics, MetricComparison, Observation,
+    ObservationComparison, ObservationComparisonReport, PeerComparison, PerformanceReport, SCHEMA_REVISION,
+    WorkloadComparison,
 };
 
 pub(super) fn compare(baseline: &PerformanceReport, candidate: &PerformanceReport) -> Result<ComparisonReport, String> {
@@ -78,12 +79,21 @@ pub(super) fn compare(baseline: &PerformanceReport, candidate: &PerformanceRepor
                 baseline_workload.compilation.process_elapsed_nanoseconds,
                 candidate_workload.compilation.process_elapsed_nanoseconds,
             ),
+            compilation_cpu: observed_metric(
+                baseline_workload.compilation.process_cpu_nanoseconds,
+                candidate_workload.compilation.process_cpu_nanoseconds,
+            ),
             compiler_work: observed_metric(
                 baseline_workload.compilation.compiler_elapsed_nanoseconds,
                 candidate_workload.compilation.compiler_elapsed_nanoseconds,
             ),
             process_execution,
+            process_execution_cpu: cpu_metric(
+                &baseline_workload.process_execution,
+                &candidate_workload.process_execution,
+            ),
             bray_execution,
+            bray_execution_cpu: cpu_metric(&baseline_workload.bray_execution, &candidate_workload.bray_execution),
             compiler_operations: compare_compiler_operations(baseline_workload, candidate_workload),
             compiler_metrics: compare_compiler_metrics(baseline_workload, candidate_workload),
             artifacts: compare_artifacts(baseline_workload, candidate_workload)?,
@@ -108,7 +118,7 @@ fn compare_compilation(
     baseline: &CompilationComparisonReport,
     candidate: &CompilationComparisonReport,
     owner: &str,
-) -> Result<BTreeMap<CompilationLanguage, MetricComparison>, String> {
+) -> Result<BTreeMap<CompilationLanguage, CompilationTimeComparison>, String> {
     if baseline.kind != candidate.kind
         || baseline.contract != candidate.contract
         || baseline.comparability != candidate.comparability
@@ -135,7 +145,10 @@ fn compare_compilation(
 
             Ok((
                 *language,
-                observed_metric(baseline.elapsed_nanoseconds, candidate.elapsed_nanoseconds),
+                CompilationTimeComparison {
+                    elapsed: observed_metric(baseline.elapsed_nanoseconds, candidate.elapsed_nanoseconds),
+                    cpu: observed_metric(baseline.cpu_nanoseconds, candidate.cpu_nanoseconds),
+                },
             ))
         })
         .collect()
@@ -214,6 +227,10 @@ fn compare_peers(
                     baseline.compilation.process_elapsed_nanoseconds,
                     candidate.compilation.process_elapsed_nanoseconds,
                 ),
+                compilation_cpu: observed_metric(
+                    baseline.compilation.process_cpu_nanoseconds,
+                    candidate.compilation.process_cpu_nanoseconds,
+                ),
                 compiler_work: observed_metric(
                     baseline.compilation.compiler_elapsed_nanoseconds,
                     candidate.compilation.compiler_elapsed_nanoseconds,
@@ -224,12 +241,14 @@ fn compare_peers(
                     baseline.process_execution.median_absolute_deviation_picoseconds,
                     candidate.process_execution.median_absolute_deviation_picoseconds,
                 ),
+                process_execution_cpu: cpu_metric(&baseline.process_execution, &candidate.process_execution),
                 controlled_execution: noisy_metric(
                     baseline.controlled_execution.median_picoseconds,
                     candidate.controlled_execution.median_picoseconds,
                     baseline.controlled_execution.median_absolute_deviation_picoseconds,
                     candidate.controlled_execution.median_absolute_deviation_picoseconds,
                 ),
+                controlled_execution_cpu: cpu_metric(&baseline.controlled_execution, &candidate.controlled_execution),
                 artifacts: compare_artifact_sets(
                     &baseline.artifacts,
                     &candidate.artifacts,
@@ -325,6 +344,10 @@ fn compare_metric_maps_with(
             )
         })
         .collect()
+}
+
+fn cpu_metric(baseline: &ExecutionStatistics, candidate: &ExecutionStatistics) -> MetricComparison {
+    observed_metric(baseline.mean_cpu_picoseconds, candidate.mean_cpu_picoseconds)
 }
 
 fn observed_metric(baseline: u64, candidate: u64) -> MetricComparison {

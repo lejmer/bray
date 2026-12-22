@@ -1,12 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU64;
 use std::path::Path;
-use std::time::Instant;
 
 use super::super::corpus::{CALIBRATION_SAMPLE_COUNT, CALIBRATION_TARGET_NANOSECONDS, ExpectedSideEffects, Workload};
 use super::super::model::{
     BRAY_EXECUTION_SCOPE, ExecutionStatistics, PROCESS_EXECUTION_SCOPE, PeerLanguage, WorkloadBatching,
 };
+use super::super::process::Timing;
 use super::super::statistics;
 
 #[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
@@ -23,8 +23,8 @@ pub(super) struct ImplementationTarget<'a> {
 }
 
 struct ImplementationSamples {
-    process: Vec<u64>,
-    controlled: Vec<u64>,
+    process: Vec<Timing>,
+    controlled: Vec<Timing>,
 }
 
 pub(super) struct ImplementationExecution {
@@ -57,7 +57,7 @@ pub(super) fn calibrate_inner_iterations(
         for offset in 0..implementations.len() {
             let implementation = &implementations[(start + offset) % implementations.len()];
 
-            let elapsed = super::super::observation::execute_timing_sample(
+            let timing = super::super::observation::execute_timing_sample(
                 implementation.timed_executable,
                 implementation.executable,
                 working_directory,
@@ -70,7 +70,7 @@ pub(super) fn calibrate_inner_iterations(
             samples
                 .get_mut(&implementation.key)
                 .ok_or_else(|| "calibration lost its implementation".to_owned())?
-                .push(elapsed);
+                .push(timing.elapsed_nanoseconds);
         }
     }
 
@@ -207,7 +207,7 @@ fn execute_process_round(
     for offset in 0..implementations.len() {
         let implementation = &implementations[(start + offset) % implementations.len()];
 
-        let elapsed = execute_process_sample(
+        let timing = execute_process_sample(
             implementation.executable,
             working_directory,
             expected_output_sha256,
@@ -219,7 +219,7 @@ fn execute_process_round(
                 .get_mut(&implementation.key)
                 .ok_or_else(|| "interleaved process sample lost its implementation".to_owned())?
                 .process
-                .push(elapsed);
+                .push(timing);
         }
     }
 
@@ -240,7 +240,7 @@ fn execute_controlled_round(
     for offset in 0..implementations.len() {
         let implementation = &implementations[(start + offset) % implementations.len()];
 
-        let elapsed = super::super::observation::execute_timing_sample(
+        let timing = super::super::observation::execute_timing_sample(
             implementation.timed_executable,
             implementation.executable,
             working_directory,
@@ -255,7 +255,7 @@ fn execute_controlled_round(
                 .get_mut(&implementation.key)
                 .ok_or_else(|| "interleaved timing sample lost its implementation".to_owned())?
                 .controlled
-                .push(elapsed);
+                .push(timing);
         }
     }
 
@@ -272,7 +272,7 @@ fn summarize_implementations(
         .into_iter()
         .map(|(key, samples)| {
             let process = statistics::summarize(
-                samples.process,
+                &samples.process,
                 workload.scale,
                 PROCESS_EXECUTION_SCOPE,
                 1,
@@ -281,7 +281,7 @@ fn summarize_implementations(
             .ok_or_else(|| "at least one process execution sample is required".to_owned())?;
 
             let controlled = statistics::summarize(
-                samples.controlled,
+                &samples.controlled,
                 workload.scale,
                 BRAY_EXECUTION_SCOPE,
                 inner_iterations.get(),
@@ -316,14 +316,11 @@ fn execute_process_sample(
     working_directory: &Path,
     expected_output_sha256: &str,
     expected_side_effects: ExpectedSideEffects,
-) -> Result<u64, String> {
-    let started = Instant::now();
+) -> Result<Timing, String> {
+    let command = super::super::execution::workload_command(executable, executable, working_directory);
 
-    let output = super::super::execution::workload_command(executable, executable, working_directory)
-        .output()
+    let (timing, output) = super::super::process::run(command)
         .map_err(|error| format!("could not execute {}: {error}", executable.display()))?;
-
-    let elapsed = u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
 
     if !output.status.success() {
         return Err(format!(
@@ -335,7 +332,7 @@ fn execute_process_sample(
 
     super::validate_output(&output, expected_output_sha256, expected_side_effects, working_directory)?;
 
-    Ok(elapsed)
+    Ok(timing)
 }
 
 #[cfg(test)]
