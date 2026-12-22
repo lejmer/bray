@@ -21,7 +21,8 @@ pub enum SectionGarbageCollectionPolicy {
 /// Debug-information placement selected for a linked product.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DebugLinkPolicy {
-    /// Do not request linked debug information.
+    /// Omit debug information, and from programs and shared libraries also the symbol names that linking no longer
+    /// needs. Static libraries keep their names for later links.
     None,
     /// Retain debug information in the primary linked artifact.
     Embedded,
