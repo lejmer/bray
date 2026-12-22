@@ -68,12 +68,12 @@ pub use escapes::{
 pub use facts::BodyFacts;
 pub use filled_arrays::{SourceCount, SourceElements};
 pub use initialization::{InitializationAnalysis, InitializationState, InitializationStatus};
-pub use isolation_diagnostic::unproven_isolation_diagnostics;
+pub use isolation_diagnostic::{unproven_isolation_diagnostics, unproven_isolation_promise_diagnostics};
 pub use known::{UnprovenIsolation, cleanups_promise, names_storage, predicate_facts};
 pub use liveness::{LivenessAnalysis, LivenessState};
 pub use loans::{
-    BodyLoans, BorrowRules, DeclaredInputs, DefaultBorrow, EndChanges, InputBorrows, InputPart, KeptParts, Loan,
-    LoanAnalysis, LoanId, LoanOrigin, LoanState, Loans, PlacedPart, RequiredIsolation, SharedChanges, StaticPart,
+    BodyLoans, BorrowRules, DeclaredInputs, DeclaredIsolation, DefaultBorrow, EndChanges, InputBorrows, InputPart,
+    InputPath, KeptParts, Loan, LoanAnalysis, LoanId, LoanOrigin, LoanState, Loans, PlacedPart, SharedChanges, StaticPart,
     StoredBorrows, is_behind_reference,
 };
 pub use moves::{IncompleteEnd, incomplete_ends};

@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use bray_bound_tree::StorageProjection;
 use bray_ir::{
     MirBinaryOperator, MirBlockId, MirBlockKind, MirCleanupCollection, MirCleanupEdge, MirCleanupPhase, MirEdge,
     MirFrameDescriptor, MirFrameRetention, MirFrameState, MirFrameStateId, MirOperand, MirOperationId,
@@ -430,6 +431,7 @@ pub(super) fn values() -> bray_symbols::SemanticValueStore {
 }
 
 static NO_DEFAULTS: BTreeMap<MirOperationId, CallFacts> = BTreeMap::new();
+static NO_PARTS: BTreeMap<TypeId, Vec<StorageProjection>> = BTreeMap::new();
 
 /// Returns the rules for a body whose callees have no known declaration.
 pub(super) fn rules(carries_borrows: &dyn Fn(TypeId) -> bool) -> BorrowRules<'_> {
@@ -449,6 +451,8 @@ pub(super) fn rules(carries_borrows: &dyn Fn(TypeId) -> bool) -> BorrowRules<'_>
         changes_target: &|_| false,
         raw_pointer_target: &|_| None,
         leads_to_pointers: &|_| true,
+        leads_to_raw_borrows: &|_| true,
+        borrowing_parts: &NO_PARTS,
         declared: &|_| None,
         kept_parts: &|_, _| None,
         shared_changes: &|_| None,

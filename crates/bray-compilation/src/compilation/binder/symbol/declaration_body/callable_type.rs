@@ -567,6 +567,28 @@ pub(in crate::compilation) fn callable_postcondition_sources(syntax: SyntaxNodeV
         .collect()
 }
 
+/// Returns the `isolated(...)` conditions of the unconditional `ensures` clauses of a declaration or a lambda, in order.
+pub(in crate::compilation) fn isolation_postcondition_sources(
+    syntax: SyntaxNodeView<'_>,
+) -> Vec<bray_declarations::SyntaxAnchor> {
+    let mut sources = Vec::new();
+
+    bray_syntax::walk_direct_child_nodes(&syntax, |child| {
+        if let Some(clause) = child.cast::<bray_syntax::EnsuresClauseSyntax>() {
+            sources.extend(
+                clause
+                    .expressions()
+                    .filter(bray_binder::is_isolation)
+                    .map(|expression| bray_declarations::SyntaxAnchor::from_node(&expression)),
+            );
+        }
+
+        bray_syntax::SyntaxWalkControl::SkipChildren
+    });
+
+    sources
+}
+
 /// Returns the clauses of a contract that apply together with one of them, in source order: those outside the `when`
 /// groups, the groups around the clause, and what is in those groups. A group with a static guard has no condition on
 /// values, so only what is in it counts.

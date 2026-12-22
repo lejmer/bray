@@ -1225,6 +1225,10 @@ impl DiagnosticKind {
                 &[ReferencedName],
                 note_components!(&[ReferencedName], DiagnosticNoteKind::PassIsolatedStorage),
             ),
+            Self::CheckingIsolationPromiseNotProven => Self::quality_source(
+                &[ReferencedName],
+                note_components!(&[ReferencedName], DiagnosticNoteKind::RequireStatedIsolation),
+            ),
             Self::CheckingBrokenIsolation => Self::quality_source(
                 &[],
                 related_note_components!(

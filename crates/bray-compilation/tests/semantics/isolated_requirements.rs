@@ -244,3 +244,28 @@ fn storage_owned_through_a_box_is_not_known_to_be_isolated() {
         "func pass(pos slot: &Slot) { let item: box[Heap] Bytes = box[Heap](Bytes { count = 1 }); apart(&item.*, slot); }",
     );
 }
+
+#[test]
+fn a_store_through_a_raw_pointer_ends_a_required_isolation() {
+    let is_isolated = |body: &str| {
+        let application = checked(&format!(
+            "struct Table {{ mut first: DataPointer<Raw>; }}
+
+            func apart_table(pos item: &Bytes, pos table: &Table)
+                requires(isolated(storage = item.*, from = table)) {{}}
+
+            trusted func store(pos item: &Bytes, pos table: &Table, other: DataPointer<Bytes>) uses(raw_memory)
+                requires(isolated(storage = item.*, from = table))
+            {{ {body} }}"
+        ));
+
+        // What the store itself requires doesn't matter here.
+        application
+            .check_diagnostics()
+            .iter()
+            .all(|diagnostic| diagnostic.kind() != DiagnosticKind::CheckingIsolationNotProven)
+    };
+
+    assert!(is_isolated("apart_table(item, table); trusted table.first.*.address = other;"));
+    assert!(!is_isolated("trusted table.first.*.address = other; apart_table(item, table);"));
+}

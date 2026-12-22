@@ -609,8 +609,10 @@ impl<'body> Loans<'body> {
         declared
             .isolated
             .iter()
-            .filter_map(|&(storage, from)| {
-                let from = match from {
+            .filter_map(|isolation| {
+                let storage = isolation.storage.position;
+
+                let from = match isolation.from.as_ref().map(|from| from.position) {
                     Some(from) if from == storage => return None,
                     Some(from) => Some(input(from)?),
                     None => None,

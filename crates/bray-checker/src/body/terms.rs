@@ -22,7 +22,7 @@ mod written;
 pub(super) use analysis::calculates_exactly;
 pub use analysis::{PredicateCondition, TermAnalysis, TermState};
 pub(super) use changes::WrittenPlace;
-pub(super) use construction::{RANGE_BOUNDS, created_parts};
+pub(super) use construction::{RANGE_BOUNDS, created_from, created_parts};
 pub(super) use indices::indices_by_location;
 pub(super) use named::{NamePoint, NamedValue, value_name};
 pub use names::BodyValueName;

@@ -309,6 +309,8 @@ define_diagnostic_categories! {
     KeepIsolatedStorageUnreached,
     /// Pass storage that nothing the callable gets can point into, or require the same of the caller.
     PassIsolatedStorage,
+    /// Require the isolation that a postcondition states, or store only what can't point into the storage.
+    RequireStatedIsolation,
     /// A borrow must not be stored in storage that it reaches itself.
     StoreBorrowElsewhere,
     /// The last part of a value ends first, so a part can only borrow from the parts before it.
@@ -532,6 +534,7 @@ impl DiagnosticNoteKind {
             Self::NameOwnedEntryValue => "name_owned_entry_value",
             Self::KeepIsolatedStorageUnreached => "keep_isolated_storage_unreached",
             Self::PassIsolatedStorage => "pass_isolated_storage",
+            Self::RequireStatedIsolation => "require_stated_isolation",
             Self::StoreBorrowElsewhere => "store_borrow_elsewhere",
             Self::PutBorrowedPartFirst => "put_borrowed_part_first",
             Self::StateSelfContainedOrOwnStorage => "state_self_contained_or_own_storage",

@@ -1,6 +1,7 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
+use bray_bound_tree::StorageProjection;
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{MirAsyncOperation, MirCall, MirCallTarget, MirFrameInitializer, MirOperationKind, MirUnit};
 use bray_symbols::{
@@ -53,7 +54,8 @@ enum Content {
     OutsideCode,
     /// A callable whose result can contain a borrow, in the value or behind it.
     BorrowingCallable,
-    /// A raw pointer, in the value or behind it. Other code can do anything with the memory that it leads to.
+    /// A raw pointer, in the value or behind it. Other code can do anything with the memory that it leads to. A search
+    /// with `targets` finds only pointers to memory that can hold what they look for.
     RawPointer,
     /// A place for a borrow of this kind and target, in the value or behind a mutable borrow in it. A shared borrow is
     /// also a place for a mutable one, and a raw pointer to the target is one for both.
@@ -171,6 +173,14 @@ impl TypeContents {
         Self::of(Content::RawPointer)
     }
 
+    /// Answers whether a value leads to raw memory that can hold a borrow.
+    pub(super) fn raw_borrows() -> Self {
+        Self {
+            targets: Some(Box::new(Self::borrows())),
+            ..Self::raw_pointers()
+        }
+    }
+
     /// Answers whether code that gets a value can change what the value leads to.
     pub(super) fn mutable_borrows() -> Self {
         Self::of(Content::MutableBorrow)
@@ -279,6 +289,11 @@ impl TypeContents {
     /// Returns the types with a positive answer, among those that were asked about before.
     pub(super) fn containing(&self) -> impl Iterator<Item = TypeId> {
         self.types.iter().filter(|(_, contains)| **contains).map(|(ty, _)| *ty)
+    }
+
+    /// Returns every type that was asked about before.
+    pub(super) fn asked(&self) -> impl Iterator<Item = TypeId> {
+        self.types.keys().copied()
     }
 
     /// Returns the answer for a type that was asked about before.
@@ -401,14 +416,14 @@ impl Compilation {
                         || self.may_contain_within(target, visiting, known)?
                 }
                 Some(role @ RepresentationRole::RawPointer) => match known.content {
-                    Content::RawPointer | Content::UnknownPartOrPointer | Content::Borrow | Content::LentBorrow => true,
-                    Content::Behind => {
+                    Content::Behind | Content::RawPointer if known.targets.is_some() => {
                         let target = available
                             .unary_representation_argument(values, role, ty)
                             .expect("a raw pointer keeps the type that it points to");
 
                         self.leads_to_contents(target, visiting, known)?
                     }
+                    Content::RawPointer | Content::UnknownPartOrPointer | Content::Borrow | Content::LentBorrow => true,
                     // The pointer can address what a borrow of its target type borrows.
                     Content::Place { target, pointers, .. } => {
                         pointers && available.unary_representation_argument(values, role, ty) == Some(target)
@@ -607,6 +622,47 @@ impl Compilation {
             .map(|template| self.resolve_codegen_type(template, substitution, cancellation))
             .collect::<Result<_, _>>()
             .map(Some)
+    }
+
+    /// Returns the fields that can hold a borrow, for each struct among `types` or behind a reference among them whose
+    /// structure is known.
+    pub(super) fn borrowing_parts(
+        &self,
+        types: impl Iterator<Item = TypeId>,
+        cancellation: &CancellationToken,
+    ) -> Result<BTreeMap<TypeId, Vec<StorageProjection>>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let known = self.available_compiler_known_symbols();
+        let mut borrows = TypeContents::borrows();
+        let mut found = BTreeMap::new();
+
+        for ty in types.map(|ty| values.unborrowed_type(ty)).collect::<BTreeSet<_>>() {
+            let TypeData::Named { definition, substitution } = values.type_data(ty) else {
+                continue;
+            };
+
+            if known.type_representation(values, ty).is_some()
+                || self.basic_content_of(*definition, *substitution)?.is_some()
+            {
+                continue;
+            }
+
+            let Some(fields) = self.type_fields(*definition, *substitution, cancellation)? else {
+                continue;
+            };
+
+            let mut parts = Vec::new();
+
+            for field in fields {
+                if self.may_contain(field.ty, &mut borrows)? {
+                    parts.push(field.selector);
+                }
+            }
+
+            found.insert(ty, parts);
+        }
+
+        Ok(found)
     }
 
     /// Returns whether some field of a named type can contain it. A type reached again through its own fields has the same

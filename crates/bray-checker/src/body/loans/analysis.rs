@@ -57,6 +57,11 @@ impl<'body> BodyLoans<'body> {
             .collect()
     }
 
+    /// Returns whether the body's declaration has an `isolated(...)` postcondition.
+    pub fn states_isolation(&self) -> bool {
+        self.loans.rules.body.is_some_and(|declared| !declared.isolated.is_empty())
+    }
+
     /// Returns what the body may change, when a clause of its declaration says it.
     pub fn declared_writes(&self) -> Option<&'body WriteSet> {
         self.loans.rules.body.and_then(|declared| declared.writes.as_ref())

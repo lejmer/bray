@@ -3,6 +3,7 @@
 mod callable;
 mod equal_types;
 mod hidden;
+mod isolated;
 mod parts;
 mod statics;
 mod stored;

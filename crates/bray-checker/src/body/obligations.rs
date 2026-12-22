@@ -22,6 +22,7 @@ use super::filled_arrays::SourceElements;
 use super::known::{
     BodyInput, BodyPremises, CalleeBodies, CleanupCalls, ContractCall, ImpliedFacts, KnownFacts, UnprovenIsolation,
 };
+use super::loans::DeclaredIsolation;
 use super::promises::{Breach, BrokenPromise, ExecutionPromise};
 use super::recursion::{
     CallSizes, CalledWith, InputChanges, InputSize, RecursiveCall, RemainingFunction, endless_call,
@@ -367,6 +368,8 @@ pub struct UnprovenClauses {
     pub values: Vec<UnprovenValue>,
     /// The `isolated(...)` conditions that the body's calls require.
     pub isolations: Vec<UnprovenIsolation>,
+    /// The `isolated(...)` postconditions of the body's own declaration that nothing proves.
+    pub isolation_promises: Vec<DeclaredIsolation>,
     /// The copies and partial moves of values whose trusted guarantees still stand.
     pub transferred_witnesses: Vec<TransferredWitness>,
 }
@@ -483,6 +486,7 @@ impl<'body> Obligations<'body> {
         unproven.requirements.extend(storage.requirements);
         unproven.postconditions.extend(storage.postconditions);
         unproven.isolations = self.premises.unproven_isolations();
+        unproven.isolation_promises = self.premises.unproven_isolation_promises();
 
         if calls_with_evident_requirements(unit)
             || clauses.promise_evident_conditions()

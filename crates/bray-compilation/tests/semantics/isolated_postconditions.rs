@@ -11,6 +11,9 @@ const BYTES: &str = r#"
 
     struct Bytes { mut address: DataPointer<u8>; mut count: usize; }
     struct Slot { mut item: &Bytes; }
+
+    struct Number { mut value: usize; }
+    struct Holder { mut item: &Number; }
 "#;
 
 fn assert_accepted(source: &str) {
@@ -64,7 +67,10 @@ fn a_call_stores_no_pointer_through_a_borrow_of_numbers() {
 #[test]
 fn a_call_that_promises_isolation_keeps_no_pointer_to_its_source_in_what_it_writes() {
     for (postcondition, valid) in [
-        ("ensures(isolated(storage = source.*, from = bytes))", true),
+        (
+            "requires(isolated(storage = source.*, from = bytes)) ensures(isolated(storage = source.*, from = bytes))",
+            true,
+        ),
         ("", false),
     ] {
         let source = format!(
@@ -96,11 +102,6 @@ fn a_call_that_promises_isolation_keeps_no_pointer_to_its_source_in_what_it_writ
 
 #[test]
 fn a_body_cannot_store_what_its_isolation_postcondition_says_it_does_not() {
-    assert_accepted(
-        "func keep(pos slot: &mut Slot, pos item: &Bytes, pos other: &Bytes)
-            ensures(isolated(storage = item.*, from = slot)) { slot.item = other; }",
-    );
-
     assert_goal_state_diagnostic_kind(
         checked(
             "func keep(pos slot: &mut Slot, pos item: &Bytes) ensures(isolated(storage = item.*, from = slot))
@@ -142,4 +143,100 @@ fn an_isolation_postcondition_names_its_storage_and_what_it_is_isolated_from() {
             DiagnosticKind::CheckingAccessPathClauseUnsupported,
         );
     }
+}
+
+fn assert_unproven(source: &str) {
+    assert_goal_state_diagnostic_kind(
+        checked(source).check_diagnostics(),
+        DiagnosticKind::CheckingIsolationPromiseNotProven,
+    );
+}
+
+/// Returns a function whose postcondition isolates `item` from `holder`.
+fn keep(requirement: &str, body: &str) -> String {
+    format!(
+        "func replace(pos holder: &mut Holder, pos item: &Number, pos other: &Number)
+            requires(isolated(storage = item.*, from = other))
+            ensures(isolated(storage = item.*, from = holder)) {{ holder.item = other; }}
+
+        func keep(pos holder: &mut Holder, pos item: &Number, pos other: &Number, flag: bool)
+            {requirement}
+            ensures(isolated(storage = item.*, from = holder)) {{ {body} }}"
+    )
+}
+
+const FROM_HOLDER: &str = "requires(isolated(storage = item.*, from = holder))";
+const FROM_OTHER: &str = "requires(isolated(storage = item.*, from = other))";
+const FROM_BOTH: &str = "requires(isolated(storage = item.*, from = holder), isolated(storage = item.*, from = other))";
+
+#[test]
+fn an_isolation_postcondition_needs_evidence_about_what_was_stored_before_the_call() {
+    for requirement in ["", FROM_OTHER] {
+        assert_goal_state_diagnostic_kind(
+            checked(&keep(requirement, "")).check_diagnostics(),
+            DiagnosticKind::CheckingIsolationPromiseNotProven,
+        );
+    }
+
+    assert_accepted(&keep(FROM_HOLDER, ""));
+}
+
+#[test]
+fn a_stored_borrow_needs_evidence_that_it_leads_elsewhere() {
+    assert_unproven(&keep(FROM_HOLDER, "holder.item = other;"));
+    assert_accepted(&keep(FROM_OTHER, "holder.item = other;"));
+}
+
+#[test]
+fn a_stored_borrow_says_nothing_about_the_other_borrows_around_it() {
+    let keep = |body: &str| {
+        format!(
+            "struct Pair {{ mut first: &Number; mut second: &Number; }}
+
+            func keep(pos pair: &mut Pair, pos item: &Number, pos other: &Number)
+                {FROM_OTHER}
+                ensures(isolated(storage = item.*, from = pair)) {{ {body} }}"
+        )
+    };
+
+    assert_unproven(&keep("pair.first = other;"));
+    assert_accepted(&keep("pair.first = other; pair.second = other;"));
+}
+
+#[test]
+fn an_isolation_postcondition_holds_on_each_path_to_a_completion() {
+    assert_unproven(&keep(FROM_OTHER, "if flag { holder.item = other; }"));
+    assert_unproven(&keep(FROM_HOLDER, "if flag { holder.item = other; return; }"));
+    assert_accepted(&keep(FROM_BOTH, "if flag { holder.item = other; }"));
+    assert_accepted(&keep(FROM_BOTH, "while flag { holder.item = other; }"));
+}
+
+#[test]
+fn a_call_that_promises_isolation_proves_it_for_its_caller() {
+    assert_accepted(&keep(FROM_OTHER, "replace(holder, item, other);"));
+    assert_unproven(&keep(FROM_OTHER, "if flag { replace(holder, item, other); }"));
+}
+
+#[test]
+fn an_isolation_postcondition_holds_for_storage_that_only_one_input_leads_to() {
+    // Nothing else can point into what an exclusive borrow leads to.
+    assert_accepted(
+        "func keep(pos holder: &mut Holder, pos item: &mut Number, pos other: &Number)
+            ensures(isolated(storage = item.*, from = holder)) { holder.item = other; }",
+    );
+
+    // A raw pointer in it can address any storage.
+    assert_unproven(
+        "struct Raw { mut address: DataPointer<Number>; }
+
+        func keep(pos raw: &mut Raw, pos item: &mut Number) ensures(isolated(storage = item.*, from = raw)) {}",
+    );
+}
+
+#[test]
+fn an_isolation_postcondition_holds_from_a_value_without_borrows() {
+    assert_accepted(
+        "func count(pos number: &mut usize, pos item: &Number)
+            ensures(isolated(storage = item.*, from = number)) { number.* = item.value; }",
+    );
 }
