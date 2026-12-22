@@ -8,7 +8,7 @@ use bray_compilation::{
     Compilation, CompilationLoadError, CompilationRequest, PackageInterfaceExportRequest, SelectedTarget,
 };
 #[cfg(feature = "compiler")]
-use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, SeverityKind};
+use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticKind, SeverityKind};
 #[cfg(feature = "compiler")]
 use bray_diagnostics::{
     DiagnosticHostEnvironmentVariable, DiagnosticIoErrorKind, DiagnosticLlvmToolRole, DiagnosticProjectCommandFailure,
@@ -295,25 +295,21 @@ impl NativeLinkerBuildError {
                 target,
                 DiagnosticUnsupportedEmissionReason::InvalidHostEnvironment { variable, value },
             ),
-            Self::Storage(error) => error.into_diagnostic(DiagnosticId::new(0), bray_diagnostics::SeverityKind::Error),
+            Self::Storage(error) => error.into_diagnostic(bray_diagnostics::SeverityKind::Error),
         }
     }
 }
 
 #[cfg(feature = "compiler")]
 fn unsupported_emission_diagnostic(target: &TargetIdentity, reason: DiagnosticUnsupportedEmissionReason) -> Diagnostic {
-    Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::RequestUnsupportedProductEmission,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(target)))
-    .with_arg(DiagnosticArg::unsupported_emission_reason(reason))
+    Diagnostic::new(DiagnosticKind::RequestUnsupportedProductEmission, SeverityKind::Error)
+        .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(target)))
+        .with_arg(DiagnosticArg::unsupported_emission_reason(reason))
 }
 
 #[cfg(feature = "compiler")]
 fn project_command_diagnostic(failure: DiagnosticProjectCommandFailure) -> Diagnostic {
-    failure.diagnostic(DiagnosticId::new(0))
+    failure.diagnostic()
 }
 
 #[cfg(feature = "compiler")]

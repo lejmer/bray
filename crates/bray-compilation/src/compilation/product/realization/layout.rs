@@ -170,7 +170,6 @@ impl Compilation {
 
                 diagnostics.add(
                     bray_diagnostics::Diagnostic::new(
-                        bray_diagnostics::DiagnosticId::new(0),
                         bray_diagnostics::DiagnosticKind::CheckingTypeLayoutOverflow,
                         bray_diagnostics::SeverityKind::Error,
                     )

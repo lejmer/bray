@@ -6,7 +6,7 @@ use bray_diagnostics::{
     DiagnosticNameKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 
-use crate::diagnostic::{diagnostic_id, expression_category, expression_snippet, expression_span};
+use crate::diagnostic::{expression_category, expression_snippet, expression_span};
 use crate::{CheckerRequestContext, CheckerUnitView};
 
 /// Reports each expression whose type nothing decides. The declarations of the variables that `untyped_names` name have an
@@ -105,15 +105,11 @@ pub(super) fn add_unresolved_diagnostics<C>(
             .expect("an unresolved expression has a committed node");
 
         diagnostics.push(
-            Diagnostic::new(
-                diagnostic_id(diagnostics.len()),
-                DiagnosticKind::CheckingCannotInferExpressionType,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnconstrainedExpression, span))
-            .with_arg(DiagnosticArg::expression_category(category))
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::TypeInferenceNeedsConstraint)),
+            Diagnostic::new(DiagnosticKind::CheckingCannotInferExpressionType, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnconstrainedExpression, span))
+                .with_arg(DiagnosticArg::expression_category(category))
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::TypeInferenceNeedsConstraint)),
         );
     }
 }
@@ -139,7 +135,6 @@ fn add_misused_name_diagnostics<C>(
 
         diagnostics.push(
             Diagnostic::new(
-                diagnostic_id(diagnostics.len()),
                 DiagnosticKind::BindingWrongNameKind,
                 SeverityKind::Error,
             )

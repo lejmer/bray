@@ -1,8 +1,8 @@
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm, DiagnosticArtifactKind,
-    DiagnosticEmissionFailure, DiagnosticExternalToolExit, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticOutputSink, DiagnosticRuntimeAbiVersion,
-    DiagnosticRuntimeArtifactProblem, SeverityKind,
+    DiagnosticEmissionFailure, DiagnosticExternalToolExit, DiagnosticIoErrorKind, DiagnosticKind, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticOutputSink, DiagnosticRuntimeAbiVersion, DiagnosticRuntimeArtifactProblem,
+    SeverityKind,
 };
 
 use crate::RenderedDiagnosticNoteKind;
@@ -11,21 +11,17 @@ use crate::renderer::DiagnosticRenderer;
 
 #[test]
 fn required_standard_library_diagnostic_names_the_product_and_recovery() {
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::NativeProductPreparationFailed,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::actual_product_identity(crate::test_support::name(
-        "example.output",
-    )))
-    .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
-        "x86_64-unknown-linux-gnu",
-    )))
-    .with_arg(DiagnosticArg::native_product_failure_kind(
-        bray_diagnostics::DiagnosticNativeProductFailureKind::MissingStandardLibrary,
-    ))
-    .with_note(DiagnosticNote::new(DiagnosticNoteKind::StandardLibraryDependencyRequired));
+    let diagnostic = Diagnostic::new(DiagnosticKind::NativeProductPreparationFailed, SeverityKind::Error)
+        .with_arg(DiagnosticArg::actual_product_identity(crate::test_support::name(
+            "example.output",
+        )))
+        .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
+            "x86_64-unknown-linux-gnu",
+        )))
+        .with_arg(DiagnosticArg::native_product_failure_kind(
+            bray_diagnostics::DiagnosticNativeProductFailureKind::MissingStandardLibrary,
+        ))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::StandardLibraryDependencyRequired));
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
@@ -47,7 +43,7 @@ fn required_standard_library_diagnostic_names_the_product_and_recovery() {
 
 #[test]
 fn native_artifact_read_failures_identify_output_and_io_cause() {
-    let diagnostic = Diagnostic::new(DiagnosticId::new(10), DiagnosticKind::EmissionFailed, SeverityKind::Error)
+    let diagnostic = Diagnostic::new(DiagnosticKind::EmissionFailed, SeverityKind::Error)
         .with_arg(DiagnosticArg::actual_product_identity(crate::test_support::name(
             "example.math",
         )))
@@ -68,21 +64,17 @@ fn native_artifact_read_failures_identify_output_and_io_cause() {
     assert_eq!(forbidden_ordinary_diagnostic_term(rendered.message()), None);
     assert!(!rendered.message().contains("internal compiler error"));
 
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(11),
-        DiagnosticKind::CodegenArtifactReadFailed,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
-        "x86_64-pc-windows-msvc",
-    )))
-    .with_arg(DiagnosticArg::codegen_backend_identity(crate::test_support::name("llvm")))
-    .with_arg(DiagnosticArg::artifact_kind(
-        bray_diagnostics::DiagnosticArtifactKind::BackendBitcode,
-    ))
-    .with_arg(DiagnosticArg::io_error_kind(
-        bray_diagnostics::DiagnosticIoErrorKind::PermissionDenied,
-    ));
+    let diagnostic = Diagnostic::new(DiagnosticKind::CodegenArtifactReadFailed, SeverityKind::Error)
+        .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
+            "x86_64-pc-windows-msvc",
+        )))
+        .with_arg(DiagnosticArg::codegen_backend_identity(crate::test_support::name("llvm")))
+        .with_arg(DiagnosticArg::artifact_kind(
+            bray_diagnostics::DiagnosticArtifactKind::BackendBitcode,
+        ))
+        .with_arg(DiagnosticArg::io_error_kind(
+            bray_diagnostics::DiagnosticIoErrorKind::PermissionDenied,
+        ));
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
@@ -97,7 +89,7 @@ fn native_artifact_read_failures_identify_output_and_io_cause() {
 #[test]
 fn unsupported_artifacts_read_true_as_errors_and_as_optional_warnings() {
     for severity in [SeverityKind::Error, SeverityKind::Warning] {
-        let diagnostic = Diagnostic::new(DiagnosticId::new(12), DiagnosticKind::CodegenUnsupportedArtifact, severity)
+        let diagnostic = Diagnostic::new(DiagnosticKind::CodegenUnsupportedArtifact, severity)
             .with_arg(DiagnosticArg::codegen_backend_identity(crate::test_support::name("llvm")))
             .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
                 "x86_64-unknown-linux-gnu",
@@ -118,21 +110,17 @@ fn unsupported_artifacts_read_true_as_errors_and_as_optional_warnings() {
 
 #[test]
 fn backend_support_program_failures_render_captured_output_as_text() {
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(10),
-        DiagnosticKind::CodegenBackendToolExited,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
-        "x86_64-pc-windows-msvc",
-    )))
-    .with_arg(DiagnosticArg::codegen_backend_identity(crate::test_support::name("llvm")))
-    .with_arg(DiagnosticArg::file_path("C:/toolchain/opt.exe"))
-    .with_arg(DiagnosticArg::external_tool_exit(DiagnosticExternalToolExit::new(
-        Some(1),
-        &[],
-        b"permission denied\n",
-    )));
+    let diagnostic = Diagnostic::new(DiagnosticKind::CodegenBackendToolExited, SeverityKind::Error)
+        .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
+            "x86_64-pc-windows-msvc",
+        )))
+        .with_arg(DiagnosticArg::codegen_backend_identity(crate::test_support::name("llvm")))
+        .with_arg(DiagnosticArg::file_path("C:/toolchain/opt.exe"))
+        .with_arg(DiagnosticArg::external_tool_exit(DiagnosticExternalToolExit::new(
+            Some(1),
+            &[],
+            b"permission denied\n",
+        )));
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
@@ -175,13 +163,12 @@ fn codegen_limit_failures_name_the_exceeded_quantity_and_value() {
              content exceeds the supported artifact length",
         ),
     ] {
-        let diagnostic =
-            Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::CodegenLimitExceeded, SeverityKind::Error)
-                .with_arg(DiagnosticArg::codegen_backend_identity(crate::test_support::name("llvm")))
-                .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
-                    "x86_64-unknown-linux-gnu",
-                )))
-                .with_arg(DiagnosticArg::codegen_limit(limit));
+        let diagnostic = Diagnostic::new(DiagnosticKind::CodegenLimitExceeded, SeverityKind::Error)
+            .with_arg(DiagnosticArg::codegen_backend_identity(crate::test_support::name("llvm")))
+            .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
+                "x86_64-unknown-linux-gnu",
+            )))
+            .with_arg(DiagnosticArg::codegen_limit(limit));
 
         assert_eq!(DiagnosticRenderer::english().render(&diagnostic).message(), expected);
     }
@@ -195,18 +182,14 @@ fn runtime_roles_render_as_catalog_phrases_and_platform_roles_as_spellings() {
         DiagnosticRuntimeRole,
     };
 
-    let ownership = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::RuntimeArtifactMetadataInvalid,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::artifact_path("runtime/bray-runtime.brayrt"))
-    .with_arg(DiagnosticArg::runtime_artifact_problem(
-        DiagnosticRuntimeArtifactProblem::MissingRoleOwner {
-            purpose: DiagnosticRuntimeArtifactPurpose::Product,
-            role: DiagnosticRuntimeRole::ExecutionOwnerWorker,
-        },
-    ));
+    let ownership = Diagnostic::new(DiagnosticKind::RuntimeArtifactMetadataInvalid, SeverityKind::Error)
+        .with_arg(DiagnosticArg::artifact_path("runtime/bray-runtime.brayrt"))
+        .with_arg(DiagnosticArg::runtime_artifact_problem(
+            DiagnosticRuntimeArtifactProblem::MissingRoleOwner {
+                purpose: DiagnosticRuntimeArtifactPurpose::Product,
+                role: DiagnosticRuntimeRole::ExecutionOwnerWorker,
+            },
+        ));
 
     assert_eq!(
         DiagnosticRenderer::english().render(&ownership).message(),
@@ -220,18 +203,14 @@ fn runtime_roles_render_as_catalog_phrases_and_platform_roles_as_spellings() {
             DiagnosticPresentedValue::PlatformRole(crate::test_support::snippet("platform.context.identity")),
         ]);
 
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::NativeProductPreparationFailed,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::actual_product_identity(crate::test_support::name("example.app")))
-    .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
-        "x86_64-unknown-linux-gnu",
-    )))
-    .with_arg(DiagnosticArg::native_product_failure_kind(
-        DiagnosticNativeProductFailureKind::EvaluationForeign(conflict),
-    ));
+    let diagnostic = Diagnostic::new(DiagnosticKind::NativeProductPreparationFailed, SeverityKind::Error)
+        .with_arg(DiagnosticArg::actual_product_identity(crate::test_support::name("example.app")))
+        .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
+            "x86_64-unknown-linux-gnu",
+        )))
+        .with_arg(DiagnosticArg::native_product_failure_kind(
+            DiagnosticNativeProductFailureKind::EvaluationForeign(conflict),
+        ));
 
     assert_eq!(
         DiagnosticRenderer::english().render(&diagnostic).message(),
@@ -250,17 +229,13 @@ fn generator_reports_render_quoted_in_terminal_and_native_product_text() {
 
     let report = DiagnosticForeignText::of(&std::io::Error::other("bitcode writer failed"));
 
-    let terminal = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::CodegenArtifactConstructionFailed,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::codegen_backend_identity(crate::test_support::name("llvm")))
-    .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
-        "x86_64-unknown-linux-gnu",
-    )))
-    .with_arg(DiagnosticArg::artifact_kind(DiagnosticArtifactKind::RelocatableObject))
-    .with_arg(DiagnosticArg::codegen_backend_report(report.clone()));
+    let terminal = Diagnostic::new(DiagnosticKind::CodegenArtifactConstructionFailed, SeverityKind::Error)
+        .with_arg(DiagnosticArg::codegen_backend_identity(crate::test_support::name("llvm")))
+        .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
+            "x86_64-unknown-linux-gnu",
+        )))
+        .with_arg(DiagnosticArg::artifact_kind(DiagnosticArtifactKind::RelocatableObject))
+        .with_arg(DiagnosticArg::codegen_backend_report(report.clone()));
 
     assert_eq!(
         DiagnosticRenderer::english().render(&terminal).message(),
@@ -271,18 +246,14 @@ fn generator_reports_render_quoted_in_terminal_and_native_product_text() {
     let detail = DiagnosticNativeProductFailureDetail::new((), [])
         .with_presented_values([DiagnosticPresentedValue::BackendReport(report)]);
 
-    let native = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::NativeProductPreparationFailed,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::actual_product_identity(crate::test_support::name("example.app")))
-    .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
-        "x86_64-unknown-linux-gnu",
-    )))
-    .with_arg(DiagnosticArg::native_product_failure_kind(
-        DiagnosticNativeProductFailureKind::CodegenBackendArtifactConstruction(detail),
-    ));
+    let native = Diagnostic::new(DiagnosticKind::NativeProductPreparationFailed, SeverityKind::Error)
+        .with_arg(DiagnosticArg::actual_product_identity(crate::test_support::name("example.app")))
+        .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
+            "x86_64-unknown-linux-gnu",
+        )))
+        .with_arg(DiagnosticArg::native_product_failure_kind(
+            DiagnosticNativeProductFailureKind::CodegenBackendArtifactConstruction(detail),
+        ));
 
     assert_eq!(
         DiagnosticRenderer::english().render(&native).message(),
@@ -308,7 +279,7 @@ fn target_causes_render_what_happened_in_terminal_and_native_product_text() {
             "native-code generator 'llvm' could not create a target machine for target 'x86_64-unknown-linux-gnu'",
         ),
     ] {
-        let terminal = Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
+        let terminal = Diagnostic::new(kind, SeverityKind::Error)
             .with_arg(DiagnosticArg::codegen_backend_identity(crate::test_support::name("llvm")))
             .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
                 "x86_64-unknown-linux-gnu",
@@ -321,7 +292,7 @@ fn target_causes_render_what_happened_in_terminal_and_native_product_text() {
         "No available targets are compatible with triple",
     ));
 
-    let unbuilt = Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::CodegenUnbuiltTarget, SeverityKind::Error)
+    let unbuilt = Diagnostic::new(DiagnosticKind::CodegenUnbuiltTarget, SeverityKind::Error)
         .with_arg(DiagnosticArg::codegen_backend_identity(crate::test_support::name("llvm")))
         .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
             "x86_64-unknown-linux-gnu",
@@ -364,16 +335,12 @@ fn target_causes_render_what_happened_in_terminal_and_native_product_text() {
              exceeds what the target supports",
         ),
     ] {
-        let native = Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::NativeProductPreparationFailed,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::actual_product_identity(crate::test_support::name("example.app")))
-        .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
-            "x86_64-unknown-linux-gnu",
-        )))
-        .with_arg(DiagnosticArg::native_product_failure_kind(kind));
+        let native = Diagnostic::new(DiagnosticKind::NativeProductPreparationFailed, SeverityKind::Error)
+            .with_arg(DiagnosticArg::actual_product_identity(crate::test_support::name("example.app")))
+            .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
+                "x86_64-unknown-linux-gnu",
+            )))
+            .with_arg(DiagnosticArg::native_product_failure_kind(kind));
 
         let rendered = DiagnosticRenderer::english().render(&native);
 
@@ -420,7 +387,7 @@ fn invalid_library_interfaces_name_the_exact_cause() {
             "the request names a package other than the compiled package",
         ),
     ] {
-        let diagnostic = Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::EmissionFailed, SeverityKind::Error)
+        let diagnostic = Diagnostic::new(DiagnosticKind::EmissionFailed, SeverityKind::Error)
             .with_arg(DiagnosticArg::actual_product_identity(crate::test_support::name(
                 "example.math",
             )))
@@ -450,18 +417,14 @@ fn runtime_capabilities_and_selection_causes_render_as_phrases() {
         DiagnosticRuntimeRole, DiagnosticRuntimeSelectionReason as Reason,
     };
 
-    let ownership = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::RuntimeArtifactMetadataInvalid,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::artifact_path("runtime/bray-runtime.brayrt"))
-    .with_arg(DiagnosticArg::runtime_artifact_problem(
-        DiagnosticRuntimeArtifactProblem::MissingCapabilityOwner {
-            purpose: DiagnosticRuntimeArtifactPurpose::Product,
-            capability: DiagnosticRuntimeCapability::Reactor,
-        },
-    ));
+    let ownership = Diagnostic::new(DiagnosticKind::RuntimeArtifactMetadataInvalid, SeverityKind::Error)
+        .with_arg(DiagnosticArg::artifact_path("runtime/bray-runtime.brayrt"))
+        .with_arg(DiagnosticArg::runtime_artifact_problem(
+            DiagnosticRuntimeArtifactProblem::MissingCapabilityOwner {
+                purpose: DiagnosticRuntimeArtifactPurpose::Product,
+                capability: DiagnosticRuntimeCapability::Reactor,
+            },
+        ));
 
     assert_eq!(
         DiagnosticRenderer::english().render(&ownership).message(),
@@ -512,16 +475,12 @@ fn runtime_capabilities_and_selection_causes_render_as_phrases() {
             "the selected runtime has no owner for a required role. runtime role: scheduler admission",
         ),
     ] {
-        let diagnostic = Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::NativeProductPreparationFailed,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::actual_product_identity(crate::test_support::name("example.app")))
-        .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
-            "x86_64-unknown-linux-gnu",
-        )))
-        .with_arg(DiagnosticArg::native_product_failure_kind(kind));
+        let diagnostic = Diagnostic::new(DiagnosticKind::NativeProductPreparationFailed, SeverityKind::Error)
+            .with_arg(DiagnosticArg::actual_product_identity(crate::test_support::name("example.app")))
+            .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
+                "x86_64-unknown-linux-gnu",
+            )))
+            .with_arg(DiagnosticArg::native_product_failure_kind(kind));
 
         assert_eq!(
             DiagnosticRenderer::english().render(&diagnostic).message(),
@@ -532,17 +491,13 @@ fn runtime_capabilities_and_selection_causes_render_as_phrases() {
 
 #[test]
 fn renderer_localizes_structured_emission_diagnostics() {
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::EmissionArtifactWriteFailed,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::artifact_kind(DiagnosticArtifactKind::PackageInterface))
-    .with_arg(DiagnosticArg::artifact_ordinal(0))
-    .with_arg(DiagnosticArg::output_sink(DiagnosticOutputSink::Memory(
-        crate::test_support::snippet("host.output"),
-    )))
-    .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::Other));
+    let diagnostic = Diagnostic::new(DiagnosticKind::EmissionArtifactWriteFailed, SeverityKind::Error)
+        .with_arg(DiagnosticArg::artifact_kind(DiagnosticArtifactKind::PackageInterface))
+        .with_arg(DiagnosticArg::artifact_ordinal(0))
+        .with_arg(DiagnosticArg::output_sink(DiagnosticOutputSink::Memory(
+            crate::test_support::snippet("host.output"),
+        )))
+        .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::Other));
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
@@ -558,15 +513,11 @@ fn renderer_localizes_artifact_digest_mismatch_context() {
 
     let actual = DiagnosticArtifactDigest::new(DiagnosticArtifactDigestAlgorithm::Sha256, [1_u8; 32]);
 
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::EmissionArtifactDigestMismatch,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::artifact_kind(DiagnosticArtifactKind::PackageInterface))
-    .with_arg(DiagnosticArg::artifact_ordinal(0))
-    .with_arg(DiagnosticArg::expected_artifact_digest(expected))
-    .with_arg(DiagnosticArg::actual_artifact_digest(actual));
+    let diagnostic = Diagnostic::new(DiagnosticKind::EmissionArtifactDigestMismatch, SeverityKind::Error)
+        .with_arg(DiagnosticArg::artifact_kind(DiagnosticArtifactKind::PackageInterface))
+        .with_arg(DiagnosticArg::artifact_ordinal(0))
+        .with_arg(DiagnosticArg::expected_artifact_digest(expected))
+        .with_arg(DiagnosticArg::actual_artifact_digest(actual));
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
@@ -581,23 +532,15 @@ fn renderer_localizes_artifact_digest_mismatch_context() {
 
 #[test]
 fn renderer_localizes_standard_library_artifact_and_abi_failures() {
-    let length = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::StandardLibraryArtifactLengthMismatch,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::file_path("targets/test/1.0/libstd.a"))
-    .with_arg(DiagnosticArg::actual_byte_count(7))
-    .with_arg(DiagnosticArg::expected_byte_count(9));
+    let length = Diagnostic::new(DiagnosticKind::StandardLibraryArtifactLengthMismatch, SeverityKind::Error)
+        .with_arg(DiagnosticArg::file_path("targets/test/1.0/libstd.a"))
+        .with_arg(DiagnosticArg::actual_byte_count(7))
+        .with_arg(DiagnosticArg::expected_byte_count(9));
 
-    let abi = Diagnostic::new(
-        DiagnosticId::new(1),
-        DiagnosticKind::StandardLibraryRuntimeAbiMismatch,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::target_triple(crate::test_support::name("test-target")))
-    .with_arg(DiagnosticArg::expected_runtime_abi(DiagnosticRuntimeAbiVersion::new(2, 1)))
-    .with_arg(DiagnosticArg::actual_runtime_abi(DiagnosticRuntimeAbiVersion::new(1, 4)));
+    let abi = Diagnostic::new(DiagnosticKind::StandardLibraryRuntimeAbiMismatch, SeverityKind::Error)
+        .with_arg(DiagnosticArg::target_triple(crate::test_support::name("test-target")))
+        .with_arg(DiagnosticArg::expected_runtime_abi(DiagnosticRuntimeAbiVersion::new(2, 1)))
+        .with_arg(DiagnosticArg::actual_runtime_abi(DiagnosticRuntimeAbiVersion::new(1, 4)));
 
     let renderer = DiagnosticRenderer::english();
 
@@ -614,16 +557,12 @@ fn renderer_localizes_standard_library_artifact_and_abi_failures() {
 
 #[test]
 fn renderer_localizes_typed_runtime_metadata_failures_and_recovery() {
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::RuntimeArtifactMetadataInvalid,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::artifact_path("runtime/bray-runtime.brayrt"))
-    .with_arg(DiagnosticArg::runtime_artifact_problem(
-        DiagnosticRuntimeArtifactProblem::InvalidNativeIndexes,
-    ))
-    .with_note(DiagnosticNote::new(DiagnosticNoteKind::RuntimeArtifactMustBeUsable));
+    let diagnostic = Diagnostic::new(DiagnosticKind::RuntimeArtifactMetadataInvalid, SeverityKind::Error)
+        .with_arg(DiagnosticArg::artifact_path("runtime/bray-runtime.brayrt"))
+        .with_arg(DiagnosticArg::runtime_artifact_problem(
+            DiagnosticRuntimeArtifactProblem::InvalidNativeIndexes,
+        ))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::RuntimeArtifactMustBeUsable));
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
@@ -646,7 +585,7 @@ fn renderer_localizes_typed_runtime_metadata_failures_and_recovery() {
 
 #[test]
 fn renderer_localizes_dependency_interface_context() {
-    let diagnostic = Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::InterfaceInvalidMagic, SeverityKind::Error)
+    let diagnostic = Diagnostic::new(DiagnosticKind::InterfaceInvalidMagic, SeverityKind::Error)
         .with_arg(DiagnosticArg::interface_validation_failure(
             bray_diagnostics::DiagnosticInterfaceValidationFailure::InvalidMagic { actual: [0; 8] },
         ))
@@ -675,23 +614,19 @@ fn renderer_localizes_dependency_interface_context() {
 
 #[test]
 fn contract_integer_capacity_identifies_the_product_and_both_widths() {
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(10),
-        DiagnosticKind::NativeProductPreparationFailed,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::actual_product_identity(crate::test_support::name(
-        "example.math.app",
-    )))
-    .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
-        "x86_64-pc-windows-msvc",
-    )))
-    .with_arg(DiagnosticArg::native_product_failure_kind(
-        bray_diagnostics::DiagnosticNativeProductFailureKind::CodegenExactIntegerCapacity {
-            minimum_bits: 65536,
-            maximum_bits: 65535,
-        },
-    ));
+    let diagnostic = Diagnostic::new(DiagnosticKind::NativeProductPreparationFailed, SeverityKind::Error)
+        .with_arg(DiagnosticArg::actual_product_identity(crate::test_support::name(
+            "example.math.app",
+        )))
+        .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
+            "x86_64-pc-windows-msvc",
+        )))
+        .with_arg(DiagnosticArg::native_product_failure_kind(
+            bray_diagnostics::DiagnosticNativeProductFailureKind::CodegenExactIntegerCapacity {
+                minimum_bits: 65536,
+                maximum_bits: 65535,
+            },
+        ));
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
@@ -710,25 +645,21 @@ fn compiler_capacity_labels_identify_the_affected_source_construct() {
         bray_source::TextRange::new(bray_source::TextSize::ZERO, bray_source::TextSize::new(1)),
     );
 
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(1),
-        DiagnosticKind::CheckingCapacityExceeded,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::emission_failure(DiagnosticEmissionFailure::Evaluation(
-        bray_diagnostics::DiagnosticEmissionEvaluationFailure::SemanticQuery(
-            bray_diagnostics::DiagnosticSemanticQueryFailure::new(
-                bray_diagnostics::DiagnosticSemanticQueryReason::CapacityExceeded(
-                    bray_diagnostics::DiagnosticSemanticData::GenericConstraint,
+    let diagnostic = Diagnostic::new(DiagnosticKind::CheckingCapacityExceeded, SeverityKind::Error)
+        .with_arg(DiagnosticArg::emission_failure(DiagnosticEmissionFailure::Evaluation(
+            bray_diagnostics::DiagnosticEmissionEvaluationFailure::SemanticQuery(
+                bray_diagnostics::DiagnosticSemanticQueryFailure::new(
+                    bray_diagnostics::DiagnosticSemanticQueryReason::CapacityExceeded(
+                        bray_diagnostics::DiagnosticSemanticData::GenericConstraint,
+                    ),
+                    [],
                 ),
-                [],
             ),
-        ),
-    )))
-    .with_label(bray_diagnostics::DiagnosticLabel::primary(
-        bray_diagnostics::DiagnosticLabelKind::CompilerCapacityExceeded,
-        span,
-    ));
+        )))
+        .with_label(bray_diagnostics::DiagnosticLabel::primary(
+            bray_diagnostics::DiagnosticLabelKind::CompilerCapacityExceeded,
+            span,
+        ));
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
@@ -771,20 +702,16 @@ fn runtime_role_abi_failure_preserves_the_rejected_entry_and_signature_context()
             DiagnosticPresentedValue::ActualPanicReportContext(true),
         ]);
 
-        let diagnostic = Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::NativeProductPreparationFailed,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::actual_product_identity(crate::test_support::name(
-            "example.runtime",
-        )))
-        .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
-            "x86_64-unknown-linux-gnu",
-        )))
-        .with_arg(DiagnosticArg::native_product_failure_kind(
-            DiagnosticNativeProductFailureKind::CodegenInvalidAbiMapping(Some(detail)),
-        ));
+        let diagnostic = Diagnostic::new(DiagnosticKind::NativeProductPreparationFailed, SeverityKind::Error)
+            .with_arg(DiagnosticArg::actual_product_identity(crate::test_support::name(
+                "example.runtime",
+            )))
+            .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
+                "x86_64-unknown-linux-gnu",
+            )))
+            .with_arg(DiagnosticArg::native_product_failure_kind(
+                DiagnosticNativeProductFailureKind::CodegenInvalidAbiMapping(Some(detail)),
+            ));
 
         let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
@@ -1079,12 +1006,8 @@ fn executable_template_failures_name_their_field_and_values() {
     ];
 
     for (failure, expected) in cases {
-        let diagnostic = Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::InterfaceValidationFailed,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::interface_validation_failure(failure));
+        let diagnostic = Diagnostic::new(DiagnosticKind::InterfaceValidationFailed, SeverityKind::Error)
+            .with_arg(DiagnosticArg::interface_validation_failure(failure));
 
         assert_eq!(DiagnosticRenderer::english().render(&diagnostic).message(), expected);
     }
@@ -1112,12 +1035,8 @@ fn every_interface_validation_field_renders_as_an_english_phrase() {
             cause: DiagnosticInterfaceMalformedCause::Missing { field },
         };
 
-        let diagnostic = Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::InterfaceValidationFailed,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::interface_validation_failure(failure));
+        let diagnostic = Diagnostic::new(DiagnosticKind::InterfaceValidationFailed, SeverityKind::Error)
+            .with_arg(DiagnosticArg::interface_validation_failure(failure));
 
         let message = DiagnosticRenderer::english().render(&diagnostic).message().to_owned();
 
@@ -1141,7 +1060,7 @@ fn every_interface_validation_field_renders_as_an_english_phrase() {
 #[test]
 fn output_failures_read_as_sentences_with_each_sink_kind() {
     let output = |kind, sink| {
-        Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
+        Diagnostic::new(kind, SeverityKind::Error)
             .with_arg(DiagnosticArg::artifact_kind(DiagnosticArtifactKind::Executable))
             .with_arg(DiagnosticArg::artifact_ordinal(0))
             .with_arg(DiagnosticArg::output_sink(sink))

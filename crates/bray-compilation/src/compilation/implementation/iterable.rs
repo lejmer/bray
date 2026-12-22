@@ -3,8 +3,7 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_checker::TypeNormalizer;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -30,7 +29,7 @@ impl Compilation {
         let mut errors = DiagnosticBag::new();
 
         for (header, span) in self.declared_implementations(iterable, cancellation)? {
-            if let Some(error) = self.iterable_cursor_error(&header, span, errors.len(), cancellation)? {
+            if let Some(error) = self.iterable_cursor_error(&header, span, cancellation)? {
                 errors.add(error);
             }
         }
@@ -42,7 +41,6 @@ impl Compilation {
         &self,
         header: &ImplementationHeader,
         span: SourceSpan,
-        index: usize,
         cancellation: &CancellationToken,
     ) -> Result<Option<Diagnostic>, FactQueryError> {
         let context = self.binding_context(cancellation)?;
@@ -89,7 +87,7 @@ impl Compilation {
             || evidence.contains(&CheckedConstraintKind::TraitSatisfaction { subject: cursor, application: iterator });
 
         let error = |kind, label| {
-            Diagnostic::new(DiagnosticId::from_index(index), kind, SeverityKind::Error)
+            Diagnostic::new(kind, SeverityKind::Error)
                 .with_primary_span(span)
                 .with_label(DiagnosticLabel::primary(label, span))
         };

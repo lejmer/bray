@@ -1,6 +1,6 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind,
-    DiagnosticProjectManifestField, DiagnosticTargetPredicateValueKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticProjectManifestField,
+    DiagnosticTargetPredicateValueKind, SeverityKind,
 };
 
 use crate::RenderedDiagnosticNoteKind;
@@ -8,13 +8,9 @@ use crate::renderer::DiagnosticRenderer;
 
 #[test]
 fn renderer_explains_valid_project_initialization_identities() {
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::ProjectInitializationIdentityInvalid,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("Invalid Package")))
-    .with_note(DiagnosticNote::new(DiagnosticNoteKind::PackageIdentityMustBeValid));
+    let diagnostic = Diagnostic::new(DiagnosticKind::ProjectInitializationIdentityInvalid, SeverityKind::Error)
+        .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("Invalid Package")))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::PackageIdentityMustBeValid));
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
@@ -38,7 +34,6 @@ fn renderer_explains_valid_project_initialization_identities() {
 #[test]
 fn renderer_preserves_both_target_predicate_failure_shapes() {
     let unknown = Diagnostic::new(
-        DiagnosticId::new(0),
         DiagnosticKind::ProjectManifestUnknownTargetPredicateProperty,
         SeverityKind::Error,
     )
@@ -49,7 +44,6 @@ fn renderer_preserves_both_target_predicate_failure_shapes() {
     .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("target.unknown")));
 
     let mismatch = Diagnostic::new(
-        DiagnosticId::new(1),
         DiagnosticKind::ProjectManifestTargetPredicateValueKindMismatch,
         SeverityKind::Error,
     )
@@ -136,7 +130,7 @@ fn test_host_file_failures_preserve_the_path_and_specific_cause() {
             "the test host file at tests.exe changed before execution",
         ),
     ] {
-        let diagnostic = failure.diagnostic(DiagnosticId::new(0));
+        let diagnostic = failure.diagnostic();
 
         assert_eq!(
             DiagnosticRenderer::english().render(&diagnostic).message(),
@@ -246,14 +240,10 @@ fn generator_failures_identify_the_generator_and_preserve_each_specific_cause() 
             "the sandbox executor failed: not found",
         ),
     ] {
-        let diagnostic = Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::ProjectGeneratorFailed,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::file_path("bray-package.json"))
-        .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("sample/bindings")))
-        .with_arg(DiagnosticArg::project_generator_failure(failure));
+        let diagnostic = Diagnostic::new(DiagnosticKind::ProjectGeneratorFailed, SeverityKind::Error)
+            .with_arg(DiagnosticArg::file_path("bray-package.json"))
+            .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("sample/bindings")))
+            .with_arg(DiagnosticArg::project_generator_failure(failure));
 
         assert_eq!(
             DiagnosticRenderer::english().render(&diagnostic).message(),

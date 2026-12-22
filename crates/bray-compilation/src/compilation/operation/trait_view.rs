@@ -4,8 +4,8 @@ use bray_bound_tree::{
     SelectedOperation, SelectedTraitView, TraitViewDispatch,
 };
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticSelectionKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticSelectionKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -134,16 +134,12 @@ impl Compilation {
             let span = expression_span(unit, site.expression);
 
             diagnostics.add(
-                Diagnostic::new(
-                    DiagnosticId::new(span.start().bytes()),
-                    DiagnosticKind::CheckingMissingViewImplementation,
-                    SeverityKind::Error,
-                )
-                .with_primary_span(span)
-                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
-                .with_arg(DiagnosticArg::expected_type(described(view)?))
-                .with_arg(DiagnosticArg::actual_type(described(subject)?))
-                .with_note(DiagnosticNote::new(DiagnosticNoteKind::ImplementTraitOfView)),
+                Diagnostic::new(DiagnosticKind::CheckingMissingViewImplementation, SeverityKind::Error)
+                    .with_primary_span(span)
+                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
+                    .with_arg(DiagnosticArg::expected_type(described(view)?))
+                    .with_arg(DiagnosticArg::actual_type(described(subject)?))
+                    .with_note(DiagnosticNote::new(DiagnosticNoteKind::ImplementTraitOfView)),
             );
 
             return Ok(None);
@@ -473,14 +469,10 @@ pub(super) fn expression_span(unit: &BoundUnit, expression: BoundExpressionId) -
 fn unavailable_view_member(unit: &BoundUnit, expression: BoundExpressionId) -> Diagnostic {
     let span = expression_span(unit, expression);
 
-    Diagnostic::new(
-        DiagnosticId::new(span.start().bytes()),
-        DiagnosticKind::CheckingNoApplicableCandidate,
-        SeverityKind::Error,
-    )
-    .with_primary_span(span)
-    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
-    .with_arg(DiagnosticArg::selection_kind(DiagnosticSelectionKind::Member))
+    Diagnostic::new(DiagnosticKind::CheckingNoApplicableCandidate, SeverityKind::Error)
+        .with_primary_span(span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
+        .with_arg(DiagnosticArg::selection_kind(DiagnosticSelectionKind::Member))
 }
 
 /// Returns the source or imported declaration of a trait.

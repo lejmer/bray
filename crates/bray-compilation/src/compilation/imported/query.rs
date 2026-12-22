@@ -1,8 +1,7 @@
 use std::sync::Arc;
 
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticInterfaceLimit, DiagnosticKind, DiagnosticResult,
-    SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticInterfaceLimit, DiagnosticKind, DiagnosticResult, SeverityKind,
 };
 use bray_package_interface::{
     ImportedInterfaceSymbolResolver, ImportedSemanticRecord, ImportedSemantics, LoadedInterfaceSurface,
@@ -540,17 +539,13 @@ fn load_dependency_interface(
 
     if surface.identity().package() != input.package() {
         let diagnostics = contextual_interface_diagnostic(
-            Diagnostic::new(
-                DiagnosticId::new(0),
-                DiagnosticKind::InterfacePackageIdentityMismatch,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::expected_package_identity(bray_diagnostics::DiagnosticName::of(
-                &input.package(),
-            )))
-            .with_arg(DiagnosticArg::actual_package_identity(bray_diagnostics::DiagnosticName::of(
-                &surface.identity().package(),
-            ))),
+            Diagnostic::new(DiagnosticKind::InterfacePackageIdentityMismatch, SeverityKind::Error)
+                .with_arg(DiagnosticArg::expected_package_identity(bray_diagnostics::DiagnosticName::of(
+                    &input.package(),
+                )))
+                .with_arg(DiagnosticArg::actual_package_identity(bray_diagnostics::DiagnosticName::of(
+                    &surface.identity().package(),
+                ))),
             input,
         );
 
@@ -559,17 +554,13 @@ fn load_dependency_interface(
 
     if surface.identity().product() != input.product() {
         let diagnostics = contextual_interface_diagnostic(
-            Diagnostic::new(
-                DiagnosticId::new(0),
-                DiagnosticKind::InterfaceProductIdentityMismatch,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::expected_product_identity(bray_diagnostics::DiagnosticName::of(
-                &input.product(),
-            )))
-            .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
-                &surface.identity().product(),
-            ))),
+            Diagnostic::new(DiagnosticKind::InterfaceProductIdentityMismatch, SeverityKind::Error)
+                .with_arg(DiagnosticArg::expected_product_identity(bray_diagnostics::DiagnosticName::of(
+                    &input.product(),
+                )))
+                .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
+                    &surface.identity().product(),
+                ))),
             input,
         );
 

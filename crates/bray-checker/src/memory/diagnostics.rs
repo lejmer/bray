@@ -5,8 +5,6 @@ use bray_diagnostics::{
 };
 use bray_source::SourceSpan;
 
-use crate::diagnostic::diagnostic_id;
-
 pub(crate) fn add_target_memory_operation_unavailable(
     span: SourceSpan,
     target: &bray_target::TargetIdentity,
@@ -14,18 +12,14 @@ pub(crate) fn add_target_memory_operation_unavailable(
     diagnostics: &mut DiagnosticBag,
 ) {
     diagnostics.add(
-        Diagnostic::new(
-            diagnostic_id(diagnostics.len()),
-            DiagnosticKind::CheckingTargetMemoryOperationUnavailable,
-            SeverityKind::Error,
-        )
-        .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(
-            DiagnosticLabelKind::UnsupportedTargetRequirement,
-            span,
-        ))
-        .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(target)))
-        .with_arg(DiagnosticArg::memory_operation(operation)),
+        Diagnostic::new(DiagnosticKind::CheckingTargetMemoryOperationUnavailable, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(
+                DiagnosticLabelKind::UnsupportedTargetRequirement,
+                span,
+            ))
+            .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(target)))
+            .with_arg(DiagnosticArg::memory_operation(operation)),
     );
 }
 

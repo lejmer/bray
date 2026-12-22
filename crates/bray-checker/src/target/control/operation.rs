@@ -14,7 +14,7 @@ use bray_diagnostics::{
 use bray_source::SourceSpan;
 use bray_symbols::{ConstantValueId, ConstantValueKind, TypeId};
 
-use crate::diagnostic::{diagnostic_id, expression_span};
+use crate::diagnostic::expression_span;
 use crate::{
     CheckerOutcome, CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource,
     CheckerUnitView,
@@ -215,26 +215,22 @@ fn report<C>(
 
             return;
         }
-        Rejection::Problem(span, problem) => Diagnostic::new(
-            diagnostic_id(diagnostics.len()),
-            DiagnosticKind::CheckingInvalidTargetControlContract,
-            SeverityKind::Error,
-        )
-        .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::TargetControlContractBreak, span))
-        .with_arg(DiagnosticArg::target_control_problem(problem)),
-        Rejection::Unsupported(span, requirement) => Diagnostic::new(
-            diagnostic_id(diagnostics.len()),
-            DiagnosticKind::CheckingTargetControlUnsupported,
-            SeverityKind::Error,
-        )
-        .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(
-            DiagnosticLabelKind::UnsupportedTargetRequirement,
-            span,
-        ))
-        .with_arg(DiagnosticArg::target_triple(target))
-        .with_arg(DiagnosticArg::target_control_requirement(requirement)),
+        Rejection::Problem(span, problem) => {
+            Diagnostic::new(DiagnosticKind::CheckingInvalidTargetControlContract, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::TargetControlContractBreak, span))
+                .with_arg(DiagnosticArg::target_control_problem(problem))
+        }
+        Rejection::Unsupported(span, requirement) => {
+            Diagnostic::new(DiagnosticKind::CheckingTargetControlUnsupported, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(
+                    DiagnosticLabelKind::UnsupportedTargetRequirement,
+                    span,
+                ))
+                .with_arg(DiagnosticArg::target_triple(target))
+                .with_arg(DiagnosticArg::target_control_requirement(requirement))
+        }
     };
 
     diagnostics.add(diagnostic);

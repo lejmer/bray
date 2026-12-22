@@ -9,7 +9,7 @@ use bray_checker::{
 use bray_compiler_known::RepresentationRole;
 use bray_declarations::ModulePartId;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
     DiagnosticLayoutMeasure, DiagnosticName, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation,
     DiagnosticRelatedLocationKind, DiagnosticResult, DiagnosticTargetDependency, DiagnosticTargetValue, SeverityKind,
 };
@@ -143,15 +143,11 @@ impl Compilation {
         };
 
         diagnostics.add(
-            Diagnostic::new(
-                DiagnosticId::new(0),
-                DiagnosticKind::BindingInterfaceTargetMismatch,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::declaration_name(name))
-            .with_arg(DiagnosticArg::target_dependency(dependency))
-            .with_arg(DiagnosticArg::expected_target_value(expected))
-            .with_arg(DiagnosticArg::actual_target_value(actual)),
+            Diagnostic::new(DiagnosticKind::BindingInterfaceTargetMismatch, SeverityKind::Error)
+                .with_arg(DiagnosticArg::declaration_name(name))
+                .with_arg(DiagnosticArg::target_dependency(dependency))
+                .with_arg(DiagnosticArg::expected_target_value(expected))
+                .with_arg(DiagnosticArg::actual_target_value(actual)),
         );
 
         Ok(diagnostics)
@@ -533,7 +529,6 @@ fn duplicate_module_contribution_directive(directive: &DirectiveTemplate, prior:
     let span = SourceSpan::new(syntax.source_id(), syntax.range());
 
     let mut diagnostic = Diagnostic::new(
-        DiagnosticId::new(span.range().start().bytes()),
         DiagnosticKind::CheckingDuplicateModuleContributionDirective,
         SeverityKind::Error,
     )

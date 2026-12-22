@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use crate::diagnostic::{diagnostic_id, expression_span};
+use crate::diagnostic::expression_span;
 use crate::representation::type_representation;
 use crate::{CheckerOutcome, CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 use bray_bound_tree::{
@@ -125,14 +125,10 @@ where
         };
 
         diagnostics.push(
-            Diagnostic::new(
-                diagnostic_id(diagnostics.len()),
-                DiagnosticKind::CheckingRangeElementTypeMustBeInteger,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidRangeElementType, span))
-            .with_arg(DiagnosticArg::actual_type(actual)),
+            Diagnostic::new(DiagnosticKind::CheckingRangeElementTypeMustBeInteger, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidRangeElementType, span))
+                .with_arg(DiagnosticArg::actual_type(actual)),
         );
     }
 

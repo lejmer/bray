@@ -7,8 +7,6 @@ use bray_diagnostics::{
 };
 use bray_source::{SourceSnapshot, SourceSpan, TextRange};
 
-use crate::diagnostic::diagnostic_id;
-
 pub(super) fn misplaced_bom(snapshot: &SourceSnapshot, range: TextRange) -> Diagnostic {
     lexical_diagnostic(
         snapshot,
@@ -67,7 +65,7 @@ fn character_diagnostic(
     let span = span(snapshot, range);
     let arg = character_arg(character);
 
-    Diagnostic::new(diagnostic_id(range.start()), kind, SeverityKind::Error)
+    Diagnostic::new(kind, SeverityKind::Error)
         .with_primary_span(span)
         .with_arg(arg.clone())
         .with_label(DiagnosticLabel::primary(label, span).with_arg(arg))
@@ -217,7 +215,7 @@ fn lexical_diagnostic(
 ) -> Diagnostic {
     let span = span(snapshot, range);
 
-    Diagnostic::new(diagnostic_id(range.start()), kind, SeverityKind::Error)
+    Diagnostic::new(kind, SeverityKind::Error)
         .with_primary_span(span)
         .with_label(DiagnosticLabel::primary(label_kind, span))
 }

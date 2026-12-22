@@ -9,7 +9,6 @@ mod checking;
 mod code;
 mod diagnostic;
 mod emission;
-mod id;
 mod inspection;
 mod interface;
 mod kind;
@@ -89,7 +88,6 @@ pub use emission::{
     DiagnosticSemanticQueryReason, DiagnosticSemanticValueFailure, DiagnosticSourceRole,
     DiagnosticUnsupportedEmissionReason,
 };
-pub use id::DiagnosticId;
 pub use inspection::{
     DiagnosticBoundInspectionFailure, DiagnosticInspectionFailure, DiagnosticInspectionFailureDetail,
     DiagnosticInspectionFailureReason, DiagnosticInspectionOutputFormat, DiagnosticInspectionResource,

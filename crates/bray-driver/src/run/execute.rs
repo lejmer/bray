@@ -6,7 +6,7 @@ use std::process::ExitCode;
 use bray_base::write_file_atomically;
 use bray_compilation::{Compilation, CompilationLoadError, CompilationProfileReport, CompilationRequest};
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArtifactKind, DiagnosticBag, DiagnosticId, DiagnosticProjectCommandFailure,
+    Diagnostic, DiagnosticArtifactKind, DiagnosticBag, DiagnosticProjectCommandFailure,
 };
 use bray_messages::DiagnosticRenderer;
 use bray_tooling::{
@@ -369,9 +369,7 @@ fn run_check_command(
     };
 
     if !diagnostics.has_errors() {
-        let diagnostic_id = DiagnosticId::from_index(diagnostics.len());
-
-        if let Err(error) = publish_package_interface(&compilation, &path, diagnostic_id, product) {
+        if let Err(error) = publish_package_interface(&compilation, &path, product) {
             diagnostics.add_range(error);
 
             return driver_result_from_compilation(compilation, diagnostics, output_format, ExitCode::FAILURE);
@@ -466,7 +464,7 @@ fn project_command_failure_result(
     failure: DiagnosticProjectCommandFailure,
     output_format: OutputFormat,
 ) -> DriverRunResult {
-    let diagnostic = failure.diagnostic(DiagnosticId::new(0));
+    let diagnostic = failure.diagnostic();
 
     DriverRunResult::new(ExitCode::FAILURE, DiagnosticBag::single(diagnostic), output_format)
 }
@@ -534,7 +532,6 @@ pub(super) fn compilation_request(
 fn publish_package_interface(
     compilation: &Compilation,
     destination: &Path,
-    diagnostic_id: DiagnosticId,
     product: &bray_symbols::ProductIdentity,
 ) -> Result<(), DiagnosticBag> {
     use bray_compilation::ProductEmissionErrorKind;
@@ -559,13 +556,8 @@ fn publish_package_interface(
     )
     .map_err(|error| failure(ProductEmissionErrorKind::from(error)))?;
 
-    publish_artifact(
-        DiagnosticArtifactKind::PackageInterface,
-        destination,
-        artifact.bytes(),
-        diagnostic_id,
-    )
-    .map_err(|diagnostic| DiagnosticBag::single(*diagnostic))?;
+    publish_artifact(DiagnosticArtifactKind::PackageInterface, destination, artifact.bytes())
+        .map_err(|diagnostic| DiagnosticBag::single(*diagnostic))?;
 
     implementation
         .verify_all()
@@ -578,19 +570,13 @@ fn publish_package_interface(
         &implementation_destination,
         &implementation
             .shared_bytes()
-            .map_err(|error| DiagnosticBag::single(error.into_diagnostic(diagnostic_id)))?,
-        diagnostic_id,
+            .map_err(|error| DiagnosticBag::single(error.into_diagnostic()))?,
     )
     .map_err(|diagnostic| DiagnosticBag::single(*diagnostic))
 }
-fn publish_artifact(
-    artifact: DiagnosticArtifactKind,
-    destination: &Path,
-    bytes: &[u8],
-    diagnostic_id: DiagnosticId,
-) -> Result<(), Box<Diagnostic>> {
+fn publish_artifact(artifact: DiagnosticArtifactKind, destination: &Path, bytes: &[u8]) -> Result<(), Box<Diagnostic>> {
     write_file_atomically(destination, bytes)
-        .map_err(|error| Box::new(artifact_write_failure(diagnostic_id, artifact, destination, error.kind())))
+        .map_err(|error| Box::new(artifact_write_failure(artifact, destination, error.kind())))
 }
 
 fn invalid_invocation(error: crate::command::DriverCliError) -> DriverRunResult {
@@ -749,13 +735,8 @@ mod tests {
 
         let destination = TemporaryFile::write("output.brayi", b"unchanged");
 
-        let diagnostics = super::publish_package_interface(
-            &compilation,
-            destination.path(),
-            bray_diagnostics::DiagnosticId::new(0),
-            &product,
-        )
-        .expect_err("failed interface publication must retain diagnostics");
+        let diagnostics = super::publish_package_interface(&compilation, destination.path(), &product)
+            .expect_err("failed interface publication must retain diagnostics");
 
         assert!(
             diagnostics
@@ -787,7 +768,6 @@ mod tests {
             bray_diagnostics::DiagnosticArtifactKind::PackageImplementation,
             &destination,
             b"payload",
-            bray_diagnostics::DiagnosticId::new(0),
         )
         .expect_err("a destination without a parent directory must fail");
 

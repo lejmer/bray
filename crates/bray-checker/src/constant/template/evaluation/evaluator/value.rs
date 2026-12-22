@@ -341,7 +341,7 @@ where
             error,
         );
 
-        match problem.render(self.context, bray_diagnostics::DiagnosticId::new(0), None, || Ok(target)) {
+        match problem.render(self.context, None, || Ok(target)) {
             Ok(diagnostic) => {
                 self.diagnostics.add(diagnostic);
 

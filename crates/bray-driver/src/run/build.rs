@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use bray_compilation::ProductEmissionInputs;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticEmissionFailure, DiagnosticId, DiagnosticIoErrorKind,
-    DiagnosticKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticEmissionFailure, DiagnosticIoErrorKind, DiagnosticKind,
+    DiagnosticProjectCommandFailure, DiagnosticProjectOperation, SeverityKind,
 };
 use bray_emitter::{
     ArtifactKind, ArtifactRequirement, EmissionRequest, EmissionStatus, ProductBuildIdentity, ProductBuildIdentityPart,
@@ -333,7 +333,7 @@ fn test_discovery_failure(
     product: &ProductIdentity,
     target: &TargetIdentity,
 ) -> Diagnostic {
-    Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::EmissionFailed, SeverityKind::Error)
+    Diagnostic::new(DiagnosticKind::EmissionFailed, SeverityKind::Error)
         .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
             &product,
         )))
@@ -352,7 +352,7 @@ fn test_catalog_failure(
         panic!("checked test catalog encoding failed: product={product}, cause={error:?}")
     };
 
-    Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::EmissionFailed, SeverityKind::Error)
+    Diagnostic::new(DiagnosticKind::EmissionFailed, SeverityKind::Error)
         .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
             &product,
         )))
@@ -513,7 +513,7 @@ fn verify_reusable_build_environment(
                 operation: DiagnosticProjectOperation::ReusableBuildIdentity,
                 path: standard_library_root.to_path_buf(),
             }
-            .diagnostic(DiagnosticId::new(0)),
+            .diagnostic(),
         ));
     };
 
@@ -578,7 +578,7 @@ fn reusable_identity_io_diagnostics(path: PathBuf, error: std::io::Error) -> Dia
             path,
             error: DiagnosticIoErrorKind::from(error.kind()),
         }
-        .diagnostic(DiagnosticId::new(0)),
+        .diagnostic(),
     )
 }
 

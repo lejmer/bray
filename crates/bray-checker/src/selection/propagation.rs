@@ -10,7 +10,7 @@ use bray_diagnostics::{
 };
 use bray_symbols::{GenericArgument, TypeData, TypeId};
 
-use crate::diagnostic::{diagnostic_id, expression_span};
+use crate::diagnostic::expression_span;
 use crate::representation::type_representation;
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 
@@ -83,7 +83,7 @@ where
                 }
             }
             BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression)) => {
-                let Some(selection) = select_propagation(request, types, expression, &boundaries, diagnostics.len())?
+                let Some(selection) = select_propagation(request, types, expression, &boundaries)?
                 else {
                     continue;
                 };
@@ -106,13 +106,12 @@ where
     Ok(Some((entries, diagnostics)))
 }
 
-/// Selects where a propagation goes, or the diagnostic numbered `index` for one whose operand or boundaries don't fit.
+/// Selects where a propagation goes, or the diagnostic for one whose operand or boundaries don't fit.
 fn select_propagation<C>(
     request: CheckerUnitView<'_, C>,
     types: &CheckedExpressionTypes,
     expression: BoundExpressionId,
     boundaries: &[ResultBoundary],
-    index: usize,
 ) -> Result<Option<Result<SelectedPropagation, Diagnostic>>, CheckerQueryError<C::UpstreamError>>
 where
     C: CheckerRequestContext + ?Sized,
@@ -143,7 +142,7 @@ where
     let operand_diagnostic = |kind| -> Result<_, CheckerQueryError<C::UpstreamError>> {
         let span = expression_span(request, operand);
 
-        Ok(Some(Err(Diagnostic::new(diagnostic_id(index), kind, SeverityKind::Error)
+        Ok(Some(Err(Diagnostic::new(kind, SeverityKind::Error)
             .with_primary_span(span)
             .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::IncompatibleExpressionType, span))
             .with_arg(DiagnosticArg::actual_type(diagnostic_type(
@@ -169,7 +168,6 @@ where
                     operand: diagnostic_type(request, operand_type.ty())?,
                     available_boundaries: diagnostic_boundary_types(request, types, boundaries)?.into_boxed_slice(),
                 },
-                index,
             )),
         }));
     }
@@ -214,7 +212,6 @@ where
                         source_error: diagnostic_type(request, error_type)?,
                         available_errors: diagnostic_types(request, available_errors)?.into_boxed_slice(),
                     },
-                    index,
                 )),
             }))
         }
@@ -362,23 +359,18 @@ fn missing_boundary_diagnostic<C>(
     request: CheckerUnitView<'_, C>,
     expression: BoundExpressionId,
     problem: DiagnosticPropagationProblem,
-    index: usize,
 ) -> Diagnostic
 where
     C: CheckerRequestContext + ?Sized,
 {
     let span = expression_span(request, expression);
 
-    Diagnostic::new(
-        diagnostic_id(index),
-        DiagnosticKind::CheckingNoCompatiblePropagationBoundary,
-        SeverityKind::Error,
-    )
-    .with_primary_span(span)
-    .with_label(DiagnosticLabel::primary(
-        DiagnosticLabelKind::IncompatiblePropagationBoundary,
-        span,
-    ))
-    .with_arg(DiagnosticArg::propagation_problem(problem))
-    .with_note(DiagnosticNote::new(DiagnosticNoteKind::PropagationBoundaryMustMatch))
+    Diagnostic::new(DiagnosticKind::CheckingNoCompatiblePropagationBoundary, SeverityKind::Error)
+        .with_primary_span(span)
+        .with_label(DiagnosticLabel::primary(
+            DiagnosticLabelKind::IncompatiblePropagationBoundary,
+            span,
+        ))
+        .with_arg(DiagnosticArg::propagation_problem(problem))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::PropagationBoundaryMustMatch))
 }

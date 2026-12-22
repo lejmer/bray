@@ -6,7 +6,7 @@ use bray_binder::{
 };
 use bray_declarations::{DeclarationKind, DeclarationRecord};
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
     DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticResult, SeverityKind,
 };
 use bray_source::SourceSpan;
@@ -503,7 +503,7 @@ fn path_diagnostic(path: &PathSyntax, kind: DiagnosticKind) -> Diagnostic {
         .map(bray_syntax::SyntaxToken::range)
         .unwrap_or_else(|| path.range());
 
-    let mut diagnostic = Diagnostic::new(DiagnosticId::new(range.start().bytes()), kind, SeverityKind::Error)
+    let mut diagnostic = Diagnostic::new(kind, SeverityKind::Error)
         .with_primary_span(SourceSpan::new(path.source().source_id(), range))
         .with_label(DiagnosticLabel::primary(
             DiagnosticLabelKind::ModuleExport,
@@ -527,14 +527,10 @@ fn export_conflict_diagnostic(
 ) -> Diagnostic {
     let primary_span = SourceSpan::new(declaration.source_id(), declaration.range());
 
-    let mut diagnostic = Diagnostic::new(
-        DiagnosticId::new(declaration.range().start().bytes()),
-        DiagnosticKind::BindingConflictingModuleExport,
-        SeverityKind::Error,
-    )
-    .with_primary_span(primary_span)
-    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ModuleExport, primary_span))
-    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&name)));
+    let mut diagnostic = Diagnostic::new(DiagnosticKind::BindingConflictingModuleExport, SeverityKind::Error)
+        .with_primary_span(primary_span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ModuleExport, primary_span))
+        .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&name)));
 
     for prior in prior_spans.into_iter().filter(|span| *span != primary_span) {
         diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(

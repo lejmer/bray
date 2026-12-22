@@ -635,7 +635,6 @@ impl CompilationSymbolQueryEvaluator<ImplementationCoherenceQuery> for Compilati
 
                 diagnostics.add(
                     bray_diagnostics::Diagnostic::new(
-                        bray_diagnostics::DiagnosticId::new(source.start().bytes()),
                         kind,
                         bray_diagnostics::SeverityKind::Error,
                     )

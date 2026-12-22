@@ -1,9 +1,7 @@
 use std::io;
 
 use bray_codegen::ArtifactDigest;
-use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind, SeverityKind,
-};
+use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticIoErrorKind, DiagnosticKind, SeverityKind};
 
 use crate::{ArtifactId, EmissionFailure, EmissionOutcome, EmittedArtifactSet, OutputSink};
 
@@ -42,9 +40,7 @@ impl PublicationDiagnostics {
         let mut next_id = 0_u32;
 
         for pending in self.pending {
-            let id = DiagnosticId::new(next_id);
-
-            let (_, diagnostic) = pending.error.into_diagnostic(id, pending.severity);
+            let (_, diagnostic) = pending.error.into_diagnostic(pending.severity);
 
             bag.add(diagnostic);
 
@@ -73,12 +69,12 @@ impl PublicationError {
         Self { artifact, kind }
     }
 
-    pub(super) fn into_diagnostic(self, id: DiagnosticId, severity: SeverityKind) -> (ArtifactId, Diagnostic) {
+    pub(super) fn into_diagnostic(self, severity: SeverityKind) -> (ArtifactId, Diagnostic) {
         if let PublicationErrorKind::Storage(error) = self.kind {
-            return (self.artifact, error.into_diagnostic(id, severity));
+            return (self.artifact, error.into_diagnostic(severity));
         }
 
-        let diagnostic = Diagnostic::new(id, self.kind.diagnostic_kind(), severity)
+        let diagnostic = Diagnostic::new(self.kind.diagnostic_kind(), severity)
             .with_arg(DiagnosticArg::artifact_kind(self.artifact.kind().diagnostic_kind()))
             .with_arg(DiagnosticArg::artifact_ordinal(self.artifact.ordinal()));
 
@@ -222,9 +218,7 @@ mod tests {
     use std::io;
     use std::path::PathBuf;
 
-    use bray_diagnostics::{
-        DiagnosticArg, DiagnosticArgName, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind,
-    };
+    use bray_diagnostics::{DiagnosticArg, DiagnosticArgName, DiagnosticBag, DiagnosticKind, SeverityKind};
     use bray_testing::assert_goal_state_diagnostic_kind;
 
     use super::{OutputFailure, PublicationError, PublicationErrorKind};
@@ -234,8 +228,7 @@ mod tests {
     fn publication_diagnostics(kind: PublicationErrorKind) -> DiagnosticBag {
         let artifact = ArtifactId::new(product_identity(), ArtifactKind::Executable, 0);
 
-        let (_, diagnostic) =
-            PublicationError::new(artifact, kind).into_diagnostic(DiagnosticId::new(0), SeverityKind::Error);
+        let (_, diagnostic) = PublicationError::new(artifact, kind).into_diagnostic(SeverityKind::Error);
 
         DiagnosticBag::single(diagnostic)
     }

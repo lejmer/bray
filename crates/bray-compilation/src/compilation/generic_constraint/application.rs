@@ -1,8 +1,8 @@
 use bray_binder::SymbolQueryProvider;
 use bray_checker::CheckerUnitView;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -40,9 +40,7 @@ impl Compilation {
         self.report_type_applications(place, [ty], span, cancellation, diagnostics)?;
 
         if !is_type_member && let Some(problem) = bray_checker::stored_type_problem(self.semantic_value_store()?, ty) {
-            let id = DiagnosticId::from_index(diagnostics.len());
-
-            diagnostics.add(bray_checker::invalid_stored_type_diagnostic(id, span, problem));
+            diagnostics.add(bray_checker::invalid_stored_type_diagnostic(span, problem));
         }
 
         let mut members = Vec::new();
@@ -100,13 +98,7 @@ impl Compilation {
         )?;
 
         if matches!(outcome, ProofOutcome::Disproven | ProofOutcome::Unknown) {
-            diagnostics.add(inapplicable_member_diagnostic(
-                &context,
-                DiagnosticId::from_index(diagnostics.len()),
-                member.into(),
-                subject,
-                span,
-            )?);
+            diagnostics.add(inapplicable_member_diagnostic(&context, member.into(), subject, span)?);
         }
 
         Ok(())
@@ -214,17 +206,13 @@ impl Compilation {
 
         for application in failed {
             diagnostics.add(
-                Diagnostic::new(
-                    DiagnosticId::from_index(diagnostics.len()),
-                    DiagnosticKind::CheckingGenericTypeConstraintUnsatisfied,
-                    SeverityKind::Error,
-                )
-                .with_arg(DiagnosticArg::actual_type(
-                    bray_checker::diagnostic_type(&checker, application).map_err(FactQueryError::from)?,
-                ))
-                .with_primary_span(span)
-                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnsatisfiedTypeConstraint, span))
-                .with_note(DiagnosticNote::new(DiagnosticNoteKind::MeetTypeConstraints)),
+                Diagnostic::new(DiagnosticKind::CheckingGenericTypeConstraintUnsatisfied, SeverityKind::Error)
+                    .with_arg(DiagnosticArg::actual_type(
+                        bray_checker::diagnostic_type(&checker, application).map_err(FactQueryError::from)?,
+                    ))
+                    .with_primary_span(span)
+                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnsatisfiedTypeConstraint, span))
+                    .with_note(DiagnosticNote::new(DiagnosticNoteKind::MeetTypeConstraints)),
             );
         }
 

@@ -125,7 +125,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::sync::{Condvar, Mutex};
 
-    use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind};
+    use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, SeverityKind};
     use bray_source::{SourceIdentity, SourceInput, SourceVersion, TextSize};
     use bray_symbols::{AnySymbolId, SymbolCompletionLevel, SymbolCompletionQuery, SymbolGraph, SymbolQueryKind};
 
@@ -163,18 +163,13 @@ mod tests {
                 return Err(());
             };
 
-            let diagnostic_id = match u32::try_from(index) {
-                Ok(index) => DiagnosticId::new(index),
-                Err(_) => return Err(()),
-            };
-
             let offset = match u32::try_from(index) {
                 Ok(index) => TextSize::new(index),
                 Err(_) => return Err(()),
             };
 
             Ok(DiagnosticBag::single(
-                Diagnostic::new(diagnostic_id, DiagnosticKind::DeclarationDuplicateName, SeverityKind::Error)
+                Diagnostic::new(DiagnosticKind::DeclarationDuplicateName, SeverityKind::Error)
                     .with_arg(DiagnosticArg::text_offset(offset)),
             ))
         };
@@ -185,10 +180,10 @@ mod tests {
         assert_eq!(serial, parallel);
 
         assert_eq!(
-            serial.iter().map(|diagnostic| diagnostic.id()).collect::<Vec<_>>(),
+            serial.iter().map(Diagnostic::args).collect::<Vec<_>>(),
             (0..plan.requests().len())
                 .filter_map(|index| u32::try_from(index).ok())
-                .map(DiagnosticId::new)
+                .map(|index| [DiagnosticArg::text_offset(TextSize::new(index))])
                 .collect::<Vec<_>>()
         );
     }
@@ -263,7 +258,6 @@ mod tests {
             cancellation.cancel();
 
             Ok(DiagnosticBag::single(Diagnostic::new(
-                DiagnosticId::new(0),
                 DiagnosticKind::DeclarationDuplicateName,
                 SeverityKind::Error,
             )))
@@ -291,7 +285,6 @@ mod tests {
             cancellation.cancel();
 
             Ok(DiagnosticBag::single(Diagnostic::new(
-                DiagnosticId::new(0),
                 DiagnosticKind::DeclarationDuplicateName,
                 SeverityKind::Error,
             )))
@@ -344,7 +337,6 @@ mod tests {
         let recovering = |request: SymbolCompletionQuery| -> Result<DiagnosticBag, FactQueryError> {
             if request.kind() == SymbolQueryKind::GenericDeclarationTemplate {
                 return Ok(DiagnosticBag::single(Diagnostic::new(
-                    DiagnosticId::new(7),
                     DiagnosticKind::DeclarationDuplicateName,
                     SeverityKind::Error,
                 )));

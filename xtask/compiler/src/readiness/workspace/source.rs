@@ -444,7 +444,7 @@ impl<'syntax> Visit<'syntax> for DiagnosticAssertionCollector<'syntax> {
         }
 
         if path_ends_with(path, &["Diagnostic", "new"]) {
-            let kind = call.args.iter().nth(1);
+            let kind = call.args.first();
 
             if let Some(kind) = diagnostic_kind(kind) {
                 self.fabricated.insert(kind);
@@ -765,11 +765,7 @@ pub(super) mod tests {
                 r#"
                 fn test() {
                     for kind in [DiagnosticKind::Fabricated] {
-                        let bag = DiagnosticBag::single(Diagnostic::new(
-                            DiagnosticId::new(0),
-                            kind,
-                            SeverityKind::Error,
-                        ));
+                        let bag = DiagnosticBag::single(Diagnostic::new(kind, SeverityKind::Error));
 
                         assert_goal_state_diagnostic_kind(&bag, kind);
                     }
@@ -796,11 +792,7 @@ pub(super) mod tests {
             assertions(
                 r#"
             fn test() {
-                let bag = DiagnosticBag::single(Diagnostic::new(
-                    DiagnosticId::new(0),
-                    DiagnosticKind::Fabricated,
-                    SeverityKind::Error,
-                ));
+                let bag = DiagnosticBag::single(Diagnostic::new(DiagnosticKind::Fabricated, SeverityKind::Error));
                 assert_goal_state_diagnostic_kind(&bag, DiagnosticKind::Fabricated);
             }
             "#,

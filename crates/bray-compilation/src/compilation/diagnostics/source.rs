@@ -1,6 +1,6 @@
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticId, DiagnosticInterfaceDeclarationIdentity, DiagnosticInterfaceSymbolIdentity,
+    Diagnostic, DiagnosticInterfaceDeclarationIdentity, DiagnosticInterfaceSymbolIdentity,
     DiagnosticInterfaceSymbolReference, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticProductKind,
     SeverityKind,
 };
@@ -15,8 +15,7 @@ use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFa
 use crate::fact::FactQueryError;
 
 pub(in crate::compilation) fn source_diagnostic(anchor: SyntaxAnchor, kind: DiagnosticKind) -> Diagnostic {
-    Diagnostic::new(DiagnosticId::new(anchor.range().start().bytes()), kind, SeverityKind::Error)
-        .with_primary_span(SourceSpan::new(anchor.source_id(), anchor.range()))
+    Diagnostic::new(kind, SeverityKind::Error).with_primary_span(SourceSpan::new(anchor.source_id(), anchor.range()))
 }
 
 pub(in crate::compilation) fn labeled_source_diagnostic(

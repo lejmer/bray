@@ -7,8 +7,7 @@
 //! nothing, so a search also stops where it needs the same implementation many times without reaching a smaller type.
 
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind,
-    SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 use bray_symbols::{GenericSubstitutionId, ImplementationRequirementKey, ImplementationSymbolId};
 
@@ -92,7 +91,7 @@ impl Compilation {
 
         // An implementation from another package has no source here.
         let diagnostic = symbols.declaration_syntax_anchor(implementation.into_any()).map_or_else(
-            || Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error),
+            || Diagnostic::new(kind, SeverityKind::Error),
             |anchor| labeled_source_diagnostic(anchor, kind, DiagnosticLabelKind::GrowingImplementationSearch),
         );
 

@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use bray_diagnostics::{
-    DiagnosticArgName, DiagnosticArgValue, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticNoteKind,
+    DiagnosticArgName, DiagnosticArgValue, DiagnosticBag, DiagnosticKind, DiagnosticNoteKind,
     DiagnosticProjectDependencyCycleMember, DiagnosticProjectManifestField,
 };
 use bray_project::{
@@ -28,7 +28,7 @@ fn manifest_diagnostic(result: Result<ProjectGraph, ProjectLoadError>) -> Diagno
         panic!("project graph must fail with a manifest diagnostic");
     };
 
-    DiagnosticBag::single(error.into_diagnostic(DiagnosticId::new(0)))
+    DiagnosticBag::single(error.into_diagnostic())
 }
 
 #[test]
@@ -229,7 +229,7 @@ fn package_versions_must_be_semantic_versions() {
         panic!("invalid package version must reject the graph");
     };
 
-    let diagnostic = error.into_diagnostic(DiagnosticId::new(9));
+    let diagnostic = error.into_diagnostic();
 
     assert_eq!(diagnostic.kind(), DiagnosticKind::ProjectPackageVersionInvalid);
 
@@ -331,7 +331,7 @@ fn ordinary_projects_cannot_claim_standard_library_package_identities() {
         panic!("reserved package identity must reject the graph");
     };
 
-    let diagnostic = error.into_diagnostic(DiagnosticId::new(10));
+    let diagnostic = error.into_diagnostic();
 
     assert_eq!(diagnostic.kind(), DiagnosticKind::ProjectPackageIdentityReserved);
 
@@ -378,7 +378,7 @@ fn standard_library_projects_require_and_accept_reserved_package_identities() {
         panic!("ordinary package identity must reject a standard library graph");
     };
 
-    let diagnostic = error.into_diagnostic(DiagnosticId::new(11));
+    let diagnostic = error.into_diagnostic();
 
     assert_eq!(diagnostic.kind(), DiagnosticKind::ProjectStandardLibraryPackageIdentityRequired);
 
@@ -747,7 +747,7 @@ fn standard_library_projects_require_the_public_std_root() {
         panic!("missing public standard library root must reject the graph");
     };
 
-    let diagnostic = error.into_diagnostic(DiagnosticId::new(12));
+    let diagnostic = error.into_diagnostic();
 
     assert_eq!(diagnostic.kind(), DiagnosticKind::ProjectStandardLibraryRootPackageRequired);
 
@@ -820,7 +820,7 @@ fn dependency_edges_must_select_declared_library_products() {
         panic!("unknown dependency product must reject the graph");
     };
 
-    let diagnostic = error.into_diagnostic(DiagnosticId::new(7));
+    let diagnostic = error.into_diagnostic();
 
     assert_eq!(diagnostic.kind(), DiagnosticKind::ProjectDependencyProductUnknown);
 

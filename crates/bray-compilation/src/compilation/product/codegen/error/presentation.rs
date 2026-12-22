@@ -1,6 +1,6 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticNativeProductFailureKind, DiagnosticNote,
-    DiagnosticNoteKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticNativeProductFailureKind, DiagnosticNote, DiagnosticNoteKind,
+    SeverityKind,
 };
 use bray_symbols::ProductIdentity;
 
@@ -18,16 +18,12 @@ pub(in crate::compilation) fn native_product_preparation_diagnostic(
 ) -> Diagnostic {
     let missing_standard_library = failure == DiagnosticNativeProductFailureKind::MissingStandardLibrary;
 
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::NativeProductPreparationFailed,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
-        &product,
-    )))
-    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(target)))
-    .with_arg(DiagnosticArg::native_product_failure_kind(failure));
+    let diagnostic = Diagnostic::new(DiagnosticKind::NativeProductPreparationFailed, SeverityKind::Error)
+        .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
+            &product,
+        )))
+        .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(target)))
+        .with_arg(DiagnosticArg::native_product_failure_kind(failure));
 
     if missing_standard_library {
         diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::StandardLibraryDependencyRequired))

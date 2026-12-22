@@ -3,10 +3,10 @@ use std::path::PathBuf;
 
 use bray_compilation::SelectedTarget;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticId, DiagnosticIoErrorKind,
-    DiagnosticKind, DiagnosticName, DiagnosticNote, DiagnosticNoteKind, DiagnosticProjectCommandFailure,
-    DiagnosticProjectOperation, DiagnosticRuntimeAbiVersion, DiagnosticRuntimeArtifactProblem,
-    DiagnosticRuntimeArtifactPurpose, DiagnosticSnippet, DiagnosticUnsupportedEmissionReason, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticIoErrorKind, DiagnosticKind,
+    DiagnosticName, DiagnosticNote, DiagnosticNoteKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
+    DiagnosticRuntimeAbiVersion, DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose, DiagnosticSnippet,
+    DiagnosticUnsupportedEmissionReason, SeverityKind,
 };
 use bray_runtime_interface::{
     RuntimeArtifact, RuntimeArtifactBuildError, RuntimeArtifactMetadataBuildError, RuntimeArtifactMetadataDecodeError,
@@ -123,7 +123,7 @@ fn runtime_load_diagnostics(error: RuntimeArtifactLoadError) -> DiagnosticBag {
 }
 
 fn runtime_diagnostic(kind: DiagnosticKind) -> Diagnostic {
-    Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
+    Diagnostic::new(kind, SeverityKind::Error)
         .with_note(DiagnosticNote::new(DiagnosticNoteKind::RuntimeArtifactMustBeUsable))
 }
 
@@ -257,7 +257,7 @@ fn runtime_profile_metadata(
                 operation: DiagnosticProjectOperation::ToolchainExecutable,
                 error: DiagnosticIoErrorKind::from(error.kind()),
             }
-            .diagnostic(DiagnosticId::new(0)),
+            .diagnostic(),
         )
     })?;
 
@@ -280,15 +280,11 @@ fn runtime_abi(version: bray_runtime_interface::RuntimeAbiVersion) -> Diagnostic
 }
 
 fn unavailable_runtime_profile(target: &SelectedTarget, profile: &DriverRuntimeProfile) -> Diagnostic {
-    Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::RequestUnsupportedProductEmission,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::target_triple(DiagnosticName::of(target.profile().identity())))
-    .with_arg(DiagnosticArg::unsupported_emission_reason(
-        DiagnosticUnsupportedEmissionReason::RuntimeProfileUnavailable(DiagnosticSnippet::of(profile)),
-    ))
+    Diagnostic::new(DiagnosticKind::RequestUnsupportedProductEmission, SeverityKind::Error)
+        .with_arg(DiagnosticArg::target_triple(DiagnosticName::of(target.profile().identity())))
+        .with_arg(DiagnosticArg::unsupported_emission_reason(
+            DiagnosticUnsupportedEmissionReason::RuntimeProfileUnavailable(DiagnosticSnippet::of(profile)),
+        ))
 }
 
 #[cfg(test)]

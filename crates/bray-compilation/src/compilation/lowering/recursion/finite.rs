@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 use bray_bound_tree::{BoundSourceAnchor, BoundUnitKey, BoundUnitKind};
 use bray_checker::body::{RemainingFunction, input_sizes};
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
 };
 use bray_ir::{MirCallTarget, MirOperationId, MirOperationKind, MirUnit};
 use bray_lowering::EndCalls;
@@ -57,7 +57,7 @@ impl Compilation {
         let mut errors = DiagnosticBag::new();
 
         for (header, span) in self.declared_implementations(finite, cancellation)? {
-            if let Some(error) = self.finite_iterator_error(&header, span, errors.len(), cancellation)? {
+            if let Some(error) = self.finite_iterator_error(&header, span, cancellation)? {
                 errors.add(error);
             }
         }
@@ -70,7 +70,6 @@ impl Compilation {
         &self,
         header: &ImplementationHeader,
         span: SourceSpan,
-        index: usize,
         cancellation: &CancellationToken,
     ) -> Result<Option<Diagnostic>, FactQueryError> {
         let values = self.semantic_value_store()?;
@@ -94,17 +93,13 @@ impl Compilation {
             let subject = bray_checker::diagnostic_type(&checker, header.subject()).map_err(FactQueryError::from)?;
 
             return Ok(Some(
-                Diagnostic::new(
-                    DiagnosticId::from_index(index),
-                    DiagnosticKind::CheckingFiniteIteratorWithoutIterator,
-                    SeverityKind::Error,
-                )
-                .with_arg(DiagnosticArg::actual_type(subject))
-                .with_primary_span(span)
-                .with_label(DiagnosticLabel::primary(
-                    DiagnosticLabelKind::FiniteIteratorWithoutIterator,
-                    span,
-                )),
+                Diagnostic::new(DiagnosticKind::CheckingFiniteIteratorWithoutIterator, SeverityKind::Error)
+                    .with_arg(DiagnosticArg::actual_type(subject))
+                    .with_primary_span(span)
+                    .with_label(DiagnosticLabel::primary(
+                        DiagnosticLabelKind::FiniteIteratorWithoutIterator,
+                        span,
+                    )),
             ));
         };
 
@@ -148,7 +143,7 @@ impl Compilation {
         };
 
         Ok(Some(
-            Diagnostic::new(DiagnosticId::from_index(index), kind, SeverityKind::Error)
+            Diagnostic::new(kind, SeverityKind::Error)
                 .with_primary_span(returned)
                 .with_label(DiagnosticLabel::primary(label, returned))
                 .with_related_location(related)

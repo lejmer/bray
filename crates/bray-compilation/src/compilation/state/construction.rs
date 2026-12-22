@@ -24,7 +24,7 @@ use crate::request::{CompilationRequest, DependencyInterfaceInput};
 use crate::compilation::binder::CompilationSymbolSemantics;
 use crate::compilation::load::{
     CompilationLoadError, SourceInputDiagnosticContext, duplicate_source_input_diagnostic,
-    missing_source_input_diagnostic, next_diagnostic_id, package_source_authority_diagnostic, source_load_diagnostic,
+    missing_source_input_diagnostic, package_source_authority_diagnostic, source_load_diagnostic,
 };
 
 use super::{Compilation, CompilationState};
@@ -555,15 +555,11 @@ fn load_source_inputs(
     let mut diagnostics = DiagnosticBag::new();
 
     if !package_source_authority.accepts(package_identity) {
-        diagnostics.add(package_source_authority_diagnostic(
-            next_diagnostic_id(&diagnostics)?,
-            package_identity,
-            package_source_authority,
-        ));
+        diagnostics.add(package_source_authority_diagnostic(package_identity, package_source_authority));
     }
 
     if source_inputs.is_empty() {
-        diagnostics.add(missing_source_input_diagnostic(next_diagnostic_id(&diagnostics)?));
+        diagnostics.add(missing_source_input_diagnostic());
     }
 
     for (source_index, source_input) in (0_u64..).zip(source_inputs) {
@@ -571,10 +567,7 @@ fn load_source_inputs(
         let diagnostic_context = SourceInputDiagnosticContext::from_input(source_index, &source_input);
 
         if !source_identities.insert(source_input.identity()) {
-            diagnostics.add(duplicate_source_input_diagnostic(
-                next_diagnostic_id(&diagnostics)?,
-                diagnostic_context,
-            ));
+            diagnostics.add(duplicate_source_input_diagnostic(diagnostic_context));
 
             continue;
         }
@@ -584,11 +577,7 @@ fn load_source_inputs(
             Err(error) => {
                 let stops_loading = matches!(error, SourceLoadError::TooManySources { .. });
 
-                diagnostics.add(source_load_diagnostic(
-                    next_diagnostic_id(&diagnostics)?,
-                    diagnostic_context,
-                    error,
-                ));
+                diagnostics.add(source_load_diagnostic(diagnostic_context, error));
 
                 if stops_loading {
                     break;
@@ -634,8 +623,8 @@ mod tests {
     use bray_compiler_known::CompilerKnownDeclarationKey;
     use bray_declarations::{DeclarationKind, ModulePath};
     use bray_diagnostics::{
-        DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticId, DiagnosticKind, DiagnosticNote,
-        DiagnosticNoteKind, DiagnosticSourceInput, DiagnosticSourceInputOrigin, SeverityKind,
+        DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind,
+        DiagnosticSourceInput, DiagnosticSourceInputOrigin, SeverityKind,
     };
     use bray_source::{
         SourceId, SourceIdentity, SourceInput, SourceInputKind, SourceOriginKind, SourceVersion, TextSize,
@@ -874,8 +863,6 @@ mod tests {
         assert_eq!(diagnostics.len(), 1);
 
         let diagnostic = bray_testing::single_diagnostic(diagnostics);
-
-        assert_eq!(diagnostic.id(), DiagnosticId::new(0));
         assert_eq!(diagnostic.kind(), DiagnosticKind::SourceInvalidUtf8);
         assert_eq!(diagnostic.severity(), SeverityKind::Error);
         assert_eq!(diagnostic.primary_span(), None);
