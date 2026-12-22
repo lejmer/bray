@@ -22,16 +22,16 @@ fn default_instance_linkage(
 ) -> CodegenLinkage {
     // Package-portable bodies may be emitted by their producer and consumers.
     match instance.key().template() {
-        MirUnitKey::ImportedExecutable(_) | MirUnitKey::GeneratedLifecycle(_) | MirUnitKey::Predicate(_) => {
-            CodegenLinkage::LinkOnce
-        }
+        MirUnitKey::ImportedExecutable(_)
+        | MirUnitKey::GeneratedLifecycle(_)
+        | MirUnitKey::Predicate(_)
+        | MirUnitKey::CompilerProvidedCallable(_) => CodegenLinkage::LinkOnce,
         MirUnitKey::Bound(unit) if unit.kind() == bray_bound_tree::BoundUnitKind::RuntimeDefault => {
             CodegenLinkage::LinkOnce
         }
         MirUnitKey::Bound(_)
         | MirUnitKey::ExecutableHost(_)
         | MirUnitKey::ExternalCallable(_)
-        | MirUnitKey::CompilerProvidedCallable(_)
         | MirUnitKey::ExternalRuntimeDefault(_) => {
             if roots.contains(instance.key()) {
                 CodegenLinkage::Export
