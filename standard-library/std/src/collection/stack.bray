@@ -46,23 +46,202 @@ struct Stack<T>
     {
         return self.storage.pop_back();
     }
-}
 
-/// Makes the common deque-backed adapter operations available to `Stack<T>`.
-impl StackDequeAdapter = Stack<T>(DequeAdapter<T>)
-{
+    /// Returns the number of stored values.
+    func length() -> usize
+    {
+        return self.storage.length();
+    }
+
+    /// Returns the number of values that fit without reallocating.
+    func capacity() -> usize
+    {
+        return self.storage.capacity();
+    }
+
+    /// Reports whether the stack contains no values.
+    func is_empty() -> bool
+    {
+        return self.storage.is_empty();
+    }
+
+    /// Reserves capacity for at least `additional` more values.
+    trusted mut func reserve(additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
+    {
+        return self.storage.reserve(additional = additional);
+    }
+
+    /// Reserves capacity for `additional` more values without extra room for growth.
+    trusted mut func reserve_exact(additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
+    {
+        return self.storage.reserve_exact(additional = additional);
+    }
+
+    /// Reduces the capacity to the number of stored values.
+    trusted mut func shrink_to_fit() -> Result<unit, std.memory.MemoryLayoutError>
+    {
+        return self.storage.shrink_to_fit();
+    }
+
+    /// Drops every stored value and keeps the allocation.
+    trusted mut func clear()
+        with(disposable<T>())
+    {
+        self.storage.clear();
+    }
+
+    /// Borrows the underlying deque, whose back is the top of the stack.
     func as_deque() -> &Deque<T>
     {
         return &self.storage;
     }
 
-    mut func as_deque_mut() -> &mut Deque<T>
-    {
-        return &mut self.storage;
-    }
-
+    /// Consumes the stack and returns its underlying deque.
     consume func into_deque() -> Deque<T>
     {
         return self.storage;
+    }
+}
+
+/// Borrows the values of a stack from the top to the bottom.
+struct StackReadCursor<T>
+{
+    internal values: &Deque<T>;
+    internal mut left: usize;
+}
+
+impl StackReadCursorIterator = StackReadCursor<T>(Iterator)
+{
+    type Element = &T;
+
+    mut func next() -> (&T)?
+        borrows(self)
+    {
+        if self.left == 0
+        {
+            return none;
+        }
+
+        self.left -= 1;
+
+        let value: &T = borrow_deque_element<T>(self.values, logical_index = self.left);
+        let mut result: (&T)? = none;
+
+        result = value;
+
+        return result;
+    }
+}
+
+impl StackReadCursorFinite = StackReadCursor<T>(FiniteIterator) {}
+
+/// Iterates from the top to the bottom, in the order of `pop`.
+impl StackReadIterable = &Stack<T>(Iterable)
+{
+    type Element = &T;
+    type Cursor = StackReadCursor<T>;
+
+    consume func iterate() -> StackReadCursor<T>
+    {
+        return
+        {
+            values = &self.storage,
+            left = self.length(),
+        };
+    }
+}
+
+/// Mutably borrows the values of a stack from the top to the bottom.
+struct StackWriteCursor<T>
+{
+    internal mut values: &mut Deque<T>;
+    internal mut left: usize;
+}
+
+impl StackWriteCursorIterator = StackWriteCursor<T>(Iterator)
+{
+    type Element = &mut T;
+
+    mut func next() -> (&mut T)?
+    {
+        if self.left == 0
+        {
+            return none;
+        }
+
+        self.left -= 1;
+
+        let index: usize = self.left;
+        let value: &mut T = borrow_deque_element_mut<T>(&mut self.values.*, logical_index = index);
+        let mut result: (&mut T)? = none;
+
+        result = value;
+
+        return result;
+    }
+}
+
+impl StackWriteCursorFinite = StackWriteCursor<T>(FiniteIterator) {}
+
+/// Iterates from the top to the bottom, in the order of `pop`.
+impl StackWriteIterable = &mut Stack<T>(Iterable)
+{
+    type Element = &mut T;
+    type Cursor = StackWriteCursor<T>;
+
+    consume func iterate() -> StackWriteCursor<T>
+    {
+        let left: usize = self.length();
+
+        return
+        {
+            values = &mut self.storage,
+            left = left,
+        };
+    }
+}
+
+/// Owns the values of a stack and yields them from the top to the bottom.
+struct StackMoveCursor<T>
+{
+    internal mut values: Deque<T>;
+    internal mut left: usize;
+}
+
+impl StackMoveCursorIterator = StackMoveCursor<T>(Iterator)
+{
+    type Element = T;
+
+    mut func next() -> T?
+        borrows(self)
+    {
+        if self.left == 0
+        {
+            return none;
+        }
+
+        self.left -= 1;
+
+        return self.values.pop_back();
+    }
+}
+
+impl StackMoveCursorFinite = StackMoveCursor<T>(FiniteIterator) {}
+
+/// Yields owned values in the order of `pop`. The cursor drops the values it has not yielded.
+impl StackMoveIterable = Stack<T>(Iterable)
+{
+    type Element = T;
+    type Cursor = StackMoveCursor<T>;
+
+    consume func iterate() -> StackMoveCursor<T>
+    {
+        let left: usize = self.length();
+
+        return
+        {
+            values = self.into_deque(),
+            left = left,
+        };
     }
 }
