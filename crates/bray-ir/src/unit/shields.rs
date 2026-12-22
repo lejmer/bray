@@ -104,6 +104,7 @@ fn shielded_exits(
             unobservable &= match kind {
                 MirOperationKind::Store { .. }
                 | MirOperationKind::Borrow { .. }
+                | MirOperationKind::SliceLength(_)
                 | MirOperationKind::Unary { .. }
                 | MirOperationKind::Binary { .. }
                 | MirOperationKind::Aggregate(_)

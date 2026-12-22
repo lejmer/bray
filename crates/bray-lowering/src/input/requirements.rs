@@ -64,6 +64,17 @@ pub type OperatorChecks =
 
 pub(crate) static NO_OPERATOR_CHECKS: OperatorChecks = std::collections::BTreeMap::new();
 
+/// The strings that failed checks of an index or a slice range report. Each one is the condition that doesn't hold.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct BoundsReports {
+    /// An index has no element.
+    pub index: ConstantValueId,
+    /// A range starts after its end.
+    pub start: ConstantValueId,
+    /// A range ends after the last element.
+    pub end: ConstantValueId,
+}
+
 /// A contract entry that a call checks through the clause helper of its callable instance.
 /// The helper depends on the instance that the call selects, so the entry names it by ordinal.
 #[derive(Clone, Debug)]

@@ -458,7 +458,7 @@ fn origin_source(storage: &StoragePlan, origin: RejectionOrigin) -> BoundSourceA
 /// Returns the purpose that a message gives an access, from what the access does to its place.
 const fn effect_purpose(effect: MirPlaceEffect) -> StorageAccessPurpose {
     match effect {
-        MirPlaceEffect::Read => StorageAccessPurpose::Read,
+        MirPlaceEffect::Read | MirPlaceEffect::Measure => StorageAccessPurpose::Read,
         MirPlaceEffect::Move => StorageAccessPurpose::Move,
         MirPlaceEffect::Borrow(kind) => StorageAccessPurpose::Borrow(kind),
         MirPlaceEffect::Initialize | MirPlaceEffect::Assign => StorageAccessPurpose::Assignment,

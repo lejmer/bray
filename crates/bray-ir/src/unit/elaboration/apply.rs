@@ -357,7 +357,10 @@ impl Elaboration<'_> {
             let matches = match effect {
                 MirPlaceEffect::Initialize | MirPlaceEffect::Assign => set,
                 MirPlaceEffect::Move | MirPlaceEffect::End => !set,
-                MirPlaceEffect::Read | MirPlaceEffect::Borrow(_) | MirPlaceEffect::Update => false,
+                MirPlaceEffect::Read
+                | MirPlaceEffect::Measure
+                | MirPlaceEffect::Borrow(_)
+                | MirPlaceEffect::Update => false,
             };
 
             if !matches {

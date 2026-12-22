@@ -96,6 +96,10 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.operand(operand)?;
                 self.wire.write_u32(slot.raw());
             }
+            MirOperationKind::SliceLength(place) => {
+                self.wire.write_u32(10);
+                self.place(place)?;
+            }
             MirOperationKind::Borrow { kind, place } => {
                 self.wire.write_u32(2);
                 self.borrow_kind(*kind);

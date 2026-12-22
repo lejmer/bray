@@ -247,8 +247,9 @@ fn missing_value(
 
     let (path, tracked) = paths.leading_to(storage, &projections);
 
-    if effect == MirPlaceEffect::End {
-        // The cleanup of a value ends only the parts that are left.
+    if matches!(effect, MirPlaceEffect::End | MirPlaceEffect::Measure) {
+        // The cleanup of a value ends only the parts that are left. The access to the elements of a slice comes right
+        // after their number is read, and it needs the same value.
         return None;
     }
 

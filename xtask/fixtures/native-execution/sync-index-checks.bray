@@ -1,0 +1,101 @@
+module app;
+
+using core.atomic;
+
+internal static CLEANUPS: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+internal struct Probe
+{
+    destruct()
+    {
+        let current: usize = core.atomic.load<usize, 1>(&CLEANUPS);
+
+        core.atomic.store<usize, 4>(&CLEANUPS, current + 1);
+    }
+}
+
+internal func read(pos items: &[i64], pos at: usize) -> i64
+{
+    let probe: Probe = Probe {};
+
+    return items[at];
+}
+
+internal func read_fixed(pos items: &[i64; 3], pos at: usize) -> i64
+{
+    let probe: Probe = Probe {};
+
+    return items[at];
+}
+
+internal func write(pos items: &mut [i64], pos at: usize)
+{
+    let probe: Probe = Probe {};
+
+    items[at] = 9;
+}
+
+internal func part(pos items: &[i64], pos start: usize, pos end: usize) -> usize
+{
+    let probe: Probe = Probe {};
+    let selected: &[i64] = &items[start..end];
+
+    return selected.length();
+}
+
+internal func outcome(pos access: usize, pos first: usize, pos second: usize) -> bool
+{
+    let mut items: [i64; 3] = [1, 2, 3];
+
+    let result: Result<unit, PanicReport> = catch
+    {
+        if access == 0
+        {
+            _ = read(&items[..], first);
+        }
+        else if access == 1
+        {
+            _ = read_fixed(&items, first);
+        }
+        else if access == 2
+        {
+            write(&mut items[..], first);
+        }
+        else
+        {
+            _ = part(&items[..], first, second);
+        }
+
+        yield unit;
+    };
+
+    return match consume result
+    {
+        case Ok(_) { yield true; }
+        case Error(_) { yield false; }
+    };
+}
+
+func main()
+{
+    let mut access: usize = 0;
+
+    while access < 3
+    {
+        assert(outcome(access, 0, 0), "the first element was not accessible");
+        assert(outcome(access, 2, 0), "the last element was not accessible");
+        assert(!outcome(access, 3, 0), "an index one past the end was accepted");
+        assert(!outcome(access, 18446744073709551615, 0), "the largest index was accepted");
+
+        access += 1;
+    }
+
+    assert(outcome(3, 0, 3), "the whole range was not accessible");
+    assert(outcome(3, 3, 3), "an empty range at the end was not accessible");
+    assert(!outcome(3, 2, 1), "a range that starts after its end was accepted");
+    assert(!outcome(3, 0, 4), "a range past the end was accepted");
+    assert(!outcome(3, 4, 4), "an empty range past the end was accepted");
+
+    // Every access cleans up once, whether it panics or not.
+    assert(core.atomic.load<usize, 1>(&CLEANUPS) == 17, "an access did not clean up exactly once");
+}

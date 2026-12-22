@@ -495,7 +495,10 @@ fn add_written(
 
 /// Whether an effect leaves another value in its place, or none.
 pub(in crate::body) const fn changes(effect: MirPlaceEffect) -> bool {
-    !matches!(effect, MirPlaceEffect::Read | MirPlaceEffect::Borrow(_))
+    !matches!(
+        effect,
+        MirPlaceEffect::Read | MirPlaceEffect::Measure | MirPlaceEffect::Borrow(_)
+    )
 }
 
 /// Returns what the other code that an operation runs may change. A write through a raw pointer counts as other code.

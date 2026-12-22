@@ -113,6 +113,7 @@ fn operation_callable_instances(
         | MirOperationKind::SuppressReport { .. }
         | MirOperationKind::ReportPanic { .. }
         | MirOperationKind::Borrow { .. }
+        | MirOperationKind::SliceLength(_)
         | MirOperationKind::TraitView { .. }
         | MirOperationKind::TraitViewMethod { .. }
         | MirOperationKind::Unary { .. }

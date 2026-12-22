@@ -220,6 +220,11 @@ fn operation_parts(
 
             "borrow"
         }
+        MirOperationKind::SliceLength(place) => {
+            parts.place("place", place, context)?;
+
+            "slice_length"
+        }
         MirOperationKind::Unary { operator, operand } => {
             parts.attribute("operator", unary_operator(*operator));
             parts.operand("operand", operand, context)?;

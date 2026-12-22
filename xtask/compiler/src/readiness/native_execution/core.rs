@@ -19,6 +19,7 @@ use super::fixtures::{
     VALUE_REPLACEMENT_FIXTURE,
 };
 use super::hello::audit_standard_hello_world;
+use super::index_checks::audit_index_checks;
 use super::libraries::audit_native_libraries;
 use super::nullable::audit_nullable_state_queries;
 use super::rejection::audit_rejections;
@@ -141,7 +142,9 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
 
     xtask::progress::run("Checking native memory layout", || audit_memory_layout(native))?;
 
-    xtask::progress::run("Checking native host behavior", || audit_host_behavior(native))
+    xtask::progress::run("Checking native host behavior", || audit_host_behavior(native))?;
+
+    xtask::progress::run("Checking native index checks", || audit_index_checks(native))
 }
 
 fn audit_memory_operations(native: NativeAuditTarget<'_>) -> Result<(), String> {
@@ -359,12 +362,19 @@ pub(super) fn native_output(prefix: &str) -> Result<tempfile::TempDir, String> {
 }
 
 fn build_fixture(native: NativeAuditTarget<'_>, fixture: &str, output: &Path) -> Result<(), String> {
-    build_fixtures(native, output, None, &[fixture])
+    build_fixtures(native, output, BuildMode::Debug, None, &[fixture])
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) enum BuildMode {
+    Debug,
+    Release,
 }
 
 pub(super) fn build_fixtures(
     native: NativeAuditTarget<'_>,
     output: &Path,
+    mode: BuildMode,
     package: Option<&str>,
     fixtures: &[&str],
 ) -> Result<(), String> {
@@ -393,6 +403,10 @@ pub(super) fn build_fixtures(
 
     if let Some(package) = package {
         command.args(["--package", package]);
+    }
+
+    if matches!(mode, BuildMode::Release) {
+        command.arg("--release");
     }
 
     for fixture in fixtures {

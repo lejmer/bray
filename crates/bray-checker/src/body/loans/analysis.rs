@@ -598,6 +598,7 @@ impl<'body> LoanAnalysis<'body> {
                 MirPlaceEffect::Initialize
                 | MirPlaceEffect::Assign
                 | MirPlaceEffect::Read
+                | MirPlaceEffect::Measure
                 | MirPlaceEffect::Move
                 | MirPlaceEffect::Borrow(_)
                 | MirPlaceEffect::Update

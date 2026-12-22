@@ -27,7 +27,7 @@ mod synthetic;
 pub use host::{ExecutableHostLoweringInput, ExecutableHostStatic, lower_executable_host};
 pub use identity::executable_unit_kind;
 pub use input::{
-    AssertedPostcondition, AssertedPostconditions, ClauseCheck, EntryCheck, ErasedRequirementReports,
+    AssertedPostcondition, AssertedPostconditions, BoundsReports, ClauseCheck, EntryCheck, ErasedRequirementReports,
     InvokedDeclaration, LoweringInput, OperatorChecks,
 };
 pub use lowering::{

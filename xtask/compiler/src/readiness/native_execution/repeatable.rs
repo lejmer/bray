@@ -1,7 +1,7 @@
 use super::built_fixture::BuiltFixture;
 
 use super::core::{
-    NativeAuditTarget, build_fixtures, execute_product, inspect_objects, product_output, require_equal_artifacts,
+    BuildMode, NativeAuditTarget, build_fixtures, execute_product, inspect_objects, product_output, require_equal_artifacts,
     require_equal_files, require_evidence,
 };
 
@@ -60,11 +60,11 @@ pub(super) fn audit_repeatable_fixtures(
     audit: RepeatableFixtureAudit<'_>,
 ) -> Result<(), String> {
     let first = BuiltFixture::build_command_line(&format!("{prefix}first-"), native.target, |output| {
-        build_fixtures(native, output, None, audit.fixtures)
+        build_fixtures(native, output, BuildMode::Debug, None, audit.fixtures)
     })?;
 
     let second = BuiltFixture::build_command_line(&format!("{prefix}second-"), native.target, |output| {
-        build_fixtures(native, output, None, audit.fixtures)
+        build_fixtures(native, output, BuildMode::Debug, None, audit.fixtures)
     })?;
 
     require_equal_files(first.executable(), second.executable(), &format!("{} executable", audit.name))?;

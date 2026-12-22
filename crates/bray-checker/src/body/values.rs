@@ -60,7 +60,10 @@ pub fn changed_types(unit: &MirUnit, values: &SemanticValueStore) -> BTreeSet<Ty
     let mut visit = |storage: MirStorageId, projections: &[MirProjection], effect: MirPlaceEffect| {
         let changes = !matches!(
             effect,
-            MirPlaceEffect::Read | MirPlaceEffect::End | MirPlaceEffect::Borrow(BorrowKind::Shared)
+            MirPlaceEffect::Read
+                | MirPlaceEffect::Measure
+                | MirPlaceEffect::End
+                | MirPlaceEffect::Borrow(BorrowKind::Shared)
         );
 
         let Some((_, around)) = projections.split_last().filter(|_| changes) else {

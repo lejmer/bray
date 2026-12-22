@@ -165,10 +165,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let (pointer, element, index) = match kind {
             CodegenTypeKind::Array { element, length } => {
-                assert!(ordinal < *length, "checked array projection {ordinal} exceeds length {length}");
-
+                // A check that always fails comes before the access if the program selects an element that isn't there.
                 let index = if from_end {
-                    length - ordinal - 1
+                    length
+                        .checked_sub(ordinal + 1)
+                        .unwrap_or_else(|| panic!("a pattern selects element {ordinal} of {length} from the end"))
                 } else {
                     ordinal
                 };

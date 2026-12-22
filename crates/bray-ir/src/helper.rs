@@ -334,6 +334,7 @@ impl MirOperationKind {
             | Self::ReportPanic { .. }
             | Self::Store { .. }
             | Self::Borrow { .. }
+            | Self::SliceLength(_)
             | Self::Unary { .. }
             | Self::Binary { .. }
             | Self::NumericConversion { .. }

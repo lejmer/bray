@@ -150,6 +150,9 @@ const fn change(effect: MirPlaceEffect) -> Option<DiagnosticOwnedInputChange> {
         | MirPlaceEffect::Assign
         | MirPlaceEffect::Update
         | MirPlaceEffect::Borrow(BorrowKind::Mutable) => Some(DiagnosticOwnedInputChange::Changed),
-        MirPlaceEffect::Read | MirPlaceEffect::Borrow(BorrowKind::Shared) | MirPlaceEffect::End => None,
+        MirPlaceEffect::Read
+        | MirPlaceEffect::Measure
+        | MirPlaceEffect::Borrow(BorrowKind::Shared)
+        | MirPlaceEffect::End => None,
     }
 }

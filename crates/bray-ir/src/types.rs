@@ -118,6 +118,7 @@ fn collect_operation_types(operation: &MirOperationKind, types: &mut BTreeSet<Ty
             collect_place_types(incident, types);
         }
         MirOperationKind::Borrow { place, .. }
+        | MirOperationKind::SliceLength(place)
         | MirOperationKind::ReportPanic { report: place, .. }
         | MirOperationKind::Quiesce { place, .. }
         | MirOperationKind::ReleaseBuffer { place, .. }

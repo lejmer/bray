@@ -10,6 +10,8 @@ use crate::{
 pub enum MirPlaceEffect {
     /// Reads the value without consuming it.
     Read,
+    /// Reads how many elements a slice has, and none of the elements.
+    Measure,
     /// Consumes the value and leaves the place uninitialized.
     Move,
     /// Writes a value into a place that holds none.
@@ -115,6 +117,7 @@ impl MirOperationKind {
                 visit_place(incident, MirPlaceEffect::Update, &mut visit);
             }
             Self::Borrow { kind, place } => visit_place(place, MirPlaceEffect::Borrow(*kind), &mut visit),
+            Self::SliceLength(place) => visit_place(place, MirPlaceEffect::Measure, &mut visit),
             Self::ReportPanic { report: place, .. }
             | Self::Quiesce { place, .. }
             | Self::ReleaseBuffer { place, .. }

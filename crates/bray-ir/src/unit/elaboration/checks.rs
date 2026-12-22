@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use crate::{
-    MirCall, MirCallTarget, MirOperand, MirOperationId, MirOperationKind, MirUnit, MirValueId, MirValueOrigin,
+    MirBinaryOperator, MirCall, MirCallTarget, MirOperand, MirOperationId, MirOperationKind, MirUnit, MirValueId, MirValueOrigin,
 };
 
 /// Returns the borrows that nothing but predicate calls read. They end with the call, because a predicate only observes.
@@ -60,32 +60,84 @@ impl<'unit> Predicates<'unit> {
             .filter_map(|(id, operation)| Some((id, predicate_call(operation.kind())?, operation.result()?)))
             .collect::<Vec<_>>();
 
-        let mut read = BTreeSet::new();
-
-        if calls.is_empty() {
-            return Self { calls, read };
-        }
-
-        for operation in unit.operations() {
-            if predicate_call(operation.kind()).is_none() {
-                operation.kind().for_each_operand(|operand| read_value(operand, &mut read));
-            }
-        }
-
-        for block in unit.blocks() {
-            let terminator = block.terminator().kind();
-
-            terminator.for_each_input(|operand| read_value(operand, &mut read));
-
-            terminator.for_each_successor_edge(|successor| {
-                for argument in successor.arguments() {
-                    argument.for_each_operand(|operand| read_value(operand, &mut read));
-                }
-            });
-        }
+        let read = if calls.is_empty() {
+            BTreeSet::new()
+        } else {
+            read_values(unit, |_, kind| predicate_call(kind).is_none())
+        };
 
         Self { calls, read }
     }
+}
+
+/// Returns the comparisons whose result nothing reads, as a decided check leaves them, with the slice lengths that only
+/// they read. None of them does anything else.
+pub(super) fn unread_comparisons(unit: &MirUnit) -> BTreeSet<MirOperationId> {
+    let mut omitted = BTreeSet::new();
+
+    for has_no_effect in [is_comparison, is_slice_length] {
+        let candidates = unit
+            .operations_with_ids()
+            .filter_map(|(id, operation)| has_no_effect(operation.kind()).then_some((id, operation.result()?)))
+            .collect::<Vec<_>>();
+
+        if candidates.is_empty() {
+            continue;
+        }
+
+        let read = read_values(unit, |id, _| !omitted.contains(&id));
+
+        omitted.extend(candidates.into_iter().filter(|(_, result)| !read.contains(result)).map(|(id, _)| id));
+    }
+
+    omitted
+}
+
+const fn is_comparison(operation: &MirOperationKind) -> bool {
+    matches!(
+        operation,
+        MirOperationKind::Binary {
+            operator: MirBinaryOperator::Equal
+                | MirBinaryOperator::NotEqual
+                | MirBinaryOperator::LessThan
+                | MirBinaryOperator::LessThanOrEqual
+                | MirBinaryOperator::GreaterThan
+                | MirBinaryOperator::GreaterThanOrEqual,
+            ..
+        }
+    )
+}
+
+const fn is_slice_length(operation: &MirOperationKind) -> bool {
+    matches!(operation, MirOperationKind::SliceLength(_))
+}
+
+/// Returns the values that the terminators and the chosen operations of a body read.
+fn read_values(
+    unit: &MirUnit,
+    counts: impl Fn(MirOperationId, &MirOperationKind) -> bool,
+) -> BTreeSet<MirValueId> {
+    let mut read = BTreeSet::new();
+
+    for (id, operation) in unit.operations_with_ids() {
+        if counts(id, operation.kind()) {
+            operation.kind().for_each_operand(|operand| read_value(operand, &mut read));
+        }
+    }
+
+    for block in unit.blocks() {
+        let terminator = block.terminator().kind();
+
+        terminator.for_each_input(|operand| read_value(operand, &mut read));
+
+        terminator.for_each_successor_edge(|successor| {
+            for argument in successor.arguments() {
+                argument.for_each_operand(|operand| read_value(operand, &mut read));
+            }
+        });
+    }
+
+    read
 }
 
 /// Returns the borrows that a call takes, each with its value.
