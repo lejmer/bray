@@ -87,10 +87,13 @@ pub(super) fn workload_compilation_details(html: &mut BoundedHtml, language: &st
     let _ = write!(
         html,
         "<details><summary>{} compilation details</summary><dl>\
-        <dt>Compiler process</dt><dd {}>{}</dd><dt>Compiler work</dt><dd {}>{}</dd>",
+        <dt>Compiler process</dt><dd {}>{}</dd><dt>Compiler CPU</dt><dd {}>{}</dd>\
+        <dt>Compiler work</dt><dd {}>{}</dd>",
         language,
         nanoseconds_title(report.process_elapsed_nanoseconds),
         milliseconds(report.process_elapsed_nanoseconds),
+        nanoseconds_title(report.process_cpu_nanoseconds),
+        milliseconds(report.process_cpu_nanoseconds),
         nanoseconds_title(report.compiler_elapsed_nanoseconds),
         milliseconds(report.compiler_elapsed_nanoseconds),
     );
@@ -248,18 +251,19 @@ pub(super) fn compilation_comparison(
 
     html.push_str(
         "<div class=\"table-scroll\"><table><thead><tr><th>Language</th>\
-        <th>Duration</th><th>Source units</th><th>Source bytes</th><th>Library authority</th>\
+        <th>Duration</th><th>CPU</th><th>Source units</th><th>Source bytes</th><th>Library authority</th>\
         </tr></thead><tbody>",
     );
 
     for (language, build) in &report.builds {
         let _ = write!(
             html,
-            "<tr><th>{}</th><td {} {}>{}</td><td>{}</td><td>{}</td><td>{:?}</td></tr>",
+            "<tr><th>{}</th><td {} {}>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{:?}</td></tr>",
             language_name(*language),
             compilation_winner_class(build.elapsed_nanoseconds, winner),
             nanoseconds_title(build.elapsed_nanoseconds),
             milliseconds(build.elapsed_nanoseconds),
+            milliseconds(build.cpu_nanoseconds),
             grouped(build.authority.source_units),
             grouped(build.authority.source_bytes),
             build.authority.library_reuse,

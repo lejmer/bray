@@ -4,6 +4,7 @@ use std::path::Path;
 
 use super::corpus::{ExpectedSideEffects, StorageExpectation};
 use super::model::{Observation, STORAGE_OBSERVATION_SCOPE, WorkloadObservations};
+use super::process::Timing;
 
 const RECORD_BYTES: usize = 9;
 const ALLOCATION_RECORD: u8 = 1;
@@ -15,7 +16,8 @@ pub(crate) fn verify_no_memory_work(executable: &Path, linker_map: &Path, output
 
     let digest = super::command::expected_output_digest(super::corpus::ExpectedOutput::Empty)?;
 
-    let recorded = execute_observed(executable, executable, output, output, 0, &digest, ExpectedSideEffects::None)?;
+    let (_, recorded) =
+        execute_observed(executable, executable, output, output, 0, &digest, ExpectedSideEffects::None)?;
 
     if recorded.storage != empty_storage() {
         return Err(format!("allocation-free program recorded memory work: {:?}", recorded.storage));
@@ -36,6 +38,7 @@ pub(crate) fn time_empty_program(executable: &Path, output: &Path, iteration: u3
         &digest,
         ExpectedSideEffects::None,
     )
+    .map(|timing| timing.elapsed_nanoseconds)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -66,8 +69,8 @@ pub(super) fn execute_timing_sample(
     iteration: u32,
     expected_output_sha256: &str,
     expected_side_effects: ExpectedSideEffects,
-) -> Result<u64, String> {
-    let recorded = execute_observed(
+) -> Result<Timing, String> {
+    let (cpu_nanoseconds, recorded) = execute_observed(
         executable,
         production_executable,
         working_directory,
@@ -81,9 +84,11 @@ pub(super) fn execute_timing_sample(
         return Err("timed performance execution unexpectedly recorded memory work".to_owned());
     }
 
-    recorded
+    let elapsed_nanoseconds = recorded
         .duration_nanoseconds
-        .ok_or_else(|| "timed performance execution did not record its controlled interval".to_owned())
+        .ok_or_else(|| "timed performance execution did not record its controlled interval".to_owned())?;
+
+    Ok(Timing { elapsed_nanoseconds, cpu_nanoseconds })
 }
 
 pub(super) fn measure_storage(
@@ -96,7 +101,7 @@ pub(super) fn measure_storage(
 ) -> Result<WorkloadObservations, String> {
     require_observation_symbols(linker_map, ObservationKind::Memory)?;
 
-    let recorded = execute_observed(
+    let (_, recorded) = execute_observed(
         executable,
         production_executable,
         working_directory,
@@ -128,13 +133,15 @@ fn execute_observed(
     iteration: u32,
     expected_output_sha256: &str,
     expected_side_effects: ExpectedSideEffects,
-) -> Result<RecordedExecution, String> {
+) -> Result<(u64, RecordedExecution), String> {
     let observation_path = output.join(format!("performance-observations-{iteration}.bin"));
 
-    let execution = super::execution::workload_command(executable, production_executable, working_directory)
-        .env(bray_runtime_abi::PERFORMANCE_OBSERVATION_PATH_ENVIRONMENT, &observation_path)
-        .output()
-        .map_err(|error| format!("could not execute observed artifact: {error}"))?;
+    let mut command = super::execution::workload_command(executable, production_executable, working_directory);
+
+    command.env(bray_runtime_abi::PERFORMANCE_OBSERVATION_PATH_ENVIRONMENT, &observation_path);
+
+    let (timing, execution) =
+        super::process::run(command).map_err(|error| format!("could not execute observed artifact: {error}"))?;
 
     if !execution.status.success() {
         return Err(format!(
@@ -154,7 +161,7 @@ fn execute_observed(
         )
     })?;
 
-    Ok(recorded)
+    Ok((timing.cpu_nanoseconds, recorded))
 }
 
 fn read(path: &Path) -> Result<RecordedExecution, String> {

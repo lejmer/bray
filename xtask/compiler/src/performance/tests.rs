@@ -22,13 +22,20 @@ use super::model::{
     RuntimeLinkage, SCHEMA_REVISION, ToolInvocationReport, WorkloadBatching, WorkloadCategory,
     WorkloadCompilationReport, WorkloadObservations, WorkloadReport,
 };
+use super::process::Timing;
 use super::retention::{bounded_retained_inputs_for_test, retained_inputs_for_test, sections_for_test};
 use super::statistics::summarize;
 
 #[test]
 fn execution_statistics_use_median_and_median_absolute_deviation() {
-    let statistics = summarize(vec![100, 101, 102, 500, 99], 1_000, super::model::BRAY_EXECUTION_SCOPE, 2, 10)
-        .unwrap_or_else(|| panic!("nonempty samples must produce statistics"));
+    let statistics = summarize(
+        &timings(&[100, 101, 102, 500, 99]),
+        1_000,
+        super::model::BRAY_EXECUTION_SCOPE,
+        2,
+        10,
+    )
+    .unwrap_or_else(|| panic!("nonempty samples must produce statistics"));
 
     assert_eq!(statistics.raw_samples_nanoseconds, [99, 100, 101, 102, 500]);
 
@@ -41,9 +48,36 @@ fn execution_statistics_use_median_and_median_absolute_deviation() {
 }
 
 #[test]
+fn processor_time_statistics_use_the_mean_and_accept_samples_without_processor_time() {
+    let samples = [0, 15_625_000, 0].map(|cpu_nanoseconds| Timing { elapsed_nanoseconds: 5_000_000, cpu_nanoseconds });
+
+    let statistics = summarize(&samples, 1, super::model::PROCESS_EXECUTION_SCOPE, 1, 100)
+        .unwrap_or_else(|| panic!("samples must produce statistics"));
+
+    assert_eq!(statistics.cpu_samples_nanoseconds, [0, 0, 15_625_000]);
+    assert_eq!(statistics.mean_cpu_picoseconds, 5_208_333_333);
+
+    let batched = summarize(&samples, 1, super::model::BRAY_EXECUTION_SCOPE, 1_000, 100)
+        .unwrap_or_else(|| panic!("batched samples must produce statistics"));
+
+    assert_eq!(batched.mean_cpu_picoseconds, 5_208_333);
+}
+
+/// Samples that used two processors all the time, so a report that confuses the two times differs.
+pub(super) fn timings(elapsed_nanoseconds: &[u64]) -> Vec<Timing> {
+    elapsed_nanoseconds
+        .iter()
+        .map(|&nanoseconds| Timing {
+            elapsed_nanoseconds: nanoseconds,
+            cpu_nanoseconds: nanoseconds.saturating_mul(2),
+        })
+        .collect()
+}
+
+#[test]
 fn batched_statistics_retain_sub_nanosecond_adjusted_durations() {
     let statistics = summarize(
-        vec![300_000, 310_000, 320_000],
+        &timings(&[300_000, 310_000, 320_000]),
         1,
         super::model::BRAY_EXECUTION_SCOPE,
         1_000_000,
@@ -601,10 +635,7 @@ fn comparison_rejects_non_equivalent_corpora_and_suppresses_noisy_claims() {
     };
 
     let recalibrated_execution = summarize(
-        vec![98, 102, 106]
-            .into_iter()
-            .map(|sample| sample * recalibrated_count)
-            .collect(),
+        &timings(&[98, 102, 106].map(|sample| sample * recalibrated_count)),
         1,
         super::model::BRAY_EXECUTION_SCOPE,
         recalibrated_count,
@@ -813,30 +844,19 @@ pub(super) fn report(corpus: &str, median: u64, mad: u64) -> PerformanceReport {
     let calibration_sample_count = usize::try_from(CALIBRATION_SAMPLE_COUNT)
         .unwrap_or_else(|_| panic!("fixture calibration count must fit usize"));
 
-    let process_execution = summarize(
-        vec![
-            median.saturating_sub(mad),
-            median,
-            median.saturating_add(mad),
-        ],
-        1,
-        super::model::PROCESS_EXECUTION_SCOPE,
-        1,
-        100,
-    )
-    .unwrap_or_else(|| panic!("fixture samples must produce statistics"));
+    let samples = [
+        median.saturating_sub(mad),
+        median,
+        median.saturating_add(mad),
+    ];
+
+    let process_execution = summarize(&timings(&samples), 1, super::model::PROCESS_EXECUTION_SCOPE, 1, 100)
+        .unwrap_or_else(|| panic!("fixture samples must produce statistics"));
 
     let inner_iterations = 100_000_000;
 
     let bray_execution = summarize(
-        vec![
-            median.saturating_sub(mad),
-            median,
-            median.saturating_add(mad),
-        ]
-        .into_iter()
-        .map(|sample| sample.saturating_mul(inner_iterations))
-        .collect(),
+        &timings(&samples.map(|sample| sample.saturating_mul(inner_iterations))),
         1,
         super::model::BRAY_EXECUTION_SCOPE,
         inner_iterations,
@@ -874,6 +894,7 @@ pub(super) fn report(corpus: &str, median: u64, mad: u64) -> PerformanceReport {
             toolchain: "peer compiler".to_owned(),
             source_sha256: bray_base::lowercase_hex(&Sha256::digest("peer source")),
             elapsed_nanoseconds: median,
+            cpu_nanoseconds: median.saturating_mul(2),
             authority: super::compilation::authority(
                 1,
                 11,
@@ -953,6 +974,7 @@ pub(super) fn report(corpus: &str, median: u64, mad: u64) -> PerformanceReport {
         toolchain: "Bray compiler".to_owned(),
         source_sha256: bray_base::lowercase_hex(&Sha256::digest("Bray source")),
         elapsed_nanoseconds: median,
+        cpu_nanoseconds: median.saturating_mul(2),
         authority: super::compilation::authority(
             1,
             11,
@@ -992,6 +1014,7 @@ pub(super) fn report(corpus: &str, median: u64, mad: u64) -> PerformanceReport {
         toolchain: format!("{language:?} compiler"),
         source_sha256: bray_base::lowercase_hex(&Sha256::digest(format!("{language:?} library"))),
         elapsed_nanoseconds: median,
+        cpu_nanoseconds: median.saturating_mul(2),
         authority: super::compilation::authority(
             1,
             32,
@@ -1130,6 +1153,7 @@ fn workload_compilation(elapsed_nanoseconds: u64, compiler: &str) -> WorkloadCom
     WorkloadCompilationReport {
         process_scope: super::model::COMPILER_PROCESS_SCOPE.to_owned(),
         process_elapsed_nanoseconds: elapsed_nanoseconds,
+        process_cpu_nanoseconds: elapsed_nanoseconds.saturating_mul(2),
         compiler_scope: super::model::COMPILER_WORK_SCOPE.to_owned(),
         compiler_elapsed_nanoseconds: elapsed_nanoseconds,
         compiler_components_nanoseconds,

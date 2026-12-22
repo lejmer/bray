@@ -15,6 +15,7 @@ use super::super::model::{
     MAX_RETAINED_INPUT_COUNT, MAX_SAMPLE_COUNT, MAX_SECTION_COUNT, Observation, PeerLanguage, PerformanceReport,
     RetainedInput, RuntimeLinkage, SCHEMA_REVISION, WorkloadBatching,
 };
+use super::super::process::Timing;
 
 const MINIMUM_BATCH_INTERVAL_NANOSECONDS: u64 = 10_000_000;
 const MINIMUM_TIMER_RESOLUTION_MULTIPLE: u64 = 10_000;
@@ -540,8 +541,16 @@ fn execution_is_valid(
     inner_iterations: u64,
     timer_resolution_nanoseconds: u64,
 ) -> bool {
+    let samples = execution
+        .raw_samples_nanoseconds
+        .iter()
+        .zip(&execution.cpu_samples_nanoseconds)
+        .map(|(&elapsed_nanoseconds, &cpu_nanoseconds)| Timing { elapsed_nanoseconds, cpu_nanoseconds })
+        .collect::<Vec<_>>();
+
     !execution.scope.is_empty()
         && execution.raw_samples_nanoseconds.len() == expected_samples
+        && execution.cpu_samples_nanoseconds.len() == expected_samples
         && execution.samples_picoseconds.len() == expected_samples
         && execution.inner_iterations == inner_iterations
         && execution.timer_resolution_nanoseconds == timer_resolution_nanoseconds
@@ -554,7 +563,7 @@ fn execution_is_valid(
                             .saturating_mul(MINIMUM_TIMER_RESOLUTION_MULTIPLE.into()))
         })
         && super::super::statistics::summarize(
-            execution.raw_samples_nanoseconds.clone(),
+            &samples,
             scale,
             &execution.scope,
             inner_iterations,

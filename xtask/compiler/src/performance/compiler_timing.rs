@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::{Command, Output};
-use std::time::Instant;
 
 use serde::Deserialize;
 
@@ -10,9 +9,10 @@ use super::model::{
     COMPILER_PROCESS_SCOPE, COMPILER_WORK_SCOPE, PeerCompilerConfiguration, ToolInvocationReport,
     WorkloadCompilationReport,
 };
+use super::process::Timing;
 
 pub(in crate::performance) struct ProcessRun {
-    elapsed_nanoseconds: u64,
+    timing: Timing,
     invocation: ToolInvocationReport,
 }
 
@@ -25,7 +25,8 @@ pub(in crate::performance) struct CompilerRun {
 pub(in crate::performance) fn report(process: ProcessRun, compiler: CompilerRun) -> WorkloadCompilationReport {
     WorkloadCompilationReport {
         process_scope: COMPILER_PROCESS_SCOPE.to_owned(),
-        process_elapsed_nanoseconds: process.elapsed_nanoseconds,
+        process_elapsed_nanoseconds: process.timing.elapsed_nanoseconds,
+        process_cpu_nanoseconds: process.timing.cpu_nanoseconds,
         compiler_scope: COMPILER_WORK_SCOPE.to_owned(),
         compiler_elapsed_nanoseconds: compiler.elapsed_nanoseconds,
         compiler_components_nanoseconds: compiler.components_nanoseconds,
@@ -39,15 +40,14 @@ pub(in crate::performance) fn process(
     configuration: &PeerCompilerConfiguration,
     description: &str,
 ) -> Result<ProcessRun, String> {
-    let (elapsed_nanoseconds, output) =
-        run(program, &configuration.arguments, &configuration.environment, description)?;
+    let (timing, output) = run(program, &configuration.arguments, &configuration.environment, description)?;
 
     // This is the peer's real build, so its warnings belong in the log. The profiled runs write timing reports to
     // standard error instead, so they stay quiet.
     xtask::command::print_compiler_warnings(description, &output);
 
     Ok(ProcessRun {
-        elapsed_nanoseconds,
+        timing,
         invocation: invocation(program, &configuration.arguments, &configuration.environment),
     })
 }
@@ -134,10 +134,10 @@ pub(in crate::performance) fn bray_process(
 
     let environment = BTreeMap::new();
 
-    let (elapsed_nanoseconds, _) = run(&program_identity, arguments, &environment, description)?;
+    let (timing, _) = run(&program_identity, arguments, &environment, description)?;
 
     Ok(ProcessRun {
-        elapsed_nanoseconds,
+        timing,
         invocation: invocation(&program_identity, arguments, &environment),
     })
 }
@@ -147,16 +147,12 @@ fn run(
     arguments: &[String],
     environment: &BTreeMap<String, String>,
     description: &str,
-) -> Result<(u64, Output), String> {
+) -> Result<(Timing, Output), String> {
     let mut command = Command::new(program);
 
     command.args(arguments).envs(environment);
 
-    let started = Instant::now();
-    let output = xtask::command::require_success(command, description)?;
-    let elapsed_nanoseconds = super::peer::elapsed_nanoseconds(started);
-
-    Ok((elapsed_nanoseconds, output))
+    super::process::require_success(command, description)
 }
 
 fn invocation(program: &str, arguments: &[String], environment: &BTreeMap<String, String>) -> ToolInvocationReport {

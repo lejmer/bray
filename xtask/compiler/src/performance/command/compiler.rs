@@ -1,6 +1,5 @@
 use std::path::Path;
 use std::process::Command;
-use std::time::Instant;
 
 use bray_compilation::CompilationProfileReport;
 
@@ -93,7 +92,7 @@ impl BuildArguments<'_> {
 }
 
 pub(super) struct TimedBrayCompilerRun {
-    pub(super) elapsed_nanoseconds: u64,
+    pub(super) timing: super::super::process::Timing,
     pub(super) invocation: ToolInvocationReport,
 }
 
@@ -106,14 +105,10 @@ pub(super) fn run_timed(
 
     command.args(&arguments);
 
-    let started = Instant::now();
-
-    xtask::command::require_success(command, description)?;
-
-    let elapsed_nanoseconds = super::super::peer::elapsed_nanoseconds(started);
+    let (timing, _) = super::super::process::require_success(command, description)?;
 
     Ok(TimedBrayCompilerRun {
-        elapsed_nanoseconds,
+        timing,
         invocation: external_invocation(
             crate::path::slash_separated(compiler),
             arguments,

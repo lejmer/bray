@@ -37,10 +37,10 @@ fn report(revision: &str, median: u64, mad: u64) -> PerformanceReport {
             ]
             .into_iter()
             .map(|value| value * measurement.inner_iterations)
-            .collect();
+            .collect::<Vec<_>>();
 
             *measurement = super::super::statistics::summarize(
-                samples,
+                &super::super::tests::timings(&samples),
                 workload.scale,
                 &measurement.scope,
                 measurement.inner_iterations,
@@ -686,7 +686,7 @@ fn append_borrowed_text(report: &mut PerformanceReport, median: u64) {
 
     for measurement in measurements {
         *measurement = super::super::statistics::summarize(
-            vec![median; 7],
+            &super::super::tests::timings(&[median; 7]),
             row.scale,
             &measurement.scope,
             1,

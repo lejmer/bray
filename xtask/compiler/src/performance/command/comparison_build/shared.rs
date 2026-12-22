@@ -14,7 +14,7 @@ pub(super) struct PeerReportInput<'a> {
     pub(super) toolchain: String,
     pub(super) source: &'a str,
     pub(super) kind: CompilationKind,
-    pub(super) elapsed_nanoseconds: u64,
+    pub(super) timing: crate::performance::process::Timing,
     pub(super) packages: Vec<String>,
     pub(super) modules: Vec<String>,
     pub(super) configuration: PeerCompilerConfiguration,
@@ -44,7 +44,8 @@ pub(super) fn peer_report(input: PeerReportInput<'_>) -> Result<CompilationBuild
     Ok(CompilationBuildReport {
         toolchain: input.toolchain,
         source_sha256: source_digest(input.source),
-        elapsed_nanoseconds: input.elapsed_nanoseconds,
+        elapsed_nanoseconds: input.timing.elapsed_nanoseconds,
+        cpu_nanoseconds: input.timing.cpu_nanoseconds,
         authority: authority(1, source_bytes(input.source)?, input.packages, input.modules, library_reuse),
         compiler: external_invocation(input.compiler, arguments, input.configuration.environment),
         linker,

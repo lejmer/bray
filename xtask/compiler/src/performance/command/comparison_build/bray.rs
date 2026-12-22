@@ -139,7 +139,8 @@ pub(super) fn build(
     Ok(CompilationBuildReport {
         toolchain: crate::performance::peer::command_identity(Command::new(compiler).arg("--version"), "brayc")?,
         source_sha256: source_digest(source_contents),
-        elapsed_nanoseconds: run.elapsed_nanoseconds,
+        elapsed_nanoseconds: run.timing.elapsed_nanoseconds,
+        cpu_nanoseconds: run.timing.cpu_nanoseconds,
         authority: authority(
             1,
             source_bytes(source_contents)?,

@@ -18,6 +18,12 @@ application and library comparisons, and builds and runs each workload in all th
 two warmups and seven measured executions, validates output, and writes `candidate.html` and `candidate.json` under the
 output directory. Open the HTML report to inspect results and retain the JSON report for later comparisons.
 
+Each measurement records elapsed time and CPU time. CPU time is the processor time that all threads of a process and the
+processes it started used. When other programs use the machine, elapsed time also contains waiting time, so compare CPU
+time instead. It still varies a little, because programs share caches and cores. Windows counts CPU time in steps of
+about 16 milliseconds. The report therefore shows the mean of all execution samples, and short programs need more
+samples for a useful value. The controlled CPU time covers the whole process, including startup and teardown.
+
 Progress goes to standard error. The only standard output line is the `candidate.json` path.
 
 The runner builds `brayc` with its own Cargo profile, so `cargo xtask performance` measures a compiler built in the

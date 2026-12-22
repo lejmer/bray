@@ -12,6 +12,7 @@ mod observation;
 mod optimization;
 mod peer;
 mod presentation;
+mod process;
 mod ranking;
 mod report;
 mod retention;
