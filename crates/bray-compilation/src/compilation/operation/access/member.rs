@@ -122,15 +122,26 @@ impl Compilation {
             return self.resolve_trait_view_member(site, receiver_type, *application, selector, diagnostics);
         }
 
-        if let (TypeData::Tuple(elements), Some(BoundMemberSelector::TupleElement(index))) = (data, selector) {
-            let Some(result_type) = elements.get(*index as usize).copied() else {
-                return Ok(None);
-            };
+        let (Some(selector), false) = (selector, matches!(data, TypeData::Error)) else {
+            // The selector or the receiver has an error already.
+            return Ok(None);
+        };
 
-            return Ok(Some(SemanticResolution::new(expression, result_type, [], None)));
+        let report = |kind, diagnostics: &mut DiagnosticBag| {
+            diagnostics.add(super::super::query::member_selection_diagnostic(
+                unit, expression, selector, kind,
+            ));
+        };
+
+        if let (TypeData::Tuple(elements), BoundMemberSelector::TupleElement(index)) = (data, selector)
+            && let Some(result_type) = elements.get(*index as usize)
+        {
+            return Ok(Some(SemanticResolution::new(expression, *result_type, [], None)));
         }
 
-        let Some(BoundMemberSelector::Name(name)) = selector else {
+        let BoundMemberSelector::Name(name) = selector else {
+            report(DiagnosticKind::CheckingNoApplicableCandidate, diagnostics);
+
             return Ok(None);
         };
 
@@ -162,12 +173,7 @@ impl Compilation {
             };
 
             if resolution.is_none() && diagnostics.len() == previous_diagnostics {
-                diagnostics.add(super::super::query::member_selection_diagnostic(
-                    unit,
-                    expression,
-                    name,
-                    DiagnosticKind::BindingUnresolvedName,
-                ));
+                report(DiagnosticKind::BindingUnresolvedName, diagnostics);
             }
 
             return Ok(resolution);
@@ -179,7 +185,11 @@ impl Compilation {
                 self.compiler_provided_surface(binding_context, "SequenceSurface")?
             }
             TypeData::Nullable(_) => self.compiler_provided_surface(binding_context, "NullableSurface")?,
-            _ => return Ok(None),
+            _ => {
+                report(DiagnosticKind::CheckingNoApplicableCandidate, diagnostics);
+
+                return Ok(None);
+            }
         };
 
         let surface = binding_context
@@ -221,12 +231,7 @@ impl Compilation {
                 }
 
                 if resolution.is_none() && diagnostics.len() == previous_diagnostics {
-                    diagnostics.add(super::super::query::member_selection_diagnostic(
-                        unit,
-                        expression,
-                        name,
-                        DiagnosticKind::BindingUnresolvedName,
-                    ));
+                    report(DiagnosticKind::BindingUnresolvedName, diagnostics);
                 }
 
                 return Ok(resolution);

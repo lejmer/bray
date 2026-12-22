@@ -146,6 +146,7 @@ mod type_conditions;
 mod type_cycles;
 mod type_members;
 mod type_requirements;
+mod unfinished_programs;
 mod unfinished_values;
 mod unsized_values;
 mod write_sets;
