@@ -2,10 +2,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::BoundSourceAnchor;
 use bray_ir::{
-    MirBlockId, MirOperand, MirOperation, MirOperationId, MirSourceAnchor, MirStorageKind, MirSuccessor,
-    MirTerminatorKind, MirUnit,
+    MirBlockId, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirSourceAnchor, MirStorageKind,
+    MirSuccessor, MirTerminatorKind, MirUnit,
 };
-use bray_symbols::{ConstantTermId, SemanticValueStoreError};
+use bray_symbols::{ConstantTermId, SemanticValueStoreError, TypeId};
 
 use super::BodyFacts;
 use super::accesses::{BodyOwnership, source};
@@ -13,7 +13,7 @@ use super::apart::stored_behind_other_element;
 use super::completion::{Completion, completion_at};
 use super::dataflow::{BodyLocation, ForwardAnalysis, solve_forward};
 use super::dense::DenseSet;
-use super::loans::{BodyLoans, LoanAnalysis, LoanId, LoanOrigin, LoanState, Loans};
+use super::loans::{BodyLoans, LoanAnalysis, LoanId, LoanOrigin, LoanState, Loans, UnseenStores};
 use super::obligations::Obligations;
 
 /// A borrow that would last longer than it may.
@@ -30,6 +30,8 @@ pub struct EscapingBorrow {
     pub storage: BoundSourceAnchor,
     /// The position of that storage among the inputs of the body, when it is one.
     pub input: Option<u32>,
+    /// The type of the value that holds the borrow, when it gets behind a hidden borrow.
+    pub stored: Option<TypeId>,
 }
 
 /// How a borrow gets away from what limits it.
@@ -41,6 +43,8 @@ pub enum BorrowExit {
     Storage,
     /// It is in storage outside the body that it reaches itself.
     Circle,
+    /// It is in storage behind another borrow that the declaration of the body hides.
+    Hidden,
     /// It is still in use after control left the scope of the borrowed storage.
     Scope,
     /// It points into the storage of an input, and is in what another input reaches although an `isolated(...)`
@@ -123,7 +127,8 @@ pub fn escaping_borrows(
 
     // Only a borrow of something behind an input can reach storage outside the body. A borrow that came in can't get into
     // storage that it reaches unless several borrows were made from it.
-    let may_be_circular = divided
+    let may_be_unseen = divided
+        || loans.has_hidden_inputs() && !stored.is_empty()
         || stored.iter().any(|loan| {
             let borrow = loans.loan(loan);
 
@@ -141,15 +146,15 @@ pub fn escaping_borrows(
         }
     }
 
-    if may_be_circular {
-        for (loan, location) in first_circles(ownership, obligations)? {
+    if may_be_unseen {
+        for (loan, (exit, location)) in first_unseen_stores(ownership, obligations)? {
             // One store is one error, whatever it does wrong and however many borrows it is about.
-            let is_reported = escaping
-                .iter()
-                .any(|((_, exit), at)| matches!(exit, BorrowExit::Storage | BorrowExit::Circle) && *at == location);
+            let is_reported = escaping.iter().any(|((_, exit), at)| {
+                matches!(exit, BorrowExit::Storage | BorrowExit::Circle | BorrowExit::Hidden) && *at == location
+            });
 
             if !is_reported {
-                escaping.insert((loan, BorrowExit::Circle), location);
+                escaping.insert((loan, exit), location);
             }
         }
     }
@@ -343,18 +348,18 @@ fn drop_vouched_results(ownership: &BodyOwnership<'_>, escaping: &mut BTreeMap<(
     escaping.retain(|&(loan, exit), _| exit != BorrowExit::Result || !came_in(loan) || kept.contains(loan));
 }
 
-/// Finds where each borrow of the body first gets into storage outside the body that it reaches itself. Callers count on
-/// that not happening.
-fn first_circles(
+/// Finds where each borrow first gets into storage outside the body where callers can't see it: storage that the borrow
+/// reaches itself, and storage behind another borrow that the declaration hides. Callers count on that not happening.
+fn first_unseen_stores(
     ownership: &BodyOwnership<'_>,
     obligations: &Obligations<'_>,
-) -> Result<BTreeMap<LoanId, BodyLocation>, SemanticValueStoreError> {
+) -> Result<BTreeMap<LoanId, (BorrowExit, BodyLocation)>, SemanticValueStoreError> {
     let BodyOwnership { unit, facts, loans, .. } = ownership;
 
     let loans = loans.loans.with_separate_inputs();
     let analysis = LoanAnalysis::new(unit, facts, &loans);
     let held = solve_forward(unit, facts, &analysis);
-    let mut circles = Vec::new();
+    let mut stores = Vec::new();
 
     for block in facts.order() {
         held.replay(&analysis, unit, *block, |location, state| {
@@ -364,17 +369,20 @@ fn first_circles(
 
             let operation = unit.operation(id).expect("a block lists operations of its body");
 
-            let circular = analysis.circular(state, id, operation);
+            let UnseenStores { circular, hidden } = analysis.unseen_stores(state, id, operation);
+            let whole = |loan| loans.whole_input(loan);
 
-            circles.extend(circular.iter().map(|loan| (loans.whole_input(loan), id)));
+            stores.extend(circular.iter().map(|loan| (whole(loan), BorrowExit::Circle, id)));
+            stores.extend(hidden.iter().map(|loan| (whole(loan), BorrowExit::Hidden, id)));
         });
     }
 
     let mut found = BTreeMap::new();
 
-    for (loan, store) in circles {
-        if !stored_behind_other_element(ownership, obligations, loan, store)? {
-            found.entry(loan).or_insert(BodyLocation::Operation(store));
+    for (loan, exit, store) in stores {
+        // What another element leads to is behind another borrow, as far as a caller sees it.
+        if exit == BorrowExit::Hidden || !stored_behind_other_element(ownership, obligations, loan, store)? {
+            found.entry(loan).or_insert((exit, BodyLocation::Operation(store)));
         }
     }
 
@@ -466,7 +474,9 @@ fn escaping_borrow(
 
     // Such a borrow reaches storage of the caller, so the place where the body makes it says more than an input does.
     let made = match (exit, loan.origin()) {
-        (BorrowExit::Circle, LoanOrigin::Borrow(operation)) => source(unit, BodyLocation::Operation(operation)),
+        (BorrowExit::Circle | BorrowExit::Hidden, LoanOrigin::Borrow(operation)) => {
+            source(unit, BodyLocation::Operation(operation))
+        }
         _ => None,
     };
 
@@ -485,5 +495,14 @@ fn escaping_borrow(
             MirStorageKind::Parameter(position) if made.is_none() => Some(*position),
             _ => None,
         },
+        stored: (exit == BorrowExit::Hidden).then(|| match location {
+            BodyLocation::Operation(operation)
+                if let Some(MirOperationKind::Store { value, .. }) =
+                    unit.operation(operation).map(MirOperation::kind) =>
+            {
+                unit.operand_type(value).expect("a stored value belongs to its body")
+            }
+            _ => storage.ty(),
+        }),
     }
 }

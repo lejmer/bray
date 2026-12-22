@@ -273,9 +273,12 @@ impl Compilation {
             let symbols = self.symbol_graph()?;
 
             return self.check_unit(key, cancellation, |request| {
-                Ok(escaping_borrow_diagnostics(request, &escaping, |position| {
-                    own.and_then(|own| self.input_span(symbols, own, position))
-                }))
+                Ok(escaping_borrow_diagnostics(
+                    request,
+                    &escaping,
+                    |position| own.and_then(|own| self.input_span(symbols, own, position)),
+                    |_| false,
+                ))
             });
         }
 

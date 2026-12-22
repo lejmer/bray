@@ -205,6 +205,11 @@ impl Compilation {
         let ends = self.end_changes(&mir, calls, isolated, key, cancellation)?;
         let thread_bound = self.thread_bound_statics(&mir, key)?;
 
+        let hidden_inputs = match own {
+            Some(own) => self.hidden_inputs(own, cancellation)?,
+            None => Vec::new(),
+        };
+
         let rules = BorrowRules {
             carries_borrows: &|ty| types.any.known(ty),
             carries_references: &|ty| types.references.known(ty),
@@ -217,6 +222,8 @@ impl Compilation {
             stores_named: &|ty| types.stored_named.known(ty),
             stores_known: &|ty| types.stored_known.known(ty),
             holds_several: &|ty| types.several.contains(&ty),
+            stores_deeper: &|ty| types.deeper.known(ty),
+            hidden_inputs: &hidden_inputs,
             guards_borrows: &|ty| types.guarded.known(ty),
             changes_shared: &|ty| types.shared.known(ty),
             raw_pointer_target: &|ty| raw_pointer_target(self, constants, ty),
@@ -329,12 +336,16 @@ impl Compilation {
 
         if !escaping.is_empty() {
             let symbols = self.symbol_graph()?;
+            let unknown = self.unknown_stored_values(own, &escaping, cancellation)?;
 
             return self
                 .check_unit(key, cancellation, |request| {
-                    Ok(escaping_borrow_diagnostics(request, &escaping, |position| {
-                        own.and_then(|own| self.input_span(symbols, own, position))
-                    }))
+                    Ok(escaping_borrow_diagnostics(
+                        request,
+                        &escaping,
+                        |position| own.and_then(|own| self.input_span(symbols, own, position)),
+                        |ty| unknown.contains(&ty),
+                    ))
                 })
                 .map(Err);
         }

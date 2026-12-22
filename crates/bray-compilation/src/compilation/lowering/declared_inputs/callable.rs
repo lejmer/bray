@@ -9,8 +9,7 @@ use bray_diagnostics::DiagnosticResult;
 use bray_ir::{MirOperationKind, MirUnit};
 use bray_symbols::{
     AccessClauses, AccessPath, AccessPathRoot, AccessPathStep, AnySymbolId, BorrowKind, CallableSignatureQuery,
-    CallableSignatureTemplate, CallableSymbolId, ReceiverMode, SymbolKind, SymbolOrdinal, SymbolQueryRequest, TypeData,
-    TypeId,
+    CallableSignatureTemplate, CallableSymbolId, SymbolKind, SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
 };
 
 use super::super::borrows::{TypeContents, called, declared_operation};
@@ -168,7 +167,12 @@ impl Compilation {
             ends_receiver,
         };
 
-        self.inputs_of_terms(&own, &contract, false, places, completions, cancellation)
+        let stores_behind = self.stores_behind(stated_by, &contract.inputs, cancellation)?;
+
+        Ok(DeclaredInputs {
+            stores_behind,
+            ..self.inputs_of_terms(&own, &contract, false, places, completions, cancellation)?
+        })
     }
 
     /// Returns what a callable says about the borrows it gets, from its `own` terms and from those of the declaration
@@ -184,6 +188,7 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<DeclaredInputs, FactQueryError> {
         let values = self.semantic_value_store()?;
+        let own_reach = self.own_reach(&own.inputs, &contract.inputs, cancellation)?;
 
         let (has_place, completes_later) = match contract.result {
             Some(result) => (
@@ -260,7 +265,7 @@ impl Compilation {
         let leads_to_lent = match own.result {
             _ if !has_place_behind => None,
             Some(result) if !hides_type(result) => Some(
-                self.input_reach(&own.inputs, cancellation)?
+                own_reach
                     .iter()
                     .map(|input| match input.lent {
                         Some((kind, target)) => self.may_contain(result, &mut TypeContents::place_behind(kind, target)),
@@ -298,28 +303,8 @@ impl Compilation {
             None => has_place && !(contract.ends_receiver && root == AccessPathRoot::Receiver),
         };
 
-        let receiver = own.inputs.receiver().map(|receiver| match receiver.mode() {
-            ReceiverMode::Shared => Some((AccessPathRoot::Receiver, BorrowKind::Shared)),
-            ReceiverMode::Mutable => Some((AccessPathRoot::Receiver, BorrowKind::Mutable)),
-            ReceiverMode::Consuming | ReceiverMode::ConsumingMutable => None,
-        });
-
-        let parameters = own
-            .inputs
-            .parameters()
-            .iter()
-            .zip(0..)
-            .map(|(parameter, position)| {
-                let ty = self.resolve_declared_type(parameter, cancellation)?;
-
-                Ok(match ty.map(|ty| values.type_data(ty)) {
-                    Some(TypeData::Borrow { kind, .. }) => {
-                        Some((AccessPathRoot::Parameter(SymbolOrdinal::new(position)), *kind))
-                    }
-                    _ => None,
-                })
-            })
-            .collect::<Result<Vec<_>, FactQueryError>>()?;
+        let receiver = own.inputs.receiver().map(|_| AccessPathRoot::Receiver);
+        let parameters = (0..).map(|position| AccessPathRoot::Parameter(SymbolOrdinal::new(position)));
 
         let writes = declared_writes(written_paths.as_deref(), first);
 
@@ -328,8 +313,8 @@ impl Compilation {
         let mut inputs = Vec::with_capacity(reach.len());
         let mut parts = Vec::new();
 
-        for (position, root) in (0..).zip(receiver.into_iter().chain(parameters)) {
-            let Some((root, lent)) = root else {
+        for ((position, root), own) in (0..).zip(receiver.into_iter().chain(parameters)).zip(&own_reach) {
+            let Some((lent, _)) = own.lent else {
                 inputs.push(InputBorrows::Owned);
 
                 continue;
@@ -396,6 +381,7 @@ impl Compilation {
             stored,
             leads_to_lent,
             leads_to_stored: leads_to_stored.into(),
+            stores_behind: vec![true; reach.len()].into(),
             completes_later,
             lists_borrows: contract.clauses.borrows().is_some() || own.clauses.borrows().is_some(),
             parts: parts.into(),
@@ -567,7 +553,7 @@ impl Compilation {
 
     /// Returns the callable whose declaration states what the callers of a callable rely on: the trait's member for a
     /// fulfillment, and otherwise the callable itself.
-    fn contract_callable(
+    pub(super) fn contract_callable(
         &self,
         callable: CallableSymbolId,
         cancellation: &CancellationToken,

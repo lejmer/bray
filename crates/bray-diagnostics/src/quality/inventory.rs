@@ -1211,6 +1211,17 @@ impl DiagnosticKind {
                     DiagnosticNoteKind::StoreBorrowElsewhere
                 ),
             ),
+            Self::CheckingHiddenBorrowStore => Self::quality_source(
+                &[],
+                related_note_components!(
+                    &[],
+                    DiagnosticRelatedLocationKind::DependencyStorageOrigin,
+                    [
+                        DiagnosticNoteKind::StateSelfContainedOrOwnStorage,
+                        DiagnosticNoteKind::StoreCopyOrOwnStorage,
+                    ]
+                ),
+            ),
             Self::CheckingUnrestoredRawMove => Self::quality_source(
                 &[ActualType],
                 related_note_components!(
