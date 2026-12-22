@@ -263,7 +263,7 @@ impl Compilation {
                     ViewedTypes::default(),
                     None,
                     |callee| match callee {
-                        ConstantCallee::Function(..) => Ok(None),
+                        ConstantCallee::Function(..) | ConstantCallee::Default(..) => Ok(None),
                         ConstantCallee::Constant(constant) => self.declared_constant(*constant, cancellation).map(Some),
                     },
                 )?;
@@ -470,8 +470,59 @@ impl Compilation {
             ConstantCallee::Function(callable, implementation) => {
                 self.called_constant(*callable, *implementation, &constraints, cancellation)
             }
+            ConstantCallee::Default(provider, substitution, implementation) => {
+                let target = ConstantCallTarget::Default(*provider, *substitution);
+
+                Ok(self
+                    .known_call_facts(provider.symbol(), cancellation)?
+                    .map(|facts| self.called_facts(facts, &target, *implementation, cancellation))
+                    .transpose()?
+                    .map(|facts| CalledBody {
+                        body: provider.symbol(),
+                        constant_type: None,
+                        facts,
+                        is_selection: false,
+                    }))
+            }
             ConstantCallee::Constant(constant) => self.named_constant(*constant, &constraints, cancellation).map(Some),
         })
+    }
+
+    /// Returns what a call says about the body behind it, for the generic arguments and the implementation of the call.
+    fn called_facts(
+        &self,
+        facts: CallFacts,
+        target: &ConstantCallTarget,
+        implementation: Option<CallImplementation>,
+        cancellation: &CancellationToken,
+    ) -> Result<CallFacts, FactQueryError> {
+        let constants = self.semantic_value_store()?;
+
+        let contextual_self = match implementation {
+            Some(CallImplementation::Required(requirement)) => {
+                let application = constants.trait_application_data(requirement.trait_application());
+
+                Some((SelfTypeContext::Trait(application.definition()), requirement.subject()))
+            }
+            _ => {
+                let selected = implementation.and_then(CallImplementation::selected);
+
+                self.constant_invocation_self_context(target, selected, cancellation)?
+            }
+        };
+
+        facts
+            .map_conditions(|condition| {
+                let condition = constants.substitute_constant_term(condition, target.substitution())?;
+
+                match contextual_self {
+                    Some((context, subject)) => {
+                        constants.substitute_contextual_self_in_constant_term(condition, context, subject)
+                    }
+                    None => Ok(condition),
+                }
+            })
+            .map_err(FactQueryError::SemanticValueStore)
     }
 
     /// Returns what holds after a call to a `const` function, for the arguments of its generic parameters. `constraints`
@@ -483,7 +534,6 @@ impl Compilation {
         constraints: &[CheckedConstraintKind],
         cancellation: &CancellationToken,
     ) -> Result<Option<CalledBody>, FactQueryError> {
-        let constants = self.semantic_value_store()?;
         let body = callable.definition();
 
         // An implementation can replace the default body of a trait member, so only the declaration is known without one.
@@ -501,34 +551,11 @@ impl Compilation {
             None => self.declared_call_facts(body.callable_symbol(), cancellation)?,
         };
 
-        let contextual_self = match implementation {
-            Some(CallImplementation::Required(requirement)) => {
-                let application = constants.trait_application_data(requirement.trait_application());
-
-                Some((SelfTypeContext::Trait(application.definition()), requirement.subject()))
-            }
-            _ => {
-                let target = ConstantCallTarget::Declaration(callable);
-
-                self.constant_invocation_self_context(&target, selected, cancellation)?
-            }
-        };
+        let target = ConstantCallTarget::Declaration(callable);
 
         let facts = facts
-            .map(|facts| {
-                facts.map_conditions(|condition| {
-                    let condition = constants.substitute_constant_term(condition, callable.substitution())?;
-
-                    match contextual_self {
-                        Some((context, subject)) => {
-                            constants.substitute_contextual_self_in_constant_term(condition, context, subject)
-                        }
-                        None => Ok(condition),
-                    }
-                })
-            })
-            .transpose()
-            .map_err(FactQueryError::SemanticValueStore)?;
+            .map(|facts| self.called_facts(facts, &target, implementation, cancellation))
+            .transpose()?;
 
         if let Some(CallImplementation::Required(requirement)) = implementation
             && let Some(selection) =

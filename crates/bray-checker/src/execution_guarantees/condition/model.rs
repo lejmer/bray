@@ -25,6 +25,40 @@ pub enum ExecutionDescriptorKind {
     Value,
 }
 
+/// What a call in a condition evaluates.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum ExecutionCallee {
+    /// A `const` function.
+    Function(bray_symbols::CallableInstanceData),
+    /// The value that a call to a `const` function uses for an argument it omits, with the generic arguments of that
+    /// function. It is computed from the receiver and the arguments before that one.
+    Default(bray_symbols::DefaultValueProvider, bray_symbols::GenericSubstitutionId),
+}
+
+impl ExecutionCallee {
+    /// Returns the declaration that has the body.
+    pub fn symbol(&self) -> bray_symbols::AnySymbolId {
+        match self {
+            Self::Function(function) => function.definition().symbol(),
+            Self::Default(provider, _) => provider.symbol(),
+        }
+    }
+
+    /// Returns the generic arguments.
+    pub fn substitution(&self) -> bray_symbols::GenericSubstitutionId {
+        match self {
+            Self::Function(function) => function.substitution(),
+            Self::Default(_, substitution) => *substitution,
+        }
+    }
+}
+
+impl From<bray_symbols::CallableInstanceData> for ExecutionCallee {
+    fn from(function: bray_symbols::CallableInstanceData) -> Self {
+        Self::Function(function)
+    }
+}
+
 /// The type that a call returns.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ExecutionCallResult {
@@ -40,15 +74,6 @@ impl ExecutionCallResult {
             ty,
             is_reference: matches!(values.type_data(ty), bray_symbols::TypeData::Borrow { .. }),
         }
-    }
-
-    /// Replaces the type.
-    pub fn map<E>(
-        self,
-        values: &bray_symbols::SemanticValueStore,
-        map: impl FnOnce(bray_symbols::TypeId) -> Result<bray_symbols::TypeId, E>,
-    ) -> Result<Self, E> {
-        Ok(Self::new(values, map(self.ty)?))
     }
 }
 
@@ -107,7 +132,7 @@ pub enum ExecutionConditionKind {
     ),
     /// A checked deterministic callable application with stable declaration and argument identity.
     Call(
-        bray_symbols::CallableInstanceData,
+        ExecutionCallee,
         Option<bray_symbols::CallImplementation>,
         Arc<[bray_symbols::ImplementationInstanceId]>,
         ExecutionOperands,

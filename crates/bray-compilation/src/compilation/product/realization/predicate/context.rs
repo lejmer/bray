@@ -175,7 +175,7 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
         };
 
         if let Some(provider) = bray_symbols::DefaultValueProvider::try_from_symbol(symbol) {
-            return self.predicate_default_call(provider, substitution, implementation, &witnesses, inputs);
+            return self.default_value_call(provider, substitution, implementation, &witnesses, inputs);
         }
 
         let definition =
@@ -225,6 +225,16 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
             ),
             parameters,
         ))
+    }
+    fn predicate_default_call(
+        &self,
+        provider: bray_symbols::DefaultValueProvider,
+        substitution: GenericSubstitutionId,
+        implementation: Option<bray_symbols::CallImplementation>,
+        implementation_witnesses: &[ImplementationInstanceId],
+        inputs: Vec<MirOperand>,
+    ) -> Result<(MirCall, Vec<TypeId>), Self::Error> {
+        self.default_value_call(provider, substitution, implementation, implementation_witnesses, inputs)
     }
     fn predicate_instance_call(
         &self,

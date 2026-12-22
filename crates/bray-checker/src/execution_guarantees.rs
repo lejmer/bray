@@ -10,13 +10,11 @@ mod solver;
 
 pub use bray_symbols::ExecutionProperty;
 pub use condition::{
-    ExecutionCallResult, ExecutionCondition, ExecutionConditionKind, ExecutionDescriptorKind, ExecutionObservationKind,
+    ExecutionCallResult, ExecutionCallee, ExecutionCondition, ExecutionConditionKind, ExecutionDescriptorKind,
+    ExecutionObservationKind,
 };
 pub use declaration::declared_execution_properties;
-pub use implication::{
-    execution_condition_follows, execution_condition_is_implied, remap_execution_condition_inputs,
-    substitute_execution_condition,
-};
+pub use implication::{execution_condition_follows, execution_condition_is_implied, remap_execution_condition_inputs};
 pub use model::{
     DeclaredExecutionProperty, ExecutionDeclaration, ExecutionDomain, ExecutionObligation, ExecutionVerificationFailure,
 };

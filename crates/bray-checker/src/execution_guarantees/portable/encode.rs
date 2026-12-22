@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use bray_bound_tree::BoundReferenceTarget;
 use bray_symbols::{
@@ -9,7 +10,7 @@ use bray_symbols::{
 
 use crate::constant::operator::{binary_term_operation, unary_term_operation};
 use crate::execution_guarantees::{
-    ExecutionCondition, ExecutionConditionKind as K, ExecutionDescriptorKind, ValueName, ValueOrigin,
+    ExecutionCallee, ExecutionCondition, ExecutionConditionKind as K, ExecutionDescriptorKind, ValueName, ValueOrigin,
 };
 
 /// Encodes execution conditions using the existing portable constant-term representation.
@@ -346,12 +347,21 @@ impl<'a> ConditionEncoder<'a> {
                     return Ok(None);
                 };
 
-                let call = ConstantTermData::call(
-                    values.intern_callable_instance(*callable)?,
-                    *implementation,
-                    witnesses.iter().copied(),
-                    arguments,
-                );
+                let call = match callable {
+                    ExecutionCallee::Function(function) => ConstantTermData::call(
+                        values.intern_callable_instance(*function)?,
+                        *implementation,
+                        witnesses.iter().copied(),
+                        arguments,
+                    ),
+                    ExecutionCallee::Default(provider, substitution) => ConstantTermData::DefaultValue {
+                        provider: *provider,
+                        substitution: *substitution,
+                        implementation: *implementation,
+                        implementation_witnesses: Arc::clone(witnesses),
+                        arguments: arguments.into(),
+                    },
+                };
 
                 if let Some(returned) = returned {
                     let term = values.intern_constant_term(call)?;

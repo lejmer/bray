@@ -154,6 +154,7 @@ where
             | ConstantTermData::DefinitionApplication { .. }
             | ConstantTermData::TraitConstant { .. }
             | ConstantTermData::Call { .. }
+            | ConstantTermData::DefaultValue { .. }
             | ConstantTermData::PredicateCall { .. }
             | ConstantTermData::Projection(_)
             | ConstantTermData::Unnamed { .. } => None,

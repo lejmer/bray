@@ -55,7 +55,7 @@ impl ExecutionCondition {
     }
 
     pub(crate) fn call(
-        callable: bray_symbols::CallableInstanceData,
+        callable: impl Into<super::super::model::ExecutionCallee>,
         implementation: Option<bray_symbols::CallImplementation>,
         witnesses: impl IntoIterator<Item = bray_symbols::ImplementationInstanceId>,
         mut arguments: Vec<Self>,
@@ -72,7 +72,7 @@ impl ExecutionCondition {
         }
 
         ExecutionCondition::new(K::Call(
-            callable,
+            callable.into(),
             implementation,
             bray_base::shared_slice(witnesses),
             arguments.into(),

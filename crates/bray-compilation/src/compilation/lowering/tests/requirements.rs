@@ -624,28 +624,27 @@ fn asserted_requirements_check_with_their_message() {
 
 #[test]
 fn asserted_requirements_without_a_portable_condition_report_a_plain_assertion() {
-    // The default argument iterates a generator, so the second condition has no portable form.
+    // The second condition iterates a generator, so it has no portable form.
     let compilation = checked(
         r#"
         module app;
 
-        const func complete(
-            pos count: i32,
-            complete: bool = all(
-                {
-                    each item in 0..count
-                    {
-                        yield item < count;
-                    }
-                }
-            )
-        ) -> bool
-        {
-            return complete;
-        }
-
         func selected(pos count: i32)
-            requires(assert(count > 0), assert(complete(count))) {}
+            requires(
+                assert(count > 0),
+                assert(
+                    all(
+                        {
+                            each item in 0..count
+                            {
+                                yield item < count;
+                            }
+                        }
+                    )
+                )
+            )
+        {
+        }
 
         func caller(pos input: i32)
         {

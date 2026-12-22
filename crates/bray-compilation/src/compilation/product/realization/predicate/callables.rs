@@ -65,7 +65,7 @@ impl CompilationSyntheticLoweringContext<'_> {
         Ok((signature, parameters))
     }
 
-    pub(super) fn predicate_default_call(
+    pub(super) fn default_value_call(
         &self,
         provider: bray_symbols::DefaultValueProvider,
         substitution: GenericSubstitutionId,

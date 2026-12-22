@@ -17,7 +17,8 @@ mod values;
 mod tests;
 
 pub use model::{
-    ExecutionCallResult, ExecutionCondition, ExecutionConditionKind, ExecutionDescriptorKind, ExecutionObservationKind,
+    ExecutionCallResult, ExecutionCallee, ExecutionCondition, ExecutionConditionKind, ExecutionDescriptorKind,
+    ExecutionObservationKind,
 };
 
 pub(crate) use context::ExecutionProof;

@@ -11,8 +11,8 @@ use crate::fact::{CancellationToken, FactQueryError};
 impl Compilation {
     /// Reports the contract clauses and predicate definitions that depend on themselves.
     ///
-    /// A condition depends on the declarations it calls: on their contracts, and on the bodies that a condition can
-    /// unfold. A condition that reaches itself that way is reported.
+    /// A condition depends on the declarations it calls: on their contracts, and on the bodies and default values that a
+    /// condition can unfold. A condition that reaches itself that way is reported.
     pub(super) fn recursive_conditions(
         &self,
         cancellation: &CancellationToken,
@@ -112,6 +112,10 @@ impl Compilation {
         for entry in semantics.result().value().selections().entries() {
             if let Some(predicate) = entry.selection().predicate() {
                 declaration(predicate.definition().into_any(), &mut targets);
+            }
+
+            for provider in entry.selection().inputs().filter_map(|input| input.default_provider()) {
+                targets.extend(self.declared_unit_key(provider.symbol(), BoundUnitKind::RuntimeDefault)?);
             }
         }
 

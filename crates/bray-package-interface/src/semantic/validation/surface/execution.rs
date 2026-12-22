@@ -223,6 +223,13 @@ impl InterfaceSemantics {
                         return Err(broken_rule(Rule::SubstitutionOwner, subject));
                     }
                 }
+                InterfaceConstantTerm::DefaultValue { provider, .. } => {
+                    if validate_symbol_kind(provider, surface)?
+                        != bray_symbols::SymbolKind::CallableParameterDefaultProvider
+                    {
+                        return Err(broken_rule(Rule::TermDefaultKind, declaration_subject(provider)));
+                    }
+                }
                 InterfaceConstantTerm::Projection(projection) => validate_projection(&projection.kind(), surface)?,
                 _ => return Err(broken_rule(Rule::TermKindUnsupported, None)),
             }

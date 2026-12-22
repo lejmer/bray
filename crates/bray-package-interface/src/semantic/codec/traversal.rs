@@ -547,9 +547,16 @@ mod tests {
             },
             Term::Projection(ConstantProjection::new(term, crate::InterfaceConstantProjection::NullableValue)),
             Term::Unnamed { ordinal: SymbolOrdinal::new(21), ty },
+            Term::DefaultValue {
+                provider: symbol(22),
+                substitution,
+                implementation: None,
+                implementation_witnesses: [].into(),
+                arguments: [term].into(),
+            },
         ];
 
-        assert_eq!(tags(terms.iter().map(words).collect()), (1..=22).collect::<Vec<_>>());
+        assert_eq!(tags(terms.iter().map(words).collect()), (1..=23).collect::<Vec<_>>());
 
         let implementations: [CallImplementation<InterfaceIds>; 2] = [
             CallImplementation::Selected(InterfaceImplementationInstanceId::new(19)),

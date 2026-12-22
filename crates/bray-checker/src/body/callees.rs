@@ -4,14 +4,15 @@ use std::rc::Rc;
 use bray_ir::{MirOperationId, MirOperationKind, MirStorageId, MirUnit};
 use bray_symbols::{
     AnySymbolId, CallFacts, CallImplementation, CallableInstanceData, ConstantBinaryOperation, ConstantTermData,
-    ConstantTermId, ConstantUnaryOperation, ImplementationInstanceId, ImplementationRequirementKey,
-    PredicateInstanceData, SemanticValueStore, SemanticValueStoreError, SymbolOrdinal, TypeData, TypeId,
+    ConstantTermId, ConstantUnaryOperation, DefaultValueProvider, GenericSubstitutionId, ImplementationInstanceId,
+    ImplementationRequirementKey, PredicateInstanceData, SemanticValueStore, SemanticValueStoreError, SymbolOrdinal,
+    TypeData, TypeId,
 };
 
 use super::known::{ContractCall, Established};
 use super::obligations::BodyClauses;
 use super::terms::PredicateCondition;
-use crate::execution_guarantees::{ConditionEncoder, ValueName, before_call, decode_body_facts};
+use crate::execution_guarantees::{ConditionEncoder, ExecutionCallee, ValueName, before_call, decode_body_facts};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// What a condition can name although only a declaration says what it means.
@@ -19,6 +20,9 @@ use crate::{ExecutionCondition, ExecutionConditionKind};
 pub enum ConstantCallee {
     /// The `const` function that a call selects, with what says which implementation supplies its body.
     Function(CallableInstanceData, Option<CallImplementation>),
+    /// The value that a call uses for an argument it omits, with the generic arguments of the called function and what
+    /// says which implementation supplies the body.
+    Default(DefaultValueProvider, GenericSubstitutionId, Option<CallImplementation>),
     /// A constant that depends on generic parameters, which counts as a call without arguments.
     Constant(ConstantTermId),
 }
@@ -396,7 +400,14 @@ impl KnownCallees {
         call: &ExecutionCondition,
         type_of: impl FnOnce(&ExecutionCondition) -> Option<TypeId>,
     ) -> Option<ExecutionCondition> {
-        let ExecutionConditionKind::Call(function, implementation, witnesses, arguments, result) = call.kind() else {
+        let ExecutionConditionKind::Call(
+            ExecutionCallee::Function(function),
+            implementation,
+            witnesses,
+            arguments,
+            result,
+        ) = call.kind()
+        else {
             return None;
         };
 
@@ -415,7 +426,7 @@ impl KnownCallees {
         };
 
         Some(ExecutionCondition::new(ExecutionConditionKind::Call(
-            function,
+            function.into(),
             implementation,
             witnesses.clone(),
             arguments.clone(),
@@ -626,7 +637,14 @@ pub(super) fn visit_calls(
 ) {
     visit_parts(condition, &mut |part| match part.kind() {
         ExecutionConditionKind::Call(callable, implementation, ..) => {
-            visit(part, ConstantCallee::Function(*callable, *implementation));
+            let callee = match callable {
+                ExecutionCallee::Function(function) => ConstantCallee::Function(*function, *implementation),
+                ExecutionCallee::Default(provider, substitution) => {
+                    ConstantCallee::Default(*provider, *substitution, *implementation)
+                }
+            };
+
+            visit(part, callee);
         }
         ExecutionConditionKind::Input(name) => {
             if let Some(constant) = name.named_constant(values) {

@@ -49,6 +49,8 @@ define_interface_rules! {
         TermVariantKind => "term_variant_kind";
         /// An execution condition predicate call names a symbol that is not a predicate.
         TermPredicateKind => "term_predicate_kind";
+        /// An execution condition takes an omitted argument from a symbol that is not the default of a parameter.
+        TermDefaultKind => "term_default_kind";
         /// An execution condition uses a term kind that a condition cannot hold.
         TermKindUnsupported => "term_kind_unsupported";
         /// Execution condition terms refer to each other in a cycle.

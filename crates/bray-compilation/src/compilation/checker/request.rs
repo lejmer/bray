@@ -156,6 +156,12 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         self.binding_context.member_name(member).map_err(checker_binder_error)
     }
 
+    fn default_subject(&self, provider: bray_symbols::DefaultValueProvider) -> CheckerQueryResult<Option<AnySymbolId>> {
+        self.binding_context
+            .runtime_default_subject(provider.symbol())
+            .map_err(checker_binder_error)
+    }
+
     fn callable_parameter(
         &self,
         parameter: bray_symbols::CallableParameterSymbolId,

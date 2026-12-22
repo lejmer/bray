@@ -232,6 +232,14 @@ pub trait CheckerRequestContext: Sync {
         Ok(self.symbols().member_name(member))
     }
 
+    /// Returns the parameter or the field that a default value belongs to.
+    fn default_subject(
+        &self,
+        provider: bray_symbols::DefaultValueProvider,
+    ) -> CheckerQueryResult<Option<AnySymbolId>, Self::UpstreamError> {
+        Ok(self.symbols().runtime_default_subject(provider.symbol()))
+    }
+
     /// Returns a source or imported callable input, including unnamed positional inputs.
     fn callable_parameter(
         &self,
