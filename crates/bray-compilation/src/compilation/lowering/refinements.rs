@@ -190,9 +190,12 @@ impl Compilation {
 
         let declared_restated = declared(restated)?;
 
+        // Which instance of a generic static a call reaches depends on the arguments of the refinement.
+        let clauses = values.substitute_value(declared_restated.value().clauses(), instance.substitution())?;
+
         let signature = signature
             .with_execution_promises(values, &promises, instance.substitution())?
-            .with_clauses(values, declared_restated.value().clauses())?;
+            .with_clauses(values, &clauses)?;
 
         let signature = substitute_callable_self(
             context,
@@ -205,7 +208,11 @@ impl Compilation {
             panic!("a checked callable signature has a callable type");
         };
 
-        let behaviors = callable.phase_behaviors().clone();
+        let behaviors = callable.phase_behaviors();
+
+        let behaviors = behaviors
+            .clone()
+            .with_clauses(self.normalized_clauses(behaviors.body().clauses(), cancellation)?);
 
         let is_narrowed = is_nullable_template(values, declared(member)?.value().result())
             && !is_nullable_template(values, declared_restated.value().result())
