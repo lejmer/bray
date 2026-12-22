@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use bray_ir::{
     MirBlockId, MirOperand, MirOperation, MirOperationId, MirPlace, MirPredicateReference, MirSuccessor, MirUnit,
-    MirValueId, MirValueOrigin,
+    MirValueId,
 };
 use bray_symbols::{SemanticValueStore, TypeData, TypeId};
 
@@ -164,10 +164,7 @@ impl<'body> BodyTerms<'body> {
         let facts = self.analysis.facts;
 
         Some(match name {
-            BodyValueName::Value(value) => match self.analysis.unit.value(value)?.origin() {
-                MirValueOrigin::BlockParameter(block) => block,
-                MirValueOrigin::Operation(operation) => facts.block(BodyLocation::Operation(operation)),
-            },
+            BodyValueName::Value(value) => facts.definition(self.analysis.unit, value)?,
             BodyValueName::Written(location, _) => facts.block(location),
             BodyValueName::Reborrow(operation) | BodyValueName::ReborrowAddress(operation) => {
                 facts.block(BodyLocation::Operation(operation))

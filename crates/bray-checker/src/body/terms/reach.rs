@@ -14,14 +14,14 @@ use bray_symbols::{
 use super::ends::{changes_at_end, made_futures};
 use super::exposed::ExposedPlaces;
 use super::solved::BodyTerms;
-use super::written::{GivenLoans, WrittenLoan};
+use super::written::{GivenLoans, WrittenLoan, find_routes};
 use crate::ExecutionCondition;
 use crate::body::dataflow::{BodyLocation, body_operation, solve_backward};
 use crate::body::dense::DenseSet;
 use crate::body::facts::BodyFacts;
 use crate::body::initialization::{InitializationAnalysis, InitializationStatus};
 use crate::body::liveness::{LivenessAnalysis, LivenessState};
-use crate::body::loans::{BodyLoans, EndChanges, Holder, LoanAnalysis, LoanId, LoanState, Loans};
+use crate::body::loans::{BodyLoans, EndChanges, LoanAnalysis, LoanId, LoanState, Loans};
 use crate::body::paths::MovePathId;
 use crate::body::writes::WriteSet;
 use crate::execution_guarantees::decode_condition;
@@ -255,12 +255,7 @@ impl Reach {
 
                         // Other tasks run meanwhile, and they may hold any borrow that is still in use.
                         if let Some(live) = stops.get(&block) {
-                            let is_live = |holder| match holder {
-                                Holder::Storage(storage) => live.is_storage_live(storage),
-                                Holder::Value(value) => live.is_value_live(value),
-                            };
-
-                            state.add_active_loans(loans, is_live, given.with(None));
+                            state.add_active_loans(loans, |holder| live.is_live(&holder), given.with(None));
                         }
 
                         let mut add = |storage, projections: &[_], effect| {
@@ -294,6 +289,8 @@ impl Reach {
                 }
             });
         }
+
+        find_routes(unit, facts, body, &mut written);
 
         Self {
             exposed: ExposedPlaces::find(unit, facts, body, &exposing),

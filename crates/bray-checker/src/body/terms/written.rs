@@ -1,14 +1,21 @@
 //! What a location writes through the loans that it gets.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use bray_bound_tree::StorageProjection;
-use bray_ir::{MirPlace, MirProjectionKind};
+use bray_ir::{
+    MirBlockId, MirOperand, MirPlace, MirPlaceEffect, MirProjectionKind, MirStorageId, MirStorageKind, MirUnit,
+};
 use bray_symbols::{BorrowKind, TypeData, TypeId};
 
+use super::reach::changes;
+use super::renaming::Route;
+use crate::body::dataflow::{BodyLocation, solve_backward};
 use crate::body::dense::{DenseIndex, DenseSet};
-use crate::body::loans::{KeptParts, LoanId, LoanState, Loans, SharedChanges};
+use crate::body::facts::BodyFacts;
+use crate::body::liveness::LivenessAnalysis;
+use crate::body::loans::{BodyLoans, KeptParts, LoanId, LoanState, Loans, SharedChanges};
 
 /// A loan that a location may write through.
 pub(in crate::body) struct WrittenLoan {
@@ -24,6 +31,7 @@ pub(in crate::body) struct WrittenLoan {
     /// The paths to the parts that the write changes, when the loan is shared and they aren't all of the value. Only
     /// they hold atomic or guarded storage.
     pub(super) changed: Option<SharedChanges>,
+    pub(super) route: Route,
 }
 
 impl WrittenLoan {
@@ -35,6 +43,7 @@ impl WrittenLoan {
             is_shared: false,
             is_reached: false,
             changed: None,
+            route: Route::Borrowed,
         }
     }
 
@@ -162,4 +171,118 @@ fn changes_reached(loans: &Loans<'_>, loan: LoanId) -> bool {
         && loan.place().projections().is_empty()
         && matches!(loans.values().type_data(loan.place().ty()), TypeData::Borrow { kind: BorrowKind::Shared, target }
             if (loans.rules.changes_shared)(*target))
+}
+
+/// Marks the loans whose indices still have the values that they had when the body made the borrow, wherever something
+/// writes through it.
+pub(super) fn find_routes(
+    unit: &MirUnit,
+    facts: &BodyFacts,
+    body: &BodyLoans<'_>,
+    written: &mut HashMap<BodyLocation, Box<[WrittenLoan]>>,
+) {
+    let loans = &body.loans;
+
+    let chosen = written
+        .values()
+        .flatten()
+        .map(|written| written.loan)
+        .filter(|loan| indices(loans, *loan).next().is_some())
+        .collect::<BTreeSet<_>>();
+
+    if chosen.is_empty() {
+        return;
+    }
+
+    let written_once = blocks_of_single_writes(unit, facts);
+    let live = solve_backward(unit, facts, &LivenessAnalysis::new(unit, loans, &|_| true));
+
+    // An index gets another value only where the body writes it again. No borrow that it chose before is in use there.
+    let is_current = |loan: LoanId, index: &MirOperand| {
+        let written = match index {
+            MirOperand::Copy(place) | MirOperand::Move(place) => match written_once.get(&place.storage()) {
+                Some(block) if place.projections().is_empty() => *block,
+                _ => return false,
+            },
+            MirOperand::Value(value) => facts.definition(unit, *value).expect("an index is a value of its body"),
+            _ => return true,
+        };
+
+        !body
+            .held
+            .entry(written)
+            .holders(loans, loan)
+            .iter()
+            .any(|holder| live.entry(written).is_live(holder))
+    };
+
+    let current = chosen
+        .into_iter()
+        .filter(|loan| indices(loans, *loan).all(|index| is_current(*loan, index)))
+        .collect::<HashSet<_>>();
+
+    for written in written.values_mut().flatten() {
+        if current.contains(&written.loan) {
+            written.route = Route::Direct;
+        }
+    }
+}
+
+/// Returns the indices that chose the elements on the way to the place of a loan.
+fn indices<'loans>(loans: &'loans Loans<'_>, loan: LoanId) -> impl Iterator<Item = &'loans MirOperand> {
+    loans
+        .loan(loan)
+        .place()
+        .projections()
+        .iter()
+        .filter_map(|projection| match projection.kind() {
+            MirProjectionKind::Index(index) => Some(index),
+            _ => None,
+        })
+}
+
+/// Returns the block that writes each storage which gets a value in only one place. An input gets its value where the body
+/// starts. The end of a value is no write, because nothing reads the storage after it.
+fn blocks_of_single_writes(unit: &MirUnit, facts: &BodyFacts) -> HashMap<MirStorageId, MirBlockId> {
+    let mut found = unit
+        .storages_with_ids()
+        .filter(|(_, storage)| matches!(storage.kind(), MirStorageKind::Parameter(_)))
+        .map(|(storage, _)| (storage, Some(unit.entry())))
+        .collect::<HashMap<_, _>>();
+
+    let mut add = |block: MirBlockId, storage, effect| {
+        if matches!(effect, MirPlaceEffect::Borrow(BorrowKind::Mutable))
+            || changes(effect) && !matches!(effect, MirPlaceEffect::Move | MirPlaceEffect::End)
+        {
+            found
+                .entry(storage)
+                .and_modify(|written| *written = None)
+                .or_insert(Some(block));
+        }
+    };
+
+    for block in facts.order() {
+        let data = unit.block(*block).expect("an ordered block belongs to its body");
+
+        for id in data.operations() {
+            let operation = unit.operation(*id).expect("a block lists operations of its body");
+
+            operation
+                .kind()
+                .for_each_place_effect(|storage, _, effect| add(*block, storage, effect));
+        }
+
+        let terminator = data.terminator().kind();
+
+        terminator.for_each_place_effect(|storage, _, effect| add(*block, storage, effect));
+
+        terminator.for_each_successor_edge(|successor| {
+            successor.for_each_place_effect(|storage, _, effect| add(*block, storage, effect));
+        });
+    }
+
+    found
+        .into_iter()
+        .filter_map(|(storage, block)| Some((storage, block?)))
+        .collect()
 }

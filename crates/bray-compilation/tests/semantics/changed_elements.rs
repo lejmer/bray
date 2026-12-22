@@ -19,6 +19,7 @@ func positive(pos value: u32) requires(value > 0) {}
 func look(pos span: &Span) {}
 func look_at_all(pos spans: &[Span]) {}
 func set(pos marker: &mut Marker) {}
+func change(pos value: &mut u32) {}
 "#;
 
 /// Checks functions whose only errors are conditions that they don't establish, each named by the source at the error.
@@ -118,6 +119,100 @@ fn a_write_at_an_index_changes_only_the_element_with_that_index() {
             "positive(xs[index])",
             "positive(xs[index])",
         ],
+    );
+}
+
+#[test]
+fn a_write_through_a_borrow_of_an_element_changes_only_that_element() {
+    assert_unproven(
+        r#"
+            func lent(pos xs: &mut [u32], index: usize, other: usize)
+                requires(index < xs.length(), other < xs.length(), index != other)
+            {
+                if xs[other] > 0 { change(&mut xs[index]); positive(xs[other]); }
+            }
+
+            func kept(pos xs: &mut [u32], index: usize, other: usize)
+                requires(index < xs.length(), other < xs.length(), index != other)
+            {
+                if xs[other] > 0
+                {
+                    let slot = &mut xs[index];
+
+                    slot.* = 0;
+                    change(slot);
+                    positive(xs[other]);
+                }
+            }
+
+            func maybe_same(pos xs: &mut [u32], index: usize, other: usize)
+                requires(index < xs.length(), other < xs.length())
+            {
+                if xs[other] > 0 { change(&mut xs[index]); positive(xs[other]); }
+            }
+        "#,
+        DiagnosticKind::CheckingRequirementNotProven,
+        &["positive(xs[other])"],
+    );
+}
+
+/// The borrow still reaches the element that it was made for, whatever the variable of the index says later.
+#[test]
+fn an_index_that_changes_after_the_borrow_does_not_say_what_the_borrow_reaches() {
+    assert_unproven(
+        r#"
+            func reassigned(pos xs: &mut [u32], index: usize, other: usize)
+                requires(index < xs.length(), other < xs.length(), index != other)
+            {
+                if xs[index] > 0
+                {
+                    let mut place: usize = index;
+                    let slot = &mut xs[place];
+
+                    place = other;
+                    slot.* = 0;
+                    positive(xs[index]);
+                }
+            }
+
+            func parameter(pos xs: &mut [u32], mut place: usize, index: usize, other: usize)
+                requires(index < xs.length(), other < xs.length(), index != other, place == index)
+            {
+                if xs[index] > 0
+                {
+                    let slot = &mut xs[place];
+
+                    place = other;
+                    slot.* = 0;
+                    positive(xs[index]);
+                }
+            }
+        "#,
+        DiagnosticKind::CheckingRequirementNotProven,
+        &["positive(xs[index])", "positive(xs[index])"],
+    );
+
+    // The borrow of an earlier round is still in use.
+    assert_unproven(
+        r#"
+            func last_round(pos xs: &mut [u32; 4], pos other: &mut u32)
+            {
+                let mut slot: &mut u32 = &mut other.*;
+                let mut round: usize = 0;
+
+                while round < 4
+                {
+                    let place = round;
+
+                    if xs[0] > 0 { change(slot); }
+
+                    slot = &mut xs[place];
+                    round += 1;
+                }
+            }
+        "#,
+        DiagnosticKind::CheckingConflictingBorrow,
+        &["xs[0]"],
     );
 }
 
