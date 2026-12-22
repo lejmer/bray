@@ -214,9 +214,7 @@ struct OrderedSet<Value>
     func range(pos start: Bound<Value>, pos end: Bound<Value>) -> OrderedSetRangeCursor<Value>
         with(Value: TotalOrder<Value>)
     {
-        let first: usize? = ordered_bound_start<OrderedSetItem<Value>, Value>(&self.tree, start);
-
-        let (upper, inclusive) = ordered_bound_end<Value>(end);
+        let (first, past) = ordered_range<OrderedSetItem<Value>, Value>(&self.tree, start, end);
 
         let left: usize = self.length();
 
@@ -225,8 +223,7 @@ struct OrderedSet<Value>
             set = &self,
             left = left,
             current = first,
-            upper = upper,
-            upper_inclusive = inclusive,
+            past = past,
         };
     }
 
@@ -366,13 +363,11 @@ struct OrderedSetRangeCursor<Value>
 {
     internal set: &OrderedSet<Value>;
     internal mut current: usize?;
-    internal upper: (&Value)?;
-    internal upper_inclusive: bool;
+    internal past: usize?;
     internal mut left: usize;
 }
 
 impl OrderedSetRangeCursorIterator = OrderedSetRangeCursor<Value>(Iterator)
-    with(Value: TotalOrder<Value>)
 {
     type Element = &Value;
 
@@ -388,20 +383,15 @@ impl OrderedSetRangeCursorIterator = OrderedSetRangeCursor<Value>(Iterator)
 
         let index: usize = self.current?;
 
-        let item: &OrderedSetItem<Value> = ordered_tree_item<OrderedSetItem<Value>>(&self.set.tree, index = index);
+        self.current = ordered_tree_successor<OrderedSetItem<Value>>(&self.set.tree, index = index);
 
-        if !ordered_key_within_end<Value>(&item.value, self.upper, inclusive = self.upper_inclusive)
+        if self.current == self.past
         {
             self.current = none;
-
-            return none;
         }
-
-        self.current = ordered_tree_successor<OrderedSetItem<Value>>(&self.set.tree, index = index);
 
         return ordered_set_reference_at<Value>(self.set, index = index);
     }
 }
 
-impl OrderedSetRangeCursorFinite = OrderedSetRangeCursor<Value>(FiniteIterator)
-    with(Value: TotalOrder<Value>) {}
+impl OrderedSetRangeCursorFinite = OrderedSetRangeCursor<Value>(FiniteIterator) {}
