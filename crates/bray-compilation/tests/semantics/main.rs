@@ -58,6 +58,7 @@ mod generic_constants;
 mod generic_iteration;
 mod generic_recovery;
 mod generic_selection;
+mod generic_static_clauses;
 mod growing_types;
 mod guarded_clauses;
 mod guarded_value_clauses;

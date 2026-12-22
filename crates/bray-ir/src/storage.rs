@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use bray_base::shared_slice;
 use bray_bound_tree::StorageAccessId;
-use bray_symbols::{StaticReferenceSelection, StaticSymbolId, TypeId, UnionPayloadFieldSymbolId, UnionVariantSymbolId};
+use bray_symbols::{StaticReferenceSelection, TypeId, UnionPayloadFieldSymbolId, UnionVariantSymbolId};
 
 use crate::{MirFieldReference, MirOperand, MirSourceAnchor, MirStorageId};
 
@@ -40,10 +40,10 @@ pub enum MirStorageKind {
 }
 
 impl MirStorageKind {
-    /// Returns the declaration of a static.
-    pub const fn static_declaration(&self) -> Option<StaticSymbolId> {
+    /// Returns the reference to a static.
+    pub const fn static_reference(&self) -> Option<&StaticReferenceSelection> {
         match self {
-            Self::Static(selection) | Self::NativeStatic(selection) => Some(selection.template().declaration()),
+            Self::Static(selection) | Self::NativeStatic(selection) => Some(selection),
             _ => None,
         }
     }

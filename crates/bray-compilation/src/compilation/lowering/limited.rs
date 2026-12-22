@@ -128,9 +128,12 @@ impl Compilation {
             for limit in limits {
                 let values = self.semantic_value_store()?;
 
-                let entry = values
+                let limit = values
                     .substitute_value(&limit, callee.instance.substitution())
-                    .and_then(|limit| callee.for_its_receiver(values, &limit.entry))
+                    .map_err(FactQueryError::SemanticValueStore)?;
+
+                let entry = callee
+                    .for_its_receiver(values, &limit.entry)
                     .map_err(FactQueryError::SemanticValueStore)?;
 
                 domains.push((id, entry, limit.clauses));

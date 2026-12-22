@@ -586,8 +586,8 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
                 match self.premises.unit.storage(place.storage()).map(MirStorage::kind) {
                     Some(MirStorageKind::Parameter(position)) => permitted.includes(*position),
                     Some(kind) => kind
-                        .static_declaration()
-                        .is_some_and(|declaration| permitted.includes_static(declaration, place.projections())),
+                        .static_reference()
+                        .is_some_and(|reference| permitted.includes_static(reference, place.projections())),
                     None => false,
                 }
             }

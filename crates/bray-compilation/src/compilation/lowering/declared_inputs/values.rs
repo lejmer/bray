@@ -105,6 +105,7 @@ impl Compilation {
             inputs: ClauseInputs::of_type(callable),
             result: Some(callable.result()),
             clauses,
+            is_call: false,
             ends_receiver: false,
         })
     }
