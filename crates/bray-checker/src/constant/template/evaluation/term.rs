@@ -328,29 +328,7 @@ where
 
             Ok(evaluator.intern_value(ty, ConstantValueKind::Tuple(values.into())))
         }
-        ConstantTermData::RepeatedArray { value, count } => {
-            let data = evaluator.context.semantic_values().type_data(ty);
-
-            let TypeData::Array { element, .. } = data else {
-                panic!("checked repeated-array term retains its array type");
-            };
-
-            let value = evaluator.evaluate_term(*value, *element)?;
-
-            let usize_type = crate::representation::representation_type_for_context(
-                evaluator.context,
-                bray_compiler_known::RepresentationRole::ScalarUsize,
-            );
-
-            let count = evaluator.evaluate_term(*count, usize_type)?;
-
-            let count = evaluator.context.semantic_values().constant_value_data(count);
-
-            let count = super::support::integer_index(count.kind())
-                .expect("checked repeated-array count retains its usize value");
-
-            evaluator.repeat_array_value(value, count, ty)
-        }
+        ConstantTermData::RepeatedArray { value, count } => evaluate_repeated_array(evaluator, *value, *count, ty),
         ConstantTermData::Array(values) => {
             let element = match evaluator.context.semantic_values().type_data(ty) {
                 TypeData::Array { element, .. } => *element,
@@ -447,6 +425,13 @@ where
             evaluator.evaluate_predicate(*predicate, arguments, ty)
         }
         ConstantTermData::Projection(projection) => evaluate_projection(evaluator, projection, ty),
+        ConstantTermData::Every { position, ty: position_type, start, end, condition } => {
+            evaluator.evaluate_every((*position, *position_type), (*start, *end), *condition, ty)
+        }
+        ConstantTermData::Position { position, .. } => Ok(*evaluator
+            .positions
+            .get(position)
+            .unwrap_or_else(|| panic!("{term:?} is outside of the condition that names its integer"))),
         ConstantTermData::Unnamed { .. } => panic!("no expression names {term:?}, which only a proof reads"),
         ConstantTermData::IntegerLiteral { ty: integer_type, value } => {
             let representation = match integer_type {
@@ -473,6 +458,39 @@ where
             panic!("constant term must be closed before evaluation, term: {term:?}, type: {ty:?}")
         }
     }
+}
+
+/// Evaluates an array of type `ty` that holds the same value `count` times.
+fn evaluate_repeated_array<C>(
+    evaluator: &mut TemplateEvaluator<'_, C>,
+    value: ConstantTermId,
+    count: ConstantTermId,
+    ty: TypeId,
+) -> Result<ConstantValueId, TemplateEvaluationFailure>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let data = evaluator.context.semantic_values().type_data(ty);
+
+    let TypeData::Array { element, .. } = data else {
+        panic!("checked repeated-array term retains its array type");
+    };
+
+    let value = evaluator.evaluate_term(value, *element)?;
+
+    let usize_type = crate::representation::representation_type_for_context(
+        evaluator.context,
+        bray_compiler_known::RepresentationRole::ScalarUsize,
+    );
+
+    let count = evaluator.evaluate_term(count, usize_type)?;
+
+    let count = evaluator.context.semantic_values().constant_value_data(count);
+
+    let count =
+        super::support::integer_index(count.kind()).expect("checked repeated-array count retains its usize value");
+
+    evaluator.repeat_array_value(value, count, ty)
 }
 
 /// Evaluates the fields of a value of type `owner`. Each field has its own type.

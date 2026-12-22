@@ -49,6 +49,7 @@ mod copy_contracts;
 mod default_borrows;
 mod element_conditions;
 mod element_contracts;
+mod every_element;
 mod execution_promises;
 mod expression_typing;
 mod field_borrows;

@@ -77,6 +77,15 @@ impl ExecutionCallResult {
     }
 }
 
+/// The integer that a condition about each integer of a range speaks of.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ConditionPosition {
+    /// Counts the conditions about ranges that are nested in this one, from 1. Equal conditions then name their integers
+    /// alike.
+    pub(crate) level: u32,
+    pub(crate) ty: bray_symbols::TypeId,
+}
+
 /// A bounded, source-independent value used to compare entry and completion conditions.
 #[derive(Clone, Debug, Eq, Hash, PartialEq, PartialOrd)]
 pub enum ExecutionConditionKind {
@@ -155,6 +164,15 @@ pub enum ExecutionConditionKind {
     Repeated(Arc<ExecutionCondition>),
     /// The raw pointer a number of elements after another one.
     Offset(Arc<ExecutionCondition>, Arc<ExecutionCondition>),
+    /// The condition holds for every integer from `start` up to, but not including, `end`.
+    Every {
+        position: ConditionPosition,
+        start: Arc<ExecutionCondition>,
+        end: Arc<ExecutionCondition>,
+        condition: Arc<ExecutionCondition>,
+    },
+    /// The integer that the condition of the nearest [`Self::Every`] with this position is about.
+    Position(ConditionPosition),
     /// A predicate occurrence that must be established by trusted evidence.
     Trusted(Arc<ExecutionCondition>),
     /// The contents reached through a borrowed predicate argument, rather than an immutable value snapshot.
@@ -188,6 +206,7 @@ pub(in crate::execution_guarantees) struct ConditionNode {
     join_path: u32,
     depth: u32,
     names_slice: bool,
+    names_position: bool,
     // The cache below is a memo of the fields above. Hashing, equality and
     // ordering must never read it, because conditions are map and set keys and
     // `clippy.toml` exempts this type from `mutable_key_type` on that basis.
@@ -228,6 +247,7 @@ impl ConditionNode {
 
         let mut depth = 1;
         let mut names_slice = matches!(kind, ExecutionConditionKind::Slice { .. });
+        let mut names_position = matches!(kind, ExecutionConditionKind::Position(_));
 
         // One pass keeps node construction to a single child iterator.
         let _ = kind.try_for_each_structural_child(&mut |child| {
@@ -235,6 +255,7 @@ impl ConditionNode {
             join_path = join_path.max(child.0.join_path);
             depth = depth.max(child.0.depth + 1);
             names_slice |= child.0.names_slice;
+            names_position |= child.0.names_position;
 
             std::ops::ControlFlow::Continue(())
         });
@@ -247,6 +268,7 @@ impl ConditionNode {
             join_path,
             depth,
             names_slice,
+            names_position,
             values: OnceLock::new(),
             interned: false,
         }
@@ -303,6 +325,11 @@ impl ExecutionCondition {
     /// Whether some part of the condition is a slice of a sequence.
     pub(crate) fn names_slice(&self) -> bool {
         self.0.names_slice
+    }
+
+    /// Whether some part of the condition is about each integer of a range, or names such an integer.
+    pub(crate) fn names_position(&self) -> bool {
+        self.0.names_position
     }
 
     pub(in crate::execution_guarantees) fn address(&self) -> usize {
@@ -429,6 +456,11 @@ impl ExecutionCondition {
                     || bounds.into_iter().any(|bound| bound.contains_trusted_in(seen, true))
             }
             ExecutionConditionKind::Trusted(_) => true,
+            ExecutionConditionKind::Every { start, end, condition, .. } => {
+                start.contains_trusted_in(seen, true)
+                    || end.contains_trusted_in(seen, true)
+                    || condition.contains_trusted_in(seen, pending)
+            }
             ExecutionConditionKind::Operation(_, operands)
             | ExecutionConditionKind::Predicate(_, operands)
             | ExecutionConditionKind::Call(_, _, _, operands, _) => operands.contains_trusted(),
@@ -460,6 +492,7 @@ impl ExecutionCondition {
             | ExecutionConditionKind::JoinPath(_)
             | ExecutionConditionKind::BodyValue(..)
             | ExecutionConditionKind::BodyOwner(..)
+            | ExecutionConditionKind::Position(_)
             | ExecutionConditionKind::Unknown => false,
         }
     }

@@ -220,6 +220,9 @@ impl ExecutionCondition {
 
                     pending.extend(fields.iter().map(|(_, value)| value))
                 }
+                crate::ExecutionConditionKind::Every { .. }
+                | crate::ExecutionConditionKind::Element(..)
+                | crate::ExecutionConditionKind::Slice { .. } => pending.extend(condition.children()),
                 _ => {}
             }
         }
@@ -260,7 +263,9 @@ impl ExecutionCondition {
         match self.kind() {
             crate::ExecutionConditionKind::ValueAlias(left, right)
             | crate::ExecutionConditionKind::Element(left, right) => pending.extend([left.as_ref(), right.as_ref()]),
-            crate::ExecutionConditionKind::Slice { .. } => pending.extend(self.children()),
+            crate::ExecutionConditionKind::Slice { .. } | crate::ExecutionConditionKind::Every { .. } => {
+                pending.extend(self.children());
+            }
             crate::ExecutionConditionKind::Updated { sequence, index, element } => {
                 pending.extend([sequence.as_ref(), index.as_ref(), element.as_ref()]);
             }
@@ -368,7 +373,7 @@ impl ExecutionCondition {
                 | crate::ExecutionConditionKind::Element(left, right) => {
                     pending.extend([(left.as_ref(), live), (right.as_ref(), live)])
                 }
-                crate::ExecutionConditionKind::Slice { .. } => {
+                crate::ExecutionConditionKind::Slice { .. } | crate::ExecutionConditionKind::Every { .. } => {
                     pending.extend(condition.children().map(|part| (part, live)));
                 }
                 crate::ExecutionConditionKind::Updated { sequence, index, element } => pending.extend([

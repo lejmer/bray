@@ -10,8 +10,9 @@ use crate::ExecutionCondition;
 use crate::body::dataflow::{ForwardAnalysis, ForwardResults, leave_block};
 use crate::body::dense::DenseIndex;
 use crate::body::facts::block_index;
-use crate::body::parts::{ELEMENTS, overlay, part_of, step_component, with_part};
+use crate::body::parts::step_component;
 use crate::body::paths::MovePathId;
+use crate::execution_guarantees::parts::{ELEMENTS, overlay, part_of, with_part};
 
 /// What a loop changes between its start and the paths back to it.
 #[derive(Default)]

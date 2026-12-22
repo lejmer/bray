@@ -1,5 +1,6 @@
 mod calls;
 mod clauses;
+mod every;
 mod expression;
 mod values;
 

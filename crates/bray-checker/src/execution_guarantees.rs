@@ -4,14 +4,15 @@ mod declaration;
 mod implication;
 mod model;
 mod normalize;
+pub(crate) mod parts;
 mod place;
 mod portable;
 mod solver;
 
 pub use bray_symbols::ExecutionProperty;
 pub use condition::{
-    ExecutionCallResult, ExecutionCallee, ExecutionCondition, ExecutionConditionKind, ExecutionDescriptorKind,
-    ExecutionObservationKind,
+    ConditionPosition, ExecutionCallResult, ExecutionCallee, ExecutionCondition, ExecutionConditionKind,
+    ExecutionDescriptorKind, ExecutionObservationKind,
 };
 pub use declaration::declared_execution_properties;
 pub use implication::{execution_condition_follows, execution_condition_is_implied, remap_execution_condition_inputs};

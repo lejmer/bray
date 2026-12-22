@@ -125,6 +125,13 @@ pub(super) enum ConditionJson {
         variant: String,
     },
     StaticAddress(Vec<String>),
+    Every {
+        position: u32,
+        start: Box<Self>,
+        end: Box<Self>,
+        condition: Box<Self>,
+    },
+    Position(u32),
     Elided,
 }
 
@@ -162,6 +169,13 @@ impl ConditionJson {
                 variant: variant.as_str().to_owned(),
             },
             Condition::StaticAddress(path) => Self::StaticAddress(path.iter().map(String::from).collect()),
+            Condition::Every { position, start, end, condition } => Self::Every {
+                position: *position,
+                start: Self::boxed(start),
+                end: Self::boxed(end),
+                condition: Self::boxed(condition),
+            },
+            Condition::Position(position) => Self::Position(*position),
             Condition::Elided => Self::Elided,
         }
     }
