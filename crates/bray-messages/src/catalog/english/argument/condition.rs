@@ -76,18 +76,11 @@ pub(crate) fn format_condition(condition: &DiagnosticCondition) -> String {
             match projection {
                 DiagnosticConditionProjection::Field(field) => format!("{value}.{}", bounded_snippet(field.as_str())),
                 DiagnosticConditionProjection::TupleElement(index) => format!("{value}.{index}"),
-                DiagnosticConditionProjection::Element(index) => {
-                    let text = format_condition(index);
+                DiagnosticConditionProjection::Element(index) => format!("{value}[{}]", format_index(index)),
+                DiagnosticConditionProjection::Slice { start, end } => {
+                    let [start, end] = [start, end].map(|bound| bound.as_deref().map(format_index).unwrap_or_default());
 
-                    // The brackets already group an operation such as `(index + 1)`.
-                    let text = match index.as_ref() {
-                        DiagnosticCondition::Operation { operands, .. } if operands.len() == 2 => {
-                            &text[1..text.len() - 1]
-                        }
-                        _ => &text,
-                    };
-
-                    format!("{value}[{text}]")
+                    format!("{value}[{start}..{end}]")
                 }
                 DiagnosticConditionProjection::NullableValue => format!("present_value({value})"),
             }
@@ -99,6 +92,16 @@ pub(crate) fn format_condition(condition: &DiagnosticCondition) -> String {
         DiagnosticCondition::StaticAddress(path) => format!("address_of({})", format_path(path)),
         DiagnosticCondition::Unknown => "unknown value".to_owned(),
         DiagnosticCondition::Elided => "...".to_owned(),
+    }
+}
+
+/// Formats an index. The brackets around it already group an operation such as `(index + 1)`.
+fn format_index(index: &DiagnosticCondition) -> String {
+    let text = format_condition(index);
+
+    match index {
+        DiagnosticCondition::Operation { operands, .. } if operands.len() == 2 => text[1..text.len() - 1].to_owned(),
+        _ => text,
     }
 }
 
@@ -216,8 +219,16 @@ mod tests {
         };
 
         assert_eq!(
-            format_condition(&component(DiagnosticConditionProjection::Element(Box::new(next)))),
+            format_condition(&component(DiagnosticConditionProjection::Element(Box::new(next.clone())))),
             "packet[index + 1]"
+        );
+
+        assert_eq!(
+            format_condition(&component(DiagnosticConditionProjection::Slice {
+                start: Some(Box::new(next)),
+                end: None
+            })),
+            "packet[index + 1..]"
         );
     }
 

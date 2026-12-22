@@ -59,8 +59,6 @@ define_interface_rules! {
         ProjectionPayloadFieldKind => "projection_payload_field_kind";
         /// A union payload projection names a field that its variant does not own.
         ProjectionPayloadFieldOwner => "projection_payload_field_owner";
-        /// An execution condition uses a projection kind that a condition cannot hold.
-        ProjectionKindUnsupported => "projection_kind_unsupported";
         /// An execution promise entry predicate has no condition.
         PromiseEntryWithoutCondition => "promise_entry_without_condition";
         /// An execution promise property has no execution domain with the same entry conditions.

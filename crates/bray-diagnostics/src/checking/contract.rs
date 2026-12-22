@@ -118,6 +118,13 @@ pub enum DiagnosticConditionProjection {
     TupleElement(u32),
     /// The element of an array or a slice at an index.
     Element(Box<DiagnosticCondition>),
+    /// The elements of an array or a slice from a start up to an end.
+    Slice {
+        /// The index of the first element, unless the slice starts with the sequence.
+        start: Option<Box<DiagnosticCondition>>,
+        /// The index after the last element, unless the slice ends with the sequence.
+        end: Option<Box<DiagnosticCondition>>,
+    },
     /// The present nullable payload.
     NullableValue,
 }

@@ -530,9 +530,16 @@ where
                     }))
                 ) =>
         {
-            // Name the evaluated range without inventing element contents.
-            // The enclosing borrow supplies access to the projected storage.
-            ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression))
+            let Some(sequence) = operation.operands().first() else {
+                return ExecutionCondition::unknown();
+            };
+
+            let bounds = operation.slice_bounds().expect("a checked slice retains its bounds");
+            let sequence = evaluate(*sequence);
+            let start = bounds.lower().map(&mut *evaluate);
+            let end = bounds.upper().map(evaluate);
+
+            sequence.slice(start, end)
         }
         operation
             if operation.kind() == bray_bound_tree::BoundStructuredExpressionKind::ElementIndex

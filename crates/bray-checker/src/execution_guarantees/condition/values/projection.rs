@@ -80,6 +80,19 @@ impl ExecutionCondition {
             return element.as_ref().clone();
         }
 
+        // Only a literal says which type an index has, so an element after an unknown start keeps its position.
+        if let (K::Slice { sequence, start, .. }, StorageProjection::ElementFromStart(position)) =
+            (self.kind(), projection)
+        {
+            let Some(start) = start else {
+                return sequence.as_ref().clone().project(projection);
+            };
+
+            if let Some(index) = start.position_after(position) {
+                return sequence.as_ref().clone().element(index);
+            }
+        }
+
         if let (K::Constructed(_, fields), StorageProjection::ElementFromEnd(index)) = (self.kind(), projection) {
             let Some(index) = u32::try_from(fields.len())
                 .ok()
@@ -182,6 +195,16 @@ impl ExecutionCondition {
             return Self::unknown();
         }
 
+        // An element of a slice is an element of the whole sequence.
+        if let K::Slice { sequence, start, .. } = self.kind() {
+            let index = match start {
+                Some(start) => start.as_ref().clone().plus(index),
+                None => index,
+            };
+
+            return sequence.as_ref().clone().element(index);
+        }
+
         match self.kind() {
             K::Updated { index: updated, element, .. } if **updated == index => return element.as_ref().clone(),
             K::Constructed(_, fields) => {
@@ -211,6 +234,82 @@ impl ExecutionCondition {
         Some(bray_bound_tree::StorageProjection::ElementFromStart(
             bray_symbols::SymbolOrdinal::new(u32::try_from(position).ok()?),
         ))
+    }
+
+    /// Returns the elements of a sequence from `start` up to `end`, or to its first and last element.
+    pub(crate) fn slice(self, start: Option<Self>, end: Option<Self>) -> Self {
+        if [Some(&self), start.as_ref(), end.as_ref()]
+            .into_iter()
+            .flatten()
+            .any(Self::contains_unknown)
+        {
+            return Self::unknown();
+        }
+
+        let start = start.filter(|start| start.integer().is_none_or(|(_, start)| start != 0.into()));
+
+        if start.is_none() && end.is_none() {
+            return self;
+        }
+
+        if let K::Borrowed(value) = self.kind() {
+            return value.as_ref().clone().slice(start, end).borrowed();
+        }
+
+        let (sequence, start, end) = match self.kind() {
+            // The bounds of a slice of a slice count from the start of the first one.
+            K::Slice { sequence, start: Some(outer), end: outer_end } => {
+                let after = |bound: Self| outer.as_ref().clone().plus(bound);
+
+                (
+                    Arc::clone(sequence),
+                    Some(start.map_or_else(|| outer.as_ref().clone(), after)),
+                    end.map(after).or_else(|| outer_end.as_deref().cloned()),
+                )
+            }
+            K::Slice { sequence, start: None, end: outer_end } => {
+                (Arc::clone(sequence), start, end.or_else(|| outer_end.as_deref().cloned()))
+            }
+            _ => (Arc::new(self), start, end),
+        };
+
+        Self::new(K::Slice {
+            sequence,
+            start: start.map(Arc::new),
+            end: end.map(Arc::new),
+        })
+    }
+
+    /// Returns the sum of two integers.
+    fn plus(self, other: Self) -> Self {
+        match (self.integer(), other.integer()) {
+            (Some((_, zero)), _) if zero == 0.into() => other,
+            (_, Some((_, zero))) if zero == 0.into() => self,
+            (Some((ty, left)), Some((_, right))) => Self::integer_literal(ty, left + right),
+            _ => Self::operation(bray_bound_tree::BoundOperator::Add, vec![self, other]),
+        }
+    }
+
+    fn integer_literal(ty: bray_symbols::TypeId, value: num_bigint::BigInt) -> Self {
+        let value = bray_symbols::ConstantValueKind::Integer(crate::constant::from_big_integer(value));
+
+        Self::new(K::Literal(bray_symbols::ConstantValueData::new(ty, value).into()))
+    }
+
+    /// Returns an integer literal and its type.
+    fn integer(&self) -> Option<(bray_symbols::TypeId, num_bigint::BigInt)> {
+        let K::Literal(value) = self.computed_value().kind() else {
+            return None;
+        };
+
+        Some((value.ty(), crate::execution_guarantees::solver::literal_integer(value)?))
+    }
+
+    /// Returns the index that lies `position` after this one, when this one is a literal.
+    fn position_after(&self, position: bray_symbols::SymbolOrdinal) -> Option<Self> {
+        let (ty, start) = self.integer()?;
+
+        Some(Self::integer_literal(ty, start + position.raw()))
     }
 
     /// Returns the elements of a sequence once the one at an index is another value.

@@ -97,7 +97,8 @@ impl ExecutionCondition {
                 crate::ExecutionConditionKind::Projection(_, parent) => {
                     value = value.nullable_payload_snapshot().unwrap_or(parent);
                 }
-                crate::ExecutionConditionKind::Element(sequence, _) => value = sequence,
+                crate::ExecutionConditionKind::Element(sequence, _)
+                | crate::ExecutionConditionKind::Slice { sequence, .. } => value = sequence,
                 // A constant has no storage. Each variable that starts as the constant is its own owner.
                 crate::ExecutionConditionKind::Input(name) if name.is_constant() => return None,
                 crate::ExecutionConditionKind::Input(_)
@@ -259,6 +260,7 @@ impl ExecutionCondition {
         match self.kind() {
             crate::ExecutionConditionKind::ValueAlias(left, right)
             | crate::ExecutionConditionKind::Element(left, right) => pending.extend([left.as_ref(), right.as_ref()]),
+            crate::ExecutionConditionKind::Slice { .. } => pending.extend(self.children()),
             crate::ExecutionConditionKind::Updated { sequence, index, element } => {
                 pending.extend([sequence.as_ref(), index.as_ref(), element.as_ref()]);
             }
@@ -365,6 +367,9 @@ impl ExecutionCondition {
                 crate::ExecutionConditionKind::ValueAlias(left, right)
                 | crate::ExecutionConditionKind::Element(left, right) => {
                     pending.extend([(left.as_ref(), live), (right.as_ref(), live)])
+                }
+                crate::ExecutionConditionKind::Slice { .. } => {
+                    pending.extend(condition.children().map(|part| (part, live)));
                 }
                 crate::ExecutionConditionKind::Updated { sequence, index, element } => pending.extend([
                     (sequence.as_ref(), live),

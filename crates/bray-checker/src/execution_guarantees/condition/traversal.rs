@@ -61,6 +61,13 @@ impl ExecutionCondition {
             K::Projection(field, value) => map(value).project(*field),
             K::Element(sequence, index) => map(sequence).element(map(index)),
             K::Updated { sequence, index, element } => map(sequence).updated(map(index), map(element)),
+            K::Slice { sequence, start, end } => {
+                let sequence = map(sequence);
+
+                let [start, end] = [start, end].map(|bound| bound.as_deref().map(&mut map));
+
+                sequence.slice(start, end)
+            }
             K::Offset(pointer, count) => map(pointer).offset(map(count)),
             K::Observation { owner, contents, kind } => {
                 Self::observe_retaining(map(owner), map(contents), *kind, Some(self))
@@ -131,7 +138,7 @@ impl ExecutionCondition {
             K::Projection(component, _) => {
                 components.insert(*component);
             }
-            K::Element(..) | K::Updated { .. } => {
+            K::Element(..) | K::Slice { .. } | K::Updated { .. } => {
                 components.insert(bray_bound_tree::StorageProjection::AnyElement);
             }
             K::Call(_, _, _, _, returned) => types.extend(returned.map(|returned| returned.ty)),
@@ -172,6 +179,11 @@ impl super::ExecutionConditionKind {
                 third = Some(element.as_ref());
 
                 (Some(sequence.as_ref()), Some(index.as_ref()), &[][..], &[][..])
+            }
+            K::Slice { sequence, start, end } => {
+                third = end.as_deref();
+
+                (Some(sequence.as_ref()), start.as_deref(), &[][..], &[][..])
             }
             K::Observation { owner, contents, .. } => (Some(owner.as_ref()), Some(contents.as_ref()), &[][..], &[][..]),
             K::Constructed(base, fields) => (Some(base.as_ref()), None, &[][..], fields.as_ref()),

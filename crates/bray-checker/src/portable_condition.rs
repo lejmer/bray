@@ -142,6 +142,21 @@ fn condition<C: CheckerRequestContext + ?Sized>(
             value: Box::new(condition(scope, sequence, budget)?),
             projection: Projection::Element(Box::new(condition(scope, index, budget)?)),
         },
+        crate::ExecutionConditionKind::Slice { sequence, start, end } => {
+            let value = Box::new(condition(scope, sequence, budget)?);
+
+            let mut bound = |bound: &Option<std::sync::Arc<ExecutionCondition>>| {
+                bound
+                    .as_deref()
+                    .map(|bound| condition(scope, bound, budget).map(Box::new))
+                    .transpose()
+            };
+
+            Condition::Projection {
+                value,
+                projection: Projection::Slice { start: bound(start)?, end: bound(end)? },
+            }
+        }
         crate::ExecutionConditionKind::Variant(variant) => {
             Condition::Named(declaration_path(scope.context(), (*variant).into())?)
         }

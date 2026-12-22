@@ -1,6 +1,7 @@
 mod accessibility;
 mod arithmetic;
 mod call_facts;
+mod clauses;
 mod cleanup_shapes;
 mod constants;
 mod default_arguments;

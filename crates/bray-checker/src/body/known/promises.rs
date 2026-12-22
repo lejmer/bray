@@ -564,7 +564,7 @@ impl<'body> BodyPremises<'body> {
 }
 
 /// Returns the condition that all of some conditions hold.
-fn all_of(mut conditions: Vec<ExecutionCondition>) -> ExecutionCondition {
+pub(super) fn all_of(mut conditions: Vec<ExecutionCondition>) -> ExecutionCondition {
     match conditions.len() {
         1 => conditions.remove(0),
         _ => ExecutionCondition::operation(BoundOperator::LogicalAnd, conditions),

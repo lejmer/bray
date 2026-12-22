@@ -5,6 +5,7 @@ use std::rc::Rc;
 use bray_bound_tree::{BoundOperator, StorageProjection};
 use bray_ir::{MirOperationKind, MirStorageId, MirUnitKey, MirValueOrigin};
 use bray_symbols::{AnySymbolId, ConstantValueData, ConstantValueKind, SemanticValueStoreError, TypeData, TypeId};
+use num_bigint::BigInt;
 
 use super::super::find::{BodyPremises, Fact};
 use super::super::paths::not;
@@ -31,6 +32,8 @@ pub(in crate::body) struct ImpliedFacts {
     kept: RefCell<HashMap<BodyValueName, bool>>,
     /// Whether the body names an element of a sequence by an index that isn't a constant.
     has_indices: OnceCell<bool>,
+    /// Whether the body borrows a range of a sequence.
+    pub(super) borrows_slices: OnceCell<bool>,
     /// Where the references in the body's storage may still be used.
     pub(super) live: OnceCell<BackwardResults<LivenessState>>,
     /// Which storage of the body may hold a value, at the entry of each block.
@@ -39,9 +42,11 @@ pub(in crate::body) struct ImpliedFacts {
 
 impl BodyPremises<'_> {
     /// Returns what holds because a condition names calls to `const` functions, values whose types require something, and
-    /// elements of a sequence that the body changed.
+    /// elements of a slice or of a sequence that the body changed.
     pub(in crate::body::known) fn implied_by(&self, condition: &ExecutionCondition) -> Rc<[Fact]> {
-        if self.clauses.types.is_empty() && !self.has_indices() {
+        let names_elements = self.has_indices() || self.borrows_slices() || condition.names_slice();
+
+        if self.clauses.types.is_empty() && !names_elements {
             return self.callees.named_by(condition);
         }
 
@@ -65,8 +70,8 @@ impl BodyPremises<'_> {
 
                     let (declaration, required) = match self.required_of(value, &declarations) {
                         Some((declaration, required)) => (Some(declaration), required),
-                        None => match self.chosen(value) {
-                            Some(chosen) => (None, chosen),
+                        None => match self.chosen(value).or_else(|| self.known_of_slice(value)) {
+                            Some(known) => (None, known),
                             None => return,
                         },
                     };
@@ -366,9 +371,18 @@ impl BodyPremises<'_> {
                         StorageProjection::ActiveUnionPayloadField { variant, .. } => {
                             missing.push(not(owner.as_ref().clone().matches_variant(*variant)));
                         }
-                        // An array has the element whatever its length is.
-                        StorageProjection::ElementFromStart(_)
-                            if matches!(self.constants.type_data(type_of(owner)?), TypeData::Array { .. }) => {}
+                        StorageProjection::ElementFromStart(position) => {
+                            let ty = type_of(owner)?;
+
+                            // An array has the element whatever its length is.
+                            if !matches!(self.constants.type_data(ty), TypeData::Array { .. }) {
+                                let (_, returned) = self.length?;
+
+                                let position = integer(returned.ty, BigInt::from(position.raw()));
+
+                                missing.push(compare(BoundOperator::GreaterEqual, position, self.length(owner, ty)?));
+                            }
+                        }
                         _ => return None,
                     }
 

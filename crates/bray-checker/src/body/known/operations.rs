@@ -11,7 +11,7 @@ use bray_symbols::{
 use num_bigint::BigInt;
 
 use super::find::{BodyPremises, Fact, KnownFacts, OperationFacts};
-use super::promises::integer;
+use super::promises::{all_of, integer};
 use super::requirements::{DecidedValues, ValueChecks};
 use crate::ExecutionCondition;
 use crate::body::accesses::source;
@@ -529,12 +529,20 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
         }
 
         if let MirOperationKind::Borrow { place, .. } = operation.kind() {
-            let extent = self.premises.slice_extent(place, terms)?;
+            let length = self.premises.slice_extent(place, terms).and_then(|extent| {
+                let length = self.premises.length(&name, place.ty())?;
 
-            return self
+                Some(ExecutionCondition::value_alias(length, extent))
+            });
+
+            let slice = self
                 .premises
-                .length(&name, place.ty())
-                .map(|length| ExecutionCondition::value_alias(length, extent));
+                .slice_of(place, terms)
+                .map(|slice| ExecutionCondition::value_alias(name, slice));
+
+            let known = length.into_iter().chain(slice).collect::<Vec<_>>();
+
+            return (!known.is_empty()).then(|| all_of(known));
         }
 
         // What a condition calculates has no other name.

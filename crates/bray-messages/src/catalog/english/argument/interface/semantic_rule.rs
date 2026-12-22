@@ -32,7 +32,6 @@ pub(super) const fn format_english_interface_semantic_rule(rule: Rule) -> &'stat
             "projects a union payload through a symbol that is not a union payload field"
         }
         Rule::ProjectionPayloadFieldOwner => "projects a union payload field that its variant does not own",
-        Rule::ProjectionKindUnsupported => "uses a projection kind that an execution condition cannot hold",
         Rule::PromiseEntryWithoutCondition => "gives an execution promise an entry predicate without a condition",
         Rule::PromiseWithoutDomain => {
             "promises an execution property that no execution domain with the same entry conditions provides"

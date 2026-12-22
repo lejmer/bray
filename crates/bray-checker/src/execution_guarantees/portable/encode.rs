@@ -207,6 +207,27 @@ impl<'a> ConditionEncoder<'a> {
         Ok(term)
     }
 
+    fn encode_all(
+        &mut self,
+        conditions: &[ExecutionCondition],
+    ) -> Result<Option<Vec<ConstantTermId>>, SemanticValueStoreError> {
+        conditions.iter().map(|condition| self.encode(condition)).collect()
+    }
+
+    fn encode_unary(
+        &mut self,
+        operation: ConstantUnaryOperation,
+        operand: &ExecutionCondition,
+    ) -> Result<Option<ConstantTermId>, SemanticValueStoreError> {
+        let Some(operand) = self.encode(operand)? else {
+            return Ok(None);
+        };
+
+        self.values
+            .intern_constant_term(ConstantTermData::Unary { operation, operand })
+            .map(Some)
+    }
+
     fn encode_part(
         &mut self,
         condition: &ExecutionCondition,
@@ -291,44 +312,14 @@ impl<'a> ConditionEncoder<'a> {
                     operand,
                 }
             }
-            K::Borrowed(value) => {
-                let Some(operand) = self.encode(value)? else {
-                    return Ok(None);
-                };
-
-                ConstantTermData::Unary {
-                    operation: ConstantUnaryOperation::BorrowObservation,
-                    operand,
-                }
-            }
+            K::Borrowed(value) => return self.encode_unary(ConstantUnaryOperation::BorrowObservation, value),
             K::Entry { condition, captured: false } => {
-                let Some(operand) = self.encode(condition)? else {
-                    return Ok(None);
-                };
-
-                ConstantTermData::Unary {
-                    operation: ConstantUnaryOperation::EntryCondition,
-                    operand,
-                }
+                return self.encode_unary(ConstantUnaryOperation::EntryCondition, condition);
             }
             K::Entry { captured: true, .. } => return Ok(None),
-            K::Trusted(value) => {
-                let Some(operand) = self.encode(value)? else {
-                    return Ok(None);
-                };
-
-                ConstantTermData::Unary {
-                    operation: ConstantUnaryOperation::PredicateTrust,
-                    operand,
-                }
-            }
+            K::Trusted(value) => return self.encode_unary(ConstantUnaryOperation::PredicateTrust, value),
             K::Operation(operator, operands) => {
-                let terms = operands
-                    .iter()
-                    .map(|operand| self.encode(operand))
-                    .collect::<Result<Option<Vec<_>>, _>>()?;
-
-                let Some(terms) = terms else {
+                let Some(terms) = self.encode_all(operands)? else {
                     return Ok(None);
                 };
 
@@ -351,11 +342,7 @@ impl<'a> ConditionEncoder<'a> {
                 }
             }
             K::Call(callable, implementation, witnesses, arguments, returned) => {
-                let Some(arguments) = arguments
-                    .iter()
-                    .map(|argument| self.encode(argument))
-                    .collect::<Result<Option<Vec<_>>, _>>()?
-                else {
+                let Some(arguments) = self.encode_all(arguments)? else {
                     return Ok(None);
                 };
 
@@ -377,12 +364,7 @@ impl<'a> ConditionEncoder<'a> {
                 call
             }
             K::Predicate(predicate, substitution, arguments) => {
-                let terms = arguments
-                    .iter()
-                    .map(|argument| self.encode(argument))
-                    .collect::<Result<Option<Vec<_>>, _>>()?;
-
-                let Some(arguments) = terms else {
+                let Some(arguments) = self.encode_all(arguments)? else {
                     return Ok(None);
                 };
 
@@ -412,6 +394,30 @@ impl<'a> ConditionEncoder<'a> {
                 ConstantTermData::Projection(ConstantProjection::new(
                     sequence,
                     ConstantProjectionKind::ArrayElement(index),
+                ))
+            }
+            K::Slice { sequence, start, end } => {
+                let Some(sequence) = self.encode(sequence)? else {
+                    return Ok(None);
+                };
+
+                let mut bounds = [None, None];
+
+                for (bound, value) in bounds.iter_mut().zip([start, end]) {
+                    if let Some(value) = value {
+                        let Some(value) = self.encode(value)? else {
+                            return Ok(None);
+                        };
+
+                        *bound = Some(value);
+                    }
+                }
+
+                let [lower, upper] = bounds;
+
+                ConstantTermData::Projection(ConstantProjection::new(
+                    sequence,
+                    ConstantProjectionKind::ArraySlice { lower, upper },
                 ))
             }
             K::Unknown
