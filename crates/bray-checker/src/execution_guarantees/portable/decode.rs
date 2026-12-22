@@ -214,6 +214,9 @@ impl ExecutionCondition {
             K::BodyValue(name, ty) => Self::new(K::BodyOwner(*name, *ty)),
             // An index says which element it is by what it contains.
             K::Element(sequence, index) => sequence.as_owner().element(index.as_ref().clone()),
+            K::Slice { sequence, start, end } => {
+                sequence.as_owner().slice(start.as_deref().cloned(), end.as_deref().cloned())
+            }
             K::Updated { sequence, index, element } => {
                 sequence.as_owner().updated(index.as_ref().clone(), element.as_owner())
             }
@@ -458,13 +461,21 @@ fn decode_term(
         ConstantTermData::Projection(projection) => {
             let subject = decode_part(values, projection.subject(), inputs, parts)?;
 
-            if let ConstantProjectionKind::ArrayElement(index) = projection.kind() {
-                let index = match inputs.contents {
-                    Some(contents) => decode_part(values, index, *contents, &mut HashMap::new())?,
-                    None => decode_part(values, index, inputs, parts)?,
-                };
+            // An index says which element it is by what it contains.
+            let mut decode_index = |index| match inputs.contents {
+                Some(contents) => decode_part(values, index, *contents, &mut HashMap::new()),
+                None => decode_part(values, index, inputs, parts),
+            };
 
-                return Ok(subject.element(index));
+            match projection.kind() {
+                ConstantProjectionKind::ArrayElement(index) => return Ok(subject.element(decode_index(index)?)),
+                ConstantProjectionKind::ArraySlice { lower, upper } => {
+                    let lower = lower.map(&mut decode_index).transpose()?;
+                    let upper = upper.map(&mut decode_index).transpose()?;
+
+                    return Ok(subject.slice(lower, upper));
+                }
+                _ => {}
             }
 
             crate::storage::constant_storage_projection(projection.kind())

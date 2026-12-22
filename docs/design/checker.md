@@ -295,6 +295,9 @@ from one question to the next, separately for each group of facts that share val
 point and takes back the ones that no longer hold together with everything that followed from them, so the order in which
 points are asked changes the cost of an answer but never the answer.
 
+A condition names a slice by its sequence and its bounds, and the terms of a body name one the same way. A clause and a
+body that take the same slice then speak of the same value, whatever wrote the bounds.
+
 A type's requirements are both premises and obligations. A proof may assume them of any value that a condition mentions,
 as long as the body didn't make that value or change a part of it. A value that the body makes or changes owes them
 where the body next uses it whole or replaces it, and where the body is done with it while others can still reach it. A

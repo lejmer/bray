@@ -1,4 +1,5 @@
 use std::cmp::Ordering;
+use std::sync::Arc;
 
 use super::model::{ConditionNode, ExecutionCondition, ExecutionConditionKind};
 
@@ -91,6 +92,23 @@ impl ConditionNode {
             ) => child(sequence, other_sequence)
                 .then_with(|| child(index, other_index))
                 .then_with(|| child(element, other_element)),
+            (
+                C::Slice { sequence, start, end },
+                C::Slice {
+                    sequence: other_sequence,
+                    start: other_start,
+                    end: other_end,
+                },
+            ) => {
+                let mut bound = |bound: &Option<Arc<_>>, other: &Option<Arc<_>>| match (bound, other) {
+                    (Some(bound), Some(other)) => child(bound, other),
+                    _ => bound.is_some().cmp(&other.is_some()),
+                };
+
+                bound(start, other_start)
+                    .then_with(|| bound(end, other_end))
+                    .then_with(|| child(sequence, other_sequence))
+            }
             (C::Operation(operator, operands), C::Operation(other_operator, other_operands)) => operator
                 .cmp(other_operator)
                 .then_with(|| compare_operands(operands, other_operands, child)),
@@ -144,6 +162,7 @@ impl ConditionNode {
                 | C::Call(..)
                 | C::Projection(..)
                 | C::Element(..)
+                | C::Slice { .. }
                 | C::Updated { .. }
                 | C::Repeated(_)
                 | C::Offset(..)

@@ -9,6 +9,7 @@ mod goals;
 mod implied;
 mod lifecycle;
 mod points;
+mod slices;
 
 pub(super) use changed::{ChangedValue, ValueTerms};
 pub(super) use goals::{DecidedValues, ValueChecks};

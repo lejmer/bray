@@ -117,6 +117,13 @@ pub enum ExecutionConditionKind {
     Projection(bray_bound_tree::StorageProjection, Arc<ExecutionCondition>),
     /// The element of a sequence at an index that isn't a constant.
     Element(Arc<ExecutionCondition>, Arc<ExecutionCondition>),
+    /// The elements of a sequence from `start` up to `end`. Without them, the slice starts with the first element and
+    /// goes on to the last one.
+    Slice {
+        sequence: Arc<ExecutionCondition>,
+        start: Option<Arc<ExecutionCondition>>,
+        end: Option<Arc<ExecutionCondition>>,
+    },
     /// The elements of a sequence, with another one at an index that isn't a constant.
     Updated {
         sequence: Arc<ExecutionCondition>,
@@ -159,6 +166,7 @@ pub(in crate::execution_guarantees) struct ConditionNode {
     // The highest join path number that this condition names, or zero.
     join_path: u32,
     depth: u32,
+    names_slice: bool,
     // The cache below is a memo of the fields above. Hashing, equality and
     // ordering must never read it, because conditions are map and set keys and
     // `clippy.toml` exempts this type from `mutable_key_type` on that basis.
@@ -198,12 +206,14 @@ impl ConditionNode {
         };
 
         let mut depth = 1;
+        let mut names_slice = matches!(kind, ExecutionConditionKind::Slice { .. });
 
         // One pass keeps node construction to a single child iterator.
         let _ = kind.try_for_each_structural_child(&mut |child| {
             roots |= child.0.roots;
             join_path = join_path.max(child.0.join_path);
             depth = depth.max(child.0.depth + 1);
+            names_slice |= child.0.names_slice;
 
             std::ops::ControlFlow::Continue(())
         });
@@ -215,6 +225,7 @@ impl ConditionNode {
             roots,
             join_path,
             depth,
+            names_slice,
             values: OnceLock::new(),
             interned: false,
         }
@@ -266,6 +277,11 @@ impl ExecutionCondition {
     /// How many operations are nested in the condition.
     pub(in crate::execution_guarantees) fn depth(&self) -> u32 {
         self.0.depth
+    }
+
+    /// Whether some part of the condition is a slice of a sequence.
+    pub(crate) fn names_slice(&self) -> bool {
+        self.0.names_slice
     }
 
     pub(in crate::execution_guarantees) fn address(&self) -> usize {
@@ -384,6 +400,12 @@ impl ExecutionCondition {
                 sequence.contains_trusted_in(seen, true)
                     || index.contains_trusted_in(seen, true)
                     || element.contains_trusted_in(seen, pending)
+            }
+            ExecutionConditionKind::Slice { sequence, start, end } => {
+                let bounds = start.iter().chain(end);
+
+                sequence.contains_trusted_in(seen, true)
+                    || bounds.into_iter().any(|bound| bound.contains_trusted_in(seen, true))
             }
             ExecutionConditionKind::Trusted(_) => true,
             ExecutionConditionKind::Operation(_, operands)
