@@ -9,7 +9,7 @@ use bray_project::ProjectGraph;
 use bray_standard_library::StandardLibraryRoot;
 use bray_target::TargetIdentity;
 use bray_tooling::MessageCatalogSelection;
-use crossbeam_channel::{RecvTimeoutError, Sender};
+use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
 use serde_json::Value;
 
 use super::client::ClientConfiguration;
@@ -141,6 +141,12 @@ pub(super) fn run_event_loop(
 
     std::thread::spawn(move || freed.into_iter().for_each(drop));
 
+    let (tasks, queued_tasks) = crossbeam_channel::unbounded();
+
+    for _ in 0..worker_count {
+        spawn_worker(queued_tasks.clone(), sender.clone(), Arc::clone(&work.execute));
+    }
+
     let mut session = Session::new(
         output,
         workspace,
@@ -153,7 +159,9 @@ pub(super) fn run_event_loop(
         session.start_update(Instant::now());
 
         while let Some(task) = session.next_task(worker_count) {
-            spawn_task(task, session.renderer(), sender.clone(), Arc::clone(&work.execute));
+            tasks
+                .send((task, session.renderer()))
+                .expect("the workers run as long as the event loop");
         }
 
         if session.is_finished() {
@@ -201,22 +209,27 @@ fn spawn_reader(mut input: Box<dyn Read + Send>, sender: Sender<Event>) {
     });
 }
 
-fn spawn_task(task: PendingTask, renderer: DiagnosticRenderer, sender: Sender<Event>, executor: QueryExecutor) {
+/// Starts a thread that runs queries one after another until the event loop ends.
+fn spawn_worker(tasks: Receiver<(PendingTask, DiagnosticRenderer)>, sender: Sender<Event>, execute: QueryExecutor) {
     std::thread::spawn(move || {
-        let completion = matches!(task.query, Query::Completion(_));
+        for (task, renderer) in tasks {
+            let completion = matches!(task.query, Query::Completion(_));
 
-        let result = contain(|| executor(&task.document, task.query, renderer, &task.cancellation))
-            .unwrap_or_else(|panic| Err(QueryError::Panicked(panic)));
+            let result = contain(|| execute(&task.document, task.query, renderer, &task.cancellation))
+                .unwrap_or_else(|panic| Err(QueryError::Panicked(panic)));
 
-        let completed = CompletedTask {
-            task: task.task,
-            id: task.id,
-            document: task.document,
-            completion,
-            result,
-        };
+            let completed = CompletedTask {
+                task: task.task,
+                id: task.id,
+                document: task.document,
+                completion,
+                result,
+            };
 
-        let _ = sender.send(Event::Completed(completed));
+            if sender.send(Event::Completed(completed)).is_err() {
+                break;
+            }
+        }
     });
 }
 
