@@ -305,7 +305,13 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
                     };
                 });
 
-                if !matches!(kind, MirOperationKind::Borrow { kind: BorrowKind::Shared, place } if place.projections().is_empty())
+                let only_observes = match kind {
+                    MirOperationKind::Borrow { kind: BorrowKind::Shared, place } => place.projections().is_empty(),
+                    MirOperationKind::SliceLength(_) => true,
+                    _ => false,
+                };
+
+                if !only_observes
                     && (!scalar_operands
                         || !matches!(
                             kind,

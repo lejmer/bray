@@ -91,6 +91,7 @@ pub(super) fn validate_operation(
             validate_runtime_role(unit, *runtime, RuntimeAbiRole::ReportConsumer, site)?;
         }
         MirOperationKind::Borrow { place, .. }
+        | MirOperationKind::SliceLength(place)
         | MirOperationKind::Quiesce { place, .. }
         | MirOperationKind::ReleaseBuffer { place, .. }
         | MirOperationKind::ReleaseOwnedStorage { place, .. }
@@ -222,6 +223,7 @@ fn allows_operation(block_kind: MirBlockKind, kind: &MirOperationKind) -> bool {
         | MirOperationKind::SuppressReport { .. }
         | MirOperationKind::ReportPanic { .. }
         | MirOperationKind::Borrow { .. }
+        | MirOperationKind::SliceLength(_)
         | MirOperationKind::TraitView { .. }
         | MirOperationKind::TraitViewMethod { .. }
         | MirOperationKind::Unary { .. }
@@ -251,6 +253,7 @@ fn validate_operation_result(
         MirOperationKind::AnonymousCallable(_)
             | MirOperationKind::DeclaredCallable(_)
             | MirOperationKind::Borrow { .. }
+            | MirOperationKind::SliceLength(_)
             | MirOperationKind::TraitView { .. }
             | MirOperationKind::TraitViewMethod { .. }
             | MirOperationKind::Unary { .. }

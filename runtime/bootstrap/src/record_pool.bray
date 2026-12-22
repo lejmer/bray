@@ -149,7 +149,7 @@ trusted internal func record(pos pool: &mut ReportPool, pos handle: usize) -> &m
     let mut high: usize = slabs.length();
 
     // Stable opaque ordinals select owned storage without reconstructing addresses.
-    while low + 1 < high
+    while high - low > 1
     {
         let middle: usize = low + (high - low) / 2;
 
@@ -163,10 +163,21 @@ trusted internal func record(pos pool: &mut ReportPool, pos handle: usize) -> &m
         }
     }
 
-    let first: usize = slabs[low].first;
-    let records: &mut [ReportRecord] = trusted std.memory.initialized_slice_mut<ReportRecord>(&mut slabs[low].records);
+    if low < slabs.length() && slabs[low].first <= handle
+    {
+        let offset: usize = handle - slabs[low].first;
 
-    return &mut records[handle - first];
+        let records: &mut [ReportRecord] = trusted std.memory.initialized_slice_mut<ReportRecord>(
+            &mut slabs[low].records
+        );
+
+        if offset < records.length()
+        {
+            return &mut records[offset];
+        }
+    }
+
+    trusted core.target.abort();
 }
 
 trusted internal func activate_record(pos pool: &mut ReportPool) -> usize

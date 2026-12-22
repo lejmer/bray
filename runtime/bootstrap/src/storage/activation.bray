@@ -15,7 +15,7 @@ trusted internal func slot(pos shape: &mut Shape, pos ordinal: usize) -> &mut Sl
         let mut low: usize = 0;
         let mut high: usize = slabs.length();
 
-        while low + 1 < high
+        while high - low > 1
         {
             let middle: usize = low + (high - low) / 2;
 
@@ -29,10 +29,16 @@ trusted internal func slot(pos shape: &mut Shape, pos ordinal: usize) -> &mut Sl
             }
         }
 
-        let first: usize = slabs[low].first;
-        let entries = trusted std.memory.initialized_slice_mut<Slot>(&mut slabs[low].slots);
+        if low < slabs.length() && slabs[low].first <= ordinal
+        {
+            let offset: usize = ordinal - slabs[low].first;
+            let entries = trusted std.memory.initialized_slice_mut<Slot>(&mut slabs[low].slots);
 
-        return &mut entries[ordinal - first];
+            if offset < entries.length()
+            {
+                return &mut entries[offset];
+            }
+        }
     }
 
     trusted core.target.abort();

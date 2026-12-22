@@ -132,7 +132,8 @@ fn suspects(unit: &MirUnit, facts: &BodyFacts, loans: &Loans<'_>, block: MirBloc
     let mut handed_over = Vec::new();
 
     let mut check = |location, point, storage, projections: &[MirProjection], effect| {
-        if effect == MirPlaceEffect::End {
+        // The access to the elements comes right after their number is read.
+        if matches!(effect, MirPlaceEffect::End | MirPlaceEffect::Measure) {
             return;
         }
 

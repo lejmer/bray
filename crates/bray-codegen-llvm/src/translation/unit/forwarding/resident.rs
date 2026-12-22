@@ -282,6 +282,7 @@ fn consumed_before_calls(unit: &MirUnit, start: MirBlockId, storage: MirStorageI
                 kind,
                 MirOperationKind::Store { .. }
                     | MirOperationKind::Borrow { .. }
+                    | MirOperationKind::SliceLength(_)
                     | MirOperationKind::Unary { .. }
                     | MirOperationKind::Binary { .. }
                     | MirOperationKind::Aggregate(_)

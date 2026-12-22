@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use bray_mir_construction::MirConstructionCapability;
 use bray_symbols::{ConstantValueId, TypeId};
 
-use super::checks::unread_predicates;
+use super::checks::{unread_comparisons, unread_predicates};
 use super::merge::merge_blocks;
 use crate::unit::reconstruction::reaches_every_block;
 use crate::walk::{for_each_operation_storage, for_each_terminator_storage};
@@ -46,7 +46,10 @@ pub fn prune_cleanup(
     };
 
     let routes = CollectionStates::new(&unit, &reported).possible_routes();
-    let unread = unread_predicates(&unit);
+    let mut unread = unread_predicates(&unit);
+
+    unread.extend(unread_comparisons(&unit));
+
     let unit = edited(capability, unit, &routes, &unread)?;
 
     let mut omitted = unobservable_shields(&unit, |_| false);

@@ -92,6 +92,8 @@ pub enum MirOperationKind {
         /// Borrowed place.
         place: MirPlace,
     },
+    /// Read how many elements the slice at a place has.
+    SliceLength(MirPlace),
     /// Erase a checked concrete borrow while retaining its selected implementation table.
     TraitView {
         /// Borrow of the concrete storage, with its original authority.

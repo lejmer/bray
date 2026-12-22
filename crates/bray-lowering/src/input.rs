@@ -4,7 +4,7 @@ mod storage;
 
 pub use model::LoweringInput;
 pub use requirements::{
-    AssertedPostcondition, AssertedPostconditions, ClauseCheck, EntryCheck, ErasedRequirementReports,
+    AssertedPostcondition, AssertedPostconditions, BoundsReports, ClauseCheck, EntryCheck, ErasedRequirementReports,
     InvokedDeclaration, OperatorChecks,
 };
 

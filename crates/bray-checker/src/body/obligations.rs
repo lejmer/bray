@@ -327,6 +327,7 @@ pub struct Obligations<'body> {
     known: OnceCell<KnownFacts>,
     /// The trusted predicates that the body's evidence applies to values, found when something first asks for one.
     vouched: OnceCell<Vec<ExecutionCondition>>,
+    decided: OnceCell<BTreeMap<MirBlockId, bool>>,
 }
 
 impl<'body> Obligations<'body> {
@@ -370,6 +371,7 @@ impl<'body> Obligations<'body> {
             },
             known: OnceCell::new(),
             vouched: OnceCell::new(),
+            decided: OnceCell::new(),
         }
     }
 
@@ -593,27 +595,14 @@ impl<'body> Obligations<'body> {
     }
 
     /// Decides the asserted checks of the body. A check without a result here stays for run time.
-    pub fn decided_checks(&self) -> Result<BTreeMap<MirBlockId, bool>, SemanticValueStoreError> {
-        let mut decided = BTreeMap::new();
-
-        for block in self.premises.unit.asserted_checks() {
-            // Nothing holds in a block that control never reaches.
-            if self.premises.facts.position(*block).is_none() {
-                continue;
-            }
-
-            let MirTerminatorKind::Branch { condition, .. } = self.premises.block(*block).terminator().kind() else {
-                panic!("the asserted check of {block:?} is a branch");
-            };
-
-            let location = BodyLocation::Terminator(*block);
-
-            if let Some(holds) = self.decide(location, &self.premises.terms.operand_at(location, condition))? {
-                decided.insert(*block, holds);
-            }
+    pub fn decided_checks(&self) -> Result<&BTreeMap<MirBlockId, bool>, SemanticValueStoreError> {
+        if let Some(decided) = self.decided.get() {
+            return Ok(decided);
         }
 
-        Ok(decided)
+        let decided = self.premises.decided_checks(self.known()?)?;
+
+        Ok(self.decided.get_or_init(|| decided))
     }
 
     /// Returns what the body has to prove at the end of some blocks, where what is known there doesn't prove it.
@@ -1067,9 +1056,8 @@ mod tests {
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, &conditions);
         let own = BodyClauses { requires: &requires, inputs: &[ty], ..NO_CLAUSES };
 
-        let decided = Obligations::new(&unit, &facts, &terms, &constants, own, BodyTypes::default(), &NO_CALLEES)
-            .decided_checks()
-            .expect("test conditions decode");
+        let obligations = Obligations::new(&unit, &facts, &terms, &constants, own, BodyTypes::default(), &NO_CALLEES);
+        let decided = obligations.decided_checks().expect("test conditions decode");
 
         assert_eq!(decided.get(&entry), Some(&true));
         assert_eq!(decided.get(&third), None);

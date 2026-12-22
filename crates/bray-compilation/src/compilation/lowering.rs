@@ -13,6 +13,7 @@ mod end_calls;
 mod ended;
 mod guarded;
 mod implementations;
+mod index_checks;
 mod kept_fields;
 mod limited;
 mod packed_borrows;

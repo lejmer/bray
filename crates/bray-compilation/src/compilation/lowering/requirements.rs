@@ -555,7 +555,7 @@ impl Compilation {
     /// Interns the report of a failed contract assertion without a message, which names its
     /// condition `term` as diagnostics show it. `arguments` names the callable inputs that the
     /// condition reads, receiver first.
-    fn condition_report(
+    pub(super) fn condition_report(
         &self,
         term: ConstantTermId,
         arguments: &[Option<DiagnosticName>],

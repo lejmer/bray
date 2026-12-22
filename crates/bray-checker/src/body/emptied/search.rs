@@ -74,6 +74,8 @@ pub(super) struct Search<'body> {
     pub(super) written: HashSet<MirOperationId>,
     /// The storage whose scope ends before an operation, or on the way out of a block.
     pub(super) ended: HashMap<BodyLocation, Vec<MirStorageId>>,
+    /// Whether each check that the body decides holds. Control never leaves it the other way.
+    decided: &'body BTreeMap<MirBlockId, bool>,
 }
 
 impl<'body> Search<'body> {
@@ -113,6 +115,7 @@ impl<'body> Search<'body> {
             restored: HashMap::new(),
             written: handed_on.address_only_borrows(unit),
             ended,
+            decided: obligations.decided_checks()?,
         };
 
         for block in facts.order() {
@@ -231,6 +234,25 @@ impl<'body> Search<'body> {
 
         self.moves[moved].exact.is_some_and(|exact| {
             exact != loan && loans.loan(exact).place().storage() == loans.loan(loan).place().storage()
+        })
+    }
+
+    /// Whether a check that the body decides never leaves for a block.
+    fn is_never_taken(&self, check: MirBlockId, target: MirBlockId) -> bool {
+        self.decided.get(&check).is_some_and(|holds| {
+            let MirTerminatorKind::Branch { then_edge, else_edge, .. } =
+                body_block(self.ownership.unit, check).terminator().kind()
+            else {
+                panic!("the asserted check of {check:?} is a branch");
+            };
+
+            let taken = if *holds {
+                then_edge
+            } else {
+                else_edge
+            };
+
+            taken.target() != target
         })
     }
 
@@ -369,7 +391,10 @@ impl ForwardAnalysis for Search<'_> {
     }
 
     fn apply_edge(&self, state: &mut Self::State, block: MirBlockId, successor: &MirSuccessor<'_>) {
-        if fails(self.ownership.unit, block, successor.target()) && ends_with_total_call(self.ownership.unit, block) {
+        let unit = self.ownership.unit;
+        let target = successor.target();
+
+        if self.is_never_taken(block, target) || fails(unit, block, target) && ends_with_total_call(unit, block) {
             state.clear();
         }
     }

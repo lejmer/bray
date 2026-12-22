@@ -193,7 +193,16 @@ impl Lowerer<'_> {
                 )));
             };
 
-            current = continuation;
+            let sequence = MirPlace::new(storage, lowered, source_type);
+
+            current = self.lower_bounds_checks(
+                self.projection_expression(expression, projections.len() - 1 - index),
+                continuation,
+                &sequence,
+                &kind,
+            )?;
+
+            lowered = sequence.projections().to_vec();
             lowered.push(MirProjection::new(kind, source_type, result_type));
             source_type = result_type;
         }

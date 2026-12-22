@@ -80,7 +80,7 @@ trusted internal func try_register(
 ) -> Result<(u32, u64), usize>
     requires(trusted retained(owner = owner), trusted bray.runtime.bootstrap.event.callback_owned(owner = callback))
     ensures(trusted retained(owner = owner), trusted bray.runtime.bootstrap.event.callback_owned(owner = callback))
-    uses(intrinsic)
+    uses(intrinsic, raw_memory)
 {
     let value = trusted domain(owner);
     let mut guard = trusted lock(value);
@@ -143,7 +143,7 @@ trusted internal func try_register(
 
         let last = entries.initialized - 1;
 
-        sift_up(&mut entries, last);
+        sift_up(trusted std.memory.initialized_slice_mut<Entry>(&mut entries), last);
 
         let admitted: (u32, u64) = (0, identity);
 

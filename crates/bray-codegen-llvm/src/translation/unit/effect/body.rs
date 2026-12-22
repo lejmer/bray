@@ -71,6 +71,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     Some(pointer.into())
                 }
             }
+            MirOperationKind::SliceLength(place) => {
+                let PlacePointer { pointer, .. } = self.located_place(place)?;
+
+                let (_, length) = self.unsized_slice_parts(pointer, place.ty())?;
+
+                Some(length.into())
+            }
             MirOperationKind::TraitView { operand, entries } => {
                 Some(self.translate_trait_view(id, operation, operand, entries)?)
             }

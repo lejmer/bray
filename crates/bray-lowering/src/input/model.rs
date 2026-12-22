@@ -42,6 +42,7 @@ pub struct LoweringInput<'unit> {
     asserted_postconditions: Option<&'unit super::requirements::AssertedPostconditions>,
     erased_requirement_reports: &'unit super::requirements::ErasedRequirementReports,
     operator_checks: &'unit super::requirements::OperatorChecks,
+    bounds_reports: Option<super::requirements::BoundsReports>,
     proves_requirements: bool,
     unit_kind: MirUnitKind,
     target: MirTargetContract,
@@ -150,6 +151,7 @@ impl<'unit> LoweringInput<'unit> {
             asserted_postconditions: None,
             erased_requirement_reports: &super::requirements::NO_ERASED_REQUIREMENT_REPORTS,
             operator_checks: &super::requirements::NO_OPERATOR_CHECKS,
+            bounds_reports: None,
             proves_requirements: false,
             native_static_templates: &[],
             unit_kind,
@@ -340,6 +342,23 @@ impl<'unit> LoweringInput<'unit> {
         self.operator_checks = checks;
 
         self
+    }
+
+    /// Makes this unit check its indexes and slice ranges, and gives what a failed check reports.
+    pub const fn with_bounds_reports(mut self, reports: Option<super::requirements::BoundsReports>) -> Self {
+        self.bounds_reports = reports;
+
+        self
+    }
+
+    /// Returns what a failed check of an index or a slice range reports, or `None` if this unit checks none. A body that
+    /// proves requirements checks none.
+    pub(crate) const fn bounds_reports(&self) -> Option<super::requirements::BoundsReports> {
+        if self.proves_requirements {
+            return None;
+        }
+
+        self.bounds_reports
     }
 
     /// Returns the checks of the asserted requirements of a built-in operator on operands of type `ty`. A body that

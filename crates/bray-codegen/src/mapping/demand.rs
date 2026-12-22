@@ -90,6 +90,7 @@ fn collect_operation_values(operation: &MirOperationKind, demands: &mut Constant
             collect_place_values(incident, demands);
         }
         MirOperationKind::Borrow { place, .. }
+        | MirOperationKind::SliceLength(place)
         | MirOperationKind::ReportPanic { report: place, .. }
         | MirOperationKind::ReleaseBuffer { place, .. }
         | MirOperationKind::ReleaseOwnedStorage { place, .. }

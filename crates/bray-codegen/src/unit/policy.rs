@@ -306,6 +306,7 @@ const fn operation_weight(operation: &MirOperationKind) -> u64 {
         MirOperationKind::AnonymousCallable(_)
         | MirOperationKind::DeclaredCallable(_)
         | MirOperationKind::Borrow { .. }
+        | MirOperationKind::SliceLength(_)
         | MirOperationKind::TraitView { .. }
         | MirOperationKind::TraitViewMethod { .. }
         | MirOperationKind::Unary { .. } => 1,

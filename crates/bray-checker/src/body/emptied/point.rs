@@ -132,7 +132,8 @@ impl Point<'_, '_> {
                 && !is_behind_reference(&borrowed[projections.len().min(borrowed.len())..]));
         }
 
-        if effect == MirPlaceEffect::Initialize && lies_in(loan, projections) {
+        // A slice has its length without any of its elements.
+        if effect == MirPlaceEffect::Measure || effect == MirPlaceEffect::Initialize && lies_in(loan, projections) {
             return Ok(false);
         }
 

@@ -104,7 +104,11 @@ impl<'body> LivenessAnalysis<'body> {
             let slot = Slot(storage.slot());
 
             match effect {
-                MirPlaceEffect::Read | MirPlaceEffect::Move | MirPlaceEffect::Borrow(_) | MirPlaceEffect::Update => {
+                MirPlaceEffect::Read
+                | MirPlaceEffect::Measure
+                | MirPlaceEffect::Move
+                | MirPlaceEffect::Borrow(_)
+                | MirPlaceEffect::Update => {
                     if can_hold {
                         state.storages.insert(slot);
                     }

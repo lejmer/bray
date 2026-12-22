@@ -164,7 +164,9 @@ impl<'body> InitializationAnalysis<'body> {
         let initialized = match effect {
             MirPlaceEffect::Move | MirPlaceEffect::End => false,
             MirPlaceEffect::Initialize | MirPlaceEffect::Assign => true,
-            MirPlaceEffect::Read | MirPlaceEffect::Borrow(_) | MirPlaceEffect::Update => return,
+            MirPlaceEffect::Read | MirPlaceEffect::Measure | MirPlaceEffect::Borrow(_) | MirPlaceEffect::Update => {
+                return;
+            }
         };
 
         let tracked = paths.reach(storage, projections, |path, reach| match reach {

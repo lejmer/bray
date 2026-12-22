@@ -442,6 +442,7 @@ impl<'body> PromiseScan<'body> {
             | MirOperationKind::DeclaredCallable(_)
             | MirOperationKind::Store { .. }
             | MirOperationKind::Borrow { .. }
+            | MirOperationKind::SliceLength(_)
             | MirOperationKind::TraitView { .. }
             | MirOperationKind::TraitViewMethod { .. }
             | MirOperationKind::Unary { .. }
@@ -600,7 +601,7 @@ const fn is_restricted(operator: MirBinaryOperator) -> bool {
 /// Whether an effect is on an element or a range that the source selects. Only the compiler fills an element that holds
 /// nothing, and it counts the elements itself.
 pub(in crate::body) fn selects_element(projections: &[MirProjection], effect: MirPlaceEffect) -> bool {
-    effect != MirPlaceEffect::Initialize
+    !matches!(effect, MirPlaceEffect::Initialize | MirPlaceEffect::Measure)
         && projections.iter().any(|projection| {
             matches!(
                 projection.kind(),

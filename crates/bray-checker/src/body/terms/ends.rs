@@ -90,6 +90,7 @@ pub(super) fn made_futures(unit: &MirUnit, loans: &Loans<'_>) -> HashMap<MirStor
             let only_uses = matches!(
                 effect,
                 MirPlaceEffect::Read
+                    | MirPlaceEffect::Measure
                     | MirPlaceEffect::Move
                     | MirPlaceEffect::End
                     | MirPlaceEffect::Borrow(BorrowKind::Shared)

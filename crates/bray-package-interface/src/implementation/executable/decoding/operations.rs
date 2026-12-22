@@ -76,6 +76,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 )?),
             }),
             2 => Ok(MirOperationKind::Borrow { kind: self.borrow_kind()?, place: self.place()? }),
+            10 => Ok(MirOperationKind::SliceLength(self.place()?)),
             3 => Ok(MirOperationKind::Unary {
                 operator: self.unary_operator()?,
                 operand: self.operand()?,

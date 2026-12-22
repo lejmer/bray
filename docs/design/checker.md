@@ -348,6 +348,11 @@ unless the call always completes, the promise holds only from the point where th
 failure. A value that ended on every path that leads to a point doesn't have to satisfy its type's requirements there,
 and nothing concludes anything from them.
 
+An index, a slice range, integer arithmetic and an asserted requirement can fail while the program runs. Lowering gives
+each of them a check that panics, and the body check then takes out the checks that it proves. A check that isn't decided
+where it stands asks what the loops of the body keep, like an obligation does. A proven check can't fail, so the panic
+behind it needs no value back after a raw move.
+
 The check solves first and builds diagnostics after. Proving an obligation never formats text, and a failed obligation
 looks up the context its diagnostic needs only then.
 

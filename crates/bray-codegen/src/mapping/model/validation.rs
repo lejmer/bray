@@ -303,6 +303,7 @@ fn operation_runtime_references(
         | MirOperationKind::DeclaredCallable(_)
         | MirOperationKind::Store { .. }
         | MirOperationKind::Borrow { .. }
+        | MirOperationKind::SliceLength(_)
         | MirOperationKind::TraitView { .. }
         | MirOperationKind::TraitViewMethod { .. }
         | MirOperationKind::Unary { .. }

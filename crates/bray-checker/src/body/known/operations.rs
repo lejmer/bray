@@ -528,6 +528,15 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
             return Some(ExecutionCondition::operation(BoundOperator::LogicalOr, cases));
         }
 
+        if let MirOperationKind::SliceLength(place) = operation.kind() {
+            let length = match self.premises.slice_extent(place, terms) {
+                Some(extent) => extent,
+                None => self.premises.length(&terms.place(place), place.ty())?,
+            };
+
+            return Some(ExecutionCondition::value_alias(name, length));
+        }
+
         if let MirOperationKind::Borrow { place, .. } = operation.kind() {
             let length = self.premises.slice_extent(place, terms).and_then(|extent| {
                 let length = self.premises.length(&name, place.ty())?;
