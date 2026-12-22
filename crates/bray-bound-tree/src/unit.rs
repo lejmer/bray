@@ -65,7 +65,11 @@ impl BoundUnitKind {
             Self::ConstantTemplate => {
                 CheckedTemplateKind::ConstantDefinition.accepts_owner(owner) || matches!(owner, SymbolKind::Static)
             }
-            Self::EmbeddedConstant => owner.can_be_source_declared() || matches!(owner, SymbolKind::Module),
+            Self::EmbeddedConstant => {
+                owner.can_be_source_declared()
+                    || matches!(owner, SymbolKind::Module)
+                    || Self::RuntimeDefault.accepts_owner(owner)
+            }
             Self::PredicateDefinition => CheckedTemplateKind::PredicateDefinition.accepts_owner(owner),
             Self::Constraint => CheckedTemplateKind::GenericConstraint.accepts_owner(owner),
             Self::ContractClause => owner.can_be_source_declared(),

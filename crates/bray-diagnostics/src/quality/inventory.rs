@@ -943,6 +943,10 @@ impl DiagnosticKind {
                 &[ActualType],
                 note_components!(&[ActualType], [DiagnosticNoteKind::CopyPackedValueBeforeBorrow]),
             ),
+            Self::CheckingDefaultChangesArgument => Self::quality_source(
+                &[ActualType],
+                note_components!(&[ActualType], [DiagnosticNoteKind::TakeDefaultSourceByBorrow]),
+            ),
             Self::CheckingBorrowsEntryMutableThroughShared => Self::quality_source(
                 &[ReferencedName],
                 note_components!(&[ReferencedName], [DiagnosticNoteKind::BorrowEntryShared]),

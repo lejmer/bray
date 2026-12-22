@@ -69,6 +69,7 @@ pub use liveness::{LivenessAnalysis, LivenessState};
 pub use loans::{
     BodyLoans, BorrowRules, DeclaredInputs, DefaultBorrow, EndChanges, InputBorrows, InputPart, KeptParts, Loan,
     LoanAnalysis, LoanId, LoanOrigin, LoanState, Loans, PlacedPart, RequiredIsolation, SharedChanges, StoredBorrows,
+    is_behind_reference,
 };
 pub use moves::{IncompleteEnd, incomplete_ends};
 pub use obligations::{

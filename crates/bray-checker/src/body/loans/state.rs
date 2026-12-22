@@ -628,7 +628,7 @@ fn is_changeable(loans: &Loans<'_>, loan: &Loan) -> bool {
 }
 
 /// Returns whether projections step through a reference.
-pub(in crate::body) fn is_behind_reference(projections: &[MirProjection]) -> bool {
+pub fn is_behind_reference(projections: &[MirProjection]) -> bool {
     reference_depth(projections) > 0
 }
 

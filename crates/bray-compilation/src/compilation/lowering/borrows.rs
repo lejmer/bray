@@ -66,6 +66,8 @@ enum Content {
     /// Atomic or guarded storage, in the value or behind any borrow in it. Code that gets only a shared borrow of the
     /// value can still change it.
     SharedChange,
+    /// Atomic or guarded storage in the value itself.
+    OpenStorage,
     /// A value of this struct, in the value or where code that gets the value can write. Any two instances of a generic
     /// struct count as the same one.
     Whole {
@@ -179,6 +181,11 @@ impl TypeContents {
         Self::of(Content::SharedChange)
     }
 
+    /// Answers whether a value has storage of its own that can change behind a shared borrow.
+    pub(super) fn open_storage() -> Self {
+        Self::of(Content::OpenStorage)
+    }
+
     /// Answers whether a value has guarded storage that can take in a borrow, in it or behind any borrow in it.
     pub(super) fn guarded_borrows() -> Self {
         Self::guarded(Self::borrows())
@@ -279,40 +286,7 @@ impl Compilation {
         }
 
         let contains = match values.type_data(ty) {
-            TypeData::Borrow { kind, target } => match known.content {
-                Content::Place { kind: lent, target: reached, .. } => {
-                    *target == reached && (*kind == lent || *kind == BorrowKind::Shared)
-                        || *kind == BorrowKind::Mutable && self.may_contain_within(*target, visiting, known)?
-                }
-                Content::Borrow | Content::Reference | Content::LentBorrow | Content::LentReference => true,
-                Content::Behind => self.leads_to_contents(*target, visiting, known)?,
-                Content::MutableBorrow => *kind == BorrowKind::Mutable,
-                // What lies behind a borrow is no part of the value.
-                Content::Completion | Content::UnknownPart | Content::UnknownPartOrPointer => false,
-                Content::Whole { .. } => {
-                    *kind == BorrowKind::Mutable && self.may_contain_within(*target, visiting, known)?
-                }
-                Content::OutsideCode | Content::BorrowingCallable | Content::RawPointer => {
-                    self.may_contain_within(*target, visiting, known)?
-                }
-                Content::StoredBorrow | Content::StoredLentBorrow | Content::ChangeablePlace => {
-                    let targets = known
-                        .targets
-                        .as_mut()
-                        .expect("a search for mutable borrows looks at their targets");
-
-                    let through_mutable = *kind == BorrowKind::Mutable && self.may_contain(*target, targets)?;
-
-                    let guarded = known
-                        .guarded
-                        .as_mut()
-                        .expect("a search for what code can change looks into guarded storage");
-
-                    through_mutable || self.may_contain(*target, guarded)?
-                }
-                // Guarded and atomic storage behind a borrow of either kind can change.
-                Content::Guarded | Content::SharedChange => self.may_contain_within(*target, visiting, known)?,
-            },
+            TypeData::Borrow { kind, target } => self.borrow_may_contain(*kind, *target, visiting, known)?,
             TypeData::ExactInteger { .. } => false,
             TypeData::Callable(callable) => {
                 let makes_unknown = |ty: TypeId| !values.type_is_concrete(ty);
@@ -346,7 +320,7 @@ impl Compilation {
             | TypeData::Nullable(element) => self.may_contain_within(*element, visiting, known)?,
             TypeData::OwnedIndirection { target, .. } => self.may_contain_within(*target, visiting, known)?,
             TypeData::Named { definition, .. }
-                if matches!(known.content, Content::SharedChange)
+                if matches!(known.content, Content::SharedChange | Content::OpenStorage)
                     && self.basic_type(*definition).is_some_and(BasicType::has_open_storage) =>
             {
                 true
@@ -467,7 +441,8 @@ impl Compilation {
                 | Content::RawPointer
                 | Content::UnknownPart
                 | Content::UnknownPartOrPointer
-                | Content::SharedChange => true,
+                | Content::SharedChange
+                | Content::OpenStorage => true,
                 Content::LentBorrow
                 | Content::LentReference
                 | Content::StoredLentBorrow
@@ -499,6 +474,50 @@ impl Compilation {
         if contains || visiting.is_empty() {
             known.types.insert(ty, contains);
         }
+
+        Ok(contains)
+    }
+
+    /// Returns whether a borrow of a type is or leads to what a search looks for.
+    fn borrow_may_contain(
+        &self,
+        kind: BorrowKind,
+        target: TypeId,
+        visiting: &mut BTreeSet<NamedTypeSymbolId>,
+        known: &mut TypeContents,
+    ) -> Result<bool, FactQueryError> {
+        let contains = match known.content {
+            Content::Place { kind: lent, target: reached, .. } => {
+                target == reached && (kind == lent || kind == BorrowKind::Shared)
+                    || kind == BorrowKind::Mutable && self.may_contain_within(target, visiting, known)?
+            }
+            Content::Borrow | Content::Reference | Content::LentBorrow | Content::LentReference => true,
+            Content::Behind => self.leads_to_contents(target, visiting, known)?,
+            Content::MutableBorrow => kind == BorrowKind::Mutable,
+            // What lies behind a borrow is no part of the value.
+            Content::Completion | Content::UnknownPart | Content::UnknownPartOrPointer | Content::OpenStorage => false,
+            Content::Whole { .. } => kind == BorrowKind::Mutable && self.may_contain_within(target, visiting, known)?,
+            Content::OutsideCode | Content::BorrowingCallable | Content::RawPointer => {
+                self.may_contain_within(target, visiting, known)?
+            }
+            Content::StoredBorrow | Content::StoredLentBorrow | Content::ChangeablePlace => {
+                let targets = known
+                    .targets
+                    .as_mut()
+                    .expect("a search for mutable borrows looks at their targets");
+
+                let through_mutable = kind == BorrowKind::Mutable && self.may_contain(target, targets)?;
+
+                let guarded = known
+                    .guarded
+                    .as_mut()
+                    .expect("a search for what code can change looks into guarded storage");
+
+                through_mutable || self.may_contain(target, guarded)?
+            }
+            // Guarded and atomic storage behind a borrow of either kind can change.
+            Content::Guarded | Content::SharedChange => self.may_contain_within(target, visiting, known)?,
+        };
 
         Ok(contains)
     }

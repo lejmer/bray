@@ -134,6 +134,8 @@ pub enum DiagnosticLabelKind {
     DifferentValueType,
     /// A borrow of a part of a packed value.
     MisalignedPackedBorrow,
+    /// A place in a default value where an earlier by-value argument can change.
+    ArgumentChange,
     /// Label for an expression whose semantic selection has no unique visible candidate.
     SelectionFailure,
     /// Label for a trait member fulfillment rejected by conformance checking.
@@ -340,6 +342,7 @@ impl DiagnosticLabelKind {
             Self::IncompatibleExpressionType => "incompatible_expression_type",
             Self::DifferentValueType => "different_value_type",
             Self::MisalignedPackedBorrow => "misaligned_packed_borrow",
+            Self::ArgumentChange => "argument_change",
             Self::SelectionFailure => "selection_failure",
             Self::TraitFulfillment => "trait_fulfillment",
             Self::UnconstrainedExpression => "unconstrained_expression",

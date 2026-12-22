@@ -79,6 +79,47 @@ fn imported_construction_defaults_use_the_declaring_type_specialization() {
 }
 
 #[test]
+fn imported_defaults_pass_constant_arguments() {
+    let provider = compilation(
+        r#"
+            module types;
+
+            struct Sized { length: usize = pick<4>(); }
+
+            func pick<const N: usize>() -> usize { return N; }
+            func take<const N: usize>(pos value: usize = pick<N>()) -> usize { return value; }
+        "#,
+    );
+
+    assert!(provider.check_diagnostics().is_empty(), "{:?}", provider.check_diagnostics());
+
+    let consumer = crate::test_support::compilation_with_dependencies(
+        r#"
+            module app;
+
+            using example.package.types;
+
+            func main()
+            {
+                let sized: example.package.types.Sized = {};
+
+                _ = example.package.types.take<3>();
+            }
+        "#,
+        [super::fixtures::implementation_dependency(export(
+            &provider,
+        ))],
+    );
+
+    assert!(consumer.check_diagnostics().is_empty(), "{:?}", consumer.check_diagnostics());
+
+    let imported =
+        consumer.codegen_instance_count_for_test(|key| matches!(key, bray_ir::MirUnitKey::ImportedExecutable(_)));
+
+    assert_eq!(imported.expect("the program must lower"), 5);
+}
+
+#[test]
 fn qualified_union_case_and_generic_constructor_defaults_export() {
     let compilation = compilation(
         r#"

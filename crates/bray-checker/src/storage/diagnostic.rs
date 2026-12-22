@@ -340,6 +340,45 @@ pub fn unrestored_move_diagnostics<C: CheckerRequestContext + ?Sized>(
     Ok(diagnostics)
 }
 
+/// A place in a default value that changes an earlier by-value argument, or a borrow through which it can change.
+pub struct ArgumentChange<'unit> {
+    /// Where the default value changes or borrows it.
+    pub source: &'unit bray_ir::MirSourceAnchor,
+    /// The type of the argument.
+    pub ty: bray_symbols::TypeId,
+}
+
+/// Reports where a default value can change a by-value argument. The call has already checked the argument, and what a
+/// borrow of it changes later wouldn't reach the value that the callable gets.
+pub fn argument_change_diagnostics<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    changes: &[ArgumentChange<'_>],
+) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
+    let mut diagnostics = DiagnosticBag::new();
+
+    for change in changes {
+        let bray_ir::MirSourceAnchor::Source(source) = change.source else {
+            panic!("only source changes an argument in a default value, not {:?}", change.source);
+        };
+
+        let span = request.source(source.source_anchor()).span();
+
+        diagnostics.add(
+            Diagnostic::new(
+                DiagnosticId::from_index(diagnostics.len()),
+                DiagnosticKind::CheckingDefaultChangesArgument,
+                SeverityKind::Error,
+            )
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ArgumentChange, span))
+            .with_arg(DiagnosticArg::actual_type(diagnostic_type(request.context(), change.ty)?))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::TakeDefaultSourceByBorrow)),
+        );
+    }
+
+    Ok(diagnostics)
+}
+
 /// A borrow of a part of a packed value whose place isn't aligned for its type.
 pub struct MisalignedBorrow<'unit> {
     /// Where the body borrows.

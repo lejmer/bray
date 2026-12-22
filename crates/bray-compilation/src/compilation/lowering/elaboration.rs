@@ -103,7 +103,9 @@ impl Compilation {
 
         let (misaligned, layouts) = self.misaligned_borrow_errors(&unchecked, key, cancellation)?;
 
-        let other_errors = guarded.merged(&misaligned);
+        let lent = self.default_argument_change_errors(&unchecked, key, cancellation)?;
+
+        let other_errors = guarded.merged(&misaligned).merged(&lent);
 
         let Elaboration { checks, cleanup, reads_pointer_width, requiring } = match checked {
             Ok(_) if other_errors.has_errors() => return Ok(Err(other_errors)),

@@ -372,6 +372,8 @@ define_diagnostic_kinds! {
     CheckingRefinementImplemented,
     /// A borrow of a packed field or payload component that isn't aligned for its type.
     CheckingMisalignedPackedBorrow,
+    /// A default value changes an earlier by-value argument, or borrows it in a way that lets it change.
+    CheckingDefaultChangesArgument,
     /// A `borrows(...)` entry borrows mutably what the call is lent only shared.
     CheckingBorrowsEntryMutableThroughShared,
     /// A `borrows(...)` entry borrows an input that the call owns.
@@ -997,6 +999,7 @@ impl DiagnosticKind {
             Self::CheckingGrowingImplementationSearch => 7171,
             Self::CheckingRefinementImplemented => 7172,
             Self::CheckingMisalignedPackedBorrow => 7173,
+            Self::CheckingDefaultChangesArgument => 7192,
             Self::CheckingBorrowsEntryMutableThroughShared => 7174,
             Self::CheckingBorrowsEntryOwnedInput => 7175,
             Self::CheckingBrokenIsolation => 7176,
@@ -1408,6 +1411,7 @@ impl DiagnosticKind {
             Self::CheckingGrowingImplementationSearch => "checking_growing_implementation_search",
             Self::CheckingRefinementImplemented => "checking_refinement_implemented",
             Self::CheckingMisalignedPackedBorrow => "checking_misaligned_packed_borrow",
+            Self::CheckingDefaultChangesArgument => "checking_default_changes_argument",
             Self::CheckingBorrowsEntryMutableThroughShared => "checking_borrows_entry_mutable_through_shared",
             Self::CheckingBorrowsEntryOwnedInput => "checking_borrows_entry_owned_input",
             Self::CheckingBrokenIsolation => "checking_broken_isolation",

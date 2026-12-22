@@ -1,6 +1,6 @@
 //! What the default value of a parameter borrows from the arguments before it.
 
-use bray_diagnostics::DiagnosticKind;
+use bray_diagnostics::{DiagnosticKind, DiagnosticNoteKind};
 use bray_testing::assert_goal_state_diagnostic_kind;
 
 use crate::test_support::compilation;
@@ -207,4 +207,110 @@ fn an_implementation_leaves_a_parameter_alone_that_a_default_of_the_trait_borrow
         "#,
         Some(DiagnosticKind::CheckingConflictingBorrow),
     );
+}
+
+#[test]
+fn a_default_cannot_borrow_an_argument_that_can_change_through_the_borrow() {
+    const TYPES: &str = r#"
+        using core.atomic;
+
+        struct Hits { count: core.atomic.Atomic<usize>; }
+
+        func rename(pos item: &mut Item) -> i32 { item.id += 1; return item.id; }
+        func total(pos hits: &Hits) -> usize { return core.atomic.load<usize, 0>(&hits.count); }
+    "#;
+
+    for (parameters, rejected) in [
+        ("pos mut item: Item, pos seen: &mut Item = &mut item", true),
+        ("pos mut item: Item, pos id: &mut i32 = &mut item.id", true),
+        ("pos mut item: Item, id: i32 = rename(&mut item)", true),
+        ("pos hits: Hits, pos seen: &Hits = &hits", true),
+        ("pos hits: Hits, pos count: &core.atomic.Atomic<usize> = &hits.count", true),
+        ("pos hits: Hits, total: usize = total(&hits)", true),
+        ("pos hits: box[Heap] Hits, pos seen: &Hits = &hits.*", true),
+        ("pos item: Item, pos seen: &Item = &item", false),
+        ("pos item: Item, pos id: &i32 = &item.id", false),
+        ("pos item: &mut Item, pos id: &mut i32 = &mut item.id", false),
+        ("pos hits: &Hits, pos count: &core.atomic.Atomic<usize> = &hits.count", false),
+        ("pos hits: &Hits, pos seen: &&Hits = &hits", false),
+    ] {
+        assert_checked(
+            &format!("{TYPES} func use({parameters}) {{}}"),
+            rejected.then_some(DiagnosticKind::CheckingDefaultChangesArgument),
+        );
+    }
+}
+
+/// The caller checks the requirements of the function against the argument that it passes.
+#[test]
+fn a_default_cannot_change_an_argument_that_the_function_takes_by_value() {
+    for (parameters, rejected) in [
+        ("pos mut index: usize, pos id: i32 = { index = 100; yield 1; }", true),
+        ("pos mut index: usize, pos id: i32 = { index += 100; yield 1; }", true),
+        ("pos mut index: usize, pos id: i32 = { index = large(); yield 1; }", true),
+        ("pos mut item: Item, pos id: i32 = { item.id = 100; yield 1; }", true),
+        ("pos mut item: Item, pos id: i32 = { item = { id = 100 }; yield 1; }", true),
+        ("pos item: &mut Item, pos id: i32 = { item.id = 100; yield 1; }", false),
+        (
+            "pos index: usize, pos id: usize = { let mut next: usize = index; next += 1; yield next; }",
+            false,
+        ),
+    ] {
+        assert_checked(
+            &format!("func large() -> usize {{ return 100; }} func use({parameters}) {{}}"),
+            rejected.then_some(DiagnosticKind::CheckingDefaultChangesArgument),
+        );
+    }
+}
+
+#[test]
+fn a_default_can_pass_a_constant_argument() {
+    for source in [
+        "func use(pos value: usize = pick<0>()) {} func call() { use(); }",
+        "func use(pos value: usize = { yield pick<FIVE>(); }) {} func call() { use(); }",
+        "func use(pos first: usize, pos value: usize = pick<0>()) {} func call() { use(1); }",
+        "struct Picked { value: usize = pick<0>(); } func call() { let picked: Picked = {}; }",
+        "union Picked { Value(value: usize = pick<0>()); } func call() { let picked = Picked.Value(); }",
+    ] {
+        assert_checked(
+            &format!("const FIVE: usize = 5; func pick<const N: usize>() -> usize {{ return N; }} {source}"),
+            None,
+        );
+    }
+}
+
+#[test]
+fn the_help_says_how_a_default_gets_an_argument_that_it_changes() {
+    let application = compilation("module app; func use(pos mut index: usize, pos seen: &mut usize = &mut index) {}");
+
+    let diagnostics = application.check_diagnostics();
+
+    assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingDefaultChangesArgument);
+
+    let error = diagnostics.iter().next().expect("the default is an error");
+
+    assert_eq!(error.notes()[0].kind(), DiagnosticNoteKind::TakeDefaultSourceByBorrow);
+}
+
+#[test]
+fn a_default_can_borrow_an_argument_of_an_unknown_type_only_when_it_can_be_copied() {
+    for (bound, rejected) in [("disposable<T>()", true), ("T: Copyable", false)] {
+        assert_checked(
+            &format!("func use<T>(pos value: T, pos seen: &T = &value) with({bound}) {{}}"),
+            rejected.then_some(DiagnosticKind::CheckingDefaultChangesArgument),
+        );
+    }
+}
+
+#[test]
+fn a_default_cannot_borrow_a_consumed_receiver_that_can_change_through_the_borrow() {
+    for (parameter, rejected) in [
+        ("pos seen: &mut Item = &mut self.item", true),
+        ("pos seen: &Item = &self.item", false),
+    ] {
+        assert_checked(
+            &format!("struct Owner {{ mut item: Item; consume mut func use({parameter}) {{}} }}"),
+            rejected.then_some(DiagnosticKind::CheckingDefaultChangesArgument),
+        );
+    }
 }

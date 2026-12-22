@@ -4,10 +4,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
-use bray_checker::body::DefaultBorrow;
-use bray_ir::{MirCall, MirCallTarget, MirDefaultOwner, MirOperationId, MirOperationKind, MirUnit};
+use bray_checker::body::{DefaultBorrow, is_behind_reference};
+use bray_checker::{ArgumentChange, argument_change_diagnostics, type_is_copyable};
+use bray_diagnostics::DiagnosticBag;
+use bray_ir::{
+    MirCall, MirCallTarget, MirDefaultOwner, MirOperationId, MirOperationKind, MirPlaceEffect, MirProjection,
+    MirSourceAnchor, MirStorageId, MirStorageKind, MirUnit,
+};
 use bray_symbols::{
-    AnySymbolId, CallFacts, CallableConstness, CallableSymbolId, GenericSubstitutionId, TypeData, TypeId,
+    AnySymbolId, BorrowKind, CallFacts, CallableConstness, CallableSymbolId, GenericSubstitutionId, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -15,6 +20,7 @@ use super::super::operation::{trait_declaration, view_member};
 use super::borrows::TypeContents;
 use super::callees::view_application;
 use crate::compilation::binder::binding_query_error;
+use crate::compilation::checker::checker_result;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -110,6 +116,52 @@ impl Compilation {
         }
 
         Ok(defaults)
+    }
+
+    /// Returns the errors for the places in a default value that can change an argument which the callable takes by value.
+    /// The parameter itself exists only inside the body, so a default has no authority to change it.
+    pub(super) fn default_argument_change_errors(
+        &self,
+        mir: &MirUnit,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticBag, FactQueryError> {
+        if key.kind() != BoundUnitKind::RuntimeDefault {
+            return Ok(DiagnosticBag::new());
+        }
+
+        let mut open = TypeContents::open_storage();
+        let mut changes = Vec::new();
+
+        for (source, storage, effect) in argument_effects(mir) {
+            let ty = mir.storage(storage).expect("a place belongs to its body").ty();
+
+            let can_change = match effect {
+                MirPlaceEffect::Initialize
+                | MirPlaceEffect::Assign
+                | MirPlaceEffect::Update
+                | MirPlaceEffect::Borrow(BorrowKind::Mutable) => true,
+                MirPlaceEffect::Read | MirPlaceEffect::Measure | MirPlaceEffect::Move | MirPlaceEffect::End => false,
+                // A value with such storage can't be copied, also when only a constraint says that this one can be.
+                MirPlaceEffect::Borrow(BorrowKind::Shared) => {
+                    self.may_contain(ty, &mut open)?
+                        && !checker_result(
+                            self.check_unit(key, cancellation, |request| Ok(type_is_copyable(request, ty)))?,
+                        )?
+                        .value()
+                }
+            };
+
+            if can_change {
+                changes.push(ArgumentChange { source, ty });
+            }
+        }
+
+        if changes.is_empty() {
+            return Ok(DiagnosticBag::new());
+        }
+
+        self.check_unit(key, cancellation, |request| argument_change_diagnostics(request, &changes))
     }
 
     /// Returns the inputs of a callable that can borrow from an earlier input, because the default of their parameter
@@ -275,4 +327,37 @@ impl Compilation {
 
         panic!("slot {slot} belongs to the table of {application:?}");
     }
+}
+
+/// Returns how a body acts on its inputs themselves, without what lies behind a reference.
+fn argument_effects(mir: &MirUnit) -> Vec<(&MirSourceAnchor, MirStorageId, MirPlaceEffect)> {
+    let mut effects = Vec::new();
+
+    let mut add = |source, storage, projections: &[MirProjection], effect| {
+        let kind = mir.storage(storage).expect("a place belongs to its body").kind();
+
+        if matches!(kind, MirStorageKind::Parameter(_) | MirStorageKind::BorrowedParameter(_))
+            && !is_behind_reference(projections)
+        {
+            effects.push((source, storage, effect));
+        }
+    };
+
+    for operation in mir.operations() {
+        operation.kind().for_each_place_effect(|storage, projections, effect| {
+            add(operation.source(), storage, projections, effect)
+        });
+    }
+
+    for block in mir.blocks() {
+        let terminator = block.terminator();
+
+        terminator.kind().for_each_successor_edge(|edge| {
+            edge.for_each_place_effect(|storage, projections, effect| {
+                add(terminator.source(), storage, projections, effect);
+            });
+        });
+    }
+
+    effects
 }
