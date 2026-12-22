@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use bray_bound_tree::{BoundExpressionId, BoundReferenceTarget, BoundUnitKey};
 use bray_declarations::{DeclarationId, DeclarationRecord, DeclarationTable, SyntaxAnchor};
-use bray_source::{SourceId, TextSize};
+use bray_source::{SourceId, TextRange, TextSize};
 use bray_syntax::{SyntaxKind, SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_node};
 
 use super::lookup::{BoundUnitResult, SemanticAvailability, SyntaxContainers, expression_containers};
@@ -29,18 +29,21 @@ struct UnitContainers {
 }
 
 impl Compilation {
-    /// Returns the meaning of every identifier in one source, with the position of each identifier, in source order.
+    /// Returns the meaning of every identifier that overlaps `range` in one source, with the position of each
+    /// identifier, in source order.
     ///
     /// Each meaning is what [`Compilation::symbol_at`] and then [`Compilation::declaration_at`] answer for the
-    /// identifier. This query visits the source once, so prefer it when more than a few identifiers are needed.
+    /// identifier. This query visits the range once, so prefer it when more than a few identifiers are needed. It
+    /// checks only the bodies that the range touches.
     pub fn identifier_meanings(
         &self,
         source_id: SourceId,
+        range: TextRange,
         cancellation: &CancellationToken,
         priority: QueryPriority,
     ) -> Result<Vec<(TextSize, IdentifierMeaning)>, FactQueryError> {
         self.run_semantic_query(cancellation, priority, || {
-            let identifiers = self.identifier_syntax(source_id);
+            let identifiers = self.identifier_syntax(source_id, range);
             let symbols = self.symbol_graph()?;
             let product_declarations = self.product_source_graph()?.declarations();
             let mut declared = HashMap::new();
@@ -87,8 +90,8 @@ impl Compilation {
         })
     }
 
-    /// Returns the position of every identifier in a source with the innermost node that holds it.
-    fn identifier_syntax(&self, source_id: SourceId) -> Vec<(TextSize, SyntaxAnchor)> {
+    /// Returns the position of every identifier that overlaps `range` with the innermost node that holds it.
+    fn identifier_syntax(&self, source_id: SourceId, range: TextRange) -> Vec<(TextSize, SyntaxAnchor)> {
         let Some(syntax) = self.source_unit_syntax(source_id) else {
             return Vec::new();
         };
@@ -98,13 +101,21 @@ impl Compilation {
 
         walk_syntax_node(syntax.source_unit(), |event| {
             match event {
-                SyntaxWalkEvent::EnterNode(node) => nodes.push(SyntaxAnchor::from_node(&node)),
+                SyntaxWalkEvent::EnterNode(node) => {
+                    // The walk still reports the end of a node whose children it skips.
+                    nodes.push(SyntaxAnchor::from_node(&node));
+
+                    if !node.full_range().overlaps(range) {
+                        return SyntaxWalkControl::SkipChildren;
+                    }
+                }
                 SyntaxWalkEvent::ExitNode(_) => {
                     nodes.pop();
                 }
                 SyntaxWalkEvent::Token(token) => {
                     if token.kind() == SyntaxKind::IdentifierToken
                         && !token.is_missing()
+                        && token.range().overlaps(range)
                         && let Some(node) = nodes.last()
                     {
                         identifiers.push((token.range().start(), *node));
@@ -287,8 +298,13 @@ mod tests {
         let cancellation = CancellationToken::new();
         let source = SourceId::new(0);
 
+        let everything = compilation
+            .source(source)
+            .unwrap_or_else(|| panic!("test source must exist"))
+            .full_range();
+
         let meanings = compilation
-            .identifier_meanings(source, &cancellation, QueryPriority::Interactive)
+            .identifier_meanings(source, everything, &cancellation, QueryPriority::Interactive)
             .unwrap_or_else(|error| panic!("identifier meanings must be available: {error:?}"));
 
         let syntax = compilation

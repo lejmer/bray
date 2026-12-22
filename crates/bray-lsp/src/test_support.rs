@@ -160,5 +160,6 @@ pub(crate) fn document_after(earlier: &[&str], text: &str) -> DocumentSnapshot {
         uri: String::from("file:///test.bray"),
         revision: 1,
         compilation_revision: CompilationRevision { product, target, generation: 1 },
+        tokens: Arc::default(),
     }
 }
