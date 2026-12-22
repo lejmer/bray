@@ -416,6 +416,9 @@ mod tests {
             ("let held: Value? = { ready = true };", false),
             ("let held: Holder = { value = { ready = true } };", false),
             ("let held: Value? = none;", false),
+            // The end of a future or a task that isn't there needs no frame.
+            ("let held: Future<unit>? = none;", true),
+            ("let held: Task<unit>? = none;", true),
         ] {
             let source = format!(
                 r#"

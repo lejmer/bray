@@ -131,10 +131,7 @@ impl Obligations<'_> {
                 ExecutionCondition::operation(BoundOperator::LogicalOr, vec![missing.clone(), goal])
             });
 
-            let types = self.premises.groups.types();
-            let counts = condition.observations().into_iter().any(|term| types.is_integer(term));
-
-            self.holds_with(location, &goal, counts)
+            self.holds_without_bounds(location, &goal)
         })
     }
 

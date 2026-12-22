@@ -109,7 +109,7 @@ impl Compilation {
     }
 
     /// Returns whether the end of a value may have to wait, whether or not it can return an error. An open type isn't
-    /// known to.
+    /// known to. A future or a task doesn't count, because its end finds out whether there is anything to wait for.
     pub(in crate::compilation) fn end_may_wait(
         &self,
         ty: TypeId,
@@ -441,7 +441,7 @@ impl<'compilation> ConditionSearch<'compilation> {
                 if condition != TypeCondition::Transferable || role == Some(RepresentationRole::Future) =>
             {
                 return Ok(holds_alone(
-                    self.obstacles == EndObstacles::Errors && condition == TypeCondition::Disposable,
+                    self.obstacles != EndObstacles::ErrorsAndWaits && condition == TypeCondition::Disposable,
                 ));
             }
             _ => {}

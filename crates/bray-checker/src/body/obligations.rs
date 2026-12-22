@@ -543,9 +543,8 @@ impl<'body> Obligations<'body> {
         location: BodyLocation,
         part: &MirPlace,
     ) -> Result<bool, SemanticValueStoreError> {
-        // No integer decides whether a value is there, so the bounds of loops add nothing.
         for missing in self.missing(location, part) {
-            if self.holds_with(location, &missing, false)? {
+            if self.holds_without_bounds(location, &missing)? {
                 return Ok(true);
             }
         }
@@ -554,7 +553,7 @@ impl<'body> Obligations<'body> {
             return Ok(false);
         }
 
-        self.holds_with(location, &self.absence(location, part), false)
+        self.holds_without_bounds(location, &self.absence(location, part))
     }
 
     /// Returns the conditions at a location that each say that a part of a value isn't there: a nullable around it is
@@ -607,9 +606,17 @@ impl<'body> Obligations<'body> {
         self.holds_with(location, goal, true)
     }
 
-    /// Returns the same as [`Self::holds`]. Only with `bounds` does it also try how the integers that change in a loop
-    /// compare to what they were before it, which can take far longer than the rest.
-    pub(super) fn holds_with(
+    /// Returns whether a condition holds like [`Self::holds`], but doesn't try how the integers that change in a loop
+    /// compare to what they were before it. That can take far longer than the rest.
+    pub(super) fn holds_without_bounds(
+        &self,
+        location: BodyLocation,
+        goal: &ExecutionCondition,
+    ) -> Result<bool, SemanticValueStoreError> {
+        self.holds_with(location, goal, false)
+    }
+
+    fn holds_with(
         &self,
         location: BodyLocation,
         goal: &ExecutionCondition,

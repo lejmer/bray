@@ -694,3 +694,24 @@ fn trusted_evidence_makes_a_value_a_part_after_cleanup_writes_a_field() {
 
     assert_eq!(errors(&unvouched), [(DiagnosticKind::CheckingUnresolvedFinalization, 8)]);
 }
+
+#[test]
+fn a_finished_value_still_waits_for_an_async_finalizer() {
+    let body = |execution: &str| {
+        format!(
+            "struct Slow {{ async finalize() {{}} }}
+            trusted func vouch(pos value: &Slow)
+                ensures(trusted core.memory.finished<Slow>(value = value))
+                executes(pure, total)
+            {{}}
+            trusted {execution}func end() {{ let slow = Slow {{}}; vouch(&slow); }}"
+        )
+    };
+
+    assert_eq!(errors(&body("async ")), []);
+
+    assert_eq!(
+        errors(&body("")),
+        [(DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable, 6)]
+    );
+}

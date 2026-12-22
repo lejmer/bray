@@ -679,40 +679,51 @@ impl ValueEnds<'_> {
         if phase == MirCleanupPhase::LifecycleResolution
             && !(self.types.unfinished_parts)(place.ty(), true).is_empty()
             && let Some(exit) = self.successful_exit()?
-            && !self.is_part(at, place)?
-            && !self.is_finished(at, place)?
         {
-            let settled = match complete || self.depth > 0 {
-                true => None,
-                false => self.settles(at, place)?,
-            };
+            // Such a value returns no error here, or what ends the whole value accounts for the error. It still has to
+            // wait when it can.
+            if self.is_part(at, place)? || self.is_finished(at, place)? {
+                if !complete && (self.types.waits)(place.ty()) {
+                    self.unfinished.push(UnfinishedEnd {
+                        exit,
+                        place: place.clone(),
+                        part: place.ty(),
+                        waits: true,
+                    });
+                }
+            } else {
+                let settled = match complete || self.depth > 0 {
+                    true => None,
+                    false => self.settles(at, place)?,
+                };
 
-            complete |= settled == Some(Settled::Complete);
+                complete |= settled == Some(Settled::Complete);
 
-            let settled = complete || settled.is_some() && !(self.types.waits)(place.ty());
+                let settled = complete || settled.is_some() && !(self.types.waits)(place.ty());
 
-            for path in (self.types.unfinished_parts)(place.ty(), !settled) {
-                let part = MirPlace::new(
-                    place.storage(),
-                    place.projections().iter().chain(&path).cloned(),
-                    path.last().map_or(place.ty(), MirProjection::result_type),
-                );
+                for path in (self.types.unfinished_parts)(place.ty(), !settled) {
+                    let part = MirPlace::new(
+                        place.storage(),
+                        place.projections().iter().chain(&path).cloned(),
+                        path.last().map_or(place.ty(), MirProjection::result_type),
+                    );
 
-                // A value in an element loop or an owned target has no name the obligations know.
-                let finished =
-                    self.depth == 0 && (self.settles(at, &part)?.is_some() || self.holds_nothing(at, flag, &part)?);
+                    // A value in an element loop or an owned target has no name the obligations know.
+                    let finished = self.depth == 0
+                        && (self.settles(at, &part)?.is_some() || self.holds_nothing(at, flag, &part)?);
 
-                // The end of the whole value runs what can wait in the end of a part, whatever that finds there.
-                let waits = finished && (self.types.waits)(part.ty());
+                    // The end of the whole value runs what can wait in the end of a part, whatever that finds there.
+                    let waits = finished && (self.types.waits)(part.ty());
 
-                let ends = finished && !waits
-                    || self.depth == 0 && self.obligations.holds_result_of(at, &part, self.types.waitless_futures);
+                    let ends = finished && !waits
+                        || self.depth == 0 && self.obligations.holds_result_of(at, &part, self.types.waitless_futures);
 
-                if !ends {
-                    self.unfinished
-                        .push(UnfinishedEnd { exit, place: place.clone(), part: part.ty(), waits });
+                    if !ends {
+                        self.unfinished
+                            .push(UnfinishedEnd { exit, place: place.clone(), part: part.ty(), waits });
 
-                    break;
+                        break;
+                    }
                 }
             }
         }
