@@ -123,9 +123,12 @@ impl<C: CheckerRequestContext + ?Sized> super::plan::Planner<'_, C> {
                 panic!("plan_owned_borrows requires compiler-known declaration key, owner: {owner:?}")
             });
 
-            let selected = super::selected_storage_protocol_call(self.request, *storage, *target, &member)?;
-
-            let (call, diagnostics) = selected.into_parts();
+            // No implementation of the storage policy names the type of a view.
+            let (call, diagnostics) = if self.request.semantic_values().is_owned_view(owner) {
+                (None, bray_diagnostics::DiagnosticBag::new())
+            } else {
+                super::selected_storage_protocol_call(self.request, *storage, *target, &member)?.into_parts()
+            };
 
             let rejected = diagnostics.has_errors();
 

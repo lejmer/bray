@@ -160,8 +160,8 @@ pub enum MirProjectionKind {
     NullableValue,
     /// Select the storage-policy value represented by owned indirection.
     OwnedStorage,
-    /// Select the target of owned indirection. Only the place that a pointer storage addresses names it, because reaching the target at
-    /// run time takes the storage policy's borrow.
+    /// Select the target of owned indirection. Reaching the target at run time takes the storage policy's borrow, so only
+    /// the place that a pointer storage addresses names it, and the borrow of the target of a box of a trait view.
     OwnedTarget,
 }
 
@@ -310,6 +310,14 @@ impl MirPlace {
         self.access = access;
 
         self
+    }
+
+    /// Returns the owned indirection whose whole target this place is.
+    pub fn target_owner(&self) -> Option<Self> {
+        let (target, owner) = self.projections.split_last()?;
+
+        matches!(target.kind, MirProjectionKind::OwnedTarget)
+            .then(|| Self::new(self.storage, owner.iter().cloned(), target.source_type))
     }
 
     /// Returns a new place extending this checked path by one typed projection.

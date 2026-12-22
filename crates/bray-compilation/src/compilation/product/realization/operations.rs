@@ -156,6 +156,10 @@ impl Compilation {
             return Ok(CodegenHelperMapping::lowered(reference));
         }
 
+        if owner_realization.destroys_hidden_value(&concrete_reference, self.semantic_value_store()?) {
+            return Ok(CodegenHelperMapping::hidden(reference));
+        }
+
         if let Some(symbol) = direct_helper_symbol(owner, &reference) {
             return Ok(CodegenHelperMapping::new(reference, symbol));
         }
@@ -298,7 +302,9 @@ impl Compilation {
             | MirHelperReference::ReleaseOwnedStorage(_)
             | MirHelperReference::Cleanup { .. }
             | MirHelperReference::LifecycleFrame { .. } => {
-                if self.codegen_lifecycle_is_trivial(&concrete_reference, cancellation)? {
+                if self.codegen_lifecycle_is_trivial(&concrete_reference, cancellation)?
+                    || owner.destroys_hidden_value(&concrete_reference, self.semantic_value_store()?)
+                {
                     return Ok(None);
                 }
 

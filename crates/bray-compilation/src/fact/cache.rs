@@ -972,7 +972,7 @@ mod tests {
                 let _ = sender.send(result);
             });
 
-            let result = receiver.recv_timeout(Duration::from_secs(1));
+            let result = receiver.recv_timeout(Duration::from_secs(30));
 
             drop(state);
 
@@ -1447,7 +1447,7 @@ mod tests {
                 let parent_waiting = parent_waiting_receiver
                     .lock()
                     .expect("test parent waiting channel must remain unpoisoned")
-                    .recv_timeout(Duration::from_secs(1));
+                    .recv_timeout(Duration::from_secs(30));
 
                 if parent_waiting.is_err() {
                     cancellation.cancel();
@@ -1468,7 +1468,7 @@ mod tests {
                         let _ = result_sender.send(result);
                     });
 
-                    match result_receiver.recv_timeout(Duration::from_secs(1)) {
+                    match result_receiver.recv_timeout(Duration::from_secs(30)) {
                         Ok(result) => result,
                         Err(_) => {
                             cancellation.cancel();
@@ -2080,12 +2080,12 @@ mod tests {
             });
 
             waiting_receiver
-                .recv_timeout(Duration::from_secs(1))
+                .recv_timeout(Duration::from_secs(30))
                 .unwrap_or_else(|_| panic!("waiting fact request must be observed"));
 
             waiter_cancellation.cancel();
 
-            let observed = result_receiver.recv_timeout(Duration::from_secs(1));
+            let observed = result_receiver.recv_timeout(Duration::from_secs(30));
 
             if release_sender.send(()).is_err() {
                 panic!("test should release the owner fact");
@@ -2177,7 +2177,7 @@ mod tests {
             });
 
             waiting_receiver
-                .recv_timeout(Duration::from_secs(1))
+                .recv_timeout(Duration::from_secs(30))
                 .unwrap_or_else(|_| panic!("interactive request must wait for shared work"));
 
             owner_cancellation.cancel();

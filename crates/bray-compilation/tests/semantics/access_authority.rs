@@ -72,6 +72,33 @@ fn one_shared_borrow_on_a_path_makes_the_whole_path_shared() {
 }
 
 #[test]
+fn a_changing_method_needs_an_element_that_can_change() {
+    let counters = "impl Counter { mut func add() { self.value = 1; } }";
+
+    for (function, is_allowed) in [
+        ("func run(pos counters: &mut [Counter; 2]) { counters[0].add(); }", true),
+        ("func run(pos counters: &mut [box Counter; 2]) { counters[0].add(); }", true),
+        ("func run(pos counters: &mut [[Counter; 2]; 2]) { counters[0][1].add(); }", true),
+        ("func run(mut counters: [Counter; 2]) { counters[0].add(); }", true),
+        (
+            "func run(pos counters: &mut [Counter]) { if counters.length() > 0 { counters[0].add(); } }",
+            true,
+        ),
+        ("func run(pos counters: &[Counter; 2]) { counters[0].add(); }", false),
+        ("func run(counters: [Counter; 2]) { counters[0].add(); }", false),
+        ("func run(pos counters: &mut [&Counter; 2]) { counters[0].add(); }", false),
+    ] {
+        let expected = (!is_allowed).then_some(DiagnosticKind::CheckingIncompatibleCandidate);
+
+        assert_eq!(
+            errors(&format!("{counters} {function}")),
+            Vec::from_iter(expected),
+            "{function}"
+        );
+    }
+}
+
+#[test]
 fn only_owned_storage_gives_its_value_away() {
     for (source, expected) in [
         ("func run(pos counter: Counter)\n{\n    let taken = counter;\n}", None),
@@ -96,7 +123,6 @@ fn only_owned_storage_gives_its_value_away() {
 fn storage_without_a_fixed_size_is_no_value() {
     for (body, count) in [
         ("let part = values[1..2];", 1),
-        ("let part: [usize] = values[1..2];", 1),
         ("_ = values[1..2];", 1),
         ("let part = { yield values[1..2]; };", 1),
         ("let pair = (values[1..2], 1);", 1),

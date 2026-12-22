@@ -134,7 +134,7 @@ impl Lowerer<'_> {
 
         let selection = self.selected_operation(id).clone();
 
-        let (target, block, inputs) = match selection {
+        let (target, block, inputs, view) = match selection {
             SelectedOperation::Construction(selection) => {
                 let mut block = current;
                 let mut inputs = Vec::with_capacity(selection.inputs().len());
@@ -248,14 +248,16 @@ impl Lowerer<'_> {
                     }
                 }
 
-                (selection.target(), block, inputs)
+                let view = selection.view().map(|view| (selection.result_type(), view.clone()));
+
+                (selection.target(), block, inputs, view)
             }
             SelectedOperation::Member(member) => {
                 let AnySymbolId::UnionVariant(variant) = member.member() else {
                     panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = id);
                 };
 
-                (ConstructionTarget::UnionVariant(variant), current, Vec::new())
+                (ConstructionTarget::UnionVariant(variant), current, Vec::new(), None)
             }
             _ => panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = id),
         };
@@ -279,7 +281,8 @@ impl Lowerer<'_> {
             block
         };
 
-        let owner_type = self.expression_type(id);
+        // A box of a trait view is made from the box of its value.
+        let owner_type = view.as_ref().map_or_else(|| self.expression_type(id), |(boxed, _)| *boxed);
 
         if self.type_representation(owner_type) == Some(bray_compiler_known::RepresentationRole::Unit) {
             return Ok(LoweredExpression::continuing(
@@ -291,11 +294,12 @@ impl Lowerer<'_> {
 
         let block = self.admit_outgoing_owner(block, &source, owner_type)?;
 
-        let value = self.push_value_operation(
+        let value = self.push_typed_value_operation(
             id,
             block,
             Self::retained_source(&source),
             MirOperationKind::Construct(MirConstruction::new(target, inputs)),
+            owner_type,
         )?;
 
         let (block, value) = if matches!(target, ConstructionTarget::TypeForm { .. }) {
@@ -309,6 +313,11 @@ impl Lowerer<'_> {
             )?
         } else {
             (block, value)
+        };
+
+        let value = match view {
+            Some((_, view)) => self.push_trait_view(id, block, &source, value, &view)?,
+            None => value,
         };
 
         Ok(LoweredExpression::continuing(block, Some(value), source))

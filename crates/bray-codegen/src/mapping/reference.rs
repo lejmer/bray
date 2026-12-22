@@ -264,6 +264,7 @@ pub struct CodegenHelperMapping {
     symbol: Option<CodegenSymbolKey>,
     execution_requirements: Option<&'static [bray_runtime_interface::ExecutionLaneRequirement]>,
     cancellation_free: bool,
+    hidden: bool,
 }
 
 impl CodegenHelperMapping {
@@ -274,6 +275,18 @@ impl CodegenHelperMapping {
             symbol: Some(symbol),
             execution_requirements: None,
             cancellation_free: false,
+            hidden: false,
+        }
+    }
+
+    /// Creates the destruction that a box of a trait view selects at run time from what it keeps about its value.
+    pub const fn hidden(reference: MirHelperReference) -> Self {
+        Self {
+            reference,
+            symbol: None,
+            execution_requirements: None,
+            cancellation_free: false,
+            hidden: true,
         }
     }
 
@@ -284,7 +297,13 @@ impl CodegenHelperMapping {
             symbol: None,
             execution_requirements: Some(&[]),
             cancellation_free: false,
+            hidden: false,
         }
+    }
+
+    /// Returns whether a box of a trait view selects the helper at run time.
+    pub const fn is_hidden(&self) -> bool {
+        self.hidden
     }
 
     /// Publishes requirements established by the concrete lifecycle analysis.

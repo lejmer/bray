@@ -61,9 +61,9 @@ impl ViewedTypes {
             let subject = unit.operand_type(operand).expect("a viewed value belongs to its body");
 
             viewed
-                .entry(referent(values, view))
+                .entry(viewed_type(values, view))
                 .or_default()
-                .insert(referent(values, subject));
+                .insert(viewed_type(values, subject));
         }
 
         Self(viewed)
@@ -95,6 +95,14 @@ impl ViewedTypes {
             .into_iter()
             .flatten()
             .filter_map(move |subject| self.select(callee, *subject))
+    }
+}
+
+/// Returns the type of the value that a borrow or a box gives a view of.
+fn viewed_type(values: &SemanticValueStore, ty: TypeId) -> TypeId {
+    match values.type_data(ty) {
+        TypeData::Borrow { target, .. } | TypeData::OwnedIndirection { target, .. } => *target,
+        other => panic!("a view is a borrow or a box: {other:?}"),
     }
 }
 

@@ -115,7 +115,7 @@ pub use type_check::{ExpressionTypeEvidence, ExpressionTypeExpectation, Expressi
 pub use type_normalization::{TypeNormalizer, normalize_callable_signature, normalize_type_valued_members};
 pub use type_representation::{
     DeclaredStorageMember, DeclaredTypeDefinition, DeclaredUnionVariant, RepresentationIntegerType, StoredParts,
-    TypeRepresentationContext, check_declared_type_representation,
+    TypeRepresentationContext, check_declared_type_representation, invalid_stored_type_diagnostic, stored_type_problem,
 };
 pub(crate) use unit::CheckerUnitRoot;
 pub use unit::CheckerUnitView;

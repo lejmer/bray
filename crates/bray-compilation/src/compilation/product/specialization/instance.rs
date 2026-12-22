@@ -243,6 +243,16 @@ impl ConcreteCodegenInstance {
         self.lifecycle.as_ref()
     }
 
+    /// Returns whether a concrete helper of this instance ends the value that a box of a trait view hides. Only the
+    /// destruction of such a box destroys its own subject, and the box says at run time which destruction that is.
+    pub(in crate::compilation::product) fn destroys_hidden_value(
+        &self,
+        helper: &MirHelperReference,
+        values: &bray_symbols::SemanticValueStore,
+    ) -> bool {
+        self.lifecycle.as_ref() == Some(helper) && helper.lifecycle_type().is_some_and(|ty| values.is_owned_view(ty))
+    }
+
     pub(in crate::compilation::product) fn implementation_witnesses(&self) -> &[ImplementationInstanceId] {
         &self.witnesses
     }

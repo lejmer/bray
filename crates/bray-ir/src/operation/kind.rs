@@ -85,7 +85,8 @@ pub enum MirOperationKind {
         /// Value being stored.
         value: MirOperand,
     },
-    /// Borrow a storage place.
+    /// Borrow a storage place. The place can be the target of a box of a trait view, which the box reaches through the
+    /// storage policy that it hides.
     Borrow {
         /// Checked borrow category.
         kind: BorrowKind,
@@ -94,10 +95,12 @@ pub enum MirOperationKind {
     },
     /// Read how many elements the slice at a place has.
     SliceLength(MirPlace),
-    /// Erase a checked concrete borrow while retaining its selected implementation table.
+    /// Erase a checked concrete borrow or box while retaining its selected implementation table.
     TraitView {
-        /// Borrow of the concrete storage, with its original authority.
+        /// Borrow of the concrete storage with its original authority, or the box of the concrete value.
         operand: MirOperand,
+        /// What the view keeps from the box that it takes.
+        owner: Option<Arc<crate::MirHiddenOwner>>,
         /// Trait methods followed by parameter providers, with excluded slots left empty.
         entries: Arc<[Option<crate::MirTraitViewEntry>]>,
     },

@@ -345,7 +345,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 mapping
                     .helpers()
                     .iter()
-                    .all(|helper| helper.symbol().is_none() || helper.cancellation_free())
+                    .all(|helper| (helper.symbol().is_none() && !helper.is_hidden()) || helper.cancellation_free())
             })
         });
 

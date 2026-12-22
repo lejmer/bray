@@ -81,6 +81,7 @@ define_executable_template_fields! {
     PanicSourceRange => "Panic source text range.";
     PanicSourceVersion => "Panic source version.";
     NullableQueryKind => "Nullable query category.";
+    TraitViewOwner => "Presence of what a box of a trait view keeps from the box of its value.";
     TraitViewEntry => "Trait view entry category.";
     TraitViewEntryPresence => "Trait view entry presence.";
     TraitViewEntryCount => "Number of trait view entries.";

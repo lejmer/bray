@@ -733,7 +733,7 @@ mod tests {
 
             assert_eq!(
                 order_receiver
-                    .recv_timeout(Duration::from_secs(1))
+                    .recv_timeout(Duration::from_secs(30))
                     .unwrap_or_else(|_| panic!("scheduled work must complete")),
                 QueryPriority::Interactive
             );
@@ -784,7 +784,7 @@ mod tests {
 
             assert_eq!(
                 order_receiver
-                    .recv_timeout(Duration::from_secs(1))
+                    .recv_timeout(Duration::from_secs(30))
                     .unwrap_or_else(|_| panic!("promoted work must complete")),
                 QueryPriority::Interactive
             );

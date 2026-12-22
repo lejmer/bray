@@ -309,7 +309,23 @@ where
 
     entries.retain(|entry| !operations.contains(&entry.expression()));
 
-    entries.extend(operation_selections.iter().cloned());
+    // The operations selected since then can give a box the type that its context expects. Discovery then selects its
+    // construction again.
+    entries.extend(
+        operation_selections
+            .iter()
+            .filter(|entry| {
+                let is_box = matches!(
+                    request.view().expression(entry.expression()),
+                    Some(BoundExpression::BoxConstruction(_))
+                );
+
+                let current = types.expression(entry.expression()).map(|ty| ty.ty());
+
+                !is_box || entry.selection().result_type() == current
+            })
+            .cloned(),
+    );
 
     // The operations selected since then can give a source its exact type. Discovery then selects its iteration again.
     entries.extend(

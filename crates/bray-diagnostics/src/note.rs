@@ -116,6 +116,10 @@ pub enum DiagnosticNoteKind {
     TypeInferenceNeedsConstraint,
     /// A block without a value of its own has the value `unit`.
     BlockEndGivesUnit,
+    /// A value of a type that implements the trait of a view can become the view.
+    ImplementTraitOfView,
+    /// A box of a trait view can store only a value that can end anywhere.
+    BoxDisposableValueInView,
     /// Explicit acknowledgement of an intentionally unused expression result.
     ExplicitDiscardAcknowledgesResult,
     /// Compile-time expression recovery guidance.
@@ -399,6 +403,8 @@ impl DiagnosticNoteKind {
             Self::SelfRequiresEnclosingType => "self_requires_enclosing_type",
             Self::TypeInferenceNeedsConstraint => "type_inference_needs_constraint",
             Self::BlockEndGivesUnit => "block_end_gives_unit",
+            Self::ImplementTraitOfView => "implement_trait_of_view",
+            Self::BoxDisposableValueInView => "box_disposable_value_in_view",
             Self::ExplicitDiscardAcknowledgesResult => "explicit_discard_acknowledges_result",
             Self::ConstantExpressionMustBeEvaluable => "constant_expression_must_be_evaluable",
             Self::ConstantReadsOnlyConstants => "constant_reads_only_constants",

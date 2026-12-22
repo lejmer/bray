@@ -19,7 +19,7 @@ pub use iteration::{SelectedIterationProtocolOperation, SelectedIterationSource,
 pub use operation::{
     ConstructionInputId, ConstructionTarget, ConversionTarget, IndexTarget, MemberTarget, OperatorTarget,
     SelectedCompoundAssignment, SelectedConstruction, SelectedConstructionInput, SelectedConversion, SelectedOperation,
-    SelectionKind, TraitViewDispatch,
+    SelectedTraitView, SelectionKind, TraitViewDispatch,
 };
 pub use propagation::{SelectedPropagation, SelectedPropagationBoundary};
 pub use scoped_use::SelectedScopedUse;

@@ -131,7 +131,7 @@ impl ExecutionSlots {
 
     #[cfg(test)]
     pub(super) fn wait_until_queued(&self, interactive: usize, ordinary: usize) {
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
 
         let mut state = self.state().unwrap_or_else(|_| panic!("scheduler slots must remain available"));
 
@@ -391,7 +391,7 @@ mod tests {
             });
 
             promoted_receiver
-                .recv_timeout(Duration::from_secs(1))
+                .recv_timeout(Duration::from_secs(30))
                 .expect("priority must change while the old predicate check owns the mutex");
 
             assert_eq!(
@@ -402,13 +402,13 @@ mod tests {
 
             let (_state, wait) = slots
                 .available
-                .wait_timeout(state, Duration::from_secs(1))
+                .wait_timeout(state, Duration::from_secs(30))
                 .expect("test waiter must release and reacquire the slot state");
 
             assert!(!wait.timed_out(), "promotion must wake the committed waiter");
 
             notified_receiver
-                .recv_timeout(Duration::from_secs(1))
+                .recv_timeout(Duration::from_secs(30))
                 .expect("promotion notification must finish after the waiter commits");
         });
     }

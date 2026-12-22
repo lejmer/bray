@@ -1,9 +1,11 @@
 use std::collections::BTreeMap;
 
-use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundMemberSelector, BoundReferenceTarget};
+use bray_bound_tree::{
+    BoundExpression, BoundExpressionId, BoundMemberSelector, BoundReferenceTarget, BoundStructuredExpressionKind,
+};
 use bray_symbols::{
-    AnySymbolId, CallableParameterMode, CallableSignatureQuery, ReceiverMode, SymbolQueryRequest, TypeData,
-    TypeExpressionTemplate,
+    AnySymbolId, CallableParameterMode, CallableSignatureQuery, ReceiverMode, SemanticValueStore, SymbolQueryRequest,
+    TypeData, TypeExpressionTemplate, TypeId,
 };
 
 use crate::{CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView};
@@ -50,12 +52,38 @@ where
 
                 return Ok(projected_receiver_capability(capability, mutable_projection));
             }
+            // An element of an array or a slice can change when the array or the slice can. The index of another type
+            // selects a method that gives its own access.
+            Some(BoundExpression::Structured(index)) if index.kind() == BoundStructuredExpressionKind::ElementIndex => {
+                let &[subject, ..] = index.operands() else {
+                    return Err(invalid_selection_input());
+                };
+
+                let subject_type = types.expression(subject).ok_or_else(invalid_selection_input)?.ty();
+
+                if !is_sequence(request.semantic_values(), subject_type) {
+                    return Ok(crate::ReceiverCapability::Owned);
+                }
+
+                expression = subject;
+            }
             Some(_) => return Ok(crate::ReceiverCapability::Owned),
             None => {
                 panic!(
                     "Semantic-selection inputs do not describe the requested bound unit or operation category. in receiver_capability"
                 );
             }
+        }
+    }
+}
+
+/// Returns whether a type is an array or a slice, or reaches one through borrows and boxes.
+fn is_sequence(values: &SemanticValueStore, mut ty: TypeId) -> bool {
+    loop {
+        match values.type_data(ty) {
+            TypeData::Array { .. } | TypeData::Slice(_) => return true,
+            TypeData::Borrow { target, .. } | TypeData::OwnedIndirection { target, .. } => ty = *target,
+            _ => return false,
         }
     }
 }

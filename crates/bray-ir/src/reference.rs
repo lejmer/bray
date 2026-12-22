@@ -144,6 +144,15 @@ impl MirTraitViewEntry {
     }
 }
 
+/// What a box of a trait view keeps from the box of the stored value, whose type the view hides.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct MirHiddenOwner {
+    /// The type of the box of the stored value. The view ends its value by destroying a box of this type.
+    pub ty: bray_symbols::TypeId,
+    /// The shared and the mutable borrow with which the storage policy reaches the stored value.
+    pub borrows: [MirCallableSelection; 2],
+}
+
 /// One exact private runtime ABI requirement selected during lowering.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct MirRuntimeReference {

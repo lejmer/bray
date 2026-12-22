@@ -1,44 +1,37 @@
-use bray_bound_tree::{BoundCallableTarget, BoundExpressionId, PatternOperation, PatternProjection, SelectedCall};
+use bray_bound_tree::{
+    BoundCallableTarget, BoundExpressionId, PatternOperation, PatternProjection, SelectedCall, SelectedTraitView,
+};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBlockId, MirCallTarget, MirCallableReference, MirCallableSelection, MirOperand, MirOperationKind,
-    MirSourceAnchor,
+    MirBlockId, MirCallTarget, MirCallableReference, MirCallableSelection, MirHiddenOwner, MirOperand,
+    MirOperationKind, MirSourceAnchor,
 };
 use bray_symbols::{
-    BorrowKind, CallableParameterData, CallableParameterMode, CallableParameterName, CallablePosition,
+    BorrowKind, CallableAbi, CallableParameterData, CallableParameterMode, CallableParameterName, CallablePosition,
     CallableTypeData, ReceiverMode, SymbolOrdinal, TypeData,
 };
 
 use crate::lowering::{LoweringError, block::LoweredExpression, lowerer::Lowerer};
 
 impl Lowerer<'_> {
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "a trait view needs the receiver borrow, its requirement, and the method and default slots"
-    )]
     pub(in crate::lowering::expression) fn lower_trait_view(
         &mut self,
         id: BoundExpressionId,
         current: MirBlockId,
         kind: BorrowKind,
         source: MirSourceAnchor,
-        requirement: bray_symbols::ImplementationRequirementKey,
-        methods: &[Option<bray_bound_tree::MemberTarget>],
-        defaults: &[Option<(
-            bray_bound_tree::MemberTarget,
-            bray_symbols::CallableParameterDefaultProviderSymbolId,
-        )>],
+        view: &SelectedTraitView,
     ) -> Result<LoweredExpression, LoweringError> {
         let values = self.input.semantic_values();
 
-        let borrow_type = values.intern_type(TypeData::Borrow { kind, target: requirement.subject() })?;
+        let borrow_type = values.intern_type(TypeData::Borrow { kind, target: view.requirement.subject() })?;
 
         let borrowed = self.lower_storage_borrow(
             id,
             id,
             current,
             kind,
-            requirement.subject(),
+            view.requirement.subject(),
             borrow_type,
             Self::retained_source(&source),
         )?;
@@ -48,6 +41,30 @@ impl Lowerer<'_> {
         };
 
         let operand = borrowed.value.expect("view formation retains its concrete storage borrow");
+        let result = self.push_trait_view(id, current, &source, operand, view)?;
+
+        Ok(LoweredExpression::continuing(current, Some(result), source))
+    }
+
+    /// Turns a borrow or a box of a value into a trait view.
+    pub(in crate::lowering::expression) fn push_trait_view(
+        &mut self,
+        id: BoundExpressionId,
+        current: MirBlockId,
+        source: &MirSourceAnchor,
+        operand: MirOperand,
+        view: &SelectedTraitView,
+    ) -> Result<MirOperand, LoweringError> {
+        let values = self.input.semantic_values();
+
+        let owner = view.storage.map(|borrows| {
+            std::sync::Arc::new(MirHiddenOwner {
+                ty: self.builder.operand_type(&operand),
+                borrows: borrows.map(|borrow| {
+                    MirCallableSelection::new(MirCallableReference::new(borrow, CallableAbi::Bray), None, None, [])
+                }),
+            })
+        });
 
         let selection = |method: &bray_bound_tree::MemberTarget| {
             let signature = method
@@ -73,14 +90,15 @@ impl Lowerer<'_> {
             )
         };
 
-        let entries = methods
+        let entries = view
+            .methods
             .iter()
             .map(|method| {
                 method
                     .as_ref()
                     .map(|method| bray_ir::MirTraitViewEntry::Callable(selection(method)))
             })
-            .chain(defaults.iter().map(|entry| {
+            .chain(view.defaults.iter().map(|entry| {
                 entry
                     .as_ref()
                     .map(|(method, provider)| bray_ir::MirTraitViewEntry::DefaultValue {
@@ -90,17 +108,13 @@ impl Lowerer<'_> {
             }))
             .collect::<Vec<_>>();
 
-        let result_type = self.expression_type(id);
-
-        let result = self.push_typed_value_operation(
+        self.push_typed_value_operation(
             id,
             current,
-            Self::retained_source(&source),
-            MirOperationKind::TraitView { operand, entries: entries.into() },
-            result_type,
-        )?;
-
-        Ok(LoweredExpression::continuing(current, Some(result), source))
+            Self::retained_source(source),
+            MirOperationKind::TraitView { operand, owner, entries: entries.into() },
+            view.result_type,
+        )
     }
 
     pub(in crate::lowering) fn is_trait_view_call(&self, selection: &SelectedCall) -> bool {

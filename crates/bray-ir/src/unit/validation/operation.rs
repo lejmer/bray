@@ -90,8 +90,10 @@ pub(super) fn validate_operation(
             validate_place(unit, report, block, Some(id))?;
             validate_runtime_role(unit, *runtime, RuntimeAbiRole::ReportConsumer, site)?;
         }
-        MirOperationKind::Borrow { place, .. }
-        | MirOperationKind::SliceLength(place)
+        MirOperationKind::Borrow { place, .. } => {
+            validate_place(unit, place.target_owner().as_ref().unwrap_or(place), block, Some(id))?;
+        }
+        MirOperationKind::SliceLength(place)
         | MirOperationKind::Quiesce { place, .. }
         | MirOperationKind::ReleaseBuffer { place, .. }
         | MirOperationKind::ReleaseOwnedStorage { place, .. }

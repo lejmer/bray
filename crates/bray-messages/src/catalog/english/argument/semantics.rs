@@ -221,8 +221,12 @@ pub(super) fn format_english_stored_type_problem(problem: DiagnosticStoredTypePr
         DiagnosticStoredTypeProblem::FlexibleArrayElementRequiresPlainCStorage => {
             String::from("a flexible array element has complete plain C storage")
         }
-        DiagnosticStoredTypeProblem::Slice => String::from("a slice has no finite inline representation"),
-        DiagnosticStoredTypeProblem::TraitView => String::from("a trait view has no finite inline representation"),
+        DiagnosticStoredTypeProblem::Slice => {
+            String::from("a slice can only be used through a borrow or a box, because its size varies")
+        }
+        DiagnosticStoredTypeProblem::TraitView => String::from(
+            "a trait view can only be used through a borrow or a box, because the size of the value behind it varies",
+        ),
         DiagnosticStoredTypeProblem::ContextualSelf => {
             String::from("contextual Self has no resolved inline representation")
         }

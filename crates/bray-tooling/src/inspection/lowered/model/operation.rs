@@ -185,7 +185,15 @@ fn operation_parts(
 
             "declared_callable"
         }
-        MirOperationKind::TraitView { operand, entries } => {
+        MirOperationKind::TraitView { operand, owner, entries } => {
+            if let Some(owner) = owner {
+                parts.r#type("hidden_owner", owner.ty, context)?;
+
+                for (role, borrow) in ["storage_borrow", "storage_borrow_mut"].into_iter().zip(&owner.borrows) {
+                    callable_reference(role, borrow.reference(), parts, context);
+                }
+            }
+
             trait_view_entries(operand, entries, parts, context)?;
 
             "trait_view"

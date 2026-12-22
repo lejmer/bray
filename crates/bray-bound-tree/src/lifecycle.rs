@@ -106,6 +106,8 @@ pub enum LifecycleAction {
         /// Selected storage release after compiler-owned target destruction.
         release: Option<LifecycleCallable>,
     },
+    /// Destroy the value that a box of a trait view hides, as the view itself knows how.
+    Hidden,
     /// Resolve the initialized prefix of a generator.
     Generator(TypeId),
     /// Visit a raw buffer's initialized prefix or release its recognized representation.
@@ -133,6 +135,7 @@ impl LifecycleAction {
             | Self::Alternatives(_)
             | Self::Nullable(_)
             | Self::Array { .. }
+            | Self::Hidden
             | Self::Generator(_)
             | Self::RawBuffer(_)
             | Self::ReleaseString

@@ -42,7 +42,10 @@ pub(super) fn infer_box<C>(
         _ => None,
     });
 
-    if let Some((_, target)) = expected {
+    // A box of a trait view stores a value of another type.
+    if let Some((_, target)) = expected
+        && !matches!(values.type_data(target.ty), TypeData::TraitView(_))
+    {
         add_operand_expectation(request, Some(operand), Some(target), variables, inference);
     }
 
@@ -81,5 +84,6 @@ pub(super) fn infer_box<C>(
         )
     });
 
-    inference.add_evidence(variable, ty, expression);
+    // The type that the context expects can become known after the type of the operand.
+    inference.derive_evidence(variable, ty, expression);
 }

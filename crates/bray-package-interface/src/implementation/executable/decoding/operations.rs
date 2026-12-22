@@ -43,6 +43,16 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             }),
             29 => {
                 let operand = self.operand()?;
+
+                let owner = if read_bool(&mut self.reader, ExecutableTemplateField::TraitViewOwner)? {
+                    Some(std::sync::Arc::new(bray_ir::MirHiddenOwner {
+                        ty: self.ty()?,
+                        borrows: [self.callable_selection()?, self.callable_selection()?],
+                    }))
+                } else {
+                    None
+                };
+
                 let count = self.count(ExecutableTemplateField::TraitViewEntryCount)?;
                 let mut entries = self.items(count)?;
 
@@ -66,7 +76,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     );
                 }
 
-                Ok(MirOperationKind::TraitView { operand, entries: entries.into() })
+                Ok(MirOperationKind::TraitView { operand, owner, entries: entries.into() })
             }
             30 => Ok(MirOperationKind::TraitViewMethod {
                 operand: self.operand()?,

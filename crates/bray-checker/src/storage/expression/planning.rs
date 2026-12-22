@@ -142,7 +142,15 @@ where
                 self.plan_value_construction(id, construction.fields().iter().map(|field| field.expression()))?
             }
             BoundExpression::BoxConstruction(construction) => {
-                self.plan_value_construction(id, construction.arguments().iter().map(|argument| argument.expression()))?
+                let arguments = construction.arguments().iter().map(|argument| argument.expression());
+                let access = self.plan_value_construction(id, arguments)?;
+
+                // Another error says why no construction was selected.
+                if self.selections.expression(id).is_none() {
+                    self.recovery_access(id)?
+                } else {
+                    access
+                }
             }
             BoundExpression::Call(call) => self.plan_call(
                 id,

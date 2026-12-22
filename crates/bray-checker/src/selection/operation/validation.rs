@@ -50,7 +50,7 @@ pub(super) fn validate_operation_instances(operation: &SelectedOperation) {
         | SelectedOperation::CompoundAssignment(_)
         | SelectedOperation::Index { .. }
         | SelectedOperation::Implementation(_)
-        | SelectedOperation::TraitView { .. } => {}
+        | SelectedOperation::TraitView(_) => {}
     }
 }
 
@@ -337,7 +337,7 @@ fn collect_compiler_known_operations<C>(
         | SelectedOperation::Index { .. }
         | SelectedOperation::Construction(_)
         | SelectedOperation::Implementation(_)
-        | SelectedOperation::TraitView { .. } => {}
+        | SelectedOperation::TraitView(_) => {}
     }
 }
 

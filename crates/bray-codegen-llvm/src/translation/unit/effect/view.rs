@@ -1,10 +1,31 @@
 use super::super::core::UnitTranslator;
 use super::super::support::{extract_value, insert_value, llvm, pointer_value};
-use bray_codegen::CodegenFailure;
-use bray_ir::{MirOperand, MirOperation, MirOperationId};
+use bray_codegen::{
+    CodegenCallableSignature, CodegenFailure, CodegenFieldLayout, CodegenParameterMapping, CodegenResultMapping,
+};
+use bray_ir::{MirOperand, MirOperation, MirOperationId, MirPlace};
+use bray_symbols::{BorrowKind, CallableAbi, TypeId};
 use inkwell::AddressSpace;
 use inkwell::module::Linkage;
-use inkwell::values::{BasicValueEnum, UnnamedAddress};
+use inkwell::values::{BasicValueEnum, PointerValue, UnnamedAddress};
+
+/// What the witness table of an owned view holds before the entries of the trait. The table of a borrowed view starts
+/// with the entries of the trait, and a view points to those entries in both cases.
+#[derive(Clone, Copy)]
+enum HiddenEntry {
+    Borrow,
+    BorrowMut,
+    Destroy,
+}
+
+impl HiddenEntry {
+    const COUNT: u64 = 3;
+
+    /// Returns how many entries this one lies before the entries of the trait.
+    const fn distance(self) -> u64 {
+        Self::COUNT - self as u64
+    }
+}
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
     pub(super) fn translate_trait_view(
@@ -12,11 +33,27 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         id: MirOperationId,
         operation: &MirOperation,
         operand: &MirOperand,
+        is_owned: bool,
         entries: &[Option<bray_ir::MirTraitViewEntry>],
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
         let pointer = self.types.context().ptr_type(AddressSpace::default());
         let helpers = self.operation_helpers(id)?;
         let mut helpers = helpers.iter();
+
+        let mut table = Vec::with_capacity(entries.len());
+
+        if is_owned {
+            for helper in helpers
+                .by_ref()
+                .take(usize::try_from(HiddenEntry::COUNT).expect("the count is small"))
+            {
+                let address = self
+                    .helper_address(helper)?
+                    .expect("a box is reached and destroyed by compiled code");
+
+                table.push(pointer_value(address).expect("the address of a function is a pointer"));
+            }
+        }
 
         let entries = entries.iter().map(|entry| match entry {
             None => Ok(pointer.const_null()),
@@ -29,9 +66,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             }
         }).collect::<Result<Vec<_>, CodegenFailure>>()?;
 
+        table.extend(entries);
+
         assert!(helpers.next().is_none(), "view table consumes each selected callable helper");
 
-        let initializer = pointer.const_array(&entries);
+        let initializer = pointer.const_array(&table);
 
         let table = self.module.add_global(initializer.get_type(), None, "view.witness");
 
@@ -40,16 +79,142 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         table.set_unnamed_address(UnnamedAddress::Global);
         table.set_initializer(&initializer);
 
-        let result = self
-            .types
-            .map(self.operation_result_type(operation))?
-            .into_struct_type()
-            .get_undef();
-
         let data = self.operand(operand)?;
-        let result = insert_value(&self.builder, result.into(), data, 0)?;
+        let result = self.operation_result_type(operation);
 
-        insert_value(&self.builder, result, table.as_pointer_value().into(), 1)
+        if is_owned {
+            let first = self.types.context().i64_type().const_int(HiddenEntry::COUNT, false);
+            let stride = u64::from(self.types.target_data().get_pointer_byte_size(None));
+            let witnesses = self.dynamic_offset_pointer(table.as_pointer_value(), first, stride)?;
+
+            return self.construct_positional_product(result, &[data, witnesses.into()]);
+        }
+
+        self.borrowed_view(result, data, table.as_pointer_value())
+    }
+
+    fn borrowed_view(
+        &mut self,
+        ty: TypeId,
+        data: BasicValueEnum<'context>,
+        witnesses: PointerValue<'context>,
+    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
+        let view = self.types.map(ty)?.into_struct_type().get_undef();
+        let view = insert_value(&self.builder, view.into(), data, 0)?;
+
+        insert_value(&self.builder, view, witnesses.into(), 1)
+    }
+
+    /// Borrows the value that a box of a trait view hides, with the borrow of its storage policy that the view keeps.
+    pub(super) fn translate_hidden_borrow(
+        &mut self,
+        operation: &MirOperation,
+        kind: BorrowKind,
+        owner: &MirPlace,
+    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
+        let storage = self.place(owner)?;
+
+        let entry = match kind {
+            BorrowKind::Shared => HiddenEntry::Borrow,
+            BorrowKind::Mutable => HiddenEntry::BorrowMut,
+        };
+
+        let (witnesses, function) = self.hidden_entry(storage, owner.ty(), entry)?;
+
+        let pointer = self.witnesses_field(owner.ty()).ty();
+
+        let signature = CodegenCallableSignature::new(
+            [CodegenParameterMapping::direct(pointer, None, [])],
+            CodegenResultMapping::direct(pointer, None, []),
+            CallableAbi::Bray,
+            false,
+        )
+        .with_panic_report_context();
+
+        // A storage borrow is total, so the outcome stays empty.
+        let context = self.checked_call_panic_report_context()?;
+        let function_type = self.types.function_type(&signature)?;
+
+        let data = self
+            .invoke_indirect_with_panic_report_context(
+                function_type,
+                function,
+                &signature,
+                &[storage.into()],
+                "view.borrow",
+                Some(context),
+            )?
+            .expect("a storage borrow returns the address of the value");
+
+        self.borrowed_view(self.operation_result_type(operation), data, witnesses)
+    }
+
+    /// Destroys the box that a box of a trait view hides, which starts at the same address.
+    pub(super) fn invoke_hidden_destruction(
+        &mut self,
+        owner: &MirPlace,
+        abandoned: TypeId,
+        arguments: &[BasicValueEnum<'context>],
+    ) -> Result<(), CodegenFailure> {
+        let storage = self.place(owner)?;
+
+        let (_, function) = self.hidden_entry(storage, owner.ty(), HiddenEntry::Destroy)?;
+
+        let pointer = self.witnesses_field(owner.ty()).ty();
+
+        let signature = CodegenCallableSignature::new(
+            [pointer, abandoned, pointer, pointer].map(|ty| CodegenParameterMapping::direct(ty, None, [])),
+            CodegenResultMapping::Void,
+            CallableAbi::Bray,
+            false,
+        );
+
+        let function_type = self.types.function_type(&signature)?;
+
+        let result = self.invoke_indirect_with_panic_report_context(
+            function_type,
+            function,
+            &signature,
+            arguments,
+            "view.destroy",
+            None,
+        )?;
+
+        assert!(result.is_none(), "a destruction does not return a value");
+
+        Ok(())
+    }
+
+    /// Returns the witness table of a box of a trait view, and one function that the table holds for the hidden box.
+    fn hidden_entry(
+        &mut self,
+        storage: PointerValue<'context>,
+        owner: TypeId,
+        entry: HiddenEntry,
+    ) -> Result<(PointerValue<'context>, PointerValue<'context>), CodegenFailure> {
+        let field = self.witnesses_field(owner);
+        let place = self.field_place(storage, &field)?;
+        let pointer = self.types.context().ptr_type(AddressSpace::default());
+        let witnesses = self.load(place, pointer.into(), "view.witnesses")?;
+        let witnesses = pointer_value(witnesses).expect("the witnesses of a view are a table pointer");
+
+        let distance = entry.distance() * u64::from(self.types.target_data().get_pointer_byte_size(None));
+        let offset = self.types.context().i64_type().const_int(distance, false).const_neg();
+        let address = self.dynamic_offset_pointer(witnesses, offset, 1)?;
+        let function = llvm(self.builder.build_load(pointer, address, "view.hidden"))?;
+
+        Ok((
+            witnesses,
+            pointer_value(function).expect("the address of a function is a pointer"),
+        ))
+    }
+
+    fn witnesses_field(&self, owner: TypeId) -> CodegenFieldLayout {
+        let [_, witnesses] = &*self.aggregate_fields(owner) else {
+            panic!("a box of a trait view consists of its storage policy and its witnesses: {owner:?}");
+        };
+
+        witnesses.clone()
     }
 
     pub(super) fn translate_trait_view_method(
