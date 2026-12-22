@@ -159,6 +159,7 @@ pub(super) fn compilation_fact_kind(value: &CompilationFactKey) -> &'static str 
         Value::SemanticDiagnostics => "semantic_diagnostics",
         Value::SourceUnitSyntax(_) => "source_unit_syntax",
         Value::SourceReferenceIndex(_) => "source_reference_index",
+        Value::SemanticSyntaxIndex(_) => "semantic_syntax_index",
         Value::SymbolGraph => "symbol_graph",
         Value::Symbol(_) => "symbol",
         Value::SyntaxTree => "syntax_tree",

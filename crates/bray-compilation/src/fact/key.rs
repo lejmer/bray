@@ -622,6 +622,8 @@ pub(crate) enum CompilationFactKey {
     SourceUnitSyntax(SourceId),
     /// Semantic source references grouped by target for one source unit.
     SourceReferenceIndex(SourceId),
+    /// Expressions, bodies and clauses that become semantic units, for the declarations of one source unit.
+    SemanticSyntaxIndex(SourceId),
     /// The deterministic compilation-wide symbol identity graph.
     SymbolGraph,
     /// One symbol-owned semantic query.
@@ -739,6 +741,7 @@ impl CompilationFactKey {
             | Self::ExecutionGuaranteeDiagnostics
             | Self::SourceUnitSyntax(_)
             | Self::SourceReferenceIndex(_)
+            | Self::SemanticSyntaxIndex(_)
             | Self::SymbolGraph
             | Self::Symbol(_)
             | Self::SyntaxTree => None,
