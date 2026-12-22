@@ -4,6 +4,7 @@ use hashbrown::{HashMap, HashSet};
 
 use super::super::ExecutionCondition;
 use super::graph::Graph;
+use super::order::NameLevels;
 use super::types::ValueTypes;
 
 type Fact = (ExecutionCondition, bool);
@@ -22,6 +23,7 @@ type SharedGroup = Arc<Mutex<Group>>;
 #[derive(Default)]
 pub(crate) struct FactGroups {
     types: Arc<ValueTypes>,
+    names: Arc<NameLevels>,
     groups: Mutex<HashMap<Vec<usize>, SharedGroup>>,
     /// Graphs by their first fact. One group mostly has a few facts more than the group that was asked before it, so its
     /// graph only learns those.
@@ -37,6 +39,11 @@ impl FactGroups {
 
     pub(crate) fn types(&self) -> Arc<ValueTypes> {
         Arc::clone(&self.types)
+    }
+
+    /// Records that a body gives a name the result of a calculation, before anything asks about the name.
+    pub(crate) fn name_result(&self, name: &ExecutionCondition, calculated: &ExecutionCondition) {
+        self.names.add(name, calculated, &self.types);
     }
 
     /// Returns how many facts the graphs learned, which tells how the work of this analysis grows with a body.
@@ -77,7 +84,7 @@ impl FactGroups {
 
         let graph = graphs
             .entry(facts.first().map_or(0, fact_key))
-            .or_insert_with(|| Graph::new(Arc::clone(&self.types)));
+            .or_insert_with(|| Graph::new(Arc::clone(&self.types), Arc::clone(&self.names)));
 
         graph.go_to(facts);
 

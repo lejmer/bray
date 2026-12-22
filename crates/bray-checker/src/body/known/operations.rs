@@ -505,7 +505,7 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
             return (*conversion.target() == ConversionTarget::BuiltInScalar
                 && is_integer(&name)
                 && is_integer(&operand))
-            .then(|| ExecutionCondition::value_alias(name, operand));
+            .then(|| self.named(name, operand));
         }
 
         // A truncation between integers keeps every value that fits the target type.
@@ -517,7 +517,7 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
 
             let range = types.range(&name).cloned()?;
             let mut cases = self.misfits(&operand, &range, result);
-            let kept = ExecutionCondition::value_alias(name, operand);
+            let kept = self.named(name, operand);
 
             if cases.is_empty() {
                 return Some(kept);
@@ -570,7 +570,7 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
             None => Vec::new(),
         };
 
-        let defined = ExecutionCondition::value_alias(name, calculated);
+        let defined = self.named(name, calculated);
 
         if cases.is_empty() {
             return Some(defined);
@@ -580,6 +580,13 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
         cases.push(defined);
 
         Some(ExecutionCondition::operation(BoundOperator::LogicalOr, cases))
+    }
+
+    /// Returns that a name has a calculated value.
+    fn named(&self, name: ExecutionCondition, calculated: ExecutionCondition) -> ExecutionCondition {
+        self.premises.groups.name_result(&name, &calculated);
+
+        ExecutionCondition::value_alias(name, calculated)
     }
 
     /// Returns that a strong compare-exchange of integers succeeds exactly when it observes the value it expects.

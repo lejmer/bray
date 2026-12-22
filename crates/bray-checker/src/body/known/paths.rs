@@ -223,6 +223,10 @@ impl BodyPremises<'_> {
             return (Vec::new(), 0);
         };
 
+        for (name, value) in edges.iter().flat_map(|(_, values)| &**values) {
+            self.groups.name_result(name, value);
+        }
+
         let dominator = self.dominator(block);
 
         let held = edges.iter().map(|(from, values)| {

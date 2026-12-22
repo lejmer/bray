@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use bray_bound_tree::BoundOperator;
 use hashbrown::HashSet;
@@ -9,6 +10,7 @@ use super::super::interned::Interned;
 use super::super::range::Range;
 use super::super::types::{ValueTypes, literal_integer};
 use super::differences::Differences;
+use super::names::NameLevels;
 
 /// An integer, or another value that can only be compared. It is a sum and a constant.
 #[derive(Clone, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -34,16 +36,18 @@ pub(in crate::execution_guarantees::solver) struct Terms {
     pub(in crate::execution_guarantees::solver) sums: Interned<Sum>,
     pub(super) levels: Vec<usize>,
     pub(super) differences: Differences,
+    names: Arc<NameLevels>,
 }
 
 impl Terms {
-    pub(in crate::execution_guarantees::solver) fn new() -> Self {
+    pub(in crate::execution_guarantees::solver) fn new(names: Arc<NameLevels>) -> Self {
         let mut terms = Self {
             parts: Interned::new(),
             ranges: Vec::new(),
             sums: Interned::new(),
             levels: Vec::new(),
             differences: Differences::default(),
+            names,
         };
 
         terms.sum(BTreeMap::new());
@@ -74,7 +78,7 @@ impl Terms {
 
         let level = if single {
             match &self.parts.keys()[sum[0].0] {
-                Part::Value(_) => 0,
+                Part::Value(value) => self.names.of(value),
                 Part::Operation(_, operands) => {
                     1 + operands.iter().map(|operand| self.levels[operand.sum]).max().unwrap_or(0)
                 }
@@ -194,6 +198,13 @@ impl Terms {
         }
 
         found
+    }
+
+    /// How many operations lie above each other in a value.
+    pub(super) fn level(&mut self, value: &ExecutionCondition, types: &ValueTypes) -> usize {
+        let term = self.term(value, types);
+
+        self.levels[term.sum]
     }
 
     pub(in crate::execution_guarantees::solver) fn term(

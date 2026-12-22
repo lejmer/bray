@@ -772,3 +772,40 @@ fn an_implementation_member_can_promise_more_than_its_trait_member() {
         &[("result == 9", &["return 8"])],
     );
 }
+
+#[test]
+fn a_variable_counts_as_the_operation_whose_result_it_has() {
+    assert_unproven(
+        r#"
+            func in_steps(pos value: u32) -> u32 ensures(result < 49) {
+                let first = value % 5;
+                let second = first * 2;
+                let third = second * 3;
+                let fourth = third * 2;
+
+                return fourth;
+            }
+
+            func on_each_path(pos value: u32, pos doubles: bool) -> u32 ensures(result < 25) {
+                let first = value % 5;
+                let mut second = first;
+
+                if doubles { second = first * 2; }
+
+                let third = second * 3;
+
+                return third;
+            }
+
+            func too_low(pos value: u32) -> u32 ensures(result < 48) {
+                let first = value % 5;
+                let second = first * 2;
+                let third = second * 3;
+                let fourth = third * 2;
+
+                return fourth;
+            }
+        "#,
+        &[("result < 48", &["return fourth"])],
+    );
+}

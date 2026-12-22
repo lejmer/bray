@@ -6,7 +6,7 @@ use hashbrown::HashMap;
 
 use super::super::super::ExecutionCondition;
 use super::super::interned::Interned;
-use super::super::order::{Comparison, Limits, LimitsMark, Term, Terms};
+use super::super::order::{Comparison, Limits, LimitsMark, NameLevels, Term, Terms};
 use super::super::types::ValueTypes;
 
 type Fact = (ExecutionCondition, bool);
@@ -139,7 +139,7 @@ pub(in crate::execution_guarantees::solver) struct Graph {
 }
 
 impl Graph {
-    pub(in crate::execution_guarantees::solver) fn new(types: Arc<ValueTypes>) -> Self {
+    pub(in crate::execution_guarantees::solver) fn new(types: Arc<ValueTypes>, names: Arc<NameLevels>) -> Self {
         let mut graph = Self {
             facts: Vec::new(),
             marks: Vec::new(),
@@ -159,7 +159,7 @@ impl Graph {
             outdated: Vec::new(),
             calls: Interned::new(),
             arguments: Interned::new(),
-            terms: Terms::new(),
+            terms: Terms::new(names),
             comparisons: Vec::new(),
             limits: Limits::new(),
             seen: Compared::default(),

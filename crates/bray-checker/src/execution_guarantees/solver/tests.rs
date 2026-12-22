@@ -136,7 +136,7 @@ fn the_order_of_facts_does_not_matter() {
         let backward = forward.iter().rev().cloned().collect();
 
         let [forward, backward] = [forward, backward].map(|facts: Vec<_>| {
-            let mut graph = super::graph::Graph::new(types());
+            let mut graph = super::graph::Graph::new(types(), Arc::default());
 
             graph.go_to(&facts);
 
@@ -154,10 +154,10 @@ fn going_back_to_fewer_facts_forgets_the_others() {
     for _ in 0..500 {
         let facts = (0..5).map(|_| (choices.condition(), true)).collect::<Vec<_>>();
         let goals = [choices.condition(), choices.condition()];
-        let mut used = super::graph::Graph::new(types());
+        let mut used = super::graph::Graph::new(types(), Arc::default());
 
         for count in [1, 2, 3, 5, 4, 2, 5] {
-            let mut new = super::graph::Graph::new(types());
+            let mut new = super::graph::Graph::new(types(), Arc::default());
 
             for graph in [&mut used, &mut new] {
                 graph.go_to(&facts[..count]);
