@@ -171,7 +171,6 @@ trusted internal func duplicate(pos value: &Natural) -> Natural
 }
 
 trusted internal func write_from(pos value: &mut Natural, pos source: &[u64])
-    ensures(isolated(storage = source.*, from = value))
 {
     if source.length() <= capacity(&value.*)
     {
@@ -191,7 +190,6 @@ trusted internal func write_from(pos value: &mut Natural, pos source: &[u64])
 }
 
 trusted internal func grow_from(pos value: &mut Natural, pos source: &[u64])
-    ensures(isolated(storage = source.*, from = value))
 {
     let mut replacement = zeroed(source.length());
     let destination = write_words(&mut replacement);

@@ -213,6 +213,7 @@ trusted internal func event_access(pos owner: &Reference) -> bray.runtime.bootst
         trusted retained(owner = owner),
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &result.acquisition)
     )
+    borrows()
     when(trusted owned_reference(owner = owner))
     {
         ensures(trusted owned_reference(owner = owner))

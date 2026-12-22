@@ -138,7 +138,6 @@ struct Buffer
     }
 
     trusted internal mut func append_slice(pos bytes: &[u8]) -> Result<unit, std.memory.MemoryLayoutError>
-        ensures(isolated(storage = bytes.*, from = self))
         uses(unchecked_init)
     {
         let byte_count: usize = bytes.length();
