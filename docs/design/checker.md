@@ -393,8 +393,9 @@ A generic body doesn't know which implementations its constraints get, so it can
 through them lead back to it. It only says how the inputs of those calls compare to its own, and its package exports that.
 A caller that provides an implementation combines it with what the caller itself passes on.
 
-A loop over a cursor relies on `FiniteIterator`. The cursor's implementation of that trait carries the termination
-proof, so the loop itself needs none.
+A loop that takes elements from a cursor can use the number of elements that the cursor has left as its measure. The
+cursor's implementation of `FiniteIterator` carries the proof that this number exists. A `for` loop lowers to the same
+calls of `next` as a loop written by hand, so the check treats the two alike.
 
 ## Fixed points and bounded work
 

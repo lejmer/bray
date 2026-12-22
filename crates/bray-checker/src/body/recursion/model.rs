@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 use bray_bound_tree::{BoundSourceAnchor, StorageProjection};
 use bray_compiler_known::IntegerRepresentation;
 use bray_ir::{
-    MirBinaryOperator, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirProjection, MirProjectionKind,
-    MirStorageId, MirStorageKind, MirUnit,
+    MirBinaryOperator, MirOperand, MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirStorageId,
+    MirStorageKind, MirUnit,
 };
 use bray_symbols::{
     CallableInstanceData, ConstantValueId, ImplementationInstanceId, SemanticValueStore, SizeChange, TypeData, TypeId,
@@ -266,13 +266,13 @@ impl CalledWith {
     }
 }
 
-/// What can show that a cursor ends, besides the sizes of its own parts.
-#[derive(Clone, Debug, Default)]
-pub struct CursorProgress {
-    /// The calls that take an element from another cursor, one that is known to end.
-    pub steps: BTreeSet<MirOperationId>,
-    /// The function that says how many elements the cursor returns at most, with the type of its result.
-    pub remaining: Option<(CallableInstanceData, ImplementationInstanceId, TypeId)>,
+/// The function that says how many elements a cursor returns at most.
+#[derive(Clone, Copy, Debug)]
+pub struct RemainingFunction {
+    pub callable: CallableInstanceData,
+    pub implementation: ImplementationInstanceId,
+    /// The type of its result.
+    pub result: TypeId,
 }
 
 /// How everything that each input of some code contains compares to what each input of other code contains, which leads to

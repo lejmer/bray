@@ -4,16 +4,13 @@ use std::collections::BTreeSet;
 
 use bray_base::strongly_connected_components;
 use bray_ir::{
-    MirAsyncOperation, MirBlockId, MirCall, MirOperand, MirOperationId, MirOperationKind, MirPatternPredicate,
-    MirPlace, MirPlaceEffect, MirProjection, MirStorageId, MirTaskTerminalState, MirTerminatorKind, MirUnit,
-    MirValueId,
+    MirAsyncOperation, MirBlockId, MirCall, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirProjection,
+    MirStorageId, MirTaskTerminalState, MirTerminatorKind, MirUnit, MirValueId,
 };
 use bray_symbols::BorrowKind;
 
 use super::model::{Cycle, PromisedEffect};
 use super::scan::PromiseScan;
-use crate::body::loans::is_behind_reference;
-use crate::body::terms::changes;
 
 impl PromiseScan<'_> {
     /// Returns the blocks where an execution that keeps a limit so far can be, in the order in which they are found.
@@ -107,8 +104,8 @@ impl PromiseScan<'_> {
         false
     }
 
-    /// Returns the cycles among some blocks of a body that no finite cursor bounds.
-    pub(super) fn unbounded_cycles(&self, blocks: &[MirBlockId]) -> Vec<Cycle> {
+    /// Returns the cycles among some blocks of a body.
+    pub(super) fn cycles(&self, blocks: &[MirBlockId]) -> Vec<Cycle> {
         let edges = blocks.iter().map(|block| {
             let mut targets = Vec::new();
 
@@ -117,109 +114,32 @@ impl PromiseScan<'_> {
             (*block, targets)
         });
 
-        remaining_cycles(self.unit, edges.collect())
+        cycles_among(&edges.collect())
     }
 }
 
-/// Returns the cycles that some edges of a body leave. A cursor that implements `FiniteIterator` gives a limited number
-/// of items, so only the cycles that don't ask one for its next item can go on.
-pub(in crate::body) fn remaining_cycles(unit: &MirUnit, edges: Cycle) -> Vec<Cycle> {
-    let mut remaining = Vec::new();
-    let mut pending = vec![edges];
+/// Returns the cycles that some edges of a body form.
+pub(in crate::body) fn cycles_among(edges: &Cycle) -> Vec<Cycle> {
+    let successors = |block| edges.get(&block).into_iter().flatten().copied();
 
-    while let Some(edges) = pending.pop() {
-        let successors = |block| edges.get(&block).into_iter().flatten().copied();
-
-        for members in strongly_connected_components(edges.keys().copied(), successors) {
+    strongly_connected_components(edges.keys().copied(), successors)
+        .into_iter()
+        .map(|members| {
             let inside = members.iter().copied().collect::<BTreeSet<_>>();
 
-            let mut cycle = members
-                .iter()
+            members
+                .into_iter()
                 .map(|block| {
                     (
-                        *block,
-                        successors(*block).filter(|target| inside.contains(target)).collect::<Vec<_>>(),
+                        block,
+                        successors(block).filter(|target| inside.contains(target)).collect::<Vec<_>>(),
                     )
                 })
                 .filter(|(_, targets)| !targets.is_empty())
-                .collect::<Cycle>();
-
-            if cycle.is_empty() {
-                continue;
-            }
-
-            let mut is_bounded = false;
-
-            for block in &members {
-                let Some(step) = cursor_step(unit, *block) else {
-                    continue;
-                };
-
-                let targets = cycle.get_mut(block).expect("a block of a cycle leads on");
-
-                if targets.iter().any(|target| *target != step.exhausted) && step.keeps_cursor(unit, &members) {
-                    targets.retain(|target| *target == step.exhausted);
-                    is_bounded = true;
-                }
-            }
-
-            if is_bounded {
-                pending.push(cycle);
-            } else {
-                remaining.push(cycle);
-            }
-        }
-    }
-
-    remaining
-}
-
-/// A block that asks a cursor with a limited number of items for the next one.
-struct CursorStep<'unit> {
-    /// Where control goes once the cursor has no more items.
-    exhausted: MirBlockId,
-    cursor: &'unit MirPlace,
-    /// What lends the cursor to the step, the one change to it that the step makes.
-    step: MirOperationId,
-}
-
-/// Returns the step of a cursor that implements `FiniteIterator` that a block's terminator ends.
-fn cursor_step(unit: &MirUnit, block: MirBlockId) -> Option<CursorStep<'_>> {
-    match terminator(unit, block) {
-        MirTerminatorKind::PatternBranch {
-            subject: MirOperand::Copy(item) | MirOperand::Move(item),
-            predicate: MirPatternPredicate::NullablePresent,
-            unmatched,
-            ..
-        } => {
-            let data = unit.block(block).expect("a reached block belongs to its body");
-
-            // The item comes from a call to the `next` of a finite cursor, which borrows the cursor.
-            let value = data.operations().iter().rev().find_map(|id| {
-                match unit.operation(*id).expect("a block lists operations of its body").kind() {
-                    MirOperationKind::Store { destination, value: MirOperand::Value(value), .. }
-                        if destination == item =>
-                    {
-                        Some(*value)
-                    }
-                    _ => None,
-                }
-            })?;
-
-            let (_, MirOperationKind::Call(call)) = defining_operation(unit, value)? else {
-                return None;
-            };
-
-            let (borrow, place) = stepped_cursor(unit, call)?;
-
-            call.is_finite_step().then_some(CursorStep {
-                exhausted: unmatched.target(),
-                cursor: place,
-                step: borrow,
-            })
-        }
-        _ => None,
-    }
+                .collect::<Cycle>()
+        })
+        .filter(|cycle| !cycle.is_empty())
+        .collect()
 }
 
 /// Returns the cursor that a call of its `next` takes an element from, with the operation that lends the cursor to the call.
@@ -275,44 +195,6 @@ fn defining_operation(unit: &MirUnit, value: MirValueId) -> Option<(MirOperation
     unit.operations_with_ids()
         .find(|(_, operation)| operation.result() == Some(value))
         .map(|(id, operation)| (id, operation.kind()))
-}
-
-impl CursorStep<'_> {
-    /// Whether nothing in a cycle changes the cursor but the step.
-    fn keeps_cursor(&self, unit: &MirUnit, cycle: &[MirBlockId]) -> bool {
-        let cursor = self.cursor;
-
-        if is_behind_reference(cursor.projections()) {
-            return false;
-        }
-
-        let mut is_changed = false;
-
-        let mut visit = |storage, _: &[MirProjection], effect| {
-            is_changed |= storage == cursor.storage()
-                && (changes(effect)
-                    || matches!(effect, MirPlaceEffect::Move | MirPlaceEffect::Borrow(BorrowKind::Mutable)));
-        };
-
-        for member in cycle {
-            let data = unit.block(*member).expect("a cycle has blocks of its body");
-
-            for id in data.operations() {
-                if self.step != *id {
-                    let operation = unit.operation(*id).expect("a block lists operations of its body");
-
-                    operation.kind().for_each_place_effect(&mut visit);
-                }
-            }
-
-            let kind = data.terminator().kind();
-
-            kind.for_each_place_effect(&mut visit);
-            kind.for_each_successor_edge(|successor| successor.for_each_place_effect(&mut visit));
-        }
-
-        !is_changed
-    }
 }
 
 pub(super) fn terminator(unit: &MirUnit, block: MirBlockId) -> &MirTerminatorKind {
