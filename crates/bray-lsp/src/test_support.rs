@@ -1,12 +1,16 @@
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use bray_compilation::{Compilation, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget};
-use bray_source::{SourceId, SourceIdentity, SourceInput, SourceVersion};
+use bray_project::{ProjectGraph, load_project_graph};
+use bray_source::{SourceId, SourceIdentity, SourceInput, SourceOrigin, SourceVersion};
 use bray_symbols::{PackageIdentity, ProductIdentity, ProductKind};
+use bray_target::TargetIdentity;
 use tempfile::TempDir;
 
-use crate::workspace::{CompilationRevision, DocumentSnapshot};
+use crate::model::ContentChange;
+use crate::workspace::{CompilationRevision, DocumentSnapshot, Workspace, WorkspaceChange};
 
 pub(crate) struct ProjectFixture {
     root: TempDir,
@@ -94,6 +98,71 @@ impl ProjectFixture {
     pub(crate) fn path(&self) -> &Path {
         self.root.path()
     }
+
+    /// Returns the URI of the project's source file.
+    pub(crate) fn uri(&self) -> String {
+        SourceOrigin::file_uri_from_path(&self.source)
+            .unwrap_or_else(|error| panic!("test source URI should form: {error:?}"))
+    }
+
+    /// Loads the project graph and its only target.
+    pub(crate) fn graph(&self) -> (Arc<ProjectGraph>, TargetIdentity) {
+        let graph =
+            load_project_graph(self.path()).unwrap_or_else(|error| panic!("test project should load: {error:?}"));
+
+        let target = graph
+            .targets()
+            .first()
+            .unwrap_or_else(|| panic!("test target should exist"))
+            .identity()
+            .clone();
+
+        (Arc::new(graph), target)
+    }
+
+    /// Loads the project as it is on disk, without open documents.
+    pub(crate) fn workspace(&self) -> Workspace {
+        let (graph, target) = self.graph();
+
+        Workspace::new(self.path(), graph, target, None, WorkerBudget::serial())
+    }
+
+    /// Loads the project and opens its source file with `text`. Returns the workspace and the document's URI.
+    pub(crate) fn open_workspace(&self, text: &str) -> (Workspace, String) {
+        let mut workspace = self.workspace();
+        let uri = self.uri();
+
+        apply(&mut workspace, vec![open_change(&uri, text)]);
+
+        (workspace, uri)
+    }
+}
+
+/// The change that opens a document as version 1.
+pub(crate) fn open_change(uri: &str, text: &str) -> WorkspaceChange {
+    WorkspaceChange::Opened {
+        uri: uri.to_owned(),
+        version: 1,
+        text: text.to_owned(),
+    }
+}
+
+/// The change that replaces the whole text of a document.
+pub(crate) fn replace_change(uri: &str, version: i64, text: &str) -> WorkspaceChange {
+    WorkspaceChange::Edited {
+        uri: uri.to_owned(),
+        version,
+        edits: vec![ContentChange { range: None, text: text.to_owned() }],
+    }
+}
+
+/// Applies changes that must all succeed. Returns the documents that have a new compilation.
+pub(crate) fn apply(workspace: &mut Workspace, changes: Vec<WorkspaceChange>) -> BTreeSet<String> {
+    let applied = workspace.apply(changes);
+
+    assert!(applied.errors.is_empty(), "the changes should apply: {:?}", applied.errors);
+
+    applied.documents
 }
 
 /// A document with a function, a call and comments.

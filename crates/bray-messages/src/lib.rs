@@ -25,7 +25,7 @@ pub use build_progress::{
 #[cfg(any(test, feature = "test-support"))]
 pub use catalog::write_translated_bundle;
 pub use catalog::{MessageCatalogExport, TranslationProgress};
-pub use language_server::{LanguageServerDocumentNotification, LanguageServerMessage, LanguageServerMessageRenderer};
+pub use language_server::{LanguageServerMessage, LanguageServerMessageRenderer, LanguageServerNotification};
 pub use locale::DiagnosticLocale;
 pub use profile::CompilerProfileMessageRenderer;
 pub use rendered_diagnostic::{

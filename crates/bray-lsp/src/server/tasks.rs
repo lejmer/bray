@@ -1,0 +1,194 @@
+use std::collections::{BTreeMap, VecDeque};
+
+use bray_compilation::CancellationToken;
+use serde_json::Value;
+
+use super::requests::PendingTask;
+use crate::query::Query;
+use crate::workspace::{CompilationRevision, DocumentSnapshot, Workspace};
+
+/// The queries that wait for a worker or run on one.
+#[derive(Default)]
+pub(super) struct Tasks {
+    pending: VecDeque<PendingTask>,
+    active: usize,
+    requests: BTreeMap<String, InFlight>,
+    diagnostics: BTreeMap<String, InFlight>,
+    last_task: u64,
+}
+
+struct InFlight {
+    task: u64,
+    /// The request that waits for the result, unless the task is for diagnostics.
+    id: Option<Value>,
+    uri: String,
+    compilation_revision: CompilationRevision,
+    cancellation: CancellationToken,
+}
+
+impl Tasks {
+    /// Queues a client request on one document snapshot.
+    pub(super) fn queue_request(&mut self, id: Value, document: DocumentSnapshot, query: Query) {
+        let task = self.next_task();
+        let key = request_key(&id);
+        let request = PendingTask::new(task, Some(id), document, query);
+
+        self.requests.insert(key, InFlight::new(&request));
+        self.pending.push_back(request);
+    }
+
+    /// Queues the diagnostics of one document snapshot in place of the diagnostics of an earlier one.
+    pub(super) fn queue_diagnostics(&mut self, document: DocumentSnapshot) {
+        self.cancel_diagnostics(&document.uri);
+
+        let task = PendingTask::new(self.next_task(), None, document, Query::Diagnostics);
+        let in_flight = InFlight::new(&task);
+
+        self.diagnostics.insert(in_flight.uri.clone(), in_flight);
+        self.pending.push_back(task);
+    }
+
+    /// Takes the next task to run while fewer than `limit` run.
+    pub(super) fn start_next(&mut self, limit: usize) -> Option<PendingTask> {
+        if self.active >= limit {
+            return None;
+        }
+
+        let task = self.pending.pop_front()?;
+
+        self.active += 1;
+
+        Some(task)
+    }
+
+    /// Records that a task has ended. Returns whether its result is still wanted.
+    pub(super) fn finish(&mut self, task: u64, id: Option<&Value>, uri: &str) -> bool {
+        self.active -= 1;
+
+        let (tasks, key) = match id {
+            Some(id) => (&mut self.requests, request_key(id)),
+            None => (&mut self.diagnostics, uri.to_owned()),
+        };
+
+        let wanted = tasks.get(&key).is_some_and(|in_flight| in_flight.task == task);
+
+        if wanted {
+            tasks.remove(&key);
+        }
+
+        wanted
+    }
+
+    /// Stops a request, and returns its identifier if it has no answer yet.
+    ///
+    /// The worker can take a while to notice, so the caller answers the request instead of waiting for it.
+    pub(super) fn cancel_request(&mut self, id: &Value) -> Option<Value> {
+        self.requests.remove(&request_key(id)).and_then(InFlight::stop)
+    }
+
+    /// Stops everything that runs for one document, and returns the requests that have no answer yet.
+    pub(super) fn cancel_document(&mut self, uri: &str) -> Vec<Value> {
+        self.cancel_diagnostics(uri);
+
+        self.stop_requests(|request| request.uri == uri)
+    }
+
+    /// Stops everything whose compilation `workspace` has replaced, and returns the requests that have no answer yet.
+    pub(super) fn cancel_stale(&mut self, workspace: &Workspace) -> Vec<Value> {
+        let stale = |task: &InFlight| !workspace.is_current(&task.compilation_revision);
+
+        for (_, diagnostics) in self.diagnostics.extract_if(.., |_, task| stale(task)) {
+            diagnostics.stop();
+        }
+
+        self.stop_requests(stale)
+    }
+
+    pub(super) fn cancel_all(&mut self) {
+        for (_, task) in std::mem::take(&mut self.requests)
+            .into_iter()
+            .chain(std::mem::take(&mut self.diagnostics))
+        {
+            task.stop();
+        }
+    }
+
+    pub(super) fn is_idle(&self) -> bool {
+        self.active == 0 && self.pending.is_empty()
+    }
+
+    fn cancel_diagnostics(&mut self, uri: &str) {
+        if let Some(diagnostics) = self.diagnostics.remove(uri) {
+            diagnostics.stop();
+        }
+    }
+
+    fn stop_requests(&mut self, outdated: impl Fn(&InFlight) -> bool) -> Vec<Value> {
+        self.requests
+            .extract_if(.., |_, request| outdated(request))
+            .filter_map(|(_, request)| request.stop())
+            .collect()
+    }
+
+    const fn next_task(&mut self) -> u64 {
+        self.last_task += 1;
+
+        self.last_task
+    }
+}
+
+impl InFlight {
+    fn new(task: &PendingTask) -> Self {
+        // The worker takes the task, so the event loop owns what it needs to cancel it.
+        Self {
+            task: task.task,
+            id: task.id.clone(),
+            uri: task.document.uri.clone(),
+            compilation_revision: task.document.compilation_revision.clone(),
+            cancellation: task.cancellation.clone(),
+        }
+    }
+
+    /// Stops the task and returns the request that waits for it.
+    fn stop(self) -> Option<Value> {
+        self.cancellation.cancel();
+
+        self.id
+    }
+}
+
+pub(super) fn request_key(id: &Value) -> String {
+    id.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Tasks;
+    use crate::test_support::ProjectFixture;
+
+    #[test]
+    fn queuing_new_diagnostics_cancels_the_superseded_task() {
+        let fixture = ProjectFixture::new();
+
+        let (workspace, uri) = fixture.open_workspace(fixture.source_text);
+
+        let document = workspace
+            .document(&uri)
+            .unwrap_or_else(|| panic!("the document should be open"));
+
+        let mut tasks = Tasks::default();
+
+        tasks.queue_diagnostics(document.clone());
+        tasks.queue_diagnostics(document);
+
+        let cancelled = [(); 2].map(|()| {
+            tasks
+                .start_next(2)
+                .unwrap_or_else(|| panic!("both diagnostic tasks should be queued"))
+                .cancellation
+                .is_cancelled()
+        });
+
+        assert_eq!(cancelled, [true, false]);
+    }
+}

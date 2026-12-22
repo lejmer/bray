@@ -85,9 +85,11 @@ impl Workspace {
         })
     }
 
+    /// Rebuilds the compilations of `changed` and of every loaded product that depends on them, dependencies first.
+    /// Returns the rebuilt products.
     pub(super) fn rebuild_products_from(
         &mut self,
-        changed: &ProductIdentity,
+        changed: &BTreeSet<ProductIdentity>,
     ) -> Result<BTreeSet<ProductIdentity>, WorkspaceError> {
         let loaded = self.products.keys().cloned().collect::<BTreeSet<_>>();
 
@@ -110,7 +112,7 @@ impl Workspace {
             })
             .collect::<BTreeMap<_, _>>();
 
-        let mut affected = BTreeSet::from([changed.clone()]);
+        let mut affected = changed.clone();
 
         loop {
             let next = dependencies

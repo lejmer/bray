@@ -157,7 +157,9 @@ maximum of each measurement, and `--output` also writes them as JSON. The defaul
 | Completion      | A completion request right after a keystroke                                  | The list                                         |
 | Semantic tokens | A request for a version of the document that the server has checked           | The tokens                                       |
 | Repeated tokens | Another request for the same version                                          | The tokens                                       |
-| Event-loop wait | A message right after a keystroke that the server can answer without any work | The answer                                       |
+| Event-loop wait | The slowest of many messages between a keystroke and its diagnostics          | The answer                                       |
+
+The server can answer the messages of the last row without any work, so they show how long it was too busy to read one.
 
 The server and the benchmark share the machine, so close other programs that use it and compare only reports from the
 same machine and profile. Run `cargo run --release --bin xtask -- language-server benchmark` to measure a release

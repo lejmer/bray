@@ -37,9 +37,11 @@ pub enum LanguageServerMessage {
     ProjectLoadFailed,
 }
 
-/// A document or file notification whose parameters the language server decodes.
+/// A notification whose parameters the language server decodes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum LanguageServerDocumentNotification {
+pub enum LanguageServerNotification {
+    /// `$/cancelRequest`.
+    CancelRequest,
     /// `textDocument/didOpen`.
     DidOpen,
     /// `textDocument/didChange`.
@@ -50,10 +52,11 @@ pub enum LanguageServerDocumentNotification {
     DidChangeWatchedFiles,
 }
 
-impl LanguageServerDocumentNotification {
+impl LanguageServerNotification {
     /// Returns the protocol method name.
     pub const fn method(self) -> &'static str {
         match self {
+            Self::CancelRequest => "$/cancelRequest",
             Self::DidOpen => "textDocument/didOpen",
             Self::DidChange => "textDocument/didChange",
             Self::DidClose => "textDocument/didClose",
@@ -90,10 +93,10 @@ impl LanguageServerMessageRenderer {
         english::language_server_translations_unavailable(failure)
     }
 
-    /// Renders the log message for a document notification whose parameters do not decode.
+    /// Renders the log message for a notification whose parameters do not decode.
     pub fn invalid_notification_params(
         self,
-        notification: LanguageServerDocumentNotification,
+        notification: LanguageServerNotification,
         problem: bray_diagnostics::DiagnosticDocumentParseKind,
     ) -> String {
         english::language_server_invalid_notification_params(notification, problem)

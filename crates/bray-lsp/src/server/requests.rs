@@ -6,24 +6,38 @@ use crate::model::{
     DocumentParams, ReferenceParams, SemanticTokenDeltaParams, SemanticTokenRangeParams, TextDocumentPositionParams,
 };
 use crate::query::Query;
-use crate::workspace::{DocumentSnapshot, Workspace, WorkspaceError};
+use crate::workspace::DocumentSnapshot;
 
+/// A query for a worker.
 pub(super) struct PendingTask {
+    /// Distinguishes the task from every other one.
+    pub(super) task: u64,
+    /// The request that the result answers. Diagnostics that the server publishes on its own have none.
     pub(super) id: Option<Value>,
-    pub(super) diagnostic_id: Option<u64>,
     pub(super) document: DocumentSnapshot,
     pub(super) query: Query,
     pub(super) cancellation: CancellationToken,
 }
 
-pub(super) fn prepare_request(
-    workspace: &Workspace,
-    id: Value,
+impl PendingTask {
+    pub(super) fn new(task: u64, id: Option<Value>, document: DocumentSnapshot, query: Query) -> Self {
+        Self {
+            task,
+            id,
+            document,
+            query,
+            cancellation: CancellationToken::new(),
+        }
+    }
+}
+
+/// Reads a request for a document. Returns the document's URI and the query that answers the request.
+pub(super) fn parse_request(
     method: &str,
     params: Value,
     multiline_semantic_tokens: bool,
-) -> Result<PendingTask, RequestPreparationError> {
-    let (uri, query) = match method {
+) -> Result<(String, Query), RequestError> {
+    let request = match method {
         "textDocument/hover" => {
             let params = parameters::<TextDocumentPositionParams>(params)?;
 
@@ -108,42 +122,17 @@ pub(super) fn prepare_request(
 
             (params.text_document.uri, Query::Diagnostics)
         }
-        _ => return Err(RequestPreparationError::MethodNotFound),
+        _ => return Err(RequestError::MethodNotFound),
     };
 
-    let document = workspace
-        .document(&uri)
-        .ok_or(RequestPreparationError::Workspace(WorkspaceError::DocumentNotFound))?;
-
-    Ok(PendingTask {
-        id: Some(id),
-        diagnostic_id: None,
-        document,
-        query,
-        cancellation: CancellationToken::new(),
-    })
+    Ok(request)
 }
 
-pub(super) fn diagnostic_task(document: DocumentSnapshot, id: u64) -> PendingTask {
-    PendingTask {
-        id: None,
-        diagnostic_id: Some(id),
-        document,
-        query: Query::Diagnostics,
-        cancellation: CancellationToken::new(),
-    }
+fn parameters<T: DeserializeOwned>(params: Value) -> Result<T, RequestError> {
+    serde_json::from_value(params).map_err(RequestError::InvalidParams)
 }
 
-pub(super) fn request_key(id: &Value) -> String {
-    id.to_string()
-}
-
-fn parameters<T: DeserializeOwned>(params: Value) -> Result<T, RequestPreparationError> {
-    serde_json::from_value(params).map_err(RequestPreparationError::InvalidParams)
-}
-
-pub(super) enum RequestPreparationError {
+pub(super) enum RequestError {
     InvalidParams(serde_json::Error),
     MethodNotFound,
-    Workspace(WorkspaceError),
 }
