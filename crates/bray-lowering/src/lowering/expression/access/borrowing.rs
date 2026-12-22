@@ -30,18 +30,18 @@ impl Lowerer<'_> {
         current: MirBlockId,
         source: &MirSourceAnchor,
     ) -> Result<(LoweredExpression, TypeId), LoweringError> {
-        let (lowered, ty) = self.lower_call_receiver(receiver, current)?;
+        let input = bray_bound_tree::BoundExecutionSite::CallInput {
+            expression: call,
+            ordinal: bray_symbols::SymbolOrdinal::new(0),
+        };
+
+        let (lowered, ty) = self.lower_call_receiver(input, receiver, current)?;
 
         let Some(current) = lowered.block else {
             return Ok((lowered, ty));
         };
 
         let operand = lowered.value.expect("selected receiver produces its evaluated value");
-
-        let input = bray_bound_tree::BoundExecutionSite::CallInput {
-            expression: call,
-            ordinal: bray_symbols::SymbolOrdinal::new(0),
-        };
 
         let (current, operand) = self.consume_staged_input(input, current, source, operand, true)?;
 
@@ -154,18 +154,12 @@ impl Lowerer<'_> {
             panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
 
-        if let Some(bray_bound_tree::SemanticSelection::Operation(bray_bound_tree::SelectedOperation::TraitView {
-            requirement,
-            methods,
-            defaults,
-            ..
-        })) = self.input.semantic_selections().expression(id)
+        if let Some(bray_bound_tree::SemanticSelection::Operation(bray_bound_tree::SelectedOperation::TraitView(view))) =
+            self.input.semantic_selections().expression(id)
         {
-            let requirement = *requirement;
-            let methods = methods.clone();
-            let defaults = defaults.clone();
+            let view = view.clone();
 
-            return self.lower_trait_view(id, current, kind, source, requirement, &methods, &defaults);
+            return self.lower_trait_view(id, current, kind, source, &view);
         }
 
         if let Some(value) = self.static_string_literal_borrow(*operand, kind, result_type) {
@@ -175,8 +169,9 @@ impl Lowerer<'_> {
         self.lower_storage_borrow(id, id, current, kind, *target, result_type, source)
     }
 
-    pub(in crate::lowering::expression) fn lower_call_receiver(
+    fn lower_call_receiver(
         &mut self,
+        input: bray_bound_tree::BoundExecutionSite,
         receiver: &SelectedReceiver,
         current: MirBlockId,
     ) -> Result<(LoweredExpression, TypeId), LoweringError> {
@@ -185,6 +180,19 @@ impl Lowerer<'_> {
         let kind = match receiver.mode() {
             ReceiverMode::Shared => BorrowKind::Shared,
             ReceiverMode::Mutable => BorrowKind::Mutable,
+            ReceiverMode::Consuming | ReceiverMode::ConsumingMutable if self.is_inside_box(receiver) => {
+                let access = self
+                    .storage_access_plan(input, |purpose| purpose != StorageAccessPurpose::Initialize)
+                    .access();
+
+                let source = self.expression_source(receiver.expression());
+
+                return self
+                    .lower_materialized_access_place_with(receiver.expression(), access, current, |_, current, place| {
+                        Ok(LoweredExpression::continuing(current, Some(MirOperand::Copy(place)), source))
+                    })
+                    .map(|lowered| (lowered, target));
+            }
             ReceiverMode::Consuming | ReceiverMode::ConsumingMutable => {
                 return self
                     .lower_expression(receiver.expression(), current)
@@ -206,6 +214,14 @@ impl Lowerer<'_> {
             source,
         )
         .map(|lowered| (lowered, result_type))
+    }
+
+    /// Returns whether the receiver of a call is the content of the box that the receiver's expression produces.
+    fn is_inside_box(&self, receiver: &SelectedReceiver) -> bool {
+        let values = self.input.semantic_values();
+        let owner = values.unborrowed_type(self.expression_type(receiver.expression()));
+
+        owner != receiver.target_type() && matches!(values.type_data(owner), TypeData::OwnedIndirection { .. })
     }
 
     #[expect(

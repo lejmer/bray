@@ -39,7 +39,12 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
                             invocation
                         };
 
-                        self.plan_invocation_input(occurrence, source, purpose)?;
+                        let subject = self
+                            .request
+                            .semantic_values()
+                            .unborrowed_type(receiver.target_type());
+
+                        self.plan_receiver_input(occurrence, source, purpose, Some(subject))?;
                     }
                     SelectedInput::Argument(SelectedArgument::Explicit { reborrow: Some(kind), .. }) => {
                         self.plan_call_reborrow(source, *kind)?;
