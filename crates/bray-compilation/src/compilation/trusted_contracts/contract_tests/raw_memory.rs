@@ -200,11 +200,15 @@ fn raw_entry_addresses_do_not_replace_borrowed_owners_at_completion() {
 
 #[test]
 fn typed_raw_transfers_keep_shared_borrowed_owners_but_not_their_pointees() {
+    // Storage behind a borrow needs a value again after one moved out.
+    const TRANSFER: &str = "let taken = trusted core.memory.read<$POINTEE>(address);
+    trusted core.memory.write<$POINTEE>(address, taken);";
+
     for (field, valid) in [("u64", true), ("DataPointer<u8>", false)] {
         for (pointee, operation) in [
-            ("Owner", "let taken = trusted core.memory.read<$POINTEE>(address);"),
-            ("Other", "let taken = trusted core.memory.read<$POINTEE>(address);"),
-            ("Containing", "let taken = trusted core.memory.read<$POINTEE>(address);"),
+            ("Owner", TRANSFER),
+            ("Other", TRANSFER),
+            ("Containing", TRANSFER),
             ("u64", "trusted core.memory.write<u64>(address, 0);"),
         ] {
             let source = r#"trusted module app;

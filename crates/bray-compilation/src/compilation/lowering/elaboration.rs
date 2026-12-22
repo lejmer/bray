@@ -274,6 +274,12 @@ impl Compilation {
                 .map(Err);
         }
 
+        let unrestored = self.unrestored_move_errors(key, analysis, proofs, cancellation)?;
+
+        if unrestored.has_errors() {
+            return Ok(Err(unrestored));
+        }
+
         let escaping = escaping_borrows(ownership);
 
         if !escaping.is_empty() {

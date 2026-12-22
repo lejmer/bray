@@ -269,6 +269,8 @@ pub enum DiagnosticLabelKind {
     OutlivingLentBorrow,
     /// Label for a borrow that is stored where it must not be.
     StoredBorrow,
+    /// Label for an operation that moves a value out through a raw pointer.
+    RawMove,
     /// Label for the dependency declaration that selected an external artifact.
     DependencySelection,
     /// Label for an await whose required semantic state is unavailable.
@@ -394,6 +396,7 @@ impl DiagnosticLabelKind {
             Self::EscapingStorageDependency => "escaping_storage_dependency",
             Self::OutlivingLentBorrow => "outliving_lent_borrow",
             Self::StoredBorrow => "stored_borrow",
+            Self::RawMove => "raw_move",
             Self::DependencySelection => "dependency_selection",
             Self::InvalidAsyncOperation => "invalid_async_operation",
             Self::InvalidTrustedCapabilityRequirement => "invalid_trusted_capability_requirement",

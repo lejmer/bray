@@ -17,6 +17,8 @@ pub(super) struct BasicType {
     pub(super) shares_content: bool,
     /// Whether the content can change behind a shared borrow.
     pub(super) is_open: bool,
+    /// Whether only the contracts around the value say when it holds content.
+    pub(super) may_be_empty: bool,
     /// Whether the content is always plain data, so that nobody can put a borrow into it.
     is_plain: bool,
 }
@@ -38,6 +40,7 @@ const OWNED: BasicType = BasicType {
     ends_content: true,
     shares_content: false,
     is_open: false,
+    may_be_empty: false,
     is_plain: false,
 };
 
@@ -53,7 +56,7 @@ const BASIC_TYPES: [(&str, BasicType); 7] = [
     ("SharedOwner", BasicType { shares_content: true, ..OWNED }),
     ("Guarded", BasicType { is_open: true, ..INSIDE }),
     ("Atomic", BasicType { is_open: true, is_plain: true, ..INSIDE }),
-    ("Uninit", INSIDE),
+    ("Uninit", BasicType { may_be_empty: true, ..INSIDE }),
     // The run of a task stores the result, which the task then owns.
     (
         "Task",

@@ -17,6 +17,7 @@ mod packed_borrows;
 mod promises;
 mod proofs;
 mod query;
+mod raw_moves;
 mod receiver;
 mod recursion;
 mod reports;

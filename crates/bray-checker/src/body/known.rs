@@ -1,5 +1,6 @@
 //! What holds at the points of a body.
 
+mod addressed;
 mod calls;
 mod changes;
 mod cursors;

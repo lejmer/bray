@@ -183,6 +183,9 @@ const OUTLIVING_LENT_BORROW: &[MessageTemplatePart] = &[MessageTemplatePart::Tex
     "the borrow outlives the call here",
 )];
 const STORED_BORROW: &[MessageTemplatePart] = &[MessageTemplatePart::Text("the borrow is stored here")];
+const RAW_MOVE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "the value leaves its storage here",
+)];
 const DEPENDENCY_SELECTION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this dependency selected the failing artifact",
 )];
@@ -417,6 +420,7 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::EscapingStorageDependency => MessageTemplate::new(ESCAPING_STORAGE_DEPENDENCY),
         DiagnosticLabelKind::OutlivingLentBorrow => MessageTemplate::new(OUTLIVING_LENT_BORROW),
         DiagnosticLabelKind::StoredBorrow => MessageTemplate::new(STORED_BORROW),
+        DiagnosticLabelKind::RawMove => MessageTemplate::new(RAW_MOVE),
         DiagnosticLabelKind::DependencySelection => MessageTemplate::new(DEPENDENCY_SELECTION),
         DiagnosticLabelKind::InvalidAsyncOperation => MessageTemplate::new(INVALID_ASYNC_OPERATION),
         DiagnosticLabelKind::InvalidTrustedCapabilityRequirement => {

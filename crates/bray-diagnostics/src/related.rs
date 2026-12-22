@@ -62,6 +62,8 @@ pub enum DiagnosticRelatedLocationKind {
     FiniteIteratorPromise,
     /// The expression that moved storage before the reported use.
     MoveOrigin,
+    /// The place that needs a value that moved out through a raw pointer.
+    MovedValueNeeded,
     /// The operation after which a trusted condition no longer counts as established.
     TrustedEvidenceEnd,
     /// The earlier dependency selection that conflicts with the primary selection.
@@ -92,6 +94,7 @@ impl DiagnosticRelatedLocationKind {
             Self::Suspension => "suspension",
             Self::FiniteIteratorPromise => "finite_iterator_promise",
             Self::MoveOrigin => "move_origin",
+            Self::MovedValueNeeded => "moved_value_needed",
             Self::TrustedEvidenceEnd => "trusted_evidence_end",
             Self::ConflictingDependency => "conflicting_dependency",
             Self::RepresentationMember => "representation_member",
