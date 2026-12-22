@@ -242,17 +242,17 @@ trusted internal func bind_dependencies(
         {
             let rows = trusted std.memory.initialized_slice_mut<ProviderDependency>(&mut dependencies);
 
-            for index in 0..rows.length()
+            for row in rows.*
             {
                 if let ?products = host.products
                 {
-                    if let ?product = find_product(&mut products, rows[index].handle.key)
+                    if let ?product = find_product(&mut products, row.handle.key)
                     {
                         if let ?provider = product.provider
                         {
                             let cell = trusted provider_residency(&provider);
 
-                            if product.state.phase matches Open && cell.epoch == rows[index].handle.epoch &&
+                            if product.state.phase matches Open && cell.epoch == row.handle.epoch &&
                                 trusted provider_roots(&provider) < std.numeric.USIZE_MAX - 1
                             {
                                 continue;
@@ -264,15 +264,15 @@ trusted internal func bind_dependencies(
                 return 3;
             }
 
-            for index in 0..rows.length()
+            for row in mut rows.*
             {
                 if let ?products = host.products
                 {
-                    if let ?product = find_product(&mut products, rows[index].handle.key)
+                    if let ?product = find_product(&mut products, row.handle.key)
                     {
                         if let ?provider = product.provider
                         {
-                            rows[index].root = trusted acquire_loaded_root(&provider);
+                            row.root = trusted acquire_loaded_root(&provider);
                         }
                     }
                 }

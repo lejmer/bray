@@ -126,17 +126,17 @@ trusted internal func retire_thread_domains(pos input: &mut(bray.runtime.bootstr
             &mut storage.attachments
         );
 
-        for index in 0..attachments.length()
+        for attachment in mut attachments.*
         {
-            if let ?domains = attachments[index].domains
+            if let ?domains = attachment.domains
             {
                 let rows = trusted std.memory.initialized_slice_mut<ThreadDomain>(&mut domains);
 
-                for row in 0..rows.length()
+                for domain in mut rows.*
                 {
-                    if rows[row].identity == 0 && rows[row].key == key
+                    if domain.identity == 0 && domain.key == key
                     {
-                        rows[row].key = 0;
+                        domain.key = 0;
                     }
                 }
             }

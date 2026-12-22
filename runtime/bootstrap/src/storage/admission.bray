@@ -220,9 +220,9 @@ trusted internal func can_release(pos pool: &mut bray.runtime.bootstrap.ReportPo
 
     let values = shapes(pool);
 
-    for index in 0..values.length()
+    for shape in values.*
     {
-        if values[index].credits != 0 || values[index].available != values[index].total
+        if shape.credits != 0 || shape.available != shape.total
         {
             return false;
         }
