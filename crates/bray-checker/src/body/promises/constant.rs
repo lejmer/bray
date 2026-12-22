@@ -75,7 +75,7 @@ impl PromiseScan<'_> {
             return;
         }
 
-        for cycle in self.unbounded_cycles(&blocks) {
+        for cycle in self.cycles(&blocks) {
             let start = self.facts.first(cycle.keys().copied());
 
             add(BodyLocation::Terminator(start), Excuse::Ends(cycle));

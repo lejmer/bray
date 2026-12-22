@@ -406,12 +406,6 @@ impl Lowerer<'_> {
 
             let call = protocol_call(selection.iterator(), receiver, step_type);
 
-            let call = if selection.is_finite() {
-                call.with_finite_step()
-            } else {
-                call
-            };
-
             self.push_checked_call(id, header, Self::retained_source(&source), call, step_type)?
         };
 

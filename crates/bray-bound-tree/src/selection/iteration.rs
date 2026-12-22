@@ -97,7 +97,6 @@ pub struct SelectedIterationSource {
     types: SelectedIterationTypes,
     iterable: SelectedIterationProtocolOperation,
     iterator: SelectedIterationProtocolOperation,
-    is_finite: bool,
 }
 
 impl SelectedIterationSource {
@@ -109,26 +108,7 @@ impl SelectedIterationSource {
         iterable: SelectedIterationProtocolOperation,
         iterator: SelectedIterationProtocolOperation,
     ) -> Self {
-        Self {
-            expression,
-            source,
-            types,
-            iterable,
-            iterator,
-            is_finite: false,
-        }
-    }
-
-    /// Returns this selection with a cursor that implements `FiniteIterator`.
-    pub const fn finite(mut self) -> Self {
-        self.is_finite = true;
-
-        self
-    }
-
-    /// Whether the cursor implements `FiniteIterator`, so that it returns `none` after a limited number of elements.
-    pub const fn is_finite(&self) -> bool {
-        self.is_finite
+        Self { expression, source, types, iterable, iterator }
     }
 
     /// Returns the iteration expression owning this selection.

@@ -84,7 +84,7 @@ pub use promises::{
 };
 pub use raw::{has_raw_accesses, raw_accesses};
 pub use recursion::{
-    CallSizes, CalledWith, CursorProgress, InputChanges, InputSize, RecursiveCall, endless_call, input_sizes,
+    CallSizes, CalledWith, InputChanges, InputSize, RecursiveCall, RemainingFunction, endless_call, input_sizes,
 };
 pub use suspension::{KeptValue, kept_values};
 pub use terminal::{TerminalBreach, TerminalTypes, terminal_breaches, written_value};

@@ -297,6 +297,12 @@ impl Compilation {
                     types
                 };
 
+                let types = if promises.is_empty() {
+                    types
+                } else {
+                    types.with_finite_steps(self.finite_steps(mir, analysis.context, cancellation)?)
+                };
+
                 let obligations = Obligations::new(mir, facts, terms, constants, clauses, types, &callees);
                 let mut facts = obligations.call_facts(boolean).map_err(FactQueryError::SemanticValueStore)?;
 

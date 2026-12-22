@@ -22,7 +22,9 @@ use super::known::{
     BodyInput, BodyPremises, CalleeBodies, CleanupCalls, ContractCall, ImpliedFacts, KnownFacts, UnprovenIsolation,
 };
 use super::promises::{Breach, BrokenPromise, ExecutionPromise};
-use super::recursion::{CallSizes, CalledWith, CursorProgress, InputChanges, InputSize, RecursiveCall, endless_call};
+use super::recursion::{
+    CallSizes, CalledWith, InputChanges, InputSize, RecursiveCall, RemainingFunction, endless_call,
+};
 use super::repeated::without_repeated_cleanups;
 use super::terms::{BodyTerms, absent};
 use super::types::BodyTypes;
@@ -379,6 +381,7 @@ impl<'body> Obligations<'body> {
                 length: types.length,
                 trusted: types.trusted,
                 reference_free: types.reference_free,
+                finite_steps: types.finite_steps,
                 callees: CalleeBodies::new(constants, callees, values),
                 implied: ImpliedFacts::default(),
                 cleanups: CleanupCalls::new(unit, facts, constants),
@@ -695,13 +698,14 @@ impl<'body> Obligations<'body> {
     }
 
     /// Returns a return of an element that may repeat forever, when nothing about the cursor that the body advances gets
-    /// smaller on every such return. `sizes` has the sizes of the cursor's own parts.
+    /// smaller on every such return. `sizes` has the sizes of the cursor's own parts, and `remaining` says how many
+    /// elements it returns at most.
     pub fn endless_element(
         &self,
         sizes: &[InputSize],
-        progress: &CursorProgress,
+        remaining: Option<&RemainingFunction>,
     ) -> Result<Option<CallSizes>, SemanticValueStoreError> {
-        let returned = self.premises.element_sizes(self.known()?, sizes, progress);
+        let returned = self.premises.element_sizes(self.known()?, sizes, remaining);
         let sizes = returned.first().map_or(0, CallSizes::callee_sizes);
 
         Ok(endless_call(&returned, &[sizes]).cloned())

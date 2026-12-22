@@ -96,6 +96,8 @@ pub(in crate::body) struct BodyPremises<'body> {
     pub(in crate::body) trusted: TrustedTypes,
     /// The types whose values hold no references, when a cleanup of the body promises something.
     pub(in crate::body) reference_free: BTreeSet<TypeId>,
+    /// The calls that take an element from a cursor that ends.
+    pub(in crate::body) finite_steps: BTreeSet<MirOperationId>,
     /// What the conditions in the body's proofs say by naming calls to `const` functions.
     pub(in crate::body) callees: CalleeBodies<'body>,
     pub(in crate::body) implied: ImpliedFacts,

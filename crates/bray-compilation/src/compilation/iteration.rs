@@ -155,14 +155,9 @@ impl Compilation {
 
         let selected = match selection {
             CandidateSelection::Selected(selection) => {
-                let selection =
-                    if self.is_finite_cursor(&binding_context, selection.cursor_type(), &evidence, cancellation)? {
-                        selection.finite()
-                    } else {
-                        selection
-                    };
-
-                if let Some(error) = self.fold_requirement_error(bound, key.expression(), &selection, cancellation)? {
+                if let Some(error) =
+                    self.fold_requirement_error(bound, key.expression(), &selection, &evidence, cancellation)?
+                {
                     diagnostics.add(error);
 
                     return Ok(DiagnosticResult::new(None, diagnostics));
@@ -183,6 +178,7 @@ impl Compilation {
         bound: &BoundUnit,
         expression: BoundExpressionId,
         selection: &SelectedIterationSource,
+        evidence: &[CheckedConstraintKind],
         cancellation: &CancellationToken,
     ) -> Result<Option<Diagnostic>, FactQueryError> {
         let Some(BoundExpression::Structured(fold)) = bound.view().expression(expression) else {
@@ -206,7 +202,9 @@ impl Compilation {
             TypeData::Named {
                 definition: NamedTypeSymbolId::Struct(definition), ..
             } if Some(*definition) == boolean => {
-                if selection.is_finite() {
+                let context = self.binding_context(cancellation)?;
+
+                if self.is_finite_cursor(&context, selection.cursor_type(), evidence, cancellation)? {
                     return Ok(None);
                 }
 

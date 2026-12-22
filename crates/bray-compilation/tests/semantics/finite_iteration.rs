@@ -380,6 +380,209 @@ fn a_cursor_that_replaces_the_one_in_it_may_not_end() {
 }
 
 #[test]
+fn a_loop_ends_when_a_finite_iterator_gives_its_elements() {
+    let finite = "impl CountdownFinite = Countdown(FiniteIterator) {}";
+
+    for (body, finite, valid) in [
+        (
+            "while true
+            {
+                let item: bool? = values.next();
+
+                if item matches none { return; }
+            }",
+            finite,
+            true,
+        ),
+        (
+            "while true
+            {
+                let item: bool? = values.next();
+
+                if item matches none { return; }
+            }",
+            "",
+            false,
+        ),
+        (
+            "while true
+            {
+                match consume values.next()
+                {
+                    case ?_ {}
+                    case none { break; }
+                }
+            }",
+            finite,
+            true,
+        ),
+        // The pass that gets no element is the last one.
+        (
+            "let mut item: bool? = values.next();
+
+            while item matches ?_ { item = values.next(); }",
+            finite,
+            true,
+        ),
+        ("while let ?_ = values.next() {}", finite, true),
+        ("while let ?_ = values.next() {}", "", false),
+        // Nothing says that a pass got an element.
+        ("while true { _ = values.next(); }", finite, false),
+        (
+            "while true
+            {
+                let item: bool? = values.next();
+
+                if item matches ?_ { return; }
+            }",
+            finite,
+            false,
+        ),
+        // A pass that keeps the last element takes no new one.
+        (
+            "let mut item: bool? = values.next();
+
+            while item matches ?_
+            {
+                if flag { item = values.next(); }
+            }",
+            finite,
+            false,
+        ),
+        // Every pass starts with all the elements.
+        (
+            "while true
+            {
+                let item: bool? = values.next();
+
+                if item matches none { return; }
+
+                values = start();
+            }",
+            finite,
+            false,
+        ),
+        (
+            "while true
+            {
+                let item: bool? = values.next();
+
+                if item matches none { return; }
+
+                restart(&mut values);
+            }",
+            finite,
+            false,
+        ),
+        // One iterator for each element of another one.
+        (
+            "while true
+            {
+                let item: bool? = values.next();
+
+                if item matches none { return; }
+
+                let mut inner = start();
+
+                while true
+                {
+                    let other: bool? = inner.next();
+
+                    if other matches none { break; }
+                }
+            }",
+            finite,
+            true,
+        ),
+        // Only some passes take an element, and the others count.
+        (
+            "let mut left: usize = 10;
+
+            while left > 0
+            {
+                if left % 2 == 0
+                {
+                    let item: bool? = values.next();
+
+                    if item matches none { return; }
+                }
+                else
+                {
+                    left -= 1;
+                }
+            }",
+            finite,
+            true,
+        ),
+    ] {
+        let source = countdown(
+            "self.left -= 1; return true;",
+            &format!(
+                "{finite}
+
+                func start() -> Countdown executes(total) {{ return Countdown {{ left = 3 }}; }}
+                func restart(pos cursor: &mut Countdown) executes(total) {{ cursor.left = 3; }}
+
+                func drains(pos flag: bool) executes(total)
+                {{
+                    let mut values = start();
+
+                    {body}
+                }}"
+            ),
+        );
+
+        assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+            &source,
+        );
+    }
+}
+
+#[test]
+fn a_loop_ends_with_an_iterator_that_the_caller_lent() {
+    let source = countdown(
+        "self.left -= 1; return true;",
+        "impl CountdownFinite = Countdown(FiniteIterator) {}
+
+        struct Holder { mut inner: Countdown; }
+
+        func drains(pos holder: &mut Holder) executes(total)
+        {
+            while true
+            {
+                if holder.inner.next() matches none { return; }
+            }
+        }
+
+        func counts(pos values: &mut Countdown) -> usize executes(total)
+        {
+            let mut count: usize = 0;
+
+            while values.next() matches ?_
+            {
+                if count >= 10 { break; }
+
+                count += 1;
+            }
+
+            return count;
+        }
+
+        async func starts(items: Items) executes(total)
+        {
+            for item in items
+            {
+                if item { continue; }
+            }
+        }",
+    );
+
+    assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), None, &source);
+}
+
+#[test]
 fn a_finite_cursor_implements_iterator() {
     let source = "module app;
 
