@@ -128,6 +128,13 @@ impl Compilation {
 
         let semantic = self.product_semantics_with_cancellation(cancellation)?;
 
+        // Without an entry, for example, there is nothing to plan. The check of the product reports why.
+        if semantic.diagnostics().has_errors() {
+            return Err(
+                crate::compilation::CodegenPreparationError::Diagnostics(semantic.diagnostics().clone()).into(),
+            );
+        }
+
         let test_discovery = if semantic.value().kind() == ProductKind::Test {
             // Discovery owns the product identity used by its independently cached query key.
             let discovery = self.test_discovery_with_cancellation(product.clone(), cancellation)?;
