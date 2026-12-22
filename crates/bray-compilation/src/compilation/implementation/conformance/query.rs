@@ -4,18 +4,21 @@ use std::sync::Arc;
 use bray_binder::SymbolQueryProvider;
 use bray_diagnostics::{DiagnosticBag, DiagnosticKind, DiagnosticRelatedLocationKind, DiagnosticResult};
 use bray_symbols::{
-    ImplementationCoherenceQuery, ImplementationSymbolId, SymbolQueryRequest, TraitImplementationConformance,
-    TraitImplementationConformanceQuery, TraitMemberFulfillmentId, TraitMemberRequirementId,
-    TraitRequirementConformance, TraitRequirementResolution,
+    CallableSymbolId, ImplementationCoherenceQuery, ImplementationSymbolId, SymbolQueryRequest,
+    TraitImplementationConformance, TraitImplementationConformanceQuery, TraitMemberFulfillmentId,
+    TraitMemberRequirementId, TraitRequirementConformance, TraitRequirementResolution,
 };
 
 use super::compatibility::{CompatibilityContext, fulfillment_is_compatible, subject_lifecycle_is_compatible};
 use super::diagnostic::conformance_diagnostic;
+use super::inherited::FulfilledMember;
 use super::member::{
     MemberSlot, fulfillment_kind, implementation_fulfillments, member_slot, requirement_has_default, requirement_kind,
     sort_by_symbol_key, subject_lifecycle_fulfillments, trait_requirements, type_fulfillment_bindings,
 };
 use crate::compilation::Compilation;
+use crate::compilation::binder::binding_query_error;
+use crate::compilation::execution_guarantees::ContractComparison;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 impl Compilation {
@@ -92,7 +95,7 @@ impl Compilation {
 
         let coherence = binding_context
             .resolve_symbol_query(SymbolQueryRequest::<ImplementationCoherenceQuery>::new(implementation))
-            .map_err(crate::compilation::binder::binding_query_error)?;
+            .map_err(binding_query_error)?;
 
         let imported = self.imported_symbol_skeleton_result_with_cancellation(cancellation)?;
 
@@ -294,7 +297,20 @@ impl Compilation {
             return Ok(resolution);
         };
 
-        let conformance = self.execution_contract_conformance(requirement.symbol(), selected, &[], cancellation)?;
+        let context = self.binding_context(cancellation)?;
+
+        let member = match CallableSymbolId::try_from_any(selected) {
+            Some(selected) => FulfilledMember::of(&context, selected).map_err(binding_query_error)?,
+            None => None,
+        };
+
+        let comparison = ContractComparison {
+            member: member.as_ref(),
+            ..ContractComparison::default()
+        };
+
+        let conformance =
+            self.execution_contract_conformance(requirement.symbol(), selected, comparison, cancellation)?;
 
         let valid = *conformance.value();
 

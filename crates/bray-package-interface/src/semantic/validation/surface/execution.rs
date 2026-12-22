@@ -57,11 +57,24 @@ impl InterfaceSemantics {
 
         let execution = contract.contract.execution_contract();
 
-        for domain in &*execution.domains {
-            validate_clause_roots(&domain.clauses, has_receiver, parameters, subject)?;
+        let conditional = execution.conditional.iter().map(|contract| &contract.domains);
+
+        for domains in std::iter::once(&execution.domains).chain(conditional) {
+            for domain in domains.iter() {
+                validate_clause_roots(&domain.clauses, has_receiver, parameters, subject)?;
+            }
+
+            self.validate_execution_domains(domains, signature.input_count(), surface)?;
         }
 
-        self.validate_execution_domains(execution, signature.input_count(), surface)?;
+        for clause in execution.conditional.iter().flat_map(|contract| contract.postconditions.iter()) {
+            let predicate = clause
+                .predicate()
+                .filter(|_| clause.kind() == bray_symbols::CallableContractClauseKind::Ensures)
+                .ok_or_else(|| broken_rule(Rule::ConditionalClauseRole, subject))?;
+
+            self.validate_predicate_summary(predicate)?;
+        }
 
         validate_promise_domains(contract, execution, subject)
     }
@@ -69,13 +82,13 @@ impl InterfaceSemantics {
     /// Validates the declared domains in ordinal order.
     fn validate_execution_domains(
         &self,
-        execution: &bray_symbols::CallableExecutionContract<crate::InterfaceIds>,
+        domains: &[bray_symbols::CallableExecutionDomain<crate::InterfaceIds>],
         input_count: usize,
         surface: &PackageInterfaceSurface,
     ) -> Result<(), InterfaceValidationError> {
         let mut posts = BTreeSet::new();
 
-        for (index, domain) in execution.domains.iter().enumerate() {
+        for (index, domain) in domains.iter().enumerate() {
             if usize::try_from(domain.ordinal.raw()).ok() != Some(index) {
                 return Err(broken_rule(Rule::DomainOrdinalOrder, None));
             }

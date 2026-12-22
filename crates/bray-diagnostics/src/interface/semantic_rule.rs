@@ -65,6 +65,8 @@ define_interface_rules! {
         PromiseEntryWithoutCondition => "promise_entry_without_condition";
         /// An execution promise property has no execution domain with the same entry conditions.
         PromiseWithoutDomain => "promise_without_domain";
+        /// A promise under static guards has a clause that isn't a completion predicate.
+        ConditionalClauseRole => "conditional_clause_role";
     }
 }
 

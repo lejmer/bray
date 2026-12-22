@@ -4,13 +4,15 @@ use std::collections::BTreeMap;
 
 use bray_binder::{BindingQueryContext, BindingQueryError, SymbolQueryProvider};
 use bray_symbols::{
-    AccessClauses, AnySymbolId, CallableSignatureQuery, CallableSymbolId, CheckedConstraint, CheckedConstraintKind,
-    ExactSymbolId, ImplementationInstanceId, RefinedTraitApplicationQuery, SymbolOrdinal, SymbolQueryRequest,
-    TraitApplicationId, TraitCallableMemberSymbolId, TraitSymbolId,
+    AnySymbolId, CallableSignatureQuery, CallableSymbolId, CheckedConstraint, CheckedConstraintKind, ExactSymbolId,
+    ImplementationInstanceId, RefinedTraitApplicationQuery, SymbolOrdinal, SymbolQueryRequest, TraitApplicationId,
+    TraitCallableMemberSymbolId, TraitSymbolId, TypeId,
 };
 
 use super::Compilation;
 use crate::compilation::binder::{BindingQueryResult, CompilationBindingContext, binding_query_error};
+use crate::compilation::execution_guarantees::ContractComparison;
+use crate::compilation::implementation::FulfilledMember;
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// Returns the trait application that `refinement` refines, or nothing when it is an ordinary trait.
@@ -183,11 +185,11 @@ pub(in crate::compilation) fn refined_trait_member(
 }
 
 impl Compilation {
-    /// Whether the declarations of `implementation`, the implementation that a type selects for the refined application,
+    /// Whether the declarations of `implementation`, which `subject` selects for the refined application,
     /// promise at least what the applied refinement `refinement` restates. Only declarations count, never bodies.
     pub(in crate::compilation) fn implementation_meets_refinement(
         &self,
-        refinement: TraitApplicationId,
+        (subject, refinement): (TypeId, TraitApplicationId),
         implementation: ImplementationInstanceId,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
@@ -241,7 +243,9 @@ impl Compilation {
 
             let member = CallableSymbolId::try_from_any(member).expect("a restated member restates a callable member");
 
-            if !self.declaration_promises_restated(restated.into(), member, declaration, instance, cancellation)? {
+            let restated = (subject, refinement, restated.into());
+
+            if !self.declaration_promises_restated(restated, member, declaration, instance, cancellation)? {
                 return Ok(false);
             }
         }
@@ -250,10 +254,10 @@ impl Compilation {
     }
 
     /// Whether `declaration`, which fulfills the trait member `member` in `implementation`, promises what `restated`
-    /// restates for it.
+    /// restates for it in a refinement that the subject meets.
     fn declaration_promises_restated(
         &self,
-        restated: CallableSymbolId,
+        (subject, refinement, restated): (TypeId, TraitApplicationId, CallableSymbolId),
         member: CallableSymbolId,
         declaration: AnySymbolId,
         implementation: ImplementationInstanceId,
@@ -285,68 +289,24 @@ impl Compilation {
             return Ok(false);
         }
 
-        // A `when(...)` group of a declaration with a body counts where its static guards hold for the implementation.
-        // A built-in declaration's guards are decided for each element of a tuple above.
-        let substitution = values.implementation_instance_data(implementation).substitution();
-        let mut holding = Vec::new();
+        let instance = values.implementation_instance_data(implementation);
 
-        let groups =
-            if self.symbol_graph()?.symbol_origin(declaration.into_any()) == Some(bray_symbols::SymbolOrigin::Source) {
-                crate::compilation::binder::static_guard_groups(&binding_context, declaration)
-                    .map_err(binding_query_error)?
-            } else {
-                Vec::new()
-            };
+        let fulfilled = FulfilledMember::of_application(
+            &binding_context,
+            restated,
+            declaration,
+            (subject, values.trait_application_data(refinement)),
+        )
+        .map_err(binding_query_error)?;
 
-        for chain in groups {
-            let mut holds = true;
-
-            for &(_, subject, application) in &chain {
-                holds =
-                    holds && self.resolved_trait_condition_holds(subject, application, substitution, cancellation)?;
-            }
-
-            if holds {
-                holding.push(chain.last().expect("a guarded group is on its own way").0);
-            }
-        }
-
-        // What a result can borrow and what a call can change narrow from the trait member to the restated member.
-        for named in [AccessClauses::borrows, AccessClauses::writes] {
-            let Some(restated) = named(restated_signature.value().clauses()) else {
-                continue;
-            };
-
-            let covered = |declared: &AccessClauses| {
-                named(declared)
-                    .or_else(|| named(member_signature.value().clauses()))
-                    .is_some_and(|declared| {
-                        declared
-                            .iter()
-                            .all(|path| restated.iter().any(|restated| restated.covers(path)))
-                    })
-            };
-
-            let mut promised = covered(declaration_signature.value().clauses());
-
-            for group in &holding {
-                if promised {
-                    break;
-                }
-
-                let clauses = crate::compilation::binder::guarded_access_clauses(&binding_context, declaration, *group)
-                    .map_err(binding_query_error)?;
-
-                promised = covered(&clauses);
-            }
-
-            if !promised {
-                return Ok(false);
-            }
-        }
+        let comparison = ContractComparison {
+            member: fulfilled.as_ref(),
+            arguments: Some(instance.substitution()),
+            stated: Some(member_signature.value().clauses()),
+        };
 
         let execution =
-            self.execution_contract_conformance(restated.into_any(), declaration.into_any(), &holding, cancellation)?;
+            self.execution_contract_conformance(restated.into_any(), declaration.into_any(), comparison, cancellation)?;
 
         Ok(*execution.value())
     }

@@ -24,7 +24,6 @@ use bray_symbols::{
 
 use super::super::Compilation;
 use super::conditions::CompletionPremises;
-use super::guarded::StaticGuardScope;
 use super::limited::BodyScope;
 use super::promises::OwnPromises;
 use crate::compilation::binder::{
@@ -94,7 +93,7 @@ impl Compilation {
     ) -> Result<OwnClauses, FactQueryError> {
         let mut own = OwnClauses {
             promises: self.own_promises(key, writes, scope, cancellation)?,
-            group: scope.guard.map(StaticGuardScope::group),
+            group: scope.guard.and_then(|guard| guard.chain.last().copied()),
             ..OwnClauses::default()
         };
 

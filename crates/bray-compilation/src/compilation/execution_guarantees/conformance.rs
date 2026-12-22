@@ -1,44 +1,56 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundReferenceTarget, BoundUnitKey};
 use bray_checker::{ExecutionObligation, execution_condition_is_implied, remap_execution_condition_inputs};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    AnySymbolId, CallableConstness, CallableDefinitionId, CallableSignatureQuery, CallableSymbolId, SymbolQueryRequest,
+    AccessClauses, AccessPath, AnySymbolId, CallableConstness, CallableDefinitionId, CallableSignatureQuery,
+    CallableSymbolId, GenericSubstitutionId, ProofOutcome, SymbolQueryRequest, TraitCondition,
 };
 
 use crate::compilation::Compilation;
+use crate::compilation::binder::{binding_query_error, static_guard_groups};
+use crate::compilation::implementation::FulfilledMember;
+use crate::compilation::trait_refinement::applied_refined_trait_application;
 use crate::fact::{CancellationToken, FactQueryError};
 
+/// How a declaration is compared with the trait member that it stands for.
+#[derive(Clone, Copy, Default)]
+pub(in crate::compilation) struct ContractComparison<'a> {
+    /// What writes the static guards of the trait member for the declaration.
+    pub(in crate::compilation) member: Option<&'a FulfilledMember>,
+    /// The generic arguments of the implementation that has the declaration, when the comparison is about some.
+    pub(in crate::compilation) arguments: Option<GenericSubstitutionId>,
+    /// What a call can keep and change when the declaration doesn't say so. Without it, the check of the body holds the
+    /// declaration to the `borrows(...)` and `writes(...)` clauses of the trait member.
+    pub(in crate::compilation) stated: Option<&'a AccessClauses>,
+}
+
 struct ConformanceExecutionDomain {
+    /// The static guards that limit the domain.
+    conditions: Vec<TraitCondition>,
     /// Whether a `when(...)` guard limits the domain beyond the callable's requirements.
     guarded: bool,
     entry: Vec<bray_checker::ExecutionCondition>,
     properties: Vec<bray_checker::ExecutionProperty>,
     postconditions: Vec<(bray_checker::ExecutionCondition, bray_checker::ExecutionClauseId)>,
+    clauses: AccessClauses,
 }
 
 impl Compilation {
+    /// Whether a declaration promises what the trait member that it stands for promises.
     pub(in crate::compilation) fn execution_contract_conformance(
         &self,
         requirement: AnySymbolId,
         fulfillment: AnySymbolId,
-        holding: &[bray_declarations::SyntaxAnchor],
+        comparison: ContractComparison<'_>,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<bool>, FactQueryError> {
-        let required = self.conformance_execution_domains(requirement, &[], cancellation)?;
-        let provided = self.conformance_execution_domains(fulfillment, holding, cancellation)?;
+        let compares_clauses = comparison.stated.is_some();
+        let required = self.conformance_execution_domains(requirement, compares_clauses, cancellation)?;
 
         let inputs = self.execution_contract_input_mapping(fulfillment, requirement, cancellation)?;
-
-        let mut diagnostics = DiagnosticBag::merged_all([
-            required.diagnostics(),
-            provided.diagnostics(),
-            inputs.diagnostics(),
-        ]);
-
-        let mut valid = !diagnostics.has_errors();
 
         let identity = inputs.value().values().map(|input| (*input, *input)).collect();
 
@@ -59,26 +71,48 @@ impl Compilation {
 
         // Without guards or properties beyond what `const` implies, the requirement's postconditions are for the body
         // check of the fulfillment, like its ordinary contract clauses.
-        if required.value().iter().all(|domain| {
+        let is_for_body = required.value().iter().all(|domain| {
             !domain.guarded
+                && domain.conditions.is_empty()
                 && domain
                     .properties
                     .iter()
                     .all(|property| implied.iter().any(|provided| provided.implies(*property)))
-        }) {
+        });
+
+        let provided =
+            self.conformance_execution_domains(fulfillment, compares_clauses || !is_for_body, cancellation)?;
+
+        let mut diagnostics = DiagnosticBag::merged_all([
+            required.diagnostics(),
+            provided.diagnostics(),
+            inputs.diagnostics(),
+        ]);
+
+        let mut valid = !diagnostics.has_errors();
+
+        if is_for_body && !compares_clauses {
             return Ok(DiagnosticResult::new(valid, diagnostics));
         }
 
         for domain in required.value() {
-            let mut properties = std::collections::BTreeSet::new();
+            let Some(given) = self.given_conditions(&domain.conditions, comparison, cancellation)? else {
+                continue;
+            };
+
+            let mut properties = BTreeSet::new();
             let mut postconditions = Vec::new();
+
+            let mut applicable = Vec::new();
 
             for candidate in provided.value() {
                 if candidate
                     .entry
                     .iter()
                     .all(|condition| execution_condition_is_implied(condition, &domain.entry, inputs.value()))
+                    && self.conditions_follow(&candidate.conditions, &given, comparison, cancellation)?
                 {
+                    applicable.push(&candidate.clauses);
                     properties.extend(candidate.properties.iter().copied());
 
                     postconditions.extend(
@@ -88,6 +122,12 @@ impl Compilation {
                             .map(|(condition, _)| remap_execution_condition_inputs(condition, inputs.value())),
                     );
                 }
+            }
+
+            if let Some(stated) = comparison.stated
+                && !clauses_are_covered(&domain.clauses, &applicable, stated)
+            {
+                valid = false;
             }
 
             let missing_properties = domain
@@ -123,11 +163,77 @@ impl Compilation {
         Ok(DiagnosticResult::new(valid, diagnostics))
     }
 
-    /// Returns the execution domains of a declaration, with those of its groups with static guards at `holding`.
+    /// Writes the static guards of a trait member's domain for the declaration that it is compared with. There are none
+    /// when no call can meet them.
+    fn given_conditions(
+        &self,
+        conditions: &[TraitCondition],
+        comparison: ContractComparison<'_>,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<Vec<TraitCondition>>, FactQueryError> {
+        let context = self.binding_context(cancellation)?;
+        let mut given = Vec::with_capacity(conditions.len());
+
+        for condition in conditions {
+            let condition = match comparison.member {
+                Some(member) => member.apply(&context, condition).map_err(binding_query_error)?,
+                None => *condition,
+            };
+
+            let TraitCondition { subject, application } = condition;
+
+            if self.trait_condition_outcome(subject, application, cancellation)? == ProofOutcome::Disproven {
+                return Ok(None);
+            }
+
+            given.push(condition);
+
+            // A type that meets a refinement also implements the trait application that it refines.
+            if let Some(refined) =
+                applied_refined_trait_application(&context, application).map_err(binding_query_error)?
+            {
+                given.push(TraitCondition { subject, application: refined });
+            }
+        }
+
+        Ok(Some(given))
+    }
+
+    /// Whether the static guards of a declaration's domain hold wherever the `given` ones do.
+    fn conditions_follow(
+        &self,
+        conditions: &[TraitCondition],
+        given: &[TraitCondition],
+        comparison: ContractComparison<'_>,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        for condition in conditions {
+            let condition = match comparison.arguments {
+                Some(arguments) => self
+                    .semantic_value_store()?
+                    .substitute_value(condition, arguments)
+                    .map_err(FactQueryError::SemanticValueStore)?,
+                None => *condition,
+            };
+
+            let TraitCondition { subject, application } = condition;
+
+            if !given.contains(&condition)
+                && self.trait_condition_outcome(subject, application, cancellation)? != ProofOutcome::Proven
+            {
+                return Ok(false);
+            }
+        }
+
+        Ok(true)
+    }
+
+    /// Returns the execution domains of a declaration. A declaration without execution clauses promises nothing beyond
+    /// its ordinary contract, so its domains are left out unless `all` asks for them.
     fn conformance_execution_domains(
         &self,
         symbol: AnySymbolId,
-        holding: &[bray_declarations::SyntaxAnchor],
+        all: bool,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<Vec<ConformanceExecutionDomain>>, FactQueryError> {
         let mut domains = Vec::new();
@@ -142,18 +248,24 @@ impl Compilation {
 
             diagnostics.add_range(declared.diagnostics().iter().cloned());
 
-            // A group with a static guard counts where its guard holds, which is where the innermost one does.
-            let guarded = declared
-                .value()
-                .static_domains()
-                .iter()
-                .filter(|domain| domain.static_guards.last().is_some_and(|group| holding.contains(group)))
-                .collect::<Vec<_>>();
+            let guarded = declared.value().static_domains();
 
-            // A declaration without execution clauses promises nothing for this comparison.
-            if declared.value().clauses().is_empty() && guarded.iter().all(|domain| domain.properties.is_empty()) {
+            if !all && declared.value().clauses().is_empty() && guarded.iter().all(|domain| !domain.states_something())
+            {
                 return Ok(DiagnosticResult::new(domains, diagnostics));
             }
+
+            let context = self.binding_context(cancellation)?;
+
+            let groups = if guarded.is_empty() {
+                Vec::new()
+            } else {
+                static_guard_groups(&context, callable).map_err(binding_query_error)?
+            };
+
+            let signature = context
+                .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))
+                .map_err(binding_query_error)?;
 
             for domain in declared.value().domains().iter().chain(guarded) {
                 let anchors = declared
@@ -171,7 +283,20 @@ impl Compilation {
                 diagnostics.add_range(entry.diagnostics().iter().cloned());
                 diagnostics.add_range(posts.diagnostics().iter().cloned());
 
+                let conditions = groups
+                    .iter()
+                    .find(|chain| chain.last().map(|(group, ..)| group) == domain.static_guards.last())
+                    .into_iter()
+                    .flatten()
+                    .map(|&(_, subject, application)| TraitCondition { subject, application })
+                    .collect();
+
                 domains.push(ConformanceExecutionDomain {
+                    conditions,
+                    clauses: match domain.group() {
+                        Some(_) => self.domain_access_clauses(symbol, domain, cancellation)?,
+                        None => signature.value().clauses().clone(),
+                    },
                     guarded: !domain.guards.is_empty(),
                     entry: entry.into_parts().0.into_iter().map(|(condition, _)| condition).collect(),
                     properties: domain.properties.iter().map(|property| property.property).collect(),
@@ -188,12 +313,14 @@ impl Compilation {
 
             let contract = context
                 .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallableContractsQuery>::new(callable))
-                .map_err(crate::compilation::binder::binding_query_error)?;
+                .map_err(binding_query_error)?;
 
             diagnostics.add_range(contract.diagnostics().iter().cloned());
 
             if self.symbol_graph()?.symbol_origin(symbol) == Some(bray_symbols::SymbolOrigin::CompilerKnown) {
                 domains.push(ConformanceExecutionDomain {
+                    conditions: Vec::new(),
+                    clauses: AccessClauses::default(),
                     guarded: false,
                     entry: Vec::new(),
                     properties: contract.value().invocation_behavior().execution_properties().to_vec(),
@@ -204,36 +331,63 @@ impl Compilation {
             let inputs = self.execution_callable_inputs(symbol, cancellation)?;
             let values = self.semantic_value_store()?;
 
-            let requirements = contract
+            let requirements: BTreeSet<_> = contract
                 .value()
                 .invocation_preconditions()
                 .iter()
                 .filter_map(|clause| clause.predicate()?.condition())
                 .collect();
 
-            for domain in &*contract.value().execution_contract().domains {
+            let signature = context
+                .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))
+                .map_err(binding_query_error)?;
+
+            let condition = |term| {
+                bray_checker::execution_condition_from_term(values, term, &inputs)
+                    .map_err(FactQueryError::SemanticValueStore)
+            };
+
+            let required = requirements
+                .iter()
+                .map(|term| condition(*term))
+                .collect::<Result<Vec<_>, _>>()?;
+
+            domains.push(ConformanceExecutionDomain {
+                conditions: Vec::new(),
+                clauses: signature.value().clauses().clone(),
+                guarded: false,
+                entry: required.clone(),
+                properties: Vec::new(),
+                postconditions: Vec::new(),
+            });
+
+            let execution = contract.value().execution_contract();
+
+            let unconditional = execution.domains.iter().map(|domain| (&[][..], domain));
+
+            let conditional = execution
+                .conditional
+                .iter()
+                .flat_map(|contract| contract.domains.iter().map(|domain| (&contract.conditions[..], domain)));
+
+            for (conditions, domain) in unconditional.chain(conditional) {
                 let entry = domain
                     .entry
                     .iter()
-                    .map(|term| {
-                        bray_checker::execution_condition_from_term(values, *term, &inputs)
-                            .map_err(FactQueryError::SemanticValueStore)
-                    })
+                    .map(|term| condition(*term))
                     .collect::<Result<Vec<_>, _>>()?;
 
                 let postconditions = domain
                     .postconditions
                     .iter()
-                    .map(|(ordinal, term)| {
-                        bray_checker::execution_condition_from_term(values, *term, &inputs)
-                            .map(|condition| (condition, bray_checker::ExecutionClauseId::Imported(*ordinal)))
-                            .map_err(FactQueryError::SemanticValueStore)
-                    })
-                    .collect::<Result<Vec<_>, _>>()?;
+                    .map(|(ordinal, term)| Ok((condition(*term)?, bray_checker::ExecutionClauseId::Imported(*ordinal))))
+                    .collect::<Result<Vec<_>, FactQueryError>>()?;
 
                 domains.push(ConformanceExecutionDomain {
+                    conditions: conditions.to_vec(),
+                    clauses: domain.clauses.clone(),
                     guarded: !domain.requires_only(&requirements),
-                    entry,
+                    entry: required.iter().cloned().chain(entry).collect(),
                     properties: domain.properties.to_vec(),
                     postconditions,
                 });
@@ -325,7 +479,7 @@ impl Compilation {
 
             if context
                 .imported_semantic_address(symbol)
-                .map_err(crate::compilation::binder::binding_query_error)?
+                .map_err(binding_query_error)?
                 .is_none()
             {
                 return Ok(promises);
@@ -333,7 +487,7 @@ impl Compilation {
 
             let contract = context
                 .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallableContractsQuery>::new(callable))
-                .map_err(crate::compilation::binder::binding_query_error)?;
+                .map_err(binding_query_error)?;
 
             diagnostics.add_range(contract.diagnostics().iter().cloned());
 
@@ -367,11 +521,11 @@ impl Compilation {
 
         let source = context
             .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(source))
-            .map_err(crate::compilation::binder::binding_query_error)?;
+            .map_err(binding_query_error)?;
 
         let target = context
             .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(target))
-            .map_err(crate::compilation::binder::binding_query_error)?;
+            .map_err(binding_query_error)?;
 
         let diagnostics = source.diagnostics().merged(target.diagnostics());
 
@@ -391,6 +545,29 @@ impl Compilation {
 
         Ok(DiagnosticResult::new(mapping, diagnostics))
     }
+}
+
+/// Whether the clauses of a trait member cover those of a declaration. Each of the `applicable` clauses limits the same
+/// calls. The first holds for every call, and where it says nothing, what is `stated` for the declaration holds.
+fn clauses_are_covered(required: &AccessClauses, applicable: &[&AccessClauses], stated: &AccessClauses) -> bool {
+    [AccessClauses::borrows, AccessClauses::writes].into_iter().all(|named| {
+        let Some(required) = named(required) else {
+            return true;
+        };
+
+        let covers = |declared: &[AccessPath]| {
+            declared
+                .iter()
+                .all(|path| required.iter().any(|required| required.covers(path)))
+        };
+
+        applicable
+            .iter()
+            .copied()
+            .filter_map(named)
+            .chain(named(stated).filter(|_| applicable.first().is_none_or(|first| named(first).is_none())))
+            .any(covers)
+    })
 }
 
 #[cfg(test)]

@@ -62,7 +62,8 @@ pub use execution::{
 
 pub use execution::{
     CallableExecutionContract, CallableExecutionDomain, CallableExecutionObligation, CallableExecutionPromise,
-    CallableExecutionTarget, ConstraintCall, ExecutionProperty, SizeChange,
+    CallableExecutionTarget, ConditionalExecutionContract, ConstraintCall, ExecutionProperty, SizeChange,
+    TraitCondition,
 };
 pub use foreign::{
     ForeignCallableContract, ForeignCallableDirection, ForeignStaticContract, NativeLinkKind, NativeLinkRequirement,

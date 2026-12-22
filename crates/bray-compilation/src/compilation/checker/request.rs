@@ -1,15 +1,14 @@
 use std::sync::Arc;
 
-use bray_binder::{BindingQueryContext, SymbolQueryProvider};
+use bray_binder::BindingQueryContext;
 use bray_bound_tree::BoundSourceAnchor;
 use bray_checker::{CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource, ImplementationHookResolution};
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
     AnySymbolId, AvailableCompilerKnownSymbols, CheckedConstraintKind, DeclaredTypeRepresentation, GenericOwnerId,
     ImplementationInstanceId, ImplementationRequirementKey, ImplementationSelection, MemberLookupResult,
-    NamedTypeSymbolId, SemanticValueStore, StructSymbol, StructSymbolId, SymbolName, SymbolQueryRequest,
-    TraitApplicationId, TraitTypeMemberSymbolId, TypeId, UnionSymbol, UnionSymbolId, UnionVariantSymbol,
-    UnionVariantSymbolId,
+    NamedTypeSymbolId, SemanticValueStore, StructSymbol, StructSymbolId, SymbolName, TraitApplicationId,
+    TraitTypeMemberSymbolId, TypeId, UnionSymbol, UnionSymbolId, UnionVariantSymbol, UnionVariantSymbolId,
 };
 use bray_target::{TargetAtomicRepresentation, TargetProfile};
 
@@ -98,18 +97,20 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         crate::compilation::implementation::witness_callable(&self.binding_context, callable, requirement, *witness)
     }
 
-    fn callable_predicate_contracts(
+    fn with_declared_promises(
         &self,
-        callable: bray_symbols::CallableSymbolId,
-    ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<Arc<[bray_symbols::CallableContractClause]>>> {
-        self.binding_context
-            .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallablePredicateContractsQuery>::new(
-                callable,
-            ))
-            .map(|result| {
-                bray_diagnostics::DiagnosticResult::new(Arc::clone(result.value()), result.diagnostics().clone())
-            })
-            .map_err(checker_binder_error)
+        signature: bray_symbols::CallableSignature,
+        instance: bray_symbols::CallableInstanceData,
+    ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<bray_symbols::CallableSignature>> {
+        let mut diagnostics = bray_diagnostics::DiagnosticBag::new();
+
+        let signature = self
+            .binding_context
+            .compilation()
+            .with_declared_promises(&self.binding_context, signature, instance, &mut diagnostics)
+            .map_err(checker_query_error)?;
+
+        Ok(bray_diagnostics::DiagnosticResult::new(signature, diagnostics))
     }
 
     fn semantic_values(&self) -> &SemanticValueStore {

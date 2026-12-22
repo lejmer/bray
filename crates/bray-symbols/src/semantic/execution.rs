@@ -7,6 +7,6 @@ pub use behavior::{CallableExecutionRequirement, CallablePhaseBehavior, Callable
 pub use call::CallFacts;
 pub use contract::{
     CallableExecutionContract, CallableExecutionDomain, CallableExecutionObligation, CallableExecutionPromise,
-    CallableExecutionTarget, ConstraintCall, SizeChange,
+    CallableExecutionTarget, ConditionalExecutionContract, ConstraintCall, SizeChange, TraitCondition,
 };
 pub use property::ExecutionProperty;

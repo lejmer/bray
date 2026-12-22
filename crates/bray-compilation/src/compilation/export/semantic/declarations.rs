@@ -104,7 +104,7 @@ pub(super) fn export_callable_semantics(
         return Ok(());
     };
 
-    // A promise under a static guard holds only for some types, which an interface can't say yet.
+    // Only the declaration's own package evaluates an assertion under a static guard, which holds for some types.
     let static_groups = crate::compilation::binder::static_guard_groups(binder, callable)
         .map_err(super::super::binding_query_export_error)?
         .into_iter()

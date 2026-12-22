@@ -404,6 +404,34 @@ impl Compilation {
         Ok(*outcome.value() == ProofOutcome::Proven)
     }
 
+    /// Decides whether `subject` implements `application`. The answer is unknown while the types that they name depend on
+    /// generic parameters.
+    pub(in crate::compilation) fn trait_condition_outcome(
+        &self,
+        subject: TypeId,
+        application: TraitApplicationId,
+        cancellation: &CancellationToken,
+    ) -> Result<ProofOutcome, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let arguments = values.trait_application_data(application).substitution();
+
+        let outcome = self.evaluate_resolved_trait_satisfaction(
+            None,
+            subject,
+            application,
+            arguments,
+            cancellation,
+            DiagnosticBag::new(),
+        )?;
+
+        let is_concrete = values.type_is_concrete(subject) && values.substitution_is_concrete(arguments);
+
+        Ok(match *outcome.value() {
+            ProofOutcome::Disproven if !is_concrete => ProofOutcome::Unknown,
+            outcome => outcome,
+        })
+    }
+
     pub(super) fn resolve_trait_satisfaction_constraint(
         &self,
         subject: &TypeExpressionTemplate,
@@ -491,7 +519,7 @@ impl Compilation {
 
             match selection.value() {
                 ImplementationSelection::Selected(implementation) => {
-                    if self.implementation_meets_refinement(application, *implementation, cancellation)? {
+                    if self.implementation_meets_refinement((subject, application), *implementation, cancellation)? {
                         ProofOutcome::Proven
                     } else {
                         ProofOutcome::Disproven

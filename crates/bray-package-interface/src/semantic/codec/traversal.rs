@@ -786,15 +786,15 @@ mod tests {
 
         assert_eq!(decode_words(&valid), Ok(contract));
 
-        // No execution domains and no calls through constraints, then one clause of ordinal, kind, tag and the predicate's
-        // absent condition and domain.
-        assert_eq!(valid[..8], [0, 0, 1, 0, 1, 1, 0, 1]);
+        // No execution domains, no contracts under static guards and no calls through constraints, then one clause of
+        // ordinal, kind, tag and the predicate's absent condition and domain.
+        assert_eq!(valid[..9], [0, 0, 0, 1, 0, 1, 1, 0, 1]);
 
         for (word, value, defect) in [
             // A postcondition among the preconditions.
-            (4, 2, Defect::ContractClauseRole),
+            (5, 2, Defect::ContractClauseRole),
             // A clause whose predicate the invocation phase does not retain.
-            (7, 2, Defect::ContractPhasePredicates),
+            (8, 2, Defect::ContractPhasePredicates),
         ] {
             let mut words = valid.clone();
 

@@ -3,7 +3,7 @@ use bray_symbols::{
     CallableContractClause, CallablePredicateContractsQuery, CallableSymbolId, ConstantTermData, GenericArgument,
     GenericDeclarationTemplateQuery, GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData,
     GenericSubstitutionId, ImplementationCoherenceQuery, ImplementationSymbolId, MemberLookupResult, SelfTypeContext,
-    SemanticValue, SymbolIds, SymbolQueryRequest, TypeData, TypeId,
+    SemanticValue, SymbolIds, SymbolQueryRequest, TraitApplicationData, TypeData, TypeId,
 };
 
 use crate::compilation::binder::{BindingQueryResult, CompilationBindingContext};
@@ -66,10 +66,6 @@ impl FulfilledMember {
             return Ok(None);
         };
 
-        let Some(member) = member_substitution(context, requirement, fulfillment)? else {
-            return Ok(None);
-        };
-
         let own_self =
             SelfTypeContext::try_new(implementation.into_any()).expect("an implementation gives its members a `Self`");
 
@@ -77,7 +73,17 @@ impl FulfilledMember {
             .intern_type(TypeData::ContextualSelf(own_self))
             .map_err(BindingQueryError::SemanticValue)?;
 
-        Ok(Some(Self {
+        Self::of_application(context, requirement, fulfillment, (own_self, application))
+    }
+
+    /// Relates a member of a trait to the declaration that stands for it where a type meets an application of the trait.
+    pub(in crate::compilation) fn of_application(
+        context: &CompilationBindingContext<'_>,
+        requirement: CallableSymbolId,
+        fulfillment: CallableSymbolId,
+        (own_self, application): (TypeId, &TraitApplicationData),
+    ) -> BindingQueryResult<Option<Self>> {
+        Ok(member_substitution(context, requirement, fulfillment)?.map(|member| Self {
             requirement,
             trait_self: SelfTypeContext::Trait(application.definition()),
             own_self,

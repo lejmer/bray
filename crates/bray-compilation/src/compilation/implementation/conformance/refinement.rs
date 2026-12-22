@@ -7,9 +7,11 @@ use bray_symbols::{ExactSymbolId, SelfTypeContext, TraitCallableMemberSymbolId, 
 
 use super::compatibility::{CompatibilityContext, callable_is_compatible};
 use super::diagnostic::conformance_diagnostic;
+use super::inherited::FulfilledMember;
 use super::member::{MemberKind, member_slot};
 use crate::compilation::Compilation;
 use crate::compilation::binder::binding_query_error;
+use crate::compilation::execution_guarantees::ContractComparison;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -92,7 +94,21 @@ impl Compilation {
                 continue;
             }
 
-            let execution = self.execution_contract_conformance(member.into(), restated.into(), &[], cancellation)?;
+            let member_view = FulfilledMember::of_application(
+                &binding_context,
+                member.into(),
+                restated.into(),
+                (subject, values.trait_application_data(refined)),
+            )
+            .map_err(binding_query_error)?;
+
+            let comparison = ContractComparison {
+                member: member_view.as_ref(),
+                ..ContractComparison::default()
+            };
+
+            let execution =
+                self.execution_contract_conformance(member.into(), restated.into(), comparison, cancellation)?;
 
             diagnostics.add_range(execution.into_parts().1);
         }

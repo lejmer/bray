@@ -4,6 +4,7 @@ mod bounds;
 mod call_facts;
 mod clauses;
 mod cleanup_shapes;
+mod conditional_promises;
 mod constants;
 mod default_arguments;
 mod default_borrows;
