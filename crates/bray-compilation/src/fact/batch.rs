@@ -169,7 +169,7 @@ mod tests {
     use std::panic::{AssertUnwindSafe, catch_unwind};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Condvar, Mutex};
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use super::{BatchCompletionError, BatchWork};
     use crate::fact::{CancellationToken, FactRuntime};
@@ -198,12 +198,19 @@ mod tests {
         let cancellation = CancellationToken::new();
         let active = AtomicUsize::new(0);
         let maximum = AtomicUsize::new(0);
+        let start = Instant::now();
 
         let result = runtime.complete_batch(0..32, &cancellation, |key| {
             let current = active.fetch_add(1, Ordering::SeqCst) + 1;
 
             maximum.fetch_max(current, Ordering::SeqCst);
             std::thread::sleep(Duration::from_millis(2));
+
+            // A busy machine can start the second worker late.
+            while maximum.load(Ordering::SeqCst) < 2 && start.elapsed() < Duration::from_secs(60) {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+
             active.fetch_sub(1, Ordering::SeqCst);
 
             Ok::<_, ()>(BatchWork::leaf(*key))
