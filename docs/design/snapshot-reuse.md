@@ -67,6 +67,11 @@ A changed input invalidates the results that read it and everything that depends
 new snapshot and share their storage. A result that reads positions, such as syntax lookup by offset, depends on the
 source text and does not survive an edit of that source.
 
+Imported interfaces are inputs of their own. A decoded interface depends on no source of the product and survives every
+source edit. Imported symbols continue the numbering of the source symbols, so they survive every edit that leaves the
+surfaces unchanged. This matters for a small product, where the imported packages are much larger than the product
+itself.
+
 A result that covers the whole product must not become the only way to a narrow answer. A lookup of one declaration's body
 unit depends on the surface. The inventory of all units also depends on bodies, because a lambda can have contract
 clauses. These are separate results.
