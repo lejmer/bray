@@ -2,7 +2,7 @@ use bray_diagnostics::DiagnosticNoteKind;
 use bray_syntax::{
     CallOperationSyntax, ConversionOperationSyntax, ElementIndexOperationSyntax, ExpressionSyntax,
     ExpressionSyntaxBuilder, GenericArgumentListSyntax, MemberAccessOperationSyntax,
-    NullablePropagationOperationSyntax, PrimaryExpressionSyntax, SliceIndexOperationSyntax, SyntaxKind,
+    NullablePropagationOperationSyntax, PrimaryExpressionSyntax, SliceIndexOperationSyntax, SyntaxKind, SyntaxToken,
     TargetSelectionOperationSyntax,
 };
 
@@ -203,7 +203,21 @@ impl Parser {
 
         match self.peek().kind() {
             SyntaxKind::DecimalIntegerLiteralToken => {
-                builder.push_tuple_element_index_token(self.consume_tuple_element_index_after_dot());
+                let index = self.consume_tuple_element_index_after_dot();
+
+                if index.kind() == SyntaxKind::TupleElementIndexToken {
+                    builder.push_tuple_element_index_token(index);
+                } else {
+                    // The lexer already reported a number that is no position, such as `01`.
+                    let position = index.range().start();
+
+                    builder.push_skipped_tokens(vec![index]);
+
+                    builder.push_tuple_element_index_token(SyntaxToken::missing(
+                        SyntaxKind::TupleElementIndexToken,
+                        position,
+                    ));
+                }
             }
             _ => builder.push_identifier_token(self.parse_identifier()),
         }
@@ -361,6 +375,18 @@ mod tests {
         assert_eq!(count_conversion_operations(&expression), 1);
 
         assert!(diagnostics.is_empty());
+    }
+
+    #[test]
+    fn a_number_that_is_no_position_stays_in_the_member_access_as_skipped_text() {
+        for (text, valid) in [("pair.01", false), ("pair.1_0", false), ("pair.10", true)] {
+            let sources = source_store([text]);
+            let mut parser = Parser::new(source(&sources, 0));
+            let expression = parser.parse_expression_until(&mut |_| false);
+
+            assert_eq!(expression.full_text(), text);
+            assert_eq!(expression.is_recovered(), !valid, "{text}");
+        }
     }
 
     #[test]
