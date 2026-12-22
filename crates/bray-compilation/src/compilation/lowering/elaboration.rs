@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
-use bray_bound_tree::{BoundUnitKey, StoragePlan};
+use bray_bound_tree::{BoundUnitKey, BoundUnitKind, StoragePlan};
 use bray_checker::body::{
     BodyFacts, BodyLoans, BodyTerms, BorrowRules, Obligations, PredicateCondition, UnprovenClauses, changed_inputs,
     escaping_borrows, has_raw_accesses, incomplete_ends, missing_proof_diagnostics, mutually_borrowing_owners,
@@ -28,6 +28,7 @@ use bray_symbols::{
 use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 
 use super::super::Compilation;
+use super::borrows::TypeContents;
 use super::declared_inputs::{Callee, called_value, raw_pointer_target};
 use super::ended::may_need_cleanup;
 use super::guarded::StaticGuardScope;
@@ -161,7 +162,13 @@ impl Compilation {
         let own_inputs = match (own, scope.clauses()) {
             (Some(own), Some(clauses)) => Some(Arc::new(self.guarded_inputs(own, clauses, cancellation)?)),
             (Some(own), None) => Some(Arc::clone(&declared[&Callee::Declared(own)])),
-            (None, _) => self.lambda_inputs(key, cancellation)?.map(Arc::new),
+            (None, _) if key.kind() == BoundUnitKind::AnonymousCallable => Some(Arc::new(self.lambda_inputs(
+                key,
+                &mut TypeContents::places(),
+                &mut TypeContents::completions(),
+                cancellation,
+            )?)),
+            (None, _) => None,
         };
 
         let (call_parts, body_parts) =

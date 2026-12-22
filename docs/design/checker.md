@@ -199,7 +199,7 @@ A call's effects come from the callee's declaration. Its
 [write set](../language/callables/effects-and-capabilities.md#write-sets) says what the call can change, its `borrows`
 clause says what the result can borrow from, and the language's defaults fill in a missing clause. The caller learns
 facts about the result only from `ensures`, or by unfolding a `const` body. Calls through callable values use the
-contract of the callable type in the same way.
+contract of the callable type in the same way, and calls of a lambda that the body itself made use its declaration.
 
 A clause in a `when(...)` group with a runtime guard limits the calls that prove the guard. The body is checked once
 more for each such group, only along the paths that control can take when the guard holds.
