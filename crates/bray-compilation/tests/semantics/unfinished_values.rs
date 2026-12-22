@@ -225,6 +225,78 @@ fn a_value_whose_part_is_unfinished_is_unfinished() {
 }
 
 #[test]
+fn a_value_that_every_round_of_a_loop_finishes_can_end_after_it() {
+    let rounds = |end: &str, after: &str| {
+        format!(
+            "func rounds(pos mut session: Session, pos count: u32) requires(session.complete)
+        {{
+            let mut index: u32 = 0;
+
+            while index < count
+            {{
+                session.complete = false;
+                {end}
+                index += 1;
+            }}
+            {after}
+        }}"
+        )
+    };
+
+    assert_eq!(errors(&rounds("session.finish();", "")), []);
+    assert_eq!(errors(&rounds("session.finish(); if index == 7 { return; }", "")), []);
+    assert_eq!(errors(&rounds("", "session.finish();")), []);
+
+    assert_eq!(errors(&rounds("", "")), [(DiagnosticKind::CheckingUnresolvedFinalization, 2)]);
+
+    assert_eq!(
+        errors(&rounds("if index == 7 { return; } session.finish();", "")),
+        [(DiagnosticKind::CheckingUnresolvedFinalization, 8)]
+    );
+}
+
+#[test]
+fn a_nullable_ends_when_what_it_may_contain_is_finished() {
+    let nullable = |promise: &str, body: &str| {
+        format!(
+            "trusted func find() -> Session? ensures({promise}) {{ return none; }}
+        func root(pos wanted: bool)
+        {{
+            {body}
+        }}"
+        )
+    };
+
+    let finished = "result matches none | ?{ complete = true, .. }";
+
+    for body in [
+        "_ = find();",
+        "let found = find();",
+        "let found = find() matches ?_;",
+        "let session: Session? = { complete = true };",
+        "let session: Session? = if wanted { yield { complete = true }; } else { yield none; };",
+        "let session: Session?? = { complete = true };",
+    ] {
+        assert_eq!(errors(&nullable(finished, body)), [], "{body}");
+    }
+
+    for (promise, body) in [
+        ("true", "_ = find();"),
+        ("result matches none | ?{ complete = false, .. }", "let found = find();"),
+        (finished, "let session: Session? = { complete = false };"),
+        (
+            finished,
+            "let session: Session? = if wanted { yield { complete = false }; } else { yield none; };",
+        ),
+    ] {
+        let errors = errors(&nullable(promise, body));
+
+        assert_eq!(errors.len(), 1, "{body}: {errors:?}");
+        assert_eq!(errors[0].0, DiagnosticKind::CheckingUnresolvedFinalization, "{body}");
+    }
+}
+
+#[test]
 fn generic_code_ends_a_value_on_a_successful_exit_only_when_its_type_is_disposable() {
     let body = "func discard<T>(pos value: T) {}";
 

@@ -147,6 +147,21 @@ fn production_locks_require_the_end_of_every_change() {
             unproven,
         ),
         ("let mut guard = condition.wait(mutex.lock());", None),
+        (
+            "let mut guard = mutex.lock(); while guard.get().* < 9 { guard.get_mut().* += 1; guard.keep(); }",
+            None,
+        ),
+        (
+            "let mut guard = mutex.lock(); while guard.get().* < 9 { guard.get_mut().* += 1; }",
+            unfinished,
+        ),
+        ("_ = mutex.try_lock();", None),
+        ("let free = mutex.try_lock() matches ?_;", None),
+        ("let guard = lock.try_write();", None),
+        (
+            "if let ?held = mutex.try_lock() { let mut guard = held; guard.get_mut().* = 9; }",
+            unfinished,
+        ),
         ("let guard = mutex.lock_for_repair();", unfinished),
         ("let mut guard = mutex.lock_for_repair(); guard.keep();", None),
         ("let mut guard = lock.write(); guard.get_mut().* = 9;", unfinished),

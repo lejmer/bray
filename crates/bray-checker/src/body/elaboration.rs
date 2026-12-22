@@ -339,8 +339,7 @@ impl ValueEnds<'_> {
     /// complete, or it returns no error there and doesn't have to wait.
     fn settles(&self, at: BodyLocation, place: &MirPlace) -> Result<bool, SemanticValueStoreError> {
         match (self.types.finalizer)(place.ty()) {
-            Some(promise) => Ok(self.obligations.finalizer_completes(at, place, &promise)?
-                || (!promise.waits && self.obligations.finalizer_succeeds(at, place, &promise)?)),
+            Some(promise) => self.obligations.finalizer_settles(at, place, &promise),
             None => Ok(false),
         }
     }

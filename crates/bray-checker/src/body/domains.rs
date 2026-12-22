@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use bray_bound_tree::BoundOperator;
 use bray_ir::{MirBlockId, MirOperand, MirOperationId, MirPlace};
 use bray_symbols::{ConstantTermId, ExecutionProperty, SemanticValueStoreError};
 
@@ -8,6 +9,9 @@ use super::dataflow::BodyLocation;
 use super::obligations::{FinalizerPromise, Obligations};
 use crate::execution_guarantees::{Facts, decode_condition};
 use crate::{ExecutionCondition, ExecutionConditionKind};
+
+/// What a finalizer promises when its graceful step has nothing to do.
+const COMPLETE: [ExecutionProperty; 2] = [ExecutionProperty::Pure, ExecutionProperty::Total];
 
 /// The `when(...)` domains of declarations, whose entry conditions decide whether they apply.
 impl Obligations<'_> {
@@ -91,28 +95,48 @@ impl Obligations<'_> {
         owner: &MirPlace,
         promise: &FinalizerPromise,
     ) -> Result<bool, SemanticValueStoreError> {
-        self.finalizer_domain_holds(location, owner, promise, &[ExecutionProperty::Pure, ExecutionProperty::Total])
+        let mut facts = self.facts_at(location)?;
+
+        self.finalizer_domain_holds(location, owner, promise, &COMPLETE, |condition| {
+            Ok(self.premises.decide(&mut facts, condition) == Some(true))
+        })
     }
 
-    /// Whether a finalizer that runs for `owner` at `location` is known to return no error: the entry of some declared
-    /// domain holds for the owner there, and its postconditions give a successful result.
-    pub fn finalizer_succeeds(
+    /// Whether a finalizer keeps `owner` from ending at `location` on no path: it has nothing to do there, or it returns
+    /// no error and doesn't have to wait. An owner inside a nullable or a union may also not be there.
+    ///
+    /// A value that isn't settled is an error, so this also asks what holds on every path into a merge on the way.
+    pub(super) fn finalizer_settles(
         &self,
         location: BodyLocation,
         owner: &MirPlace,
         promise: &FinalizerPromise,
     ) -> Result<bool, SemanticValueStoreError> {
-        self.finalizer_domain_holds(location, owner, promise, &[])
+        let properties: &[ExecutionProperty] = if promise.waits {
+            &COMPLETE
+        } else {
+            &[]
+        };
+        let missing = self.missing(location, owner);
+
+        self.finalizer_domain_holds(location, owner, promise, properties, |condition| {
+            let goal = missing.iter().rev().fold(condition.clone(), |goal, missing| {
+                ExecutionCondition::operation(BoundOperator::LogicalOr, vec![missing.clone(), goal])
+            });
+
+            self.holds(location, &goal)
+        })
     }
 
-    /// Whether some declared domain of a finalizer that promises `properties` applies to `owner` at `location`, and its
-    /// postconditions give a successful result.
+    /// Whether some declared domain of a finalizer that promises `properties` applies to `owner` at `location`, as
+    /// `holds` decides its entry, and its postconditions give a successful result.
     fn finalizer_domain_holds(
         &self,
         location: BodyLocation,
         owner: &MirPlace,
         promise: &FinalizerPromise,
         properties: &[ExecutionProperty],
+        mut holds: impl FnMut(&ExecutionCondition) -> Result<bool, SemanticValueStoreError>,
     ) -> Result<bool, SemanticValueStoreError> {
         let receiver = [self.premises.terms.operand_at(location, &MirOperand::Copy(owner.clone()))];
 
@@ -122,8 +146,6 @@ impl Obligations<'_> {
                 Arc::new(ExecutionCondition::result()),
             ))
         });
-
-        let mut facts = self.facts_at(location)?;
 
         for domain in promise.contract.domains.iter() {
             if !properties.iter().all(|property| domain.properties.contains(property)) {
@@ -136,11 +158,13 @@ impl Obligations<'_> {
                 .map(|term| decode_condition(self.premises.constants, *term, &receiver))
                 .collect::<Result<Vec<_>, SemanticValueStoreError>>()?;
 
-            let holds = domain.entry.iter().zip(&entry).all(|(term, condition)| {
-                promise.requires.contains(term) || self.premises.decide(&mut facts, condition) == Some(true)
-            });
+            let mut applies = true;
 
-            if !holds {
+            for (term, condition) in domain.entry.iter().zip(&entry) {
+                applies = applies && (promise.requires.contains(term) || holds(condition)?);
+            }
+
+            if !applies {
                 continue;
             }
 
