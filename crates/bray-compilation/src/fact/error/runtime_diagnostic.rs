@@ -95,7 +95,6 @@ pub(super) fn compilation_fact_kind(value: &CompilationFactKey) -> &'static str 
     use CompilationFactKey as Value;
 
     match value {
-        Value::TargetValidity(_) => "target_validity",
         Value::ModuleContributionGate(_) => "module_contribution_gate",
         Value::CallableTypeDirectives(_) => "callable_type_directives",
         Value::BoundUnit(_) => "bound_unit",

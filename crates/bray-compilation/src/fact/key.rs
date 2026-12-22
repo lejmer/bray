@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use bray_bound_tree::{BoundExpressionId, BoundUnitKey};
-use bray_checker::TargetValidityRequest;
 use bray_codegen::{
     BackendArtifactRequest, BackendCapabilityRevision, BackendIdentity, CodegenInstanceKey, CodegenMappings,
     CodegenOptions, CodegenTarget, CodegenUnitKey,
@@ -496,8 +495,6 @@ impl ConstantCallDependencyKey {
 /// concurrent requests. Large payloads are shared so dependency records keep compact keys.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub(crate) enum CompilationFactKey {
-    /// Post-selection validity of one exact target requirement.
-    TargetValidity(Arc<TargetValidityRequest>),
     /// The selected product and target result for one source module contribution.
     ModuleContributionGate(ModulePartId),
     /// Source-backed directives attached to one callable type occurrence.
@@ -657,8 +654,7 @@ impl CompilationFactKey {
     pub(crate) const fn has_stable_snapshot_identity(&self) -> bool {
         !matches!(
             self,
-            Self::TargetValidity(_)
-                | Self::ModuleContributionGate(_)
+            Self::ModuleContributionGate(_)
                 | Self::CallableTypeDirectives(_)
                 | Self::ConstantInstance(_)
                 | Self::ConstantCall(_)
@@ -696,8 +692,7 @@ impl CompilationFactKey {
             | Self::SymbolicConstantTerm(key)
             | Self::EmbeddedConstantValue(key) => Some(key),
             Self::IterationSource(key) => Some(key.unit()),
-            Self::TargetValidity(_)
-            | Self::ModuleContributionGate(_)
+            Self::ModuleContributionGate(_)
             | Self::CallableTypeDirectives(_)
             | Self::CheckDiagnostics
             | Self::DeclaredUnits
