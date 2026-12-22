@@ -3,6 +3,7 @@
 mod addressed;
 mod calls;
 mod changes;
+mod checks;
 mod cleanup;
 mod cursors;
 mod cycles;

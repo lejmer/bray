@@ -405,7 +405,10 @@ impl Compilation {
             return Ok(Ok(Elaboration::default()));
         }
 
-        let checks = obligations.decided_checks().map_err(FactQueryError::SemanticValueStore)?;
+        let checks = obligations
+            .decided_checks()
+            .map_err(FactQueryError::SemanticValueStore)?
+            .clone();
 
         Ok(Ok(Elaboration {
             checks,

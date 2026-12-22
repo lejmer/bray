@@ -111,6 +111,23 @@ fn a_proven_index_has_no_check() {
                 return last;
             }
         "#,
+        // What a loop keeps proves it when the limits of the loop don't.
+        r#"
+            func add_up(pos items: &[i64]) -> usize
+            {
+                let mut low: usize = 0;
+                let mut high: usize = items.length();
+
+                while high - low > 1
+                {
+                    let middle = low + (high - low) / 2;
+
+                    if items[middle] <= 2 { low = middle; } else { high = middle; }
+                }
+
+                return low;
+            }
+        "#,
         // So does a requirement.
         r#"
             func add_up(pos items: &[i64]) -> i64 requires(items.length() > 2) { return items[2]; }

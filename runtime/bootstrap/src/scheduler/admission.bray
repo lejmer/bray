@@ -17,7 +17,10 @@ trusted internal func entry(pos state: &mut State, pos index: usize) -> &mut Ent
     {
         let rows = trusted std.memory.initialized_slice_mut<Entry>(&mut entries);
 
-        return &mut rows[index - 1];
+        if index != 0 && index <= rows.length()
+        {
+            return &mut rows[index - 1];
+        }
     }
 
     trusted core.target.abort();

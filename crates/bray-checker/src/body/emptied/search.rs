@@ -75,7 +75,7 @@ pub(super) struct Search<'body> {
     /// The storage whose scope ends before an operation, or on the way out of a block.
     pub(super) ended: HashMap<BodyLocation, Vec<MirStorageId>>,
     /// Whether each check that the body decides holds. Control never leaves it the other way.
-    decided: BTreeMap<MirBlockId, bool>,
+    decided: &'body BTreeMap<MirBlockId, bool>,
 }
 
 impl<'body> Search<'body> {

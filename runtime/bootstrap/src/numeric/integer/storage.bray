@@ -74,6 +74,7 @@ internal func capacity(pos value: &Natural) -> usize
 }
 
 trusted internal func read_words(pos value: &Natural) -> &[u64]
+    ensures(result.length() == value.count)
 {
     let count: usize = value.count;
 
@@ -90,6 +91,7 @@ trusted internal func read_words(pos value: &Natural) -> &[u64]
 }
 
 trusted internal func write_words(pos value: &mut Natural) -> &mut [u64]
+    ensures(result.length() == value.count)
 {
     let count: usize = value.count;
 

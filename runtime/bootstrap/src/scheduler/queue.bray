@@ -12,7 +12,10 @@ trusted internal func queue(pos state: &mut State, pos index: usize) -> &mut Que
     {
         let rows = trusted std.memory.initialized_slice_mut<Queue>(&mut queues);
 
-        return &mut rows[index - 1];
+        if index != 0 && index <= rows.length()
+        {
+            return &mut rows[index - 1];
+        }
     }
 
     trusted core.target.abort();
