@@ -2,8 +2,7 @@ use std::time::Duration;
 
 use bray_diagnostics::DiagnosticArtifactKind;
 
-use crate::DiagnosticLocale;
-use crate::catalog::MessageCatalog;
+use crate::catalog::english;
 use crate::units;
 
 /// Structured build operation rendered in workflow progress.
@@ -75,51 +74,44 @@ pub enum BuildProgressLineKind {
     Inspection,
 }
 
-/// Locale-aware renderer for build progress.
+/// Renderer for build progress.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct BuildProgressMessageRenderer {
-    catalog: MessageCatalog,
-}
+pub struct BuildProgressMessageRenderer;
 
 impl BuildProgressMessageRenderer {
-    /// Creates a renderer for the selected locale.
-    pub const fn new(locale: DiagnosticLocale) -> Self {
-        Self { catalog: MessageCatalog::new(locale) }
-    }
-
     /// Creates an English renderer.
     pub const fn english() -> Self {
-        Self::new(DiagnosticLocale::English)
+        Self
     }
 
-    /// Returns the locale-defined field order for one progress line.
+    /// Returns the field order for one progress line.
     pub fn fields(self, kind: BuildProgressLineKind) -> &'static [ProgressField] {
-        self.catalog.build_progress_fields(kind)
+        english::build_progress_fields(kind)
     }
 
     /// Renders a complete product heading.
     pub fn heading(self, product: &str, configuration: BuildProgressConfiguration) -> String {
-        self.catalog.build_progress_heading(product, configuration)
+        english::build_progress_heading(product, configuration)
     }
 
     /// Renders one build operation.
     pub fn operation(self, operation: BuildProgressOperation) -> &'static str {
-        self.catalog.build_progress_operation(operation)
+        english::build_progress_operation(operation)
     }
 
     /// Renders one detailed compiler action.
     pub fn action(self, action: BuildProgressAction) -> &'static str {
-        self.catalog.build_progress_action(action)
+        english::build_progress_action(action)
     }
 
     /// Renders an inspected artifact category.
     pub fn artifact(self, kind: DiagnosticArtifactKind) -> &'static str {
-        self.catalog.build_progress_artifact(kind)
+        english::build_progress_artifact(kind)
     }
 
     /// Renders a completed and total work-unit count.
     pub fn unit_count(self, completed: u64, total: u64) -> String {
-        self.catalog.build_progress_unit_count(completed, total)
+        english::build_progress_unit_count(completed, total)
     }
 
     /// Renders an elapsed duration with compact units selected from its magnitude.
@@ -128,7 +120,7 @@ impl BuildProgressMessageRenderer {
     /// Truncates to three decimal places and omits trailing zeros. The catalog supplies
     /// the unit labels and numeric punctuation.
     pub fn duration(self, duration: Duration) -> String {
-        self.catalog.duration(duration)
+        english::format_duration(duration)
     }
 
     /// Renders a whole-number completion percentage followed by `%`.

@@ -2,7 +2,6 @@
 
 #![forbid(unsafe_code)]
 
-mod argument;
 mod build_progress;
 mod catalog;
 pub mod command_help;

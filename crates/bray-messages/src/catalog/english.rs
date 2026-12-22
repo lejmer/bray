@@ -25,11 +25,11 @@ pub(crate) use build_progress::{
     heading as build_progress_heading, operation as build_progress_operation, unit_count as build_progress_unit_count,
 };
 pub(crate) use diagnostics::{
-    diagnostic_template, note_heading, note_kind, note_template, related_location_heading, severity_label,
+    diagnostic_template, note_kind, note_template, related_location_heading_template, severity_template,
 };
 #[cfg(test)]
 pub(crate) use guard::{forbidden_internal_term, forbidden_ordinary_diagnostic_term, vague_predicate};
-pub(crate) use label::{style as label_style, template as label_template};
+pub(crate) use label::template as label_template;
 pub(crate) use language_server::{
     failure_with_cause as language_server_failure_with_cause,
     invalid_notification_params as language_server_invalid_notification_params, message as language_server_message,

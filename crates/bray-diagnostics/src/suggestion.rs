@@ -1,6 +1,7 @@
 use bray_source::SourceSpan;
 
 use crate::DiagnosticArg;
+use crate::category::define_diagnostic_categories;
 
 /// Actionable correction associated with one diagnostic.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -163,9 +164,9 @@ impl DiagnosticSuggestionApplicability {
     }
 }
 
-/// Stable category for an actionable correction.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum DiagnosticSuggestionKind {
+define_diagnostic_categories! {
+    /// Stable category for an actionable correction.
+    DiagnosticSuggestionKind;
     /// Insert syntax the parser can identify exactly.
     InsertExpectedSyntax,
     /// Replace a lone carriage return with a line feed.

@@ -119,6 +119,10 @@ pub(crate) fn format_english_project_selection_problem(
                 format_english_quoted_text(value.bounded())
             )
         }
+        Problem::InvalidLocale(value) => format!(
+            "{} is not a BCP 47 language tag",
+            format_english_quoted_text(value.bounded())
+        ),
     }
 }
 

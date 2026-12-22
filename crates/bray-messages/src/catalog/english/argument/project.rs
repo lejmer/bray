@@ -2,6 +2,7 @@ mod command;
 mod dependency;
 mod generator;
 mod manifest;
+mod message_catalog;
 pub(super) use generator::format_english_project_generator_failure;
 mod selection;
 

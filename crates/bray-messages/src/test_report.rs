@@ -1,7 +1,6 @@
 use std::time::Duration;
 
-use crate::DiagnosticLocale;
-use crate::catalog::MessageCatalog;
+use crate::catalog::english;
 
 /// Stable outcome category rendered in a human test report.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -53,41 +52,34 @@ pub enum TestReportLineKind {
     Summary,
 }
 
-/// Locale-aware renderer for human test reports.
+/// Renderer for human test reports.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct TestReportMessageRenderer {
-    catalog: MessageCatalog,
-}
+pub struct TestReportMessageRenderer;
 
 impl TestReportMessageRenderer {
-    /// Creates a renderer for the selected locale.
-    pub const fn new(locale: DiagnosticLocale) -> Self {
-        Self { catalog: MessageCatalog::new(locale) }
-    }
-
     /// Creates an English renderer.
     pub const fn english() -> Self {
-        Self::new(DiagnosticLocale::English)
+        Self
     }
 
     /// Renders the command heading.
     pub fn heading(self, count: usize) -> String {
-        self.catalog.test_report_heading(count)
+        english::test_report_heading(count)
     }
 
-    /// Returns the locale-defined field order for one test-report line.
+    /// Returns the field order for one test-report line.
     pub fn fields(self, kind: TestReportLineKind) -> &'static [crate::ProgressField] {
-        self.catalog.test_report_fields(kind)
+        english::test_report_fields(kind)
     }
 
     /// Renders the operation describing an invocation activity state.
     pub fn activity_operation(self, activity: TestReportActivity) -> &'static str {
-        self.catalog.test_report_activity_operation(activity)
+        english::test_report_activity_operation(activity)
     }
 
     /// Renders the operation describing one invocation result.
     pub fn result_operation(self, outcome: TestReportOutcome) -> &'static str {
-        self.catalog.test_report_result_operation(outcome)
+        english::test_report_result_operation(outcome)
     }
 
     /// Renders a completed invocation for a streamed batch report.
@@ -102,12 +94,12 @@ impl TestReportMessageRenderer {
 
     /// Renders the operation describing the complete command result.
     pub fn summary_operation(self, status: TestReportSummaryStatus) -> &'static str {
-        self.catalog.test_report_summary_operation(status)
+        english::test_report_summary_operation(status)
     }
 
     /// Renders aggregate pass, failure, and filtering counts.
     pub fn summary_counts(self, passed: usize, failed: usize, filtered: usize) -> String {
-        self.catalog.test_report_summary_counts(passed, failed, filtered)
+        english::test_report_summary_counts(passed, failed, filtered)
     }
 
     /// Renders an elapsed duration with compact units selected from its magnitude.
@@ -116,27 +108,27 @@ impl TestReportMessageRenderer {
     /// Truncates to three decimal places and omits trailing zeros. The catalog supplies
     /// the unit labels and numeric punctuation.
     pub fn duration(self, duration: Duration) -> String {
-        self.catalog.duration(duration)
+        english::format_duration(duration)
     }
 
     /// Renders a captured standard-stream heading.
     pub fn captured_stream(self, standard_error: bool) -> &'static str {
-        self.catalog.test_report_captured_stream(standard_error)
+        english::test_report_captured_stream(standard_error)
     }
 
     /// Renders an observed native exit code for the affected test.
     pub fn host_exit_code(self, identity: &str, code: i32) -> String {
-        self.catalog.test_report_host_exit_code(identity, code)
+        english::test_report_host_exit_code(identity, code)
     }
 
     /// Renders an observed native signal for the affected test.
     pub fn host_signal(self, identity: &str, signal: i64) -> String {
-        self.catalog.test_report_host_signal(identity, signal)
+        english::test_report_host_signal(identity, signal)
     }
 
     /// Renders the typed worker formation failure, when the report contains one.
     pub fn worker_failure(self, identity: &str, report: &bray_test_protocol::TestPanicReport) -> Option<String> {
-        self.catalog.test_report_worker_failure(identity, report)
+        english::test_report_worker_failure(identity, report)
     }
 
     /// Renders the specific cause of an infrastructure failure.
@@ -145,7 +137,7 @@ impl TestReportMessageRenderer {
         identity: &str,
         failure: bray_test_protocol::TestInfrastructureFailure,
     ) -> String {
-        self.catalog.test_report_infrastructure_failure(identity, failure)
+        english::test_report_infrastructure_failure(identity, failure)
     }
 }
 

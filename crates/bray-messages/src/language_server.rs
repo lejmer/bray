@@ -1,5 +1,4 @@
-use crate::DiagnosticLocale;
-use crate::catalog::MessageCatalog;
+use crate::catalog::english;
 
 /// Structured user-facing messages emitted by the language-server protocol boundary.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -63,26 +62,19 @@ impl LanguageServerDocumentNotification {
     }
 }
 
-/// Locale-aware renderer for language-server protocol messages.
+/// Renderer for language-server protocol messages.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct LanguageServerMessageRenderer {
-    catalog: MessageCatalog,
-}
+pub struct LanguageServerMessageRenderer;
 
 impl LanguageServerMessageRenderer {
-    /// Creates a renderer for the selected locale.
-    pub const fn new(locale: DiagnosticLocale) -> Self {
-        Self { catalog: MessageCatalog::new(locale) }
-    }
-
     /// Creates an English renderer.
     pub const fn english() -> Self {
-        Self::new(DiagnosticLocale::English)
+        Self
     }
 
     /// Renders one structured language-server message.
     pub fn render(self, message: LanguageServerMessage) -> &'static str {
-        self.catalog.language_server_message(message)
+        english::language_server_message(message)
     }
 
     /// Renders a failure message followed by its structured cause, for the client log.
@@ -90,7 +82,7 @@ impl LanguageServerMessageRenderer {
     /// `structured_cause` is the machine-readable cause that the language server also reports in error data. It is
     /// shown as given and is not localized.
     pub fn failure_with_cause(self, message: LanguageServerMessage, structured_cause: &str) -> String {
-        self.catalog.language_server_failure_with_cause(message, structured_cause)
+        english::language_server_failure_with_cause(message, structured_cause)
     }
 
     /// Renders the log message for a document notification whose parameters do not decode.
@@ -99,7 +91,7 @@ impl LanguageServerMessageRenderer {
         notification: LanguageServerDocumentNotification,
         problem: bray_diagnostics::DiagnosticDocumentParseKind,
     ) -> String {
-        self.catalog.language_server_invalid_notification_params(notification, problem)
+        english::language_server_invalid_notification_params(notification, problem)
     }
 }
 

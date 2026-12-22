@@ -1,5 +1,6 @@
 use super::super::inspection::format_english_inspection_failure;
 use super::super::native::{format_english_document_parse_kind, format_english_external_tool_operation};
+use super::message_catalog::format_english_message_catalog_problem;
 use super::super::source::{format_english_io_error_kind, format_english_path, format_english_quoted_text};
 
 const fn format_english_project_operation(operation: bray_diagnostics::DiagnosticProjectOperation) -> &'static str {
@@ -38,6 +39,7 @@ const fn format_english_project_operation(operation: bray_diagnostics::Diagnosti
         Operation::ReusableBuildIdentity => "construct the reusable build identity",
         Operation::ToolchainRoot => "resolve the toolchain root",
         Operation::ToolchainExecutable => "locate the Bray executable",
+        Operation::MessageCatalogs => "load translated messages",
         Operation::GitClone => "start the Git clone process",
         Operation::GitCloneStatus => "complete the Git clone process",
         Operation::ProjectProcess => "run the selected project executable",
@@ -272,6 +274,11 @@ pub(crate) fn format_english_project_command_failure(
             "profile report {} {}",
             format_english_path(path),
             format_english_profile_validation_problem(problem)
+        ),
+        Failure::MessageCatalog { path, problem } => format!(
+            "could not load translated messages from {} because {}",
+            format_english_path(path),
+            format_english_message_catalog_problem(problem)
         ),
         Failure::MissingTestHostLocation(test) => format!(
             "selected test {} has no published host executable",
