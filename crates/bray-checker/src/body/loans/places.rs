@@ -12,97 +12,16 @@ use super::super::apart::selects_elements;
 use super::super::dense::{DenseIndex, DenseSet};
 use super::super::facts::BodyFacts;
 use super::declared::{BorrowRules, InputBorrows, SharedChanges, StoredBorrows};
+use super::model::{Loan, LoanId, LoanOrigin};
 use super::parts::{CallPart, Parts};
 use super::rows::{PlaceRows, Rows};
 use super::state::{before_reference, is_behind_reference, reference_depth};
 
-/// One loan of a body.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct LoanId(u32);
-
-impl DenseIndex for LoanId {
-    fn index(self) -> usize {
-        usize::try_from(self.0).expect("loan ids fit in usize")
-    }
-
-    fn from_index(index: usize) -> Self {
-        Self(u32::try_from(index).expect("a body has fewer than u32::MAX loans"))
-    }
-}
-
-/// Where a loan comes from.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum LoanOrigin {
-    /// A borrow operation of the body.
-    Borrow(MirOperationId),
-    /// The borrow that a call lends to the body through the input at this position.
-    Lent(u32),
-    /// Any borrow that the input at this position already contained when the call began. For a raw pointer, only those
-    /// stored where it points.
-    Contents(u32),
-    /// Any borrow that the raw pointer in the input at this position was made from.
-    Pointer(u32),
-}
-
-/// What one loan borrows and how.
-#[derive(Clone, Debug)]
-pub struct Loan {
-    origin: LoanOrigin,
-    pub(super) place: MirPlace,
-    kind: BorrowKind,
-    carries_borrows: bool,
-    takes_named: bool,
-}
-
-impl Loan {
-    /// Returns where the loan comes from.
-    pub const fn origin(&self) -> LoanOrigin {
-        self.origin
-    }
-
-    /// Returns whether the body makes the borrow itself.
-    pub(in crate::body) const fn is_made_by_body(&self) -> bool {
-        matches!(self.origin, LoanOrigin::Borrow(_))
-    }
-
-    /// Returns whether the borrowed storage lies behind a reference in the storage of the loan's place. What an input
-    /// leads to always does.
-    pub(in crate::body) fn is_behind_reference(&self) -> bool {
-        !self.is_made_by_body() || is_behind_reference(self.place.projections())
-    }
-
-    /// Returns the borrowed place. For a loan of an input, that is the storage of the input.
-    pub const fn place(&self) -> &MirPlace {
-        &self.place
-    }
-
-    /// Returns whether the loan shares or excludes access to its place.
-    pub const fn kind(&self) -> BorrowKind {
-        self.kind
-    }
-
-    /// Returns whether the borrowed place can contain borrows itself.
-    pub(in crate::body) const fn carries_borrows(&self) -> bool {
-        self.carries_borrows
-    }
-
-    /// Returns whether the borrowed place can take in a borrow that the body itself can name.
-    pub(super) const fn takes_named(&self) -> bool {
-        self.takes_named
-    }
-}
-
-/// A storage or value that can hold borrows.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(in crate::body) enum Holder {
-    Storage(MirStorageId),
-    Value(MirValueId),
-}
-
 /// The loans of one body, one for each borrow of the program and for what the inputs lead to, and what can hold them.
 ///
-/// The loans of the inputs exist since before the body began. No access of the body conflicts with them. They only tell
-/// which borrows a result or the storage of a caller may end up with.
+/// The loans of the inputs and of the statics exist since before the body began. No access of the body conflicts with them, except with
+/// those that the default of a parameter made of an earlier one. They only tell which borrows a result or the storage of
+/// a caller may end up with.
 ///
 /// A pointer that lowering makes to reach a place is no borrow of the program. An access through it is an access to the
 /// place it addresses, so such a pointer creates no loan and holds none. A borrow of a place behind a shared reference
@@ -110,11 +29,11 @@ pub(in crate::body) enum Holder {
 /// holds that one too.
 #[derive(Clone)]
 pub struct Loans<'body> {
-    unit: &'body MirUnit,
+    pub(super) unit: &'body MirUnit,
     pub(super) values: &'body SemanticValueStore,
     pub(in crate::body) rules: BorrowRules<'body>,
     pub(super) loans: Box<[Loan]>,
-    /// The loans that the body can't name, because they were inside its inputs.
+    /// The loans that the body can't name, because they were inside its inputs or inside a static.
     pub(super) came_in: DenseSet<LoanId>,
     /// The borrows of pointers that borrows of raw places hold. A borrow of a raw place depends on the root of its
     /// pointer, and the trusted declaration that returns or stores it vouches that its target lives as long as the
@@ -127,6 +46,8 @@ pub struct Loans<'body> {
     parts: Parts,
     /// What each input holds when the body starts, itself and inside.
     pub(super) inputs: Box<[(MirStorageId, LoanId, Option<LoanId>)]>,
+    /// The rows of the parts of statics that can hold borrows, with the loan of each.
+    pub(super) statics: Box<[(PlaceRows, LoanId)]>,
     /// The rows of the parts of owned inputs that have loans of their own. Those loans are the last ones.
     pub(super) separate: Box<[PlaceRows]>,
     borrowed: HashMap<MirStorageId, Box<[LoanId]>>,
@@ -195,7 +116,8 @@ impl<'body> Loans<'body> {
         let mut inputs = Vec::new();
 
         for (id, storage) in unit.storages_with_ids() {
-            let MirStorageKind::Parameter(position) = *storage.kind() else {
+            let (MirStorageKind::Parameter(position) | MirStorageKind::BorrowedParameter(position)) = *storage.kind()
+            else {
                 continue;
             };
 
@@ -286,11 +208,39 @@ impl<'body> Loans<'body> {
             loan
         });
 
+        for borrow in rules.default_borrows {
+            let input = |position| {
+                unit.storages_with_ids()
+                    .find(|(_, storage)| *storage.kind() == MirStorageKind::Parameter(position))
+            };
+
+            // A body has no storage for an input that it doesn't use.
+            let (Some((holder, _)), Some((lender, storage))) = (input(borrow.holder), input(borrow.lender)) else {
+                continue;
+            };
+
+            let ty = storage.ty();
+
+            borrowed.entry(lender).or_default().push(LoanId::from_index(loans.len()));
+
+            loans.push(Loan {
+                origin: LoanOrigin::Default(holder),
+                place: MirPlace::new(lender, [], ty),
+                kind: BorrowKind::Shared,
+                carries_borrows: carries_borrows(ty),
+                takes_named: names_borrows(ty),
+            });
+        }
+
         let rows = Rows::new(unit, values, &rules);
+        let statics = rows.static_loans(unit, values, &rules, &mut loans);
         let mut came_in = DenseSet::empty(loans.len());
 
         for (index, loan) in loans.iter().enumerate() {
-            if matches!(loan.origin, LoanOrigin::Contents(_) | LoanOrigin::Pointer(_)) {
+            if matches!(
+                loan.origin,
+                LoanOrigin::Contents(_) | LoanOrigin::Pointer(_) | LoanOrigin::Static
+            ) {
                 came_in.insert(LoanId::from_index(index));
             }
         }
@@ -321,6 +271,7 @@ impl<'body> Loans<'body> {
             created,
             parts,
             inputs: inputs.into_boxed_slice(),
+            statics,
             separate: Box::default(),
             borrowed: borrowed
                 .into_iter()
@@ -363,7 +314,7 @@ impl<'body> Loans<'body> {
         &self.loans[loan.index()]
     }
 
-    /// Returns whether a loan came in with an input, and the types say that code can store a borrow in what the loan leads
+    /// Returns whether a loan came in with an input or belongs to a static, and the types say that code can store a borrow in what the loan leads
     /// to. A type that the body doesn't know says nothing, because the body can't take its values apart.
     pub(super) fn takes_in_borrows(&self, loan: LoanId) -> bool {
         let loan = self.loan(loan);
@@ -467,6 +418,12 @@ impl<'body> Loans<'body> {
             .map(|(_, written)| written)
     }
 
+    /// Returns the loans that an input can hold because the default of its parameter made them.
+    pub(super) fn default_borrows(&self, input: MirStorageId) -> impl Iterator<Item = LoanId> {
+        self.ids()
+            .filter(move |loan| self.loan(*loan).origin() == LoanOrigin::Default(input))
+    }
+
     /// Returns the loans of a storage and its parts, including what is behind references in it.
     pub(in crate::body) fn borrowing(&self, storage: MirStorageId) -> &[LoanId] {
         self.borrowed.get(&storage).map_or(&[], |loans| loans)
@@ -566,6 +523,9 @@ impl<'body> Loans<'body> {
                 .rules
                 .body
                 .is_none_or(|declared| declared.stored(position) == StoredBorrows::Kept),
+            // The caller knows whether the default made the borrow, and it checks what it does with the result. A result can
+            // depend on a static without naming it.
+            LoanOrigin::Default(_) | LoanOrigin::Static => true,
         }
     }
 
@@ -640,7 +600,8 @@ impl<'body> Loans<'body> {
             // What is stored where a raw pointer points doesn't point there itself.
             LoanOrigin::Contents(at) => at == position && !lent && !self.is_raw_pointer(loan.place().ty()),
             LoanOrigin::Pointer(at) => at == position,
-            LoanOrigin::Borrow(_) => loan.place().storage() == storage,
+            LoanOrigin::Borrow(_) | LoanOrigin::Default(_) => loan.place().storage() == storage,
+            LoanOrigin::Static => false,
         }
     }
 
@@ -656,7 +617,7 @@ impl<'body> Loans<'body> {
 
                 matches!(declared.input(position), InputBorrows::Lent { stored: true, .. })
             }
-            LoanOrigin::Contents(_) | LoanOrigin::Pointer(_) => true,
+            LoanOrigin::Contents(_) | LoanOrigin::Pointer(_) | LoanOrigin::Static | LoanOrigin::Default(_) => true,
         }
     }
 
@@ -738,12 +699,14 @@ impl<'body> Loans<'body> {
     /// Returns whether a loan stays valid when the storage it borrows ends.
     ///
     /// A borrow of a raw place reaches memory that the pointer only names. When the borrowed storage is the pointer
-    /// itself, ending it ends nothing that the borrow reaches.
+    /// itself, ending it ends nothing that the borrow reaches. The caller checks how long the borrow lasts that the
+    /// default of a parameter made.
     pub(in crate::body) fn survives_end(&self, loan: LoanId) -> bool {
         let storage = self.loan(loan).place().storage();
 
-        self.vouched.contains(loan)
-            && self.is_raw_pointer(self.unit.storage(storage).expect("a borrowed storage belongs to its body").ty())
+        matches!(self.loan(loan).origin(), LoanOrigin::Default(_))
+            || self.vouched.contains(loan)
+                && self.is_raw_pointer(self.unit.storage(storage).expect("a borrowed storage belongs to its body").ty())
     }
 
     /// Returns whether a type is a raw pointer.

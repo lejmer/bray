@@ -247,6 +247,20 @@ impl InterfaceSemantics {
             self.validate_execution_term(*condition, inputs, true, surface)?;
         }
 
+        let borrowed = [facts.lent_inputs(), facts.handed_on_inputs()];
+
+        if let Some(position) = borrowed
+            .into_iter()
+            .flatten()
+            .flatten()
+            .find(|position| **position >= facts.inputs())
+        {
+            return Err(crate::semantic::codec::broken_rule(
+                bray_diagnostics::DiagnosticInterfaceSemanticRule::TermArgumentOutOfRange,
+                Some(Subject::Parameter(*position)),
+            ));
+        }
+
         Ok(())
     }
 

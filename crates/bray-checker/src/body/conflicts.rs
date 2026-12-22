@@ -1,8 +1,9 @@
 use std::collections::BTreeSet;
 
-use bray_ir::{MirBlockId, MirPlaceEffect, MirProjection, MirStorageId, MirTerminatorKind, MirUnit};
+use bray_ir::{MirBlockId, MirOperand, MirPlaceEffect, MirProjection, MirStorageId, MirTerminatorKind, MirUnit};
 use bray_symbols::BorrowKind;
 
+use super::accesses::planned_access;
 use super::apart::{Overlap, overlap_by_shape};
 use super::dataflow::{BackwardResults, BodyLocation, ForwardAnalysis, ForwardResults, solve_backward};
 use super::facts::BodyFacts;
@@ -29,7 +30,8 @@ pub(super) struct LoanConflict {
 pub(super) struct LoanConflicts {
     /// The accesses that conflict with an active loan. An access to storage that a loan outlives is none of them.
     pub(super) accesses: Vec<LoanConflict>,
-    /// The loans that are still active when control leaves the scope of the storage that they borrow.
+    /// The loans that are still active when control leaves the scope of the storage that they borrow, or after a call got
+    /// the value in it.
     pub(super) outliving: BTreeSet<LoanId>,
     /// Which storage and values the body may still read, when something in the body needed to know.
     live: Option<BackwardResults<LivenessState>>,
@@ -58,7 +60,7 @@ impl LoanConflicts {
 struct Suspect {
     point: Point,
     loan: LoanId,
-    /// The access, or nothing for the end of a scope.
+    /// The access, or nothing for the end of the storage.
     access: Option<LoanConflict>,
 }
 
@@ -127,6 +129,7 @@ pub(super) fn loan_conflicts(
 /// Returns what a block does that a loan forbids if the loan is active at the given point.
 fn suspects(unit: &MirUnit, facts: &BodyFacts, loans: &Loans<'_>, block: MirBlockId) -> Vec<Suspect> {
     let mut suspects = Vec::new();
+    let mut handed_over = Vec::new();
 
     let mut check = |location, point, storage, projections: &[MirProjection], effect| {
         if effect == MirPlaceEffect::End {
@@ -174,6 +177,15 @@ fn suspects(unit: &MirUnit, facts: &BodyFacts, loans: &Loans<'_>, block: MirBloc
 
             check(BodyLocation::Operation(*id), point, storage, projections, effect);
         });
+
+        // A call gets an argument that a later default borrows from. The borrow may last as long as the call.
+        operation.kind().for_each_operand(|operand| {
+            if let MirOperand::Move(place) = operand
+                && planned_access(unit, BodyLocation::Operation(*id), place.storage(), place.projections()).is_none()
+            {
+                handed_over.push((Point::Before(index + 1), place.storage()));
+            }
+        });
     }
 
     let location = BodyLocation::Terminator(block);
@@ -195,14 +207,16 @@ fn suspects(unit: &MirUnit, facts: &BodyFacts, loans: &Loans<'_>, block: MirBloc
         });
     });
 
-    for end in unit.scope_ends(block) {
-        for loan in end.storages().iter().flat_map(|storage| loans.borrowing(*storage)) {
+    let ends = unit.scope_ends(block).iter().flat_map(|end| {
+        end.storages()
+            .iter()
+            .map(move |storage| (Point::Before(end.position()), *storage))
+    });
+
+    for (point, storage) in handed_over.into_iter().chain(ends) {
+        for loan in loans.borrowing(storage) {
             if forbids(loans.loan(*loan), &[], MirPlaceEffect::End) && !loans.survives_end(*loan) {
-                suspects.push(Suspect {
-                    point: Point::Before(end.position()),
-                    loan: *loan,
-                    access: None,
-                });
+                suspects.push(Suspect { point, loan: *loan, access: None });
             }
         }
     }

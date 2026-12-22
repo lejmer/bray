@@ -1,8 +1,9 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_bound_tree::StorageProjection;
 use bray_ir::{MirOperationId, MirOperationKind, MirProjection};
-use bray_symbols::{AccessPathStep, StaticSymbolId, TypeId};
+use bray_symbols::{AccessPathStep, CallFacts, StaticSymbolId, TypeId};
 
 use crate::body::writes::WriteSet;
 
@@ -192,12 +193,10 @@ pub struct BorrowRules<'body> {
     /// The paths to the parts of a struct that code can change through a shared borrow. Only they hold atomic or guarded
     /// storage. `None` for every other type, whose values change whole.
     pub shared_changes: &'body dyn Fn(TypeId) -> Option<SharedChanges>,
-    /// Whether the default value that an operation evaluates can change what its inputs lead to.
-    pub default_changes_inputs: &'body dyn Fn(MirOperationId) -> bool,
-    /// Whether the default value that an operation evaluates is `pure`.
-    pub default_is_pure: &'body dyn Fn(MirOperationId) -> bool,
-    /// Whether a default value of the second type can borrow the storage of an argument of the first type.
-    pub default_borrows: &'body dyn Fn(TypeId, TypeId) -> bool,
+    /// What is known about the default value that an operation evaluates. One without facts may do anything.
+    pub defaults: &'body BTreeMap<MirOperationId, CallFacts>,
+    /// The inputs that can borrow from an earlier input, because the default of their parameter does.
+    pub default_borrows: &'body [DefaultBorrow],
     /// What the end of a value of a type may change. Calls that the body makes for the end don't count.
     pub end_changes: &'body dyn Fn(TypeId) -> EndChanges,
     /// Whether a borrow of a static can't leave the body that makes it, because the static has one instance for each
@@ -210,6 +209,15 @@ pub struct BorrowRules<'body> {
     pub call_parts: &'body [(MirOperationId, Box<[PlacedPart]>)],
     /// The parts of its inputs that the body's declaration names.
     pub body_parts: &'body [PlacedPart],
+}
+
+/// An input that can borrow from an earlier one, because the default of its parameter does.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct DefaultBorrow {
+    /// The position of the input that holds the borrow.
+    pub holder: u32,
+    /// The position of the borrowed input.
+    pub lender: u32,
 }
 
 impl BorrowRules<'static> {
@@ -229,9 +237,8 @@ impl BorrowRules<'static> {
         declared: &|_| None,
         kept_parts: &|_, _| None,
         shared_changes: &|_| None,
-        default_changes_inputs: &|_| false,
-        default_is_pure: &|_| true,
-        default_borrows: &|_, _| false,
+        defaults: &BTreeMap::new(),
+        default_borrows: &[],
         end_changes: &|_| EndChanges::Nothing,
         stays_on_thread: &|_| false,
         body: None,

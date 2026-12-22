@@ -2856,7 +2856,8 @@ fn returned_error_owns_a_future_extracted_from_a_nullable_binding() {
         module app;
 
         extern async func pause();
-        extern func take(pos source: &mut (Future<unit>?)) -> Future<unit>?;
+        extern func take(pos source: &mut (Future<unit>?)) -> Future<unit>?
+            borrows(source.*);
 
         struct Failure
         {

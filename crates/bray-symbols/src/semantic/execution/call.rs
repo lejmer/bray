@@ -16,6 +16,8 @@ pub struct CallFacts<I: SemanticIds = SymbolIds> {
     is_constant: bool,
     #[semantic(set)]
     properties: Arc<[ExecutionProperty]>,
+    lent: Option<Arc<[u32]>>,
+    handed_on: Option<Arc<[u32]>>,
 }
 
 impl<I: SemanticIds> CallFacts<I> {
@@ -29,6 +31,8 @@ impl<I: SemanticIds> CallFacts<I> {
             changes_inputs,
             is_constant: false,
             properties: Arc::default(),
+            lent: None,
+            handed_on: None,
         }
     }
 
@@ -36,6 +40,16 @@ impl<I: SemanticIds> CallFacts<I> {
     pub fn with_properties(self, properties: impl IntoIterator<Item = ExecutionProperty>) -> Self {
         Self {
             properties: sorted_unique_shared_slice(properties),
+            ..self
+        }
+    }
+
+    /// Records the inputs that the result of a default value can borrow from: those whose own storage it borrows, and
+    /// those whose borrows it holds.
+    pub fn with_borrowed_inputs(self, lent: impl Into<Arc<[u32]>>, handed_on: impl Into<Arc<[u32]>>) -> Self {
+        Self {
+            lent: Some(lent.into()),
+            handed_on: Some(handed_on.into()),
             ..self
         }
     }
@@ -81,6 +95,26 @@ impl<I: SemanticIds> CallFacts<I> {
     /// any here.
     pub fn keeps(&self, property: ExecutionProperty) -> bool {
         self.properties.iter().any(|kept| kept.implies(property))
+    }
+
+    /// Returns the inputs whose own storage the result of a default value can borrow, or nothing when it can be any.
+    pub fn lent_inputs(&self) -> Option<&[u32]> {
+        self.lent.as_deref()
+    }
+
+    /// Returns the inputs whose borrows the result of a default value can hold, or nothing when it can be any.
+    pub fn handed_on_inputs(&self) -> Option<&[u32]> {
+        self.handed_on.as_deref()
+    }
+
+    /// Whether the result of a default value can borrow the storage of the input at a position.
+    pub fn lends(&self, position: u32) -> bool {
+        self.lent.as_ref().is_none_or(|lent| lent.contains(&position))
+    }
+
+    /// Whether the result of a default value can hold a borrow that the input at a position holds.
+    pub fn hands_on(&self, position: u32) -> bool {
+        self.handed_on.as_ref().is_none_or(|handed_on| handed_on.contains(&position))
     }
 
     /// Returns the facts with other conditions, such as those for the arguments of generic parameters.

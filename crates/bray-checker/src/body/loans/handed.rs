@@ -5,7 +5,8 @@ use super::super::writes::WriteSet;
 use super::analysis::LoanAnalysis;
 use super::declared::{BorrowRules, InputBorrows, StoredBorrows};
 use super::held::Held;
-use super::places::{LoanId, Loans};
+use super::model::LoanId;
+use super::places::Loans;
 use super::state::LoanState;
 
 /// One input that other code gets from the body.

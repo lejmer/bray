@@ -209,6 +209,9 @@ of the trait declaration decide this for a fulfillment. A type parameter is no s
 type it is. The caller then adds the loan to what each changeable input leads to, and the callee's body may store the
 borrow in storage of its caller.
 
+A default value has a body of its own. The analysis of that body records which earlier inputs the value borrows, both for
+the calls that leave the argument out and for the callee, which gets the borrowed input and the borrow together.
+
 No body may store a borrow in storage outside it that the same borrow reaches, because the caller can't see that. The
 check of a body gives each part of an owned input a loan of its own for this and asks the known conditions whether two
 elements differ. A caller relies on it only for a borrow that lies in one place of what it hands over. When a callee may

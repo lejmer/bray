@@ -1,15 +1,17 @@
 //! A small builder of MIR bodies for the body check's tests.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_ir::{
     MirBinaryOperator, MirBlockId, MirBlockKind, MirCleanupCollection, MirCleanupEdge, MirCleanupPhase, MirEdge,
-    MirFrameDescriptor, MirFrameRetention, MirFrameState, MirFrameStateId, MirOperand, MirOperationKind, MirPlace,
-    MirPredicateReference, MirProjectionKind, MirRuntimeReference, MirScopeEnd, MirSourceAnchor, MirStorageKind,
-    MirStoreKind, MirSuspensionKind, MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind, MirValueId,
+    MirFrameDescriptor, MirFrameRetention, MirFrameState, MirFrameStateId, MirOperand, MirOperationId,
+    MirOperationKind, MirPlace, MirPredicateReference, MirProjectionKind, MirRuntimeReference, MirScopeEnd,
+    MirSourceAnchor, MirStorageKind, MirStoreKind, MirSuspensionKind, MirTerminatorKind, MirUnit, MirUnitBuilder,
+    MirUnitKind, MirValueId,
 };
 use bray_runtime_interface::{ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiRole, RuntimeAbiVersion};
-use bray_symbols::{BorrowKind, ConstantTermData, SymbolOrdinal, TypeId};
+use bray_symbols::{BorrowKind, CallFacts, ConstantTermData, SymbolOrdinal, TypeId};
 
 use super::callees::KnownCallees;
 use super::dataflow::{BodyLocation, solve_forward};
@@ -426,6 +428,8 @@ pub(super) fn values() -> bray_symbols::SemanticValueStore {
     bray_symbols::SemanticValueStore::try_new().expect("test semantic value store is available")
 }
 
+static NO_DEFAULTS: BTreeMap<MirOperationId, CallFacts> = BTreeMap::new();
+
 /// Returns the rules for a body whose callees have no known declaration.
 pub(super) fn rules(carries_borrows: &dyn Fn(TypeId) -> bool) -> BorrowRules<'_> {
     BorrowRules {
@@ -443,9 +447,8 @@ pub(super) fn rules(carries_borrows: &dyn Fn(TypeId) -> bool) -> BorrowRules<'_>
         declared: &|_| None,
         kept_parts: &|_, _| None,
         shared_changes: &|_| None,
-        default_changes_inputs: &|_| true,
-        default_is_pure: &|_| false,
-        default_borrows: &|_, _| true,
+        defaults: &NO_DEFAULTS,
+        default_borrows: &[],
         end_changes: &|_| EndChanges::Anything,
         stays_on_thread: &|_| false,
         body: None,

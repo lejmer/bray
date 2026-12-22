@@ -547,6 +547,7 @@ const STATICS: &str = r#"
 
     static OTHER: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
     static STATS: Stats = { hits = core.atomic.initialize<usize>(0), misses = core.atomic.initialize<usize>(0) };
+    static LENT: &core.atomic.Atomic<usize> = &COUNT;
 
     func bump(pos cell: &core.atomic.Atomic<usize>) writes(cell) { core.atomic.store<usize, 0>(cell, 1); }
     func one() writes(COUNT) { bump(&COUNT); }
@@ -563,6 +564,8 @@ fn a_body_changes_only_the_parts_of_statics_that_its_clause_names() {
         ("STATS", "bump(&STATS.hits)", true),
         ("app.STATS.hits", "bump(&STATS.hits)", true),
         ("STATS.hits", "bump(&STATS.misses)", false),
+        ("OTHER", "bump(LENT)", false),
+        ("LENT", "bump(LENT)", true),
         ("COUNT", "one()", true),
         ("COUNT, OTHER", "one()", true),
         ("OTHER", "one()", false),

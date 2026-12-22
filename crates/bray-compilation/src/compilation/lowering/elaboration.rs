@@ -22,8 +22,8 @@ use bray_ir::{
 use bray_lowering::{CompileTimeUnit, EndCalls};
 use bray_source::{SourceSpan, TextRange};
 use bray_symbols::{
-    AnySymbolId, CallFacts, CallableSymbolId, DeclaredCopyContract, ExecutionProperty, NamedTypeSymbolId,
-    StructSymbolId, SymbolGraph, TargetInputs, TypeData, TypeId,
+    AnySymbolId, CallFacts, CallableSymbolId, DeclaredCopyContract, NamedTypeSymbolId, StructSymbolId, SymbolGraph,
+    TargetInputs, TypeData, TypeId,
 };
 use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 
@@ -160,7 +160,11 @@ impl Compilation {
         let pointers = self.written_pointers(&mir, &callee, &declared)?;
 
         let defaults = self.default_values(&mir, key, cancellation)?;
-        let default_borrows = self.default_borrows(&mir)?;
+
+        let default_borrows = match own {
+            Some(own) => self.default_borrows(own, cancellation)?,
+            None => Vec::new(),
+        };
 
         let ends = self.end_changes(&mir, calls, key, cancellation)?;
         let thread_bound = self.thread_bound_statics(&mir, key)?;
@@ -180,9 +184,8 @@ impl Compilation {
             declared: &|operation| callee(operation).map(|callee| Arc::clone(&declared[&callee])),
             kept_parts: &|whole, given| kept.kept(whole, given),
             shared_changes: &|whole| kept.shared_changes(whole),
-            default_changes_inputs: &|id| defaults.get(&id).is_none_or(CallFacts::changes_inputs),
-            default_is_pure: &|id| defaults.get(&id).is_some_and(|facts| facts.keeps(ExecutionProperty::Pure)),
-            default_borrows: &|argument, result| default_borrows[&(argument, result)],
+            defaults: &defaults,
+            default_borrows: &default_borrows,
             end_changes: &|ty| ends[&ty],
             stays_on_thread: &|declaration| thread_bound.contains(&declaration),
             body: own_inputs.as_deref(),

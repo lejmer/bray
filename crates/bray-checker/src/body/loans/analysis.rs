@@ -6,18 +6,20 @@ use bray_ir::{
     MirMemoryOperation, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect,
     MirProjection, MirProjectionKind, MirStorageId, MirSuccessor, MirTerminatorKind, MirUnit, MirValue,
 };
-use bray_symbols::{BorrowKind, ExecutionProperty, SemanticValueStore, TypeData, TypeId};
+use bray_symbols::{BorrowKind, ExecutionProperty, SemanticValueStore, TypeData};
 
 use super::super::dataflow::{ForwardAnalysis, ForwardResults, solve_forward};
 use super::super::dense::{DenseIndex, DenseSet};
 use super::super::facts::BodyFacts;
 use super::super::initialization::{InitializationAnalysis, InitializationState};
 use super::super::paths::MovePaths;
+use super::super::terms::evaluates_default;
 use super::super::writes::WriteSet;
 use super::declared::{BorrowRules, InputBorrows, StoredBorrows};
 use super::handed::HandedInput;
 use super::held::{Held, HeldValue};
-use super::places::{LoanId, Loans};
+use super::model::LoanId;
+use super::places::Loans;
 use super::rows::built_parts;
 use super::state::{LoanState, is_behind_reference, reference_depth};
 
@@ -421,27 +423,36 @@ impl<'body> LoanAnalysis<'body> {
         is_async: bool,
     ) -> Held {
         let declared = (self.loans.rules.declared)(kind);
+        let facts = self.loans.rules.defaults.get(&operation);
 
         let inputs = call.arguments().iter().map(|argument| {
             let position = call.input_position(argument);
 
-            let borrows = match (&declared, call.target()) {
-                (Some(declared), _) => declared.input(position),
-                // These only look at what the caller is about to hand over.
-                (None, MirCallTarget::DefaultValue { .. } | MirCallTarget::Predicate(_)) => InputBorrows::Lent {
-                    kept: self.default_may_borrow(argument.value(), call.result().ty()),
-                    stored: false,
-                },
-                (None, _) => InputBorrows::Owned,
+            let (borrows, stored) = match (&declared, call.target()) {
+                (Some(declared), _) => (declared.input(position), declared.stored(position)),
+                // A default value only looks at what the caller is about to hand over.
+                (None, _) if facts.is_some() || evaluates_default(kind) => {
+                    let stored = if facts.is_none_or(|facts| facts.hands_on(position)) {
+                        StoredBorrows::Kept
+                    } else {
+                        StoredBorrows::Nothing
+                    };
+
+                    let kept = facts.is_none_or(|facts| facts.lends(position));
+
+                    (InputBorrows::Lent { kept, stored: false }, stored)
+                }
+                (None, MirCallTarget::Predicate(_)) => {
+                    (InputBorrows::Lent { kept: false, stored: false }, StoredBorrows::Nothing)
+                }
+                (None, _) => (InputBorrows::Owned, StoredBorrows::Kept),
             };
 
             HandedInput {
                 operand: argument.value(),
                 position,
                 borrows,
-                stored: declared
-                    .as_ref()
-                    .map_or(StoredBorrows::Kept, |declared| declared.stored(position)),
+                stored,
                 leads_to_lent: declared.as_ref().is_none_or(|declared| declared.leads_to_lent(position)),
                 leads_to_stored: declared.as_ref().is_none_or(|declared| declared.leads_to_stored(position)),
             }
@@ -481,23 +492,6 @@ impl<'body> LoanAnalysis<'body> {
                 given.result_leads_to
             },
             own: given.result,
-        }
-    }
-
-    /// Returns whether a default value of type `result` can borrow the storage of an argument that it looks at.
-    ///
-    /// An argument that is itself a borrow usually hands that borrow on. Only a borrow of the borrow would reach the
-    /// argument's storage. For a result that is a borrow, any other argument can lend only the values that it holds as
-    /// parts.
-    fn default_may_borrow(&self, argument: &MirOperand, result: TypeId) -> bool {
-        let argument = self
-            .unit
-            .operand_type(argument)
-            .expect("an argument of a call belongs to its body");
-
-        match self.loans.values.type_data(argument) {
-            TypeData::Borrow { target, .. } => (self.loans.rules.default_borrows)(*target, result),
-            _ => true,
         }
     }
 

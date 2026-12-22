@@ -1,8 +1,10 @@
 //! What the finalizers and destructors that cleanup runs require and promise.
 
 use bray_diagnostics::DiagnosticKind;
+use bray_testing::assert_goal_state_diagnostic_kind;
 
 use crate::support::fixtures::source_errors;
+use crate::test_support::compilation;
 
 const DECLARATIONS: &str = r#"
     trusted module app;
@@ -674,4 +676,41 @@ fn a_finalizer_that_replaces_what_a_part_requires_has_to_vouch_for_it() {
         "#,
         &["self.child.target = self.replacement"],
     );
+}
+
+/// The value stays in place after its finalizer, but it ends right after it.
+#[test]
+fn the_error_of_a_finalizer_keeps_no_borrow_of_the_value_without_a_clause() {
+    for (clause, error, valid) in [
+        ("", "&self.flag", false),
+        ("borrows()", "&self.flag", false),
+        ("borrows(&self.flag)", "&self.flag", true),
+        ("", "self.other", true),
+        ("borrows()", "self.other", false),
+    ] {
+        let source = format!(
+            r#"
+            module app;
+
+            struct Incident {{ flag: &bool; }}
+
+            struct Owner
+            {{
+                flag: bool;
+                other: &bool;
+
+                finalize() -> Result<unit, Incident> {clause} {{ return Error({{ flag = {error} }}); }}
+            }}
+            "#
+        );
+
+        let application = compilation(&source);
+        let diagnostics = application.check_diagnostics();
+
+        if valid {
+            assert!(!diagnostics.has_errors(), "{clause} {error}: {diagnostics:#?}");
+        } else {
+            assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingUndeclaredResultBorrow);
+        }
+    }
 }

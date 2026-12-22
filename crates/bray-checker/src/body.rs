@@ -57,14 +57,14 @@ pub use diagnostic::{
 };
 pub use elaboration::{CleanupTypes, MutualBorrow, UnfinishedEnd, cleanup_plan, mutually_borrowing_owners};
 pub use emptied::{MovedTypes, UnrestoredMove, unrestored_moves};
-pub use escapes::{BorrowExit, BorrowLimit, EscapingBorrow, escaping_borrows};
+pub use escapes::{BorrowExit, BorrowLimit, EscapingBorrow, escaping_borrows, inputs_in_result};
 pub use facts::BodyFacts;
 pub use initialization::{InitializationAnalysis, InitializationState, InitializationStatus};
 pub use known::cleanups_promise;
 pub use liveness::{LivenessAnalysis, LivenessState};
 pub use loans::{
-    BodyLoans, BorrowRules, DeclaredInputs, EndChanges, InputBorrows, InputPart, KeptParts, Loan, LoanAnalysis, LoanId,
-    LoanOrigin, LoanState, Loans, PlacedPart, SharedChanges, StoredBorrows,
+    BodyLoans, BorrowRules, DeclaredInputs, DefaultBorrow, EndChanges, InputBorrows, InputPart, KeptParts, Loan,
+    LoanAnalysis, LoanId, LoanOrigin, LoanState, Loans, PlacedPart, SharedChanges, StoredBorrows,
 };
 pub use moves::{IncompleteEnd, incomplete_ends};
 pub use obligations::{
