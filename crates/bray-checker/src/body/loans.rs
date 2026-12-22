@@ -9,11 +9,12 @@ mod rows;
 mod separate;
 mod split;
 mod state;
+mod statics;
 
 pub use analysis::{BodyLoans, LoanAnalysis};
 pub use declared::{
     BorrowRules, DeclaredInputs, DefaultBorrow, EndChanges, InputBorrows, InputPart, KeptParts, PlacedPart,
-    RequiredIsolation, SharedChanges, StoredBorrows,
+    RequiredIsolation, SharedChanges, StaticPart, StoredBorrows,
 };
 pub(super) use model::Holder;
 pub use model::{Loan, LoanId, LoanOrigin};

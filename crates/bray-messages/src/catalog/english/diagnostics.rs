@@ -2620,6 +2620,8 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ArrayGeneratorNeedsCountedSource
         | DiagnosticNoteKind::CopyPackedValueBeforeBorrow
         | DiagnosticNoteKind::TakeDefaultSourceByBorrow
+        | DiagnosticNoteKind::NameStaticInBorrows
+        | DiagnosticNoteKind::NameStaticContentsInBorrows
         | DiagnosticNoteKind::ArrayGeneratorSourceMustMatchLength
         | DiagnosticNoteKind::CallbackStateRequirements
         | DiagnosticNoteKind::RefutablePatternRequiresConditionalContext
@@ -2897,6 +2899,11 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Text("cannot borrow this "),
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
             MessageTemplatePart::Text(", because its packed layout does not guarantee the alignment of the type"),
+        ]),
+        DiagnosticKind::CheckingUnnamedStaticInResult => MessageTemplate::new(&[
+            MessageTemplatePart::Text("code can change the static "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+            MessageTemplatePart::Text(" through this result, but the declaration doesn't name it"),
         ]),
         DiagnosticKind::CheckingDefaultChangesArgument => MessageTemplate::new(&[
             MessageTemplatePart::Text("a default value can't change this argument of type "),
@@ -3571,6 +3578,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::ConstantCallArgumentsMustSatisfyRequirements
         | DiagnosticNoteKind::BreakConstantCycle
         | DiagnosticNoteKind::ConstantMustNotPanic
+        | DiagnosticNoteKind::PredicateControlFlowRequiresConstHelper
         | DiagnosticNoteKind::ConstantOperationNeedsAcceptedOperands => constant_note_template(kind),
         DiagnosticNoteKind::BorrowMentionedInput
         | DiagnosticNoteKind::RemoveOutsideWrite
@@ -3594,14 +3602,11 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::KeepMainThreadStateOwned
         | DiagnosticNoteKind::ShareProductStatic
         | DiagnosticNoteKind::FixStaticSelfReferenceArguments
+        | DiagnosticNoteKind::NameStaticInBorrows
+        | DiagnosticNoteKind::NameStaticContentsInBorrows
         | DiagnosticNoteKind::MeetStaticConstraints => static_note_template(kind),
         DiagnosticNoteKind::DropTotalOrTakeAnotherType => MessageTemplate::new(NOTE_DROP_TOTAL_OR_TAKE_ANOTHER_TYPE),
         DiagnosticNoteKind::KeepSharedOwnerOutside => MessageTemplate::new(NOTE_KEEP_SHARED_OWNER_OUTSIDE),
-        DiagnosticNoteKind::PredicateControlFlowRequiresConstHelper => {
-            MessageTemplate::new(&[MessageTemplatePart::Text(
-                "move this control flow into a const function and call it from the predicate",
-            )])
-        }
         DiagnosticNoteKind::CopyContractRequirements => MessageTemplate::new(NOTE_COPY_CONTRACT_REQUIREMENTS),
         DiagnosticNoteKind::ExecutionRequirementEvidenceRequired
         | DiagnosticNoteKind::StorageEvidenceRequired
@@ -3951,6 +3956,20 @@ const fn dependency_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
 /// Returns the notes about statics.
 const fn static_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
     match kind {
+        DiagnosticNoteKind::NameStaticInBorrows => MessageTemplate::new(&[
+            MessageTemplatePart::Text("Name a borrow of the static "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+            MessageTemplatePart::Text(
+                " in the `borrows(...)` clause of the declaration, as in `borrows(&COUNT)`. When this implements a trait member, the trait's declaration has to name it too. The clause also has to name everything else that the result depends on.",
+            ),
+        ]),
+        DiagnosticNoteKind::NameStaticContentsInBorrows => MessageTemplate::new(&[
+            MessageTemplatePart::Text("Name the static "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+            MessageTemplatePart::Text(
+                " in the `borrows(...)` clause of the declaration, as in `borrows(COUNT)`. When this implements a trait member, the trait's declaration has to name it too. The clause also has to name everything else that the result depends on.",
+            ),
+        ]),
         DiagnosticNoteKind::BreakStaticCycle => MessageTemplate::new(NOTE_BREAK_STATIC_CYCLE),
         DiagnosticNoteKind::MarkStaticThreadLocal => MessageTemplate::new(NOTE_MARK_STATIC_THREAD_LOCAL),
         DiagnosticNoteKind::EndStaticAnywhere => MessageTemplate::new(NOTE_END_STATIC_ANYWHERE),
@@ -3987,6 +4006,11 @@ const fn constant_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::ConstantMustNotPanic => MessageTemplate::new(NOTE_CONSTANT_MUST_NOT_PANIC),
         DiagnosticNoteKind::ConstantOperationNeedsAcceptedOperands => {
             MessageTemplate::new(NOTE_CONSTANT_OPERATION_NEEDS_ACCEPTED_OPERANDS)
+        }
+        DiagnosticNoteKind::PredicateControlFlowRequiresConstHelper => {
+            MessageTemplate::new(&[MessageTemplatePart::Text(
+                "move this control flow into a const function and call it from the predicate",
+            )])
         }
         _ => panic!("only a note about constant evaluation has a template here"),
     }

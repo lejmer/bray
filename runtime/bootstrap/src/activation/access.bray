@@ -55,6 +55,7 @@ internal const func producer_reference(pos owner: &(Producer?)) -> &Producer
 }
 
 trusted internal func producer_description(pos owner: &Producer) -> Descriptor
+    borrows(owner.token.descriptor.*)
     requires(trusted producer_owned(owner = &owner.acquisition))
     ensures(trusted producer_owned(owner = &owner.acquisition))
     uses(raw_memory)
@@ -75,6 +76,7 @@ trusted internal func producer_description(pos owner: &Producer) -> Descriptor
 }
 
 trusted internal func description(pos token: &Inactive) -> Descriptor
+    borrows(token.descriptor.*)
     requires(trusted producer(token = token))
     ensures(trusted producer(token = token))
     uses(raw_memory)

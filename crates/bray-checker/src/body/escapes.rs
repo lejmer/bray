@@ -5,7 +5,7 @@ use bray_ir::{
     MirBlockId, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirSourceAnchor, MirStorageKind,
     MirSuccessor, MirTerminatorKind, MirUnit,
 };
-use bray_symbols::{ConstantTermId, SemanticValueStoreError, TypeId};
+use bray_symbols::{AccessPath, AccessPathRoot, ConstantTermId, SemanticValueStoreError, StaticSymbolId, TypeId};
 
 use super::BodyFacts;
 use super::accesses::{BodyOwnership, source};
@@ -61,6 +61,13 @@ pub enum BorrowLimit {
     Storage,
     /// The call only lent the borrow, and the declaration doesn't say that the result keeps it.
     Declaration,
+    /// Code can change a static through the borrow, and the declaration doesn't name the static.
+    Static {
+        /// The static.
+        declaration: StaticSymbolId,
+        /// Whether an entry for it borrows the static. Otherwise it names the borrows that the static holds.
+        is_borrowed: bool,
+    },
 }
 
 /// Finds the borrows that leave a body although the storage they reach ends with it, or although its declaration only
@@ -116,7 +123,7 @@ pub fn escaping_borrows(
                 return;
             };
 
-            for loan in undeclared_in_result(&analysis, loans, state, result) {
+            for loan in undeclared_in_result(unit, &analysis, loans, state, result) {
                 // A borrow that already got out of its scope is reported there.
                 if !conflicts.outliving.contains(&loan) {
                     escaping.entry((loan, BorrowExit::Result)).or_insert(location);
@@ -184,6 +191,7 @@ pub fn escaping_borrows(
 
 /// Returns the loans that a result holds, or that its references lead to, although the body's declaration doesn't say so.
 fn undeclared_in_result(
+    unit: &MirUnit,
     analysis: &LoanAnalysis<'_>,
     loans: &Loans<'_>,
     state: &LoanState,
@@ -191,10 +199,17 @@ fn undeclared_in_result(
 ) -> Vec<LoanId> {
     let (own, behind) = (analysis.operand(state, result), analysis.behind_operand(state, result));
 
+    let ty = unit.operand_type(result).expect("a result belongs to its body");
+
     let kept = own.iter().filter(|loan| !loans.may_return(*loan));
     let led_to = behind.iter().filter(|loan| !loans.may_return_behind(*loan));
 
-    kept.chain(led_to).collect()
+    let unnamed = own
+        .iter()
+        .chain(behind.iter().filter(|loan| !own.contains(*loan)))
+        .filter(|loan| loans.may_return(*loan) && loans.leads_to_unnamed_static(*loan, ty));
+
+    kept.chain(led_to).chain(unnamed).collect()
 }
 
 /// Finds the borrows that a result of a body keeps although its declaration doesn't allow that when some conditions hold
@@ -222,7 +237,7 @@ pub fn escaping_results_from(
                 return;
             };
 
-            for loan in undeclared_in_result(analysis.analysis, loans, state, result) {
+            for loan in undeclared_in_result(unit, analysis.analysis, loans, state, result) {
                 escaping.entry((loan, BorrowExit::Result)).or_insert(location);
             }
         });
@@ -281,9 +296,19 @@ impl<A: ForwardAnalysis> ForwardAnalysis for ReachedPaths<'_, A> {
     }
 }
 
-/// Returns the positions of the inputs that the result of a body borrows from: those whose own storage it borrows, and
-/// those whose borrows it can hold.
-pub fn inputs_in_result(unit: &MirUnit, facts: &BodyFacts, loans: &BodyLoans<'_>) -> (Vec<u32>, Vec<u32>) {
+/// What the result of a default value can lead to.
+#[derive(Clone, Debug)]
+pub struct DefaultResult {
+    /// The positions of the inputs whose own storage it borrows.
+    pub lent: Vec<u32>,
+    /// The positions of the inputs whose borrows it can hold.
+    pub handed_on: Vec<u32>,
+    /// The parts of statics that code can change through it, as entries of a `borrows(...)` clause.
+    pub statics: Vec<AccessPath>,
+}
+
+/// Returns what the result of the body of a default value can lead to.
+pub fn default_result(unit: &MirUnit, facts: &BodyFacts, loans: &BodyLoans<'_>) -> DefaultResult {
     let BodyLoans { loans, held, .. } = loans;
     let analysis = LoanAnalysis::new(unit, facts, loans);
     let mut kept = DenseSet::empty(loans.len());
@@ -298,6 +323,8 @@ pub fn inputs_in_result(unit: &MirUnit, facts: &BodyFacts, loans: &BodyLoans<'_>
     }
 
     let (mut lent, mut handed_on) = (BTreeSet::new(), BTreeSet::new());
+
+    let statics = kept.iter().filter_map(|loan| loans.static_entry(loan)).collect::<BTreeSet<_>>();
 
     for loan in kept.iter().map(|loan| loans.loan(loan)) {
         let storage = unit
@@ -315,7 +342,11 @@ pub fn inputs_in_result(unit: &MirUnit, facts: &BodyFacts, loans: &BodyLoans<'_>
         }
     }
 
-    (lent.into_iter().collect(), handed_on.into_iter().collect())
+    DefaultResult {
+        lent: lent.into_iter().collect(),
+        handed_on: handed_on.into_iter().collect(),
+        statics: statics.into_iter().collect(),
+    }
 }
 
 /// Drops the borrows inside inputs that the result holds only because it holds a borrow of a raw place whose pointer came
@@ -464,6 +495,12 @@ pub(super) fn escaping_borrow(
 ) -> EscapingBorrow {
     // A borrow that the declaration doesn't allow in the result is limited by the declaration.
     let declared = loans.mutably_borrows_shared_part(loan);
+
+    let named = match exit {
+        BorrowExit::Result if loans.may_return(loan) => loans.static_entry(loan),
+        _ => None,
+    };
+
     let loan = loans.loan(loan);
 
     let storage = unit
@@ -486,6 +523,11 @@ pub(super) fn escaping_borrow(
         source: source(unit, location).expect("a body that borrows has source"),
         exit,
         limit: match loan.origin() {
+            _ if let Some(entry) = &named
+                && let AccessPathRoot::Static(declaration, _) = *entry.root() =>
+            {
+                BorrowLimit::Static { declaration, is_borrowed: entry.borrow().is_some() }
+            }
             LoanOrigin::Borrow(_) if declared => BorrowLimit::Declaration,
             LoanOrigin::Borrow(_) | LoanOrigin::Default(_) => BorrowLimit::Storage,
             LoanOrigin::Lent(_) | LoanOrigin::Contents(_) | LoanOrigin::Pointer(_) | LoanOrigin::Static => {

@@ -21,7 +21,7 @@ mod scoped;
 
 pub use asynchronous::lower_execution_requirements;
 pub use elaboration::{
-    elaborate_cleanup, expose_end_calls, lower_empty_body, prune_cleanup, record_assumed_targets,
+    elaborate_cleanup, expose_end_calls, lower_empty_body, name_static, prune_cleanup, record_assumed_targets,
     record_call_behaviors, record_decided_checks, record_raw_accesses,
 };
 pub use end_calls::{EndCall, EndCalls, EndedPart, TypeEndCalls};

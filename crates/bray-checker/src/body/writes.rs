@@ -115,19 +115,9 @@ impl WriteSet {
         reference: &StaticReferenceSelection,
         part: &[MirProjection],
     ) -> bool {
-        let is_named = |root| match root {
-            AccessPathRoot::Static(declaration, arguments) => {
-                declaration == reference.template().declaration()
-                    && arguments.is_none_or(|arguments| arguments == reference.substitution())
-            }
-            _ => false,
-        };
-
         match &self.outside {
             OutsideStorage::All => true,
-            OutsideStorage::Listed { statics, .. } => statics
-                .iter()
-                .any(|path| is_named(*path.root()) && leads_to(path.steps(), part)),
+            OutsideStorage::Listed { statics, .. } => statics.iter().any(|path| names_static(path, reference, part)),
         }
     }
 
@@ -196,6 +186,17 @@ pub(in crate::body) fn changed_operands(memory: &MirMemoryOperation) -> impl Ite
         .enumerate()
         .filter(move |(index, _)| !kind.takes_value(*index) && source != Some(*index))
         .map(|(_, (operand, ty))| (operand, *ty))
+}
+
+/// Whether a clause entry names a static, and a part of it lies within what the entry selects.
+pub(super) fn names_static(entry: &AccessPath, reference: &StaticReferenceSelection, part: &[MirProjection]) -> bool {
+    let AccessPathRoot::Static(declaration, arguments) = *entry.root() else {
+        return false;
+    };
+
+    declaration == reference.template().declaration()
+        && arguments.is_none_or(|arguments| arguments == reference.substitution())
+        && leads_to(entry.steps(), part)
 }
 
 /// Whether a part lies within what the steps of a clause entry select from the same storage.
