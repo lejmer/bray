@@ -102,8 +102,8 @@ impl Obligations<'_> {
         })
     }
 
-    /// Whether a finalizer keeps `owner` from ending at `location` on no path: it has nothing to do there, or it returns
-    /// no error and doesn't have to wait. An owner inside a nullable or a union may also not be there.
+    /// Whether the finalizer of `owner` lets it end at `location`: it has nothing to do there, or it returns no error and
+    /// doesn't have to wait. An owner inside a nullable or a union may also not be there.
     ///
     /// A value that isn't settled is an error, so this also asks what holds on every path into a merge on the way.
     pub(super) fn finalizer_settles(
@@ -117,6 +117,7 @@ impl Obligations<'_> {
         } else {
             &[]
         };
+
         let missing = self.missing(location, owner);
 
         self.finalizer_domain_holds(location, owner, promise, properties, |condition| {
