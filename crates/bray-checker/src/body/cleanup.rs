@@ -8,7 +8,7 @@ use super::derived::derived_values;
 
 use super::dense::DenseSet;
 use super::initialization::InitializationState;
-use super::loans::{Loan, LoanOrigin, LoanState, Loans};
+use super::loans::{LoanState, Loans};
 use super::paths::{MovePathId, MovePaths};
 
 /// The value that a finalizer or a destructor ends. The parts of it that the body moves out end with it, so ending one
@@ -157,14 +157,15 @@ fn value_end((initialized, uninitialized): (bool, bool), path: MovePathId) -> Va
 /// Orders the owners that end at one scope exit.
 ///
 /// An owner that may hold a borrow of another owner, directly or through what it borrows, ends first. Owners without
-/// such a dependency end in reverse declaration order. `owners` lists the owners in declaration order.
+/// such a dependency end in reverse declaration order. `owners` lists the owners in declaration order. A borrow that came
+/// in with an input doesn't count, because it leads to storage of the caller and not to the input's own.
 ///
 /// The loans only say what an owner may hold, so owners passed to one call can seem to depend on each other. When every
 /// remaining owner seems to wait for another, the last declared of them ends first, as it would without dependencies.
 /// The body check rejects owners that may hold borrows of each other where the end of either may run code, so the ends
 /// of owners in such a circle do nothing.
 pub fn cleanup_order(loans: &Loans<'_>, state: &LoanState, owners: &[MirStorageId]) -> Vec<MirStorageId> {
-    let depends_on = dependencies(loans, state, owners, |_| true);
+    let depends_on = dependencies(loans, state, owners);
 
     let mut ended = vec![false; owners.len()];
     let mut order = Vec::with_capacity(owners.len());
@@ -189,7 +190,7 @@ pub fn cleanup_order(loans: &Loans<'_>, state: &LoanState, owners: &[MirStorageI
 /// Returns the pairs of owners that end at one scope exit and may hold borrows of each other that the body made.
 /// `owners` lists the owners in declaration order, and each pair is in that order.
 pub fn mutual_borrows(loans: &Loans<'_>, state: &LoanState, owners: &[MirStorageId]) -> Vec<[MirStorageId; 2]> {
-    let depends_on = dependencies(loans, state, owners, |loan| matches!(loan.origin(), LoanOrigin::Borrow(_)));
+    let depends_on = dependencies(loans, state, owners);
 
     (0..owners.len())
         .flat_map(|first| ((first + 1)..owners.len()).map(move |second| (first, second)))
@@ -198,14 +199,9 @@ pub fn mutual_borrows(loans: &Loans<'_>, state: &LoanState, owners: &[MirStorage
         .collect()
 }
 
-/// Returns for each owner whether it may hold a borrow of each other owner, directly or through what it borrows. Only
-/// the loans that `counts` accepts make an owner depend on another.
-fn dependencies(
-    loans: &Loans<'_>,
-    state: &LoanState,
-    owners: &[MirStorageId],
-    counts: impl Fn(&Loan) -> bool,
-) -> Vec<Vec<bool>> {
+/// Returns for each owner whether it may hold a borrow that the body made of each other owner, directly or through what
+/// it borrows.
+fn dependencies(loans: &Loans<'_>, state: &LoanState, owners: &[MirStorageId]) -> Vec<Vec<bool>> {
     owners
         .iter()
         .map(|owner| {
@@ -221,7 +217,7 @@ fn dependencies(
                         && held.iter().any(|loan| {
                             let loan = loans.loan(loan);
 
-                            loan.place().storage() == *other && counts(loan)
+                            loan.is_made_by_body() && loan.place().storage() == *other
                         })
                 })
                 .collect()
@@ -535,6 +531,29 @@ mod tests {
 
         assert_eq!(
             order_with_carriers(&body, entry, &[&first, &second], &|ty| ty != count),
+            [second.storage(), first.storage()]
+        );
+    }
+
+    #[test]
+    fn a_borrow_that_came_in_with_an_input_orders_no_owners() {
+        // The borrow leads to storage of the caller, so the input that it came from can end before the one that got it.
+        let mut body = Body::new();
+
+        let [first, second] = [
+            body.storage(MirStorageKind::Parameter(0)),
+            body.storage(MirStorageKind::Parameter(1)),
+        ];
+
+        let entry = body.block();
+
+        body.store(entry, &first, MirOperand::Copy(second.clone()));
+        body.end(entry, RETURN);
+
+        let body = body.finish_with_constants(entry);
+
+        assert_eq!(
+            order_before_terminator(&body, entry, &[&first, &second]),
             [second.storage(), first.storage()]
         );
     }
