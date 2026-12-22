@@ -53,7 +53,7 @@ impl<'find, 'body> ValueChecks<'find, 'body> {
     pub(in crate::body::known) fn new(premises: &'find BodyPremises<'body>, block: MirBlockId) -> Self {
         Self {
             decided: DecidedValues::default(),
-            points: ValuePoints::new(premises, block),
+            points: ValuePoints::new(premises, block, None),
         }
     }
 }
@@ -124,7 +124,7 @@ impl BodyPremises<'_> {
 
         for target in self.meeting_targets(block) {
             let named = self.named_at(NamePoint::Meeting(target));
-            let changed = self.meeting_values(self.terms, &named, block, target, None);
+            let changed = self.meeting_values(self.terms, &named, block, target, None, None);
 
             let undecided = changed
                 .into_iter()

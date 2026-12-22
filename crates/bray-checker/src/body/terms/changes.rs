@@ -121,8 +121,18 @@ impl BodyTerms<'_> {
             }
         }
 
-        // The borrows that go through a reference in each storage.
+        // The borrows that go through a reference in each storage. A call can make one too, of what its input leads to.
         let mut through = HashMap::<MirStorageId, Vec<Through>>::new();
+
+        for loan in (0..loans.len()).map(LoanId::from_index) {
+            let borrow = loans.loan(loan);
+
+            let (named, projections) = paths.named(borrow.place().storage(), borrow.place().projections());
+
+            if borrow.is_made_by_body() && is_behind_reference(&projections) {
+                through.entry(named).or_default().push(Through::Loan(loan));
+            }
+        }
 
         for operation in unit.operations() {
             let (MirOperationKind::Borrow { place, .. }, Some(result)) = (operation.kind(), operation.result()) else {
@@ -131,22 +141,14 @@ impl BodyTerms<'_> {
 
             let (named, projections) = paths.named(place.storage(), place.projections());
 
-            if !is_behind_reference(&projections) {
+            if !is_behind_reference(&projections) || loans.created_by(result).is_some() {
                 continue;
             }
 
-            let borrow = loans.created_by(result).map_or_else(
-                || {
-                    let mut holders = vec![Holder::Value(result)];
+            let mut holders = vec![Holder::Value(result)];
 
-                    holders.extend(stored.get(&result).into_iter().flatten().copied());
-
-                    Through::Lowered(holders)
-                },
-                Through::Loan,
-            );
-
-            through.entry(named).or_default().push(borrow);
+            holders.extend(stored.get(&result).into_iter().flatten().copied());
+            through.entry(named).or_default().push(Through::Lowered(holders));
         }
 
         body.held.replay(&analysis, unit, block, |location, state| {

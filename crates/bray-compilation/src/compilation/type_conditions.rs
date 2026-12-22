@@ -163,7 +163,7 @@ impl Compilation {
             let checker = self.checker_context(cancellation)?;
 
             let diagnostic = match self.blocking_field(*condition, definition, &premises, cancellation)? {
-                Some(TypePart { field: Some(field), ty: part }) => {
+                Some(TypePart { field: Some(field), ty: part, .. }) => {
                     let symbols = self.symbol_graph()?;
                     let name = symbols.member_name(field).expect("a field has a name");
 

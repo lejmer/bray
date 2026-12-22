@@ -1,5 +1,6 @@
 module std.collection;
 
+using core.memory;
 using std.memory;
 
 struct List<T>
@@ -63,6 +64,13 @@ trusted internal func swap_at<T>(pos list: &mut List<T>, left: usize, right: usi
 
     trusted std.memory.write<T>(std.memory.address_of_mut<T>(&mut values[left]), replacement);
     trusted std.memory.write<T>(std.memory.address_of_mut<T>(&mut values[right]), temporary);
+
+    // Both elements hold a value again, so the storage is initialized as before.
+    let authorize = trusted lambda(pos pointer: DataPointer<T>, pos count: usize)
+        ensures(trusted core.memory.initialized_range_as<T>(pointer = pointer, count = count))
+        executes(pure, total) {};
+
+    authorize(list.storage.pointer.address, list.storage.initialized);
 }
 
 trusted internal func reverse_values<T>(pos list: &mut List<T>, count: usize) -> unit

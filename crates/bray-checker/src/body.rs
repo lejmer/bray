@@ -72,7 +72,7 @@ pub use moves::{IncompleteEnd, incomplete_ends};
 pub use obligations::{
     BodyClauses, CompletionClauses, FinalizerPromise, MissingProof, Obligations, Postcondition, UnprovenClauses,
     UnprovenPostcondition, UnprovenRequirement, UnprovenValue, calls_with_requirements, calls_with_trusted_guarantees,
-    calls_with_trusted_requirements, gets_trusted_evidence, transfers_values,
+    calls_with_trusted_requirements, gets_trusted_evidence, transfers_values, uses_raw_memory,
 };
 pub use paths::{MovePathId, MovePaths, PathReach, PathStep};
 pub use promises::{
@@ -86,7 +86,7 @@ pub use recursion::{
 pub use suspension::{KeptValue, kept_values};
 pub use terminal::{TerminalBreach, TerminalTypes, terminal_breaches, written_value};
 pub use terms::{BodyTerms, BodyValueName, PredicateCondition, TermAnalysis, TermState};
-pub use types::BodyTypes;
+pub use types::{BodyTypes, ContainedParts};
 pub use value_diagnostic::{unproven_subject_diagnostics, unproven_value_diagnostics};
 pub use values::{TypeRequirement, TypeRequirements, changed_types};
 pub use writes::WriteSet;

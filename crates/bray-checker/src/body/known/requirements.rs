@@ -11,7 +11,7 @@ mod lifecycle;
 mod points;
 mod slices;
 
-pub(super) use changed::{ChangedValue, ValueTerms};
+pub(super) use changed::{ChangedValue, MayBreak, ValueTerms};
 pub(super) use goals::{DecidedValues, ValueChecks};
 pub(in crate::body) use implied::ImpliedFacts;
 pub(super) use points::ValuePoints;

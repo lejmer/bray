@@ -2,9 +2,9 @@
 
 use bray_bound_tree::BoundUnitKey;
 use bray_checker::body::{
-    BodyOwnership, BodyTypes, ConstantCallee, KnownCallees, Obligations, calls_with_requirements,
+    BodyOwnership, BodyTypes, ConstantCallee, ContainedParts, KnownCallees, Obligations, calls_with_requirements,
     calls_with_trusted_guarantees, calls_with_trusted_requirements, changed_types, cleanups_promise, evaluates_trusted,
-    gets_trusted_evidence, limits_writes, transfers_values,
+    gets_trusted_evidence, limits_writes, transfers_values, uses_raw_memory,
 };
 
 use super::super::Compilation;
@@ -152,6 +152,17 @@ impl Compilation {
         let constants = self.semantic_value_store()?;
         let traits = self.requiring_traits(analysis.context, cancellation)?;
 
+        // The body can break what values require that lie in others, also where it doesn't name them. For that it has to
+        // work with raw memory itself, or call what says that a trusted condition is false.
+        let contained = if uses_raw_memory(mir) || calls_with_trusted_guarantees(mir) {
+            let held = mir.storages().iter().map(|storage| storage.ty());
+            let held = held.chain(mir.values().iter().map(|value| value.ty()));
+
+            self.parts_with_trusted_requirements(held, cancellation)?
+        } else {
+            ContainedParts::new()
+        };
+
         // What a type requires can speak of values of other types, which require something too.
         let (types, callees) = loop {
             let clauses = own_clauses.as_body_clauses(compile_time);
@@ -165,6 +176,7 @@ impl Compilation {
                 predicates.values(),
                 &callees,
                 loans.shared_change_parts(),
+                &contained,
             )?;
 
             let described = types.described().iter().copied();

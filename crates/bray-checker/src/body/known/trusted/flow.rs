@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use bray_ir::{MirBlockId, MirOperation, MirOperationId, MirOperationKind, MirSuccessor, MirTerminatorKind};
 
-use super::model::{Assumptions, Carrier, Claim, EvidenceId, HeldValue, Standing, TrustedConditions};
+use super::model::{AssumptionId, Assumptions, Carrier, Claim, EvidenceId, HeldValue, Standing, TrustedConditions};
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis};
 use crate::body::dense::{DenseIndex, DenseSet};
 use crate::body::facts::block_index;
@@ -11,7 +11,7 @@ use crate::body::known::changes::{MemoryChange, MemoryChangeKind};
 use crate::body::known::find::CheckedOutcome;
 use crate::body::known::origins::{Extent, Origin, Origins, is_handed_over, is_known_outside, may_overlap};
 use crate::body::parts::{follow, overlay};
-use crate::body::terms::BodyValueName;
+use crate::body::terms::{BodyValueName, NamePoint};
 use crate::execution_guarantees::Dependence;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
@@ -71,13 +71,6 @@ impl EvidenceFlow<'_, '_> {
     /// Applies what a location does to raw memory. A call keeps what the type of an input requires of it, unless it
     /// replaces the input, which the carriers tell.
     fn change(&self, standing: &mut Standing, location: BodyLocation) {
-        let is_call = match location {
-            BodyLocation::Operation(id) => {
-                !matches!(self.conditions.premises.operation(id).kind(), MirOperationKind::Memory(_))
-            }
-            BodyLocation::Terminator(_) => false,
-        };
-
         let changes = self.conditions.steps.get(&location).map_or(&[][..], |step| &step.changes);
 
         // Evidence that two ranges of values share none tells which claims an access through a pointer leaves.
@@ -92,12 +85,32 @@ impl EvidenceFlow<'_, '_> {
             Vec::new()
         };
 
+        let is_call = match location {
+            BodyLocation::Operation(id) => {
+                !matches!(self.conditions.premises.operation(id).kind(), MirOperationKind::Memory(_))
+            }
+            BodyLocation::Terminator(_) => false,
+        };
+
         for change in changes {
-            let Standing { evidence, shared, .. } = standing;
+            let Standing { evidence, shared, broken, .. } = standing;
 
             shared.extend(&change.shared);
 
             let is_kept_by_call = is_call && matches!(change.kind, MemoryChangeKind::OtherCode { .. });
+
+            // Code that can't replace a value keeps what its type requires.
+            if !matches!(change.kind, MemoryChangeKind::OtherCode { .. }) {
+                let ends = |claims: &[Claim]| claims.iter().any(|claim| claim.ends_at(change, shared, &apart));
+
+                broken.extend(
+                    (0..)
+                        .map(AssumptionId)
+                        .zip(&self.conditions.assumptions)
+                        .filter(|(_, assumption)| ends(&assumption.claims))
+                        .map(|(id, _)| id),
+                );
+            }
 
             for (id, names) in evidence {
                 // A claim speaks of what its evidence named only while the evidence still has those names.
@@ -131,6 +144,8 @@ impl EvidenceFlow<'_, '_> {
 
     /// Applies what an operation itself does, before a scope ends after it.
     pub(super) fn run(&self, standing: &mut Standing, id: MirOperationId) {
+        self.check_assumptions(standing, BodyLocation::Operation(id));
+
         for goal in self.conditions.required.get(&id).into_iter().flatten() {
             if self.assumptions.goals.contains(goal) {
                 for id in &self.conditions.goals[*goal].evidence {
@@ -148,6 +163,20 @@ impl EvidenceFlow<'_, '_> {
         if self.checked_outcome(block).is_none_or(|(last, _)| last != id) {
             self.complete(standing, id);
         }
+    }
+
+    /// Lets the body assume again what a goal at a location checks.
+    fn check_assumptions(&self, standing: &mut Standing, location: BodyLocation) {
+        for id in self.conditions.checked.get(&location).into_iter().flatten() {
+            standing.broken.remove(id);
+        }
+    }
+
+    /// Lets the body assume what the types of the values that get their name at a point require of them.
+    fn start_assumptions(&self, standing: &mut Standing, point: NamePoint) {
+        standing
+            .broken
+            .retain(|id| self.conditions.assumptions[id.0].named_at != Some(point));
     }
 
     /// Ends what is known about the memory of variables that go out of scope.
@@ -171,7 +200,15 @@ impl EvidenceFlow<'_, '_> {
 
             if self.conditions.premises.cleanups.awaits(operation) {
                 standing.waiting.insert(*id, operation);
+
+                continue;
             }
+
+            // What a type requires of a value holds again once the body establishes it, such as by putting a value back.
+            let Standing { broken, .. } = standing;
+            let established = &self.conditions.evidence[id.index()].condition;
+
+            broken.retain(|broken| self.conditions.assumptions[broken.0].condition != *established);
         }
     }
 
@@ -188,6 +225,9 @@ impl EvidenceFlow<'_, '_> {
 
             standing.waiting.retain(|_, call| !completed.contains(call));
         }
+
+        self.start_assumptions(standing, NamePoint::After(BodyLocation::Terminator(from)));
+        self.start_assumptions(standing, NamePoint::Meeting(to));
 
         let at_end = self.conditions.ended_at_end.get(&from);
         let at_start = self.conditions.ended_at_start.get(&to);
@@ -222,7 +262,7 @@ impl EvidenceFlow<'_, '_> {
 impl Claim {
     /// Whether a change of raw memory can make the claim false, where evidence says that the ranges in `apart` share no
     /// value.
-    fn ends_at(&self, change: &MemoryChange, shared: &Origins, apart: &[&[Extent; 2]]) -> bool {
+    pub(super) fn ends_at(&self, change: &MemoryChange, shared: &Origins, apart: &[&[Extent; 2]]) -> bool {
         let is_reached = match change.kind {
             MemoryChangeKind::OtherCode { outside } => {
                 // Only the owner of memory may end it, but code outside the body may know how to change its contents. What
@@ -234,12 +274,21 @@ impl Claim {
 
                 is_handed_over(&self.memory, &change.changed) || outside && is_known
             }
+            // An allocation that a value owns is no storage of the body, and nobody else borrows it.
+            _ if self.is_owned && change.is_lent && !self.memory.contains(&Origin::Anywhere) => {
+                !self.memory.is_disjoint(&change.changed)
+            }
             _ => may_overlap(&self.memory, &change.changed, shared) && !self.is_apart(change, apart),
         };
 
         let is_affected = match change.kind {
             MemoryChangeKind::OtherCode { .. } | MemoryChangeKind::End => true,
-            MemoryChangeKind::MoveOut => self.dependence == Dependence::Contents,
+            // What moves out of storage for a value, or into it, leaves the storage.
+            MemoryChangeKind::MoveOut(Some(moved)) if self.is_storage => {
+                self.dependence == Dependence::Contents && self.value == Some(moved)
+            }
+            MemoryChangeKind::Store(_) if self.is_storage => false,
+            MemoryChangeKind::MoveOut(_) => self.dependence == Dependence::Contents,
             // A store leaves a value of the same type where there was one.
             MemoryChangeKind::Store(value) => self.dependence == Dependence::Contents && self.value != Some(value),
         };
@@ -282,6 +331,7 @@ impl ForwardAnalysis for EvidenceFlow<'_, '_> {
         };
 
         self.run(standing, id);
+        self.start_assumptions(standing, NamePoint::After(BodyLocation::Operation(id)));
 
         if let Some(ended) = self.conditions.ended_after.get(&id) {
             self.end(standing, ended);
@@ -292,6 +342,7 @@ impl ForwardAnalysis for EvidenceFlow<'_, '_> {
 
     fn apply_terminator(&self, state: &mut Self::State, block: MirBlockId, _: &MirTerminatorKind) {
         if let Some(standing) = state {
+            self.check_assumptions(standing, BodyLocation::Terminator(block));
             self.change(standing, BodyLocation::Terminator(block));
         }
     }
@@ -331,7 +382,11 @@ impl ForwardAnalysis for EvidenceFlow<'_, '_> {
 
         standing.shared.extend(&incoming.shared);
 
-        let mut changed = standing.shared.len() > shared;
+        let broken = standing.broken.len();
+
+        standing.broken.extend(&incoming.broken);
+
+        let mut changed = standing.shared.len() > shared || standing.broken.len() > broken;
 
         let Standing { evidence, waiting, .. } = incoming;
 

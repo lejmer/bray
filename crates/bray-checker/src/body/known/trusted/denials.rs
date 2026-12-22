@@ -4,7 +4,7 @@ use bray_symbols::PredicateDefinitionSymbolId;
 
 use super::copies::{as_value, is_borrowed, is_field};
 use super::flow::EvidenceFlow;
-use super::model::{HeldValue, Standing, TrustedConditions};
+use super::model::{AssumptionId, HeldValue, Standing, TrustedConditions};
 use crate::body::dataflow::BodyLocation;
 use crate::body::dense::DenseIndex;
 use crate::body::parts::part_within;
@@ -22,13 +22,20 @@ struct Statement<'condition> {
 }
 
 impl EvidenceFlow<'_, '_> {
-    /// Ends the evidence that a call may contradict with what it says about the time after it. The later statement
+    /// Ends the evidence that a call may contradict with what it says about the time after it, and breaks what types
+    /// require the same way. The later statement
     /// counts, such as that a lock isn't held anymore. It doesn't matter whether the call completes, because it may have
     /// done what it promises before it failed.
     pub(super) fn end_contradicted(&self, standing: &mut Standing, call: MirOperationId) {
-        let Some(step) = self.conditions.steps.get(&BodyLocation::Operation(call)) else {
+        let conditions = self.conditions;
+
+        let Some(step) = conditions.steps.get(&BodyLocation::Operation(call)) else {
             return;
         };
+
+        if conditions.only_tests(BodyLocation::Operation(call)) {
+            return;
+        }
 
         for later in &step.completed {
             let mut said = Vec::new();
@@ -58,6 +65,19 @@ impl EvidenceFlow<'_, '_> {
                     *names = None;
                 }
             }
+
+            for (id, assumption) in (0..).map(AssumptionId).zip(&self.conditions.assumptions) {
+                let mut earlier = Vec::new();
+
+                add_statements(&assumption.condition, true, false, &mut earlier);
+
+                if earlier.iter().any(|earlier| {
+                    said.iter()
+                        .any(|later| self.conditions.may_contradict(call, earlier, later, true))
+                }) {
+                    standing.broken.insert(id);
+                }
+            }
         }
     }
 }
@@ -74,6 +94,43 @@ impl TrustedConditions<'_, '_> {
         })
     }
 
+    /// Whether some call of the body may say the opposite of a condition.
+    pub(super) fn may_be_denied(&self, condition: &ExecutionCondition) -> bool {
+        let mut earlier = Vec::new();
+
+        add_statements(condition, true, false, &mut earlier);
+
+        let said = self
+            .steps
+            .iter()
+            .filter(|(location, _)| !self.only_tests(**location))
+            .flat_map(|(_, step)| &step.completed);
+
+        said.into_iter().any(|later| {
+            let mut said = Vec::new();
+
+            add_statements(&self.evidence[later.index()].condition, true, false, &mut said);
+
+            earlier
+                .iter()
+                .any(|earlier| said.iter().any(|later| self.are_opposed(earlier, later)))
+        })
+    }
+
+    /// Whether a location only asks whether a predicate holds, which changes nothing.
+    fn only_tests(&self, location: BodyLocation) -> bool {
+        match location {
+            BodyLocation::Operation(id) => self.premises.tested_predicate(self.premises.operation(id)).is_some(),
+            BodyLocation::Terminator(_) => false,
+        }
+    }
+
+    /// Whether two statements may say opposite things about the same predicate.
+    fn are_opposed(&self, earlier: &Statement<'_>, later: &Statement<'_>) -> bool {
+        (earlier.affirms && later.denies || earlier.denies && later.affirms)
+            && self.claim(earlier.predicate) == self.claim(later.predicate)
+    }
+
     fn may_contradict(
         &self,
         call: MirOperationId,
@@ -81,18 +138,18 @@ impl TrustedConditions<'_, '_> {
         later: &Statement<'_>,
         has_names: bool,
     ) -> bool {
-        if !(earlier.affirms && later.denies || earlier.denies && later.affirms) {
-            return false;
-        }
-
-        let claims = [self.claim(earlier.predicate), self.claim(later.predicate)];
-
-        if claims[0] != claims[1] {
+        if !self.are_opposed(earlier, later) {
             return false;
         }
 
         // Different pointers and counts can speak of the same memory.
-        if self.premises.groups.types().memory_predicate(claims[0]).is_some() {
+        if self
+            .premises
+            .groups
+            .types()
+            .memory_predicate(self.claim(earlier.predicate))
+            .is_some()
+        {
             return true;
         }
 

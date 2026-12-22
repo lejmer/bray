@@ -17,6 +17,9 @@ pub enum BodyValueName {
     Entry(MovePathId),
     /// The input at a position, when the body never uses it and has no storage for it.
     Unused(u32),
+    /// The index of any one element of a sequence. Nothing is known about it, so what holds for that element holds for
+    /// each of them.
+    AnyIndex,
     /// What a move path holds after a write whose value the check doesn't follow.
     Written(BodyLocation, MovePathId),
     /// What a move path holds where paths that hold different values meet.

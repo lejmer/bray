@@ -1,14 +1,20 @@
 //! The parts that a value of a type is made of.
 
+use std::collections::{BTreeMap, BTreeSet};
+
+use bray_bound_tree::StorageProjection;
+use bray_checker::body::ContainedParts;
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    AnySymbolId, DeclaredStorageShape, GenericArgument, GenericSubstitutionId, NamedTypeSymbolId, SelfTypeContext,
-    TypeData, TypeId,
+    AnySymbolId, DeclaredStorageShape, GenericArgument, GenericSubstitutionId, NamedTypeSymbolId, PredicateDomain,
+    SelfTypeContext, SymbolOrdinal, TypeData, TypeId, TypeWalk,
 };
 
 use super::Compilation;
+use super::basic_types::ContentLocation;
 use super::checker::CompilationCheckerContext;
+use super::type_cycles::TELLING_VERSIONS;
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// One part of a value of a struct or union.
@@ -16,6 +22,8 @@ use crate::fact::{CancellationToken, FactQueryError};
 pub(in crate::compilation) struct TypePart {
     /// The field that holds the part, when the part is a field.
     pub(in crate::compilation) field: Option<AnySymbolId>,
+    /// How the storage of the whole value selects the part. A part without a field has a position instead.
+    pub(in crate::compilation) selector: StorageProjection,
     /// The type of the part.
     pub(in crate::compilation) ty: TypeId,
 }
@@ -45,22 +53,40 @@ impl Compilation {
         let members: Vec<_> = match declared.storage() {
             DeclaredStorageShape::Structure(members) => members
                 .iter()
-                .map(|member| (member.field().map(AnySymbolId::from), member.ty()))
+                .map(|member| {
+                    let field = member.field();
+
+                    (
+                        field.map(AnySymbolId::from),
+                        field.map(StorageProjection::ProductField),
+                        member.ty(),
+                    )
+                })
                 .collect(),
             DeclaredStorageShape::Union(variants) => variants
                 .iter()
-                .flat_map(|variant| variant.members().iter())
-                .map(|member| (member.field().map(AnySymbolId::from), member.ty()))
+                .flat_map(|variant| variant.members().iter().map(|member| (variant.variant(), member)))
+                .map(|(variant, member)| {
+                    let field = member.field();
+                    let selector = field.map(|field| StorageProjection::ActiveUnionPayloadField { variant, field });
+
+                    (field.map(AnySymbolId::from), selector, member.ty())
+                })
                 .collect(),
         };
 
         members
             .into_iter()
-            .map(|(field, template)| {
+            .zip(0..)
+            .map(|((field, selector, template), position)| {
                 let ty = self.resolve_codegen_type(template, substitution, cancellation)?;
                 let ty = self.with_selected_type_members(ty, cancellation)?;
 
-                Ok(TypePart { field, ty })
+                Ok(TypePart {
+                    field,
+                    selector: selector.unwrap_or(StorageProjection::TupleElement(SymbolOrdinal::new(position))),
+                    ty,
+                })
             })
             .collect::<Result<Vec<_>, _>>()
             .map(Some)
@@ -131,6 +157,101 @@ impl Compilation {
                 }
             }
         })
+    }
+
+    /// Returns the parts that lead from values of `types` to the values in them whose types require something trusted.
+    /// What a reference in a value leads to counts too, but not what only trusted statements say is there: what a pointer
+    /// addresses, also one that owns or shares its memory, and what storage holds that may be empty.
+    pub(in crate::compilation) fn parts_with_trusted_requirements(
+        &self,
+        types: impl IntoIterator<Item = TypeId>,
+        cancellation: &CancellationToken,
+    ) -> Result<ContainedParts, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let mut walk = TypeWalk::new(values, types.into_iter().map(|ty| values.unborrowed_type(ty)));
+        let mut parts = ContainedParts::new();
+        let mut holders = BTreeMap::<_, Vec<_>>::new();
+        let mut leading = Vec::new();
+
+        while let Some(ty) = walk.next_type() {
+            cancellation.check()?;
+
+            if let TypeData::Named { definition, .. } = values.type_data(ty)
+                && self
+                    .declared_type_requirements(definition.into_any(), cancellation)?
+                    .value()
+                    .iter()
+                    .any(|requirement| requirement.domain() == PredicateDomain::Trusted)
+            {
+                leading.push(ty);
+            }
+
+            if walk.repeats(TELLING_VERSIONS) {
+                continue;
+            }
+
+            let selected = self.selected_parts(ty, cancellation)?;
+
+            walk.add_parts(selected.iter().map(|(_, part)| values.unborrowed_type(*part)));
+
+            for (selector, part) in selected {
+                holders.entry(values.unborrowed_type(part)).or_default().push(ty);
+                parts.insert((ty, selector), part);
+            }
+        }
+
+        let mut kept = BTreeSet::new();
+
+        while let Some(ty) = leading.pop() {
+            if kept.insert(ty) {
+                leading.extend(holders.get(&ty).into_iter().flatten());
+            }
+        }
+
+        parts.retain(|_, part| kept.contains(&values.unborrowed_type(*part)));
+
+        Ok(parts)
+    }
+
+    /// Returns the parts of a value with how its storage selects each of them, without what a pointer addresses and what
+    /// storage holds that may be empty.
+    fn selected_parts(
+        &self,
+        ty: TypeId,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<(StorageProjection, TypeId)>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+
+        if let TypeData::Named { definition, substitution } = values.type_data(ty) {
+            return Ok(match self.basic_content_of(*definition, *substitution)? {
+                Some((basic, _)) if basic.may_be_empty || basic.location == ContentLocation::Addressed => Vec::new(),
+                Some((_, content)) => vec![(StorageProjection::OwnedTarget, content)],
+                None => self
+                    .type_fields(*definition, *substitution, cancellation)?
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|part| (part.selector, part.ty))
+                    .collect(),
+            });
+        }
+
+        let selector = match values.type_data(ty) {
+            TypeData::Tuple(elements) => {
+                return Ok((0..)
+                    .map(|position| StorageProjection::TupleElement(SymbolOrdinal::new(position)))
+                    .zip(elements.iter().copied())
+                    .collect());
+            }
+            TypeData::OwnedIndirection { target, .. } => return Ok(vec![(StorageProjection::OwnedTarget, *target)]),
+            TypeData::Nullable(_) => StorageProjection::NullableValue,
+            _ => StorageProjection::AnyElement,
+        };
+
+        Ok(self
+            .part_types(ty, cancellation)?
+            .into_iter()
+            .map(|part| (selector, part))
+            .collect())
     }
 
     pub(in crate::compilation) fn type_arguments(

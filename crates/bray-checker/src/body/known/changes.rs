@@ -21,6 +21,9 @@ pub(super) struct MemoryChange {
     pub(super) shared: Origins,
     /// The values that it changes, when it changes them through a pointer.
     pub(super) reached: Option<Extent>,
+    /// Whether it changes a storage of the body, or a place that an input borrows. The body never owns an allocation
+    /// there: a storage is none, and what someone else borrows can't move to the body.
+    pub(super) is_lent: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -32,8 +35,8 @@ pub(super) enum MemoryChangeKind {
     },
     /// Code that owns the memory may end it.
     End,
-    /// Values move out of the memory.
-    MoveOut,
+    /// Values move out of the memory, of this type when they move through a pointer.
+    MoveOut(Option<TypeId>),
     /// Values of this type are stored in the memory.
     Store(TypeId),
 }
@@ -62,10 +65,11 @@ impl MemoryOrigins<'_, '_> {
         });
 
         (!changed.is_empty()).then(|| MemoryChange {
-            kind: MemoryChangeKind::MoveOut,
+            kind: MemoryChangeKind::MoveOut(None),
             changed,
             shared: Origins::new(),
             reached: None,
+            is_lent: true,
         })
     }
 
@@ -82,6 +86,7 @@ impl MemoryOrigins<'_, '_> {
                     changed: Origins::new(),
                     shared: self.of_operands(memory.operands(), terms),
                     reached: None,
+                    is_lent: false,
                 });
             }
 
@@ -98,6 +103,7 @@ impl MemoryOrigins<'_, '_> {
                 changed: Origins::new(),
                 shared: self.of_operand(value, terms),
                 reached: None,
+                is_lent: false,
             });
         }
 
@@ -108,6 +114,7 @@ impl MemoryOrigins<'_, '_> {
                 changed: self.of_uses(kind, |operand| self.of_operand(operand, terms), terms),
                 shared: Origins::new(),
                 reached: None,
+                is_lent: false,
             });
         }
 
@@ -154,6 +161,7 @@ impl MemoryOrigins<'_, '_> {
             },
             changed,
             reached: None,
+            is_lent: false,
         })
     }
 
@@ -176,18 +184,21 @@ impl MemoryOrigins<'_, '_> {
                 (MemoryChangeKind::Store(storage), 0, None, operands.get(1))
             }
             kind => {
-                kind.moving_read_type()?;
+                let moved = kind.moving_read_type()?;
 
-                (MemoryChangeKind::MoveOut, 0, None, None)
+                (MemoryChangeKind::MoveOut(Some(moved)), 0, None, None)
             }
         };
 
+        let pointed = terms.operand(&operands[pointer]);
+
         Some(MemoryChange {
             kind,
+            is_lent: self.is_lent(&pointed),
             changed: self.of_operand(&operands[pointer], terms),
             shared: self.of_operands(stored, terms),
             reached: Some(Extent {
-                pointer: terms.operand(&operands[pointer]),
+                pointer: pointed,
                 count: count.map(|count| terms.operand(count)),
             }),
         })
@@ -206,6 +217,7 @@ impl MemoryOrigins<'_, '_> {
             shared: changed.clone(),
             changed,
             reached: None,
+            is_lent: false,
         })
     }
 }

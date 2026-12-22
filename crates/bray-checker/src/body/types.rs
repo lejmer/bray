@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::StorageProjection;
+use bray_compiler_known::RepresentationRole;
 use bray_ir::{MirOperand, MirOperationKind, MirPlaceEffect, MirProjection, MirStorageId, MirUnit};
 use bray_symbols::{CallableInstanceData, PredicateInstanceData, TypeData, TypeId};
 
@@ -8,9 +9,13 @@ use super::callees::{KnownCallees, conditions_read, over_inputs};
 use super::obligations::BodyClauses;
 use super::parts::{pattern_component, typed_component};
 use super::terms::{PredicateCondition, created_parts};
-use crate::execution_guarantees::{ExecutionCallResult, ValueTypes, sequence_length};
+use crate::execution_guarantees::{ExecutionCallResult, ValueTypes, only_type_argument, sequence_length};
+use crate::representation::type_representation_for_context;
 use crate::storage::copyable_types;
 use crate::{CheckerQueryResult, CheckerRequestContext, SemanticUnitContext};
+
+/// The types of parts of values that the body itself may not name, by the type that has each part.
+pub type ContainedParts = BTreeMap<(TypeId, StorageProjection), TypeId>;
 
 /// What the types of a body's values say about the values. By default, nothing.
 #[derive(Clone, Debug, Default)]
@@ -35,6 +40,8 @@ pub(super) struct TrustedTypes {
     pub(super) unchanged_through_shared: BTreeSet<TypeId>,
     /// The types whose values can be copied. A value of any other type has one owner.
     pub(super) copyable: BTreeSet<TypeId>,
+    /// The types of storage that may hold a value or none, so that any contents are valid.
+    pub(super) storage: BTreeSet<TypeId>,
     /// Whether each argument of a trusted predicate says whose value it is. An argument that is copied into the
     /// predicate only says what it contains.
     pub(super) owned_arguments: BTreeMap<PredicateInstanceData, Box<[bool]>>,
@@ -43,7 +50,7 @@ pub(super) struct TrustedTypes {
 impl BodyTypes {
     /// Returns the types of the values in a body and in the conditions that its proofs read, also in what `callees` says
     /// about the `const` functions that those call. `shared_changes` are the parts that writes through shared borrows can
-    /// change, which the body doesn't name itself.
+    /// change, which the body doesn't name itself. `contained` are more parts that proofs have to know.
     pub fn new<'a, C: CheckerRequestContext + ?Sized>(
         context: &C,
         unit: &MirUnit,
@@ -51,6 +58,7 @@ impl BodyTypes {
         predicates: impl IntoIterator<Item = &'a PredicateCondition>,
         callees: &KnownCallees,
         shared_changes: BTreeSet<StorageProjection>,
+        contained: &ContainedParts,
     ) -> CheckerQueryResult<Self, C::UpstreamError> {
         let values = context.semantic_values();
         let length = sequence_length(context);
@@ -127,6 +135,7 @@ impl BodyTypes {
         }
 
         types.extend(callees.constant_types().values());
+        types.extend(contained.values());
 
         let mut described = types.clone();
 
@@ -144,6 +153,13 @@ impl BodyTypes {
 
         let known = result.add_parts(context, names.keys().copied().collect(), parts)?;
 
+        for ((owner, part), ty) in contained {
+            if !result.parts.contains_key(&(*owner, *part)) {
+                result.add_part(values, *owner, *part, *ty);
+                result.unnamed.insert((*owner, *part));
+            }
+        }
+
         result.add_sizes(context, &known, length.map(|(length, _)| length))?;
 
         result.add_memory_predicates(context);
@@ -152,7 +168,11 @@ impl BodyTypes {
         for ((owner, part), ty) in result.parts.clone() {
             let names = names.get(&owner).into_iter().flatten();
 
-            result.parts.extend(names.map(|name| ((*name, part), ty)));
+            result.parts.extend(names.clone().map(|name| ((*name, part), ty)));
+
+            if result.unnamed.contains(&(owner, part)) {
+                result.unnamed.extend(names.map(|name| (*name, part)));
+            }
         }
 
         for (ty, scalar) in result.scalars.clone() {
@@ -193,6 +213,18 @@ impl BodyTypes {
 
         let copyable = copyable_types(context, semantic_context, types)?;
 
+        let storage = self
+            .described
+            .iter()
+            .copied()
+            .chain(
+                parameters
+                    .keys()
+                    .filter_map(|predicate| only_type_argument(values, predicate.substitution())),
+            )
+            .filter(|ty| type_representation_for_context(context, *ty) == Some(RepresentationRole::Uninit))
+            .collect();
+
         let is_owned = |ty: &TypeId| matches!(values.type_data(*ty), TypeData::Borrow { .. }) || !copyable.contains(ty);
 
         let owned_arguments = parameters
@@ -205,6 +237,7 @@ impl BodyTypes {
                 pointer_free,
                 unchanged_through_shared,
                 copyable,
+                storage,
                 owned_arguments,
             },
             ..self

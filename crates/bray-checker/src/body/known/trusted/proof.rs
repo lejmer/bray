@@ -84,7 +84,10 @@ impl TrustedConditions<'_, '_> {
             let mut owned = Vec::new();
 
             for (number, _) in &together {
-                conditions.extend(self.assumed.get(*number).into_iter().flatten().cloned());
+                let assumed = self.assumed.get(*number).into_iter().flatten();
+                let assumed = assumed.filter(|id| !standing.broken.contains(id));
+
+                conditions.extend(assumed.map(|id| self.assumptions[id.0].condition.clone()));
             }
 
             self.premises
@@ -100,6 +103,10 @@ impl TrustedConditions<'_, '_> {
             let mut is_reached = None;
 
             unproven.extend(together.into_iter().filter_map(|(number, goal)| {
+                if goal.assumed.is_some_and(|id| !standing.broken.contains(&id)) {
+                    return None;
+                }
+
                 let own = self.own_memory(&standing, &owned, goal);
 
                 // What a value owns proves only its own requirement, so that goal has its own facts.

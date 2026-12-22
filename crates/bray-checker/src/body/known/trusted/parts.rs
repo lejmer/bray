@@ -47,6 +47,7 @@ impl BodyPremises<'_> {
             required: vec![condition],
             evidence: Vec::new(),
             value: None,
+            assumed: None,
         }));
 
         conditions.rely_on_types()?;

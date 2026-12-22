@@ -53,6 +53,8 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             required: HashMap::new(),
             goals: Vec::new(),
             assumed: Vec::new(),
+            assumptions: Vec::new(),
+            checked: HashMap::new(),
             vouched: HashMap::new(),
             guards: Vec::new(),
             requirements: Vec::new(),
@@ -285,6 +287,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
                     changed: claim.memory.clone(),
                     shared: Origins::new(),
                     reached: None,
+                    is_lent: false,
                 });
 
             self.steps.entry(BodyLocation::Operation(id)).or_default().changes.extend(ends);
@@ -292,7 +295,13 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
 
             let location = BodyLocation::Operation(id);
 
-            self.goals.push(Goal { location, required, evidence, value: None });
+            self.goals.push(Goal {
+                location,
+                required,
+                evidence,
+                value: None,
+                assumed: None,
+            });
 
             self.requirements.push(UnprovenRequirement {
                 operation: id,
@@ -532,7 +541,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
     }
 
     /// Adds what a part of evidence says about raw memory.
-    fn add_claims(&self, evidence: &ExecutionCondition, part: &ExecutionCondition, into: &mut Vec<Claim>) {
+    pub(super) fn add_claims(&self, evidence: &ExecutionCondition, part: &ExecutionCondition, into: &mut Vec<Claim>) {
         let ExecutionConditionKind::Trusted(claimed) = part.kind() else {
             part.children().for_each(|child| self.add_claims(evidence, child, into));
 
@@ -569,7 +578,9 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             dependence: known.map_or(Dependence::Contents, |known| known.dependence),
             memory: Origins::new(),
             value,
+            is_storage: value.is_some_and(|value| self.premises.trusted.storage.contains(&value)),
             is_ownership: known.is_some_and(|known| known.is_ownership),
+            is_owned: false,
             extent,
         };
 
@@ -686,7 +697,7 @@ impl BodyPremises<'_> {
 }
 
 /// Returns a condition with each trusted part taken as false.
-fn without_trusted(condition: &ExecutionCondition) -> ExecutionCondition {
+pub(super) fn without_trusted(condition: &ExecutionCondition) -> ExecutionCondition {
     with_trusted(condition, false)
 }
 
