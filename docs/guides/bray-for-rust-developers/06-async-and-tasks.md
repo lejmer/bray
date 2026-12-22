@@ -281,7 +281,7 @@ The rice is getting cold
 
 Cancellation is a request. A task that computes without ever reaching an `await` or a checkpoint won't notice it. A task can also finish before the request arrives, and then the outcome is `Completed`. Our loop never finishes, so here we know better.
 
-The event is there for our output. A task can be cancelled before its body has started. Then no oven is turned on, and no oven has to be turned off. `wait_for` makes sure the oven is on first. It checks and yields in a loop, which is fine for a kitchen this small. (`ready.wait()` also exists, but it blocks the whole thread, and the thread may have other pots.)
+The event is there for our output. A task can be cancelled before its body has started. Then no oven is turned on, and no oven has to be turned off. `wait_for` makes sure the oven is on first. It checks and yields in a loop, which is fine for a kitchen this small. (`ready.wait()` also exists. It blocks the whole thread instead of pausing the task, so we'll save it for threads of our own.)
 
 ## Leave the kitchen
 
