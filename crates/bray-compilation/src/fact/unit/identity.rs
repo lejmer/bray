@@ -1,80 +1,57 @@
-use std::collections::{BTreeMap, btree_map::Entry};
+use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use bray_bound_tree::{BoundSourceAnchor, BoundUnitId, BoundUnitKey, BoundUnitKind};
-use bray_declarations::SyntaxAnchor;
-use bray_syntax::{SyntaxTree, SyntaxWalkEvent, walk_syntax_tree};
+use bray_bound_tree::{BoundUnitId, BoundUnitKey, BoundUnitKind};
+use bray_syntax::SyntaxTree;
 
 use super::super::{FactQueryError, FactRuntimeFailure};
 
-#[derive(Debug)]
+/// The identities that a snapshot has given to units, with the unit of each.
+#[derive(Debug, Default)]
 pub(crate) struct BoundUnitIdentityMap {
-    source_ordinals: BTreeMap<BoundSourceAnchor, u32>,
-    generated: std::sync::Arc<bray_syntax::GeneratedSyntax>,
     claimed_units: Mutex<BTreeMap<BoundUnitId, BoundUnitKey>>,
 }
 
 impl BoundUnitIdentityMap {
-    pub(crate) fn from_syntax(syntax: &SyntaxTree) -> Result<Self, FactQueryError> {
-        let mut source_ordinals = BTreeMap::new();
-        let mut overflowed = None;
+    /// Returns the identity of a unit, which follows from the position of its node in `syntax`.
+    pub(crate) fn unit_id(&self, syntax: &SyntaxTree, key: &BoundUnitKey) -> Result<BoundUnitId, FactQueryError> {
+        let source = key.source().syntax();
 
-        walk_syntax_tree(syntax, |event| {
-            let SyntaxWalkEvent::EnterNode(node) = event else {
-                return bray_syntax::SyntaxWalkControl::Continue;
-            };
+        let (source_id, kind) = (source.source_id(), source.syntax_kind());
 
-            let source = BoundSourceAnchor::new(SyntaxAnchor::from_node(&node), node.source().version());
-
-            let Ok(ordinal) = u32::try_from(source_ordinals.len()) else {
-                overflowed = Some(source_ordinals.len());
-
-                return bray_syntax::SyntaxWalkControl::Stop;
-            };
-
-            if let Entry::Vacant(entry) = source_ordinals.entry(source) {
-                entry.insert(ordinal);
-            }
-
-            bray_syntax::SyntaxWalkControl::Continue
-        });
-
-        if let Some(source_count) = overflowed {
-            return Err(FactRuntimeFailure::UnitSourceCapacityExhausted { source_count }.into());
-        }
-
-        Ok(Self {
-            source_ordinals,
-            generated: std::sync::Arc::clone(syntax.generated_shared()),
-            claimed_units: Mutex::new(BTreeMap::new()),
-        })
-    }
-
-    pub(crate) fn unit_id(&self, key: &BoundUnitKey) -> Result<BoundUnitId, FactQueryError> {
-        let syntax = key.source().syntax();
+        let (full_range, is_recovered) = (source.full_range(), source.is_recovered());
 
         // Generated syntax, such as a built-in declaration, lies outside the package's source units. Its fixed node
         // ordinal names it, in identities above those of package syntax.
-        let (base, source_ordinal) = if syntax.source_id().is_generated() {
-            let Some(ordinal) = self.generated.node_ordinal(
-                syntax.source_id(),
-                syntax.syntax_kind(),
-                syntax.full_range(),
-                syntax.is_recovered(),
-            ) else {
-                panic!("query runtime UnknownUnitSource contract failed: unit={:?}", key);
-            };
+        let (base, ordinal) = if source_id.is_generated() {
+            let generated = syntax.generated_shared();
 
-            (GENERATED_UNIT_BASE, ordinal)
+            (
+                GENERATED_UNIT_BASE,
+                generated.node_ordinal(source_id, kind, full_range, is_recovered),
+            )
         } else {
-            // Identity failures escape this borrowed lookup and therefore own their exact unit keys.
-            let Some(source_ordinal) = self.source_ordinals.get(&key.source()).copied() else {
-                panic!("query runtime UnknownUnitSource contract failed: unit={:?}", key);
-            };
+            debug_assert!(
+                syntax
+                    .find_node(source_id, kind, full_range, is_recovered)
+                    .is_none_or(|node| node.source().version() == key.source().source_version()),
+                "unit {key:?} comes from another version of its source"
+            );
 
-            (0, source_ordinal)
+            (0, syntax.node_ordinal(source_id, kind, full_range, is_recovered))
         };
 
+        let Some(ordinal) = ordinal else {
+            panic!("query runtime UnknownUnitSource contract failed: unit={:?}", key);
+        };
+
+        let ordinal = u32::try_from(ordinal)
+            .map_err(|_| FactRuntimeFailure::UnitSourceCapacityExhausted { source_count: ordinal })?;
+
+        self.claim(key, base, ordinal)
+    }
+
+    fn claim(&self, key: &BoundUnitKey, base: u32, source_ordinal: u32) -> Result<BoundUnitId, FactQueryError> {
         let Some(raw) = source_ordinal
             .checked_mul(UNIT_KIND_COUNT)
             .and_then(|identity| identity.checked_add(unit_kind_ordinal(key.kind())))
@@ -135,6 +112,7 @@ mod tests {
     use std::sync::Mutex;
 
     use bray_bound_tree::BoundUnitId;
+    use bray_syntax::SyntaxTree;
 
     use super::BoundUnitIdentityMap;
     use crate::fact::{FactQueryError, FactRuntimeFailure};
@@ -144,14 +122,12 @@ mod tests {
     fn unknown_unit_source_retains_the_unit_key() {
         let key = callable_body_key(0);
 
-        let identities = BoundUnitIdentityMap {
-            source_ordinals: BTreeMap::new(),
-            generated: std::sync::Arc::default(),
-            claimed_units: Mutex::new(BTreeMap::new()),
-        };
+        let identities = BoundUnitIdentityMap::default();
 
-        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| identities.unit_id(&key)))
-            .expect_err("compiler invariant must panic");
+        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            identities.unit_id(&SyntaxTree::compilation_unit([]), &key)
+        }))
+        .expect_err("compiler invariant must panic");
 
         let message = bray_testing::panic_payload_text(panic.as_ref());
 
@@ -162,13 +138,9 @@ mod tests {
     fn unit_identity_capacity_retains_source_ordinal_and_key() {
         let key = callable_body_key(1);
 
-        let identities = BoundUnitIdentityMap {
-            source_ordinals: BTreeMap::from([(key.source(), u32::MAX)]),
-            generated: std::sync::Arc::default(),
-            claimed_units: Mutex::new(BTreeMap::new()),
-        };
+        let identities = BoundUnitIdentityMap::default();
 
-        let error = match identities.unit_id(&key) {
+        let error = match identities.claim(&key, 0, u32::MAX) {
             Ok(_) => panic!("an overflowing source ordinal must not receive an identity"),
             Err(error) => error,
         };
@@ -192,12 +164,10 @@ mod tests {
         let existing = callable_body_key(3);
 
         let identities = BoundUnitIdentityMap {
-            source_ordinals: BTreeMap::from([(requested.source(), 0)]),
-            generated: std::sync::Arc::default(),
             claimed_units: Mutex::new(BTreeMap::from([(BoundUnitId::new(0), existing.clone())])),
         };
 
-        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| identities.unit_id(&requested)))
+        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| identities.claim(&requested, 0, 0)))
             .expect_err("compiler invariant must panic");
 
         let message = bray_testing::panic_payload_text(panic.as_ref());
@@ -209,11 +179,7 @@ mod tests {
     fn poisoned_unit_identity_state_retains_the_requested_key() {
         let key = callable_body_key(4);
 
-        let identities = BoundUnitIdentityMap {
-            source_ordinals: BTreeMap::from([(key.source(), 0)]),
-            generated: std::sync::Arc::default(),
-            claimed_units: Mutex::new(BTreeMap::new()),
-        };
+        let identities = BoundUnitIdentityMap::default();
 
         let _ = catch_unwind(AssertUnwindSafe(|| {
             let _claimed = identities
@@ -224,7 +190,7 @@ mod tests {
             panic!("poison unit identity state");
         }));
 
-        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| identities.unit_id(&key)))
+        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| identities.claim(&key, 0, 0)))
             .expect_err("compiler invariant must panic");
 
         let message = bray_testing::panic_payload_text(panic.as_ref());

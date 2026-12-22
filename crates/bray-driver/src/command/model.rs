@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use bray_compilation::{CompilationOptions, CompilationProfileConfiguration, PackageSourceAuthority, WorkerBudget};
+use bray_messages::DiagnosticRenderer;
 use bray_standard_library::StandardLibraryRoot;
 use bray_tooling::{InspectionTarget, OutputFormat};
 
@@ -11,6 +12,7 @@ use super::{DriverCompilationConfiguration, DriverProductConfiguration};
 pub struct DriverOptions {
     worker_budget: WorkerBudget,
     output_format: OutputFormat,
+    renderer: DiagnosticRenderer,
     compilation: DriverCompilationConfiguration,
     standard_library_root: Option<StandardLibraryRoot>,
     native_implementations: Vec<PathBuf>,
@@ -21,7 +23,7 @@ pub struct DriverOptions {
 }
 
 impl DriverOptions {
-    /// Creates shared driver options.
+    /// Creates shared driver options with English text output.
     pub const fn new(
         worker_budget: WorkerBudget,
         output_format: OutputFormat,
@@ -33,6 +35,7 @@ impl DriverOptions {
         Self {
             worker_budget,
             output_format,
+            renderer: DiagnosticRenderer::english(),
             compilation,
             standard_library_root,
             native_implementations,
@@ -41,6 +44,13 @@ impl DriverOptions {
             profile_output: None,
             expected_source_digest: None,
         }
+    }
+
+    /// Selects the language of diagnostics in text output.
+    pub const fn with_renderer(mut self, renderer: DiagnosticRenderer) -> Self {
+        self.renderer = renderer;
+
+        self
     }
 
     /// Enables compiler profiling and optionally selects a machine-report destination.
@@ -66,6 +76,11 @@ impl DriverOptions {
     /// Returns the selected driver output format.
     pub const fn output_format(&self) -> OutputFormat {
         self.output_format
+    }
+
+    /// Returns the renderer for diagnostics in text output.
+    pub const fn renderer(&self) -> DiagnosticRenderer {
+        self.renderer
     }
 
     /// Returns compilation options derived from driver options.

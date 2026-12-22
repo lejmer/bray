@@ -18,6 +18,7 @@ use crate::compilation::binder::{
     binding_query_error, guarded_access_clauses, static_group_predicate_clauses, static_guard_groups,
     type_group_clauses,
 };
+use crate::compilation::implementation::FulfilledMember;
 use crate::compilation::{
     Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
 };
@@ -255,14 +256,65 @@ impl Compilation {
         Ok(contracts.into())
     }
 
-    /// Returns what a callable's declaration promises in the `when(...)` groups whose static guards hold for an instance,
-    /// in terms of the generic parameters of the declaration.
+    /// Returns what the callers of a callable rely on in each `when(...)` group with a static guard: what its declaration
+    /// promises there, and what the trait member that it fulfills does.
+    pub(in crate::compilation) fn reliable_contracts(
+        &self,
+        callable: CallableSymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<Arc<[ConditionalExecutionContract]>, FactQueryError> {
+        let own = self.conditional_contracts(callable, cancellation)?;
+        let inherited = self.inherited_contracts(callable, cancellation)?;
+
+        if inherited.is_empty() {
+            return Ok(own);
+        }
+
+        Ok(own.iter().cloned().chain(inherited).collect())
+    }
+
+    /// Returns what the trait member that a callable fulfills promises in each `when(...)` group with a static guard,
+    /// written for the callable. Any other callable has none.
+    pub(in crate::compilation) fn inherited_contracts(
+        &self,
+        callable: CallableSymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<ConditionalExecutionContract>, FactQueryError> {
+        let context = self.binding_context(cancellation)?;
+
+        let Some(fulfilled) = FulfilledMember::of(&context, callable).map_err(binding_query_error)? else {
+            return Ok(Vec::new());
+        };
+
+        self.conditional_contracts(fulfilled.requirement(), cancellation)?
+            .iter()
+            .map(|contract| {
+                let mut contract = fulfilled.apply(&context, contract).map_err(binding_query_error)?;
+
+                contract.domains = contract
+                    .domains
+                    .iter()
+                    .cloned()
+                    .map(|mut domain| {
+                        domain.clauses = self.normalized_clauses(&domain.clauses, cancellation)?;
+
+                        Ok(domain)
+                    })
+                    .collect::<Result<_, FactQueryError>>()?;
+
+                Ok(contract)
+            })
+            .collect()
+    }
+
+    /// Returns what a callable's declaration, and the trait member that it fulfills, promise in the `when(...)` groups whose
+    /// static guards hold for an instance, in terms of the generic parameters of the declaration.
     pub(in crate::compilation) fn holding_contracts(
         &self,
         callable: CallableInstanceData,
         cancellation: &CancellationToken,
     ) -> Result<Vec<ConditionalExecutionContract>, FactQueryError> {
-        let contracts = self.conditional_contracts(callable.definition().callable_symbol(), cancellation)?;
+        let contracts = self.reliable_contracts(callable.definition().callable_symbol(), cancellation)?;
         let mut holding = Vec::new();
 
         for contract in contracts.iter() {

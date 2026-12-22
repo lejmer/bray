@@ -604,7 +604,6 @@ const fn operation_phrase(operation: ProfileOperation) -> &'static str {
 
 const fn query_phrase(query: ProfileQueryKind) -> &'static str {
     match query {
-        ProfileQueryKind::TargetValidity => "target validity",
         ProfileQueryKind::ModuleContributionGate => "module contribution gate",
         ProfileQueryKind::CallableTypeDirectives => "callable type directives",
         ProfileQueryKind::BoundUnit => "bound unit",

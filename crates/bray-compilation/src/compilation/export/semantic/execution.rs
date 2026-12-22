@@ -44,7 +44,7 @@ pub(super) fn callable_contracts(
         compilation
             .state
             .fact_runtime
-            .record_completed_request(&key)
+            .record_answered_request(&key)
             .map_err(super::super::fact_query_export_error)?;
 
         if contract.diagnostics().has_errors() {

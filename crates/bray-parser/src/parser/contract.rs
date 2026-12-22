@@ -474,7 +474,7 @@ impl Parser {
                 || parser.at_contract_clause_sequence_end(at_boundary, &ACCESS_PATH_START_KINDS)
         };
 
-        self.parse_access_expression(&mut at_path_boundary)
+        self.parse_clause_access_path(&mut at_path_boundary)
     }
 
     fn parse_dependency_entry(&mut self, at_boundary: ContractBoundary) -> DependencyEntrySyntax {

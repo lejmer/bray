@@ -8,9 +8,10 @@ use bray_source::SourceSpan;
 use bray_symbols::{AccessPathRoot, BorrowKind, NameAccess, SymbolOrdinal};
 use bray_syntax::{
     AccessExpressionSyntax, BorrowsClauseSyntax, CallOperationSyntax, DependencyEntrySyntax,
-    ElementIndexOperationSyntax, EnsuresClauseSyntax, ExpressionSyntax, MemberAccessOperationSyntax,
-    ParameterListSyntax, RequiresClauseSyntax, SliceIndexOperationSyntax, SourceSyntaxNode, SyntaxKind, SyntaxNodeView,
-    SyntaxWalkControl, TargetSelectionOperationSyntax, WritesClauseSyntax, walk_direct_child_nodes,
+    ElementIndexOperationSyntax, EnsuresClauseSyntax, ExpressionSyntax, GenericArgumentListSyntax,
+    MemberAccessOperationSyntax, ParameterListSyntax, RequiresClauseSyntax, SliceIndexOperationSyntax,
+    SourceSyntaxNode, SyntaxKind, SyntaxNodeView, SyntaxWalkControl, TargetSelectionOperationSyntax,
+    WritesClauseSyntax, walk_direct_child_nodes,
 };
 
 use crate::lookup::{NameReference, NamedPath, access_path_tokens, unresolved_name};
@@ -67,6 +68,8 @@ pub enum ClauseStep {
     Element(ClauseBound),
     /// `[a..b]`, with the bounds that the source writes.
     Range(Option<ClauseBound>, Option<ClauseBound>),
+    /// The generic arguments of a static, as in `CACHE<i32>`.
+    Arguments(GenericArgumentListSyntax),
 }
 
 /// A name or a selector in an entry, where the source writes it.
@@ -124,14 +127,14 @@ impl ClausePath {
         &self.steps
     }
 
-    /// Returns the kind of the borrow that the entry writes, or none for an entry that names the value of the path.
-    pub const fn borrow(&self) -> Option<BorrowKind> {
-        self.borrow
-    }
-
     /// Returns where the source writes the entry.
     pub const fn span(&self) -> SourceSpan {
         self.span
+    }
+
+    /// Returns the kind of the borrow that the entry writes, or none for an entry that names the value of the path.
+    pub const fn borrow(&self) -> Option<BorrowKind> {
+        self.borrow
     }
 
     /// Returns an entry that has no form in a clause.
@@ -516,6 +519,8 @@ fn clause_steps(
                     Ok(())
                 })
                 .map(|()| ClauseStep::Range(start, end))
+        } else if let Some(arguments) = child.cast::<GenericArgumentListSyntax>() {
+            Ok(ClauseStep::Arguments(arguments))
         } else {
             Err(Unbound::NoForm)
         };

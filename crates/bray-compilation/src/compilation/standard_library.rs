@@ -17,15 +17,6 @@ pub(in crate::compilation) struct ImportedStandardLibraryRecognition {
     pub(in crate::compilation) available: RecognizedStandardLibraryDeclarations,
 }
 
-impl std::hash::Hash for ImportedStandardLibraryRecognition {
-    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        // The matches identify the recognition. Hashing the shared imported
-        // skeleton again would repeat the import fingerprint.
-        self.all.declarations().hash(state);
-        self.available.declarations().hash(state);
-    }
-}
-
 impl ImportedStandardLibraryRecognition {
     /// Returns the implementation hook of a recognized declaration and whether the selected target
     /// provides that declaration.

@@ -2,7 +2,6 @@
 
 #![forbid(unsafe_code)]
 
-mod argument;
 mod build_progress;
 mod catalog;
 pub mod command_help;
@@ -23,6 +22,8 @@ pub use build_progress::{
     BuildProgressAction, BuildProgressConfiguration, BuildProgressLineKind, BuildProgressMessageRenderer,
     BuildProgressOperation, ProgressField,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub use catalog::write_translated_bundle;
 pub use language_server::{LanguageServerDocumentNotification, LanguageServerMessage, LanguageServerMessageRenderer};
 pub use locale::DiagnosticLocale;
 pub use profile::CompilerProfileMessageRenderer;

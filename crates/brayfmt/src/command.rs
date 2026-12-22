@@ -8,8 +8,10 @@ use bray_diagnostics::{
     DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
 };
 use bray_formatter::{FormatMode, FormatterConfiguration};
+use bray_messages::DiagnosticRenderer;
 use bray_tooling::{
-    OutputFormat, clap_styles, exit_code_from_diagnostics, render_styled_text, write_diagnostic_groups,
+    MessageCatalogArguments, OutputFormat, clap_styles, exit_code_from_diagnostics, render_styled_text,
+    write_diagnostic_groups,
 };
 use clap::Parser;
 use clap::error::ErrorKind;
@@ -37,13 +39,22 @@ fn run_with_io(
 
     let output_format = cli.format;
 
+    let renderer = match cli.messages.into_renderer() {
+        Ok(renderer) => renderer,
+        Err(diagnostics) => {
+            let renderer = DiagnosticRenderer::english();
+
+            return write_result(&[(diagnostics, None)], "", renderer, output_format, stdout, stderr);
+        }
+    };
+
     let configuration = match cli.config.as_deref() {
         Some(path) => match load_configuration(path) {
             Ok(configuration) => configuration,
             Err(error) => {
                 let diagnostics = DiagnosticBag::single(configuration_error_diagnostic(error));
 
-                return write_result(&[(diagnostics, None)], "", output_format, stdout, stderr);
+                return write_result(&[(diagnostics, None)], "", renderer, output_format, stdout, stderr);
             }
         },
         None => FormatterConfiguration::default(),
@@ -65,7 +76,7 @@ fn run_with_io(
         if let Err(error) = stdin.read_to_end(&mut bytes) {
             let diagnostics = stream_failure(DiagnosticProjectOperation::StandardInput, &error);
 
-            return write_result(&[(diagnostics, None)], "", output_format, stdout, stderr);
+            return write_result(&[(diagnostics, None)], "", renderer, output_format, stdout, stderr);
         }
 
         match format_standard_input(&bytes, mode, &configuration) {
@@ -76,12 +87,13 @@ fn run_with_io(
         (format_files(&cli.files, mode, &configuration, worker_count), String::new())
     };
 
-    write_result(&diagnostics, &formatted, output_format, stdout, stderr)
+    write_result(&diagnostics, &formatted, renderer, output_format, stdout, stderr)
 }
 
 fn write_result(
     diagnostics: &[DiagnosticGroup],
     formatted: &str,
+    renderer: DiagnosticRenderer,
     output_format: OutputFormat,
     stdout: &mut impl Write,
     stderr: &mut impl Write,
@@ -89,13 +101,13 @@ fn write_result(
     let groups = diagnostics.iter().map(|(diagnostics, sources)| (diagnostics, sources.as_ref()));
 
     if let Err(error) = stdout.write_all(formatted.as_bytes()) {
-        return report_standard_output_failure(&error, stderr);
+        return report_standard_output_failure(&error, renderer, stderr);
     }
 
-    if let Err(error) = write_diagnostic_groups(groups, output_format, stdout, stderr) {
+    if let Err(error) = write_diagnostic_groups(groups, renderer, output_format, stdout, stderr) {
         return match output_format {
             // JSON diagnostics go to standard output, so standard error can still report the failure.
-            OutputFormat::Json => report_standard_output_failure(&error, stderr),
+            OutputFormat::Json => report_standard_output_failure(&error, renderer, stderr),
             // Text diagnostics go to standard error, which itself failed, so no stream remains to report on.
             OutputFormat::Text => ExitCode::FAILURE,
         };
@@ -128,7 +140,7 @@ fn write_clap_error(error: clap::Error, stdout: &mut impl Write, stderr: &mut im
     if exit_code == ExitCode::SUCCESS {
         return match stdout.write_all(output.as_bytes()) {
             Ok(()) => exit_code,
-            Err(error) => report_standard_output_failure(&error, stderr),
+            Err(error) => report_standard_output_failure(&error, DiagnosticRenderer::english(), stderr),
         };
     }
 
@@ -141,10 +153,14 @@ fn write_clap_error(error: clap::Error, stdout: &mut impl Write, stderr: &mut im
 }
 
 /// Reports a failed standard-output write on standard error as text, because standard output is unusable.
-fn report_standard_output_failure(error: &io::Error, stderr: &mut impl Write) -> ExitCode {
+fn report_standard_output_failure(
+    error: &io::Error,
+    renderer: DiagnosticRenderer,
+    stderr: &mut impl Write,
+) -> ExitCode {
     let diagnostics = stream_failure(DiagnosticProjectOperation::StandardOutput, error);
 
-    write_diagnostic_groups([(&diagnostics, None)], OutputFormat::Text, &mut io::sink(), stderr).ok();
+    write_diagnostic_groups([(&diagnostics, None)], renderer, OutputFormat::Text, &mut io::sink(), stderr).ok();
 
     ExitCode::FAILURE
 }
@@ -166,6 +182,8 @@ struct Cli {
         help = bray_messages::command_help::OUTPUT_FORMAT
     )]
     format: OutputFormat,
+    #[command(flatten)]
+    messages: MessageCatalogArguments,
     #[arg(
         long,
         value_name = "FILE",

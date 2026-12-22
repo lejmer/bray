@@ -277,8 +277,8 @@ Add the list after the last use of `selected`:
 ```bray
 let mut delivery: std.collection.List<Item> = try std.collection.List<Item>(capacity = 2);
 
-try std.collection.push<Item>(&mut delivery, packed);
-try std.collection.push<Item>(&mut delivery, reserve);
+try delivery.push(packed);
+try delivery.push(reserve);
 
 for item in delivery
 {

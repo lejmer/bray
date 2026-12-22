@@ -1,32 +1,24 @@
-use crate::DiagnosticLocale;
-use crate::catalog::MessageCatalog;
+use crate::catalog::english;
 use bray_profile::{CompilationProfileComparison, CompilationProfileReport};
 
-/// Locale-aware renderer for concise compiler profile summaries.
+/// Renderer for concise compiler profile summaries.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct CompilerProfileMessageRenderer {
-    catalog: MessageCatalog,
-}
+pub struct CompilerProfileMessageRenderer;
 
 impl CompilerProfileMessageRenderer {
-    /// Creates a renderer for the selected locale.
-    pub const fn new(locale: DiagnosticLocale) -> Self {
-        Self { catalog: MessageCatalog::new(locale) }
-    }
-
     /// Creates an English renderer.
     pub const fn english() -> Self {
-        Self::new(DiagnosticLocale::English)
+        Self
     }
 
     /// Renders a ranked human-readable summary of one compiler profile.
     pub fn summary(self, report: &CompilationProfileReport) -> String {
-        self.catalog.compiler_profile_summary(report)
+        english::compiler_profile_summary(report)
     }
 
     /// Renders a ranked human-readable comparison of two compiler profiles.
     pub fn comparison(self, comparison: CompilationProfileComparison<'_>) -> String {
-        self.catalog.compiler_profile_comparison(comparison)
+        english::compiler_profile_comparison(comparison)
     }
 }
 

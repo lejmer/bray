@@ -1,4 +1,5 @@
 use bray_diagnostics::DiagnosticBag;
+use bray_messages::DiagnosticRenderer;
 use bray_source::SourceStore;
 use bray_tooling::{OutputFormat, write_diagnostics};
 
@@ -13,6 +14,7 @@ pub(crate) fn render_diagnostics(diagnostics: &DiagnosticBag, sources: &SourceSt
     write_diagnostics(
         diagnostics,
         Some(sources),
+        DiagnosticRenderer::english(),
         OutputFormat::Text,
         &mut standard_output,
         &mut standard_error,

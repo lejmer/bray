@@ -20,7 +20,7 @@ impl Rows {
         let mut found = Vec::new();
 
         for (storage, data) in unit.storages_with_ids() {
-            let (Some(_), Some(row)) = (data.kind().static_declaration(), self.storage(storage)) else {
+            let (Some(_), Some(row)) = (data.kind().static_reference(), self.storage(storage)) else {
                 continue;
             };
 

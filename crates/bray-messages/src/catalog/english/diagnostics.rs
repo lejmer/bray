@@ -2415,12 +2415,12 @@ const NOTE_REFUTABLE_PATTERN_REQUIRES_CONDITIONAL_CONTEXT: &[MessageTemplatePart
     "use this pattern in a match or another conditional pattern context",
 )];
 
-pub(crate) const fn severity_label(severity: SeverityKind) -> &'static str {
+pub(crate) const fn severity_template(severity: SeverityKind) -> MessageTemplate {
     match severity {
-        SeverityKind::Error => "error",
-        SeverityKind::Warning => "warning",
-        SeverityKind::Note => "note",
-        SeverityKind::Help => "help",
+        SeverityKind::Error => MessageTemplate::new(&[MessageTemplatePart::Text("error")]),
+        SeverityKind::Warning => MessageTemplate::new(&[MessageTemplatePart::Text("warning")]),
+        SeverityKind::Note => MessageTemplate::new(&[MessageTemplatePart::Text("note")]),
+        SeverityKind::Help => MessageTemplate::new(&[MessageTemplatePart::Text("help")]),
     }
 }
 
@@ -2508,6 +2508,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ImplementFiniteIterator
         | DiagnosticNoteKind::NeedTraitForSmallerTypes
         | DiagnosticNoteKind::ImplementRefinedTrait
+        | DiagnosticNoteKind::DeclareCopyDirective
         | DiagnosticNoteKind::MarkTrustedPredicate => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::ResolveFinalization => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::RebuildRetainedProduct => RenderedDiagnosticNoteKind::Help,
@@ -2600,13 +2601,6 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ExternalToolExitRequiresCorrection
         | DiagnosticNoteKind::RuntimeArtifactMustBeUsable
         | DiagnosticNoteKind::StandardLibraryDependencyRequired => RenderedDiagnosticNoteKind::Help,
-    }
-}
-
-pub(crate) const fn note_heading(kind: RenderedDiagnosticNoteKind) -> &'static str {
-    match kind {
-        RenderedDiagnosticNoteKind::Note => "note",
-        RenderedDiagnosticNoteKind::Help => "help",
     }
 }
 
@@ -2864,6 +2858,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingRefinementImplemented => MessageTemplate::new(&[MessageTemplatePart::Text(
             "a trait refinement can't be implemented",
         )]),
+        DiagnosticKind::CheckingCopyContractImplemented => {
+            MessageTemplate::new(&[MessageTemplatePart::Text("`Copyable` can't be implemented")])
+        }
         DiagnosticKind::CheckingBorrowsEntryMutableThroughShared => MessageTemplate::new(&[
             MessageTemplatePart::Text("this entry borrows "),
             MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
@@ -3702,6 +3699,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::ImplementFiniteIterator
         | DiagnosticNoteKind::NeedTraitForSmallerTypes
         | DiagnosticNoteKind::ImplementRefinedTrait
+        | DiagnosticNoteKind::DeclareCopyDirective
         | DiagnosticNoteKind::UseBuiltInImplementation => implementation_note_template(kind),
     }
 }
@@ -3757,6 +3755,9 @@ const fn implementation_note_template(kind: DiagnosticNoteKind) -> MessageTempla
         DiagnosticNoteKind::ImplementFiniteIterator => MessageTemplate::new(NOTE_IMPLEMENT_FINITE_ITERATOR),
         DiagnosticNoteKind::NeedTraitForSmallerTypes => MessageTemplate::new(NOTE_NEED_TRAIT_FOR_SMALLER_TYPES),
         DiagnosticNoteKind::ImplementRefinedTrait => MessageTemplate::new(NOTE_IMPLEMENT_REFINED_TRAIT),
+        DiagnosticNoteKind::DeclareCopyDirective => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Write `@copy` above the declaration of the struct or union instead. It can be copied when all of its parts can.",
+        )]),
         DiagnosticNoteKind::UseBuiltInImplementation => MessageTemplate::new(NOTE_USE_BUILT_IN_IMPLEMENTATION),
         _ => panic!("only a note about implementations has a template here"),
     }
@@ -3909,6 +3910,6 @@ const fn constant_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
     }
 }
 
-pub(crate) const fn related_location_heading() -> &'static str {
-    "related"
+pub(crate) const fn related_location_heading_template() -> MessageTemplate {
+    MessageTemplate::new(&[MessageTemplatePart::Text("related")])
 }

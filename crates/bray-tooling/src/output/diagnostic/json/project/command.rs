@@ -7,6 +7,7 @@ use super::execution::{
     test_execution_plan_failure_json,
 };
 use super::inspection::DiagnosticInspectionFailureJson;
+use super::message_catalog::DiagnosticMessageCatalogProblemJson;
 use crate::output::diagnostic::json::{DiagnosticTestProtocolLimitExceededJson, DiagnosticTestProtocolMalformedJson};
 use crate::output::path_to_output_string;
 
@@ -299,6 +300,10 @@ pub(in crate::output::diagnostic::json) enum DiagnosticProjectCommandFailureJson
         path: String,
         problem: DiagnosticProfileValidationProblemJson,
     },
+    MessageCatalog {
+        path: String,
+        problem: DiagnosticMessageCatalogProblemJson,
+    },
     MissingTestHostLocation {
         test: String,
     },
@@ -427,6 +432,10 @@ impl DiagnosticProjectCommandFailureJson {
             Failure::ProfileValidation { path, problem } => Self::ProfileValidation {
                 path: path_to_output_string(path),
                 problem: DiagnosticProfileValidationProblemJson::from_problem(problem),
+            },
+            Failure::MessageCatalog { path, problem } => Self::MessageCatalog {
+                path: path_to_output_string(path),
+                problem: DiagnosticMessageCatalogProblemJson::from_problem(problem),
             },
             Failure::MissingTestHostLocation(test) => Self::MissingTestHostLocation { test: test.as_str().to_owned() },
             Failure::CapacityExceeded(operation) => Self::CapacityExceeded { operation: operation.as_str() },

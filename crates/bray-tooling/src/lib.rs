@@ -10,6 +10,7 @@ mod compilation_inputs;
 mod compiler_request;
 #[cfg(feature = "analysis")]
 mod inspection;
+mod message_catalogs;
 mod model;
 #[cfg(feature = "compiler")]
 mod optimization;
@@ -41,6 +42,7 @@ pub use inspection::{
     render_lowered_inspection, render_mir_inspection, render_source_inspection, render_symbol_inspection,
     render_syntax_inspection, render_token_inspection,
 };
+pub use message_catalogs::{MessageCatalogArguments, MessageCatalogSelection, message_locales};
 pub use model::{InspectionTarget, OutputFormat};
 #[cfg(feature = "compiler")]
 pub use optimization::load_llvm_compilation;

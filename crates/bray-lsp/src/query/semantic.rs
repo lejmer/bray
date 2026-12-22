@@ -63,13 +63,14 @@ pub(super) fn semantic_tokens(
 
 pub(super) fn diagnostics(
     document: &DocumentSnapshot,
+    renderer: DiagnosticRenderer,
     cancellation: &CancellationToken,
 ) -> Result<DocumentDiagnosticReport, QueryError> {
     let diagnostics = document_diagnostics(document, cancellation)?;
 
     Ok(DocumentDiagnosticReport {
         kind: "full",
-        items: lsp_diagnostics(source(document)?, document.compilation.sources(), &diagnostics),
+        items: lsp_diagnostics(source(document)?, document.compilation.sources(), &diagnostics, renderer),
     })
 }
 
@@ -77,13 +78,21 @@ pub(super) fn code_actions(
     document: &DocumentSnapshot,
     requested_range: Range,
     context: &CodeActionContext,
+    renderer: DiagnosticRenderer,
     cancellation: &CancellationToken,
 ) -> Result<Vec<CodeAction>, QueryError> {
     let source = source(document)?;
     let sources = document.compilation.sources();
     let diagnostics = document_diagnostics(document, cancellation)?;
 
-    Ok(suggestion_actions(source, sources, &diagnostics, requested_range, context))
+    Ok(suggestion_actions(
+        source,
+        sources,
+        &diagnostics,
+        requested_range,
+        context,
+        renderer,
+    ))
 }
 
 fn suggestion_actions(
@@ -92,6 +101,7 @@ fn suggestion_actions(
     diagnostics: &DiagnosticBag,
     requested_range: Range,
     context: &CodeActionContext,
+    renderer: DiagnosticRenderer,
 ) -> Vec<CodeAction> {
     if context
         .only
@@ -101,7 +111,6 @@ fn suggestion_actions(
         return Vec::new();
     }
 
-    let renderer = DiagnosticRenderer::english();
     let mut actions = Vec::new();
 
     for (diagnostic, diagnostic_ordinal) in diagnostics.iter().zip(0_u64..) {
@@ -126,7 +135,7 @@ fn suggestion_actions(
             diagnostic_ordinal,
         };
 
-        let Some(originating_diagnostic) = lsp_diagnostic(source, sources, diagnostic, data) else {
+        let Some(originating_diagnostic) = lsp_diagnostic(source, sources, diagnostic, data, renderer) else {
             continue;
         };
 
@@ -198,7 +207,12 @@ fn encode_semantic_tokens(tokens: Vec<(u32, u32, u32, u32)>) -> Vec<u32> {
     data
 }
 
-fn lsp_diagnostics(source: &SourceSnapshot, sources: &SourceStore, diagnostics: &DiagnosticBag) -> Vec<Diagnostic> {
+fn lsp_diagnostics(
+    source: &SourceSnapshot,
+    sources: &SourceStore,
+    diagnostics: &DiagnosticBag,
+    renderer: DiagnosticRenderer,
+) -> Vec<Diagnostic> {
     diagnostics
         .iter()
         .zip(0_u64..)
@@ -211,6 +225,7 @@ fn lsp_diagnostics(source: &SourceSnapshot, sources: &SourceStore, diagnostics: 
                     source_version: source.version().raw(),
                     diagnostic_ordinal,
                 },
+                renderer,
             )
         })
         .collect()
@@ -221,6 +236,7 @@ fn lsp_diagnostic(
     sources: &SourceStore,
     diagnostic: &bray_diagnostics::Diagnostic,
     data: DiagnosticData,
+    renderer: DiagnosticRenderer,
 ) -> Option<Diagnostic> {
     let span = diagnostic.primary_span()?;
 
@@ -229,7 +245,7 @@ fn lsp_diagnostic(
     }
 
     let range = lsp_range(source, span.range())?;
-    let rendered = DiagnosticRenderer::english().render(diagnostic);
+    let rendered = renderer.render(diagnostic);
 
     let mut related_information = Vec::new();
 
@@ -569,7 +585,13 @@ mod tests {
             .unwrap_or_else(|| panic!("test source should exist"));
 
         let parsed = bray_parser::parse_source_unit(source);
-        let published = lsp_diagnostics(source, &sources, parsed.diagnostics());
+
+        let published = lsp_diagnostics(
+            source,
+            &sources,
+            parsed.diagnostics(),
+            bray_messages::DiagnosticRenderer::english(),
+        );
 
         let diagnostic = published
             .iter()
@@ -603,7 +625,14 @@ mod tests {
 
         assert!(diagnostic.message.lines().any(|line| line == primary_label.message()));
 
-        let actions = suggestion_actions(source, &sources, parsed.diagnostics(), diagnostic.range, &context);
+        let actions = suggestion_actions(
+            source,
+            &sources,
+            parsed.diagnostics(),
+            diagnostic.range,
+            &context,
+            bray_messages::DiagnosticRenderer::english(),
+        );
 
         assert_eq!(actions.len(), 1);
         assert!(!actions[0].is_preferred);
@@ -621,6 +650,7 @@ mod tests {
                 diagnostics: context.diagnostics,
                 only: Some(vec!["source.organizeImports".to_owned()]),
             },
+            bray_messages::DiagnosticRenderer::english(),
         );
 
         assert!(excluded.is_empty());
@@ -664,7 +694,13 @@ mod tests {
         };
 
         let rendered = bray_messages::DiagnosticRenderer::english().render(source_diagnostic);
-        let published = lsp_diagnostics(source, &sources, declarations.diagnostics());
+
+        let published = lsp_diagnostics(
+            source,
+            &sources,
+            declarations.diagnostics(),
+            bray_messages::DiagnosticRenderer::english(),
+        );
 
         let diagnostic = published
             .iter()
@@ -703,7 +739,13 @@ mod tests {
             .unwrap_or_else(|| panic!("test source should exist"));
 
         let parsed = bray_parser::parse_source_unit(source);
-        let published = lsp_diagnostics(source, &sources, parsed.diagnostics());
+
+        let published = lsp_diagnostics(
+            source,
+            &sources,
+            parsed.diagnostics(),
+            bray_messages::DiagnosticRenderer::english(),
+        );
 
         let [diagnostic] = published.as_slice() else {
             panic!("parser should publish one missing semicolon diagnostic");
@@ -721,7 +763,17 @@ mod tests {
             only: Some(vec!["quickfix".to_owned()]),
         };
 
-        assert!(suggestion_actions(source, &sources, parsed.diagnostics(), diagnostic.range, &stale,).is_empty());
+        assert!(
+            suggestion_actions(
+                source,
+                &sources,
+                parsed.diagnostics(),
+                diagnostic.range,
+                &stale,
+                bray_messages::DiagnosticRenderer::english()
+            )
+            .is_empty()
+        );
     }
 
     #[test]
@@ -768,7 +820,12 @@ mod tests {
         .with_label(label.clone())
         .with_label(label);
 
-        let published = lsp_diagnostics(source, &sources, &bray_diagnostics::DiagnosticBag::single(diagnostic));
+        let published = lsp_diagnostics(
+            source,
+            &sources,
+            &bray_diagnostics::DiagnosticBag::single(diagnostic),
+            bray_messages::DiagnosticRenderer::english(),
+        );
 
         assert_eq!(published[0].related_information.len(), 1);
 

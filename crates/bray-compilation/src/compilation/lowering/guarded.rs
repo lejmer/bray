@@ -22,7 +22,6 @@ use super::limited::{BodyScope, EntryLimit, limiting_domains};
 use crate::compilation::binder::{
     CompilationBindingContext, binding_query_error, guarded_access_clauses, static_guard_groups,
 };
-use crate::compilation::implementation::FulfilledMember;
 use crate::compilation::trait_refinement::{applied_refined_trait_application, trait_member_name};
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -159,9 +158,11 @@ impl Compilation {
             });
         }
 
-        let Some(fulfilled) = FulfilledMember::of(&context, own).map_err(binding_query_error)? else {
+        let inherited = self.inherited_contracts(own, cancellation)?;
+
+        if inherited.is_empty() {
             return Ok(scopes);
-        };
+        }
 
         let signature = context
             .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(own))
@@ -169,9 +170,7 @@ impl Compilation {
 
         let declared = signature.value().clauses();
 
-        for contract in self.conditional_contracts(fulfilled.requirement(), cancellation)?.iter() {
-            let contract = fulfilled.apply(&context, contract).map_err(binding_query_error)?;
-
+        for contract in inherited {
             if limiting_domains(&contract).next().is_none() {
                 continue;
             }

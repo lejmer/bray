@@ -221,3 +221,78 @@ fn a_caller_shows_the_isolation_that_another_package_requires() {
         "#,
     );
 }
+
+#[test]
+fn a_clause_of_another_package_can_name_a_generic_static() {
+    let library = r#"
+        trusted module api;
+
+        using core.atomic;
+
+        static COUNT<const N: usize>: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(N);
+        static TYPED<T>: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+        const THREE: usize = 3;
+
+        func count<const N: usize>()
+            writes(COUNT<N>)
+        {
+            core.atomic.store<usize, 0>(&COUNT<N>, 1);
+        }
+
+        func count_three()
+            writes(COUNT<THREE>)
+        {
+            count<3>();
+        }
+
+        trait Runner
+        {
+            func run()
+                writes(TYPED<Self>);
+        }
+    "#;
+
+    let consumer = |written: &str| {
+        format!(
+            r#"
+                trusted module app;
+
+                using core.atomic;
+                using example.package.api;
+
+                struct Marker {{}}
+
+                impl Marker(example.package.api.Runner)
+                {{
+                    func run()
+                    {{
+                        core.atomic.store<usize, 0>(&example.package.api.TYPED<Marker>, 1);
+                    }}
+                }}
+
+                func caller(pos marker: &Marker)
+                    writes(example.package.api.COUNT<3>, example.package.api.TYPED<{written}>)
+                {{
+                    example.package.api.count<3>();
+                    example.package.api.count_three();
+
+                    marker.run();
+                }}
+            "#
+        )
+    };
+
+    assert_execution_consumer_checks(library, &consumer("Marker"));
+
+    let wrong = execution_consumer(&compilation(library), &consumer("i32"));
+
+    assert_eq!(
+        wrong
+            .check_diagnostics()
+            .iter()
+            .map(|diagnostic| diagnostic.kind())
+            .collect::<Vec<_>>(),
+        [DiagnosticKind::CheckingWriteSetExceeded]
+    );
+}

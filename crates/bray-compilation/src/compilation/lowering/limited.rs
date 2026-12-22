@@ -111,7 +111,10 @@ impl Compilation {
             }
 
             let mut limits = self.stated_access_domains(callable, cancellation)?;
-            let conditional = self.conditional_contracts(callable, cancellation)?;
+
+            limits.extend(self.inherited_access_domains(callable, cancellation)?);
+
+            let conditional = self.reliable_contracts(callable, cancellation)?;
 
             if limits.is_empty() && conditional.iter().all(|contract| limiting_domains(contract).next().is_none()) {
                 continue;
@@ -128,12 +131,15 @@ impl Compilation {
             for limit in limits {
                 let values = self.semantic_value_store()?;
 
-                let entry = values
+                let limit = values
                     .substitute_value(&limit, callee.instance.substitution())
-                    .and_then(|limit| callee.for_its_receiver(values, &limit.entry))
                     .map_err(FactQueryError::SemanticValueStore)?;
 
-                domains.push((id, entry, limit.clauses));
+                let entry = callee
+                    .for_its_receiver(values, &limit.entry)
+                    .map_err(FactQueryError::SemanticValueStore)?;
+
+                domains.push((id, entry, self.normalized_clauses(&limit.clauses, cancellation)?));
             }
         }
 
@@ -332,24 +338,50 @@ impl Compilation {
             return Ok(limits);
         };
 
-        let context = self.binding_context(cancellation)?;
+        let inherited = self.inherited_access_domains(own, cancellation)?;
 
-        let Some(fulfilled) = FulfilledMember::of(&context, own).map_err(binding_query_error)? else {
+        if inherited.is_empty() {
             return Ok(limits);
-        };
+        }
 
-        let signature = context
+        let signature = self
+            .binding_context(cancellation)?
             .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(own))
             .map_err(binding_query_error)?;
 
-        for domain in self.stated_access_domains(fulfilled.requirement(), cancellation)? {
+        for domain in inherited {
             limits.push(EntryLimit {
-                entry: fulfilled.apply(&context, &domain).map_err(binding_query_error)?.entry,
+                entry: domain.entry,
                 clauses: signature.value().clauses().narrowed_by(&domain.clauses),
                 source: source_span(key.source().syntax()),
             });
         }
 
         Ok(limits)
+    }
+
+    /// Returns the entry domains that limit what a call can keep and change in the trait member that a callable fulfills,
+    /// written for the callable. Any other callable has none.
+    fn inherited_access_domains(
+        &self,
+        callable: CallableSymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<CallableExecutionDomain>, FactQueryError> {
+        let context = self.binding_context(cancellation)?;
+
+        let Some(fulfilled) = FulfilledMember::of(&context, callable).map_err(binding_query_error)? else {
+            return Ok(Vec::new());
+        };
+
+        self.stated_access_domains(fulfilled.requirement(), cancellation)?
+            .iter()
+            .map(|domain| {
+                let mut domain = fulfilled.apply(&context, domain).map_err(binding_query_error)?;
+
+                domain.clauses = self.normalized_clauses(&domain.clauses, cancellation)?;
+
+                Ok(domain)
+            })
+            .collect()
     }
 }

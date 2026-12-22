@@ -1,15 +1,15 @@
 use super::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
-use bray_checker::{resolve_callable_signature_template, resolve_type_expression_template};
+use bray_checker::{TypeNormalizer, resolve_callable_signature_template, resolve_type_expression_template};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    CallableInstanceData, CallableSignature, CallableSignatureQuery, ImplementationSubjectQuery, SymbolQueryRequest,
-    TypeData, TypeId,
+    AccessClauses, CallableInstanceData, CallableSignature, CallableSignatureQuery, ImplementationSubjectQuery,
+    SymbolQueryRequest, TypeData, TypeId,
 };
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
-use crate::fact::FactQueryError;
+use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
     pub(in crate::compilation) fn inherited_callable_substitution(
@@ -223,11 +223,40 @@ impl Compilation {
                 .map_err(FactQueryError::from)?;
         }
 
+        let (own, contract) = self.signature_and_contract(callable, binding_context.cancellation())?;
+
+        // Which instance of a generic static a call reaches depends on its arguments.
+        if own.value().clauses().names_generic_static() || contract.value().clauses().names_generic_static() {
+            let clauses = values
+                .substitute_value(
+                    &own.value().clauses().narrowed_by(contract.value().clauses()),
+                    instance.substitution(),
+                )
+                .map_err(FactQueryError::SemanticValueStore)?;
+
+            let clauses = self.normalized_clauses(&clauses, binding_context.cancellation())?;
+
+            signature = signature
+                .with_clauses(values, &clauses)
+                .map_err(FactQueryError::SemanticValueStore)?;
+        }
+
         bray_checker::normalize_numeric_requirements(
             &super::checker::CompilationCheckerContext::new(*binding_context),
             signature,
         )
         .map_err(FactQueryError::from)
+    }
+
+    /// Returns clauses whose generic statics have normal arguments, so that equal arguments name the same static.
+    pub(in crate::compilation) fn normalized_clauses(
+        &self,
+        clauses: &AccessClauses,
+        cancellation: &CancellationToken,
+    ) -> Result<AccessClauses, FactQueryError> {
+        TypeNormalizer::new(&self.checker_context(cancellation)?, None)
+            .normalize_clauses(clauses)
+            .map_err(FactQueryError::from)
     }
 
     pub(in crate::compilation) fn resolve_callable_signature_types(

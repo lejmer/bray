@@ -19,7 +19,8 @@ Compiler libraries and installed Bray tools.
     - Locale-neutral diagnostics, typed diagnostic arguments, and diagnostic-bearing result infrastructure.
 
 - `bray-messages`
-    - Locale-aware rendering of structured compiler diagnostics and messages.
+    - Locale-aware rendering of structured compiler diagnostics and messages, including locale negotiation and the
+      validation of installed message catalog bundles.
 
 - `bray-syntax`
     - Tokens, immutable syntax trees, typed syntax nodes, and reusable syntax traversal APIs.
@@ -159,8 +160,8 @@ Compiler libraries and installed Bray tools.
       MIR bodies in compilation queries.
 
 - `bray-tooling`
-    - Shared diagnostic presentation, compiler inspection, source-request, and product-request tooling for command
-      drivers.
+    - Shared diagnostic presentation, message locale options, compiler inspection, source-request, and product-request
+      tooling for command drivers.
 
 - `bray-lsp`
     - The Bray language-server executable and incremental editor protocol handling over immutable compilation snapshots.

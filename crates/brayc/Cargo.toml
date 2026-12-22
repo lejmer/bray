@@ -9,6 +9,10 @@ rust-version.workspace = true
 bray-driver = { path = "../bray-driver" }
 mimalloc = { version = "0.1", default-features = false }
 
+[dev-dependencies]
+bray-messages = { path = "../bray-messages", features = ["test-support"] }
+bray-testing = { path = "../bray-testing" }
+
 [lints]
 workspace = true
 

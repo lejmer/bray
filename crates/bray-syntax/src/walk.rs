@@ -148,30 +148,20 @@ pub fn walk_direct_child_nodes(
     node: &impl SyntaxWalkRoot,
     mut visitor: impl for<'syntax> FnMut(SyntaxNodeView<'syntax>) -> SyntaxWalkControl,
 ) {
-    let mut depth = 0_usize;
+    let root = node.syntax_walk_root();
+    let mut end = root.start();
 
-    walk_syntax_node(node, |event| match event {
-        SyntaxWalkEvent::EnterNode(node) => {
-            let direct_child = depth == 1;
+    for child in root.green_node().children() {
+        let start = end;
 
-            depth += 1;
+        end = checked_add(start, child.full_width(), "next direct child");
 
-            if !direct_child {
-                return SyntaxWalkControl::Continue;
-            }
-
-            match visitor(node) {
-                SyntaxWalkControl::Stop => SyntaxWalkControl::Stop,
-                SyntaxWalkControl::Continue | SyntaxWalkControl::SkipChildren => SyntaxWalkControl::SkipChildren,
-            }
+        if let GreenElement::Node(node) = child
+            && visitor(SyntaxNodeView::new(root.source(), node, start)) == SyntaxWalkControl::Stop
+        {
+            return;
         }
-        SyntaxWalkEvent::ExitNode(_) => {
-            depth = depth.saturating_sub(1);
-
-            SyntaxWalkControl::Continue
-        }
-        SyntaxWalkEvent::Token(_) => SyntaxWalkControl::Continue,
-    });
+    }
 }
 
 /// Concrete typed syntax node cast from a generic syntax node view.

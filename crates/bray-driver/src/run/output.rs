@@ -5,7 +5,7 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
     DiagnosticProjectCommandFailure, DiagnosticProjectOperation, SeverityKind,
 };
-use bray_messages::CompilerProfileMessageRenderer;
+use bray_messages::{CompilerProfileMessageRenderer, DiagnosticRenderer};
 use bray_tooling::{OutputFormat, write_diagnostics};
 
 use super::DriverRunResult;
@@ -64,8 +64,15 @@ pub(crate) fn write_driver_output(
         return write_build_json(result, stdout, stderr);
     }
 
-    write_diagnostics(result.diagnostics(), result.sources(), result.output_format(), stdout, stderr)
-        .map_err(|error| DriverOutputError::DiagnosticOutput(error.kind()))
+    write_diagnostics(
+        result.diagnostics(),
+        result.sources(),
+        result.renderer(),
+        result.output_format(),
+        stdout,
+        stderr,
+    )
+    .map_err(|error| DriverOutputError::DiagnosticOutput(error.kind()))
 }
 
 fn write_build_json(
@@ -78,6 +85,7 @@ fn write_build_json(
     write_diagnostics(
         result.diagnostics(),
         result.sources(),
+        result.renderer(),
         OutputFormat::Json,
         &mut diagnostic_bytes,
         stderr,
@@ -107,6 +115,7 @@ fn write_build_json(
 
 pub(crate) fn write_driver_output_error(
     error: DriverOutputError,
+    renderer: DiagnosticRenderer,
     output_format: OutputFormat,
     stdout: &mut impl Write,
     stderr: &mut impl Write,
@@ -116,12 +125,12 @@ pub(crate) fn write_driver_output_error(
     let fallback = DiagnosticBag::single(diagnostic);
 
     match failed_stream {
-        FailedOutputStream::Neither => write_diagnostics(&fallback, None, output_format, stdout, stderr),
+        FailedOutputStream::Neither => write_diagnostics(&fallback, None, renderer, output_format, stdout, stderr),
         FailedOutputStream::StandardOutput => {
-            write_diagnostics(&fallback, None, OutputFormat::Text, &mut io::sink(), stderr)
+            write_diagnostics(&fallback, None, renderer, OutputFormat::Text, &mut io::sink(), stderr)
         }
         FailedOutputStream::StandardError => {
-            write_diagnostics(&fallback, None, OutputFormat::Text, &mut io::sink(), stdout)
+            write_diagnostics(&fallback, None, renderer, OutputFormat::Text, &mut io::sink(), stdout)
         }
     }
 }
@@ -212,6 +221,7 @@ mod tests {
     use bray_diagnostics::{
         DiagnosticBag, DiagnosticKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
     };
+    use bray_messages::DiagnosticRenderer;
     use bray_tooling::OutputFormat;
 
     use super::{DriverOutputError, driver_output_error_diagnostic, write_driver_output, write_driver_output_error};
@@ -308,6 +318,7 @@ mod tests {
 
             write_driver_output_error(
                 error,
+                DiagnosticRenderer::english(),
                 if output_failed {
                     OutputFormat::Json
                 } else {

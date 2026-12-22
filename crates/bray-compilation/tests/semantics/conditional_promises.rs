@@ -129,6 +129,70 @@ fn a_call_relies_on_the_clauses_of_the_groups_whose_static_guards_hold() {
 }
 
 #[test]
+fn a_call_of_an_implementation_relies_on_the_clauses_of_its_trait_member() {
+    let source = |ty: &str| {
+        format!(
+            r#"
+                struct Any<T> {{ item: T; }}
+
+                impl Any<T>(Chooser<T>)
+                {{
+                    func choose(pos seen: &T, pos left: &Item, pos right: &Item) -> &Item {{ return left; }}
+                }}
+
+                func caller(pos chooser: &Any<{ty}>, pos seen: &{ty}) -> i32
+                {{
+                    let left: Item = {{ id = 1 }};
+                    let mut right: Item = {{ id = 2 }};
+                    let picked = chooser.choose(seen, &left, &right);
+
+                    right.id = 3;
+
+                    return picked.id;
+                }}
+            "#
+        )
+    };
+
+    assert_valid(&source("i32"));
+    assert_rejected(&source("Heavy"), DiagnosticKind::CheckingConflictingBorrow);
+
+    let source = |ty: &str| {
+        format!(
+            r#"
+                @copy
+                struct Copied<T> {{ item: T; }}
+
+                trait Selector
+                {{
+                    func select(pos left: &Item, pos right: &Item) -> &Item
+                        when(Self: Copyable) {{ borrows(left) }};
+                }}
+
+                impl Copied<T>(Selector)
+                {{
+                    func select(pos left: &Item, pos right: &Item) -> &Item {{ return left; }}
+                }}
+
+                func caller(pos selector: &Copied<{ty}>) -> i32
+                {{
+                    let left: Item = {{ id = 1 }};
+                    let mut right: Item = {{ id = 2 }};
+                    let selected = selector.select(&left, &right);
+
+                    right.id = 3;
+
+                    return selected.id;
+                }}
+            "#
+        )
+    };
+
+    assert_valid(&source("i32"));
+    assert_rejected(&source("Heavy"), DiagnosticKind::CheckingConflictingBorrow);
+}
+
+#[test]
 fn a_direct_call_relies_on_the_groups_whose_static_guards_hold() {
     let source = |ty: &str, value: &str, flag: bool| {
         format!(

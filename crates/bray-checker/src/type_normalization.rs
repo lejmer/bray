@@ -2,9 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    CallableParameterData, CallableSignature, CallableTypeData, ConstantTermData, ConstantTermId, ConstantValueKind,
-    GenericArgument, GenericSubstitutionData, GenericSubstitutionId, TraitApplicationData, TraitApplicationId,
-    TypeData, TypeId,
+    AccessClauses, CallableParameterData, CallableSignature, CallableTypeData, ConstantTermData, ConstantTermId,
+    ConstantValueKind, GenericArgument, GenericSubstitutionData, GenericSubstitutionId, TraitApplicationData,
+    TraitApplicationId, TypeData, TypeId,
 };
 
 use crate::{CheckerQueryError, CheckerRequestContext};
@@ -355,6 +355,9 @@ where
                 .expect("checked type aliases preserve phase contracts")
         };
 
+        let clauses = self.normalize_clauses(phases.body().clauses())?;
+        let phases = phases.with_clauses(clauses);
+
         let callable = CallableTypeData::new(
             parameters,
             result,
@@ -505,6 +508,19 @@ where
             .unwrap_or_else(|error| {
                 panic!("normalize_substitution must satisfy its checked construction contract: {error:?}")
             }))
+    }
+
+    /// Normalizes the arguments of the generic statics that clauses name, so that equal arguments name the same static.
+    pub fn normalize_clauses(
+        &mut self,
+        clauses: &AccessClauses,
+    ) -> Result<AccessClauses, CheckerQueryError<C::UpstreamError>> {
+        if !clauses.names_generic_static() {
+            // The entries are immutable Arc-backed data.
+            return Ok(clauses.clone());
+        }
+
+        clauses.try_map_static_arguments(|arguments| self.normalize_substitution(*arguments))
     }
 
     fn intern(&self, data: TypeData) -> Result<TypeId, CheckerQueryError<C::UpstreamError>> {

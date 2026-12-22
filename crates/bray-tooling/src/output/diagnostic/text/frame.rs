@@ -114,7 +114,7 @@ fn write_frame_notes(
         writeln!(
             writer,
             "{}: {}",
-            color_note_heading(renderer.render_note_heading(note.rendered_kind())),
+            color_note_heading(&renderer.render_note_heading(note.rendered_kind())),
             note.message()
         )?;
     }

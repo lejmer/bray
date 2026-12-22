@@ -61,7 +61,7 @@ trusted internal func encode_wide_string(pos value: &string) -> Result<OwnedWide
             return Error(StringError.InteriorNul);
         }
 
-        match std.collection.push<WideChar>(&mut units, wide_char_wrapping(scalar as i128))
+        match units.push(wide_char_wrapping(scalar as i128))
         {
             case Ok(_) {}
             case Error(_) { return Error(StringError.Allocation); }

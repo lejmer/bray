@@ -1,6 +1,7 @@
 use std::io::{self, Write};
 
 use bray_diagnostics::DiagnosticBag;
+use bray_messages::DiagnosticRenderer;
 
 use crate::OutputFormat;
 
@@ -8,22 +9,28 @@ use super::json::{write_json_diagnostic_groups, write_json_diagnostics};
 use super::text::write_text_diagnostics;
 
 /// Writes one diagnostic bag to the stream selected by the output format.
+///
+/// `renderer` selects the language of text output. JSON output is the same in every language.
 pub fn write_diagnostics(
     diagnostics: &DiagnosticBag,
     sources: Option<&bray_source::SourceStore>,
+    renderer: DiagnosticRenderer,
     output_format: OutputFormat,
     stdout: &mut impl Write,
     stderr: &mut impl Write,
 ) -> io::Result<()> {
     match output_format {
-        OutputFormat::Text => write_text_diagnostics(diagnostics, sources, stderr),
+        OutputFormat::Text => write_text_diagnostics(diagnostics, sources, renderer, stderr),
         OutputFormat::Json => write_json_diagnostics(diagnostics, sources, stdout),
     }
 }
 
 /// Writes compilation-scoped diagnostic groups without merging source identities.
+///
+/// `renderer` selects the language of text output. JSON output is the same in every language.
 pub fn write_diagnostic_groups<'diagnostic>(
     groups: impl IntoIterator<Item = (&'diagnostic DiagnosticBag, Option<&'diagnostic bray_source::SourceStore>)>,
+    renderer: DiagnosticRenderer,
     output_format: OutputFormat,
     stdout: &mut impl Write,
     stderr: &mut impl Write,
@@ -41,7 +48,7 @@ pub fn write_diagnostic_groups<'diagnostic>(
                     writeln!(stderr)?;
                 }
 
-                write_text_diagnostics(diagnostics, sources, stderr)?;
+                write_text_diagnostics(diagnostics, sources, renderer, stderr)?;
                 wrote_diagnostics = true;
             }
 
@@ -55,6 +62,7 @@ pub fn write_diagnostic_groups<'diagnostic>(
 mod tests {
     use bray_compilation::{Compilation, CompilationRequest};
     use bray_diagnostics::DiagnosticKind;
+    use bray_messages::DiagnosticRenderer;
     use bray_source::{SourceIdentity, SourceInput, SourceVersion};
     use bray_symbols::PackageIdentity;
 
@@ -92,6 +100,7 @@ module app
         write_diagnostics(
             diagnostics,
             Some(compilation.sources()),
+            DiagnosticRenderer::english(),
             OutputFormat::Text,
             &mut stdout,
             &mut stderr,
@@ -116,6 +125,7 @@ module app
         write_diagnostics(
             diagnostics,
             Some(compilation.sources()),
+            DiagnosticRenderer::english(),
             OutputFormat::Json,
             &mut stdout,
             &mut stderr,
@@ -185,6 +195,7 @@ module app
             write_diagnostics(
                 diagnostics,
                 Some(compilation.sources()),
+                DiagnosticRenderer::english(),
                 OutputFormat::Text,
                 &mut stdout,
                 &mut stderr,
@@ -204,6 +215,7 @@ module app
             write_diagnostics(
                 diagnostics,
                 Some(compilation.sources()),
+                DiagnosticRenderer::english(),
                 OutputFormat::Json,
                 &mut stdout,
                 &mut stderr,
@@ -274,6 +286,7 @@ module app
         write_diagnostics(
             diagnostics,
             Some(compilation.sources()),
+            DiagnosticRenderer::english(),
             OutputFormat::Text,
             &mut stdout,
             &mut stderr,
@@ -292,6 +305,7 @@ module app
         write_diagnostics(
             diagnostics,
             Some(compilation.sources()),
+            DiagnosticRenderer::english(),
             OutputFormat::Json,
             &mut stdout,
             &mut stderr,
