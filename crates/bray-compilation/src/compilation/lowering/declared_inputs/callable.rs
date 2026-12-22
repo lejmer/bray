@@ -23,15 +23,32 @@ type DeclaredSignature = Arc<DiagnosticResult<CallableSignatureTemplate>>;
 
 /// What a call of a body relies on.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub(in crate::compilation::lowering) enum Callee {
+pub(in crate::compilation::lowering) struct Callee {
+    pub(in crate::compilation::lowering) source: CalleeSource,
+    /// The clauses that the call itself has. They limit it more than the source does where the guards of some `when(...)`
+    /// groups hold.
+    pub(in crate::compilation::lowering) clauses: Option<AccessClauses>,
+}
+
+/// What states what a call can keep and change.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub(in crate::compilation::lowering) enum CalleeSource {
     /// A declaration.
     Declared(CallableSymbolId),
-    /// A declaration with the clauses that limit it at the call, because the guards of some `when(...)` groups hold there.
-    Limited(CallableSymbolId, AccessClauses),
     /// A lambda of the body.
     Lambda(BoundUnitKey),
     /// The clauses in the type of a callable value.
     Value(TypeId),
+}
+
+impl Callee {
+    /// Returns a declaration that its own clauses alone limit.
+    pub(in crate::compilation::lowering) const fn declared(callable: CallableSymbolId) -> Self {
+        Self {
+            source: CalleeSource::Declared(callable),
+            clauses: None,
+        }
+    }
 }
 
 /// What the callables that a body calls say about the borrows they get.
@@ -67,23 +84,24 @@ impl Compilation {
             .iter()
             .flat_map(|operation| {
                 [
-                    declared_operation(operation.kind()).map(Callee::Declared),
+                    declared_operation(operation.kind()).map(Callee::declared),
                     callee(operation.kind()),
                 ]
             })
             .flatten();
 
-        for callee in own.into_iter().map(Callee::Declared).chain(callees) {
+        for callee in own.into_iter().map(Callee::declared).chain(callees) {
             if let Entry::Vacant(entry) = declared.entry(callee) {
-                let inputs = match entry.key() {
-                    Callee::Declared(callable) => {
-                        self.callable_inputs(*callable, None, &mut places, &mut completions, cancellation)?
+                let limit = entry.key().clauses.as_ref();
+
+                let inputs = match &entry.key().source {
+                    CalleeSource::Declared(callable) => {
+                        self.callable_inputs(*callable, limit, &mut places, &mut completions, cancellation)?
                     }
-                    Callee::Limited(callable, clauses) => {
-                        self.callable_inputs(*callable, Some(clauses), &mut places, &mut completions, cancellation)?
+                    CalleeSource::Lambda(key) => {
+                        self.lambda_inputs(key, limit, &mut places, &mut completions, cancellation)?
                     }
-                    Callee::Lambda(key) => self.lambda_inputs(key, &mut places, &mut completions, cancellation)?,
-                    Callee::Value(ty) => self.value_inputs(*ty, cancellation)?,
+                    CalleeSource::Value(ty) => self.value_inputs(*ty, limit, cancellation)?,
                 };
 
                 entry.insert(Arc::new(inputs));

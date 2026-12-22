@@ -1,10 +1,11 @@
 use bray_bound_tree::{ConversionTarget, SelectedConversion, SelectedOperation};
 use bray_compiler_known::{RepresentationRole, ScalarShape};
 use bray_symbols::{
-    AccessClauses, AccessPath, AccessPathRoot, CallableConstness, CallableTypeData, ExecutionProperty, GenericArgument,
-    SymbolOrdinal, TypeData, TypeId,
+    AccessClauses, AccessPath, AccessPathRoot, CallableConstness, CallableExecutionPromise, CallableTypeData,
+    ExecutionProperty, GenericArgument, PredicateSemanticSummary, SymbolOrdinal, TypeData, TypeId,
 };
 
+use crate::execution_guarantees::ExecutionCondition;
 use crate::{CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
 pub(in crate::selection) fn implicit_input_conversion<C: CheckerRequestContext + ?Sized>(
@@ -189,8 +190,8 @@ where
     Ok(has_same_shape && access_clauses_are_compatible(request, source, target)?)
 }
 
-/// Checks that what the source's result can depend on and what a call of it can change stay within the target's clauses.
-/// A target without a clause allows everything.
+/// Checks that what the source's result can depend on and what a call of it can change stay within the target's clauses,
+/// for every call and where the entry predicates of each of the target's promises hold.
 fn access_clauses_are_compatible<C>(
     request: &C,
     source: &CallableTypeData,
@@ -199,14 +200,56 @@ fn access_clauses_are_compatible<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let source_clauses = source.phase_behaviors().body().clauses();
-    let target_clauses = target.phase_behaviors().body().clauses();
+    let body = target.phase_behaviors().body();
+
+    let limits = body
+        .execution_promises()
+        .iter()
+        .map(|promise| (promise.entry(), promise.clauses()));
+
+    for (entry, limit) in std::iter::once((&[][..], body.clauses())).chain(limits) {
+        if !limit.is_empty() && !access_clauses_stay_within(request, source, target, entry, limit)? {
+            return Ok(false);
+        }
+    }
+
+    Ok(true)
+}
+
+/// Checks that what the source's result can depend on and what a call of it can change stay within the clauses `limit`
+/// where the entry predicates `entry` and the target's requirements hold. A limit without a clause allows everything.
+fn access_clauses_stay_within<C>(
+    request: &C,
+    source: &CallableTypeData,
+    target: &CallableTypeData,
+    entry: &[PredicateSemanticSummary],
+    limit: &AccessClauses,
+) -> CheckerQueryResult<bool, C::UpstreamError>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let body = source.phase_behaviors().body();
+
+    let promises = applicable_promises(
+        request.semantic_values(),
+        source.parameters().len(),
+        body,
+        target.phase_behaviors().body(),
+        entry,
+    );
+
+    let is_pure = body.promises(ExecutionProperty::Pure)
+        || promises.iter().any(|promise| promise.promises(ExecutionProperty::Pure));
+
+    let source_clauses = promises.iter().fold(body.clauses().clone(), |clauses, promise| {
+        clauses.narrowed_by(promise.clauses())
+    });
 
     let within = |entries: &[AccessPath], limit: &[AccessPath]| {
         entries.iter().all(|entry| limit.iter().any(|allowed| allowed.covers(entry)))
     };
 
-    if let Some(limit) = target_clauses.borrows() {
+    if let Some(limit) = limit.borrows() {
         let is_within = match source_clauses.borrows() {
             Some(entries) => within(entries, limit),
             None => !request.may_contain_borrow(source.result())? || within(&borrowing_inputs(request, source)?, limit),
@@ -217,10 +260,10 @@ where
         }
     }
 
-    if let Some(limit) = target_clauses.writes() {
+    if let Some(limit) = limit.writes() {
         let is_within = match source_clauses.writes() {
             Some(entries) => within(entries, limit),
-            None if source.phase_behaviors().body().promises(ExecutionProperty::Pure) => true,
+            None if is_pure => true,
             None => {
                 // A `const` callable changes only what its inputs reach.
                 let stays_inside = source.constness() == CallableConstness::Constant
@@ -235,7 +278,7 @@ where
         }
     }
 
-    Ok(target_clauses
+    Ok(limit
         .isolated()
         .iter()
         .all(|isolation| source_clauses.isolated().contains(isolation)))
@@ -297,23 +340,54 @@ fn phase_contract_is_compatible(
         && phase_guarantees_are_compatible(values, parameter_count, source, target)
 }
 
+/// Returns the condition that a predicate of a callable type states about the inputs of a call.
+fn stated_condition(
+    values: &bray_symbols::SemanticValueStore,
+    parameter_count: usize,
+    predicate: &PredicateSemanticSummary,
+) -> ExecutionCondition {
+    predicate
+        .condition()
+        .map(|term| {
+            crate::execution_guarantees::execution_condition_from_type_term(values, term, parameter_count)
+                .expect("published callable predicates retain valid semantic identities")
+        })
+        .unwrap_or_else(ExecutionCondition::unknown)
+}
+
+/// Returns the promises of the source that hold for every call that meets the target's requirements and `entry`.
+fn applicable_promises<'source>(
+    values: &bray_symbols::SemanticValueStore,
+    parameter_count: usize,
+    source: &'source bray_symbols::CallablePhaseBehavior,
+    target: &bray_symbols::CallablePhaseBehavior,
+    entry: &[PredicateSemanticSummary],
+) -> Vec<&'source CallableExecutionPromise> {
+    let mut known = std::collections::BTreeSet::new();
+
+    for predicate in target.predicate_requirements().iter().chain(entry) {
+        stated_condition(values, parameter_count, predicate).assume(true, &mut known);
+    }
+
+    source
+        .execution_promises()
+        .iter()
+        .filter(|promise| {
+            promise
+                .entry()
+                .iter()
+                .all(|predicate| stated_condition(values, parameter_count, predicate).prove(&known) == Some(true))
+        })
+        .collect()
+}
+
 fn phase_guarantees_are_compatible(
     values: &bray_symbols::SemanticValueStore,
     parameter_count: usize,
     source: &bray_symbols::CallablePhaseBehavior,
     target: &bray_symbols::CallablePhaseBehavior,
 ) -> bool {
-    use crate::execution_guarantees::ExecutionCondition;
-
-    let decode = |predicate: &bray_symbols::PredicateSemanticSummary| {
-        predicate
-            .condition()
-            .map(|term| {
-                crate::execution_guarantees::execution_condition_from_type_term(values, term, parameter_count)
-                    .expect("published callable predicates retain valid semantic identities")
-            })
-            .unwrap_or_else(ExecutionCondition::unknown)
-    };
+    let decode = |predicate: &PredicateSemanticSummary| stated_condition(values, parameter_count, predicate);
 
     let requirements =
         source.predicate_requirements().iter().all(|condition| {
@@ -337,24 +411,11 @@ fn phase_guarantees_are_compatible(
             decode(condition).prove(&known) == Some(true)
         });
 
-    let promised = |entry: &[bray_symbols::PredicateSemanticSummary], property| {
-        if source.promises(property) {
-            return true;
-        }
-
-        let mut known = std::collections::BTreeSet::new();
-
-        for predicate in target.predicate_requirements().iter().chain(entry) {
-            decode(predicate).assume(true, &mut known);
-        }
-
-        source.execution_promises().iter().any(|promise| {
-            promise.properties().iter().any(|declared| declared.implies(property))
-                && promise
-                    .entry()
-                    .iter()
-                    .all(|predicate| decode(predicate).prove(&known) == Some(true))
-        })
+    let promised = |entry: &[PredicateSemanticSummary], property| {
+        source.promises(property)
+            || applicable_promises(values, parameter_count, source, target, entry)
+                .iter()
+                .any(|promise| promise.promises(property))
     };
 
     let entry_facts = std::collections::BTreeSet::new();

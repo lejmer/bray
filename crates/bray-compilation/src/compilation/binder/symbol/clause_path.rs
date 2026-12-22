@@ -4,7 +4,7 @@ use bray_binder::{
     AccessPathClauses, ClauseBound, ClausePath, ClauseRoot, ClauseStep, SymbolQueryProvider, bind_owner_static,
 };
 use bray_compiler_known::RepresentationRole;
-use bray_diagnostics::{Diagnostic, DiagnosticBag};
+use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AccessClauses, AccessPath, AccessPathRoot, AccessPathStep, AnySymbolId, BorrowKind, CallableSignatureTemplate,
     CallableTypeData, GenericArgument, GenericArgumentTemplate, GenericSubstitutionId, ImplementationSubjectQuery,
@@ -156,6 +156,35 @@ pub(super) fn resolve_access_clauses(
     }
 
     Ok(AccessClauses::new(borrows, writes, isolated))
+}
+
+/// Resolves the clauses of the `when(...)` groups on the way from a callable's header down to a group, outermost first.
+/// They allow what the `outer` clauses and each of the groups all allow. Only what is wrong with the clauses of the last
+/// group is reported.
+pub(super) fn resolve_group_clauses(
+    context: &CompilationBindingContext<'_>,
+    owner: AnySymbolId,
+    inputs: &ClauseInputs,
+    outer: &AccessClauses,
+    groups: Vec<DiagnosticResult<AccessPathClauses>>,
+    diagnostics: &mut DiagnosticBag,
+) -> BindingQueryResult<AccessClauses> {
+    let mut clauses = outer.clone();
+    let mut reported = DiagnosticBag::new();
+
+    for group in groups {
+        let (group, found) = group.into_parts();
+
+        // Only the unconditional postconditions count.
+        let group = AccessPathClauses { isolated: Arc::default(), ..group };
+
+        reported = found;
+        clauses = resolve_access_clauses(context, owner, inputs, &clauses, &group, &mut reported)?;
+    }
+
+    diagnostics.add_range(reported);
+
+    Ok(clauses)
 }
 
 /// Whether an entry names storage that no input of a call leads to.

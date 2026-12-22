@@ -16,7 +16,7 @@ pub(in crate::compilation) use symbol::{
     guarded_access_clauses, has_visible_generic_parameters, imported_call_facts, imported_declaration_template,
     imported_declaration_template_at, imported_implementation, imported_target_inputs, imported_type_requirements,
     own_entry_count, present_result_guards, static_group_predicate_clauses, static_guard_groups, symbol_ancestry,
-    target_mismatch, trusted_capability_use_errors, type_binder, type_scope, using_path_candidates,
+    target_mismatch, trusted_capability_use_errors, type_binder, type_group_clauses, type_scope, using_path_candidates,
     visible_generic_parameters, with_declaration_root,
 };
 pub(in crate::compilation) use value_type::bind_declared_value_type_templates;

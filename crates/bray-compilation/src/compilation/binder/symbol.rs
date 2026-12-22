@@ -31,7 +31,7 @@ pub(in crate::compilation) use contract::{
 };
 pub(in crate::compilation) use declaration_body::{
     ContractClauseEntries, bind_clause_unit, callable_clause_conditions, callable_postcondition_sources,
-    callable_requirement_source, checked_callable_type_contracts, clause_header, clauses_in_force,
+    callable_requirement_source, checked_callable_type_contracts, clause_header, clauses_in_force, type_group_clauses,
 };
 pub(in crate::compilation) use directive::bind_module_part_directives_for_selection;
 pub(in crate::compilation) use environment::{

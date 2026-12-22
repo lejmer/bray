@@ -50,22 +50,18 @@ impl InterfaceSemantics {
             .map(|index| &self.callable_signatures[index])
             .ok_or_else(|| broken_rule(Rule::ExecutionContractWithoutSignature, subject))?;
 
-        let input_count = signature.input_count();
+        let has_receiver = signature.signature().receiver().is_some();
+        let parameters = signature.signature().parameters().len();
 
-        self.validate_phase_inputs(contract.contract.phase_behaviors(), input_count, surface)?;
+        self.validate_phase_inputs(contract.contract.phase_behaviors(), has_receiver, parameters, surface)?;
 
         let execution = contract.contract.execution_contract();
 
         for domain in &*execution.domains {
-            validate_clause_roots(
-                &domain.clauses,
-                signature.signature().receiver().is_some(),
-                signature.signature().parameters().len(),
-                subject,
-            )?;
+            validate_clause_roots(&domain.clauses, has_receiver, parameters, subject)?;
         }
 
-        self.validate_execution_domains(execution, input_count, surface)?;
+        self.validate_execution_domains(execution, signature.input_count(), surface)?;
 
         validate_promise_domains(contract, execution, subject)
     }
@@ -346,12 +342,22 @@ pub(super) fn validate_promise_domains(
             entry.insert(condition);
         }
 
-        for property in promise.properties() {
-            if !execution.domains.iter().any(|domain| {
-                domain.properties.contains(property) && domain.entry.iter().copied().collect::<BTreeSet<_>>() == entry
-            }) {
-                return Err(broken_rule(Rule::PromiseWithoutDomain, subject));
-            }
+        let domains = execution
+            .domains
+            .iter()
+            .filter(|domain| domain.entry.iter().copied().collect::<BTreeSet<_>>() == entry)
+            .collect::<Vec<_>>();
+
+        let provides_properties = promise
+            .properties()
+            .iter()
+            .all(|property| domains.iter().any(|domain| domain.properties.contains(property)));
+
+        let provides_clauses =
+            promise.clauses().is_empty() || domains.iter().any(|domain| domain.clauses == *promise.clauses());
+
+        if !provides_properties || !provides_clauses {
+            return Err(broken_rule(Rule::PromiseWithoutDomain, subject));
         }
     }
 

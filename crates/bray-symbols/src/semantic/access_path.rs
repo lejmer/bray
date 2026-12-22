@@ -164,6 +164,12 @@ impl<I: SemanticIds> AccessClauses<I> {
         &self.isolated
     }
 
+    /// Returns only the `borrows(...)` and `writes(...)` clauses.
+    #[must_use]
+    pub fn without_isolated(self) -> Self {
+        Self { isolated: Arc::new([]), ..self }
+    }
+
     /// Returns the clauses that allow only what these and `other` both allow, with the postconditions of these.
     pub fn narrowed_by(&self, other: &Self) -> Self {
         let both = |left: &Option<Arc<[AccessPath<I>]>>, right: &Option<Arc<[AccessPath<I>]>>| {

@@ -30,13 +30,16 @@ impl<C: Copy> CallableExecutionObligation<C> {
     }
 }
 
-/// Execution promises that hold when the caller establishes additional entry predicates.
+/// Promises that hold when the caller establishes additional entry predicates.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub struct CallableExecutionPromise<I: SemanticIds = SymbolIds> {
     #[semantic(set)]
     entry: Arc<[PredicateSemanticSummary<I>]>,
     #[semantic(set)]
     properties: Arc<[ExecutionProperty]>,
+    /// What a call can keep and change then, within what the callable allows everywhere. There are no clauses when the
+    /// entry predicates don't limit it.
+    clauses: crate::AccessClauses<I>,
 }
 
 impl<I: SemanticIds> CallableExecutionPromise<I> {
@@ -48,7 +51,16 @@ impl<I: SemanticIds> CallableExecutionPromise<I> {
         Self {
             entry: sorted_unique_shared_slice(entry),
             properties: sorted_unique_shared_slice(properties),
+            clauses: crate::AccessClauses::default(),
         }
+    }
+
+    /// Attaches what a call can keep and change whenever every entry predicate holds.
+    #[must_use]
+    pub fn with_clauses(mut self, clauses: crate::AccessClauses<I>) -> Self {
+        self.clauses = clauses;
+
+        self
     }
 
     /// Returns the predicates a caller establishes to rely on the promise.
@@ -59,6 +71,16 @@ impl<I: SemanticIds> CallableExecutionPromise<I> {
     /// Returns the promised execution properties.
     pub fn properties(&self) -> &[ExecutionProperty] {
         &self.properties
+    }
+
+    /// Whether the promise includes a property.
+    pub fn promises(&self, property: ExecutionProperty) -> bool {
+        self.properties.iter().any(|promised| promised.implies(property))
+    }
+
+    /// Returns what a call can keep and change whenever every entry predicate holds.
+    pub const fn clauses(&self) -> &crate::AccessClauses<I> {
+        &self.clauses
     }
 }
 

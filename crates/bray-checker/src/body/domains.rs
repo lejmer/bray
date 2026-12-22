@@ -11,11 +11,13 @@ use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// The `when(...)` domains of declarations, whose entry conditions decide whether they apply.
 impl Obligations<'_> {
-    /// Whether the body proves the entry conditions of a domain of the callable that `call` calls.
+    /// Whether the body proves the entry conditions of a domain of the callable that `call` calls, when the conditions
+    /// `assumed` hold at its own entry.
     pub fn meets_entry(
         &self,
         call: MirOperationId,
         entry: &Arc<[ConstantTermId]>,
+        assumed: &[ConstantTermId],
     ) -> Result<bool, SemanticValueStoreError> {
         let location = BodyLocation::Operation(call);
 
@@ -28,8 +30,22 @@ impl Obligations<'_> {
             self.premises.promised(location, std::slice::from_ref(entry), terms)
         })?;
 
+        let mut known = if assumed.is_empty() {
+            None
+        } else {
+            let assumed = self.own_entry(assumed)?;
+
+            let Some(known) = self.premises.at_with_entry(self.known()?, location, &assumed) else {
+                return Ok(true);
+            };
+
+            Some(known)
+        };
+
         for condition in alternatives.iter().flatten() {
-            if !self.holds(location, condition)? {
+            let follows = known.as_mut().is_some_and(|known| self.premises.prove(known, condition));
+
+            if !follows && !self.holds(location, condition)? {
                 return Ok(false);
             }
         }
@@ -37,13 +53,19 @@ impl Obligations<'_> {
         Ok(true)
     }
 
+    /// Returns conditions on the entry of the body in terms of its inputs.
+    fn own_entry(&self, entry: &[ConstantTermId]) -> Result<Vec<ExecutionCondition>, SemanticValueStoreError> {
+        let inputs = self.premises.inputs.iter().map(|input| input.entry.clone()).collect::<Vec<_>>();
+
+        self.premises.decoded(entry, &inputs)
+    }
+
     /// Returns the blocks that control never gets to when some conditions hold at the entry of the body.
     pub(super) fn unreached_from(
         &self,
         entry: &[ConstantTermId],
     ) -> Result<BTreeSet<MirBlockId>, SemanticValueStoreError> {
-        let inputs = self.premises.inputs.iter().map(|input| input.entry.clone()).collect::<Vec<_>>();
-        let entry = self.premises.decoded(entry, &inputs)?;
+        let entry = self.own_entry(entry)?;
         let known = self.known()?;
 
         let is_unreached = |block: &MirBlockId| {

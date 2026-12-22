@@ -8,10 +8,10 @@ use bray_ir::{
     MirAnonymousCallableReference, MirCallTarget, MirOperand, MirOperationKind, MirPlaceEffect, MirStorageId,
     MirStorageKind, MirUnit, MirValueId, MirValueOrigin,
 };
-use bray_symbols::{BorrowKind, TypeData, TypeId};
+use bray_symbols::{AccessClauses, BorrowKind, CallablePhaseBehavior, CallableTypeData, TypeData, TypeId};
 
 use super::super::borrows::{TypeContents, called};
-use super::callable::{CallTerms, Callee};
+use super::callable::{CallTerms, CalleeSource};
 use crate::compilation::Compilation;
 use crate::compilation::binder::ClauseInputs;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -22,7 +22,7 @@ impl Compilation {
     pub(in crate::compilation::lowering) fn called_values(
         &self,
         mir: &MirUnit,
-    ) -> Result<HashMap<MirOperand, Callee>, FactQueryError> {
+    ) -> Result<HashMap<MirOperand, CalleeSource>, FactQueryError> {
         let values = self.semantic_value_store()?;
         let mut called_values = HashMap::new();
 
@@ -32,7 +32,7 @@ impl Compilation {
             };
 
             if let Some(lambda) = called_lambda(mir, value) {
-                called_values.insert(value.clone(), Callee::Lambda(lambda.clone()));
+                called_values.insert(value.clone(), CalleeSource::Lambda(lambda.clone()));
 
                 continue;
             }
@@ -40,36 +40,42 @@ impl Compilation {
             let ty = mir.operand_type(value).expect("a called value belongs to its body");
 
             if let TypeData::Callable(callable) = values.type_data(ty)
-                && !callable.phase_behaviors().body().clauses().is_empty()
+                && has_clauses(callable.phase_behaviors().body())
             {
-                called_values.insert(value.clone(), Callee::Value(ty));
+                called_values.insert(value.clone(), CalleeSource::Value(ty));
             }
         }
 
         Ok(called_values)
     }
 
-    /// Returns what a lambda says about the borrows it gets, like a function with the same declaration.
+    /// Returns what a lambda says about the borrows it gets, like a function with the same declaration, where the clauses
+    /// `limit` limit it more.
     pub(in crate::compilation::lowering) fn lambda_inputs(
         &self,
         key: &BoundUnitKey,
+        limit: Option<&AccessClauses>,
         places: &mut TypeContents,
         completions: &mut TypeContents,
         cancellation: &CancellationToken,
     ) -> Result<DeclaredInputs, FactQueryError> {
         let ty = self.anonymous_callable_type(key, cancellation)?;
-        let terms = self.value_terms(ty)?;
+        let clauses = self.value_clauses(ty, limit)?;
+        let terms = self.value_terms(ty, &clauses)?;
 
         self.inputs_of_terms(&terms, &terms, false, places, completions, cancellation)
     }
 
-    /// Returns what the clauses in the type of a callable value say about the borrows that a call gets.
+    /// Returns what the clauses in the type of a callable value say about the borrows that a call gets, where the clauses
+    /// `limit` limit it more.
     pub(super) fn value_inputs(
         &self,
         ty: TypeId,
+        limit: Option<&AccessClauses>,
         cancellation: &CancellationToken,
     ) -> Result<DeclaredInputs, FactQueryError> {
-        let terms = self.value_terms(ty)?;
+        let clauses = self.value_clauses(ty, limit)?;
+        let terms = self.value_terms(ty, &clauses)?;
 
         // The declaration behind the value can know the types that type parameters stand for.
         self.inputs_of_terms(
@@ -82,26 +88,48 @@ impl Compilation {
         )
     }
 
-    fn value_terms(&self, ty: TypeId) -> Result<CallTerms<'_>, FactQueryError> {
-        let TypeData::Callable(callable) = self.semantic_value_store()?.type_data(ty) else {
-            panic!("a callable value has a callable type: {ty:?}");
-        };
+    fn value_clauses(&self, ty: TypeId, limit: Option<&AccessClauses>) -> Result<AccessClauses, FactQueryError> {
+        let clauses = self.value_type(ty)?.phase_behaviors().body().clauses();
+
+        Ok(limit.map_or_else(|| clauses.clone(), |limit| clauses.narrowed_by(limit)))
+    }
+
+    fn value_terms<'terms>(
+        &self,
+        ty: TypeId,
+        clauses: &'terms AccessClauses,
+    ) -> Result<CallTerms<'terms>, FactQueryError> {
+        let callable = self.value_type(ty)?;
 
         Ok(CallTerms {
             inputs: ClauseInputs::of_type(callable),
             result: Some(callable.result()),
-            clauses: callable.phase_behaviors().body().clauses(),
+            clauses,
             ends_receiver: false,
         })
+    }
+
+    /// Returns the type of a callable value.
+    pub(in crate::compilation::lowering) fn value_type(&self, ty: TypeId) -> Result<&CallableTypeData, FactQueryError> {
+        let TypeData::Callable(callable) = self.semantic_value_store()?.type_data(ty) else {
+            panic!("a callable value has a callable type: {ty:?}");
+        };
+
+        Ok(callable)
     }
 }
 
 /// Returns what an operation relies on that calls one of the callable values in `called_values`.
 pub(in crate::compilation::lowering) fn called_value(
-    called_values: &HashMap<MirOperand, Callee>,
+    called_values: &HashMap<MirOperand, CalleeSource>,
     operation: &MirOperationKind,
-) -> Option<Callee> {
+) -> Option<CalleeSource> {
     called_values.get(indirect_callee(operation)?).cloned()
+}
+
+/// Whether a callable type states what a call can keep or change, for every call or where some entry predicates hold.
+fn has_clauses(body: &CallablePhaseBehavior) -> bool {
+    !body.clauses().is_empty() || body.execution_promises().iter().any(|promise| !promise.clauses().is_empty())
 }
 
 /// Returns the callable value that an operation calls, when it calls one.

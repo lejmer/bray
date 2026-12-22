@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_binder::SymbolQueryProvider;
-use bray_bound_tree::{BoundReferenceTarget, BoundUnitKey};
+use bray_bound_tree::{BoundReferenceTarget, BoundUnitKey, BoundUnitKind};
 use bray_checker::{ExecutionCondition, ExecutionDomain, execution_condition_term};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
@@ -9,10 +9,10 @@ use bray_source::SourceSpan;
 use bray_symbols::{
     AccessClauses, AnySymbolId, CallableConstness, CallableContractsQuery, CallableDefinitionId,
     CallableExecutionContract, CallableExecutionDomain, CallableInstanceData, CallableSignatureQuery, CallableSymbolId,
-    ConstantBinaryOperation, ConstantTermData, ConstantTermId, SymbolOrdinal, SymbolQueryRequest,
+    ConstantBinaryOperation, ConstantTermData, ConstantTermId, SymbolOrdinal, SymbolQueryRequest, TypeData,
 };
 
-use crate::compilation::binder::{binding_query_error, guarded_access_clauses};
+use crate::compilation::binder::{binding_query_error, guarded_access_clauses, type_group_clauses};
 use crate::compilation::{
     Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
 };
@@ -254,14 +254,43 @@ impl Compilation {
             return Ok(AccessClauses::default());
         };
 
-        let clauses = guarded_access_clauses(&self.binding_context(cancellation)?, callable, *group)
-            .map_err(binding_query_error)?;
+        guarded_access_clauses(&self.binding_context(cancellation)?, callable, *group)
+            .map(AccessClauses::without_isolated)
+            .map_err(binding_query_error)
+    }
 
-        Ok(AccessClauses::new(
-            clauses.borrows().map(Into::into),
-            clauses.writes().map(Into::into),
-            [],
-        ))
+    /// Returns what a call can keep and change on an entry domain of a declaration or a lambda whose guards limit it.
+    pub(in crate::compilation) fn unit_access_clauses(
+        &self,
+        key: &BoundUnitKey,
+        domain: &ExecutionDomain,
+        cancellation: &CancellationToken,
+    ) -> Result<AccessClauses, FactQueryError> {
+        let owner = self
+            .symbol_graph()?
+            .symbol_for_key(key.declared_owner())
+            .expect("a checked unit retains its declaration owner");
+
+        let (Some(group), true) = (domain.guards.last(), key.kind() == BoundUnitKind::AnonymousCallable) else {
+            return self.domain_access_clauses(owner, domain, cancellation);
+        };
+
+        let ty = self.anonymous_callable_type(key, cancellation)?;
+
+        let TypeData::Callable(callable) = self.semantic_value_store()?.type_data(ty) else {
+            panic!("a lambda has a callable type: {ty:?}");
+        };
+
+        type_group_clauses(
+            &self.binding_context(cancellation)?,
+            owner,
+            self.execution_declaration_node(key.source().syntax())?,
+            callable,
+            callable.phase_behaviors().body().clauses(),
+            *group,
+            &mut DiagnosticBag::new(),
+        )
+        .map_err(binding_query_error)
     }
 
     /// Returns the entry domains that a declaration states about what a call can keep and change, for its own generic

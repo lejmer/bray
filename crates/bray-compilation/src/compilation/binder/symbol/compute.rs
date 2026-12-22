@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use crate::compilation::binder::BindingQueryResult;
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_diagnostics::DiagnosticResult;
@@ -22,7 +20,7 @@ use bray_syntax::{
 use super::super::context::CompilationBindingContext;
 use super::binding::CompilationSymbolQueryEvaluator;
 use super::cache::CompilationSymbolSemantics;
-use super::clause_path::{ClauseInputs, resolve_access_clauses};
+use super::clause_path::{ClauseInputs, resolve_access_clauses, resolve_group_clauses};
 use super::environment::type_binder;
 use super::surface::{declaration_callable_surface, declaration_child, declaration_syntax};
 use crate::compilation::binder::symbol_query_contract_binding_error as query_contract;
@@ -649,19 +647,19 @@ pub(in crate::compilation) fn guarded_access_clauses(
 ) -> BindingQueryResult<bray_symbols::AccessClauses> {
     let signature = context.resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))?;
     let inputs = ClauseInputs::of_signature(signature.value(), context.semantic_values);
-    let mut clauses = signature.value().clauses().clone();
+    let groups = super::surface::guarded_access_path_clauses(context, callable.into_any(), guard)?;
 
-    // The base check reports an entry that names nothing.
+    // The query of the signature reports an entry that names nothing.
     let mut reported = bray_diagnostics::DiagnosticBag::new();
 
-    for group in super::surface::guarded_access_path_clauses(context, callable.into_any(), guard)? {
-        // Only the unconditional postconditions count.
-        let group = bray_binder::AccessPathClauses { isolated: Arc::default(), ..group };
-
-        clauses = resolve_access_clauses(context, callable.into_any(), &inputs, &clauses, &group, &mut reported)?;
-    }
-
-    Ok(clauses)
+    resolve_group_clauses(
+        context,
+        callable.into_any(),
+        &inputs,
+        signature.value().clauses(),
+        groups,
+        &mut reported,
+    )
 }
 
 fn bind_callable_signature(
@@ -726,6 +724,11 @@ fn bind_callable_signature(
         &access_paths,
         &mut diagnostics,
     )?;
+
+    // The groups that limit a call only sometimes are resolved where their guards hold. Here they only report errors.
+    for groups in surface.group_access_paths {
+        resolve_group_clauses(context, symbol, &inputs, &clauses, groups, &mut diagnostics)?;
+    }
 
     let invocation = if surface.has_body && !native_body {
         bray_symbols::CallableInvocation::Bray

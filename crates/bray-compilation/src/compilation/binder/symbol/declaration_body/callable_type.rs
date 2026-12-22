@@ -4,12 +4,12 @@ use bray_binder::{BindingQueryContext, BindingQueryError, bind_callable_type_cla
 use bray_bound_tree::{BoundSourceAnchor, BoundUnitId, BoundUnitKey};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    AccessClauses, AnySymbolId, CallablePhaseBehaviors, ConstantTermId, PredicateDomain, PredicateSemanticSummary,
-    SymbolName, TypeData, TypeExpressionTemplate, TypeId,
+    AccessClauses, AnySymbolId, CallablePhaseBehaviors, CallableTypeData, ConstantTermId, PredicateDomain,
+    PredicateSemanticSummary, SymbolName, TypeData, TypeExpressionTemplate, TypeId,
 };
 use bray_syntax::{SyntaxKind, SyntaxNodeView};
 
-use super::super::clause_path::{ClauseInputs, resolve_access_clauses};
+use super::super::clause_path::{ClauseInputs, resolve_access_clauses, resolve_group_clauses};
 use super::clause::{ContractClauseEntries, ContractClauseEntry};
 
 use crate::compilation::binder::{BindingQueryResult, CompilationBindingContext};
@@ -121,18 +121,8 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
         &mut diagnostics,
     )?;
 
-    let execution_promises = if selected_clauses.is_none() {
-        let promises = checked_callable_execution_promises(context, owner, syntax, template)?;
-
-        diagnostics.add_range(promises.diagnostics().iter().cloned());
-
-        promises.into_parts().0
-    } else {
-        Vec::new()
-    };
-
     // A guard only adds a condition for the clauses around it.
-    let clauses = if selected_clauses.is_none() {
+    let (clauses, execution_promises) = if selected_clauses.is_none() {
         let (clauses, clause_diagnostics) = bray_binder::bind_access_path_clauses(
             syntax,
             false,
@@ -145,9 +135,16 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
 
         let inputs = ClauseInputs::of_type(callable);
 
-        resolve_access_clauses(context, owner, &inputs, &AccessClauses::default(), &clauses, &mut diagnostics)?
+        let clauses =
+            resolve_access_clauses(context, owner, &inputs, &AccessClauses::default(), &clauses, &mut diagnostics)?;
+
+        let promises = checked_callable_execution_promises(context, owner, syntax, template, callable, &clauses)?;
+
+        diagnostics.add_range(promises.diagnostics().iter().cloned());
+
+        (clauses, promises.into_parts().0)
     } else {
-        AccessClauses::default()
+        (AccessClauses::default(), Vec::new())
     };
 
     let phases = callable
@@ -209,6 +206,8 @@ fn checked_callable_execution_promises(
     owner: AnySymbolId,
     syntax: SyntaxNodeView<'_>,
     template: &TypeExpressionTemplate,
+    callable: &CallableTypeData,
+    outer: &AccessClauses,
 ) -> BindingQueryResult<DiagnosticResult<Vec<bray_symbols::CallableExecutionPromise>>> {
     let declared = bray_checker::declared_execution_properties(syntax);
     let mut diagnostics = declared.diagnostics().clone();
@@ -219,17 +218,46 @@ fn checked_callable_execution_promises(
 
         diagnostics.add_range(checked.diagnostics().iter().cloned());
 
-        if domain.properties.is_empty() {
+        let group = *domain.guards.last().expect("a guarded domain has a group");
+
+        let clauses = match domain.access_clause {
+            Some(_) => type_group_clauses(context, owner, syntax, callable, outer, group, &mut diagnostics)?,
+            None => AccessClauses::default(),
+        };
+
+        if domain.properties.is_empty() && clauses.is_empty() {
             continue;
         }
 
-        execution_promises.push(bray_symbols::CallableExecutionPromise::new(
+        let promise = bray_symbols::CallableExecutionPromise::new(
             checked.value().invocation().predicate_requirements().iter().cloned(),
             domain.properties.iter().map(|property| property.property),
-        ));
+        );
+
+        execution_promises.push(promise.with_clauses(clauses));
     }
 
     Ok(DiagnosticResult::new(execution_promises, diagnostics))
+}
+
+/// Returns the clauses of a callable type or a lambda where the guard of the `when(...)` group at `group` holds. They
+/// allow what the `outer` clauses and each group on the way to that guard all allow.
+pub(in crate::compilation) fn type_group_clauses(
+    context: &CompilationBindingContext<'_>,
+    owner: AnySymbolId,
+    syntax: SyntaxNodeView<'_>,
+    callable: &CallableTypeData,
+    outer: &AccessClauses,
+    group: bray_declarations::SyntaxAnchor,
+    diagnostics: &mut DiagnosticBag,
+) -> BindingQueryResult<AccessClauses> {
+    let (parameters, _) = callable_type_clauses(syntax);
+
+    let is_constant = callable.constness() == bray_symbols::CallableConstness::Constant;
+    let groups = super::super::surface::group_access_path_clauses(syntax, group, false, is_constant, &parameters);
+
+    resolve_group_clauses(context, owner, &ClauseInputs::of_type(callable), outer, groups, diagnostics)
+        .map(AccessClauses::without_isolated)
 }
 
 type CallableTypeClause = (
