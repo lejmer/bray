@@ -1,0 +1,374 @@
+trusted module bray.standard_library_tests.ordered_sequence;
+
+using core.atomic;
+using std.bytes;
+using std.collection;
+using std.collection.DequeElementIndex;
+using std.collection.DequeOrderedSequence;
+using std.collection.ListElementIndex;
+using std.collection.ListOrderedSequence;
+using std.collection.ListReadIterable;
+using std.collection.ReadCursorIterator;
+using std.memory;
+using std.numeric;
+using std.order;
+using std.order.ArrayOrderedSequence;
+using std.order.SliceOrderedSequence;
+using std.testing;
+
+/// Orders by the key only, so that the position tells apart the values that compare equal.
+struct KeyedValue
+{
+    key: u32;
+    position: u32;
+    bytes: std.bytes.Buffer;
+}
+
+impl KeyedValueComparable = KeyedValue(Comparable<KeyedValue>)
+{
+    func compare(pos rhs: &KeyedValue) -> Ordering
+    {
+        return self.key.compare(&rhs.key);
+    }
+}
+
+func keyed_value(key: u32, position: u32) -> Result<KeyedValue, std.memory.MemoryLayoutError>
+{
+    let bytes: bytes<1> = [std.numeric.truncate_to<u8>(position)];
+
+    return Ok(
+        {
+            key = key,
+            position = position,
+            bytes = try std.bytes.Buffer.from_slice(&bytes[..]),
+        }
+    );
+}
+
+/// Returns the number after `state` in a fixed sequence without an obvious order.
+func scrambled(pos state: u32) -> u32
+{
+    return (state * 1103 + 377) % 65521;
+}
+
+const LARGE_COUNT: usize = 1000;
+
+trusted func scrambled_list() -> Result<std.collection.List<u32>, std.memory.MemoryLayoutError>
+{
+    let mut values: std.collection.List<u32> = try std.collection.List<u32>(capacity = LARGE_COUNT);
+    let mut state: u32 = 1;
+
+    for _ in 0..LARGE_COUNT
+    {
+        state = scrambled(state);
+
+        try values.push(state);
+    }
+
+    return Ok(values);
+}
+
+func assert_ascending(pos values: &[u32])
+{
+    for index in 1..values.length()
+    {
+        assert(values[index - 1] <= values[index]);
+    }
+}
+
+@test
+trusted func sort_stable_orders_a_large_list() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut values: std.collection.List<u32> = try scrambled_list();
+
+    values.sort_stable();
+
+    assert(values.length() == LARGE_COUNT);
+    assert_ascending(values.as_slice());
+
+    return Ok(unit);
+}
+
+@test
+trusted func sort_unstable_orders_a_large_list() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut values: std.collection.List<u32> = try scrambled_list();
+
+    values.sort_unstable();
+
+    assert(values.length() == LARGE_COUNT);
+    assert_ascending(values.as_slice());
+
+    return Ok(unit);
+}
+
+@test
+trusted func sort_stable_keeps_the_order_of_equal_owned_values() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut values: std.collection.List<KeyedValue> = try std.collection.List<KeyedValue>();
+    let count: u32 = 200;
+    let mut state: u32 = 1;
+
+    for position in 0..count
+    {
+        state = scrambled(state);
+
+        try values.push(try keyed_value(key = state % 7, position = position));
+    }
+
+    values.sort_stable();
+
+    for index in 1..values.length()
+    {
+        let previous: &KeyedValue = &values[index - 1];
+        let current: &KeyedValue = &values[index];
+
+        assert(previous.key < current.key || previous.key == current.key && previous.position < current.position);
+        assert(current.bytes.as_slice()[0] == std.numeric.truncate_to<u8>(current.position));
+    }
+
+    return Ok(unit);
+}
+
+@test
+trusted func sorting_leaves_empty_and_single_element_lists_unchanged() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut values: std.collection.List<u32> = try std.collection.List<u32>();
+
+    values.sort_stable();
+    values.sort_unstable();
+
+    assert(values.is_empty());
+
+    try values.push(7);
+    values.sort_stable();
+    values.sort_unstable();
+
+    assert(values.as_slice()[0] == 7);
+
+    return Ok(unit);
+}
+
+/// Creates a full deque whose values continue at the start of the storage after its first half.
+trusted func wrapped_deque(count: u32) -> Result<std.collection.Deque<KeyedValue>, std.memory.MemoryLayoutError>
+{
+    let mut values: std.collection.Deque<KeyedValue> = try std.collection.Deque<KeyedValue>(capacity = count as usize);
+
+    for _ in 0..count / 2
+    {
+        try values.push_back(try keyed_value(key = 0, position = 0));
+    }
+
+    let mut state: u32 = 1;
+
+    for position in 0..count
+    {
+        if values.length() == count as usize
+        {
+            for _ in 0..count / 2
+            {
+                _ = values.pop_front();
+            }
+        }
+
+        state = scrambled(state);
+
+        try values.push_back(try keyed_value(key = state % 11, position = position));
+    }
+
+    assert(values.length() == count as usize);
+    assert(values.capacity() == count as usize);
+
+    return Ok(values);
+}
+
+@test
+trusted func sort_stable_orders_a_wrapped_deque() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut values: std.collection.Deque<KeyedValue> = try wrapped_deque(count = 64);
+
+    values.sort_stable();
+
+    assert(values.length() == 64);
+
+    for index in 1..values.length()
+    {
+        let previous: &KeyedValue = &values[index - 1];
+        let current: &KeyedValue = &values[index];
+
+        assert(previous.key < current.key || previous.key == current.key && previous.position < current.position);
+    }
+
+    return Ok(unit);
+}
+
+@test
+trusted func sort_unstable_orders_a_wrapped_deque() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut values: std.collection.Deque<KeyedValue> = try wrapped_deque(count = 64);
+
+    values.sort_unstable();
+
+    for index in 1..values.length()
+    {
+        assert(values[index - 1].key <= values[index].key);
+    }
+
+    return Ok(unit);
+}
+
+@test
+trusted func deque_search_uses_logical_positions() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut values: std.collection.Deque<i32> = try std.collection.Deque<i32>(capacity = 3);
+
+    try values.push_back(0);
+    try values.push_back(0);
+    try values.push_back(1);
+
+    _ = values.pop_front();
+    _ = values.pop_front();
+
+    try values.push_back(5);
+    try values.push_back(9);
+
+    assert(values.capacity() == 3);
+    assert(values.find(&5) matches ?1);
+    assert(values.binary_search(&9) matches ?2);
+    assert(values.binary_search(&4) matches none);
+
+    return Ok(unit);
+}
+
+@test
+trusted func find_returns_the_first_equal_element() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut values: std.collection.List<i32> = try std.collection.List<i32>();
+
+    try values.push(4);
+    try values.push(2);
+    try values.push(2);
+
+    assert(values.find(&2) matches ?1);
+    assert(values.find(&3) matches none);
+
+    return Ok(unit);
+}
+
+@test
+trusted func binary_search_finds_every_element_of_a_sorted_list() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut values: std.collection.List<u32> = try std.collection.List<u32>();
+
+    let count: u32 = 33;
+
+    for value in 0..count
+    {
+        try values.push(value * 2);
+    }
+
+    for index in 0..values.length()
+    {
+        let value: u32 = values[index];
+        let absent: u32 = value + 1;
+
+        assert(std.testing.assert_present<usize>(values.binary_search(&value)) == index);
+        assert(values.binary_search(&absent) matches none);
+    }
+
+    return Ok(unit);
+}
+
+@test
+func arrays_sort_in_place()
+{
+    let mut values: [i32; 5] = [3, -1, 4, 1, -5];
+
+    values.sort_stable();
+
+    assert(values == [-5, -1, 1, 3, 4]);
+    assert(values.binary_search(&3) matches ?3);
+}
+
+@test
+func sorting_a_slice_leaves_the_rest_of_its_array_unchanged()
+{
+    let mut values: [i32; 5] = [9, 3, 2, 1, 0];
+    let middle: &mut [i32] = &mut values[1..4];
+
+    middle.sort_unstable();
+
+    assert(values == [9, 1, 2, 3, 0]);
+}
+
+/// Panics when it is compared while `fails` is set, and counts how often values are dropped.
+struct FallibleValue
+{
+    dropped: &core.atomic.Atomic<usize>;
+    key: u32;
+    fails: bool;
+
+    destruct()
+    {
+        core.atomic.store<usize, 4>(self.dropped, core.atomic.load<usize, 1>(self.dropped) + 1);
+    }
+}
+
+impl FallibleValueComparable = FallibleValue(Comparable<FallibleValue>)
+{
+    func compare(pos rhs: &FallibleValue) -> Ordering
+    {
+        if self.fails || rhs.fails
+        {
+            panic("this value cannot be compared");
+        }
+
+        return self.key.compare(&rhs.key);
+    }
+}
+
+@test
+trusted func a_failed_comparison_leaves_every_value_in_the_list() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let dropped = core.atomic.initialize<usize>(0);
+    let count: u32 = 40;
+
+    {
+        let mut values: std.collection.List<FallibleValue> = try std.collection.List<FallibleValue>();
+
+        for key in 0..count
+        {
+            try values.push(
+                {
+                    dropped = &dropped,
+                    key = count - key,
+                    fails = key == 37
+                }
+            );
+        }
+
+        let sorted: Result<unit, PanicReport> = catch
+        {
+            values.sort_stable();
+
+            yield unit;
+        };
+
+        _ = std.testing.assert_error<unit, PanicReport>(sorted);
+
+        let mut key_sum: u32 = 0;
+
+        for value in values
+        {
+            key_sum += value.key;
+        }
+
+        assert(values.length() == 40);
+        assert(key_sum == 820);
+        assert(core.atomic.load<usize, 1>(&dropped) == 0);
+    }
+
+    assert(core.atomic.load<usize, 1>(&dropped) == 40);
+
+    return Ok(unit);
+}

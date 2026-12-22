@@ -1,0 +1,57 @@
+module std.order;
+
+using std.memory;
+
+/// Searches and sorts the elements of a slice.
+impl SliceOrderedSequence = [T](OrderedSequence)
+    with(T: TotalOrder<T>)
+{
+    type Element = T;
+
+    func order_length() -> usize
+    {
+        return self.length();
+    }
+
+    func compare_indices(pos left: usize, pos right: usize) -> Ordering
+    {
+        return self[left].compare(&self[right]);
+    }
+
+    func compare_value(pos index: usize, pos value: &T) -> Ordering
+    {
+        return self[index].compare(value);
+    }
+
+    mut func swap_indices(pos left: usize, pos right: usize)
+    {
+        internal std.memory.swap_elements<T>(&mut self, left = left, right = right);
+    }
+}
+
+/// Searches and sorts the elements of an array.
+impl ArrayOrderedSequence = [T; N](OrderedSequence)
+    with(T: TotalOrder<T>)
+{
+    type Element = T;
+
+    func order_length() -> usize
+    {
+        return N;
+    }
+
+    func compare_indices(pos left: usize, pos right: usize) -> Ordering
+    {
+        return self[left].compare(&self[right]);
+    }
+
+    func compare_value(pos index: usize, pos value: &T) -> Ordering
+    {
+        return self[index].compare(value);
+    }
+
+    mut func swap_indices(pos left: usize, pos right: usize)
+    {
+        internal std.memory.swap_elements<T>(&mut self[..], left = left, right = right);
+    }
+}

@@ -57,6 +57,8 @@ fn propagated_nested_scope_exit_publishes_its_cleanup_plan() {
         include_str!("../../../../../../standard-library/std/src/memory/buffer.bray"),
         include_str!("../../../../../../standard-library/std/src/memory/function.bray"),
         include_str!("../../../../../../standard-library/std/src/bytes/buffer.bray"),
+        include_str!("../../../../../../standard-library/std/src/order/ordering.bray"),
+        include_str!("../../../../../../standard-library/std/src/order/sequence.bray"),
         include_str!("../../../../../../standard-library/std/src/collection/slot.bray"),
         include_str!("../../../../../../standard-library/std/src/collection/list.bray"),
         include_str!("../../../../../../standard-library/std/src/collection/deque.bray"),
