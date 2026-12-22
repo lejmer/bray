@@ -200,6 +200,8 @@ define_catalog_enum! {
         SelfContainedCondition => "SelfContainedCondition",
         /// Tests whether a value of a type can end anywhere.
         DisposableCondition => "DisposableCondition",
+        /// Tests whether two access paths name the same storage.
+        SameStorageCondition => "SameStorageCondition",
         /// Observes whether cancellation is requested for the current run.
         CurrentRunCancellationObservation => "CurrentRunCancellationObservation",
         /// Propagates cancellation to the current run boundary.
@@ -591,6 +593,7 @@ mod tests {
             ImplementationHook::TransferableCondition,
             ImplementationHook::SelfContainedCondition,
             ImplementationHook::DisposableCondition,
+            ImplementationHook::SameStorageCondition,
             ImplementationHook::CurrentRunCancellationObservation,
             ImplementationHook::CurrentRunCancellationPropagation,
             ImplementationHook::BlockingAnnouncement,

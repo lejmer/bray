@@ -268,7 +268,13 @@ fn predicate_condition(
 
     let condition = ExecutionCondition::predicate(predicate, arguments);
 
-    if declared.is_some_and(|declared| declared.domain() == bray_symbols::PredicateDomain::Trusted) {
+    // Contents say nothing about storage, so what a condition says about storage takes evidence too.
+    if declared.is_some_and(|declared| {
+        matches!(
+            declared.domain(),
+            bray_symbols::PredicateDomain::Storage | bray_symbols::PredicateDomain::Trusted
+        )
+    }) {
         ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(condition)))
     } else {
         condition

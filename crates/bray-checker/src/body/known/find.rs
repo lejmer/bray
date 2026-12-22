@@ -301,10 +301,11 @@ impl BodyPremises<'_> {
     }
 
     /// Returns what ordinary proofs learn from a condition that holds. They don't use its trusted parts, but a count that
-    /// trusted evidence speaks of is within the size limit.
+    /// trusted evidence speaks of is within the size limit, and places that are the same storage contain the same.
     pub(super) fn held(&self, condition: &ExecutionCondition) -> impl Iterator<Item = Fact> {
         std::iter::once(condition.ordinary_part(true))
             .chain(self.groups.types().size_bounds(self.constants, condition))
+            .chain(self.groups.types().same_contents(self.constants, condition))
             .map(|condition| (condition, true))
     }
 

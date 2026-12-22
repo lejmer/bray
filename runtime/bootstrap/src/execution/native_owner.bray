@@ -215,7 +215,7 @@ trusted internal func owner_entry_scope(pos owner: &Owner) -> EntryScope
     )
     uses(intrinsic)
 {
-    let same =
+    let is_current =
     {
         let selected = current();
 
@@ -225,9 +225,9 @@ trusted internal func owner_entry_scope(pos owner: &Owner) -> EntryScope
         );
     };
 
-    let mut scope = entry_scope(!same);
+    let mut scope = entry_scope(!is_current);
 
-    if same || scope.status != 0
+    if is_current || scope.status != 0
     {
         return scope;
     }

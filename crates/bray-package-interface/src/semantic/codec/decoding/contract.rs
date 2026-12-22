@@ -81,6 +81,7 @@ mod tests {
             (1, bray_symbols::PredicateDomain::Value),
             (2, bray_symbols::PredicateDomain::Trusted),
             (3, bray_symbols::PredicateDomain::Execution),
+            (4, bray_symbols::PredicateDomain::Storage),
         ] {
             let predicate =
                 PredicateSemanticSummary::new().with_condition(Some(crate::InterfaceConstantTermId::new(7)), domain);
@@ -99,8 +100,8 @@ mod tests {
             assert_eq!(decode([1, 7, tag, 0]), Ok(predicate));
 
             assert_eq!(
-                decode([1, 7, 4, 0]),
-                Err(invalid_discriminant(InterfaceValidationField::Declaration, 4))
+                decode([1, 7, 5, 0]),
+                Err(invalid_discriminant(InterfaceValidationField::Declaration, 5))
             );
         }
     }

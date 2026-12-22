@@ -17,6 +17,8 @@ pub(super) struct CallInputs {
     pub(super) before: Vec<ExecutionCondition>,
     /// The inputs and then the result, once the call has completed.
     pub(super) after: Vec<ExecutionCondition>,
+    /// The operation after which the call has completed, when it always has then.
+    pub(super) completion: Option<MirOperationId>,
 }
 
 impl BodyPremises<'_> {
@@ -35,9 +37,13 @@ impl BodyPremises<'_> {
 
             owners.visit_block(*block, |location, terms| {
                 if let Some(call) = started.take() {
+                    let starts_frame = call.completion() == call.operation && frames.contains_key(&call.operation);
+
                     let inputs = CallInputs {
                         before: call.before(),
                         after: call.after(self, terms),
+                        completion: (!starts_frame && call.completed_when(self, terms).is_none())
+                            .then(|| call.completion()),
                     };
 
                     // The call of a frame completes where the body awaits it, and its result is the awaited one.
@@ -115,6 +121,17 @@ impl BodyPremises<'_> {
         calls: &HashMap<MirOperationId, CallInputs>,
         edges: &HashMap<MirBlockId, Vec<MetEdge>>,
     ) -> Result<KnownFacts, SemanticValueStoreError> {
+        self.with_met_owners(known, edges, |block| self.reached_by_calls(block, calls))
+    }
+
+    /// Returns what is known with what the names that paths meet with stand for on each path, and with what the
+    /// operations of each block add.
+    pub(super) fn with_met_owners(
+        &self,
+        known: &KnownFacts,
+        edges: &HashMap<MirBlockId, Vec<MetEdge>>,
+        operations: impl Fn(MirBlockId) -> Result<Vec<OperationFacts>, SemanticValueStoreError>,
+    ) -> Result<KnownFacts, SemanticValueStoreError> {
         let mut known = known.clone();
         let mut blocks = known.blocks.iter().map(|_| BlockFacts::default()).collect::<Box<[_]>>();
 
@@ -135,10 +152,7 @@ impl BodyPremises<'_> {
                 _ => Vec::new(),
             };
 
-            blocks[block_index(*block)] = BlockFacts {
-                start,
-                operations: self.reached_by_calls(*block, calls)?,
-            };
+            blocks[block_index(*block)] = BlockFacts { start, operations: operations(*block)? };
         }
 
         for (known, added) in known.blocks.iter_mut().zip(blocks) {

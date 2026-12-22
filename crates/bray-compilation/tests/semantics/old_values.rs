@@ -127,7 +127,7 @@ fn a_promise_can_speak_of_an_owned_input_that_the_body_changes_or_moves() {
                 return value;
             }
 
-            func same(pos mut value: usize) -> usize ensures(result == old.value)
+            func unchanged(pos mut value: usize) -> usize ensures(result == old.value)
             {
                 value = 0;
 
@@ -284,9 +284,9 @@ fn trait_members_callable_types_and_lambdas_can_promise_something_about_earlier_
                     return value;
                 };
 
-                let same = lambda(pos mut value: usize) -> usize ensures(result == old.value) { value = 0; return value; };
+                let unchanged = lambda(pos mut value: usize) -> usize ensures(result == old.value) { value = 0; return value; };
 
-                _ = same(1);
+                _ = unchanged(1);
 
                 return next(2);
             }

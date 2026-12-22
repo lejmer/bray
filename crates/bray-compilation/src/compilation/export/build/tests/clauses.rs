@@ -152,3 +152,38 @@ fn a_clause_of_another_package_can_name_a_trait_predicate_on_a_type() {
         [DiagnosticKind::CheckingRequirementNotProven],
     );
 }
+
+#[test]
+fn a_caller_knows_the_storage_that_another_package_promises() {
+    assert_execution_consumer_checks(
+        r#"
+            module api;
+
+            struct Machine { mut state: u32; }
+
+            func state_of(pos machine: &Machine) -> &u32
+                ensures(same(result.*, machine.state))
+            {
+                return &machine.state;
+            }
+
+            func need_state(pos machine: &Machine, pos state: &u32)
+                requires(same(state.*, machine.state))
+            {
+            }
+        "#,
+        r#"
+            module app;
+
+            using example.package.api;
+
+            func pass(pos machine: &example.package.api.Machine)
+            {
+                let state = example.package.api.state_of(machine);
+
+                example.package.api.need_state(machine, state);
+                example.package.api.need_state(machine, &machine.state);
+            }
+        "#,
+    );
+}

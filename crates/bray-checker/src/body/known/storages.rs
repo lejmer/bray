@@ -1,0 +1,425 @@
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap};
+
+use bray_bound_tree::BoundOperator;
+use bray_ir::MirOperationId;
+use bray_symbols::{
+    ConstantTermData, ConstantTermId, PredicateDefinitionSymbolId, PredicateDomain, PredicateInstanceData,
+    PredicateSemanticSummary, SemanticValueStore, SemanticValueStoreError, TypeData,
+};
+
+use super::find::{BodyPremises, Fact, KnownFacts, OperationFacts};
+use super::inputs::BodyInput;
+use super::operations::ContractCall;
+use super::owners::CallInputs;
+use super::trusted::{Completions, conjuncts};
+use crate::body::accesses::source;
+use crate::body::dataflow::BodyLocation;
+use crate::body::facts::block_index;
+use crate::body::obligations::{UnprovenPostcondition, UnprovenRequirement};
+use crate::body::parts::overlay;
+use crate::body::terms::BodyTerms;
+use crate::execution_guarantees::{OwnerInputs, TrustedArguments, decode_trusted, only_type_argument};
+use crate::{ExecutionCondition, ExecutionConditionKind as K};
+
+/// The conditions about storage that a body has to prove and doesn't.
+#[derive(Default)]
+pub(in crate::body) struct UnprovenStorage {
+    pub(in crate::body) requirements: Vec<UnprovenRequirement>,
+    pub(in crate::body) postconditions: Vec<UnprovenPostcondition>,
+}
+
+/// Whether a condition says that two places name the same storage, or that they don't. `same` is the built-in predicate
+/// that says so.
+pub fn names_storage(
+    values: &SemanticValueStore,
+    same: PredicateDefinitionSymbolId,
+    condition: ConstantTermId,
+) -> bool {
+    match values.constant_term_data(condition) {
+        ConstantTermData::Typed { term: operand, .. } | ConstantTermData::Unary { operand, .. } => {
+            names_storage(values, same, *operand)
+        }
+        ConstantTermData::Binary { left, right, .. } => {
+            names_storage(values, same, *left) || names_storage(values, same, *right)
+        }
+        ConstantTermData::PredicateCall { predicate, .. } => predicate.definition() == same,
+        _ => false,
+    }
+}
+
+/// Finds which places of a body name the same storage.
+///
+/// The terms of a body stand for what its values contain, so equal terms don't show that two places are the same. Here
+/// the terms name storage instead. What they say about each other comes from the body's own `requires`, from what its
+/// calls promise and from the paths that meet. It never ends, because such a name always means the same storage.
+struct Storages<'a, 'body> {
+    premises: &'a BodyPremises<'body>,
+    terms: BodyTerms<'body>,
+    same: PredicateDefinitionSymbolId,
+    /// The arguments of the trusted predicates in the conditions. Each of them names storage here.
+    arguments: BTreeMap<PredicateInstanceData, Box<[bool]>>,
+}
+
+/// The inputs of a condition, by what they contain and by the storage that they name.
+#[derive(Clone, Copy)]
+pub(super) struct NamedInputs<'a> {
+    pub(super) contents: &'a [ExecutionCondition],
+    /// What they were when the call or the body started, when that is known apart.
+    pub(super) entry: Option<&'a [ExecutionCondition]>,
+    pub(super) named: &'a [ExecutionCondition],
+    pub(super) named_entry: Option<&'a [ExecutionCondition]>,
+}
+
+impl BodyPremises<'_> {
+    /// Whether a condition says something about which storage a place names.
+    pub(super) fn names_storage(&self, condition: ConstantTermId) -> bool {
+        let same = self.groups.types().same_storage;
+
+        same.is_some_and(|same| names_storage(self.constants, same, condition))
+    }
+
+    /// Returns what the body has to prove about storage and doesn't: the requirements of its calls and the promises of
+    /// its own declaration.
+    pub(in crate::body) fn unproven_storage_clauses<'known>(
+        &self,
+        known: impl FnOnce() -> Result<&'known KnownFacts, SemanticValueStoreError>,
+    ) -> Result<UnprovenStorage, SemanticValueStoreError> {
+        let mut unproven = UnprovenStorage::default();
+
+        let calls = self.calls_that_require_storage();
+
+        let promises = (0..)
+            .zip(self.clauses.ensures)
+            .filter_map(|(clause, promise)| Some((clause, promise.condition?, promise.domain)))
+            .filter(|(_, condition, _)| self.names_storage(*condition))
+            .collect::<Vec<_>>();
+
+        let Some(same) = self.groups.types().same_storage else {
+            return Ok(unproven);
+        };
+
+        if calls.is_empty() && promises.is_empty() {
+            return Ok(unproven);
+        }
+
+        let arguments = self.trusted.owned_arguments.iter();
+
+        let storages = Storages {
+            premises: self,
+            terms: self.terms.of_storage(self.groups.types()),
+            same,
+            arguments: arguments
+                .map(|(predicate, arguments)| (*predicate, vec![true; arguments.len()].into()))
+                .collect(),
+        };
+
+        let speaks = |_: MirOperationId, operation: &bray_ir::MirOperation| {
+            ContractCall::of(operation).is_some_and(|call| self.speaks_of_storage(&call))
+        };
+
+        let contents = self.owners_of_calls(self.terms, speaks);
+        let named = self.owners_of_calls(&storages.terms, speaks);
+        let known = storages.known(known()?, &contents, &named)?;
+
+        for (operation, call) in calls {
+            let location = BodyLocation::Operation(operation);
+            let inputs = NamedInputs::before(&contents[&operation], &named[&operation]);
+            let mut facts = self.at(&known, location);
+
+            for requirement in self.requirements_of_storage(&call) {
+                let condition = requirement.condition().expect("a condition that names storage exists");
+                let goals = storages.goals(condition, requirement.domain(), inputs)?;
+                let count = goals.len();
+
+                let Some((part, _)) = goals.into_iter().find(|(_, goal)| !self.prove(&mut facts, goal)) else {
+                    continue;
+                };
+
+                unproven.requirements.push(UnprovenRequirement {
+                    operation,
+                    source: source(self.unit, location),
+                    callable: call.callable(),
+                    cleanup: call.is_cleanup(),
+                    memory: call.is_memory(),
+                    domain: PredicateDomain::Storage,
+                    condition: Some(condition),
+                    missing: (count > 1).then_some(part),
+                    evidence_ends: Vec::new(),
+                });
+            }
+        }
+
+        if promises.is_empty() {
+            return Ok(unproven);
+        }
+
+        let completions = Completions::of(self, &storages.terms);
+
+        for (location, inputs) in completions.inputs() {
+            let mut facts = self.at(&known, location);
+
+            for (clause, condition, domain) in &promises {
+                let goals = storages.goals(*condition, *domain, inputs)?;
+
+                if !goals.iter().all(|(_, goal)| self.prove(&mut facts, goal)) {
+                    unproven.postconditions.push(UnprovenPostcondition {
+                        clause: *clause,
+                        source: source(self.unit, location),
+                        evidence_ends: Vec::new(),
+                    });
+                }
+            }
+        }
+
+        Ok(unproven)
+    }
+
+    /// Returns the calls that need two places to be the same storage, or to be apart.
+    fn calls_that_require_storage(&self) -> Vec<(MirOperationId, ContractCall<'_>)> {
+        self.facts
+            .order()
+            .iter()
+            .flat_map(|block| self.block(*block).operations())
+            .filter_map(|id| Some((*id, ContractCall::of(self.operation(*id))?)))
+            .filter(|(_, call)| self.requirements_of_storage(call).next().is_some())
+            .collect()
+    }
+
+    fn requirements_of_storage<'a>(
+        &self,
+        call: &ContractCall<'a>,
+    ) -> impl Iterator<Item = &'a PredicateSemanticSummary> {
+        let requirements = call.behaviors.invocation().predicate_requirements().iter();
+
+        requirements.filter(|requirement| requirement.condition().is_some_and(|term| self.names_storage(term)))
+    }
+
+    fn speaks_of_storage(&self, call: &ContractCall<'_>) -> bool {
+        self.requirements_of_storage(call).next().is_some()
+            || call
+                .behaviors
+                .body()
+                .predicate_guarantees()
+                .iter()
+                .any(|promise| promise.condition().is_some_and(|term| self.names_storage(term)))
+    }
+}
+
+impl Storages<'_, '_> {
+    /// Returns what the body knows, with what it knows about storage.
+    fn known(
+        &self,
+        known: &KnownFacts,
+        contents: &HashMap<MirOperationId, CallInputs>,
+        named: &HashMap<MirOperationId, CallInputs>,
+    ) -> Result<KnownFacts, SemanticValueStoreError> {
+        let premises = self.premises;
+
+        let edges = premises
+            .facts
+            .order()
+            .iter()
+            .filter(|block| premises.facts.entry_count(**block) > 1)
+            .filter_map(|block| Some((*block, premises.owner_edges(&self.terms, *block)?)))
+            .collect();
+
+        let mut completed = HashMap::<MirOperationId, Vec<Fact>>::new();
+
+        for (operation, named) in named {
+            let contents = &contents[operation];
+            let call = ContractCall::of(premises.operation(*operation));
+
+            let (Some(call), Some(completion)) = (call, named.completion) else {
+                continue;
+            };
+
+            let inputs = NamedInputs {
+                contents: &contents.after,
+                entry: Some(&contents.before),
+                named: &named.after,
+                named_entry: Some(&named.before),
+            };
+
+            let promises = call.behaviors.body().predicate_guarantees().iter();
+
+            for condition in promises.filter_map(|summary| summary.condition()) {
+                let fact = self.fact(condition, inputs)?;
+
+                completed
+                    .entry(completion)
+                    .or_default()
+                    .extend(fact.map(|fact| premises.cleanups.promised(*operation, fact)));
+            }
+        }
+
+        let mut known = premises.with_met_owners(known, &edges, |block| {
+            let operations = premises.block(block).operations().iter();
+
+            let mut facts = Vec::new();
+
+            for operation in operations {
+                let started = match (contents.get(operation), named.get(operation)) {
+                    (Some(contents), Some(named)) => {
+                        let call = ContractCall::of(premises.operation(*operation));
+                        let requirements = call.iter().flat_map(|call| premises.requirements_of_storage(call));
+                        let inputs = NamedInputs::before(contents, named);
+
+                        requirements
+                            .filter_map(|summary| summary.condition())
+                            .filter_map(|condition| self.fact(condition, inputs).transpose())
+                            .collect::<Result<Vec<_>, _>>()?
+                    }
+                    _ => Vec::new(),
+                };
+
+                let completed = completed.get(operation).cloned().unwrap_or_default();
+
+                if !started.is_empty() || !completed.is_empty() {
+                    facts.push(OperationFacts { operation: *operation, started, completed });
+                }
+            }
+
+            Ok(facts)
+        })?;
+
+        let named = BodyInput::of(premises.unit, &self.terms, &premises.clauses);
+        let entry = &mut known.blocks[block_index(premises.unit.entry())].start;
+
+        for clause in premises.entry_clauses() {
+            let (contents, contents_entry) = premises.clause_inputs(&clause, &premises.inputs);
+
+            let (named, named_entry) = premises.clause_inputs(&clause, &named);
+
+            let inputs = NamedInputs {
+                contents: &contents,
+                entry: contents_entry.as_deref(),
+                named: &named,
+                named_entry: named_entry.as_deref(),
+            };
+
+            entry.extend(self.fact(clause.condition, inputs)?);
+        }
+
+        Ok(known)
+    }
+
+    /// Returns what a condition that holds says about storage.
+    fn fact(
+        &self,
+        condition: ConstantTermId,
+        inputs: NamedInputs<'_>,
+    ) -> Result<Option<Fact>, SemanticValueStoreError> {
+        if !self.premises.names_storage(condition) {
+            return Ok(None);
+        }
+
+        let condition = self.decode(condition, inputs)?;
+
+        let said = self.read(&condition, &mut |left, right| {
+            ExecutionCondition::value_alias(left.clone(), right.clone())
+        });
+
+        Ok(Some((said.ordinary_part(true), true)))
+    }
+
+    /// Returns the parts of a condition that have to follow from what is known about storage, and what each of them says.
+    /// Trusted evidence proves the other parts of a trusted condition.
+    fn goals(
+        &self,
+        condition: ConstantTermId,
+        domain: PredicateDomain,
+        inputs: NamedInputs<'_>,
+    ) -> Result<Vec<(ConstantTermId, ExecutionCondition)>, SemanticValueStoreError> {
+        conjuncts(self.premises.constants, condition)
+            .into_iter()
+            .filter(|part| domain == PredicateDomain::Storage || self.premises.names_storage(*part))
+            .map(|part| {
+                let condition = self.decode(part, inputs)?;
+
+                // Where the references in a place lead now makes no difference for which place it is.
+                let goal = self.read(&condition, &mut |left, right| {
+                    let whole = ExecutionCondition::value_alias(left.clone(), right.clone());
+                    let place = ExecutionCondition::value_alias(overlay(left).0.clone(), overlay(right).0.clone());
+
+                    if whole.is_unknown() || whole == place {
+                        place
+                    } else {
+                        ExecutionCondition::operation(BoundOperator::LogicalOr, vec![whole, place])
+                    }
+                });
+
+                Ok((part, goal))
+            })
+            .collect()
+    }
+
+    fn decode(
+        &self,
+        condition: ConstantTermId,
+        inputs: NamedInputs<'_>,
+    ) -> Result<ExecutionCondition, SemanticValueStoreError> {
+        let others = RefCell::default();
+
+        let owners = OwnerInputs {
+            current: inputs.named,
+            entry: inputs.named_entry,
+            trusted: Some(TrustedArguments { owned_arguments: &self.arguments, others: &others }),
+        };
+
+        decode_trusted(self.premises.constants, condition, inputs.contents, inputs.entry, owners)
+    }
+
+    /// Returns a condition with `same` for each place where it says that two terms name the same storage. Nothing else
+    /// that is trusted has a meaning here.
+    fn read(
+        &self,
+        condition: &ExecutionCondition,
+        same: &mut impl FnMut(&ExecutionCondition, &ExecutionCondition) -> ExecutionCondition,
+    ) -> ExecutionCondition {
+        if !condition.contains_trusted() {
+            return condition.clone();
+        }
+
+        let K::Trusted(trusted) = condition.kind() else {
+            return condition.map_children(|part| self.read(part, same));
+        };
+
+        if let K::Predicate(predicate, places) = trusted.kind()
+            && predicate.definition() == self.same
+            && let [left, right] = &places[..]
+            && names_place(left)
+            && names_place(right)
+            // A term stands for what a reference reaches, and not for the storage of the reference itself.
+            && only_type_argument(self.premises.constants, predicate.substitution())
+                .is_some_and(|ty| !matches!(self.premises.constants.type_data(ty), TypeData::Borrow { .. }))
+        {
+            same(left, right)
+        } else {
+            ExecutionCondition::unknown()
+        }
+    }
+}
+
+impl<'a> NamedInputs<'a> {
+    fn before(contents: &'a CallInputs, named: &'a CallInputs) -> Self {
+        Self {
+            contents: &contents.before,
+            entry: None,
+            named: &named.before,
+            named_entry: None,
+        }
+    }
+}
+
+/// Whether a term is a place of the body, and not a value that has no storage.
+fn names_place(term: &ExecutionCondition) -> bool {
+    match term.kind() {
+        K::BodyOwner(..) => true,
+        K::Constructed(whole, _)
+        | K::Projection(_, whole)
+        | K::Element(whole, _)
+        | K::Slice { sequence: whole, .. } => names_place(whole),
+        _ => false,
+    }
+}

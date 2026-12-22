@@ -96,7 +96,9 @@ impl TermAnalysis<'_> {
             ExecutionConditionKind::BodyValue(BodyValueName::Address(_) | BodyValueName::ReborrowAddress(_), _)
         );
 
-        if self.reading == Reading::Contents || is_address || self.holds_borrows_only(ty) {
+        if self.reading == Reading::Storage {
+            self.without_storage(ty, term)
+        } else if self.reading == Reading::Contents || is_address || self.holds_borrows_only(ty) {
             term
         } else {
             ExecutionCondition::unknown()

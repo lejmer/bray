@@ -20,6 +20,7 @@ mod paths;
 mod promises;
 mod requirements;
 mod sizes;
+mod storages;
 mod trusted;
 
 pub use calls::predicate_facts;
@@ -33,3 +34,4 @@ pub(super) use inputs::BodyInput;
 pub(super) use operations::ContractCall;
 pub(super) use promises::{compare, integer};
 pub(super) use requirements::ImpliedFacts;
+pub use storages::names_storage;

@@ -121,7 +121,7 @@ fn a_function_value_that_cannot_reach_itself_is_accepted() {
         "#,
         "trait Step { func step(pos other: &view Step); }",
         // A view can't call a method that names the implementing type.
-        "trait Same { func size() -> usize executes(total); func same(pos other: &Self) -> bool executes(total); }",
+        "trait Same { func size() -> usize executes(total); func unchanged(pos other: &Self) -> bool executes(total); }",
         "trait Copy { func copy() -> &view Copy executes(total); }",
     ] {
         assert_eq!(reported(declarations), [], "{declarations}");

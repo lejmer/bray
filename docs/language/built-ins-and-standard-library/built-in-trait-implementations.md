@@ -110,12 +110,12 @@ Trait views and callable types have no built-in `Equatable` or `Comparable` impl
 
 ```bray
 let pair = (1, "one");
-let same = pair == (1, "one");
+let is_equal = pair == (1, "one");
 let first: u32? = none;
 let ordered = first < 7;
 ```
 
-`same` is `true`. `ordered` is `true`, because an absent value comes before a present one.
+`is_equal` is `true`. `ordered` is `true`, because an absent value comes before a present one.
 
 ## Navigation
 

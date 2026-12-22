@@ -12,14 +12,22 @@ impl TermAnalysis<'_> {
     /// Returns the term of an operand in a state.
     pub fn operand(&self, state: &TermState, operand: &MirOperand) -> ExecutionCondition {
         match operand {
-            MirOperand::Value(value) => state.values[slot(value.slot())]
-                .clone()
-                .unwrap_or_else(|| self.opaque_value(*value)),
+            MirOperand::Value(value) => {
+                let term = state.values[slot(value.slot())]
+                    .clone()
+                    .unwrap_or_else(|| self.opaque_value(*value));
+
+                let ty = self.unit.value(*value).expect("a value belongs to its body").ty();
+
+                self.without_storage(ty, term)
+            }
             MirOperand::Copy(place) => self
                 .place(state, place)
                 .map_or_else(ExecutionCondition::unknown, |term| self.copied(term, place.ty())),
-            MirOperand::Move(place) => self.place(state, place).unwrap_or_else(ExecutionCondition::unknown),
-            _ if self.reading == Reading::Owners => ExecutionCondition::unknown(),
+            MirOperand::Move(place) => self
+                .place(state, place)
+                .map_or_else(ExecutionCondition::unknown, |term| self.without_storage(place.ty(), term)),
+            _ if self.reading != Reading::Contents => ExecutionCondition::unknown(),
             constant => self.constant(constant),
         }
     }
@@ -29,10 +37,10 @@ impl TermAnalysis<'_> {
     pub(super) fn index(&self, state: &TermState, operand: &MirOperand) -> ExecutionCondition {
         match (self.reading, operand) {
             (Reading::Contents, _) => self.operand(state, operand),
-            (Reading::Owners, MirOperand::Value(_) | MirOperand::Copy(_) | MirOperand::Move(_)) => {
+            (_, MirOperand::Value(_) | MirOperand::Copy(_) | MirOperand::Move(_)) => {
                 self.indices.get(operand).cloned().unwrap_or_else(ExecutionCondition::unknown)
             }
-            (Reading::Owners, constant) => self.constant(constant),
+            (_, constant) => self.constant(constant),
         }
     }
 

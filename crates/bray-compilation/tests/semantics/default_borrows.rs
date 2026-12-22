@@ -14,7 +14,7 @@ const DECLARATIONS: &str = r#"
 
     static ZERO: Zero = { id = 0 };
 
-    func same(pos item: &Item) -> &Item { return item; }
+    func unchanged(pos item: &Item) -> &Item { return item; }
     func hold(pos item: &Item) -> Holder { return { item = item }; }
     func zero(pos item: &Item) -> &i32 borrows() { return &ZERO.id; }
     func end(pos item: Item) {}
@@ -37,7 +37,7 @@ fn a_default_keeps_only_the_borrows_that_its_expression_makes() {
         ("&ZERO.id", true),
         ("zero(item)", true),
         ("&item.id", false),
-        ("&same(item).id", false),
+        ("&unchanged(item).id", false),
         ("&hold(item).item.id", false),
         ("if item.id > 0 { yield &item.id; } else { yield &ZERO.id; }", false),
     ] {
@@ -92,7 +92,7 @@ fn a_default_passes_on_what_an_omitted_argument_of_its_own_call_borrows() {
 fn a_result_cannot_keep_what_a_default_borrows_from_an_owned_argument() {
     for (parameters, result) in [
         ("pos item: Item, pos kept: &Item = &item", "kept"),
-        ("pos item: Item, pos kept: &Item = same(&item)", "kept"),
+        ("pos item: Item, pos kept: &Item = unchanged(&item)", "kept"),
         ("pos item: Item, pos first: &Item = &item, pos kept: &Item = first", "kept"),
         ("pos item: Item, pos kept: Holder = hold(&item)", "kept.item"),
     ] {

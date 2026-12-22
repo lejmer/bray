@@ -73,10 +73,7 @@ impl Compilation {
                     })
                     .transpose()?;
 
-                Ok(Postcondition {
-                    condition,
-                    trusted: requirement.domain() == PredicateDomain::Trusted,
-                })
+                Ok(Postcondition { condition, domain: requirement.domain() })
             })
             .collect::<Result<Vec<_>, _>>()
             .map_err(FactQueryError::SemanticValueStore)?;

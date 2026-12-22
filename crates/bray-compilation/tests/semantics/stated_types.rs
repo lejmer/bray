@@ -76,7 +76,7 @@ fn a_function_name_takes_the_type_that_its_context_expects() {
             func fitting() -> func(pos value: bool)
             {
                 let maybe: (func(pos value: bool))? = plain;
-                let same: func(pos value: bool) = plain;
+                let equal: func(pos value: bool) = plain;
 
                 return plain;
             }

@@ -157,6 +157,7 @@ pub(super) const fn format_uncheckable_condition(
 ) -> &'static str {
     match condition {
         bray_diagnostics::DiagnosticUncheckableCondition::Trusted => "a trusted condition",
+        bray_diagnostics::DiagnosticUncheckableCondition::Storage => "a condition about storage",
         bray_diagnostics::DiagnosticUncheckableCondition::ExecutionRequirement => "an execution requirement",
         bray_diagnostics::DiagnosticUncheckableCondition::TypeRequirement => "a requirement on every value of a type",
     }

@@ -94,12 +94,12 @@ fn implicit_call_reborrows_preserve_local_borrow_values() {
         increment(local);
         n -= 1;
     }"#,
-        r#"let local: &mut Counter = same(counter);
+        r#"let local: &mut Counter = unchanged(counter);
 
     increment(local);
     increment(local);"#,
-        r#"increment(same(counter));
-    increment(same(counter));"#,
+        r#"increment(unchanged(counter));
+    increment(unchanged(counter));"#,
         r#"let slot: Slot = Slot
     {
         value = counter
@@ -155,7 +155,7 @@ struct Slot
     value: &mut Counter;
 }}
 
-func same(pos counter: &mut Counter) -> &mut Counter
+func unchanged(pos counter: &mut Counter) -> &mut Counter
 {{
     return counter;
 }}
@@ -242,7 +242,7 @@ fn implicit_call_reborrows_preserve_owned_transfers_and_escaped_loans() {
         ),
         (
             r#"let local: &mut Counter = counter;
-    let escaped: &mut Counter = same(local);
+    let escaped: &mut Counter = unchanged(local);
 
     increment(local);
     increment(escaped);"#,
@@ -266,7 +266,7 @@ func take<T>(pos value: T) with(disposable<T>())
 {{
 }}
 
-func same(pos counter: &mut Counter) -> &mut Counter
+func unchanged(pos counter: &mut Counter) -> &mut Counter
 {{
     return counter;
 }}

@@ -58,14 +58,14 @@ pub struct BodyClauses<'body> {
 pub struct Postcondition {
     /// The condition. One that no portable condition expresses can't be proven.
     pub condition: Option<ConstantTermId>,
-    /// Whether only trusted evidence can prove it.
-    pub trusted: bool,
+    /// What it speaks of, which decides what can prove it.
+    pub domain: PredicateDomain,
 }
 
 impl BodyClauses<'_> {
-    /// Whether the body promises something that only trusted evidence can prove.
-    pub fn promise_trusted_conditions(&self) -> bool {
-        self.ensures.iter().any(|promise| promise.trusted)
+    /// Whether the body promises something that what its values contain can't prove.
+    pub fn promise_evident_conditions(&self) -> bool {
+        self.ensures.iter().any(|promise| takes_evidence(promise.domain))
     }
 
     /// Whether a condition that holds where the body starts or completes has a trusted part, which is then evidence.
@@ -134,14 +134,19 @@ pub fn calls_with_requirements(unit: &MirUnit, compile_time: bool) -> bool {
     })
 }
 
-/// Whether a body needs trusted evidence before one of its calls.
-pub fn calls_with_trusted_requirements(unit: &MirUnit) -> bool {
+/// Whether what values contain never proves a condition. It takes trusted evidence, or knowing which storage places name.
+const fn takes_evidence(domain: PredicateDomain) -> bool {
+    matches!(domain, PredicateDomain::Storage | PredicateDomain::Trusted)
+}
+
+/// Whether a body needs evidence for a trusted condition or for one about storage before one of its calls.
+pub fn calls_with_evident_requirements(unit: &MirUnit) -> bool {
     unit.operations().iter().filter_map(ContractCall::of).any(|call| {
         call.behaviors
             .invocation()
             .predicate_requirements()
             .iter()
-            .any(|requirement| requirement.domain() == PredicateDomain::Trusted)
+            .any(|requirement| takes_evidence(requirement.domain()))
     })
 }
 
@@ -233,7 +238,7 @@ pub(super) fn needs_proof(requirement: &PredicateSemanticSummary, compile_time: 
     match requirement.domain() {
         PredicateDomain::Value => compile_time || requirement.assertion().is_none(),
         PredicateDomain::Execution => true,
-        PredicateDomain::Trusted => false,
+        PredicateDomain::Storage | PredicateDomain::Trusted => false,
     }
 }
 
@@ -251,8 +256,8 @@ pub struct UnprovenRequirement {
     /// Whether a memory operation keeps the declaration's contract, as an access to a raw place does, which the source
     /// can write as a place instead of a call.
     pub memory: bool,
-    /// What the requirement speaks of: values, trusted conditions that only trusted evidence establishes, or the thread
-    /// that runs the code.
+    /// What the requirement speaks of: values, storage, trusted conditions that only trusted evidence establishes, or the
+    /// thread that runs the code.
     pub domain: PredicateDomain,
     /// The condition of the callee's clause, over the callee's inputs. `None` when it has no form that another body can
     /// read, so nothing proves it.
@@ -417,8 +422,13 @@ impl<'body> Obligations<'body> {
         let transfers_witnesses = transfers_values(unit)
             && (calls_with_trusted_guarantees(unit) || clauses.state_trusted_entry(self.premises.constants)?);
 
-        if calls_with_trusted_requirements(unit)
-            || clauses.promise_trusted_conditions()
+        let storage = self.premises.unproven_storage_clauses(|| self.known())?;
+
+        unproven.requirements.extend(storage.requirements);
+        unproven.postconditions.extend(storage.postconditions);
+
+        if calls_with_evident_requirements(unit)
+            || clauses.promise_evident_conditions()
             || clauses.require_trusted_of_values()
             || transfers_witnesses
         {

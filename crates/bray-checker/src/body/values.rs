@@ -37,7 +37,7 @@ impl TypeRequirement {
         match domain {
             PredicateDomain::Value => &self.conditions,
             PredicateDomain::Trusted => &self.trusted,
-            PredicateDomain::Execution => &[],
+            PredicateDomain::Storage | PredicateDomain::Execution => &[],
         }
     }
 

@@ -902,7 +902,7 @@ fn callers_keep_facts_about_storage_an_imported_call_does_not_write() {
             mut visits: u32;
         }
 
-        func same<T>(pos value: &T) -> &T
+        func unchanged<T>(pos value: &T) -> &T
         {
             return value;
         }
@@ -976,7 +976,7 @@ fn callers_keep_facts_about_storage_an_imported_call_does_not_write() {
         r#"
             func caller(pos cell: &example.package.api.Cell) -> &example.package.api.Cell
             {
-                return example.package.api.same(cell);
+                return example.package.api.unchanged(cell);
             }
             "#,
         r#"
@@ -1056,7 +1056,7 @@ fn returned_values_preserve_imported_generic_dependencies() {
         r#"
             module api;
 
-            func same<T>(pos value: &T) -> &T
+            func unchanged<T>(pos value: &T) -> &T
             {
                 return value;
             }
@@ -1068,7 +1068,7 @@ fn returned_values_preserve_imported_generic_dependencies() {
             r#"
                 func caller(pos value: &bool) -> &bool
                 {
-                    return example.package.api.same(value);
+                    return example.package.api.unchanged(value);
                 }
             "#,
             true,
@@ -1079,7 +1079,7 @@ fn returned_values_preserve_imported_generic_dependencies() {
                 {
                     let value: bool = true;
 
-                    return example.package.api.same(&value);
+                    return example.package.api.unchanged(&value);
                 }
             "#,
             false,
@@ -1089,7 +1089,7 @@ fn returned_values_preserve_imported_generic_dependencies() {
             r#"
                 module app;
 
-                using example.package.api.same;
+                using example.package.api.unchanged;
 
                 {body}
             "#
@@ -1193,7 +1193,7 @@ fn returned_borrow_alias_assignments_survive_interfaces() {
         r#"
             module api;
 
-            func same<T>(pos value: &mut T) -> &mut T
+            func unchanged<T>(pos value: &mut T) -> &mut T
             {
                 return value;
             }
@@ -1214,7 +1214,7 @@ fn returned_borrow_alias_assignments_survive_interfaces() {
 
                 func replace(pos mut result: Holder, pos second: &bool) -> Holder
                 {{
-                    let owner = example.package.api.same(&mut result);
+                    let owner = example.package.api.unchanged(&mut result);
                     owner.value = second;
 
                     return result;
@@ -1255,7 +1255,7 @@ func take<T>(pos value: T)
 {
 }
 
-func same(pos value: &mut bool) -> &mut bool
+func unchanged(pos value: &mut bool) -> &mut bool
 {
     return value;
 }
@@ -1277,7 +1277,7 @@ func same(pos value: &mut bool) -> &mut bool
             None,
         ),
         (
-            r#"let local: &mut bool = same(caller);
+            r#"let local: &mut bool = unchanged(caller);
 
     touch(local);
     touch(local);"#,
@@ -1292,7 +1292,7 @@ func same(pos value: &mut bool) -> &mut bool
         ),
         (
             r#"let local: &mut bool = caller;
-    let escaped: &mut bool = same(local);
+    let escaped: &mut bool = unchanged(local);
 
     touch(local);
     touch(escaped);"#,
@@ -1313,7 +1313,7 @@ func check(pos caller: &mut bool)
         let imported_body = body
             .replace("touch(", "example.package.api.touch(")
             .replace("take(", "example.package.api.take(")
-            .replace("same(", "example.package.api.same(");
+            .replace("unchanged(", "example.package.api.unchanged(");
 
         let imported =
             execution_consumer(&provider, &format!("module app;\nusing example.package.api;\n{imported_body}"));

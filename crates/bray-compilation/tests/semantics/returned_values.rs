@@ -181,7 +181,7 @@ fn returned_values_reject_local_storage_dependencies() {
         r#"
                 module app;
 
-                func same<T>(pos value: &T) -> &T
+                func unchanged<T>(pos value: &T) -> &T
                 {
                     return value;
                 }
@@ -190,13 +190,13 @@ fn returned_values_reject_local_storage_dependencies() {
                 {
                     let value: bool = true;
 
-                    return same(&value);
+                    return unchanged(&value);
                 }
             "#,
         r#"
                 module app;
 
-                func same<T>(pos value: &mut T) -> &mut T
+                func unchanged<T>(pos value: &mut T) -> &mut T
                 {
                     return value;
                 }
@@ -205,13 +205,13 @@ fn returned_values_reject_local_storage_dependencies() {
                 {
                     let mut value: bool = true;
 
-                    return same(&mut value);
+                    return unchanged(&mut value);
                 }
             "#,
         r#"
                 module app;
 
-                func same<T>(pos value: T) -> T
+                func unchanged<T>(pos value: T) -> T
                 {
                     return value;
                 }
@@ -225,7 +225,7 @@ fn returned_values_reject_local_storage_dependencies() {
                 {
                     let value: bool = true;
 
-                    return same(
+                    return unchanged(
                         Holder
                         {
                             value = &value
@@ -236,7 +236,7 @@ fn returned_values_reject_local_storage_dependencies() {
         r#"
                 module app;
 
-                func same<T>(pos value: &T) -> &T
+                func unchanged<T>(pos value: &T) -> &T
                 {
                     return
                     {
@@ -248,7 +248,7 @@ fn returned_values_reject_local_storage_dependencies() {
                 {
                     let value: bool = true;
 
-                    return same(&value);
+                    return unchanged(&value);
                 }
             "#,
         r#"
@@ -280,7 +280,7 @@ fn returned_values_reject_local_storage_dependencies() {
                     value: bool;
                 }
 
-                func same(pos value: &Holder) -> &Holder
+                func unchanged(pos value: &Holder) -> &Holder
                 {
                     return value;
                 }
@@ -292,7 +292,7 @@ fn returned_values_reject_local_storage_dependencies() {
                         value = true
                     };
 
-                    let alias = same(&value);
+                    let alias = unchanged(&value);
 
                     return &alias.value;
                 }
@@ -405,14 +405,14 @@ fn returned_values_reject_local_storage_dependencies() {
                     value: bool;
                 }
 
-                func same(pos value: &Holder) -> &Holder
+                func unchanged(pos value: &Holder) -> &Holder
                 {
                     return value;
                 }
 
                 func project(pos value: &Holder) -> &bool
                 {
-                    return &same(value).value;
+                    return &unchanged(value).value;
                 }
 
                 func bad() -> &bool
@@ -612,14 +612,14 @@ fn returned_values_preserve_caller_storage_and_owned_results() {
         r#"
                 module app;
 
-                func same(pos value: &string) -> &string
+                func unchanged(pos value: &string) -> &string
                 {
                     return value;
                 }
 
                 func good() -> &string
                 {
-                    return same(&"product lifetime");
+                    return unchanged(&"product lifetime");
                 }
             "#,
         r#"
@@ -638,14 +638,14 @@ fn returned_values_preserve_caller_storage_and_owned_results() {
                     value: bool;
                 }
 
-                func same(pos value: &Holder) -> &Holder
+                func unchanged(pos value: &Holder) -> &Holder
                 {
                     return value;
                 }
 
                 func good(pos value: &Holder) -> &bool
                 {
-                    let alias = same(value);
+                    let alias = unchanged(value);
 
                     return &alias.value;
                 }
@@ -706,19 +706,19 @@ fn returned_values_preserve_caller_storage_and_owned_results() {
         r#"
                 module app;
 
-                func same<T>(pos value: &T, pos stop: bool) -> &T
+                func unchanged<T>(pos value: &T, pos stop: bool) -> &T
                 {
                     if stop
                     {
                         return value;
                     }
 
-                    return same<T>(value, true);
+                    return unchanged<T>(value, true);
                 }
 
                 func good(pos value: &bool) -> &bool
                 {
-                    return same(value, false);
+                    return unchanged(value, false);
                 }
             "#,
         r#"
@@ -783,20 +783,20 @@ fn returned_values_preserve_caller_storage_and_owned_results() {
         r#"
                 module app;
 
-                func same<T>(pos value: &T) -> &T
+                func unchanged<T>(pos value: &T) -> &T
                 {
                     return value;
                 }
 
                 func good(pos value: &bool) -> &bool
                 {
-                    return same(value);
+                    return unchanged(value);
                 }
             "#,
         r#"
                 module app;
 
-                func same<T>(pos value: T) -> T
+                func unchanged<T>(pos value: T) -> T
                 {
                     return value;
                 }
@@ -813,7 +813,7 @@ fn returned_values_preserve_caller_storage_and_owned_results() {
                         value = true
                     };
 
-                    return same(value);
+                    return unchanged(value);
                 }
             "#,
         r#"

@@ -8,10 +8,11 @@ use crate::body::completion::completion_at;
 use crate::body::dataflow::BodyLocation;
 use crate::body::known::find::BodyPremises;
 use crate::body::known::inputs::BodyInput;
+use crate::body::known::storages::NamedInputs;
 use crate::body::terms::BodyTerms;
 
 /// The places where a body completes normally, and what the conditions of its declaration speak of there.
-pub(super) struct Completions {
+pub(in crate::body::known) struct Completions {
     /// What each input held when the body started, by what it contains and by its owner.
     pub(super) entry: Vec<ExecutionCondition>,
     owned_entry: Vec<ExecutionCondition>,
@@ -33,7 +34,7 @@ impl CompletionPoint {
 }
 
 impl Completions {
-    pub(super) fn of(premises: &BodyPremises<'_>, owners: &BodyTerms<'_>) -> Self {
+    pub(in crate::body::known) fn of(premises: &BodyPremises<'_>, owners: &BodyTerms<'_>) -> Self {
         let (entry, contents) = completed_values(premises, premises.terms);
 
         let (owned_entry, owned) = completed_values(premises, owners);
@@ -45,6 +46,20 @@ impl Completions {
             .collect();
 
         Self { entry, owned_entry, points }
+    }
+
+    /// Returns what the conditions of the declaration speak of at each completion.
+    pub(in crate::body::known) fn inputs(&self) -> impl Iterator<Item = (BodyLocation, NamedInputs<'_>)> {
+        self.points.iter().map(|point| {
+            let inputs = NamedInputs {
+                contents: &point.contents,
+                entry: Some(&self.entry),
+                named: &point.owned,
+                named_entry: Some(&self.owned_entry),
+            };
+
+            (point.location, inputs)
+        })
     }
 
     /// Returns a goal for each of some conditions at each completion, in this order. A condition that nothing expresses

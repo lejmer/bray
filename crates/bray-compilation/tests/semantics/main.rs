@@ -94,6 +94,7 @@ mod reference_bindings;
 mod replacement;
 mod returned_assignments;
 mod returned_values;
+mod same_storage;
 mod scalar_target;
 mod scope_ends;
 mod sequence_and_nullable;

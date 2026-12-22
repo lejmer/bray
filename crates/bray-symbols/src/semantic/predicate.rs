@@ -61,6 +61,10 @@ pub enum PredicateDomain {
     /// An ordinary value condition, which an assertion can check at runtime.
     #[semantic(tag = 1)]
     Value,
+    /// A condition about which storage values lie in. The code shows it by itself, and neither an assertion nor trusted
+    /// code can establish it.
+    #[semantic(tag = 4)]
+    Storage,
     /// A trusted obligation requiring caller evidence.
     #[semantic(tag = 2)]
     Trusted,
@@ -698,6 +702,7 @@ mod tests {
         for (domain, asserted) in [
             (super::PredicateDomain::Value, false),
             (super::PredicateDomain::Value, true),
+            (super::PredicateDomain::Storage, false),
             (super::PredicateDomain::Trusted, false),
             (super::PredicateDomain::Execution, false),
         ] {

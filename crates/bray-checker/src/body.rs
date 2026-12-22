@@ -62,7 +62,7 @@ pub use emptied::{MovedTypes, UnrestoredMove, unrestored_moves};
 pub use escapes::{BorrowExit, BorrowLimit, EscapingBorrow, escaping_borrows, escaping_results_from, inputs_in_result};
 pub use facts::BodyFacts;
 pub use initialization::{InitializationAnalysis, InitializationState, InitializationStatus};
-pub use known::{cleanups_promise, predicate_facts};
+pub use known::{cleanups_promise, names_storage, predicate_facts};
 pub use liveness::{LivenessAnalysis, LivenessState};
 pub use loans::{
     BodyLoans, BorrowRules, DeclaredInputs, DefaultBorrow, EndChanges, InputBorrows, InputPart, KeptParts, Loan,
@@ -71,8 +71,8 @@ pub use loans::{
 pub use moves::{IncompleteEnd, incomplete_ends};
 pub use obligations::{
     BodyClauses, CompletionClauses, FinalizerPromise, MissingProof, Obligations, Postcondition, UnprovenClauses,
-    UnprovenPostcondition, UnprovenRequirement, UnprovenValue, calls_with_requirements, calls_with_trusted_guarantees,
-    calls_with_trusted_requirements, gets_trusted_evidence, transfers_values, uses_raw_memory,
+    UnprovenPostcondition, UnprovenRequirement, UnprovenValue, calls_with_evident_requirements,
+    calls_with_requirements, calls_with_trusted_guarantees, gets_trusted_evidence, transfers_values, uses_raw_memory,
 };
 pub use paths::{MovePathId, MovePaths, PathReach, PathStep};
 pub use promises::{

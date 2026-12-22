@@ -191,6 +191,8 @@ impl DiagnosticOwnedInputChange {
 pub enum DiagnosticUncheckableCondition {
     /// A trusted condition, which needs trusted evidence.
     Trusted,
+    /// A condition about which storage values lie in, which the code itself shows.
+    Storage,
     /// An execution requirement, which the execution context establishes.
     ExecutionRequirement,
     /// A requirement on every value of a type, which no single call checks.
@@ -202,6 +204,7 @@ impl DiagnosticUncheckableCondition {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Trusted => "trusted",
+            Self::Storage => "storage",
             Self::ExecutionRequirement => "execution_requirement",
             Self::TypeRequirement => "type_requirement",
         }

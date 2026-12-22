@@ -10,6 +10,6 @@ func exercise_text_operations(pos value: &string, pos bytes: &[u8])
     let decoded: Result<string, Utf8Error> = string.from_utf8(bytes);
     let mut cursor: ScalarCursor = value.characters();
     let next: char? = cursor(Iterator).next();
-    let same: bool = slice == "fixture";
+    let is_equal: bool = slice == "fixture";
     let different: bool = slice != "fixture";
 }

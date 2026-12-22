@@ -1,6 +1,7 @@
 use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use bray_ir::{
     MirBlockId, MirOperand, MirOperation, MirOperationId, MirPlace, MirPredicateReference, MirSuccessor, MirUnit,
@@ -17,7 +18,7 @@ use crate::body::initialization::InitializationAnalysis;
 use crate::body::loans::{BodyLoans, LoanAnalysis, Loans};
 use crate::body::paths::MovePathId;
 use crate::body::writes::WriteSet;
-use crate::execution_guarantees::is_arithmetic;
+use crate::execution_guarantees::{ValueTypes, is_arithmetic};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// A block that an edge leaves, and what each name that paths meet with at its target stands for on it, as pairs of the
@@ -48,6 +49,8 @@ struct OwnerTerms {
     /// What each index of a sequence contains.
     indices: OnceCell<Rc<HashMap<MirOperand, ExecutionCondition>>>,
     solved: Rc<SolvedTerms>,
+    /// The terms that name storage. Only a body with a condition about storage needs them.
+    storage: Rc<SolvedTerms>,
 }
 
 impl<'body> BodyTerms<'body> {
@@ -74,6 +77,17 @@ impl<'body> BodyTerms<'body> {
         Self {
             analysis: self.analysis.of_owners(Rc::clone(indices)),
             solved: Rc::clone(&self.owners.solved),
+            owners: Rc::clone(&self.owners),
+        }
+    }
+
+    /// Returns the terms that name the storage which values lie in, and not what they contain.
+    pub(in crate::body) fn of_storage(&self, types: Arc<ValueTypes>) -> Self {
+        let indices = self.owners.indices.get_or_init(|| Rc::new(self.indices()));
+
+        Self {
+            analysis: self.analysis.of_storage(Rc::clone(indices), types),
+            solved: Rc::clone(&self.owners.storage),
             owners: Rc::clone(&self.owners),
         }
     }

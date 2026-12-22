@@ -33,7 +33,7 @@ fn assert_unproven(functions: &str, kind: DiagnosticKind, expected: &[&str]) {
 fn a_write_at_an_index_changes_only_the_element_with_that_index() {
     assert_unproven(
         r#"
-            func same(pos xs: &mut [u32], index: usize, other: usize)
+            func unchanged(pos xs: &mut [u32], index: usize, other: usize)
                 requires(index < xs.length(), other < xs.length())
             {
                 xs[index] = 5;
