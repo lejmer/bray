@@ -172,6 +172,7 @@ impl<'body> BodyTerms<'body> {
             BodyValueName::Joined(block, _) => block,
             BodyValueName::Entry(_)
             | BodyValueName::Unused(_)
+            | BodyValueName::AnyIndex
             | BodyValueName::Borrow(_)
             | BodyValueName::Address(_) => return None,
             BodyValueName::Inside { .. } => panic!("{name:?} belongs to another body"),
@@ -186,6 +187,11 @@ impl<'body> BodyTerms<'body> {
     /// Returns the term of an input that the body never uses.
     pub(in crate::body) fn unused_input(position: u32, ty: TypeId) -> ExecutionCondition {
         body_value(BodyValueName::Unused(position), ty)
+    }
+
+    /// Returns the term of an index that can be any one of a sequence.
+    pub(in crate::body) fn any_index(ty: TypeId) -> ExecutionCondition {
+        body_value(BodyValueName::AnyIndex, ty)
     }
 
     /// Whether a value of a type can contain a borrow that isn't a raw pointer.

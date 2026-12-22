@@ -82,12 +82,16 @@ impl BodyPremises<'_> {
                     trusted: true,
                 };
 
-                // The first place where a value lacks what its type requires says all there is to say.
+                // The first place where a value lacks what its type requires says all there is to say, and so does one of
+                // several values of a type at the same place.
                 let contents = &goal.value.as_ref().expect("a goal about a value names it").contents;
 
                 if !reported_values.contains(&(contents, value.condition)) {
                     reported_values.push((contents, value.condition));
-                    clauses.values.push(unproven);
+
+                    if !clauses.values.contains(&unproven) {
+                        clauses.values.push(unproven);
+                    }
                 }
 
                 continue;

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_checker::body::{
-    BodyClauses, BodyTypes, CalledBody, ConstantCallee, KnownCallees, Obligations, Postcondition, TypeRequirements,
+    BodyClauses, BodyTypes, CalledBody, ContainedParts, ConstantCallee, KnownCallees, Obligations, Postcondition, TypeRequirements,
     ViewedTypes, called_constants, declared_facts, gets_trusted_evidence, inputs_in_result, selection_facts,
 };
 use bray_checker::{CheckerRequestContext, ConstantCallTarget, TypeNormalizer};
@@ -269,7 +269,17 @@ impl Compilation {
                 )?;
 
                 let context = self.checker_context_for(key, cancellation)?;
-                let types = BodyTypes::new(&context, mir, &clauses, predicates.values(), &callees, BTreeSet::new())?;
+
+                // Nothing here asks what values require.
+                let types = BodyTypes::new(
+                    &context,
+                    mir,
+                    &clauses,
+                    predicates.values(),
+                    &callees,
+                    BTreeSet::new(),
+                    &ContainedParts::new(),
+                )?;
 
                 reads_pointer_width = types.reads_pointer_width();
 

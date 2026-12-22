@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use bray_bound_tree::ConversionTarget;
+use bray_bound_tree::{ConversionTarget, StorageProjection};
 use bray_ir::{
     MirBlockId, MirOperand, MirOperation, MirOperationKind, MirPlaceEffect, MirProjection, MirStorage, MirStorageId,
     MirStorageKind, MirUnitKey,
@@ -13,9 +13,10 @@ use super::super::merges::replace;
 use super::changed::{ChangedValue, ChangedValues, MayBreak, Seen, ValueTerms, Where};
 use crate::body::completion::completion_at;
 use crate::body::dataflow::{BodyLocation, solve_backward};
-use crate::body::initialization::{InitializationAnalysis, InitializationStatus};
+use crate::body::initialization::{InitializationAnalysis, InitializationState, InitializationStatus};
 use crate::body::liveness::LivenessAnalysis;
 use crate::body::loans::is_behind_reference;
+use crate::body::parts::step_component;
 use crate::body::terms::{BodyTerms, NamedValue, WrittenPlace};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
@@ -59,7 +60,7 @@ impl<'find, 'body> ValuePoints<'find, 'body> {
         let dropped = self.dropped(location, terms);
         let mut used = ChangedValues::new(self.may_break);
 
-        premises.add_used(location, terms, &mut used);
+        premises.add_used((self.block, location), terms, &mut used);
         premises.add_lent(location, terms, &mut used);
 
         let before = last.unwrap_or(location);
@@ -398,7 +399,12 @@ impl BodyPremises<'_> {
 
     /// Adds the changed values that a location uses whole: those that it reads, moves, borrows, passes on or replaces, and
     /// those around a write that terms can't follow, which get a new name.
-    fn add_used(&self, location: BodyLocation, terms: ValueTerms<'_, '_>, used: &mut ChangedValues<'_>) {
+    fn add_used(
+        &self,
+        (block, location): (MirBlockId, BodyLocation),
+        terms: ValueTerms<'_, '_>,
+        used: &mut ChangedValues<'_>,
+    ) {
         let add_effect = |storage, projections: &[MirProjection], effect, used: &mut ChangedValues<'_>| {
             if matches!(effect, MirPlaceEffect::Read | MirPlaceEffect::Move | MirPlaceEffect::Borrow(_)) {
                 self.add_changed_in(&self.place(storage, projections), terms, used);
@@ -414,7 +420,11 @@ impl BodyPremises<'_> {
                     MirPlaceEffect::Assign if inside.is_empty() => {
                         self.add_changed_in(&self.place(storage, inside), terms, used);
                     }
-                    MirPlaceEffect::End => self.add_ended(&self.place(storage, inside), terms, used),
+                    MirPlaceEffect::End if used.may_break.is_some() => {
+                        let gone = self.moved_parts(block, location, storage, inside);
+
+                        self.add_ended(&self.place(storage, inside), &gone, terms, used);
+                    }
                     _ => {}
                 });
 
@@ -520,16 +530,10 @@ impl BodyPremises<'_> {
 
     /// Returns the storages of the body that hold a whole value before a location of a block.
     fn whole_values_at(&self, block: MirBlockId, location: BodyLocation) -> HashSet<MirStorageId> {
-        let analysis = InitializationAnalysis::new(self.unit, self.facts);
-
         let paths = self.facts.move_paths();
         let mut held = HashSet::new();
 
-        self.initialized().replay(&analysis, self.unit, block, |at, state| {
-            if at != location {
-                return;
-            }
-
+        self.visit_initialized(block, location, |state| {
             for (id, _) in self.unit.storages_with_ids() {
                 let is_whole = paths
                     .holding(id, &[])
@@ -542,6 +546,60 @@ impl BodyPremises<'_> {
         });
 
         held
+    }
+
+    /// Returns the parts of the value in a place that certainly hold none before a location of a block, as the steps that
+    /// lead to each of them. No steps at all mean that the whole value is gone.
+    fn moved_parts(
+        &self,
+        block: MirBlockId,
+        location: BodyLocation,
+        storage: MirStorageId,
+        projections: &[MirProjection],
+    ) -> Vec<Vec<StorageProjection>> {
+        let paths = self.facts.move_paths();
+
+        let Some(whole) = paths.holding(storage, projections) else {
+            return Vec::new();
+        };
+
+        let mut gone = Vec::new();
+
+        self.visit_initialized(block, location, |state| {
+            let mut pending = vec![(whole, Vec::new())];
+
+            while let Some((path, steps)) = pending.pop() {
+                if !state.may_hold(paths, path) {
+                    gone.push(steps);
+
+                    continue;
+                }
+
+                for child in paths.children(path) {
+                    if let Some(step) = paths.step(*child).and_then(step_component) {
+                        pending.push((*child, [&steps[..], &[step]].concat()));
+                    }
+                }
+            }
+        });
+
+        gone
+    }
+
+    /// Visits which storage may hold a value before a location of a block.
+    fn visit_initialized(
+        &self,
+        block: MirBlockId,
+        location: BodyLocation,
+        mut visit: impl FnMut(&InitializationState),
+    ) {
+        let analysis = InitializationAnalysis::new(self.unit, self.facts);
+
+        self.initialized().replay(&analysis, self.unit, block, |at, state| {
+            if at == location {
+                visit(state);
+            }
+        });
     }
 
     /// Returns the storages whose scope ends at a location of a block: in front of an operation, or after the terminator

@@ -293,8 +293,17 @@ impl TrustedConditions<'_, '_> {
         changes: &[&MemoryChange],
         shared: &Origins,
     ) -> bool {
+        // A value that owns memory shares it with nobody. The body can't tell where the memory of a value lies that it
+        // doesn't name, so it needs no proof that its changes are somewhere else.
+        let is_unnamed = self.premises.groups.types().is_unnamed(value);
+
+        if is_unnamed && self.claims_ownership(condition) {
+            return false;
+        }
+
         self.requirement_claims(value, condition)
             .iter()
+            .filter(|claim| !(is_unnamed && claim.is_owned))
             .any(|claim| changes.iter().any(|change| claim.ends_at(change, shared, &[])))
     }
 

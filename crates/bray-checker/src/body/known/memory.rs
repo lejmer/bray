@@ -278,6 +278,8 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
 
                 into.insert(self.reached(paths.root(place.storage())));
             }
+            // An index leads nowhere.
+            BodyValueName::AnyIndex => {}
             BodyValueName::Unused(_) | BodyValueName::Inside { .. } => {
                 into.insert(Origin::Outside);
             }

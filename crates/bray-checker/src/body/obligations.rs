@@ -205,6 +205,13 @@ pub(super) fn moves_a_part(kind: &MirOperationKind) -> bool {
     moves
 }
 
+/// Whether a body works with raw memory or with pointers to it itself.
+pub fn uses_raw_memory(unit: &MirUnit) -> bool {
+    unit.operations()
+        .iter()
+        .any(|operation| matches!(operation.kind(), MirOperationKind::Memory(_)))
+}
+
 /// Whether a body calls a callable that promises a trusted condition.
 pub fn calls_with_trusted_guarantees(unit: &MirUnit) -> bool {
     unit.operations().iter().filter_map(ContractCall::of).any(|call| {

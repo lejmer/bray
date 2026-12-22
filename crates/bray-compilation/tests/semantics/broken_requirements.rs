@@ -354,3 +354,131 @@ fn a_destructor_may_break_what_its_own_type_requires_but_not_what_its_fields_req
 
     assert_broken(&[(&format!("struct Outer {{ inner: Ending; {destructor} }}"), destructor)]);
 }
+
+#[test]
+fn a_value_that_moved_away_no_longer_matters() {
+    let pair = "struct Pair { first: Ending; second: Ending; } func end(pos kept: Ending) {}";
+    let overwrite = "trusted core.memory.write<u32>(bytes(address), 7);";
+
+    assert_accepted(&[
+        &format!(
+            "{pair} trusted func f(kept: Ending) uses(raw_memory, unchecked_init) {{
+                let address = kept.address;
+                end(kept);
+                {overwrite}
+            }}"
+        ),
+        &format!(
+            "{pair} trusted func f(pair: Pair) uses(raw_memory, unchecked_init) {{
+                let address = pair.first.address;
+                end(pair.first);
+                end(pair.second);
+                {overwrite}
+            }}"
+        ),
+    ]);
+
+    let sometimes = format!(
+        "{{
+            let address = kept.address;
+            if is_ended {{ end(kept); }}
+            {overwrite}
+        }}"
+    );
+
+    let one_left = format!(
+        "{{
+            let address = pair.first.address;
+            end(pair.first);
+            {overwrite}
+        }}"
+    );
+
+    assert_broken(&[
+        (
+            &format!(
+                "{pair} trusted func f(kept: Ending, is_ended: bool) uses(raw_memory, unchecked_init) {sometimes}"
+            ),
+            &sometimes,
+        ),
+        // The other value may lead to the same memory.
+        (
+            &format!("{pair} trusted func f(pair: Pair) uses(raw_memory, unchecked_init) {one_left}"),
+            &one_left,
+        ),
+    ]);
+}
+
+#[test]
+fn values_inside_other_values_count_although_the_body_does_not_name_them() {
+    let overwrite = "trusted core.memory.write<u32>(bytes(address), 7);";
+    let body = format!("{{ {overwrite} }}");
+
+    let declarations = "struct Pair { first: u32; second: Ending; }
+        struct Generic<T> { value: T; }
+        union Choice { Nothing; Something(value: Ending); }
+        union Chain { End; More(value: Ending, next: box[Heap] Chain); }";
+
+    let program = |ty: &str, body: &str| {
+        format!(
+            "{declarations} trusted func f(value: {ty}, address: DataPointer<Node>) \
+             uses(raw_memory, unchecked_init) {body}"
+        )
+    };
+
+    let holders = [
+        "Pair",
+        "(u32, Ending)",
+        "Ending?",
+        "[Ending; 2]",
+        "Choice",
+        "Chain",
+        "Generic<Ending>",
+        "box[Heap] Ending",
+        "[(u32, Generic<Pair?>); 2]",
+    ];
+
+    let broken = holders.map(|ty| program(ty, &body));
+
+    assert_broken(&broken.each_ref().map(|source| (source.as_str(), body.as_str())));
+
+    // Storage that may be empty is valid whatever it holds.
+    assert_accepted(&[&program("Uninit<Ending>", &body), &program("Generic<u32>", &body)]);
+
+    let look = "func look<T>(pos value: &T) executes(pure, total) {}";
+
+    let borrowed = ["&mut Pair", "&mut [Ending]", "&mut [Ending; 2]", "&Ending?"].map(|ty| {
+        let body = format!("{{ look(&value.*); {overwrite} }}");
+
+        (format!("{look} {}", program(ty, &body)), body)
+    });
+
+    assert_broken(&borrowed.each_ref().map(|(source, body)| (source.as_str(), body.as_str())));
+}
+
+#[test]
+fn an_array_that_gave_all_of_its_elements_away_no_longer_matters() {
+    let program = |ends: &str| {
+        let body = format!(
+            "{{
+                let address = pair[0].address;
+                let [first, second] = pair;
+                {ends}
+                trusted core.memory.write<u32>(bytes(address), 7);
+            }}"
+        );
+
+        let source = format!(
+            "func end(pos kept: Ending) {{}}
+             trusted func f(pair: [Ending; 2]) uses(raw_memory, unchecked_init) {body}"
+        );
+
+        (source, body)
+    };
+
+    assert_accepted(&[&program("end(first); end(second);").0]);
+
+    let (source, body) = program("end(first);");
+
+    assert_broken(&[(&source, &body)]);
+}

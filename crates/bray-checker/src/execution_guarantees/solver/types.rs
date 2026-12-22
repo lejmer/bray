@@ -113,6 +113,8 @@ pub(crate) struct ValueTypes {
     pub(crate) parts: BTreeMap<(TypeId, StorageProjection), TypeId>,
     /// The components that are references, by the type that has them.
     pub(crate) references: BTreeSet<(TypeId, StorageProjection)>,
+    /// The components that neither the body nor its conditions select, by the type that has them.
+    pub(crate) unnamed: BTreeSet<(TypeId, StorageProjection)>,
     pub(crate) scalars: BTreeMap<TypeId, ScalarType>,
     /// All variants of a union, by each of them.
     pub(crate) variants: BTreeMap<UnionVariantSymbolId, Arc<[UnionVariantSymbolId]>>,
@@ -135,6 +137,7 @@ impl Ord for ValueTypes {
                 types.result,
                 &types.parts,
                 &types.references,
+                &types.unnamed,
                 &types.scalars,
                 &types.variants,
                 &types.memory,
@@ -221,19 +224,31 @@ impl ValueTypes {
                 let part_type = crate::storage::projected_storage_type(context, ty, *part)?.into_parts().0;
 
                 if let Some(declared) = part_type {
-                    let part_type = context.semantic_values().unborrowed_type(declared);
-
-                    if part_type != declared {
-                        self.references.insert((ty, *part));
-                    }
-
-                    self.parts.insert((ty, *part), part_type);
-                    pending.push(part_type);
+                    pending.push(self.add_part(context.semantic_values(), ty, *part, declared));
                 }
             }
         }
 
         Ok(known)
+    }
+
+    /// Adds a part of a type. Returns the type of what the part is or refers to.
+    pub(crate) fn add_part(
+        &mut self,
+        values: &SemanticValueStore,
+        owner: TypeId,
+        part: StorageProjection,
+        declared: TypeId,
+    ) -> TypeId {
+        let ty = values.unborrowed_type(declared);
+
+        if ty != declared {
+            self.references.insert((owner, part));
+        }
+
+        self.parts.insert((owner, part), ty);
+
+        ty
     }
 
     fn add_variants<C: CheckerRequestContext + ?Sized>(
@@ -326,7 +341,7 @@ impl ValueTypes {
                 MemoryPredicate {
                     dependence,
                     reach,
-                    is_ownership: name == "OwnedAllocation",
+                    is_ownership: matches!(name, "OwnedAllocation" | "SoleOwnership"),
                 },
             ))
         }));
@@ -519,6 +534,17 @@ impl ValueTypes {
     /// Returns the type of a part of a value.
     pub(crate) fn part(&self, owner: TypeId, part: StorageProjection) -> Option<TypeId> {
         self.parts.get(&(owner, any_element(part))).copied()
+    }
+
+    /// Whether a term leads to a part that neither the body nor its conditions select.
+    pub(crate) fn is_unnamed(&self, value: &ExecutionCondition) -> bool {
+        let (part, owner) = match value.kind() {
+            K::Projection(part, owner) => (any_element(*part), owner),
+            K::Element(owner, _) => (StorageProjection::AnyElement, owner),
+            _ => return false,
+        };
+
+        self.type_of(owner).is_some_and(|ty| self.unnamed.contains(&(ty, part))) || self.is_unnamed(owner)
     }
 
     /// Returns the type of the part that a path leads to in a value, unless the path leads through a reference.

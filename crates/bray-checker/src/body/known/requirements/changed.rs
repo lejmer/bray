@@ -4,7 +4,8 @@ use bray_symbols::{TypeData, TypeId};
 
 use super::super::find::BodyPremises;
 use crate::body::parts::{ElementChoice, component, overlay, part_of};
-use crate::body::terms::TermsAt;
+use crate::body::terms::{BodyTerms, TermsAt};
+use crate::constant::known_array_length;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// A value that the body made or changed itself, whose type requires something of it.
@@ -25,7 +26,7 @@ pub(in crate::body::known) type MayBreak<'find> = &'find dyn Fn(&ExecutionCondit
 pub(in crate::body::known) struct ChangedValues<'find> {
     pub(super) values: Vec<ChangedValue>,
     /// Finds the values that the body didn't change themselves, but whose memory it may have changed.
-    may_break: Option<MayBreak<'find>>,
+    pub(super) may_break: Option<MayBreak<'find>>,
 }
 
 impl<'find> ChangedValues<'find> {
@@ -61,6 +62,14 @@ impl Seen {
         Self {
             term: part_of(&self.term, part),
             owner: self.owner.as_ref().map(|owner| part_of(owner, part)),
+        }
+    }
+
+    /// Returns the terms of the element at an index, when the value is a sequence.
+    fn element(&self, index: &ExecutionCondition) -> Self {
+        Self {
+            term: self.term.clone().element(index.clone()),
+            owner: self.owner.as_ref().map(|owner| owner.clone().element(index.clone())),
         }
     }
 
@@ -203,7 +212,7 @@ impl BodyPremises<'_> {
             Where::Anywhere
         };
 
-        self.add_broken(seen, reached, place, &mut Vec::new(), found);
+        self.add_broken(seen, reached, &[], place, &mut Vec::new(), found);
 
         let mut add = || {
             let changed = ChangedValue {
@@ -247,27 +256,36 @@ impl BodyPremises<'_> {
     }
 
     /// Adds the values that end with the value in a place, where the body may break what their types require of the memory
-    /// that they lead to. The destructor of a value that the body changed itself is a call of its own. Where a destructor
-    /// completes, only the parts of its own value are left to end.
-    pub(super) fn add_ended(&self, place: &MirPlace, terms: ValueTerms<'_, '_>, found: &mut ChangedValues<'_>) {
+    /// that they lead to. The destructor of a value that the body changed itself is a call of its own. `gone` names the
+    /// parts of the value that the body moved out before. Where a destructor completes, only the parts of its own value are
+    /// left to end.
+    pub(super) fn add_ended(
+        &self,
+        place: &MirPlace,
+        gone: &[Vec<StorageProjection>],
+        terms: ValueTerms<'_, '_>,
+        found: &mut ChangedValues<'_>,
+    ) {
         let seen = terms.place(place);
         let has_run = place.projections().is_empty() && self.is_destroyed_here(place.storage());
 
         for seen in seen.choices().unwrap_or_else(|| vec![seen]) {
             if has_run {
-                self.add_broken_parts(&seen, place.ty(), Where::Anywhere, &mut Vec::new(), found);
+                self.add_broken_parts(&seen, place.ty(), gone, Where::Anywhere, &mut Vec::new(), found);
             } else {
-                self.add_broken(&seen, place.ty(), Where::Anywhere, &mut Vec::new(), found);
+                self.add_broken(&seen, place.ty(), gone, Where::Anywhere, &mut Vec::new(), found);
             }
         }
     }
 
     /// Adds a value of a type and the values in it that the body has a name for, where the body may break what their
-    /// types require of the memory that they lead to.
+    /// types require of the memory that they lead to. A value that misses a part isn't whole any more, so only its other
+    /// parts count.
     fn add_broken(
         &self,
         seen: &Seen,
         ty: TypeId,
+        gone: &[Vec<StorageProjection>],
         place: Where,
         around: &mut Vec<TypeId>,
         found: &mut ChangedValues<'_>,
@@ -276,12 +294,20 @@ impl BodyPremises<'_> {
             return;
         };
 
-        // A type that holds itself, such as through an owned indirection, has the same parts again.
-        if around.contains(&ty) {
+        if let Some(choices) = seen.choices() {
+            for seen in choices {
+                self.add_broken(&seen, ty, gone, place, around, found);
+            }
+
             return;
         }
 
-        if place == Where::Anywhere && may_break(&seen.term, ty) {
+        // A type that holds itself, such as through an owned indirection, has the same parts again.
+        if around.contains(&ty) || gone.iter().any(Vec::is_empty) {
+            return;
+        }
+
+        if place == Where::Anywhere && gone.is_empty() && may_break(&seen.term, ty) {
             found.add(ChangedValue {
                 term: seen.term.clone(),
                 owner: seen.owner.clone(),
@@ -289,7 +315,7 @@ impl BodyPremises<'_> {
             });
         }
 
-        self.add_broken_parts(seen, ty, place, around, found);
+        self.add_broken_parts(seen, ty, gone, place, around, found);
     }
 
     /// Adds the values in a value that the body has a name for, where the body may break what their types require of the
@@ -298,6 +324,7 @@ impl BodyPremises<'_> {
         &self,
         seen: &Seen,
         ty: TypeId,
+        gone: &[Vec<StorageProjection>],
         place: Where,
         around: &mut Vec<TypeId>,
         found: &mut ChangedValues<'_>,
@@ -306,10 +333,29 @@ impl BodyPremises<'_> {
 
         around.push(ty);
 
+        // An array that gave each of its elements away holds none.
+        let given = gone
+            .iter()
+            .filter(|gone| matches!(gone[..], [StorageProjection::ElementFromStart(_)]))
+            .count();
+
+        let is_empty = given > 0 && known_array_length(self.constants, ty) == Some(given);
+
         for (part, part_type) in types.parts_of(ty) {
-            if part == StorageProjection::AnyElement {
+            if part == StorageProjection::AnyElement && is_empty {
                 continue;
             }
+
+            let seen = if part == StorageProjection::AnyElement {
+                // Without the function that counts elements, there is no core library and no predicate about raw memory.
+                let Some((_, length)) = self.length else {
+                    continue;
+                };
+
+                seen.element(&BodyTerms::any_index(length.ty))
+            } else {
+                seen.part(part)
+            };
 
             let place = if types.is_reference(ty, part) {
                 Where::Anywhere
@@ -317,9 +363,16 @@ impl BodyPremises<'_> {
                 place
             };
 
+            let gone = gone
+                .iter()
+                .filter_map(|gone| gone.split_first().filter(|(first, _)| **first == part))
+                .map(|(_, rest)| rest.to_vec())
+                .collect::<Vec<_>>();
+
             self.add_broken(
-                &seen.part(part),
+                &seen,
                 self.constants.unborrowed_type(part_type),
+                &gone,
                 place,
                 around,
                 found,

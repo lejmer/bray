@@ -14,6 +14,9 @@ use crate::representation::type_representation_for_context;
 use crate::storage::copyable_types;
 use crate::{CheckerQueryResult, CheckerRequestContext, SemanticUnitContext};
 
+/// The types of parts of values that the body itself may not name, by the type that has each part.
+pub type ContainedParts = BTreeMap<(TypeId, StorageProjection), TypeId>;
+
 /// What the types of a body's values say about the values. By default, nothing.
 #[derive(Clone, Debug, Default)]
 pub struct BodyTypes {
@@ -47,7 +50,7 @@ pub(super) struct TrustedTypes {
 impl BodyTypes {
     /// Returns the types of the values in a body and in the conditions that its proofs read, also in what `callees` says
     /// about the `const` functions that those call. `shared_changes` are the parts that writes through shared borrows can
-    /// change, which the body doesn't name itself.
+    /// change, which the body doesn't name itself. `contained` are more parts that proofs have to know.
     pub fn new<'a, C: CheckerRequestContext + ?Sized>(
         context: &C,
         unit: &MirUnit,
@@ -55,6 +58,7 @@ impl BodyTypes {
         predicates: impl IntoIterator<Item = &'a PredicateCondition>,
         callees: &KnownCallees,
         shared_changes: BTreeSet<StorageProjection>,
+        contained: &ContainedParts,
     ) -> CheckerQueryResult<Self, C::UpstreamError> {
         let values = context.semantic_values();
         let length = sequence_length(context);
@@ -131,6 +135,7 @@ impl BodyTypes {
         }
 
         types.extend(callees.constant_types().values());
+        types.extend(contained.values());
 
         let mut described = types.clone();
 
@@ -148,6 +153,13 @@ impl BodyTypes {
 
         let known = result.add_parts(context, names.keys().copied().collect(), parts)?;
 
+        for ((owner, part), ty) in contained {
+            if !result.parts.contains_key(&(*owner, *part)) {
+                result.add_part(values, *owner, *part, *ty);
+                result.unnamed.insert((*owner, *part));
+            }
+        }
+
         result.add_sizes(context, &known, length.map(|(length, _)| length))?;
 
         result.add_memory_predicates(context);
@@ -156,7 +168,11 @@ impl BodyTypes {
         for ((owner, part), ty) in result.parts.clone() {
             let names = names.get(&owner).into_iter().flatten();
 
-            result.parts.extend(names.map(|name| ((*name, part), ty)));
+            result.parts.extend(names.clone().map(|name| ((*name, part), ty)));
+
+            if result.unnamed.contains(&(owner, part)) {
+                result.unnamed.extend(names.map(|name| (*name, part)));
+            }
         }
 
         for (ty, scalar) in result.scalars.clone() {

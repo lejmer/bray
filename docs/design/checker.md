@@ -335,6 +335,9 @@ value holds, write something else there, or free the memory. The requirement of 
 from there on. No proof may assume it, and the value needs a new proof wherever the body uses it whole, ends it or
 returns it to the caller. Putting a value back proves it again. When a type also requires that its values own the
 memory, neither the body's own storage nor what an input borrows can lie in there, so changes to those break nothing.
+Values inside other values count too, whether or not the body names them. Memory that such an unnamed value owns alone
+counts as separate from what the body changes. Only trusted statements speak of what a pointer addresses, also one that
+owns or shares its memory, and of storage that may be empty, so a type says nothing about the values there.
 
 What calls say later counts. When a call says that a trusted predicate is false, earlier evidence that it is true ends,
 and the other way around, so a lock that a call released isn't held anymore. That applies wherever the two statements
