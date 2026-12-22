@@ -5,8 +5,8 @@ use bray_bound_tree::{BoundOperator, StorageProjection};
 use hashbrown::HashMap;
 
 use super::super::super::{ExecutionCondition, ExecutionConditionKind as K};
-use super::super::order::{Comparison, Limits};
-use super::model::{Graph, Literal, Node, UNKNOWN};
+use super::super::order::Learned;
+use super::model::{Compared, Graph, Literal, Node, UNKNOWN};
 
 impl Graph {
     /// Passes truth between a condition and its parts in both directions.
@@ -272,7 +272,7 @@ impl Graph {
         self.propagate();
 
         while !self.compared && !self.contradiction {
-            self.compare_all();
+            self.compare_new();
             self.propagate();
         }
     }
@@ -305,51 +305,97 @@ impl Graph {
         }
     }
 
-    fn comparisons(&self) -> impl Iterator<Item = (usize, &Comparison)> {
-        self.nodes.keys().iter().enumerate().filter_map(|(id, node)| match node {
-            Node::Comparison(comparison) => Some((id, comparison)),
-            _ => None,
-        })
-    }
-
-    fn limits(&mut self) -> Option<Limits> {
-        let mut ranges = std::mem::take(&mut self.ranges);
-
-        let limits = self.terms.limits(
-            self.comparisons()
-                .filter_map(|(id, comparison)| Some((comparison, self.truth[id]?))),
-            &mut ranges,
-        );
-
-        self.ranges = ranges;
-
-        limits
-    }
-
-    /// Decides comparisons from the known ones, and finds the arguments that equal each other.
-    fn compare_all(&mut self) {
+    /// Decides comparisons from the known ones, and finds the arguments that equal each other. Only looks at what the
+    /// facts since the last time can have changed.
+    fn compare_new(&mut self) {
         self.compared = true;
 
-        if self.comparisons().next().is_none() {
+        if self.comparisons.is_empty() {
             return;
         }
 
-        let Some(mut limits) = self.limits() else {
+        let mut seen = self.seen;
+        let mut learned = self.learn_new();
+
+        if learned == Learned::Outdated {
+            while !self.steps.is_empty() {
+                self.forget_step();
+            }
+
+            seen = self.seen;
+            learned = self.learn_new();
+        }
+
+        if learned != Learned::Possible {
+            self.forget_step();
             self.contradiction = true;
 
             return;
+        }
+
+        self.compared = true;
+
+        let nodes = self.nodes.keys();
+        let mut decided = Vec::new();
+
+        for id in self.comparisons.iter().filter(|id| self.truth[**id].is_none()) {
+            let Node::Comparison(comparison) = &nodes[*id] else {
+                continue;
+            };
+
+            if (*id >= seen.nodes || self.limits.affect(comparison))
+                && let Some(holds) = self.limits.truth(comparison)
+            {
+                decided.push(Literal { node: *id, holds });
+            }
+        }
+
+        let equal = self.equal_arguments(seen.arguments);
+
+        for literal in decided {
+            self.establish(literal);
+        }
+
+        for values in equal {
+            self.replace(&values);
+        }
+    }
+
+    /// Gives the limits everything that they haven't taken into account.
+    fn learn_new(&mut self) -> Learned {
+        let seen = self.seen;
+
+        self.steps.push((seen, self.limits.mark()));
+
+        self.seen = Compared {
+            trail: self.trail.len(),
+            nodes: self.nodes.len(),
+            arguments: self.arguments.len(),
+            sums: self.terms.sums.len(),
         };
 
-        let decided = self
-            .comparisons()
-            .filter(|(id, _)| self.truth[*id].is_none())
-            .filter_map(|(id, comparison)| Some(Literal { node: id, holds: limits.truth(comparison)? }))
-            .collect::<Vec<_>>();
+        let facts = self.trail[seen.trail..].iter().filter_map(|id| match &self.nodes.keys()[*id] {
+            Node::Comparison(comparison) => Some((comparison, self.truth[*id]?)),
+            _ => None,
+        });
+
+        self.limits.learn(&self.terms, facts)
+    }
+
+    /// Finds arguments that equal each other, unless neither the arguments from `new` on nor the last facts can have made
+    /// any equal.
+    fn equal_arguments(&mut self, new: usize) -> Vec<[ExecutionCondition; 2]> {
+        let arguments = self.arguments.keys();
+        let limits = &mut self.limits;
+
+        if arguments.len() == new && !arguments.iter().any(|(_, term)| limits.may_meet(term)) {
+            return Vec::new();
+        }
 
         let mut equal = Vec::new();
         let mut meeting = HashMap::<_, Vec<_>>::new();
 
-        for (value, term) in self.arguments.keys() {
+        for (value, term) in arguments {
             let others = meeting.entry(limits.meeting_term(term)).or_default();
 
             match others.iter().find(|(_, other)| limits.equal(term, other)) {
@@ -359,13 +405,7 @@ impl Graph {
             }
         }
 
-        for literal in decided {
-            self.establish(literal);
-        }
-
-        for values in equal {
-            self.replace(&values);
-        }
+        equal
     }
 
     /// Lets the simpler of two equal values stand for both.

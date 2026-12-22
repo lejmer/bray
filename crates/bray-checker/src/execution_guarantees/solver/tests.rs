@@ -148,6 +148,50 @@ fn the_order_of_facts_does_not_matter() {
 }
 
 #[test]
+fn going_back_to_fewer_facts_forgets_the_others() {
+    let mut choices = Choices(3);
+
+    for _ in 0..500 {
+        let facts = (0..5).map(|_| (choices.condition(), true)).collect::<Vec<_>>();
+        let goals = [choices.condition(), choices.condition()];
+        let mut used = super::graph::Graph::new(types());
+
+        for count in [1, 2, 3, 5, 4, 2, 5] {
+            let mut new = super::graph::Graph::new(types());
+
+            for graph in [&mut used, &mut new] {
+                graph.go_to(&facts[..count]);
+            }
+
+            for goal in &goals {
+                assert_eq!(used.decide(goal), new.decide(goal), "{:?} {goal:?}", &facts[..count]);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_run_of_operations_calculates_each_range_once() {
+    const LENGTH: usize = 8;
+
+    let cache = super::FactGroups::new(types());
+    let mut facts = super::Facts::new([]);
+    let mut result = value(SMALL);
+
+    for slot in 1..=u32::try_from(LENGTH).expect("the run is short") {
+        let sum = is(Add, &result, &value(SMALL + 1));
+
+        result = value(LARGE + slot);
+
+        assert_eq!(facts.decide(&is(LessEqual, &sum, &integer(4 * i64::from(slot) + 4)), &cache), Some(true));
+
+        facts.add(&(is(Operator::Equal, &result, &sum), true));
+    }
+
+    assert!(cache.calculated_ranges() <= 3 * LENGTH, "{}", cache.calculated_ranges());
+}
+
+#[test]
 fn a_growing_chain_of_facts_is_learned_once() {
     const LENGTH: usize = 9;
 

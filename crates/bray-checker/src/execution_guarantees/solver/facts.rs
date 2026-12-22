@@ -45,6 +45,12 @@ impl FactGroups {
         self.graphs.lock().expect(POISONED).values().map(Graph::learned_facts).sum()
     }
 
+    /// Returns how often the graphs calculated the range of an operation.
+    #[cfg(test)]
+    pub(crate) fn calculated_ranges(&self) -> usize {
+        self.graphs.lock().expect(POISONED).values().map(Graph::calculated_ranges).sum()
+    }
+
     fn group(&self, facts: &[Fact]) -> SharedGroup {
         let mut key = facts.iter().map(fact_key).collect::<Vec<_>>();
 

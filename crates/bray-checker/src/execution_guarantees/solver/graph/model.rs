@@ -6,7 +6,7 @@ use hashbrown::HashMap;
 
 use super::super::super::ExecutionCondition;
 use super::super::interned::Interned;
-use super::super::order::{Comparison, OperationRanges, Term, Terms};
+use super::super::order::{Comparison, Limits, LimitsMark, Term, Terms};
 use super::super::types::ValueTypes;
 
 type Fact = (ExecutionCondition, bool);
@@ -69,8 +69,27 @@ struct Mark {
     arguments: usize,
     replaced: usize,
     terms: [usize; 2],
+    seen: Compared,
     compared: bool,
     contradiction: bool,
+}
+
+/// What the limits took into account.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Compared {
+    pub(super) trail: usize,
+    pub(super) nodes: usize,
+    pub(super) arguments: usize,
+    pub(super) sums: usize,
+}
+
+impl Compared {
+    const fn is_beyond(self, other: Self) -> bool {
+        self.trail > other.trail
+            || self.nodes > other.nodes
+            || self.arguments > other.arguments
+            || self.sums > other.sums
+    }
 }
 
 /// The conditions that hold at one point, and everything that follows from them. The newest facts can be removed again, so
@@ -106,9 +125,13 @@ pub(in crate::execution_guarantees::solver) struct Graph {
     /// The integers inside them, as soon as two calls differ in nothing else.
     pub(super) arguments: Interned<(ExecutionCondition, Term)>,
     pub(super) terms: Terms,
-    /// Outlives the facts, because it doesn't depend on them.
-    pub(super) ranges: OperationRanges,
-    /// Whether all comparisons and arguments were compared with each other.
+    /// The nodes that compare integers or real numbers.
+    pub(super) comparisons: Vec<usize>,
+    pub(super) limits: Limits,
+    pub(super) seen: Compared,
+    /// What the limits took into account before each time that they learned something.
+    pub(super) steps: Vec<(Compared, LimitsMark)>,
+    /// Whether the limits took everything into account.
     pub(super) compared: bool,
     pub(super) contradiction: bool,
     /// Follows from an assumption, which is no evidence for a trusted condition.
@@ -137,7 +160,10 @@ impl Graph {
             calls: Interned::new(),
             arguments: Interned::new(),
             terms: Terms::new(),
-            ranges: OperationRanges::new(),
+            comparisons: Vec::new(),
+            limits: Limits::new(),
+            seen: Compared::default(),
+            steps: Vec::new(),
             compared: false,
             contradiction: false,
             assumed: false,
@@ -154,6 +180,20 @@ impl Graph {
     #[cfg(test)]
     pub(in crate::execution_guarantees::solver) const fn learned_facts(&self) -> usize {
         self.learned
+    }
+
+    #[cfg(test)]
+    pub(in crate::execution_guarantees::solver) const fn calculated_ranges(&self) -> usize {
+        self.limits.calculations()
+    }
+
+    /// Removes what the limits learned last.
+    pub(super) fn forget_step(&mut self) {
+        let (seen, limits) = self.steps.pop().expect("the limits learned what they took into account");
+
+        self.limits.undo(limits);
+        self.seen = seen;
+        self.compared = false;
     }
 
     /// Goes to the point where exactly these facts hold.
@@ -294,6 +334,7 @@ impl Graph {
             arguments: self.arguments.len(),
             replaced: self.replaced.len(),
             terms: self.terms.mark(),
+            seen: self.seen,
             compared: self.compared,
             contradiction: self.contradiction,
         }
@@ -339,6 +380,13 @@ impl Graph {
         self.arguments.truncate(mark.arguments);
         self.terms.undo(mark.terms);
         self.compared = mark.compared;
+
+        while self.seen.is_beyond(mark.seen) {
+            self.forget_step();
+        }
+
+        while self.comparisons.pop_if(|node| *node >= mark.nodes).is_some() {}
+
         self.next = self.trail.len();
         self.contradiction = mark.contradiction;
         self.assumed = false;
@@ -384,6 +432,10 @@ impl Graph {
         if new {
             self.truth.push(None);
             self.parents.push(Vec::new());
+
+            if matches!(self.nodes.keys()[id], Node::Comparison(_)) {
+                self.comparisons.push(id);
+            }
 
             for part in self.nodes.keys()[id].parts() {
                 self.parents[part.node].push(id);
