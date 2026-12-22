@@ -626,7 +626,7 @@ fn checked_callable_predicates(
     )
 }
 
-/// Returns the target facts that the constants in a source callable's contract read.
+/// Returns the target facts that a source callable's contract reads.
 ///
 /// Built-in contracts read no target facts.
 pub(in crate::compilation) fn contract_target_inputs(
@@ -646,18 +646,9 @@ pub(in crate::compilation) fn contract_target_inputs(
     let mut include = |syntax: SyntaxNodeView<'_>| -> BindingQueryResult<()> {
         let key = contract_clause_key(context, owner.into_any(), bray_declarations::SyntaxAnchor::from_node(&syntax))?;
 
-        let compilation = context.compilation();
-
-        let bound = compilation
-            .bound_unit_with_cancellation(key.clone(), context.cancellation)
-            .map_err(super::super::binding::binder_error)?;
-
-        let semantics = compilation
-            .expression_semantics_with_cancellation(key, context.cancellation)
-            .map_err(super::super::binding::binder_error)?;
-
-        let unit = compilation
-            .constant_target_inputs(bound.result().value(), semantics.result().value(), context.cancellation)
+        let unit = context
+            .compilation()
+            .unit_target_inputs(key, context.cancellation)
             .map_err(super::super::binding::binder_error)?;
 
         targets = targets.union(&unit);

@@ -40,5 +40,5 @@ pub(in crate::compilation) use environment::{
 };
 pub(in crate::compilation) use imported::{
     imported_call_facts, imported_declaration_template, imported_declaration_template_at, imported_implementation,
-    imported_target_dependencies, imported_type_requirements,
+    imported_target_inputs, imported_type_requirements, target_mismatch,
 };

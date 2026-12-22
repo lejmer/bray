@@ -5,6 +5,7 @@ use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSpan;
 
+use crate::compilation::binder::{binding_query_error, imported_target_inputs};
 use crate::compilation::{
     Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
 };
@@ -121,21 +122,49 @@ impl Compilation {
         Ok(constants)
     }
 
-    /// Returns the target facts that the constant values in one unit read.
-    pub(in crate::compilation) fn constant_target_inputs(
+    /// Returns the target facts that one unit reads through its constants and through the predicates it uses.
+    pub(in crate::compilation) fn unit_target_inputs(
         &self,
-        bound: &bray_bound_tree::BoundUnit,
-        semantics: &bray_bound_tree::CheckedExpressionSemantics,
+        key: BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<bray_symbols::TargetInputs, FactQueryError> {
+        let context = self.binding_context(cancellation)?;
         let mut targets = bray_symbols::TargetInputs::EMPTY;
         let mut diagnostics = DiagnosticBag::new();
+        let mut seen = std::collections::BTreeSet::new();
+        let mut pending = vec![key];
 
-        self.constant_references(bound, semantics, cancellation, &mut diagnostics, |_, value| {
-            if let Some(value) = value {
-                targets = targets.union(value.usage().targets());
+        while let Some(key) = pending.pop() {
+            let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
+            let semantics = self.expression_semantics_with_cancellation(key, cancellation)?;
+            let semantics = semantics.result().value();
+
+            self.constant_references(bound.result().value(), semantics, cancellation, &mut diagnostics, |_, value| {
+                if let Some(value) = value {
+                    targets = targets.union(value.usage().targets());
+                }
+            })?;
+
+            for predicate in selected_predicates(semantics) {
+                let predicate = predicate.definition();
+
+                if !seen.insert(predicate) {
+                    continue;
+                }
+
+                let address = context
+                    .imported_semantic_address(predicate.into_any())
+                    .map_err(binding_query_error)?;
+
+                if let Some(address) = address {
+                    let recorded = imported_target_inputs(&context, address).map_err(binding_query_error)?;
+
+                    targets = targets.union(&recorded);
+                } else {
+                    pending.extend(self.predicate_definition_key(predicate)?);
+                }
             }
-        })?;
+        }
 
         Ok(targets)
     }

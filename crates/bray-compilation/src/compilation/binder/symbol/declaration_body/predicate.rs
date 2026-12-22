@@ -53,7 +53,7 @@ fn predicate_definition(
     owner: PredicateDefinitionSymbolId,
 ) -> BindingQueryResult<DiagnosticResult<PredicateDefinitionState>> {
     if let Some(address) = context.imported_semantic_address(owner.into_any())? {
-        return imported_predicate_definition(context, address);
+        return imported_predicate_definition(context, owner, address);
     }
 
     if predicate_origin(context, owner)? != SymbolOrigin::Source {

@@ -21,9 +21,16 @@ pub struct TypeRequirement {
     pub implied: Vec<ConstantTermId>,
     /// The conditions of those traits that have a trusted part.
     pub implied_trusted: Vec<ConstantTermId>,
+    /// The traits with the implied conditions.
+    pub traits: Vec<AnySymbolId>,
 }
 
 impl TypeRequirement {
+    /// Returns every declaration that states some of the conditions.
+    pub fn declarations(&self) -> impl Iterator<Item = AnySymbolId> {
+        std::iter::once(self.declaration).chain(self.traits.iter().copied())
+    }
+
     /// Returns the conditions of a domain that a body has to prove of the values that it creates or changes. The
     /// conditions about the thread count as ordinary ones.
     pub fn of(&self, domain: PredicateDomain) -> &[Option<ConstantTermId>] {

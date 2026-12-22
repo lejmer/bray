@@ -9,7 +9,7 @@ use bray_checker::body::{TypeRequirement, TypeRequirements};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    AnySymbolId, ConstantTermId, PredicateDomain, PredicateSemanticSummary, TypeData, TypeId, TypeWalk,
+    AnySymbolId, ConstantTermId, PredicateDomain, PredicateSemanticSummary, SymbolOrigin, TypeData, TypeId, TypeWalk,
 };
 use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 use bray_target::TargetPropertyKind;
@@ -17,6 +17,7 @@ use bray_target::TargetPropertyKind;
 use super::Compilation;
 use super::binder::{
     binding_query_error, callable_clause_conditions, compiler_known_type_requirements, imported_type_requirements,
+    target_mismatch,
 };
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
@@ -39,6 +40,25 @@ impl Compilation {
             || self.find_type_requirements(declaration, cancellation).map(Arc::new),
         )
         .map(Arc::clone)
+    }
+
+    /// Returns the errors for the types and traits of other packages whose requirements were checked for another target.
+    pub(in crate::compilation) fn foreign_requirement_errors(
+        &self,
+        declarations: impl IntoIterator<Item = AnySymbolId>,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticBag, FactQueryError> {
+        let symbols = self.symbol_graph()?;
+        let mut errors = DiagnosticBag::new();
+
+        for declaration in declarations {
+            // The check of a declaration in this package reports what is wrong with its own requirements.
+            if symbols.symbol_origin(declaration) != Some(SymbolOrigin::Source) {
+                errors = errors.merged(self.declared_type_requirements(declaration, cancellation)?.diagnostics());
+            }
+        }
+
+        Ok(errors)
     }
 
     /// Returns what the proofs of a body have to know about types: what each of them requires of its values, where it
@@ -88,6 +108,7 @@ impl Compilation {
                         trusted,
                         implied: Vec::new(),
                         implied_trusted: Vec::new(),
+                        traits: Vec::new(),
                     },
                 );
             }
@@ -162,25 +183,15 @@ impl Compilation {
         Ok(found)
     }
 
-    fn find_type_requirements(
+    /// Returns the units of the clauses in which a type or a trait of this package says what it requires of its values.
+    pub(in crate::compilation) fn type_requirement_keys(
         &self,
         declaration: AnySymbolId,
-        cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<Vec<PredicateSemanticSummary>>, FactQueryError> {
-        let context = self.binding_context(cancellation)?;
-
-        if let Some(address) = context.imported_semantic_address(declaration).map_err(binding_query_error)? {
-            let requirements = imported_type_requirements(&context, address).map_err(binding_query_error)?;
-
-            return Ok(DiagnosticResult::without_diagnostics(requirements));
-        }
-
-        let symbols = context.symbols();
-        let mut requirements = Vec::new();
-        let mut diagnostics = DiagnosticBag::new();
+    ) -> Result<Vec<BoundUnitKey>, FactQueryError> {
+        let symbols = self.symbol_graph()?;
 
         let Some(anchor) = symbols.declaration_syntax_anchor(declaration) else {
-            return compiler_known_type_requirements(&context, declaration).map_err(binding_query_error);
+            return Ok(Vec::new());
         };
 
         let mut clauses = Vec::new();
@@ -193,17 +204,48 @@ impl Compilation {
             SyntaxWalkControl::Continue
         });
 
-        if clauses.is_empty() {
+        clauses
+            .into_iter()
+            .map(|clause| {
+                let owner = symbols.symbol_key(declaration).expect("a declared type has a key");
+
+                Ok(BoundUnitKey::contract_clause(owner.clone(), self.bound_source(clause)?)
+                    .expect("a type or a trait owns its requirements"))
+            })
+            .collect()
+    }
+
+    fn find_type_requirements(
+        &self,
+        declaration: AnySymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticResult<Vec<PredicateSemanticSummary>>, FactQueryError> {
+        let context = self.binding_context(cancellation)?;
+
+        if let Some(address) = context.imported_semantic_address(declaration).map_err(binding_query_error)? {
+            let requirements = imported_type_requirements(&context, address).map_err(binding_query_error)?;
+            let rejection = target_mismatch(&context, declaration, address).map_err(binding_query_error)?;
+
+            return Ok(DiagnosticResult::new(requirements, rejection));
+        }
+
+        let symbols = context.symbols();
+        let mut requirements = Vec::new();
+        let mut diagnostics = DiagnosticBag::new();
+
+        if symbols.declaration_syntax_anchor(declaration).is_none() {
+            return compiler_known_type_requirements(&context, declaration).map_err(binding_query_error);
+        }
+
+        let keys = self.type_requirement_keys(declaration)?;
+
+        if keys.is_empty() {
             return Ok(DiagnosticResult::without_diagnostics(requirements));
         }
 
-        let owner = symbols.symbol_key(declaration).expect("a declared type has a key");
         let boolean = self.target_property_type(TargetPropertyKind::ScalarBool)?;
 
-        for clause in clauses {
-            let key = BoundUnitKey::contract_clause(owner.clone(), self.bound_source(clause)?)
-                .expect("a type or a trait owns its requirements");
-
+        for key in keys {
             let entries = self.contract_clause_entries(key, cancellation)?;
             let entries = entries.result();
 
