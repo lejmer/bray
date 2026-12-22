@@ -281,9 +281,9 @@ impl Compilation {
                 TargetValidityRequirement::Representation(role),
             );
 
-            let result = self.target_validity_with_cancellation(request, cancellation)?;
+            let result = self.check_target_validity(&request, cancellation)?;
 
-            diagnostics.add_range(result.diagnostics().iter().cloned());
+            diagnostics.add_range(result.into_parts().1);
         }
 
         for entry in selections.entries() {
@@ -374,9 +374,9 @@ impl Compilation {
                 ),
             );
 
-            let result = self.target_validity_with_cancellation(request, cancellation)?;
+            let result = self.check_target_validity(&request, cancellation)?;
 
-            diagnostics.add_range(result.diagnostics().iter().cloned());
+            diagnostics.add_range(result.into_parts().1);
         }
 
         Ok(diagnostics)

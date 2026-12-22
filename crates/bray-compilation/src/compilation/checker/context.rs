@@ -275,34 +275,17 @@ where
 }
 
 impl Compilation {
-    /// Returns post-selection validity and diagnostics for one exact target requirement.
-    pub fn target_validity(
+    /// Checks one selected requirement against the selected target.
+    ///
+    /// The check reads at most the target profile, so remembering its result would cost more than checking again.
+    pub(in crate::compilation) fn check_target_validity(
         &self,
-        request: TargetValidityRequest,
-    ) -> Result<Arc<DiagnosticResult<TargetValidity>>, FactQueryError> {
-        self.target_validity_with_cancellation(request, &self.state.cancellation)
-    }
-
-    pub(in crate::compilation) fn target_validity_with_cancellation(
-        &self,
-        request: TargetValidityRequest,
+        request: &TargetValidityRequest,
         cancellation: &CancellationToken,
-    ) -> Result<Arc<DiagnosticResult<TargetValidity>>, FactQueryError> {
-        let cell = self.state.target_validity.cell(request.clone())?;
+    ) -> Result<DiagnosticResult<TargetValidity>, FactQueryError> {
+        let context = CompilationTargetValidityContext { compilation: self, cancellation };
 
-        let published = self.query_with_cancellation(
-            crate::fact::CompilationFactKey::TargetValidity(Arc::new(request.clone())),
-            &cell,
-            cancellation,
-            |cancellation| {
-                let context = CompilationTargetValidityContext { compilation: self, cancellation };
-
-                checker_result(DefaultTargetValidityChecker.check_target_validity(&context, &request)).map(Arc::new)
-            },
-        )?;
-
-        // The caller owns the immutable publication independently of the map cell guard.
-        Ok(Arc::clone(published))
+        checker_result(DefaultTargetValidityChecker.check_target_validity(&context, request))
     }
 
     pub(in crate::compilation) fn checker_context<'compilation>(
@@ -346,20 +329,18 @@ where
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use bray_bound_tree::BoundSourceAnchor;
     use bray_checker::semantic_unit_context;
     use bray_checker::{
         CheckerRequestContext, CheckerUnitView, TargetValidity, TargetValidityRequest, TargetValidityRequirement,
     };
     use bray_compiler_known::RepresentationRole;
-    use bray_diagnostics::DiagnosticKind;
+    use bray_diagnostics::{DiagnosticKind, DiagnosticResult};
     use bray_source::SourceVersion;
     use bray_symbols::{CallableSignatureQuery, CallableSymbolId, SymbolOrigin, SymbolQueryRequest};
 
     use super::{Compilation, checker_query_error, checker_result};
-    use crate::fact::{CompilationFactKey, FactQueryError};
+    use crate::fact::FactQueryError;
     use crate::test_support::{compilation, source_callable_body_key};
 
     #[test]
@@ -465,144 +446,46 @@ mod tests {
     }
 
     #[test]
-    fn shared_fact_payloads_preserve_value_identity() {
+    fn unconditional_target_requirements_do_not_read_the_source() {
         let compilation = callable_compilation();
         let source = source_callable_body_key(&compilation).source();
 
-        let request = TargetValidityRequest::new(
-            source,
-            TargetValidityRequirement::Representation(RepresentationRole::ScalarI32),
-        );
-
-        let first = CompilationFactKey::TargetValidity(Arc::new(request.clone()));
-        let second = CompilationFactKey::TargetValidity(Arc::new(request));
-
-        let different = CompilationFactKey::TargetValidity(Arc::new(TargetValidityRequest::new(
-            source,
-            TargetValidityRequirement::Representation(RepresentationRole::ScalarR16),
-        )));
-
-        assert_eq!(first, second);
-        assert_eq!(first.cmp(&second), std::cmp::Ordering::Equal);
-
-        assert_eq!(
-            crate::fact::fact_fingerprint(&first, &()),
-            crate::fact::fact_fingerprint(&second, &())
-        );
-
-        assert_ne!(first, different);
-
-        assert_ne!(
-            crate::fact::fact_fingerprint(&first, &()),
-            crate::fact::fact_fingerprint(&different, &())
-        );
-
-        let cloned = first.clone();
-
-        let (CompilationFactKey::TargetValidity(original), CompilationFactKey::TargetValidity(shared)) =
-            (&first, &cloned)
-        else {
-            panic!("cloned fact key must preserve its variant");
-        };
-
-        assert!(Arc::ptr_eq(original, shared));
-    }
-
-    #[test]
-    fn target_validity_reuses_one_exact_published_result() {
-        let compilation = callable_compilation();
-        let source = source_callable_body_key(&compilation).source();
-
-        let request = TargetValidityRequest::new(
-            source,
-            TargetValidityRequirement::Representation(RepresentationRole::ScalarR16),
-        );
-
-        let first = match compilation.target_validity(request.clone()) {
-            Ok(result) => result,
-            Err(error) => panic!("target validity must be available: {error:?}"),
-        };
-
-        let second = match compilation.target_validity(request) {
-            Ok(result) => result,
-            Err(error) => panic!("target validity must be available: {error:?}"),
-        };
-
-        assert!(Arc::ptr_eq(&first, &second));
-    }
-
-    #[test]
-    fn unconditional_target_validity_does_not_demand_target_or_source() {
-        let compilation = callable_compilation();
-        let source = source_callable_body_key(&compilation).source();
-
+        // Resolving an anchor of another revision fails, so this check can't have read the source.
         let stale_source =
             BoundSourceAnchor::new(source.syntax(), SourceVersion::new(source.source_version().raw() + 1));
 
-        let request = TargetValidityRequest::new(
-            stale_source,
-            TargetValidityRequirement::Representation(RepresentationRole::ScalarI32),
-        );
-
-        let key = CompilationFactKey::TargetValidity(Arc::new(request.clone()));
-
-        let validity = match compilation.target_validity(request) {
-            Ok(result) => result,
-            Err(error) => panic!("unconditional target validity must be available: {error:?}"),
-        };
-
-        let dependencies = match compilation.state.fact_runtime.input_dependencies(&key) {
-            Ok(Some(dependencies)) => dependencies,
-            Ok(None) => panic!("target-validity dependencies must be published"),
-            Err(error) => panic!("target-validity dependencies must be readable: {error:?}"),
-        };
+        let validity = check_representation(&compilation, stale_source, RepresentationRole::ScalarI32);
 
         assert_eq!(*validity.value(), TargetValidity::Valid);
         assert!(validity.diagnostics().is_empty());
-        assert!(dependencies.is_empty());
     }
 
     #[test]
-    fn target_dependent_invalidity_demands_target_and_reports_source() {
+    fn unsupported_target_requirements_report_their_source() {
         let compilation = callable_compilation();
         let source = source_callable_body_key(&compilation).source();
-
-        let request = TargetValidityRequest::new(
-            source,
-            TargetValidityRequirement::Representation(RepresentationRole::ScalarR16),
-        );
-
-        let key = CompilationFactKey::TargetValidity(Arc::new(request.clone()));
-
-        let validity = match compilation.target_validity(request) {
-            Ok(result) => result,
-            Err(error) => panic!("target validity must be available: {error:?}"),
-        };
-
-        let dependencies = match compilation.state.fact_runtime.input_dependencies(&key) {
-            Ok(Some(dependencies)) => dependencies,
-            Ok(None) => panic!("target-validity dependencies must be published"),
-            Err(error) => panic!("target-validity dependencies must be readable: {error:?}"),
-        };
-
+        let validity = check_representation(&compilation, source, RepresentationRole::ScalarR16);
         let diagnostic = bray_testing::single_diagnostic(validity.diagnostics());
 
         assert_eq!(*validity.value(), TargetValidity::Invalid);
-
         assert_eq!(diagnostic.kind(), DiagnosticKind::CheckingTargetRepresentationUnavailable);
 
         assert_eq!(
             diagnostic.primary_span().map(|span| span.range()),
             Some(source.syntax().range())
         );
+    }
 
-        assert_eq!(
-            dependencies.as_ref(),
-            [
-                crate::fact::CompilationInputKey::Source(bray_source::SourceId::new(0)),
-                crate::fact::CompilationInputKey::SelectedTarget,
-            ]
-        );
+    fn check_representation(
+        compilation: &Compilation,
+        source: BoundSourceAnchor,
+        role: RepresentationRole,
+    ) -> DiagnosticResult<TargetValidity> {
+        let request = TargetValidityRequest::new(source, TargetValidityRequirement::Representation(role));
+
+        compilation
+            .check_target_validity(&request, &compilation.state.cancellation)
+            .expect("target validity must be available")
     }
 
     fn callable_compilation() -> Compilation {

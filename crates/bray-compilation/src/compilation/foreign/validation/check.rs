@@ -195,9 +195,9 @@ pub(in crate::compilation::foreign) fn validate_callable_surface(
         ),
     );
 
-    let target = compilation.target_validity_with_cancellation(request, cancellation)?;
+    let target = compilation.check_target_validity(&request, cancellation)?;
 
-    diagnostics.add_range(target.diagnostics().iter().cloned());
+    diagnostics.add_range(target.into_parts().1);
 
     if syntax.function_modifiers().extern_token().is_some() && callable.trust != CallableTrust::Trusted {
         diagnostics.add(

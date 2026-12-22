@@ -3,7 +3,6 @@ use bray_profile::{CompilationProfileMode, CompilationProfileOutcome, ProfileQue
 
 pub(crate) const fn profile_query_kind(key: &CompilationFactKey) -> ProfileQueryKind {
     match key {
-        CompilationFactKey::TargetValidity(_) => ProfileQueryKind::TargetValidity,
         CompilationFactKey::ModuleContributionGate(_) => ProfileQueryKind::ModuleContributionGate,
         CompilationFactKey::CallableTypeDirectives(_) => ProfileQueryKind::CallableTypeDirectives,
         CompilationFactKey::BoundUnit(_) => ProfileQueryKind::BoundUnit,
