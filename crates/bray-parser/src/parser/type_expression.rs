@@ -11,13 +11,13 @@ impl Parser {
         &mut self,
         at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
     ) -> TypeExpressionSyntax {
-        if !self.try_enter_syntax_nesting() {
+        let Some(outer) = self.try_enter_syntax_nesting() else {
             return self.recover_type_expression_nesting_limit(at_boundary);
-        }
+        };
 
         let expression = self.parse_prefix_type_expression(at_boundary);
 
-        self.leave_syntax_nesting();
+        self.leave_syntax_nesting(outer);
 
         expression
     }
@@ -132,27 +132,23 @@ impl Parser {
                 break;
             }
 
-            if self.at(SyntaxKind::LessToken) {
-                expression = self.parse_generic_type_operation(expression);
-                continue;
-            }
+            expression = match self.peek().kind() {
+                SyntaxKind::LessToken => self.parse_generic_type_operation(expression),
+                SyntaxKind::QuestionToken => self.parse_nullable_type_operation(expression),
+                SyntaxKind::OpenParenToken => self.parse_qualified_type_member_operation(expression),
+                SyntaxKind::DotToken => self.parse_inherent_type_member_operation(expression),
+                _ => break,
+            };
 
-            if self.at(SyntaxKind::QuestionToken) {
-                expression = self.parse_nullable_type_operation(expression);
-                continue;
-            }
+            if !self.try_wrap_syntax() {
+                let start = expression.full_range().start();
+                let mut builder = TypeExpressionSyntax::builder(self.syntax_source(), start);
 
-            if self.at(SyntaxKind::OpenParenToken) {
-                expression = self.parse_qualified_type_member_operation(expression);
-                continue;
-            }
+                builder.push_type_expression(expression);
+                self.recover_until_predicate(&mut builder, |parser| at_boundary(parser));
 
-            if self.at(SyntaxKind::DotToken) {
-                expression = self.parse_inherent_type_member_operation(expression);
-                continue;
+                return builder.build();
             }
-
-            break;
         }
 
         expression

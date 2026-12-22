@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::Scope;
 
+use super::super::stack::{large_stack, on_large_stack};
 use super::super::task::run_with_evaluations;
 use super::super::{FactQueryError, LocalStateFailure, QueryPriority, QueryPriorityDemand, SchedulerLocalOperation};
 use crate::WorkerBudget;
@@ -232,7 +233,8 @@ impl FactScheduler {
 
             work.running.fetch_add(1, Ordering::Relaxed);
 
-            let spawned = std::thread::Builder::new().spawn_scoped(scope, move || self.run_helper(scope, slot, work));
+            let spawned =
+                large_stack().spawn_scoped(scope, move || on_large_stack(|| self.run_helper(scope, slot, work)));
 
             // A failed spawn drops the helper with its slot, and the existing lanes finish the
             // items.

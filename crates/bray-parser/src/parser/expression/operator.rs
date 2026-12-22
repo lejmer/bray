@@ -23,13 +23,13 @@ impl Parser {
         &mut self,
         at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
     ) -> ExpressionSyntax {
-        if !self.try_enter_syntax_nesting() {
+        let Some(outer) = self.try_enter_syntax_nesting() else {
             return self.recover_expression_nesting_limit(at_boundary);
-        }
+        };
 
         let expression = self.parse_assignment_expression_until(at_boundary);
 
-        self.leave_syntax_nesting();
+        self.leave_syntax_nesting(outer);
 
         expression
     }
@@ -66,9 +66,9 @@ impl Parser {
         at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
         min_binding_power: u8,
     ) -> ExpressionSyntax {
-        if !self.try_enter_syntax_nesting() {
+        let Some(outer) = self.try_enter_syntax_nesting() else {
             return self.recover_expression_nesting_limit(at_boundary);
-        }
+        };
 
         let mut expression = self.parse_prefix_expression_until(at_boundary);
         let mut non_associative_binding_power = None;
@@ -115,12 +115,17 @@ impl Parser {
 
             expression = builder.build();
 
+            if !self.try_wrap_syntax() {
+                expression = self.recover_expression_chain_limit(expression, at_boundary);
+                break;
+            }
+
             if operator.associativity == OperatorAssociativity::None {
                 non_associative_binding_power = Some(operator.left_binding_power);
             }
         }
 
-        self.leave_syntax_nesting();
+        self.leave_syntax_nesting(outer);
 
         expression
     }
@@ -211,7 +216,7 @@ mod tests {
     use bray_syntax::{SyntaxKind, SyntaxText};
     use bray_testing::test_source_store as source_store;
 
-    use crate::parser::state::Parser;
+    use crate::parser::state::{MAX_SYNTAX_TREE_DEPTH, Parser};
     use crate::test_support::{diagnostic_kinds, source};
 
     #[test]
@@ -573,20 +578,69 @@ mod tests {
     }
 
     #[test]
-    fn flat_operator_chains_reconstruct_without_recursive_green_walks() {
-        let expression_text = format!("{}value", "value + ".repeat(4_096));
-        let sources = source_store([format!("{expression_text};")]);
-        let snapshot = source(&sources, 0);
-        let mut parser = Parser::new(snapshot);
-        let mut boundary = |parser: &mut Parser| parser.at(SyntaxKind::SemicolonToken);
+    fn chains_up_to_the_depth_limit_have_no_errors() {
+        for (start, link, end) in CHAINS {
+            assert_eq!(chain_diagnostics(start, link, end, MAX_SYNTAX_TREE_DEPTH - STARTING_DEPTH), []);
+        }
+    }
 
-        let expression = parser.parse_expression_until(&mut boundary);
+    #[test]
+    fn chains_beyond_the_depth_limit_report_it_once_and_keep_their_text() {
+        for (start, link, end) in CHAINS {
+            assert_eq!(
+                chain_diagnostics(start, link, end, 2 * MAX_SYNTAX_TREE_DEPTH),
+                [DiagnosticKind::SyntaxNestingLimitExceeded]
+            );
+        }
+    }
 
-        assert_eq!(expression.full_text(), expression_text);
+    /// Without what the parser remembers about each `<`, this would take longer than anyone can wait.
+    #[test]
+    fn a_long_condition_of_comparisons_reads_each_one_once() {
+        assert_eq!(chain_diagnostics("a < b", " && a < b", "", 200), []);
+        assert_eq!(chain_diagnostics("if a < b", " || a < b", " { c; }", 200), []);
+    }
+
+    #[test]
+    fn a_generic_call_after_many_comparisons_is_still_a_call() {
+        let text = format!("{}make<u32>(b)", "a < b && ".repeat(100));
+        let sources = source_store([format!("{text};")]);
+        let mut parser = Parser::new(source(&sources, 0));
+
+        let expression =
+            parser.parse_expression_until(&mut |parser: &mut Parser| parser.at(SyntaxKind::SemicolonToken));
+
+        let last = expression.expressions().last().expect("the condition has a last part");
+
+        assert_eq!(expression.full_text(), text);
+        assert_eq!(last.call_operations().count(), 1);
+        assert!(parser.finish().is_empty());
+    }
+
+    /// More than how deep the start and the end of each chain go.
+    const STARTING_DEPTH: usize = 8;
+
+    /// Expressions that grow by a link, as their start, the link and their end.
+    const CHAINS: [(&str, &str, &str); 6] = [
+        ("a", " + a", ""),
+        ("a", ".next", ""),
+        ("a", "()", ""),
+        ("if a", " && a", " { b; }"),
+        ("if a", " || a", " { b; }"),
+        ("if a { b; }", " else if a { b; }", ""),
+    ];
+
+    fn chain_diagnostics(start: &str, link: &str, end: &str, links: usize) -> Vec<DiagnosticKind> {
+        let text = format!("{start}{}{end}", link.repeat(links));
+        let sources = source_store([format!("{text};")]);
+        let mut parser = Parser::new(source(&sources, 0));
+
+        let expression =
+            parser.parse_expression_until(&mut |parser: &mut Parser| parser.at(SyntaxKind::SemicolonToken));
+
+        assert_eq!(expression.full_text(), text);
         assert_eq!(parser.peek().kind(), SyntaxKind::SemicolonToken);
 
-        let diagnostics = parser.finish();
-
-        assert!(diagnostics.is_empty());
+        diagnostic_kinds(&parser.finish())
     }
 }

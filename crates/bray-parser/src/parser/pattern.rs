@@ -152,9 +152,9 @@ impl Parser {
             return self.missing_pattern(context);
         }
 
-        if !self.try_enter_syntax_nesting() {
+        let Some(outer) = self.try_enter_syntax_nesting() else {
             return self.recover_pattern_nesting_limit(context, at_boundary);
-        }
+        };
 
         let pattern = match self.peek().kind() {
             SyntaxKind::UnderscoreToken => self.parse_discard_pattern(context),
@@ -172,7 +172,7 @@ impl Parser {
             _ => self.parse_unknown_pattern(context, at_boundary),
         };
 
-        self.leave_syntax_nesting();
+        self.leave_syntax_nesting(outer);
 
         pattern
     }

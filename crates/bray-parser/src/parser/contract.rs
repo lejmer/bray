@@ -219,7 +219,7 @@ impl Parser {
         let start = self.peek().full_range().start();
         let mut builder = WhenClauseSyntax::builder(self.syntax_source(), start);
 
-        if !self.try_enter_syntax_nesting() {
+        let Some(outer) = self.try_enter_syntax_nesting() else {
             let mut depth = DelimiterDepth::default();
             let mut closed = false;
 
@@ -241,7 +241,7 @@ impl Parser {
             });
 
             return builder.build();
-        }
+        };
 
         builder.push_when_keyword(self.expect(SyntaxKind::WhenKeyword));
         builder.push_open_paren_token(self.expect(SyntaxKind::OpenParenToken));
@@ -293,7 +293,7 @@ impl Parser {
         }
 
         builder.push_close_brace_token(self.expect(SyntaxKind::CloseBraceToken));
-        self.leave_syntax_nesting();
+        self.leave_syntax_nesting(outer);
 
         builder.build()
     }
