@@ -2137,7 +2137,7 @@ const NOTE_CALL_PROMISING_DECLARATION: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("Call only functions that promise "),
     MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
     MessageTemplatePart::Text(
-        " here, cleanup included, or add the promise to the `executes(...)` clause of the called function.",
+        " here, cleanup included, or add the promise to the `executes(...)` clause of the called function. For a member of a trait, a trait refinement that promises it can be required in the `with(...)` clause instead.",
     ),
 ];
 
@@ -2457,6 +2457,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ComparePresentValue
         | DiagnosticNoteKind::CompareWhatViewOrCallableGives
         | DiagnosticNoteKind::MeetTraitRefinement
+        | DiagnosticNoteKind::RequirePresentTraitResult
         | DiagnosticNoteKind::GuardIntegerOperation
         | DiagnosticNoteKind::IntegerPolicyNeedsIntegerType
         | DiagnosticNoteKind::ShrinkRecursiveArgument
@@ -3662,6 +3663,9 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         )]),
         DiagnosticNoteKind::MeetTraitRefinement => MessageTemplate::new(&[MessageTemplatePart::Text(
             "The type implements the trait that the refinement refines, but the declarations of that implementation don't promise what the refinement states. For example, `TotalOrder` asks for a `compare` that returns `Ordering` rather than `Ordering?`. Use a type whose implementation promises it.",
+        )]),
+        DiagnosticNoteKind::RequirePresentTraitResult => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "The trait lets this member return no value. Handle that case, or require a trait refinement that promises a value in the `with(...)` clause. For example, `TotalOrder` promises that `compare` returns `Ordering`.",
         )]),
         DiagnosticNoteKind::GuardIntegerOperation => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Compare the operands with a bound first, for example in a requirement or an `if`, or use a checked, wrapping or saturating operation from `std.numeric`.",

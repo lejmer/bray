@@ -1,11 +1,14 @@
 use std::collections::BTreeSet;
 
-use bray_bound_tree::BoundExpressionId;
+use bray_bound_tree::{
+    BoundExpression, BoundExpressionId, SelectedOperation, SemanticSelection, SemanticSelectionEntry,
+};
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
     DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
 };
 use bray_source::SourceSpan;
+use bray_symbols::{AnySymbolId, TypeData};
 
 use crate::diagnostic::{block_span, diagnostic_id, expression_span};
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
@@ -19,6 +22,7 @@ pub(super) fn conflict_diagnostics<C>(
     request: CheckerUnitView<'_, C>,
     conflicts: TypeConflicts,
     deferred: &BTreeSet<BoundExpressionId>,
+    selections: &[SemanticSelectionEntry],
 ) -> Result<Vec<Diagnostic>, CheckerQueryError<C::UpstreamError>>
 where
     C: CheckerRequestContext + ?Sized,
@@ -47,7 +51,21 @@ where
         .with_arg(DiagnosticArg::expected_type(diagnostic_type(request, conflict.expected)?))
         .with_arg(DiagnosticArg::actual_type(diagnostic_type(request, conflict.value.ty)?));
 
-        diagnostics.push(explain_block_end(diagnostic, [conflict.value]));
+        let diagnostic = explain_block_end(diagnostic, [conflict.value]);
+
+        let lacks_only_presence = matches!(
+            request.semantic_values().type_data(conflict.value.ty),
+            TypeData::Nullable(present) if *present == conflict.expected
+        );
+
+        diagnostics.push(match conflict.value.site {
+            TypeSite::Expression(expression)
+                if lacks_only_presence && calls_trait_member(request, expression, selections) =>
+            {
+                diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::RequirePresentTraitResult))
+            }
+            _ => diagnostic,
+        });
     }
 
     for conflict in conflicts.values {
@@ -79,6 +97,29 @@ where
     }
 
     Ok(diagnostics)
+}
+
+/// Whether an expression calls a member through the trait that declares it.
+fn calls_trait_member<C>(
+    request: CheckerUnitView<'_, C>,
+    expression: BoundExpressionId,
+    selections: &[SemanticSelectionEntry],
+) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let Some(BoundExpression::Call(call)) = request.view().expression(expression) else {
+        return false;
+    };
+
+    selections.iter().any(|entry| {
+        entry.expression() == call.callee()
+            && matches!(
+                entry.selection(),
+                SemanticSelection::Operation(SelectedOperation::Member(target))
+                    if matches!(target.member(), AnySymbolId::TraitCallableMember(_))
+            )
+    })
 }
 
 /// Says why the value is `unit` when no expression gives it.

@@ -274,6 +274,7 @@ where
         prepared.deferred(),
         iteration_sources,
         &input.declared.byte_arrays,
+        operation_selections,
     ) {
         CheckerOutcome::Complete(result) => result,
         CheckerOutcome::Cancelled => return CheckerOutcome::Cancelled,
