@@ -78,6 +78,7 @@ struct ConditionVariable
         ensures(
             trusted std.sync.mutex.acquired(&result.acquisition),
             MutexGuard<T>.settled(guard = &result),
+            isolated(storage = guard.mutex.*, from = self),
         )
         uses(raw_memory, unchecked_alias)
     {

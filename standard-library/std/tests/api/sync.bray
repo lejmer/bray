@@ -385,3 +385,32 @@ async func cancelled_changes_interrupt_a_mutex()
     repair_mutex(&mutex, value = 2);
     assert(read_mutex(&mutex) == 2);
 }
+
+internal async func wait_until_ready(pos ready: &std.sync.Mutex<bool>, pos changed: &std.sync.ConditionVariable)
+{
+    let mut guard = ready.lock();
+
+    while !guard.get().*
+    {
+        guard = changed.wait(guard);
+    }
+}
+
+@test
+async func condition_waits_observe_a_finished_change()
+{
+    let ready: std.sync.Mutex<bool> = std.sync.Mutex<bool>(false);
+    let changed: std.sync.ConditionVariable = std.sync.ConditionVariable();
+    let task: Task<unit> = wait_until_ready(&ready, &changed).start();
+
+    {
+        let mut guard = ready.lock();
+
+        guard.get_mut().* = true;
+        guard.keep();
+    }
+
+    changed.notify_all();
+
+    assert((await task.join()) matches Completed(_));
+}
