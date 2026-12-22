@@ -5,7 +5,7 @@ use bray_ir::{
 
 use super::dataflow::BackwardAnalysis;
 use super::dense::{DenseIndex, DenseSet};
-use super::loans::{Loans, is_behind_reference};
+use super::loans::{Holder, Loans, is_behind_reference};
 
 /// A storage or value slot of one body.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -44,6 +44,14 @@ impl LivenessState {
     /// Returns whether the body may still read the value.
     pub fn is_value_live(&self, value: MirValueId) -> bool {
         self.values.contains(Slot(value.slot()))
+    }
+
+    /// Returns whether the body may still read what holds a loan.
+    pub(super) fn is_live(&self, holder: &Holder) -> bool {
+        match holder {
+            Holder::Storage(storage) => self.is_storage_live(*storage),
+            Holder::Value(value) => self.is_value_live(*value),
+        }
     }
 
     fn use_value(&mut self, operand: &MirOperand) {

@@ -50,17 +50,7 @@ impl LoanConflicts {
             .expect("a body with a conflict knows what it may still read")
             .entry(block);
 
-        held.entry(block)
-            .holders(loans, loan)
-            .iter()
-            .any(|holder| is_live(live, holder))
-    }
-}
-
-fn is_live(state: &LivenessState, holder: &Holder) -> bool {
-    match holder {
-        Holder::Storage(storage) => state.is_storage_live(*storage),
-        Holder::Value(value) => state.is_value_live(*value),
+        held.entry(block).holders(loans, loan).iter().any(|holder| live.is_live(holder))
     }
 }
 
@@ -274,7 +264,7 @@ fn active(
 
     let mut decide = |point, state: &LivenessState| {
         for (index, _) in suspects.iter().enumerate().filter(|(_, suspect)| suspect.point == point) {
-            active[index] = holders[index].iter().any(|holder| is_live(state, holder));
+            active[index] = holders[index].iter().any(|holder| state.is_live(holder));
         }
     };
 

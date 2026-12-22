@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use hashbrown::HashMap;
 
-use bray_ir::{MirBlockId, MirOperationId, MirTerminatorKind, MirUnit};
+use bray_ir::{MirBlockId, MirOperationId, MirTerminatorKind, MirUnit, MirValueId, MirValueOrigin};
 
 use super::dataflow::BodyLocation;
 use super::paths::MovePaths;
@@ -108,6 +108,14 @@ impl BodyFacts {
                 .unwrap_or_else(|| panic!("{operation:?} belongs to a block of its body")),
             BodyLocation::Terminator(block) => block,
         }
+    }
+
+    /// Returns the block that defines a value of the body.
+    pub(super) fn definition(&self, unit: &MirUnit, value: MirValueId) -> Option<MirBlockId> {
+        Some(match unit.value(value)?.origin() {
+            MirValueOrigin::BlockParameter(block) => block,
+            MirValueOrigin::Operation(operation) => self.block(BodyLocation::Operation(operation)),
+        })
     }
 
     /// Returns the block every path from the entry to a block passes last, or `None` for the entry and for blocks the

@@ -152,11 +152,6 @@ impl BodyTerms<'_> {
         body.held.replay(&analysis, unit, block, |location, state| {
             let live = &live[&location];
 
-            let is_live = |holder: &Holder| match holder {
-                Holder::Storage(storage) => live.is_storage_live(*storage),
-                Holder::Value(value) => live.is_value_live(*value),
-            };
-
             let mut used = unit
                 .storages_with_ids()
                 .map(|(id, _)| id)
@@ -165,8 +160,8 @@ impl BodyTerms<'_> {
 
             for (id, through) in &through {
                 let is_used = through.iter().any(|borrow| match borrow {
-                    Through::Loan(loan) => state.holders(loans, *loan).iter().any(is_live),
-                    Through::Lowered(holders) => holders.iter().any(is_live),
+                    Through::Loan(loan) => state.holders(loans, *loan).iter().any(|holder| live.is_live(holder)),
+                    Through::Lowered(holders) => holders.iter().any(|holder| live.is_live(holder)),
                 });
 
                 if is_used {
@@ -265,7 +260,7 @@ impl TermsAt<'_> {
             if !written.is_settled {
                 let place = written.place(&analysis.body.loans);
 
-                add(place.storage(), place.projections(), None, Route::Borrowed);
+                add(place.storage(), place.projections(), None, written.route);
             }
         }
 

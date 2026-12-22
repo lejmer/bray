@@ -49,10 +49,11 @@ struct Written<'write> {
 /// How a write gets to its place.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) enum Route {
-    /// The write itself goes to the place, so each index on the way has the value that it has at the write.
+    /// The write itself goes to the place, or a borrow does that the body made with the values that the indices on the
+    /// way still have at the write.
     Direct,
-    /// Through a borrow. The body may have calculated an index on the way in an earlier round of a loop, so the terms
-    /// can't tell which element the borrow reaches.
+    /// Through a borrow for which that isn't known. The body may have calculated an index on the way in an earlier round
+    /// of a loop, so the terms can't tell which element the borrow reaches.
     #[default]
     Borrowed,
 }
@@ -150,7 +151,7 @@ impl TermAnalysis<'_> {
     /// name. It can still end what a trusted requirement says about their owner.
     pub(super) fn rename_borrowed(&self, state: &mut TermState, location: BodyLocation) {
         for written in self.reach().written(location) {
-            let WrittenLoan { kept, is_settled, is_shared, changed, .. } = written;
+            let WrittenLoan { kept, is_settled, is_shared, changed, route, .. } = written;
 
             if *is_shared && self.reading == Reading::Contents {
                 continue;
@@ -167,6 +168,7 @@ impl TermAnalysis<'_> {
                     kept: kept.as_deref().unwrap_or_default(),
                     changed: changed.as_deref(),
                     is_settled: *is_settled,
+                    route: *route,
                     ..Written::default()
                 },
             );
