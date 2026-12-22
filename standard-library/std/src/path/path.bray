@@ -126,7 +126,7 @@ struct Path
 
             else if segment_is_dot_dot(source, start = index, end = end)
             {
-                let previous: usize? = std.collection.pop<usize>(&mut segment_starts);
+                let previous: usize? = segment_starts.pop();
 
                 match previous
                 {
