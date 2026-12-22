@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use bray_bound_tree::{BoundOperator, StorageProjection};
@@ -198,6 +199,72 @@ impl Graph {
                 self.establish(same);
             }
         }
+    }
+
+    /// Adds that values with different numbers or booleans in the same part are different, for the parts that a goal
+    /// speaks of. Paths that meet with different values say only that the value is one of them, and this rules them out.
+    pub(super) fn relate_parts(&mut self, goal: &ExecutionCondition) {
+        let mut pending = goal
+            .observations()
+            .filter(|part| matches!(part.kind(), K::Projection(..)))
+            .filter(|part| self.types.is_integer(part) || self.types.is_boolean(part))
+            .cloned()
+            .collect::<Vec<_>>();
+
+        let mut related = pending.iter().cloned().collect::<HashSet<_>>();
+
+        while let Some(part) = pending.pop() {
+            for (equal, other) in self.parts_of_possible_values(&part) {
+                let same = self.equal(&part, &other);
+                let rule = self.any([!equal, same]);
+
+                self.establish(rule);
+
+                if related.insert(other.clone()) {
+                    pending.push(other);
+                }
+            }
+        }
+    }
+
+    /// Returns the values that a part of a value has when that value is one that it may equal, each with the condition
+    /// that it does.
+    fn parts_of_possible_values(&self, part: &ExecutionCondition) -> Vec<(Literal, ExecutionCondition)> {
+        let mut found = Vec::new();
+        let mut fields = Vec::new();
+        let mut owner = part;
+
+        while let K::Projection(field, value) = owner.kind() {
+            fields.push(*field);
+            owner = value;
+
+            for index in self.uses.get(owner).into_iter().flatten() {
+                let K::ValueAlias(left, right) = self.conditions.keys()[*index].kind() else {
+                    continue;
+                };
+
+                let other = if left.as_ref() == owner {
+                    right
+                } else if right.as_ref() == owner {
+                    left
+                } else {
+                    continue;
+                };
+
+                let equal = self.literals[*index];
+
+                if self.value(equal).is_none() {
+                    let other = fields
+                        .iter()
+                        .rev()
+                        .fold(other.as_ref().clone(), |value, field| value.project(*field));
+
+                    found.push((equal, other));
+                }
+            }
+        }
+
+        found
     }
 
     /// Adds everything that follows, until nothing new follows.

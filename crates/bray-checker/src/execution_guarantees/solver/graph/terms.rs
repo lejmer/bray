@@ -209,7 +209,7 @@ impl Graph {
     }
 
     /// Returns the condition that two values are the same.
-    fn equal(&mut self, left: &ExecutionCondition, right: &ExecutionCondition) -> Literal {
+    pub(super) fn equal(&mut self, left: &ExecutionCondition, right: &ExecutionCondition) -> Literal {
         if left.computed_value() == right.computed_value() {
             return TRUE;
         }

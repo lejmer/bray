@@ -216,6 +216,11 @@ impl Graph {
 
         self.conclude();
 
+        if !self.contradiction && self.value(literal).is_none() {
+            self.relate_parts(goal);
+            self.conclude();
+        }
+
         let mut answer = if self.contradiction {
             self.stated(goal)
         } else {

@@ -141,8 +141,17 @@ fn a_joined_value_keeps_what_holds_on_every_path() {
                 high(value);
                 equal(value, copy);
             }
+
+            func fields(pos flag: bool, pos left: Pair, pos right: Pair)
+                requires(left.first > 5, left.second > 5, right.first > 5)
+            {
+                let mut pair = left;
+                if flag { pair = right; }
+                high(pair.first);
+                high(pair.second);
+            }
         "#,
-        &["high(value)", "equal(value, copy)"],
+        &["high(value)", "equal(value, copy)", "high(pair.second)"],
     );
 }
 
@@ -355,6 +364,74 @@ fn a_loop_keeps_how_its_integers_compare_to_their_first_values_and_to_each_other
             }
         "#,
         &["at_most(value, start)", "at_most(right, left)"],
+    );
+}
+
+#[test]
+fn a_loop_keeps_what_its_calls_promise_about_the_fields_that_they_change() {
+    assert_unproven(
+        r#"
+            struct Store { mut count: usize; mut capacity: usize; }
+
+            func empty(pos capacity: usize) -> Store ensures(result.count == 0, result.capacity == capacity)
+            {
+                return { count = 0, capacity = capacity };
+            }
+
+            func push(pos store: &mut Store)
+                requires(store.count < store.capacity)
+                ensures(store.count == old.store.count + 1, store.capacity == old.store.capacity)
+            {
+                store.count += 1;
+            }
+
+            func fills(pos size: usize)
+            {
+                let mut store = empty(size);
+
+                while store.count < size { push(&mut store); }
+            }
+
+            func fills_borrowed(pos store: &mut Store, pos flags: &[bool])
+                requires(store.count == 0, store.capacity == flags.length())
+            {
+                let mut index: usize = 0;
+
+                while index < flags.length()
+                {
+                    if flags[index] { push(store); }
+
+                    index += 1;
+                }
+            }
+
+            func overfills(pos size: usize)
+            {
+                let mut full = empty(size);
+                let mut index: usize = 0;
+
+                while index <= size
+                {
+                    push(&mut full);
+                    index += 1;
+                }
+            }
+
+            func fills_too_fast(pos size: usize)
+            {
+                let mut fast = empty(size);
+                let mut index: usize = 0;
+
+                while index < size
+                {
+                    if fast.count < fast.capacity { push(&mut fast); }
+
+                    push(&mut fast);
+                    index += 1;
+                }
+            }
+        "#,
+        &["push(&mut full)", "push(&mut fast)"],
     );
 }
 

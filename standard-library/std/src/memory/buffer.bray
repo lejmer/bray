@@ -76,6 +76,7 @@ trusted internal func nullable_buffer<T>(capacity: usize) -> Result<RawBuffer<(T
 }
 
 trusted internal func initialize_spare<T>(pos buffer: &mut RawBuffer<T>, pos value: T) -> unit
+    ensures(buffer.initialized == old.buffer.initialized + 1, buffer.capacity == old.buffer.capacity)
     uses(raw_memory, unchecked_init)
 {
     if buffer.initialized >= buffer.capacity
@@ -87,6 +88,7 @@ trusted internal func initialize_spare<T>(pos buffer: &mut RawBuffer<T>, pos val
 }
 
 trusted internal func take_last<T>(pos buffer: &mut RawBuffer<T>) -> T
+    ensures(buffer.initialized == old.buffer.initialized - 1, buffer.capacity == old.buffer.capacity)
     uses(raw_memory, unchecked_init)
 {
     if buffer.initialized == 0
@@ -99,11 +101,13 @@ trusted internal func take_last<T>(pos buffer: &mut RawBuffer<T>) -> T
 
 extern trusted internal func raw_buffer_push<T>(pos buffer: &mut RawBuffer<T>, pos value: T) -> unit
     requires(assert(buffer.initialized < buffer.capacity))
+    ensures(buffer.initialized == old.buffer.initialized + 1, buffer.capacity == old.buffer.capacity)
     executes(total)
     uses(raw_memory, unchecked_init);
 
 extern trusted internal func raw_buffer_pop<T>(pos buffer: &mut RawBuffer<T>) -> T
     requires(buffer.initialized > 0)
+    ensures(buffer.initialized == old.buffer.initialized - 1, buffer.capacity == old.buffer.capacity)
     uses(raw_memory, unchecked_init);
 
 extern trusted internal func allocate_buffer<T>(capacity: usize, bytes: usize, align: usize) -> RawBuffer<T>
@@ -156,13 +160,14 @@ extern trusted func set_initialized_count<T>(pos buffer: &mut RawBuffer<T>, coun
         count <= buffer.capacity,
         trusted core.memory.initialized_range_as<T>(pointer = buffer.pointer.address, count = count),
     )
-    ensures(buffer.initialized == count)
+    ensures(buffer.initialized == count, buffer.capacity == old.buffer.capacity)
     uses(unchecked_init);
 
 extern trusted internal func raw_buffer_release<T>(pos buffer: &mut RawBuffer<T>) -> unit
     uses(manual_alloc);
 
 extern trusted internal func raw_buffer_replace<T>(pos destination: &mut RawBuffer<T>, pos source: RawBuffer<T>) -> unit
+    ensures(destination.initialized == old.source.initialized, destination.capacity == old.source.capacity)
     uses(manual_alloc);
 
 extern trusted internal func raw_buffer_relocate<T>(
@@ -179,6 +184,12 @@ extern trusted internal func raw_buffer_relocate<T>(
             right_count = source.initialized,
         ),
     )
+    ensures(
+        source.initialized == 0,
+        source.capacity == old.source.capacity,
+        destination.initialized == old.source.initialized,
+        destination.capacity == old.destination.capacity,
+    )
     executes(total)
     uses(raw_memory, unchecked_init);
 
@@ -187,7 +198,10 @@ trusted internal func reserve_raw_buffer<T>(
     additional: usize,
     growth: CapacityGrowth,
 ) -> Result<unit, MemoryLayoutError>
-    ensures(result matches Error(_) || buffer.initialized + additional <= buffer.capacity)
+    ensures(
+        buffer.initialized == old.buffer.initialized,
+        result matches Error(_) || buffer.initialized + additional <= buffer.capacity,
+    )
 {
     let current_length: usize = initialized_count<T>(&buffer.*);
 
@@ -201,14 +215,15 @@ trusted internal func reserve_raw_buffer<T>(
     return Ok(unit);
 }
 
-// A contract can't say what a buffer held before its values moved, so nothing proves the postcondition from the calls
-// below.
 trusted internal func grow_raw_buffer<T>(
     pos buffer: &mut RawBuffer<T>,
     additional: usize,
     growth: CapacityGrowth,
 ) -> Result<unit, MemoryLayoutError>
-    ensures(assert(result matches Error(_) || buffer.initialized + additional <= buffer.capacity))
+    ensures(
+        buffer.initialized == old.buffer.initialized,
+        result matches Error(_) || buffer.initialized + additional <= buffer.capacity,
+    )
     uses(manual_alloc, raw_memory, unchecked_init)
 {
     if additional > SIZE_LIMIT || buffer.initialized > SIZE_LIMIT - additional
