@@ -35,6 +35,8 @@ impl Compilation {
         }
 
         let symbols = self.symbol_graph()?;
+
+        // The same name is written many times, and each one is compared with every `using` of its module.
         let mut references_by_module = BTreeMap::new();
 
         for source in self.sources() {
@@ -67,8 +69,8 @@ impl Compilation {
 
                     references_by_module
                         .entry(module.id())
-                        .or_insert_with(Vec::new)
-                        .push((*target, components));
+                        .or_insert_with(BTreeSet::new)
+                        .insert((*target, components));
                 }
             }
         }
