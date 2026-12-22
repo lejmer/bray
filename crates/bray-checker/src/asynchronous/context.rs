@@ -31,7 +31,8 @@ where
 {
     let mut diagnostics = DiagnosticBag::new();
 
-    if !is_synchronous(request) {
+    // The check of the whole unit reports what a part of it does.
+    if request.part().is_some() || !is_synchronous(request) {
         return diagnostics;
     }
 

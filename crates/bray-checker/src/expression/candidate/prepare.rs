@@ -37,15 +37,58 @@ pub(super) struct PreparedCall {
     pub(super) rejection_hint: Option<super::constraints::CandidateRejection>,
 }
 
+/// The calls and operators of one unit. Every check of the unit or of a part of it uses them.
 pub(in crate::expression) struct PreparedExpressions {
-    pub(super) calls: Vec<PreparedCall>,
+    calls: Vec<PreparedCall>,
     built_in_operators: Vec<PreparedBuiltInOperator>,
-    pub(super) member_targets: BTreeMap<BoundExpressionId, bray_bound_tree::MemberTarget>,
     deferred: BTreeSet<BoundExpressionId>,
     diagnostics: DiagnosticBag,
 }
 
 impl PreparedExpressions {
+    /// Selects what belongs to some of the expressions, which have to be in ascending order.
+    pub(in crate::expression) fn select(&self, expressions: &[BoundExpressionId]) -> SelectedExpressions<'_> {
+        SelectedExpressions {
+            calls: items_of(&self.calls, expressions, |call| call.expression).collect(),
+            built_in_operators: items_of(&self.built_in_operators, expressions, |operation| operation.expression())
+                .copied()
+                .collect(),
+            member_targets: BTreeMap::new(),
+            deferred: expressions
+                .iter()
+                .copied()
+                .filter(|expression| self.deferred.contains(expression))
+                .collect(),
+        }
+    }
+
+    pub(in crate::expression) const fn diagnostics(&self) -> &DiagnosticBag {
+        &self.diagnostics
+    }
+}
+
+/// The items of some expressions. Both the items and the expressions are in ascending order.
+fn items_of<'items, T>(
+    items: &'items [T],
+    expressions: &[BoundExpressionId],
+    expression: impl Fn(&T) -> BoundExpressionId,
+) -> impl Iterator<Item = &'items T> {
+    expressions.iter().filter_map(move |selected| {
+        let index = items.binary_search_by_key(selected, &expression).ok()?;
+
+        Some(&items[index])
+    })
+}
+
+/// The calls and operators that one check decides.
+pub(in crate::expression) struct SelectedExpressions<'prepared> {
+    pub(super) calls: Vec<&'prepared PreparedCall>,
+    built_in_operators: Vec<PreparedBuiltInOperator>,
+    pub(super) member_targets: BTreeMap<BoundExpressionId, bray_bound_tree::MemberTarget>,
+    deferred: BTreeSet<BoundExpressionId>,
+}
+
+impl SelectedExpressions<'_> {
     pub(in crate::expression) fn defer(&mut self, expressions: impl IntoIterator<Item = BoundExpressionId>) {
         self.deferred.extend(expressions);
     }
@@ -58,11 +101,6 @@ impl PreparedExpressions {
         &mut self.deferred
     }
 
-    pub(in crate::expression) fn add_diagnostics(&mut self, diagnostics: &DiagnosticBag) {
-        // Prepared expression state outlives the dependency bag it aggregates.
-        self.diagnostics.extend(diagnostics.iter().cloned());
-    }
-
     pub(in crate::expression) fn add_operation_selections(&mut self, selections: &[SemanticSelectionEntry]) {
         self.member_targets.extend(selections.iter().filter_map(|entry| {
             let SemanticSelection::Operation(bray_bound_tree::SelectedOperation::Member(target)) = entry.selection()
@@ -72,10 +110,6 @@ impl PreparedExpressions {
 
             Some((entry.expression(), target.clone()))
         }));
-    }
-
-    pub(in crate::expression) const fn diagnostics(&self) -> &DiagnosticBag {
-        &self.diagnostics
     }
 
     pub(in crate::expression) fn built_in_operators(&self) -> &[PreparedBuiltInOperator] {
@@ -271,7 +305,6 @@ where
     Ok(SessionProgress::Complete(PreparedExpressions {
         calls,
         built_in_operators,
-        member_targets: BTreeMap::new(),
         deferred,
         diagnostics: all_diagnostics,
     }))

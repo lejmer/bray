@@ -1,64 +1,42 @@
+use std::collections::BTreeMap;
+
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, BoundUnit, BoundUnitKey,
-    BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, CheckedExpressionSemantics, walk_bound_unit_view,
+    AnyBoundNodeId, BoundExpressionId, BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, CheckedExpressionSemantics,
+    walk_bound_unit_view,
 };
-use bray_checker::semantic_unit_context;
 use bray_checker::{
     CheckerRequestContext, CheckerUnitView, ConstantChecker, ConstantEvaluationInput, DefaultConstantChecker,
-    DefaultPatternChecker, PatternCheckInput, PatternChecker,
+    DefaultPatternChecker, PatternCheckInput, PatternChecker, PatternSubjectType,
 };
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::ConstantTermId;
 
 use super::CompilationConstantCallResolver;
 use crate::compilation::Compilation;
-use crate::compilation::checker::checker_result;
+use crate::compilation::checker::{CompilationCheckerContext, checker_result};
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// The length of each repeated array, or none for one whose count has an error.
-type RepeatedArrayLengths = Vec<(BoundExpressionId, Option<ConstantTermId>)>;
+type RepeatedArrayLengths = BTreeMap<BoundExpressionId, Option<ConstantTermId>>;
 
 impl Compilation {
+    /// Evaluates the counts of some repeated arrays. Each entry of `repetitions` holds an array and its count.
     pub(in crate::compilation) fn repeated_array_lengths(
         &self,
-        key: &BoundUnitKey,
-        bound: &BoundUnit,
+        request: CheckerUnitView<'_, CompilationCheckerContext<'_>>,
+        repetitions: &[(BoundExpressionId, BoundExpressionId)],
         semantics: &CheckedExpressionSemantics,
-        pattern_input: &PatternCheckInput,
+        pattern_subjects: Vec<PatternSubjectType>,
         cancellation: &CancellationToken,
-    ) -> Result<Option<(RepeatedArrayLengths, DiagnosticBag)>, FactQueryError> {
-        let repetitions = bound
-            .tree()
-            .expressions()
-            .filter_map(|(id, expression)| {
-                let BoundExpression::Structured(expression) = expression else {
-                    return None;
-                };
-
-                if expression.kind() != BoundStructuredExpressionKind::RepeatedArray {
-                    return None;
-                }
-
-                let [_, count] = expression.operands() else {
-                    return None;
-                };
-
-                Some((id, *count))
-            })
-            .collect::<Vec<_>>();
-
-        if repetitions.is_empty() {
-            return Ok(None);
-        }
-
-        let context = self.checker_context_for(key, cancellation)?;
-        let semantic_context = semantic_unit_context(context.symbols(), bound);
-        let request = CheckerUnitView::new(bound, &semantic_context, &context);
+    ) -> Result<(RepeatedArrayLengths, DiagnosticBag), FactQueryError> {
+        let bound = request.unit();
+        let key = bound.key();
+        let context = request.context();
         let resolver = CompilationConstantCallResolver::new(self, cancellation);
 
         let mut has_patterns = false;
 
-        for (_, count) in &repetitions {
+        for (_, count) in repetitions {
             let outcome = walk_bound_unit_view(bound.view(), *count, |event| {
                 has_patterns |= matches!(event, BoundWalkEvent::Enter(AnyBoundNodeId::Pattern(_)));
 
@@ -73,7 +51,9 @@ impl Compilation {
         let patterns = if has_patterns {
             let declared = self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
 
-            let pattern_input = pattern_input.clone().with_declared_pattern_types(declared.result().value());
+            let pattern_input = PatternCheckInput::new()
+                .with_subject_types(pattern_subjects)
+                .with_declared_pattern_types(declared.result().value());
 
             let (pattern_input, pattern_diagnostics) = self.add_constant_pattern_evidence(
                 request,
@@ -101,9 +81,9 @@ impl Compilation {
             input = input.with_patterns(patterns);
         }
 
-        let mut lengths = Vec::new();
+        let mut lengths = BTreeMap::new();
 
-        for (expression, count) in repetitions {
+        for &(expression, count) in repetitions {
             cancellation.check()?;
 
             if semantics.types().expression(count).is_none_or(|ty| ty.is_recovered()) {
@@ -115,7 +95,7 @@ impl Compilation {
 
             // The constant that the count names has the error.
             if reference_diagnostics.has_errors() {
-                lengths.push((expression, None));
+                lengths.insert(expression, None);
 
                 continue;
             }
@@ -130,7 +110,7 @@ impl Compilation {
             diagnostics.extend(result.diagnostics().iter().cloned());
 
             if failed {
-                lengths.push((expression, None));
+                lengths.insert(expression, None);
 
                 continue;
             }
@@ -148,10 +128,10 @@ impl Compilation {
 
             let length = (!normalized.diagnostics().has_errors()).then_some(*normalized.value());
 
-            lengths.push((expression, length));
+            lengths.insert(expression, length);
             diagnostics.extend(normalized.diagnostics().iter().cloned());
         }
 
-        Ok(Some((lengths, diagnostics)))
+        Ok((lengths, diagnostics))
     }
 }

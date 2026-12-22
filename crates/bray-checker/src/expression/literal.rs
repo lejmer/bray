@@ -1,5 +1,3 @@
-use std::collections::BTreeSet;
-
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundOperator, CheckedExpressionTypes, CheckedLiteralValueEntry,
     CheckedLiteralValues,
@@ -32,19 +30,17 @@ where
     let mut remaining_bytes = ConstantEvaluationLimits::default().literal_bytes();
     let mut entries = Vec::new();
     let mut diagnostics = Vec::new();
-    let negated_operands = negated_literal_operands(request);
 
-    for (expression, node) in request.unit().tree().expressions() {
+    for entry in types.entries() {
         if request.is_cancelled() {
             return CheckerOutcome::Cancelled;
         }
 
-        let BoundExpression::Literal(literal) = node else {
-            continue;
-        };
+        let expression = entry.expression();
+        let result = entry.result();
 
-        let Some(result) = types.expression(expression) else {
-            panic!("expression {:?} must have a committed node and inference input", expression);
+        let Some(BoundExpression::Literal(literal)) = request.view().expression(expression) else {
+            continue;
         };
 
         let mut diagnostic = None;
@@ -73,7 +69,7 @@ where
                         spelling,
                         result.ty(),
                         target_width,
-                        negated_operands.contains(&expression),
+                        is_negated_operand(request, expression),
                     )
                 }
                 None => Err(ConstantLiteralError::SizeLimitExceeded {
@@ -186,19 +182,16 @@ where
     check_constant_literal(literal.kind(), spelling, representation, || target_width)
 }
 
-fn negated_literal_operands<C>(request: CheckerUnitView<'_, C>) -> BTreeSet<BoundExpressionId>
+fn is_negated_operand<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool
 where
     C: CheckerRequestContext + ?Sized,
 {
     request
-        .unit()
-        .tree()
-        .expressions()
-        .filter_map(|(_, expression)| match expression {
-            BoundExpression::Unary(unary) if unary.operator() == BoundOperator::Subtract => {
-                unary.operands().first().copied()
-            }
-            _ => None,
+        .view()
+        .expression_parent(expression)
+        .and_then(|parent| request.view().expression(parent))
+        .is_some_and(|parent| {
+            matches!(parent, BoundExpression::Unary(unary)
+                if unary.operator() == BoundOperator::Subtract && unary.operands().first() == Some(&expression))
         })
-        .collect()
 }

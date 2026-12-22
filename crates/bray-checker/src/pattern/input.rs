@@ -145,6 +145,21 @@ impl PatternCheckInput {
         self
     }
 
+    /// Returns only the declared types of some patterns.
+    pub(crate) fn declared_types_of(&self, patterns: impl IntoIterator<Item = BoundPatternId>) -> Self {
+        let declared_patterns = patterns
+            .into_iter()
+            .filter_map(|pattern| {
+                let template = self.declared_patterns.get(&pattern)?;
+
+                // Each check owns its input. A template shares its parts.
+                Some((pattern, template.clone()))
+            })
+            .collect();
+
+        Self { declared_patterns, ..Self::new() }
+    }
+
     /// Returns this input with evaluated path-pattern constants.
     pub fn with_constant_patterns(mut self, patterns: impl IntoIterator<Item = PatternConstantEvidence>) -> Self {
         for evidence in patterns {

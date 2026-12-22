@@ -143,6 +143,17 @@ impl ExpressionTypeInput {
         self
     }
 
+    /// Returns the declared types of some expressions, which have to be in ascending order.
+    pub(crate) fn declared_types_of(&self, expressions: &[BoundExpressionId]) -> Self {
+        Self {
+            evidence: entries_of(&self.evidence, expressions, |entry| entry.expression()),
+            expectations: entries_of(&self.expectations, expressions, |entry| entry.expression()),
+            box_storage_policies: entries_of(&self.box_storage_policies, expressions, |entry| entry.0),
+            callable_result_type: self.callable_result_type,
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn evidence(&self) -> &[ExpressionTypeEvidence] {
         &self.evidence
     }
@@ -162,4 +173,21 @@ impl ExpressionTypeInput {
     pub(crate) const fn callable_result_type(&self) -> Option<TypeId> {
         self.callable_result_type
     }
+}
+
+/// Copies the entries of some expressions. Both the entries and the expressions are in ascending order.
+fn entries_of<T: Copy>(
+    entries: &[T],
+    expressions: &[BoundExpressionId],
+    expression: impl Fn(&T) -> BoundExpressionId,
+) -> Arc<[T]> {
+    let mut selected = Vec::new();
+
+    for wanted in expressions {
+        let start = entries.partition_point(|entry| expression(entry) < *wanted);
+
+        selected.extend(entries[start..].iter().take_while(|entry| expression(entry) == *wanted));
+    }
+
+    selected.into()
 }

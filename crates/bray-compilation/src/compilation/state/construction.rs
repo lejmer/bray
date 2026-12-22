@@ -243,7 +243,6 @@ impl Compilation {
                 discovery_symbol_semantics: CompilationSymbolSemantics::new(),
                 bound_units: UnitQueryCache::new(),
                 declared_value_type_templates: UnitQueryCache::new(),
-                provisional_expression_semantics: UnitQueryCache::new(),
                 expression_semantics: UnitQueryCache::new(),
                 checked_patterns: UnitQueryCache::new(),
                 storage_plans: UnitQueryCache::new(),

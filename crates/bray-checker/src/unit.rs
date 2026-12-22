@@ -1,7 +1,9 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use bray_bound_tree::{BoundBlockId, BoundCallableBodyId, BoundExpressionId, BoundUnit, BoundUnitRoot, BoundUnitView};
+use bray_bound_tree::{
+    AnyBoundNodeId, BoundBlockId, BoundCallableBodyId, BoundExpressionId, BoundUnit, BoundUnitRoot, BoundUnitView,
+};
 use bray_symbols::{
     AvailableCompilerKnownSymbols, CallableSymbolId, SemanticValueStore, SymbolGraph, SymbolQueryContract,
     SymbolQueryRequest,
@@ -22,6 +24,7 @@ where
     semantic_context: &'view SemanticUnitContext,
     context: &'view C,
     source_snapshot: Option<&'view bray_source::SourceSnapshot>,
+    part: Option<BoundExpressionId>,
 }
 
 impl<C> Clone for CheckerUnitView<'_, C>
@@ -83,6 +86,32 @@ where
             semantic_context,
             context,
             source_snapshot: None,
+            part: None,
+        }
+    }
+
+    /// Limits this view to one expression of the unit, such as the initializer of a variable. The rest of the unit then
+    /// has no types.
+    pub fn with_part(mut self, expression: BoundExpressionId) -> Self {
+        self.part = Some(expression);
+
+        self
+    }
+
+    /// Returns the one expression that this view is limited to, when any.
+    pub(crate) const fn part(self) -> Option<BoundExpressionId> {
+        self.part
+    }
+
+    /// Returns the node that contains everything in this view.
+    pub fn outermost_node(self) -> AnyBoundNodeId {
+        match self.part {
+            Some(expression) => expression.into(),
+            None => match self.root() {
+                CheckerUnitRoot::CallableBody(body) => body.into(),
+                CheckerUnitRoot::Expression(expression) => expression.into(),
+                CheckerUnitRoot::ExpressionSequence(block) => block.into(),
+            },
         }
     }
 

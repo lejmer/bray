@@ -30,6 +30,10 @@ Type inference and semantic selection cooperate in one task-local fixed point. C
 evidence and expected contexts can constrain operands. Intermediate rounds do not publish final diagnostics or partially
 resolved semantic values.
 
+A variable gets its type from its initializer alone, never from its later uses. So each initializer reaches its own fixed
+point first, after the ones whose variables it uses. The check of the whole unit then starts with the types and
+operations found there. A long chain of variables doesn't need another round over the whole unit for each link.
+
 Source type-expression templates join this cooperation when embedded constants need typing or selection. Checked
 occurrences become stable open terms, and their containing types or signatures are resolved without forcing unrelated
 declarations.

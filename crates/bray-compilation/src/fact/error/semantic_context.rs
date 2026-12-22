@@ -319,11 +319,6 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
 
             "expression_semantics"
         }
-        Fact::ProvisionalExpressionSemantics(unit) => {
-            push_bound_unit_key(fields, unit);
-
-            "provisional_expression_semantics"
-        }
         Fact::SymbolicConstantTerm(unit) => {
             push_bound_unit_key(fields, unit);
 

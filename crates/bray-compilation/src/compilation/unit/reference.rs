@@ -1,5 +1,5 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
-use bray_bound_tree::{BoundExpression, BoundUnit, SemanticSelection, SemanticSelectionEntry};
+use bray_bound_tree::{BoundExpression, SemanticSelection, SemanticSelectionEntry};
 use bray_checker::check_generic_arguments;
 use bray_diagnostics::DiagnosticBag;
 use bray_source::SourceSpan;
@@ -10,8 +10,8 @@ use bray_symbols::{
 use bray_syntax::GenericArgumentListSyntax;
 
 use super::support::unit_contract_failure;
-use crate::compilation::binder::{binding_query_error, type_binder};
-use crate::compilation::checker::checker_result;
+use crate::compilation::binder::{CompilationBindingContext, binding_query_error, type_binder};
+use crate::compilation::checker::{CompilationCheckerContext, checker_result};
 use crate::compilation::state::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -23,19 +23,14 @@ enum NamedReference {
 impl Compilation {
     pub(super) fn named_reference_selections(
         &self,
-        key: &bray_bound_tree::BoundUnitKey,
-        cancellation: &CancellationToken,
-        bound: &BoundUnit,
+        unit: bray_checker::CheckerUnitView<'_, CompilationCheckerContext<'_>>,
+        binding_context: &CompilationBindingContext<'_>,
         types: &bray_bound_tree::CheckedExpressionTypes,
-        semantic_context: &bray_checker::SemanticUnitContext,
-        checker_context: &(
-             impl bray_checker::CheckerSemanticQueryProvider<
-            bray_symbols::GenericConstraintsQuery,
-            UpstreamError = FactQueryError,
-        > + bray_checker::CheckerSemanticQueryProvider<bray_symbols::GenericTypeConstraintsQuery>
-         ),
+        cancellation: &CancellationToken,
     ) -> Result<(Vec<SemanticSelectionEntry>, DiagnosticBag), FactQueryError> {
-        let binding_context = self.binding_context_for(key, cancellation)?;
+        let bound = unit.unit();
+        let key = bound.key();
+        let checker_context = unit.context();
 
         let owner = binding_context.symbols().symbol_for_key(key.declared_owner()).ok_or_else(|| {
             unit_contract_failure(
@@ -44,21 +39,14 @@ impl Compilation {
             )
         })?;
 
-        let unit = bray_checker::CheckerUnitView::new(bound, semantic_context, checker_context);
-
         let mut entries = Vec::new();
         let mut diagnostics = DiagnosticBag::new();
 
-        let callees = bound
-            .tree()
-            .expressions()
-            .filter_map(|(_, node)| match node {
-                BoundExpression::Call(call) => Some(call.callee()),
-                _ => None,
-            })
-            .collect::<std::collections::BTreeSet<_>>();
+        for entry in types.entries() {
+            let expression = entry.expression();
 
-        for (expression, node) in bound.tree().expressions() {
+            let node = bound.view().expression(expression).expect("a checked expression is committed");
+
             let BoundExpression::Name(name) = node else {
                 continue;
             };
@@ -79,12 +67,9 @@ impl Compilation {
             };
 
             let Some(substitution) =
-                self.named_reference_substitution(&binding_context, owner, symbol, *name, unit, &mut diagnostics)?
+                self.named_reference_substitution(binding_context, owner, symbol, *name, unit, &mut diagnostics)?
             else {
-                if name.generic_argument_list().is_none()
-                    && !callees.contains(&expression)
-                    && types.expression(expression).is_some()
-                {
+                if name.generic_argument_list().is_none() && !bound.view().is_callee(expression) {
                     let generic_owner =
                         GenericOwnerId::try_new(symbol).expect("checked named reference retains its generic owner");
 
@@ -103,7 +88,7 @@ impl Compilation {
                 continue;
             };
 
-            if matches!(reference, NamedReference::Callable(_)) && !callees.contains(&expression) {
+            if matches!(reference, NamedReference::Callable(_)) && !bound.view().is_callee(expression) {
                 let obligation = bray_symbols::GenericConstraintObligationKey::new(
                     GenericOwnerId::try_new(symbol).expect("callable reference has a generic owner"),
                     substitution,
@@ -135,7 +120,7 @@ impl Compilation {
                         declaration,
                         substitution,
                         cancellation,
-                        &binding_context,
+                        binding_context,
                         Some({
                             let source = name.origin().source_anchor().syntax();
 
@@ -150,11 +135,11 @@ impl Compilation {
             };
 
             if let SemanticSelection::CallableReference(instance) = &selection
-                && !callees.contains(&expression)
+                && !bound.view().is_callee(expression)
                 && let Some(expected) = types.expression(expression)
                 && !expected.is_recovered()
                 && let Some(actual) =
-                    self.resolve_callable_instance_signature(&binding_context, *instance, &mut diagnostics)?
+                    self.resolve_callable_instance_signature(binding_context, *instance, &mut diagnostics)?
             {
                 let values = binding_context.semantic_values();
                 let mut actual = actual;

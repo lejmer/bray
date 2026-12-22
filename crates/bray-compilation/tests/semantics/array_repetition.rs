@@ -3,6 +3,24 @@ use bray_diagnostics::DiagnosticKind;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
 #[test]
+fn a_bytes_variable_without_a_length_is_an_array_of_bytes() {
+    for initializer in ["[0; 512]", "[1, 2, 3]"] {
+        let source = format!(
+            "module app;\n\nfunc read(pos input: &[u8]) -> u32 {{ return 0; }}\n\nfunc start() -> u32\n{{\n    let \
+             mut buffer: bytes = {initializer};\n    let status = read(&buffer[0..2]);\n\n    return status;\n}}"
+        );
+
+        let compilation = compilation(&source);
+
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{initializer}: {:#?}",
+            compilation.check_diagnostics()
+        );
+    }
+}
+
+#[test]
 fn repeated_arrays_keep_nested_constructor_element_context() {
     for count in [0, 2, 1288] {
         for head in ["", "Buffer"] {

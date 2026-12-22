@@ -14,7 +14,6 @@ use crate::{CheckerRequestContext, CheckerUnitView};
 use super::array::array_length;
 use super::constraints::{
     add_expectations, add_intrinsic_constraints, add_relationship_constraints, add_semantic_context_constraints,
-    block_expectations,
 };
 use super::dependencies::ExpressionTypeDependencies;
 use super::inference::{InferenceTypeId, SourcedType, TypeConflicts, TypeInferenceContext};
@@ -45,7 +44,6 @@ pub(super) struct FinishedExpressionTypes {
     pub(super) results: Vec<(BoundExpressionId, ExpressionTypeResult)>,
     pub(super) conflicts: TypeConflicts,
     pub(super) unresolved: Vec<BoundExpressionId>,
-    pub(super) inferred_byte_initializers: Vec<BoundExpressionId>,
     pub(super) callable_result_type: Option<TypeId>,
 }
 
@@ -56,7 +54,6 @@ where
 {
     request: CheckerUnitView<'view, C>,
     expressions: Vec<BoundExpressionId>,
-    inferred_byte_initializers: Vec<BoundExpressionId>,
     variables: BTreeMap<BoundExpressionId, InferenceTypeId>,
     block_variables: BTreeMap<BoundBlockId, InferenceTypeId>,
     regions: ExpressionTypeRegions,
@@ -126,21 +123,9 @@ where
 
         add_semantic_context_constraints(request, &variables, types.boolean, &mut inference);
 
-        let mut inferred_byte_initializers = Vec::new();
-
-        let Some(local_expectations) = block_expectations(request, &nodes.blocks, &mut inferred_byte_initializers)
-        else {
-            return SessionProgress::Cancelled;
-        };
-
-        if add_expectations(request, local_expectations, &variables, &mut inference).is_none() {
-            return SessionProgress::Cancelled;
-        }
-
         SessionProgress::Complete(Self {
             request,
             expressions: nodes.expressions,
-            inferred_byte_initializers,
             variables,
             block_variables,
             regions,
@@ -337,7 +322,6 @@ where
             results,
             conflicts,
             unresolved,
-            inferred_byte_initializers: self.inferred_byte_initializers,
             callable_result_type: self.callable_result_type,
         }
     }
@@ -389,17 +373,11 @@ fn collect_nodes<C>(request: CheckerUnitView<'_, C>) -> Option<CollectedNodes>
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let root = match request.root() {
-        crate::CheckerUnitRoot::CallableBody(body) => AnyBoundNodeId::from(body),
-        crate::CheckerUnitRoot::Expression(expression) => AnyBoundNodeId::from(expression),
-        crate::CheckerUnitRoot::ExpressionSequence(block) => AnyBoundNodeId::from(block),
-    };
-
     let mut expressions = BTreeSet::new();
     let mut non_value_expressions = BTreeSet::new();
     let mut blocks = BTreeSet::new();
 
-    let outcome = walk_bound_unit_view(request.view(), root, |event| {
+    let outcome = walk_bound_unit_view(request.view(), request.outermost_node(), |event| {
         if request.is_cancelled() {
             return BoundWalkControl::Stop;
         }

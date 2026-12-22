@@ -8,7 +8,7 @@ use bray_diagnostics::DiagnosticBag;
 use bray_symbols::TypeId;
 
 use super::template::{TemplateResolution, resolve_type_template};
-use crate::type_check::SessionProgress;
+use crate::type_check::{SessionProgress, inferred_byte_array_type, inferred_byte_arrays};
 use crate::{
     CheckerQueryError, CheckerRequestContext, CheckerUnitView, ExpressionTypeEvidence, ExpressionTypeExpectation,
     ExpressionTypeInput,
@@ -17,6 +17,8 @@ use crate::{
 pub(super) struct PreparedDeclaredTypes {
     pub(super) input: ExpressionTypeInput,
     pub(super) deferred: BTreeSet<BoundExpressionId>,
+    /// The initializers that give a `bytes` variable its length.
+    pub(super) byte_arrays: Vec<BoundExpressionId>,
     pub(super) unsupported_callable_result: bool,
     pub(super) diagnostics: DiagnosticBag,
 }
@@ -155,6 +157,14 @@ where
         }
     }
 
+    let byte_arrays = inferred_byte_arrays(request);
+
+    expectations.extend(byte_arrays.iter().filter_map(|initializer| {
+        let ty = inferred_byte_array_type(request, *initializer)?;
+
+        Some(ExpressionTypeExpectation::new(*initializer, ty))
+    }));
+
     for (left, right) in inferred_initializers {
         components.union(left, right);
     }
@@ -237,6 +247,7 @@ where
     Ok(SessionProgress::Complete(PreparedDeclaredTypes {
         input,
         deferred,
+        byte_arrays,
         unsupported_callable_result,
         diagnostics,
     }))

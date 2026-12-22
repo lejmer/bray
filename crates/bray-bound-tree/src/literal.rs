@@ -39,7 +39,7 @@ pub struct CheckedLiteralValues {
 }
 
 impl CheckedLiteralValues {
-    /// Validates and creates the literal-value table for one bound unit.
+    /// Validates and creates the literal-value table for the expressions of one bound unit that have a type.
     pub fn try_new(
         unit: &BoundUnit,
         types: &CheckedExpressionTypes,
@@ -63,13 +63,9 @@ impl CheckedLiteralValues {
             return Err(CheckedLiteralValueTableBuildError::DuplicateExpression(pair[0].expression()));
         }
 
-        for (expression, node) in unit.tree().expressions() {
-            if !matches!(node, BoundExpression::Literal(_)) {
+        for expression in types.entries().iter().map(|entry| entry.expression()) {
+            if !matches!(unit.view().expression(expression), Some(BoundExpression::Literal(_))) {
                 continue;
-            }
-
-            if types.expression(expression).is_none() {
-                return Err(CheckedLiteralValueTableBuildError::MissingExpressionType(expression));
             }
 
             if entries.binary_search_by_key(&expression, |entry| entry.expression()).is_err() {

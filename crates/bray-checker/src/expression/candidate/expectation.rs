@@ -11,7 +11,7 @@ use crate::{
 
 use super::converge::call_selection_request;
 use super::materialize::{dependency_progress, materialize_call_candidates};
-use super::prepare::{PreparedCall, PreparedExpressions};
+use super::prepare::{PreparedCall, SelectedExpressions};
 
 pub(super) fn defer_callable_selection<C>(
     request: CheckerUnitView<'_, C>,
@@ -121,7 +121,7 @@ where
 pub(super) fn add_candidate_expectations<C>(
     request: CheckerUnitView<'_, C>,
     types: &bray_bound_tree::CheckedExpressionTypes,
-    prepared: &PreparedExpressions,
+    prepared: &SelectedExpressions<'_>,
     session: &mut ExpressionTypeSession<'_, C>,
 ) -> Result<SessionProgress<()>, CheckerQueryError<C::UpstreamError>>
 where
