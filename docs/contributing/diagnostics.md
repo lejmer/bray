@@ -104,7 +104,8 @@ bundle does not have. It creates the bundle if the directory has none. It never 
 - A new message gets an empty `text`. The bundle stays invalid until you translate it, so a translation can't be
   forgotten.
 - A translation whose message has other arguments now keeps its text and counts as unfinished until you change it.
-- A message that no longer exists is left out. A renamed message counts as a new one, so move its text by hand.
+- A message that no longer exists is left out, and the command prints its translation. A renamed message counts as a
+  new one, so copy the printed text to its new entry.
 
 The command then prints how many messages of each language still need a translation. It also updates the `english`
 fields, so the diff of a translation shows where the English wording changed.

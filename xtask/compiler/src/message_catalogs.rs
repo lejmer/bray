@@ -70,6 +70,11 @@ fn export(directory: &Path, locales: Vec<DiagnosticLocale>) -> Result<Vec<Transl
 
     std::fs::create_dir_all(directory).map_err(|error| format!("could not create {}: {error}", directory.display()))?;
 
+    // The files lose these translations, so list them before the first file changes.
+    for line in export.progress().iter().flat_map(left_out_lines) {
+        println!("{line}");
+    }
+
     for (path, text) in export.files() {
         // A translation is written by hand, so a crash must not lose it.
         bray_base::write_file_durably(path, text.as_bytes())
@@ -79,8 +84,17 @@ fn export(directory: &Path, locales: Vec<DiagnosticLocale>) -> Result<Vec<Transl
     Ok(export.progress().to_vec())
 }
 
+fn left_out_lines(translation: &TranslationProgress) -> impl Iterator<Item = String> {
+    let locale = translation.locale.as_str();
+
+    translation
+        .left_out
+        .iter()
+        .map(move |entry| format!("{locale}: left out the translation of an unknown message: {entry}"))
+}
+
 fn progress_line(translation: &TranslationProgress) -> String {
-    let TranslationProgress { locale, messages, unfinished } = translation;
+    let TranslationProgress { locale, messages, unfinished, .. } = translation;
 
     match unfinished {
         0 => format!("{}: all {messages} messages are translated", locale.as_str()),
@@ -90,7 +104,7 @@ fn progress_line(translation: &TranslationProgress) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{execute, progress_line};
+    use super::{execute, left_out_lines, progress_line};
 
     #[test]
     fn export_creates_a_bundle_and_later_updates_it() {
@@ -113,6 +127,25 @@ mod tests {
                 format!("de: {messages} of {messages} messages need a translation"),
                 format!("pt-BR: {messages} of {messages} messages need a translation"),
             ]
+        );
+    }
+
+    #[test]
+    fn export_lists_translations_that_it_leaves_out() {
+        let directory = xtask::workspace::temporary_directory();
+        let path = directory.path().display().to_string();
+        let entry = r#"{"message":"severity.renamed","text":["Fehler"]}"#;
+
+        std::fs::write(directory.path().join("messages-de.json"), format!("[{entry}]"))
+            .expect("catalog must be written");
+
+        let progress = export(&[&path, "--locale", "de"]).expect("export must update the catalog");
+
+        assert_eq!(
+            progress.iter().flat_map(left_out_lines).collect::<Vec<_>>(),
+            [format!(
+                "de: left out the translation of an unknown message: {entry}"
+            )]
         );
     }
 

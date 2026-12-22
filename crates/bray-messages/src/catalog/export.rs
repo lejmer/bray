@@ -31,6 +31,8 @@ pub struct TranslationProgress {
     pub messages: usize,
     /// Number of messages that have no valid translation.
     pub unfinished: usize,
+    /// Catalog entries, as JSON, whose text the export leaves out because this toolchain has no such message.
+    pub left_out: Vec<String>,
 }
 
 impl MessageCatalogExport {
@@ -38,7 +40,8 @@ impl MessageCatalogExport {
     ///
     /// A catalog lists every message with its English text. Existing translations of these messages are kept, even when
     /// they no longer fit. A message without a translation gets an empty one, which keeps the bundle invalid until it is
-    /// translated. Translations of messages that no longer exist are left out. Nothing is written.
+    /// translated. Translations of messages that no longer exist are left out and listed in the progress. Nothing is
+    /// written.
     ///
     /// # Errors
     ///
@@ -76,7 +79,8 @@ impl MessageCatalogExport {
 
         for locale in locales {
             let path = catalog_path(directory, &locale);
-            let messages = exported_messages(&path)?;
+
+            let (messages, left_out) = exported_messages(&path)?;
 
             files.push((path, file_text(&messages)));
 
@@ -88,6 +92,7 @@ impl MessageCatalogExport {
                     .map(ExportedMessage::has_valid_translation)
                     .filter(|valid| !valid)
                     .count(),
+                left_out,
             });
         }
 
@@ -130,8 +135,15 @@ impl ExportedMessage {
     }
 }
 
-/// Returns every message of this toolchain with the translation that the catalog at `path` has for it.
-fn exported_messages(path: &Path) -> Result<Vec<ExportedMessage>, DiagnosticProjectCommandFailure> {
+#[derive(Serialize)]
+struct LeftOutMessage {
+    message: String,
+    text: Vec<TranslatedPart>,
+}
+
+/// Returns every message of this toolchain with the translation that the catalog at `path` has for it, and the
+/// translations of other messages as JSON.
+fn exported_messages(path: &Path) -> Result<(Vec<ExportedMessage>, Vec<String>), DiagnosticProjectCommandFailure> {
     let translations = match load_translations(path) {
         Err(DiagnosticProjectCommandFailure::Io { error: DiagnosticIoErrorKind::NotFound, .. }) => Vec::new(),
         result => result?,
@@ -143,7 +155,7 @@ fn exported_messages(path: &Path) -> Result<Vec<ExportedMessage>, DiagnosticProj
         texts.entry(message.0).or_insert_with(Vec::new).push(text);
     }
 
-    CatalogMessage::all()
+    let messages = CatalogMessage::all()
         .map(|identity| {
             let message = identity.key();
             let mut translations = texts.remove(&message).unwrap_or_default();
@@ -163,7 +175,26 @@ fn exported_messages(path: &Path) -> Result<Vec<ExportedMessage>, DiagnosticProj
                 text,
             })
         })
-        .collect()
+        .collect::<Result<_, _>>()?;
+
+    Ok((messages, left_out_entries(texts)))
+}
+
+fn left_out_entries(texts: HashMap<String, Vec<Vec<TranslatedPart>>>) -> Vec<String> {
+    let mut entries = texts
+        .into_iter()
+        .flat_map(|(message, texts)| {
+            texts
+                .into_iter()
+                .map(move |text| LeftOutMessage { message: message.clone(), text })
+        })
+        .filter(|entry| !entry.text.is_empty())
+        .map(|entry| serde_json::to_string(&entry).expect("catalog entries hold only text"))
+        .collect::<Vec<_>>();
+
+    entries.sort_unstable();
+
+    entries
 }
 
 fn english_parts(message: CatalogMessage) -> Vec<TranslatedPart> {
@@ -216,7 +247,8 @@ mod tests {
             [TranslationProgress {
                 locale: locale("de"),
                 messages,
-                unfinished: messages
+                unfinished: messages,
+                left_out: Vec::new(),
             }]
         );
 
@@ -275,12 +307,14 @@ mod tests {
     }
 
     #[test]
-    fn an_update_adds_missing_messages_and_leaves_out_unknown_ones() {
+    fn an_update_adds_missing_messages_and_lists_the_unknown_ones_it_leaves_out() {
         let directory = temporary_directory();
         let mut messages = translated("de");
 
         messages.retain(|message| message["message"] != "severity.error");
-        messages.push(json!({"message": "severity.removed", "text": ["entfernt"]}));
+        messages.push(json!({"message": "severity.removed", "text": ["entfernt ", {"argument": "source_input"}]}));
+        messages.push(json!({"message": "severity.moved", "text": ["verschoben"]}));
+        messages.push(json!({"message": "severity.never_translated", "text": []}));
 
         // The bundle still translates the messages of an earlier toolchain.
         write_bundle(directory.path(), 1, &messages);
@@ -292,6 +326,15 @@ mod tests {
         let updated = read(&catalog_path(directory.path(), "de"));
 
         assert_eq!(export.progress()[0].unfinished, 1);
+
+        assert_eq!(
+            export.progress()[0].left_out,
+            [
+                r#"{"message":"severity.moved","text":["verschoben"]}"#,
+                r#"{"message":"severity.removed","text":["entfernt ",{"argument":"source_input"}]}"#,
+            ]
+        );
+
         assert_eq!(entry(&updated, "severity.error")["text"], json!([]));
         assert_eq!(updated.as_array().map(Vec::len), Some(CatalogMessage::all().count()));
         assert_eq!(read(&directory.path().join("bundle.json")), manifest(&["de"]));
