@@ -112,13 +112,12 @@ contain a [contract assertion](../contracts-and-trust/preconditions-and-postcond
 
 A type declaration can't have an `ensures(...)` or `when(...)` clause.
 
-## Types that contain themselves through a shared owner
+## Types that contain themselves
 
-A type can't contain itself through a [`SharedOwner<T>`](../targets-layout-abi-and-raw-memory/memory-field-types.md)
-when the owned value can change behind a shared borrow. A value could then end up inside its own content, and nothing
-would end it.
-
-`Task<T>` is such an owner of its result.
+A type can't contain itself through storage that it ends, that others can reach too, and that can change behind a shared
+borrow. A value could then end up inside its own content, and nothing would end it. The
+[table of basic types](../targets-layout-abi-and-raw-memory/memory-field-types.md#what-the-basic-types-contain) says
+which storage that is.
 
 ```bray
 struct Message

@@ -55,12 +55,29 @@ doesn't apply to them. For `pointer: OwnedPointer<T>`, the target is the raw pla
 
 A null address satisfies the requirement of each pointer type.
 
-`SharedPointer<T>` has the layout of its address, so an [`Atomic`](../async-and-concurrency/atomic-operation-contracts.md)
-can hold one, for example as a link that threads change atomically.
+`SharedPointer<T>` has the layout of its address, so an
+[`Atomic`](../async-and-concurrency/atomic-operation-contracts.md) can hold one, for example as a link that threads
+change atomically.
+
+## What the basic types contain
+
+The fields of some basic types don't say what a value contains. This table does, and rules about types use its answers.
+
+| Type | Contains | Ends it | Others can reach it too | Can change behind a shared borrow |
+| --- | --- | --- | --- | --- |
+| `OwnedPointer<T>` | `T` | yes | no | no |
+| `SharedPointer<T>` | `T` | no | yes | no |
+| `SharedOwner<T>` | `T` | yes | yes | no |
+| `Guarded<T>`, `Atomic<T>` | `T` | yes | no | yes |
+| `Uninit<T>` | `T` | yes | no | no |
+| `Task<T>` | `T` | yes | yes | yes, its own run stores the result |
+
+Every other type gets its answers from its fields. A list with an `OwnedPointer<T>` field contains a `T` and ends it.
+
+**Open storage** is storage inside a value that can change behind a shared borrow. Only `Guarded<T>` and `Atomic<T>`
+have it.
 
 ## Guarded storage
-
-`Guarded<T>` and `Atomic<T>` are the only types whose storage can change behind a shared borrow.
 
 `guarded` stores a value, and `guarded_address` returns its address. Access through the address is a raw memory
 operation, so the trusted code that performs it decides who has access at a time. The content ends with the
