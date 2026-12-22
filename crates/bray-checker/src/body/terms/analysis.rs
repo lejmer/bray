@@ -22,6 +22,7 @@ use crate::body::loans::{BodyLoans, is_behind_reference};
 use crate::body::operators::{binary_operator, unary_operator};
 use crate::body::parts::{overlay, part_of, pattern_component, step_component, with_elements, with_part};
 use crate::body::paths::{MovePathId, PathReach};
+use crate::body::shared::SharedList;
 use crate::execution_guarantees::{decode_condition, is_arithmetic};
 
 /// What a predicate helper evaluates, over the arguments of its call.
@@ -40,11 +41,14 @@ pub struct PredicateCondition {
 /// speak of the same value.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TermState {
-    pub(super) storages: Box<[Option<ExecutionCondition>]>,
-    pub(super) values: Box<[Option<ExecutionCondition>]>,
+    pub(super) storages: SharedList<Option<ExecutionCondition>>,
+    pub(super) values: SharedList<Option<ExecutionCondition>>,
 }
 
 impl TermState {
+    /// How many terms copies of a state share together.
+    const SHARED_TERMS: usize = 32;
+
     /// Returns the terms of the storages that the body has reached.
     pub(super) fn storages(&self) -> impl Iterator<Item = &ExecutionCondition> {
         self.storages.iter().flatten()
@@ -567,8 +571,8 @@ impl ForwardAnalysis for TermAnalysis<'_> {
 
     fn unreached(&self) -> Self::State {
         TermState {
-            storages: vec![None; self.unit.storages().len()].into_boxed_slice(),
-            values: vec![None; self.unit.values().len()].into_boxed_slice(),
+            storages: SharedList::filled(None, self.unit.storages().len(), TermState::SHARED_TERMS),
+            values: SharedList::filled(None, self.unit.values().len(), TermState::SHARED_TERMS),
         }
     }
 
@@ -671,16 +675,16 @@ impl ForwardAnalysis for TermAnalysis<'_> {
     fn join(&self, state: &mut Self::State, block: MirBlockId, incoming: &Self::State) -> bool {
         let mut changed = false;
 
-        for (index, (term, incoming)) in state.storages.iter_mut().zip(&incoming.storages).enumerate() {
-            changed |= join_term(term, incoming.as_ref(), |term, incoming| {
+        for index in state.storages.unshared(&incoming.storages) {
+            changed |= join_term(&mut state.storages, index, &incoming.storages, |term, incoming| {
                 self.join_path(block, MovePathId::from_index(index), term, incoming)
             });
         }
 
-        for (index, (term, incoming)) in state.values.iter_mut().zip(&incoming.values).enumerate() {
+        for index in state.values.unshared(&incoming.values) {
             let value = value_id(block.unit(), index);
 
-            changed |= join_term(term, incoming.as_ref(), |left, right| {
+            changed |= join_term(&mut state.values, index, &incoming.values, |left, right| {
                 self.short_circuit(block, value)
                     .map(|operator| ExecutionCondition::operation(operator, vec![left.clone(), right.clone()]))
                     .filter(|term| !term.contains_unknown())
@@ -694,11 +698,14 @@ impl ForwardAnalysis for TermAnalysis<'_> {
 
 /// Joins one term and returns whether it changed. `join` names what different terms meet as.
 fn join_term(
-    term: &mut Option<ExecutionCondition>,
-    incoming: Option<&ExecutionCondition>,
+    terms: &mut SharedList<Option<ExecutionCondition>>,
+    index: usize,
+    incoming: &SharedList<Option<ExecutionCondition>>,
     join: impl FnOnce(&ExecutionCondition, &ExecutionCondition) -> ExecutionCondition,
 ) -> bool {
-    let joined = match (term.as_ref(), incoming) {
+    let term = &terms[index];
+
+    let joined = match (term.as_ref(), incoming[index].as_ref()) {
         (_, None) => return false,
         (None, Some(incoming)) => incoming.clone(),
         (Some(current), Some(incoming)) if current == incoming => return false,
@@ -709,7 +716,7 @@ fn join_term(
         return false;
     }
 
-    *term = Some(joined);
+    terms[index] = Some(joined);
 
     true
 }

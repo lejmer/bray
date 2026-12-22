@@ -103,10 +103,10 @@ impl BodyTerms<'_> {
         let mut found = Vec::new();
 
         self.visit_point(point, |terms| {
-            let storages = self.analysis.unit.storages_with_ids().zip(&terms.state.storages);
+            let storages = self.analysis.unit.storages_with_ids().zip(terms.state.storages.iter());
             let held = storages.filter(|((id, _), _)| may_hold(*id)).map(|(_, term)| term);
 
-            for term in held.chain(&terms.state.values).flatten() {
+            for term in held.chain(terms.state.values.iter()).flatten() {
                 point.collect(term, &mut found);
             }
         });

@@ -1,4 +1,7 @@
 use std::marker::PhantomData;
+use std::ops::Range;
+
+use super::shared::SharedList;
 
 /// An identity numbered densely from zero within one body.
 pub trait DenseIndex: Copy {
@@ -110,21 +113,24 @@ impl<I: DenseIndex> DenseSet<I> {
     }
 }
 
-/// One set of dense identities for each of a fixed number of rows, all in one allocation.
+/// One set of dense identities for each of a fixed number of rows. Copies share the rows in which they are the same.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct DenseRows<I> {
-    words: Box<[u64]>,
+    words: SharedList<u64>,
     row_words: usize,
     identity: PhantomData<I>,
 }
 
 impl<I: DenseIndex> DenseRows<I> {
+    /// How many rows copies share together.
+    const SHARED_ROWS: usize = 16;
+
     /// Creates an empty set for each row, for identities below `domain`.
     pub(super) fn empty(rows: usize, domain: usize) -> Self {
         let row_words = domain.div_ceil(DenseSet::<I>::WORD_BITS);
 
         Self {
-            words: vec![0; rows * row_words].into_boxed_slice(),
+            words: SharedList::filled(0, rows * row_words, (Self::SHARED_ROWS * row_words).max(1)),
             row_words,
             identity: PhantomData,
         }
@@ -144,35 +150,58 @@ impl<I: DenseIndex> DenseRows<I> {
 
     /// Adds every member of `added` to a row.
     pub(super) fn add_to_row(&mut self, row: usize, added: &DenseSet<I>) {
-        union_words(self.row_mut(row), &added.words);
+        if !includes_words(self.row(row), &added.words) {
+            union_words(self.row_mut(row), &added.words);
+        }
     }
 
     /// Removes every member of a row.
     pub(super) fn clear_row(&mut self, row: usize) {
-        self.row_mut(row).fill(0);
+        if self.row(row).iter().any(|word| *word != 0) {
+            self.row_mut(row).fill(0);
+        }
     }
 
     /// Removes `item` from every row.
     pub(super) fn remove(&mut self, item: I) {
         let (word, bit) = DenseSet::position(item);
+        let row_words = self.row_words;
 
-        for held in self.words.iter_mut().skip(word).step_by(self.row_words) {
-            *held &= !bit;
-        }
+        self.words.change_parts(
+            |rows| rows.iter().skip(word).step_by(row_words).any(|held| held & bit != 0),
+            |rows| {
+                for held in rows.iter_mut().skip(word).step_by(row_words) {
+                    *held &= !bit;
+                }
+            },
+        );
     }
 
     /// Adds every member of each row of `other` to the same row and returns whether some row changed.
     pub(super) fn union_with(&mut self, other: &Self) -> bool {
-        union_words(&mut self.words, &other.words)
+        self.words.join_with(&other.words, includes_words, |words, added| {
+            union_words(words, added);
+        })
     }
 
     fn row(&self, row: usize) -> &[u64] {
-        &self.words[row * self.row_words..][..self.row_words]
+        self.words.slice(self.row_range(row))
     }
 
     fn row_mut(&mut self, row: usize) -> &mut [u64] {
-        &mut self.words[row * self.row_words..][..self.row_words]
+        self.words.slice_mut(self.row_range(row))
     }
+
+    const fn row_range(&self, row: usize) -> Range<usize> {
+        row * self.row_words..(row + 1) * self.row_words
+    }
+}
+
+/// Whether one set has every member of another one.
+fn includes_words(words: &[u64], other: &[u64]) -> bool {
+    assert_eq!(words.len(), other.len(), "dense sets of one body share their domain");
+
+    words.iter().zip(other).all(|(word, other)| other & !word == 0)
 }
 
 /// Adds the members of one set to another and returns whether it changed.
