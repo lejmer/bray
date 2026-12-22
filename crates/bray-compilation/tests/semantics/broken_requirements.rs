@@ -443,7 +443,10 @@ fn values_inside_other_values_count_although_the_body_does_not_name_them() {
     assert_broken(&broken.each_ref().map(|source| (source.as_str(), body.as_str())));
 
     // Storage that may be empty is valid whatever it holds.
-    assert_accepted(&[&program("Uninit<Ending>", &body), &program("Generic<u32>", &body)]);
+    assert_accepted(&[
+        &program("Uninit<Ending>", &body),
+        &program("Generic<u32>", &body),
+    ]);
 
     let look = "func look<T>(pos value: &T) executes(pure, total) {}";
 

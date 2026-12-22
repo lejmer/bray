@@ -369,14 +369,7 @@ impl BodyPremises<'_> {
                 .map(|(_, rest)| rest.to_vec())
                 .collect::<Vec<_>>();
 
-            self.add_broken(
-                &seen,
-                self.constants.unborrowed_type(part_type),
-                &gone,
-                place,
-                around,
-                found,
-            );
+            self.add_broken(&seen, self.constants.unborrowed_type(part_type), &gone, place, around, found);
         }
 
         around.pop();

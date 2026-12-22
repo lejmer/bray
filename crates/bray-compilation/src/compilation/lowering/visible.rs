@@ -5,8 +5,9 @@ use std::sync::Arc;
 
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_checker::body::{
-    BodyClauses, BodyTypes, CalledBody, ContainedParts, ConstantCallee, KnownCallees, Obligations, Postcondition, TypeRequirements,
-    ViewedTypes, called_constants, declared_facts, gets_trusted_evidence, inputs_in_result, selection_facts,
+    BodyClauses, BodyTypes, CalledBody, ConstantCallee, ContainedParts, KnownCallees, Obligations, Postcondition,
+    TypeRequirements, ViewedTypes, called_constants, declared_facts, gets_trusted_evidence, inputs_in_result,
+    selection_facts,
 };
 use bray_checker::{CheckerRequestContext, ConstantCallTarget, TypeNormalizer};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};

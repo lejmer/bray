@@ -56,7 +56,11 @@ impl Compilation {
                 .map(|member| {
                     let field = member.field();
 
-                    (field.map(AnySymbolId::from), field.map(StorageProjection::ProductField), member.ty())
+                    (
+                        field.map(AnySymbolId::from),
+                        field.map(StorageProjection::ProductField),
+                        member.ty(),
+                    )
                 })
                 .collect(),
             DeclaredStorageShape::Union(variants) => variants
