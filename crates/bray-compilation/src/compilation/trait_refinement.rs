@@ -13,6 +13,7 @@ use super::Compilation;
 use crate::compilation::binder::{BindingQueryResult, CompilationBindingContext, binding_query_error};
 use crate::compilation::execution_guarantees::ContractComparison;
 use crate::compilation::implementation::FulfilledMember;
+use crate::compilation::operation::trait_declaration;
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// Returns the trait application that `refinement` refines, or nothing when it is an ordinary trait.
@@ -169,6 +170,72 @@ pub(in crate::compilation) fn refined_trait_member(
             .expect("a restated member restates a callable member of the refined trait")),
         _ => panic!("a restated member restates a member of the refined trait"),
     }
+}
+
+/// The methods of a trait view.
+pub(in crate::compilation) struct ViewedTrait {
+    /// The trait application that the values of the view implement: what the view names, or what the refinement that it
+    /// names refines. The table of the view has a slot for each callable member of this trait.
+    pub(in crate::compilation) implemented: TraitApplicationId,
+    /// The methods, by slot.
+    pub(in crate::compilation) methods: Vec<ViewedMethod>,
+}
+
+/// A method of a trait view.
+pub(in crate::compilation) struct ViewedMethod {
+    /// The member of the implemented trait.
+    pub(in crate::compilation) member: TraitCallableMemberSymbolId,
+    /// The declaration whose contract a call follows: what a refinement restates for the member, or the member itself.
+    pub(in crate::compilation) followed: TraitCallableMemberSymbolId,
+    /// The application of the trait that declares `followed`.
+    pub(in crate::compilation) application: TraitApplicationId,
+}
+
+/// Returns the methods of a view of `application`.
+pub(in crate::compilation) fn viewed_trait(
+    context: &CompilationBindingContext<'_>,
+    application: TraitApplicationId,
+) -> Result<ViewedTrait, FactQueryError> {
+    let values = context.semantic_values();
+    let refined = applied_refined_trait_application(context, application).map_err(binding_query_error)?;
+    let implemented = refined.unwrap_or(application);
+    let declaration = trait_declaration(context, values.trait_application_data(implemented).definition())?;
+    let refinement = refined.map(|_| values.trait_application_data(application).definition());
+
+    let methods = declaration
+        .callable_members()
+        .iter()
+        .map(|&member| {
+            let restated = match refinement {
+                Some(refinement) => restated_trait_member(context, refinement, member)?,
+                None => None,
+            };
+
+            Ok(match restated {
+                Some(followed) => ViewedMethod { member, followed, application },
+                None => ViewedMethod { member, followed: member, application: implemented },
+            })
+        })
+        .collect::<Result<_, FactQueryError>>()?;
+
+    Ok(ViewedTrait { implemented, methods })
+}
+
+/// Returns the declaration that restates `member` in `refinement`, or nothing when the refinement leaves it as it is.
+pub(in crate::compilation) fn restated_trait_member(
+    context: &CompilationBindingContext<'_>,
+    refinement: TraitSymbolId,
+    member: TraitCallableMemberSymbolId,
+) -> Result<Option<TraitCallableMemberSymbolId>, FactQueryError> {
+    let name = trait_member_name(context, member)?;
+
+    Ok(match context
+        .lookup_member(refinement.into(), name.as_str())
+        .map_err(binding_query_error)?
+    {
+        bray_symbols::MemberLookupResult::Found(AnySymbolId::TraitCallableMember(restated)) => Some(restated),
+        _ => None,
+    })
 }
 
 impl Compilation {

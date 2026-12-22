@@ -12,6 +12,7 @@ use bray_symbols::{
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
+use crate::compilation::trait_refinement::applied_refined_trait_application;
 use crate::fact::FactQueryError;
 
 use super::super::constraint::unit_generic_constraints;
@@ -105,7 +106,11 @@ impl Compilation {
 
         let definition = match values.type_data(receiver_type) {
             TypeData::TraitView(application) => {
-                let definition = values.trait_application_data(*application).definition();
+                let implemented = applied_refined_trait_application(binding_context, *application)
+                    .map_err(binding_query_error)?
+                    .unwrap_or(*application);
+
+                let definition = values.trait_application_data(implemented).definition();
 
                 add_members(
                     candidates,

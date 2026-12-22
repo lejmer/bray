@@ -17,7 +17,8 @@ use bray_symbols::{
 };
 
 use super::super::Compilation;
-use super::super::operation::{trait_declaration, view_member};
+use super::super::operation::view_member;
+use super::super::trait_refinement::viewed_trait;
 use super::borrows::TypeContents;
 use super::callees::view_application;
 use crate::compilation::binder::binding_query_error;
@@ -307,18 +308,16 @@ impl Compilation {
             return Ok(None);
         };
 
-        let application = view_application(constants, view);
-
         let context = self.binding_context(cancellation)?;
-        let members = trait_declaration(&context, application.definition())?.callable_members();
+        let viewed = viewed_trait(&context, view_application(constants, view))?;
 
-        let Some(mut position) = slot.checked_sub(members.len()) else {
+        let Some(mut position) = slot.checked_sub(viewed.methods.len()) else {
             // The slot of a member.
             return Ok(None);
         };
 
-        for member in members {
-            let parameters = view_member(&context, *member)?.parameters();
+        for method in &viewed.methods {
+            let parameters = view_member(&context, method.member)?.parameters();
 
             let Some(parameter) = parameters.get(position) else {
                 position -= parameters.len();
@@ -331,10 +330,12 @@ impl Compilation {
                 .map_err(binding_query_error)?
                 .expect("a default slot of a trait view has a default");
 
+            let application = constants.trait_application_data(viewed.implemented);
+
             return Ok(Some((provider.into(), application.substitution())));
         }
 
-        panic!("slot {slot} belongs to the table of {application:?}");
+        panic!("slot {slot} belongs to the table of {view:?}");
     }
 }
 

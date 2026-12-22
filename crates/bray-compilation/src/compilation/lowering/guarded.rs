@@ -11,8 +11,8 @@ use bray_diagnostics::DiagnosticBag;
 use bray_ir::{MirAsyncOperation, MirFrameInitializer, MirOperationId, MirOperationKind, MirUnit};
 use bray_lowering::EndCalls;
 use bray_symbols::{
-    AccessClauses, AnySymbolId, CallablePhaseBehaviors, CallableSignatureQuery, CallableSymbolId,
-    ImplementationRequirementKey, MemberLookupResult, ProofOutcome, SymbolQueryRequest, TraitCondition,
+    AccessClauses, CallablePhaseBehaviors, CallableSignatureQuery, CallableSymbolId,
+    ImplementationRequirementKey, ProofOutcome, SymbolQueryRequest, TraitCondition,
 };
 
 use super::super::Compilation;
@@ -22,7 +22,7 @@ use super::limited::{BodyScope, EntryLimit, limiting_domains};
 use crate::compilation::binder::{
     CompilationBindingContext, binding_query_error, guarded_access_clauses, static_guard_groups,
 };
-use crate::compilation::trait_refinement::{applied_refined_trait_application, trait_member_name};
+use crate::compilation::trait_refinement::{applied_refined_trait_application, restated_trait_member};
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// For each member that a call selects for a type and a trait application, the member of a refinement of that application
@@ -291,13 +291,9 @@ impl Compilation {
                     continue;
                 }
 
-                let name = trait_member_name(context, member)?;
                 let refinement = values.trait_application_data(application).definition();
 
-                let MemberLookupResult::Found(AnySymbolId::TraitCallableMember(restating)) = context
-                    .lookup_member(refinement.into(), name.as_str())
-                    .map_err(binding_query_error)?
-                else {
+                let Some(restating) = restated_trait_member(context, refinement, member)? else {
                     continue;
                 };
 
