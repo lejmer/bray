@@ -32,6 +32,7 @@ pub struct DriverRunResult {
     profile: Option<CompilationProfileReport>,
     profile_output: Option<PathBuf>,
     published_artifacts: Vec<PathBuf>,
+    has_only_memory: bool,
 }
 
 impl DriverRunResult {
@@ -57,6 +58,7 @@ impl DriverRunResult {
             profile: None,
             profile_output: None,
             published_artifacts: Vec::new(),
+            has_only_memory: false,
         }
     }
 
@@ -79,6 +81,7 @@ impl DriverRunResult {
             profile,
             profile_output: None,
             published_artifacts: Vec::new(),
+            has_only_memory: false,
         }
     }
 
@@ -168,6 +171,13 @@ impl DriverRunResult {
 
         self
     }
+
+    /// States that this result holds memory, and nothing that outlives the process, such as a temporary file.
+    fn with_only_memory(mut self) -> Self {
+        self.has_only_memory = true;
+
+        self
+    }
 }
 
 /// Runs the Bray compiler driver for the provided process arguments. A lone compiler request
@@ -177,7 +187,14 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>) -> ExitCode {
     let mut stdout = io::stdout().lock();
     let mut stderr = io::stderr().lock();
 
-    write_run_result(&result, &mut stdout, &mut stderr)
+    let exit_code = write_run_result(&result, &mut stdout, &mut stderr);
+
+    // The process ends now, and freeing every part of a large compilation first takes noticeable time.
+    if result.has_only_memory {
+        std::mem::forget(result);
+    }
+
+    exit_code
 }
 
 fn run_request(arguments: impl IntoIterator<Item = OsString>, input: impl io::Read) -> DriverRunResult {
@@ -326,9 +343,11 @@ fn run_check_command(
 
     let mut diagnostics = compilation.check_diagnostics().clone();
 
-    if !diagnostics.has_errors()
-        && let Some(path) = interface_output
-    {
+    let Some(path) = interface_output else {
+        return diagnostic_result_from_compilation(compilation, diagnostics, output_format).with_only_memory();
+    };
+
+    if !diagnostics.has_errors() {
         let diagnostic_id = DiagnosticId::from_index(diagnostics.len());
 
         if let Err(error) = publish_package_interface(&compilation, &path, diagnostic_id, product) {

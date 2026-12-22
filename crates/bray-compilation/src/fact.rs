@@ -8,6 +8,7 @@ mod error;
 mod fingerprint;
 mod key;
 mod priority;
+mod records;
 mod runtime;
 mod scheduler;
 mod stack;
@@ -37,15 +38,14 @@ pub(crate) use cancellation::{CancellationWaker, SharedCancellation};
 pub(crate) use cell_map::FactCellMap;
 pub(crate) use completion::complete_symbol;
 pub(crate) use diagnostic::{DiagnosticPublicationOrder, OrderedDiagnosticCollection, publish_diagnostics};
-pub(crate) use fingerprint::{
-    CompilationInputKey, CompilationInputs, FactDependencyRecord, FactFingerprint, fact_fingerprint,
-};
+pub(crate) use fingerprint::{CompilationInputKey, CompilationInputs, InputFingerprint};
 pub(crate) use key::{
     CodegenArtifactQueryKey, CompilationFactKey, ConstantCallQueryKey, ConstantInstanceQueryKey,
     ImportedExecutableTemplateAddress, IterationSourceQueryKey, NativeProductQueryKey, OptimizedMirQueryKey,
     RuntimeNativeIndexQueryIdentity, SymbolQueryKey,
 };
 pub(crate) use priority::QueryPriorityDemand;
+pub(crate) use records::FactNumber;
 #[cfg(test)]
 pub(crate) use runtime::FactEvaluationTestObserver;
 pub(crate) use runtime::{

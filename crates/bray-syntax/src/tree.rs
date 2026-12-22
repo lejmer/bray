@@ -16,7 +16,7 @@ use crate::{
 #[derive(Debug, Default)]
 pub struct GeneratedSyntax {
     fragments: BTreeMap<SourceId, PreparsedSyntaxFragment>,
-    ordinals: OnceLock<HashMap<SyntaxNodeKey, u32>>,
+    ordinals: OnceLock<HashMap<SyntaxNodeKey, usize>>,
 }
 
 impl GeneratedSyntax {
@@ -60,20 +60,20 @@ impl GeneratedSyntax {
         kind: SyntaxKind,
         full_range: TextRange,
         is_recovered: bool,
-    ) -> Option<u32> {
+    ) -> Option<usize> {
         self.ordinals
             .get_or_init(|| self.numbered_nodes())
             .get(&SyntaxNodeKey { source_id, kind, full_range, is_recovered })
             .copied()
     }
 
-    fn numbered_nodes(&self) -> HashMap<SyntaxNodeKey, u32> {
+    fn numbered_nodes(&self) -> HashMap<SyntaxNodeKey, usize> {
         let mut ordinals = HashMap::new();
 
         for fragment in self.fragments.values() {
             walk_syntax_node(&fragment.root(), |event| {
                 if let SyntaxWalkEvent::EnterNode(node) = event {
-                    let ordinal = u32::try_from(ordinals.len()).expect("generated syntax has fewer than 2^32 nodes");
+                    let ordinal = ordinals.len();
 
                     ordinals
                         .entry(SyntaxNodeKey {
@@ -185,10 +185,26 @@ impl SyntaxTree {
             return self.generated.find_node(source_id, kind, full_range, is_recovered);
         }
 
-        self.nodes
-            .get_or_init(|| Arc::new(indexed_nodes(&self.root)))
-            .get(&SyntaxNodeKey { source_id, kind, full_range, is_recovered })
+        self.indexed_node(SyntaxNodeKey { source_id, kind, full_range, is_recovered })
             .map(|node| node.view(self.root.source_units()))
+    }
+
+    /// Returns the ordinal of one node among the nodes of every source unit, in source order.
+    ///
+    /// Generated syntax numbers its own nodes with [`GeneratedSyntax::node_ordinal`].
+    pub fn node_ordinal(
+        &self,
+        source_id: SourceId,
+        kind: SyntaxKind,
+        full_range: TextRange,
+        is_recovered: bool,
+    ) -> Option<usize> {
+        self.indexed_node(SyntaxNodeKey { source_id, kind, full_range, is_recovered })
+            .map(|node| node.ordinal)
+    }
+
+    fn indexed_node(&self, key: SyntaxNodeKey) -> Option<&IndexedSyntaxNode> {
+        self.nodes.get_or_init(|| Arc::new(indexed_nodes(&self.root))).get(&key)
     }
 }
 
@@ -232,6 +248,7 @@ struct IndexedSyntaxNode {
     source_unit: usize,
     node: GreenNode,
     start: TextSize,
+    ordinal: usize,
 }
 
 impl IndexedSyntaxNode {
@@ -256,11 +273,14 @@ fn indexed_nodes(root: &CompilationUnitSyntax) -> HashMap<SyntaxNodeKey, Indexed
                 is_recovered: node.is_recovered(),
             };
 
+            let ordinal = nodes.len();
+
             // The root already owns each immutable source snapshot and its provenance.
             nodes.entry(key).or_insert_with(|| IndexedSyntaxNode {
                 source_unit: source_index,
                 node: node.green_node().clone(),
                 start: node.start(),
+                ordinal,
             });
 
             SyntaxWalkControl::Continue

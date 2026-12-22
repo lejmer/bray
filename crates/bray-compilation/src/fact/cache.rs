@@ -1,4 +1,3 @@
-use std::hash::Hash;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
@@ -6,8 +5,8 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::fmt;
 
 use super::{
-    CancellationToken, CancellationWaker, CompilationFactKey, EvaluationCommit, FactQueryError, FactRuntime,
-    FactTaskIdentity, QueryPriority, QueryPriorityDemand, SharedCancellation, SynchronizationComponent,
+    CancellationToken, CancellationWaker, CompilationFactKey, EvaluationCommit, FactNumber, FactQueryError,
+    FactRuntime, FactTaskIdentity, QueryPriority, QueryPriorityDemand, SharedCancellation, SynchronizationComponent,
 };
 use crate::profile::CompilationProfileOutcome;
 
@@ -31,6 +30,7 @@ struct FactCellStorage<T> {
 #[derive(Debug)]
 struct FactCellPublication<T> {
     key: Arc<CompilationFactKey>,
+    fact: FactNumber,
     value: T,
 }
 
@@ -108,6 +108,10 @@ impl<T> FactCell<T> {
     }
 
     pub(crate) fn get_if_published(&self, key: &CompilationFactKey) -> Option<&T> {
+        self.published(key).map(|publication| &publication.value)
+    }
+
+    fn published(&self, key: &CompilationFactKey) -> Option<&FactCellPublication<T>> {
         // Acquire pairs with final Release publication after the dependency record commits.
         if !self.storage.published.load(Ordering::Acquire) {
             return None;
@@ -119,9 +123,10 @@ impl<T> FactCell<T> {
             .get()
             .expect("published fact flag requires an immutable value");
 
-        assert_eq!(publication.key.as_ref(), key, "published fact key mismatch");
+        // Comparing two keys costs more than the rest of a request for a published fact.
+        debug_assert_eq!(publication.key.as_ref(), key, "published fact key mismatch");
 
-        Some(&publication.value)
+        Some(publication)
     }
 
     #[cfg(test)]
@@ -169,12 +174,12 @@ impl<T> FactCell<T> {
         compute: impl FnOnce() -> Result<T, FactQueryError> + Send,
     ) -> Result<&T, FactQueryError>
     where
-        T: Hash + Send + Sync + 'static,
+        T: Send + Sync + 'static,
     {
         self.get_or_compute_requested_with_cycle_key_and_priority(
             runtime,
-            key.clone(),
             key,
+            None,
             cancellation,
             || {
                 runtime
@@ -194,12 +199,12 @@ impl<T> FactCell<T> {
         compute: impl FnOnce() -> Result<T, FactQueryError> + Send,
     ) -> Result<&T, FactQueryError>
     where
-        T: Hash + Send + Sync + 'static,
+        T: Send + Sync + 'static,
     {
         self.get_or_compute_requested_with_cycle_key_and_priority(
             runtime,
-            key.clone(),
             key,
+            None,
             cancellation,
             || Ok(priority),
             |_| compute(),
@@ -214,12 +219,12 @@ impl<T> FactCell<T> {
         compute: impl FnOnce(&CancellationToken) -> Result<T, FactQueryError> + Send,
     ) -> Result<&T, FactQueryError>
     where
-        T: Hash + Send + Sync + 'static,
+        T: Send + Sync + 'static,
     {
         self.get_or_compute_requested_with_cycle_key_and_priority(
             runtime,
-            key.clone(),
             key,
+            None,
             cancellation,
             || {
                 runtime
@@ -239,12 +244,12 @@ impl<T> FactCell<T> {
         compute: impl FnOnce(&CancellationToken) -> Result<T, FactQueryError> + Send,
     ) -> Result<&T, FactQueryError>
     where
-        T: Hash + Send + Sync + 'static,
+        T: Send + Sync + 'static,
     {
         self.get_or_compute_requested_with_cycle_key_and_priority(
             runtime,
-            key.clone(),
             key,
+            None,
             cancellation,
             || Ok(priority),
             compute,
@@ -260,12 +265,12 @@ impl<T> FactCell<T> {
         compute: impl FnOnce() -> Result<T, FactQueryError> + Send,
     ) -> Result<&T, FactQueryError>
     where
-        T: Hash + Send + Sync + 'static,
+        T: Send + Sync + 'static,
     {
         self.get_or_compute_requested_with_cycle_key_and_priority(
             runtime,
             key,
-            cycle_key,
+            Some(cycle_key),
             cancellation,
             || {
                 runtime
@@ -280,17 +285,17 @@ impl<T> FactCell<T> {
         &self,
         runtime: &FactRuntime,
         key: CompilationFactKey,
-        cycle_key: CompilationFactKey,
+        cycle_key: Option<CompilationFactKey>,
         cancellation: &CancellationToken,
         priority: impl FnOnce() -> Result<QueryPriority, FactQueryError>,
         compute: impl FnOnce(&CancellationToken) -> Result<T, FactQueryError> + Send,
     ) -> Result<&T, FactQueryError>
     where
-        T: Hash + Send + Sync + 'static,
+        T: Send + Sync + 'static,
     {
-        // Cache coordination failures can outlive this request and therefore own exact keys.
         let mut compute = Some(compute);
         let mut superseded = None;
+        let requested = cycle_key.as_ref().unwrap_or(&key);
 
         let profile = runtime
             .profile()
@@ -298,18 +303,18 @@ impl<T> FactCell<T> {
 
         let mut query_request = profile.map(|(profile, query)| profile.start_query_request(query));
 
-        if let Some(value) = self.get_if_published(&key) {
-            runtime.check_request_cycle(&cycle_key)?;
+        if let Some(publication) = self.published(&key) {
+            runtime.check_request_cycle(requested)?;
             cancellation.check()?;
-            runtime.record_completed_request(&key)?;
+            runtime.record_completed_request(publication.fact)?;
             record_cache_outcome(&mut query_request, true);
 
-            return Ok(value);
+            return Ok(&publication.value);
         }
 
         let priority = priority()?;
 
-        runtime.check_request_cycle(&cycle_key)?;
+        runtime.check_request_cycle(requested)?;
 
         loop {
             cancellation.check()?;
@@ -332,11 +337,11 @@ impl<T> FactCell<T> {
                 FactCellState::Ready => {
                     record_cache_outcome(&mut query_request, true);
 
-                    let value = self.published_value(&key);
+                    let publication = self.published(&key).expect("ready fact must have a published value");
 
-                    runtime.record_completed_request(&key)?;
+                    runtime.record_completed_request(publication.fact)?;
 
-                    return Ok(value);
+                    return Ok(&publication.value);
                 }
                 FactCellState::Computing {
                     task,
@@ -417,10 +422,10 @@ impl<T> FactCell<T> {
 
                         record_cache_outcome(&mut query_request, false);
 
-                        // The task owns its request key while cell publication shares one identity.
-                        let context = runtime.task_with_cycle_key(key.clone(), cycle_key.clone())?;
-                        let task = context.identity();
+                        // The cell, the task and the dependency records share one key.
                         let cell_key = Arc::new(key.clone());
+                        let context = runtime.task_with_cycle_key(Arc::clone(&cell_key), cycle_key.clone())?;
+                        let task = context.identity();
                         let shared_cancellation = SharedCancellation::new();
                         let interest = shared_cancellation.register(cancellation)?;
 
@@ -459,15 +464,15 @@ impl<T> FactCell<T> {
                             span.finish(profile_outcome(&value));
                         }
 
-                        Ok(Some((value?, publication, shared_cancellation, interest)))
+                        Ok(Some((value?, publication, interest, shared_cancellation)))
                     })?;
 
-                    let Some((value, mut publication, shared_cancellation, _interest)) = evaluated else {
+                    // The interest ends last, after the cell and this request have let go of the cancellation.
+                    let Some((value, mut publication, _interest, shared_cancellation)) = evaluated else {
                         continue;
                     };
 
-                    // Hashing and publication do not occupy execution capacity: another
-                    // independent query can progress while a result fingerprint is prepared.
+                    // Publication does not occupy execution capacity, so another query can progress.
                     #[cfg(test)]
                     self.observe(FactCellTestEvent::Computed)?;
 
@@ -477,9 +482,9 @@ impl<T> FactCell<T> {
                         .evaluation
                         .take()
                         .expect("computed fact must retain its evaluation until publication")
-                        .prepare(&value)?;
+                        .prepare()?;
 
-                    let value = self.publish(value, Arc::clone(&publication.key), commit);
+                    let published = self.publish(value, Arc::clone(&publication.key), commit);
 
                     if let Some((profile, query)) = profile {
                         profile.record_query_publication(query, std::mem::size_of::<T>());
@@ -488,9 +493,9 @@ impl<T> FactCell<T> {
                     publication.disarm();
 
                     cancellation.check()?;
-                    runtime.record_completed_request(&key)?;
+                    runtime.record_completed_request(published.fact)?;
 
-                    return Ok(value);
+                    return Ok(&published.value);
                 }
             }
         }
@@ -550,7 +555,7 @@ impl<T> FactCell<T> {
     }
 
     /// Publishes a value. When two threads computed the fact, the first one publishes, and both use its value.
-    fn publish(&self, value: T, key: Arc<CompilationFactKey>, commit: EvaluationCommit<'_>) -> &T {
+    fn publish(&self, value: T, key: Arc<CompilationFactKey>, commit: EvaluationCommit<'_>) -> &FactCellPublication<T> {
         // Publication failures leave the cell lock boundary and therefore own exact keys.
         let mut state = self.storage.state.lock().unwrap_or_else(|_| {
             panic!(
@@ -560,8 +565,13 @@ impl<T> FactCell<T> {
             )
         });
 
-        if self.storage.publication.set(FactCellPublication { key, value }).is_ok() {
-            commit.commit();
+        if self.storage.publication.get().is_none() {
+            let publication = FactCellPublication { key, fact: commit.commit(), value };
+
+            assert!(
+                self.storage.publication.set(publication).is_ok(),
+                "only the holder of the cell lock publishes"
+            );
 
             *state = FactCellState::Ready;
 
@@ -571,11 +581,7 @@ impl<T> FactCell<T> {
             self.storage.changed.notify_all();
         }
 
-        &self.storage.publication.get().expect("the fact is published").value
-    }
-
-    fn published_value(&self, key: &CompilationFactKey) -> &T {
-        self.get_if_published(key).expect("ready fact must have a published value")
+        self.storage.publication.get().expect("the fact is published")
     }
 
     #[cfg(test)]
@@ -873,7 +879,7 @@ mod tests {
             let value = dependency.get_or_compute_requested_with_cycle_key_and_priority(
                 runtime,
                 CompilationFactKey::SyntaxTree,
-                CompilationFactKey::SyntaxTree,
+                None,
                 cancellation,
                 || {
                     requested.send(()).expect("external request notification");
@@ -1744,6 +1750,7 @@ mod tests {
 
         let weak_parent = Arc::downgrade(&parent);
         let published_key = Arc::new(parent_key.clone());
+        let published_child = child.clone();
 
         // Another thread that computed the fact publishes it first.
         let observer = FactCellTestObserver::new(move |event| {
@@ -1754,7 +1761,11 @@ mod tests {
             let parent = weak_parent.upgrade().expect("the fact is being computed");
             let mut state = parent.storage.state.lock().expect("fact state must remain available");
 
-            let publication = FactCellPublication { key: Arc::clone(&published_key), value: 3_u32 };
+            let publication = FactCellPublication {
+                key: Arc::clone(&published_key),
+                fact: published_child.storage.publication.get().expect("the child is published").fact,
+                value: 3_u32,
+            };
 
             assert!(parent.storage.publication.set(publication).is_ok());
 
@@ -2247,11 +2258,11 @@ mod tests {
         let task_size = std::mem::size_of::<FactTaskIdentity>();
 
         assert!(std::mem::size_of::<FactCellState>() <= task_size + 4 * pointer_size);
-        assert!(std::mem::size_of::<FactCellPublication<Arc<()>>>() <= 2 * pointer_size);
+        assert!(std::mem::size_of::<FactCellPublication<Arc<()>>>() <= 3 * pointer_size);
     }
 
     fn task_context(runtime: &FactRuntime, key: CompilationFactKey) -> FactTaskContext {
-        match runtime.task_with_cycle_key(key.clone(), key) {
+        match runtime.task_with_cycle_key(key.into(), None) {
             Ok(context) => context,
             Err(error) => panic!("fact task should be allocated: {error:?}"),
         }

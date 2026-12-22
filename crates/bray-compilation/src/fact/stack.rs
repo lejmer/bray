@@ -92,7 +92,7 @@ pub(crate) fn continue_on_new_stack<T: Send>(operation: impl FnOnce() -> T + Sen
                 let evaluation = evaluations.last().expect("only an evaluation continues on a new stack");
 
                 FactRuntimeFailure::EvaluationStackUnavailable {
-                    fact: evaluation.key().clone(),
+                    fact: evaluation.key().as_ref().clone(),
                     task: evaluation.identity(),
                     cause: error.kind().into(),
                 }

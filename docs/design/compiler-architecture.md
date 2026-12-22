@@ -96,9 +96,9 @@ An immutable compilation snapshot identifies the project graph, source inputs, s
 semantics, and toolchain. Results record their exact dependencies so replacing an input invalidates its transitive
 consumers.
 
-Reuse requires matching structural identity and dependency fingerprints. Reused values are remapped into snapshot-local
-identities. Cache eviction and retention are performance choices, and discarding caches cannot change compilation
-semantics.
+Reuse requires matching structural identity and unchanged inputs, including the inputs of every result that the reused
+one depends on. Reused values are remapped into snapshot-local identities. Cache eviction and retention are performance
+choices, and discarding caches cannot change compilation semantics.
 
 Result-affecting semantic limits participate in the relevant identity. Worker count, request priority, cancellation, and
 cache retention do not. Variable-size caches have bounded retention without disrupting coordination of in-flight work.

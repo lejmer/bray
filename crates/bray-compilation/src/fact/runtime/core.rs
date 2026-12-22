@@ -1,5 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
-use std::hash::Hash;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -11,6 +10,7 @@ use crate::profile::{
 #[cfg(test)]
 use std::fmt;
 
+use super::super::records::FactRecords;
 use super::super::scheduler::FactScheduler;
 use super::super::stack::evaluate_on_bounded_stack;
 use super::super::task::{
@@ -18,8 +18,8 @@ use super::super::task::{
     current_context, current_cycle, record_completed_request, record_frozen_fact, record_input, run_with_evaluations,
 };
 use super::super::{
-    CapacityResource, CompilationFactKey, CompilationInputKey, CompilationInputs, FactCycle, FactDependencyRecord,
-    FactQueryError, FactRuntimeFailure, QueryPriority, QueryPriorityDemand, SynchronizationComponent, fact_fingerprint,
+    CapacityResource, CompilationFactKey, CompilationInputKey, CompilationInputs, FactCycle, FactNumber,
+    FactQueryError, FactRuntimeFailure, InputFingerprint, QueryPriority, QueryPriorityDemand, SynchronizationComponent,
 };
 
 #[derive(Debug)]
@@ -57,9 +57,9 @@ impl fmt::Debug for FactEvaluationTestObserver {
 
 #[derive(Debug, Default)]
 struct RuntimeState {
-    owners: HashMap<CompilationFactKey, FactTaskIdentity>,
+    owners: HashMap<Arc<CompilationFactKey>, FactTaskIdentity>,
     waiting: HashMap<FactTaskIdentity, BTreeMap<WaitEdge, usize>>,
-    records: BTreeMap<CompilationFactKey, FactDependencyRecord>,
+    records: FactRecords,
 }
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -105,11 +105,11 @@ impl FactRuntime {
 
         let identity_namespace_matches = self.inputs.has_same_identity_namespace(&inputs);
 
-        let (records, invalidated) = retained_records(&state, &inputs, identity_namespace_matches);
+        let (records, invalidated) = state.records.retained(&inputs, identity_namespace_matches);
 
         let reusable = records.keys().cloned().collect();
 
-        record_snapshot_profile(profile.as_deref(), &state, &reusable, &invalidated);
+        record_snapshot_profile(profile.as_deref(), &reusable, &invalidated);
 
         let runtime = Self {
             next_task: AtomicU64::new(0),
@@ -215,8 +215,17 @@ impl FactRuntime {
         check_request_cycle(self.identity(), cycle_key)
     }
 
-    pub(crate) fn record_completed_request(&self, key: &CompilationFactKey) -> Result<(), FactQueryError> {
-        record_completed_request(self.identity(), key)
+    pub(crate) fn record_completed_request(&self, fact: FactNumber) -> Result<(), FactQueryError> {
+        record_completed_request(self.identity(), || Ok(fact))
+    }
+
+    /// Records a request for `key` whose answer came with the value of another published fact.
+    pub(crate) fn record_answered_request(&self, key: &CompilationFactKey) -> Result<(), FactQueryError> {
+        record_completed_request(self.identity(), || {
+            let number = self.state_for(Some(key), None)?.records.number(key);
+
+            Ok(number.unwrap_or_else(|| panic!("completed dependency {key:?} has no record")))
+        })
     }
 
     pub(crate) fn current_task_context(&self) -> Result<Option<FactTaskContext>, FactQueryError> {
@@ -225,8 +234,8 @@ impl FactRuntime {
 
     pub(crate) fn task_with_cycle_key(
         &self,
-        key: CompilationFactKey,
-        cycle_key: CompilationFactKey,
+        key: Arc<CompilationFactKey>,
+        cycle_key: Option<CompilationFactKey>,
     ) -> Result<FactTaskContext, FactQueryError> {
         let identity = self
             .next_task
@@ -234,7 +243,7 @@ impl FactRuntime {
             .map(FactTaskIdentity)
             .map_err(|_| FactRuntimeFailure::CapacityExhausted {
                 resource: CapacityResource::TaskIdentity,
-                fact: Some(key.clone()),
+                fact: Some(key.as_ref().clone()),
                 task: None,
             })?;
 
@@ -247,25 +256,24 @@ impl FactRuntime {
         context: FactTaskContext,
         superseded: Option<FactTaskIdentity>,
     ) -> Result<EvaluationGuard<'_>, FactQueryError> {
-        // Runtime ownership outlives this borrowed view of the shared task context.
-        let key = context.key().clone();
+        let key = context.key();
         let task = context.identity();
 
-        let mut state = self.state_for(Some(&key), Some(task))?;
+        let mut state = self.state_for(Some(key), Some(task))?;
 
-        let previous = state.owners.insert(key.clone(), task);
+        let previous = state.owners.insert(Arc::clone(key), task);
 
         assert!(
             previous.is_none() || previous == superseded,
             "fact {key:?} already has owner {previous:?}, cannot begin task {task:?}"
         );
 
-        let evaluation = EvaluationGuard { runtime: self, key, context, active: true };
+        let evaluation = EvaluationGuard { runtime: self, context, active: true };
 
         drop(state);
 
         #[cfg(test)]
-        self.observe(&evaluation.key)?;
+        self.observe(evaluation.context.key())?;
 
         Ok(evaluation)
     }
@@ -392,18 +400,8 @@ impl FactRuntime {
         RuntimeIdentity(std::ptr::from_ref(self).addr())
     }
 
-    fn prepare_evaluation<'runtime, T>(
-        &'runtime self,
-        key: &CompilationFactKey,
-        context: &FactTaskContext,
-        value: &T,
-    ) -> Result<EvaluationCommit<'runtime>, FactQueryError>
-    where
-        T: Hash + ?Sized,
-    {
-        let fingerprint = fact_fingerprint(key, value);
-        let state = self.state_for(Some(key), Some(context.identity()))?;
-
+    fn prepare_evaluation(&self, context: &FactTaskContext) -> Result<EvaluationCommit<'_>, FactQueryError> {
+        let key = context.key();
         let dependencies = context.finish()?;
 
         let mut input_dependencies = dependencies.inputs;
@@ -423,43 +421,35 @@ impl FactRuntime {
             input_dependencies.insert(input.clone(), fingerprint);
         }
 
+        let state = self.state_for(Some(key), Some(context.identity()))?;
+
         let mut fact_dependencies = dependencies.facts;
 
         for (index, fact) in CompilationFactKey::FROZEN.iter().enumerate() {
-            if dependencies.frozen_facts & (1 << index) != 0 {
-                fact_dependencies.insert(fact.clone());
+            if dependencies.frozen_facts & (1 << index) == 0 {
+                continue;
             }
+
+            let number = state.records.number(fact).unwrap_or_else(|| {
+                panic!(
+                    "fact {key:?}, task {:?}: completed dependency {fact:?} has no record",
+                    context.identity()
+                )
+            });
+
+            fact_dependencies.push(number);
         }
 
-        let facts = fact_dependencies
-            .iter()
-            .map(|dependency| {
-                state
-                    .records
-                    .get(dependency)
-                    .map(FactDependencyRecord::fingerprint)
-                    .map(|fingerprint| (dependency.clone(), fingerprint))
-                    .unwrap_or_else(|| {
-                        panic!(
-                            "fact {key:?}, task {:?}: completed dependency {dependency:?} has no record",
-                            context.identity()
-                        )
-                    })
-            })
-            .collect::<BTreeMap<_, _>>();
-
-        let record = FactDependencyRecord::new(fingerprint, facts, input_dependencies);
-
-        // The commit owns the key while coordinating runtime and cache publication locks.
         Ok(EvaluationCommit {
             state,
             task: context.identity(),
-            key: Some(key.clone()),
-            record: Some(record),
+            key: Arc::clone(key),
+            facts: fact_dependencies,
+            inputs: input_dependencies,
         })
     }
 
-    fn abandon_evaluation(&self, context: &FactTaskContext, key: &CompilationFactKey) {
+    fn abandon_evaluation(&self, context: &FactTaskContext) {
         // Preserve an existing unwind if evaluation cleanup also encounters poisoned state.
         let Ok(mut state) = self.state.lock() else {
             assert!(std::thread::panicking(), "query guard state must remain unpoisoned");
@@ -467,7 +457,7 @@ impl FactRuntime {
             return;
         };
 
-        remove_evaluation(&mut state, context.identity(), key);
+        remove_evaluation(&mut state, context.identity(), context.key());
     }
 
     fn finish_waiting(&self, tasks: &[FactTaskIdentity], edge: &WaitEdge) {
@@ -484,23 +474,13 @@ impl FactRuntime {
     }
 
     #[cfg(test)]
-    pub(in crate::fact) fn assert_no_dependency_record_after_unwind(&self, key: &CompilationFactKey) {
-        let state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-
-        assert!(!state.records.contains_key(key), "unwound fact {key:?} committed dependencies");
-    }
-
-    #[cfg(test)]
     pub(crate) fn dependencies(
         &self,
         key: &CompilationFactKey,
     ) -> Result<Option<Box<[CompilationFactKey]>>, FactQueryError> {
         let state = self.state_for(Some(key), None)?;
 
-        Ok(state
-            .records
-            .get(key)
-            .map(|record| record.facts().iter().map(|(key, _)| key.clone()).collect::<Box<[_]>>()))
+        Ok(state.records.dependencies(key))
     }
 
     #[cfg(test)]
@@ -510,81 +490,12 @@ impl FactRuntime {
     ) -> Result<Option<Box<[CompilationInputKey]>>, FactQueryError> {
         let state = self.state_for(Some(key), None)?;
 
-        Ok(state
-            .records
-            .get(key)
-            .map(|record| record.inputs().iter().map(|(key, _)| key.clone()).collect::<Box<[_]>>()))
+        Ok(state.records.input_dependencies(key))
     }
-}
-
-fn retained_records(
-    state: &RuntimeState,
-    inputs: &CompilationInputs,
-    identity_namespace_matches: bool,
-) -> (BTreeMap<CompilationFactKey, FactDependencyRecord>, BTreeSet<CompilationFactKey>) {
-    let mut invalidated = direct_invalidations(state, inputs, identity_namespace_matches);
-    let dependents = reverse_dependencies(state);
-    let mut pending = invalidated.iter().cloned().collect::<VecDeque<_>>();
-
-    while let Some(invalidated_fact) = pending.pop_front() {
-        let Some(affected) = dependents.get(&invalidated_fact) else {
-            continue;
-        };
-
-        for fact in affected {
-            if invalidated.insert(fact.clone()) {
-                pending.push_back(fact.clone());
-            }
-        }
-    }
-
-    let retained = state
-        .records
-        .iter()
-        .filter(|(fact, _)| !invalidated.contains(*fact))
-        .map(|(fact, record)| (fact.clone(), record.clone()))
-        .collect();
-
-    (retained, invalidated)
-}
-
-fn direct_invalidations(
-    state: &RuntimeState,
-    inputs: &CompilationInputs,
-    identity_namespace_matches: bool,
-) -> BTreeSet<CompilationFactKey> {
-    state
-        .records
-        .iter()
-        .filter(|(key, record)| {
-            (!identity_namespace_matches && !key.has_stable_snapshot_identity())
-                || record
-                    .inputs()
-                    .iter()
-                    .any(|(key, fingerprint)| inputs.get(key) != Some(*fingerprint))
-                || record.facts().iter().any(|(key, fingerprint)| {
-                    state.records.get(key).map(FactDependencyRecord::fingerprint) != Some(*fingerprint)
-                })
-        })
-        .map(|(key, _)| key.clone())
-        .collect()
-}
-
-fn reverse_dependencies(state: &RuntimeState) -> BTreeMap<CompilationFactKey, Vec<CompilationFactKey>> {
-    let mut dependents = BTreeMap::<CompilationFactKey, Vec<CompilationFactKey>>::new();
-
-    for (fact, record) in &state.records {
-        for (dependency, _) in record.facts() {
-            dependents.entry(dependency.clone()).or_default().push(fact.clone());
-        }
-    }
-
-    dependents
 }
 
 fn record_snapshot_profile(
     profile: Option<&ProfileSession>,
-    state: &RuntimeState,
     reusable: &BTreeSet<CompilationFactKey>,
     invalidated: &BTreeSet<CompilationFactKey>,
 ) {
@@ -596,7 +507,7 @@ fn record_snapshot_profile(
         profile.record_cross_snapshot_reuse(profile_query_kind(fact));
     }
 
-    for fact in invalidated.iter().filter(|fact| state.records.contains_key(*fact)) {
+    for fact in invalidated {
         profile.record_invalidation(profile_query_kind(fact));
     }
 }
@@ -633,7 +544,7 @@ fn waits_for_any(state: &RuntimeState, owner: FactTaskIdentity, requesters: &[Fa
 }
 
 fn remove_evaluation(state: &mut RuntimeState, task: FactTaskIdentity, key: &CompilationFactKey) {
-    if state.owners.get(key).copied() == Some(task) {
+    if state.owners.get(key) == Some(&task) {
         state.owners.remove(key);
     }
 
@@ -669,7 +580,6 @@ fn remove_wait(state: &mut RuntimeState, task: FactTaskIdentity, edge: &WaitEdge
 
 pub(crate) struct EvaluationGuard<'a> {
     runtime: &'a FactRuntime,
-    key: CompilationFactKey,
     context: FactTaskContext,
     active: bool,
 }
@@ -682,11 +592,8 @@ impl<'a> EvaluationGuard<'a> {
         self.context.run(|| evaluate_on_bounded_stack(operation))
     }
 
-    pub(crate) fn prepare<T>(mut self, value: &T) -> Result<EvaluationCommit<'a>, FactQueryError>
-    where
-        T: Hash + ?Sized,
-    {
-        let commit = self.runtime.prepare_evaluation(&self.key, &self.context, value)?;
+    pub(crate) fn prepare(mut self) -> Result<EvaluationCommit<'a>, FactQueryError> {
+        let commit = self.runtime.prepare_evaluation(&self.context)?;
 
         self.active = false;
 
@@ -698,7 +605,7 @@ impl Drop for EvaluationGuard<'_> {
     fn drop(&mut self) {
         if self.active {
             self.context.discard();
-            self.runtime.abandon_evaluation(&self.context, &self.key);
+            self.runtime.abandon_evaluation(&self.context);
         }
     }
 }
@@ -706,33 +613,24 @@ impl Drop for EvaluationGuard<'_> {
 pub(crate) struct EvaluationCommit<'a> {
     state: MutexGuard<'a, RuntimeState>,
     task: FactTaskIdentity,
-    key: Option<CompilationFactKey>,
-    record: Option<FactDependencyRecord>,
+    key: Arc<CompilationFactKey>,
+    facts: Vec<FactNumber>,
+    inputs: BTreeMap<CompilationInputKey, InputFingerprint>,
 }
 
 impl EvaluationCommit<'_> {
-    pub(crate) fn commit(mut self) {
-        let Some(key) = self.key.take() else {
-            return;
-        };
+    pub(crate) fn commit(mut self) -> FactNumber {
+        let key = Arc::clone(&self.key);
+        let facts = std::mem::take(&mut self.facts);
+        let inputs = std::mem::take(&mut self.inputs);
 
-        remove_evaluation(&mut self.state, self.task, &key);
-
-        let Some(record) = self.record.take() else {
-            return;
-        };
-
-        self.state.records.insert(key, record);
+        self.state.records.insert(key, facts, inputs)
     }
 }
 
 impl Drop for EvaluationCommit<'_> {
     fn drop(&mut self) {
-        let Some(key) = self.key.take() else {
-            return;
-        };
-
-        remove_evaluation(&mut self.state, self.task, &key);
+        remove_evaluation(&mut self.state, self.task, &self.key);
     }
 }
 
@@ -772,115 +670,7 @@ mod tests {
 
     use super::{FactEvaluationTestObserver, FactRuntime};
     use crate::WorkerBudget;
-    use crate::fact::{
-        CancellationToken, CompilationFactKey, CompilationInputKey, CompilationInputs, FactCell, FactDependencyRecord,
-        fact_fingerprint,
-    };
-
-    #[test]
-    fn hashing_one_result_does_not_block_independent_fact_publication() {
-        use std::hash::{Hash, Hasher};
-        use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
-        use std::time::Duration;
-
-        struct PausedValue {
-            entered: SyncSender<()>,
-            resume: Mutex<Receiver<()>>,
-        }
-
-        impl Hash for PausedValue {
-            fn hash<H: Hasher>(&self, state: &mut H) {
-                self.entered.send(()).expect("fixture channel must accept its message");
-
-                self.resume
-                    .lock()
-                    .expect("fixture mutex must not be poisoned")
-                    .recv()
-                    .expect("fixture channel must provide its message");
-
-                1_u8.hash(state);
-            }
-        }
-
-        let runtime = FactRuntime::default();
-        let cancellation = CancellationToken::new();
-        let first = FactCell::new();
-        let second = FactCell::new();
-
-        let (entered, hashing) = sync_channel(1);
-
-        let (resume, paused) = sync_channel(1);
-
-        let (published, publication) = sync_channel(1);
-
-        std::thread::scope(|scope| {
-            let first_request = scope.spawn(|| {
-                first
-                    .get_or_compute(&runtime, CompilationFactKey::SyntaxTree, &cancellation, || {
-                        Ok(PausedValue { entered, resume: Mutex::new(paused) })
-                    })
-                    .expect("fixture query must complete successfully");
-            });
-
-            hashing
-                .recv_timeout(Duration::from_secs(5))
-                .expect("fixture channel must provide its message before the deadline");
-
-            let second_request = scope.spawn(|| {
-                let result = second
-                    .get_or_compute(&runtime, CompilationFactKey::DeclarationTable, &cancellation, || Ok(7_u8))
-                    .expect("fixture query must complete successfully");
-
-                published.send(*result).expect("fixture channel must accept its message");
-            });
-
-            let independent = publication.recv_timeout(Duration::from_secs(5));
-
-            resume.send(()).expect("fixture channel must accept its message");
-
-            first_request.join().expect("fixture worker must join successfully");
-
-            second_request.join().expect("fixture worker must join successfully");
-
-            assert_eq!(independent.expect("fixture `independent` call must succeed"), 7);
-        });
-    }
-
-    #[test]
-    fn panicking_result_hash_discards_publication_and_allows_retry() {
-        use std::hash::{Hash, Hasher};
-
-        struct Value {
-            panic_on_hash: bool,
-        }
-
-        impl Hash for Value {
-            fn hash<H: Hasher>(&self, state: &mut H) {
-                assert!(!self.panic_on_hash, "test result hash must unwind before publication");
-
-                1_u8.hash(state);
-            }
-        }
-
-        let runtime = FactRuntime::default();
-        let cancellation = CancellationToken::new();
-        let cell = FactCell::new();
-        let key = CompilationFactKey::SyntaxTree;
-
-        let failed = catch_unwind(AssertUnwindSafe(|| {
-            cell.get_or_compute(&runtime, key.clone(), &cancellation, || Ok(Value { panic_on_hash: true }))
-        }));
-
-        assert!(failed.is_err());
-        assert!(cell.get().is_none());
-        runtime.assert_no_dependency_record_after_unwind(&key);
-
-        let retried = cell
-            .get_or_compute(&runtime, key, &cancellation, || Ok(Value { panic_on_hash: false }))
-            .expect("fixture query must complete successfully");
-
-        assert!(!retried.panic_on_hash);
-    }
+    use crate::fact::{CancellationToken, CompilationFactKey, CompilationInputKey, CompilationInputs, FactCell};
 
     #[test]
     fn evaluation_observation_records_only_started_computations() {
@@ -967,10 +757,7 @@ mod tests {
             .state_for(None, None)
             .unwrap_or_else(|error| panic!("runtime state must be available: {error:?}"))
             .records
-            .insert(
-                key.clone(),
-                FactDependencyRecord::new(fact_fingerprint(&key, &17_u8), BTreeMap::new(), BTreeMap::new()),
-            );
+            .insert(Arc::new(key), [], BTreeMap::new());
 
         let mut updated_inputs = CompilationInputs::default();
 
@@ -1006,71 +793,35 @@ mod tests {
                 .get(&CompilationInputKey::SourceDiagnostics)
                 .unwrap_or_else(|| panic!("deep invalidation input must exist"));
 
-            state.records.insert(
-                deep_root.clone(),
-                FactDependencyRecord::new(
-                    fact_fingerprint(&deep_root, &deep_root),
-                    BTreeMap::new(),
-                    BTreeMap::from([(CompilationInputKey::SourceDiagnostics, deep_input)]),
-                ),
+            let mut deepest = state.records.insert(
+                Arc::new(deep_root.clone()),
+                [],
+                BTreeMap::from([(CompilationInputKey::SourceDiagnostics, deep_input)]),
             );
 
             for index in 1..DEPTH {
                 let key = source_syntax_key(index);
-                let dependency = source_syntax_key(index - 1);
 
-                let fingerprint = state
-                    .records
-                    .get(&dependency)
-                    .map(FactDependencyRecord::fingerprint)
-                    .unwrap_or_else(|| panic!("deep dependency record must exist"));
-
-                state.records.insert(
-                    key.clone(),
-                    FactDependencyRecord::new(
-                        fact_fingerprint(&key, &key),
-                        BTreeMap::from([(dependency, fingerprint)]),
-                        BTreeMap::new(),
-                    ),
-                );
+                deepest = state.records.insert(Arc::new(key), [deepest], BTreeMap::new());
             }
 
             let wide_input = previous_inputs
                 .get(&CompilationInputKey::ProductKind)
                 .unwrap_or_else(|| panic!("wide invalidation input must exist"));
 
-            state.records.insert(
-                wide_root.clone(),
-                FactDependencyRecord::new(
-                    fact_fingerprint(&wide_root, &wide_root),
-                    BTreeMap::new(),
-                    BTreeMap::from([(CompilationInputKey::ProductKind, wide_input)]),
-                ),
+            let widest = state.records.insert(
+                Arc::new(wide_root.clone()),
+                [],
+                BTreeMap::from([(CompilationInputKey::ProductKind, wide_input)]),
             );
 
             for index in 0..WIDTH {
                 let key = declaration_chunk_key(index);
 
-                let fingerprint = state
-                    .records
-                    .get(&wide_root)
-                    .map(FactDependencyRecord::fingerprint)
-                    .unwrap_or_else(|| panic!("wide dependency record must exist"));
-
-                state.records.insert(
-                    key.clone(),
-                    FactDependencyRecord::new(
-                        fact_fingerprint(&key, &key),
-                        BTreeMap::from([(wide_root.clone(), fingerprint)]),
-                        BTreeMap::new(),
-                    ),
-                );
+                state.records.insert(Arc::new(key), [widest], BTreeMap::new());
             }
 
-            state.records.insert(
-                unrelated.clone(),
-                FactDependencyRecord::new(fact_fingerprint(&unrelated, &unrelated), BTreeMap::new(), BTreeMap::new()),
-            );
+            state.records.insert(Arc::new(unrelated.clone()), [], BTreeMap::new());
         }
 
         let mut updated_inputs = CompilationInputs::default();
@@ -1130,7 +881,7 @@ mod tests {
         let fact = CompilationFactKey::CheckDiagnostics;
 
         let context = runtime
-            .task_with_cycle_key(fact.clone(), fact.clone())
+            .task_with_cycle_key(fact.into(), None)
             .unwrap_or_else(|error| panic!("test task must be available: {error:?}"));
 
         let task = context.identity();
