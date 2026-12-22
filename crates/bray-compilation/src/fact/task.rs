@@ -388,15 +388,17 @@ fn local_evaluations<T>(
 }
 
 fn task_cycle(active: &[FactTaskContext], runtime: RuntimeIdentity, key: &CompilationFactKey) -> Option<FactCycle> {
-    // Cycle reporting owns its path after the task-local stack is released.
-    let facts = active
+    let mut facts = active
         .iter()
         .filter(|context| context.data.runtime == runtime)
-        .map(|context| context.data.cycle_key.clone())
-        .collect::<Vec<_>>();
+        .map(|context| &context.data.cycle_key)
+        .skip_while(|active_key| *active_key != key)
+        .peekable();
 
-    let start = facts.iter().position(|active_key| active_key == key)?;
-    let mut cycle = facts[start..].to_vec();
+    facts.peek()?;
+
+    // Cycle reporting owns its path after the task-local stack is released.
+    let mut cycle = facts.cloned().collect::<Vec<_>>();
 
     cycle.push(key.clone());
 

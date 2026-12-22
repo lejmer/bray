@@ -121,9 +121,10 @@ impl CompilationInputKey {
 }
 
 impl FactDependencyRecord {
+    /// Creates a record of the facts and inputs that a fact read, both in key order.
     pub(crate) fn new(
         fingerprint: FactFingerprint,
-        facts: BTreeMap<CompilationFactKey, FactFingerprint>,
+        facts: impl IntoIterator<Item = (CompilationFactKey, FactFingerprint)>,
         inputs: BTreeMap<CompilationInputKey, FactFingerprint>,
     ) -> Self {
         Self {

@@ -7,6 +7,9 @@ use super::{
 
 const MAX_RETAINED_FACTS_PER_KIND: usize = 4_096;
 
+/// A full map reclaims one entry of this many.
+const RECLAIMED_SHARE: usize = 16;
+
 #[derive(Debug)]
 pub(crate) struct FactCellMap<K, V> {
     retention_limit: usize,
@@ -15,8 +18,7 @@ pub(crate) struct FactCellMap<K, V> {
 
 #[derive(Debug)]
 struct FactCellMapState<K, V> {
-    cells: BTreeMap<Arc<K>, FactCellMapEntry<V>>,
-    accesses: BTreeMap<u64, Arc<K>>,
+    cells: BTreeMap<K, FactCellMapEntry<V>>,
     next_access: u64,
 }
 
@@ -39,11 +41,7 @@ where
 
         Self {
             retention_limit,
-            state: Mutex::new(FactCellMapState {
-                cells: BTreeMap::new(),
-                accesses: BTreeMap::new(),
-                next_access: 0,
-            }),
+            state: Mutex::new(FactCellMapState { cells: BTreeMap::new(), next_access: 0 }),
         }
     }
 
@@ -64,31 +62,19 @@ where
         })?;
 
         if let Some(entry) = state.cells.get_mut(&key) {
-            let previous_access = entry.last_access;
-
             entry.last_access = access;
 
-            let cell = Arc::clone(&entry.cell);
-
-            let indexed_key = state
-                .accesses
-                .remove(&previous_access)
-                .expect("cached fact must have exactly one access identity");
-
-            state.accesses.insert(access, indexed_key);
-            reclaim_entries(&mut state, self.retention_limit, Some(access));
-
-            return Ok(cell);
+            return Ok(Arc::clone(&entry.cell));
         }
 
-        reclaim_entries(&mut state, self.retention_limit.saturating_sub(1), None);
+        if state.cells.len() >= self.retention_limit {
+            // Reclaiming a share of the entries at once pays for the scan that finds the oldest ones.
+            let retained = self.retention_limit - self.retention_limit.div_ceil(RECLAIMED_SHARE);
+
+            reclaim_entries(&mut state.cells, retained);
+        }
 
         let cell = Arc::new(FactCell::new());
-
-        // Both indexes share one immutable key without copying large query payloads.
-        let key = Arc::new(key);
-
-        state.accesses.insert(access, Arc::clone(&key));
 
         state
             .cells
@@ -101,7 +87,10 @@ where
         &self,
         reusable: &std::collections::BTreeSet<CompilationFactKey>,
         semantic_key: impl Fn(&K) -> CompilationFactKey,
-    ) -> Self {
+    ) -> Self
+    where
+        K: Clone,
+    {
         // Snapshot reuse has no fallible boundary. Poison here is a violated compiler invariant,
         // while ordinary query access reports the exact synchronization component.
         let state = self
@@ -118,24 +107,21 @@ where
 
                 reusable.contains(&semantic_key) && entry.cell.is_ready_for(&semantic_key)
             })
-            .map(|(key, entry)| (Arc::clone(key), entry.last_access, Arc::clone(&entry.cell)))
-            .collect::<Vec<_>>();
+            .map(|(key, entry)| {
+                let entry = FactCellMapEntry {
+                    cell: Arc::clone(&entry.cell),
+                    last_access: entry.last_access,
+                };
 
-        cells.sort_by_key(|(_, access, _)| std::cmp::Reverse(*access));
-        cells.truncate(self.retention_limit);
+                (key.clone(), entry)
+            })
+            .collect();
 
-        let accesses = cells.iter().map(|(key, access, _)| (*access, Arc::clone(key))).collect();
+        reclaim_entries(&mut cells, self.retention_limit);
 
         Self {
             retention_limit: self.retention_limit,
-            state: Mutex::new(FactCellMapState {
-                accesses,
-                next_access: cells.iter().map(|(_, access, _)| *access).max().unwrap_or(0).saturating_add(1),
-                cells: cells
-                    .into_iter()
-                    .map(|(key, last_access, cell)| (key, FactCellMapEntry { cell, last_access }))
-                    .collect(),
-            }),
+            state: Mutex::new(FactCellMapState { cells, next_access: state.next_access }),
         }
     }
 
@@ -149,7 +135,7 @@ where
             .lock()
             .unwrap_or_else(|_| panic!("fact cache map must remain available"));
 
-        state.cells.keys().map(|key| (**key).clone()).collect()
+        state.cells.keys().cloned().collect()
     }
 
     #[cfg(test)]
@@ -189,50 +175,39 @@ where
     }
 }
 
-fn reclaim_entries<K, V>(state: &mut FactCellMapState<K, V>, retained: usize, protected_access: Option<u64>)
+/// Removes the least recently used entries until `retained` are left. Entries that a request still computes stay.
+fn reclaim_entries<K, V>(cells: &mut BTreeMap<K, FactCellMapEntry<V>>, retained: usize)
 where
     K: Ord,
 {
-    while state.cells.len() > retained {
-        let oldest_access = state
-            .accesses
-            .iter()
-            .find(|(access, key)| {
-                if Some(**access) == protected_access {
-                    return false;
-                }
+    let Some(excess) = cells.len().checked_sub(retained + 1) else {
+        return;
+    };
 
-                let entry = state
-                    .cells
-                    .get(key.as_ref())
-                    .expect("indexed access must identify a cached fact");
+    let mut accesses = cells
+        .values()
+        .filter(|entry| entry.is_reclaimable())
+        .map(|entry| entry.last_access)
+        .collect::<Vec<_>>();
 
-                entry.cell.get().is_some() || (Arc::strong_count(&entry.cell) == 1 && entry.cell.is_vacant())
-            })
-            .map(|(access, _)| *access);
+    accesses.sort_unstable();
 
-        let Some(oldest_access) = oldest_access else {
-            return;
-        };
+    let Some(newest_reclaimed) = accesses.get(excess).or(accesses.last()).copied() else {
+        return;
+    };
 
-        let key = state
-            .accesses
-            .remove(&oldest_access)
-            .expect("selected access must remain indexed until removal");
+    cells.retain(|_, entry| entry.last_access > newest_reclaimed || !entry.is_reclaimable());
+}
 
-        let entry = state
-            .cells
-            .remove(key.as_ref())
-            .expect("selected access must retain its cached fact until removal");
-
-        assert_eq!(entry.last_access, oldest_access, "fact access indexes must agree");
+impl<V> FactCellMapEntry<V> {
+    fn is_reclaimable(&self) -> bool {
+        self.cell.get().is_some() || (Arc::strong_count(&self.cell) == 1 && self.cell.is_vacant())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
-    use std::sync::Arc;
 
     use super::FactCellMap;
     use crate::fact::{
@@ -258,7 +233,7 @@ mod tests {
     }
 
     #[test]
-    fn indexed_eviction_matches_recent_use_order_across_hits_and_misses() {
+    fn eviction_matches_recent_use_order_across_hits_and_misses() {
         let cache = FactCellMap::with_retention_limit(3);
         let runtime = FactRuntime::default();
         let cancellation = CancellationToken::new();
@@ -281,12 +256,11 @@ mod tests {
             sorted.sort_unstable();
 
             assert_eq!(cache.keys(), sorted);
-            assert_access_index(&cache);
         }
     }
 
     #[test]
-    fn snapshot_rebuilds_access_order_and_shares_key_storage() {
+    fn snapshots_keep_the_access_order_and_share_cells() {
         let cache = FactCellMap::with_retention_limit(2);
         let runtime = FactRuntime::default();
         let cancellation = CancellationToken::new();
@@ -302,28 +276,24 @@ mod tests {
 
         assert!(cache.shares_cell_with(&updated, &1));
         assert!(cache.shares_cell_with(&updated, &2));
-        assert_access_index(&updated);
 
         publish(&updated, &runtime, &cancellation, 3);
 
         assert_eq!(cache.keys(), [1, 2]);
         assert_eq!(updated.keys(), [1, 3]);
-        assert_access_index(&updated);
     }
 
-    fn assert_access_index(cache: &FactCellMap<u32, u32>) {
-        let state = cache.state.lock().expect("test cache state must be available");
+    #[test]
+    fn a_full_map_reclaims_its_share_of_the_oldest_entries() {
+        let cache = FactCellMap::with_retention_limit(32);
+        let runtime = FactRuntime::default();
+        let cancellation = CancellationToken::new();
 
-        assert_eq!(state.cells.len(), state.accesses.len());
-
-        for (key, entry) in &state.cells {
-            let indexed = state
-                .accesses
-                .get(&entry.last_access)
-                .expect("every cached key must have an access entry");
-
-            assert!(Arc::ptr_eq(key, indexed));
+        for key in 0..33 {
+            publish(&cache, &runtime, &cancellation, key);
         }
+
+        assert_eq!(cache.keys(), (2..33).collect::<Vec<_>>());
     }
 
     #[test]
@@ -343,12 +313,9 @@ mod tests {
                 .unwrap_or_else(|error| panic!("fact must publish: {error:?}"));
         }
 
-        let _ = cache
-            .cell(3)
-            .unwrap_or_else(|error| panic!("cached fact must remain readable: {error:?}"));
+        publish(&cache, &runtime, &cancellation, 4);
 
-        assert_eq!(cache.keys().len(), 2);
-        assert!(cache.keys().contains(&3));
+        assert_eq!(cache.keys(), [3, 4]);
     }
 
     #[test]

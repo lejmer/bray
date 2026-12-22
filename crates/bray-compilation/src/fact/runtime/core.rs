@@ -431,22 +431,16 @@ impl FactRuntime {
             }
         }
 
-        let facts = fact_dependencies
-            .iter()
-            .map(|dependency| {
-                state
-                    .records
-                    .get(dependency)
-                    .map(FactDependencyRecord::fingerprint)
-                    .map(|fingerprint| (dependency.clone(), fingerprint))
-                    .unwrap_or_else(|| {
-                        panic!(
-                            "fact {key:?}, task {:?}: completed dependency {dependency:?} has no record",
-                            context.identity()
-                        )
-                    })
-            })
-            .collect::<BTreeMap<_, _>>();
+        let facts = fact_dependencies.into_iter().map(|dependency| {
+            let Some(record) = state.records.get(&dependency) else {
+                panic!(
+                    "fact {key:?}, task {:?}: completed dependency {dependency:?} has no record",
+                    context.identity()
+                );
+            };
+
+            (dependency, record.fingerprint())
+        });
 
         let record = FactDependencyRecord::new(fingerprint, facts, input_dependencies);
 
