@@ -8,6 +8,7 @@ use bray_compilation::{Compilation, CompilationLoadError, CompilationProfileRepo
 use bray_diagnostics::{
     Diagnostic, DiagnosticArtifactKind, DiagnosticBag, DiagnosticId, DiagnosticProjectCommandFailure,
 };
+use bray_messages::DiagnosticRenderer;
 use bray_tooling::{
     InspectionError, InspectionOutput, OutputFormat, ProductCompilationInputs, SourceInputError,
     exit_code_from_diagnostics, load_compilation, render_bound_inspection, render_declaration_inspection,
@@ -26,6 +27,7 @@ pub struct DriverRunResult {
     diagnostics: DiagnosticBag,
     compilation: Option<Compilation>,
     output_format: OutputFormat,
+    renderer: DiagnosticRenderer,
     stdout: String,
     stderr: String,
     report_file: Option<PathBuf>,
@@ -52,6 +54,7 @@ impl DriverRunResult {
             diagnostics,
             compilation: None,
             output_format,
+            renderer: DiagnosticRenderer::english(),
             stdout,
             stderr,
             report_file: None,
@@ -75,6 +78,7 @@ impl DriverRunResult {
             diagnostics,
             compilation: Some(compilation),
             output_format,
+            renderer: DiagnosticRenderer::english(),
             stdout: String::new(),
             stderr: String::new(),
             report_file: None,
@@ -119,6 +123,11 @@ impl DriverRunResult {
         self.output_format
     }
 
+    /// Returns the renderer for diagnostics in text output.
+    pub const fn renderer(&self) -> DiagnosticRenderer {
+        self.renderer
+    }
+
     /// Returns driver-owned stdout text, such as help or version output.
     pub fn stdout(&self) -> &str {
         &self.stdout
@@ -152,6 +161,12 @@ impl DriverRunResult {
     /// Returns whether this result carries driver-owned terminal output.
     pub fn has_terminal_output(&self) -> bool {
         !self.stdout.is_empty() || !self.stderr.is_empty()
+    }
+
+    const fn with_renderer(mut self, renderer: DiagnosticRenderer) -> Self {
+        self.renderer = renderer;
+
+        self
     }
 
     fn with_report_file(mut self, report_file: Option<PathBuf>) -> Self {
@@ -217,6 +232,12 @@ fn run_command(arguments: Vec<OsString>) -> DriverRunResult {
         Err(error) => return invalid_invocation(error),
     };
 
+    let renderer = invocation.options().renderer();
+
+    run_invocation(invocation).with_renderer(renderer)
+}
+
+fn run_invocation(invocation: DriverInvocation) -> DriverRunResult {
     let (options, command, report_file) = invocation.into_parts();
 
     let output_format = options.output_format();
@@ -575,10 +596,11 @@ fn publish_artifact(
 fn invalid_invocation(error: crate::command::DriverCliError) -> DriverRunResult {
     let exit_code = error.exit_code();
     let output_format = error.output_format();
+    let renderer = error.renderer();
 
     let (diagnostics, stdout, stderr) = error.into_diagnostics_and_output();
 
-    DriverRunResult::with_output(exit_code, diagnostics, output_format, stdout, stderr)
+    DriverRunResult::with_output(exit_code, diagnostics, output_format, stdout, stderr).with_renderer(renderer)
 }
 
 #[cfg(test)]
@@ -596,7 +618,7 @@ fn write_run_result(result: &DriverRunResult, stdout: &mut impl Write, stderr: &
     match write_driver_output(result, stdout, stderr) {
         Ok(()) => result.exit_code(),
         Err(error) => {
-            let _ = write_driver_output_error(error, result.output_format(), stdout, stderr);
+            let _ = write_driver_output_error(error, result.renderer(), result.output_format(), stdout, stderr);
 
             ExitCode::FAILURE
         }

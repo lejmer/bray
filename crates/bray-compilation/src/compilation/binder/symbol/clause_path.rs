@@ -1,22 +1,28 @@
 use std::sync::Arc;
 
 use bray_binder::{
-    AccessPathClauses, ClauseBound, ClausePath, ClauseRoot, ClauseStep, SymbolQueryProvider, bind_owner_static,
+    AccessPathClauses, BindingQueryError, ClauseBound, ClausePath, ClauseRoot, ClauseStep, SymbolQueryProvider,
+    bind_owner_static,
 };
+use bray_checker::{TypeNormalizer, resolve_type_expression_template};
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AccessClauses, AccessPath, AccessPathRoot, AccessPathStep, AnySymbolId, BorrowKind, CallableSignatureTemplate,
-    CallableTypeData, GenericArgument, GenericArgumentTemplate, GenericSubstitutionId, ImplementationSubjectQuery,
-    Isolation, MemberLookupResult, NamedTypeSymbolId, ReceiverMode, ReceiverParameterSignature, SelfTypeContext,
-    SemanticValueStore, StaticDeclaredTypeQuery, StructFieldTypeQuery, StructSymbolId, SymbolOrdinal,
-    SymbolQueryRequest, TypeData, TypeExpressionTemplate,
+    CallableTypeData, GenericArgument, GenericArgumentTemplate, GenericDeclarationTemplateQuery, GenericOwnerId,
+    GenericSubstitutionData, GenericSubstitutionId, ImplementationSubjectQuery, Isolation, MemberLookupResult,
+    NamedTypeSymbolId, ReceiverMode, ReceiverParameterSignature, SelfTypeContext, SemanticValueStore,
+    StaticDeclaredTypeQuery, StaticSymbolId, StructFieldTypeQuery, StructSymbolId, SymbolOrdinal, SymbolQueryRequest,
+    TypeData, TypeExpressionTemplate, TypeId,
 };
+use bray_syntax::GenericArgumentListSyntax;
 
 use super::super::context::CompilationBindingContext;
 use super::super::value_type::static_reference_type;
 use super::binding::binder_error;
+use super::environment::type_binder;
 use crate::compilation::binder::BindingQueryResult;
+use crate::compilation::checker::CompilationCheckerContext;
 use crate::compilation::foreign::compiler_known_representation;
 use crate::compilation::operation::target_selection_error;
 
@@ -145,7 +151,7 @@ pub(super) fn resolve_access_clauses(
         let resolve = |entry| {
             Ok(match resolve_clause_path(context, owner, inputs, entry)? {
                 // Only what the inputs lead to can be isolated.
-                Ok(path) if matches!(path.root(), AccessPathRoot::Static(_)) => Err(entry.unsupported()),
+                Ok(path) if matches!(path.root(), AccessPathRoot::Static(..)) => Err(entry.unsupported()),
                 resolved => resolved,
             })
         };
@@ -197,7 +203,7 @@ pub(super) fn resolve_group_clauses(
 
 /// Whether an entry names storage that no input of a call leads to.
 fn is_outside(path: &AccessPath) -> bool {
-    matches!(path.root(), AccessPathRoot::External | AccessPathRoot::Static(_))
+    matches!(path.root(), AccessPathRoot::External | AccessPathRoot::Static(..))
 }
 
 /// Returns the entries that name what lies within the storage that both lists name, where a missing list names
@@ -254,7 +260,19 @@ fn walk(
 
             match found {
                 // The steps start after the first name.
-                Some((symbol, length)) => (AccessPathRoot::Static(symbol), &entry.steps()[length - 1..]),
+                Some((symbol, length)) => {
+                    let steps = &entry.steps()[length - 1..];
+
+                    let (arguments, steps) = match steps.split_first() {
+                        Some((ClauseStep::Arguments(arguments), steps)) => (Some(arguments), steps),
+                        _ => (None, steps),
+                    };
+
+                    match static_arguments(context, owner, symbol, entry, arguments)? {
+                        Ok(arguments) => (AccessPathRoot::Static(symbol, arguments), steps),
+                        Err(diagnostic) => return Ok(Err(diagnostic)),
+                    }
+                }
                 None => {
                     let reported = diagnostics.into_iter().next();
 
@@ -279,21 +297,18 @@ fn walk(
             .get(usize::try_from(position.raw()).expect("a position fits"))
             .cloned(),
         AccessPathRoot::External => None,
-        AccessPathRoot::Static(symbol) => {
+        AccessPathRoot::Static(symbol, arguments) => {
             // Nothing borrows a static mutably.
             way.pass(BorrowKind::Shared);
 
-            let is_generic = context.static_symbol(symbol)?.is_some_and(|symbol| {
-                !symbol.generic_type_parameters().is_empty() || !symbol.generic_const_parameters().is_empty()
-            });
-
-            if is_generic {
-                return Ok(Err(entry.unsupported()));
-            }
-
             let declared = context.resolve_symbol_query(SymbolQueryRequest::<StaticDeclaredTypeQuery>::new(symbol))?;
 
-            Some(static_reference_type(context, symbol, declared.value().clone())?)
+            let ty = match arguments {
+                Some(arguments) => instance_type(context, declared.value(), arguments)?,
+                None => Some(declared.value().clone()),
+            };
+
+            ty.map(|ty| static_reference_type(context, symbol, ty)).transpose()?
         }
     };
 
@@ -313,6 +328,8 @@ fn walk(
         };
 
         let (resolved, next) = match step {
+            // Only a static has generic arguments.
+            ClauseStep::Arguments(_) => return Ok(Err(entry.unsupported())),
             ClauseStep::Field(name) => {
                 let Shape::Struct(owner, arguments) = projected(context, current, &mut way)? else {
                     return Ok(Err(name.unknown()));
@@ -411,6 +428,115 @@ fn walk(
     };
 
     Ok(Ok((path, ty)))
+}
+
+/// Returns the generic arguments of a static that an entry names, or none for a static without generic parameters.
+fn static_arguments(
+    context: &CompilationBindingContext<'_>,
+    owner: AnySymbolId,
+    symbol: StaticSymbolId,
+    entry: &ClausePath,
+    arguments: Option<&GenericArgumentListSyntax>,
+) -> BindingQueryResult<Result<Option<GenericSubstitutionId>, Diagnostic>> {
+    let generic_owner = GenericOwnerId::try_new(symbol.into()).expect("a static can have generic parameters");
+
+    let declaration =
+        context.resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(generic_owner))?;
+
+    let parameters = declaration.value().parameters();
+
+    if parameters.is_empty() && arguments.is_none() {
+        return Ok(Ok(None));
+    }
+
+    let source = context
+        .compilation()
+        .syntax_source(entry.span().source_id())
+        .expect("an entry belongs to a compilation source");
+
+    let (bound, mut diagnostics) = type_binder(context, owner)?
+        .bind_reference_arguments(parameters, source, entry.span().range(), arguments)?
+        .into_parts();
+
+    let mut resolved = Vec::with_capacity(parameters.len());
+
+    for argument in bound.into_iter().flatten() {
+        resolved.push(match argument {
+            GenericArgumentTemplate::Resolved(argument) => argument,
+            GenericArgumentTemplate::Type(template) => match resolved_type(context, &template, &mut diagnostics)? {
+                Some(ty) => GenericArgument::Type(ty),
+                None => break,
+            },
+            GenericArgumentTemplate::Constant(occurrence) => {
+                let term = context
+                    .compilation()
+                    .valued_embedded_constant_term(occurrence, context.cancellation)
+                    .map_err(binder_error)?;
+
+                diagnostics = diagnostics.merged(term.diagnostics());
+
+                GenericArgument::Constant(*term.value())
+            }
+        });
+    }
+
+    if let Some(diagnostic) = diagnostics.errors().next() {
+        return Ok(Err(diagnostic.clone()));
+    }
+
+    // Something else reports a type that has no meaning.
+    if resolved.len() != parameters.len() {
+        return Ok(Err(entry.unsupported()));
+    }
+
+    let substitution = GenericSubstitutionData::try_new(generic_owner, parameters.iter().copied(), resolved)
+        .expect("each parameter has its own argument");
+
+    let substitution = context
+        .semantic_values
+        .intern_generic_substitution(substitution)
+        .map_err(BindingQueryError::SemanticValue)?;
+
+    // Equal arguments name the same static, also when they are written in different ways.
+    let substitution = TypeNormalizer::new(&CompilationCheckerContext::new(*context), None)
+        .normalize_substitution(substitution)
+        .map_err(|error| binder_error(error.into()))?;
+
+    Ok(Ok(Some(substitution)))
+}
+
+/// Returns the type of a static with these generic arguments, or nothing when its declaration has an error.
+fn instance_type(
+    context: &CompilationBindingContext<'_>,
+    declared: &TypeExpressionTemplate,
+    arguments: GenericSubstitutionId,
+) -> BindingQueryResult<Option<TypeExpressionTemplate>> {
+    // The check of the static reports an error in its type.
+    resolved_type(context, declared, &mut DiagnosticBag::new())?
+        .map(|ty| context.semantic_values.substitute_type(ty, arguments))
+        .transpose()
+        .map(|ty| ty.map(TypeExpressionTemplate::Resolved))
+        .map_err(BindingQueryError::SemanticValue)
+}
+
+/// Returns the type that a template names, or nothing when one of its constants has no value.
+fn resolved_type(
+    context: &CompilationBindingContext<'_>,
+    template: &TypeExpressionTemplate,
+    diagnostics: &mut DiagnosticBag,
+) -> BindingQueryResult<Option<TypeId>> {
+    let constants = context
+        .compilation()
+        .checked_constant_terms_for_templates_with_cancellation([template], context.cancellation)
+        .map_err(binder_error)?;
+
+    *diagnostics = diagnostics.merged(constants.diagnostics());
+
+    Ok(resolve_type_expression_template(
+        context.semantic_values,
+        template,
+        constants.value(),
+    ))
 }
 
 /// Checks that an index or a bound is an integer literal or a path to a `usize` value.

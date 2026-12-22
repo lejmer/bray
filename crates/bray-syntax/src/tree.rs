@@ -13,44 +13,69 @@ use crate::{
 
 /// Pre-parsed syntax fragments that a compilation reads besides its source units, each with its own generated source
 /// ID. It numbers their nodes in a fixed order, so a node has the same ordinal in every compilation.
+///
+/// It builds a fragment when something reads it, because a compilation reads only a few of them.
 #[derive(Debug, Default)]
 pub struct GeneratedSyntax {
-    fragments: BTreeMap<SourceId, PreparsedSyntaxFragment>,
-    ordinals: OnceLock<HashMap<SyntaxNodeKey, usize>>,
+    fragments: BTreeMap<SourceId, GeneratedFragment>,
+}
+
+#[derive(Debug)]
+struct GeneratedFragment {
+    first_ordinal: usize,
+    build: fn(SourceId) -> PreparsedSyntaxFragment,
+    syntax: OnceLock<PreparsedSyntaxFragment>,
 }
 
 impl GeneratedSyntax {
-    /// Collects fragments by their source IDs. Each fragment has to have its own generated source ID.
-    pub fn new(fragments: impl IntoIterator<Item = PreparsedSyntaxFragment>) -> Self {
-        let mut collected = BTreeMap::new();
-
-        for fragment in fragments {
-            let source_id = fragment.source().source_id();
-
+    /// Describes fragments by their source IDs and their numbers of nodes. Each fragment has to have its own generated
+    /// source ID, for which `build` returns its syntax.
+    pub fn new(
+        fragments: impl IntoIterator<Item = (SourceId, usize)>,
+        build: fn(SourceId) -> PreparsedSyntaxFragment,
+    ) -> Self {
+        let node_counts = fragments.into_iter().fold(BTreeMap::new(), |mut counts, (source_id, nodes)| {
             assert!(
                 source_id.is_generated(),
                 "generated syntax has a generated source ID: {source_id:?}"
             );
 
-            let previous = collected.insert(source_id, fragment);
+            let previous = counts.insert(source_id, nodes);
 
             assert!(
                 previous.is_none(),
                 "each generated fragment has its own source ID: {source_id:?}"
             );
-        }
 
-        Self { fragments: collected, ordinals: OnceLock::new() }
+            counts
+        });
+
+        let mut node_count = 0;
+
+        let fragments = node_counts
+            .into_iter()
+            .map(|(source_id, nodes)| {
+                let first_ordinal = node_count;
+
+                node_count += nodes;
+
+                (source_id, GeneratedFragment { first_ordinal, build, syntax: OnceLock::new() })
+            })
+            .collect();
+
+        Self { fragments }
     }
 
     /// Returns the fragment with one generated source ID.
     pub fn fragment(&self, source_id: SourceId) -> Option<&PreparsedSyntaxFragment> {
-        self.fragments.get(&source_id)
+        let fragment = self.fragments.get(&source_id)?;
+
+        Some(fragment.syntax.get_or_init(|| (fragment.build)(source_id)))
     }
 
     /// Returns the fragments in source ID order.
     pub fn fragments(&self) -> impl Iterator<Item = &PreparsedSyntaxFragment> {
-        self.fragments.values()
+        self.fragments.keys().filter_map(|source_id| self.fragment(*source_id))
     }
 
     /// Returns the ordinal of one node among the nodes of every fragment, in source ID order and then in source order.
@@ -61,35 +86,9 @@ impl GeneratedSyntax {
         full_range: TextRange,
         is_recovered: bool,
     ) -> Option<usize> {
-        self.ordinals
-            .get_or_init(|| self.numbered_nodes())
-            .get(&SyntaxNodeKey { source_id, kind, full_range, is_recovered })
-            .copied()
-    }
+        let (_, offset) = self.numbered_node(source_id, kind, full_range, is_recovered)?;
 
-    fn numbered_nodes(&self) -> HashMap<SyntaxNodeKey, usize> {
-        let mut ordinals = HashMap::new();
-
-        for fragment in self.fragments.values() {
-            walk_syntax_node(&fragment.root(), |event| {
-                if let SyntaxWalkEvent::EnterNode(node) = event {
-                    let ordinal = ordinals.len();
-
-                    ordinals
-                        .entry(SyntaxNodeKey {
-                            source_id: node.source().source_id(),
-                            kind: node.kind(),
-                            full_range: node.full_range(),
-                            is_recovered: node.is_recovered(),
-                        })
-                        .or_insert(ordinal);
-                }
-
-                SyntaxWalkControl::Continue
-            });
-        }
-
-        ordinals
+        Some(self.fragments.get(&source_id)?.first_ordinal + offset)
     }
 
     fn find_node(
@@ -99,19 +98,34 @@ impl GeneratedSyntax {
         full_range: TextRange,
         is_recovered: bool,
     ) -> Option<SyntaxNodeView<'_>> {
+        self.numbered_node(source_id, kind, full_range, is_recovered)
+            .map(|(node, _)| node)
+    }
+
+    /// Returns one node with its position among the nodes of its fragment.
+    fn numbered_node(
+        &self,
+        source_id: SourceId,
+        kind: SyntaxKind,
+        full_range: TextRange,
+        is_recovered: bool,
+    ) -> Option<(SyntaxNodeView<'_>, usize)> {
         let mut found = None;
+        let mut offset = 0;
 
         // Fragments are small, so this walks the one fragment instead of indexing views.
         crate::walk::walk_node(self.fragment(source_id)?.root(), &mut |event| {
-            if let SyntaxWalkEvent::EnterNode(node) = event
-                && node.kind() == kind
-                && node.full_range() == full_range
-                && node.is_recovered() == is_recovered
-            {
-                found = Some(node);
+            let SyntaxWalkEvent::EnterNode(node) = event else {
+                return SyntaxWalkControl::Continue;
+            };
+
+            if node.kind() == kind && node.full_range() == full_range && node.is_recovered() == is_recovered {
+                found = Some((node, offset));
 
                 return SyntaxWalkControl::Stop;
             }
+
+            offset += 1;
 
             SyntaxWalkControl::Continue
         });
@@ -122,9 +136,12 @@ impl GeneratedSyntax {
 
 impl PartialEq for GeneratedSyntax {
     fn eq(&self, other: &Self) -> bool {
-        self.fragments == other.fragments
+        self.fragments().eq(other.fragments())
     }
 }
+
+// Shared syntax compares by its address first, which needs a total equality.
+impl Eq for GeneratedSyntax {}
 
 /// Immutable syntax tree rooted at a compilation unit. It also resolves nodes of the generated syntax that the
 /// compilation reads besides its source units, such as built-in declarations.

@@ -112,29 +112,29 @@ trusted func list_operations() -> Result<unit, std.memory.MemoryLayoutError>
 {
     let mut values: std.collection.List<i32> = try std.collection.List<i32>();
 
-    try std.collection.push<i32>(&mut values, 10);
-    try std.collection.push<i32>(&mut values, 30);
+    try values.push(10);
+    try values.push(30);
 
-    let inserted: bool = try std.collection.insert<i32>(&mut values, 20, index = 1);
+    let inserted: bool = try values.insert(20, index = 1);
     let items: &[i32] = values.as_slice();
 
     assert(inserted);
-    assert(std.collection.length<i32>(&values) == 3);
+    assert(values.length() == 3);
     assert(items[0] == 10);
     assert(items[1] == 20);
     assert(items[2] == 30);
 
-    let removed: i32? = std.collection.remove<i32>(&mut values, index = 1);
+    let removed: i32? = values.remove(index = 1);
     let removed_value: i32 = std.testing.assert_present<i32>(removed);
 
     assert(removed_value == 20);
-    assert(std.collection.length<i32>(&values) == 2);
+    assert(values.length() == 2);
 
-    let final: i32? = std.collection.pop<i32>(&mut values);
+    let final: i32? = values.pop();
     let final_value: i32 = std.testing.assert_present<i32>(final);
 
     assert(final_value == 30);
-    assert(std.collection.length<i32>(&values) == 1);
+    assert(values.length() == 1);
 
     return Ok(unit);
 }
@@ -144,16 +144,16 @@ trusted func list_capacity_and_iteration() -> Result<unit, std.memory.MemoryLayo
 {
     let mut values: std.collection.List<i32> = try std.collection.List<i32>();
 
-    try std.collection.reserve_exact<i32>(&mut values, additional = 3);
+    try values.reserve_exact(additional = 3);
 
-    assert(std.collection.capacity<i32>(&values) == 3);
+    assert(values.capacity() == 3);
 
-    try std.collection.push<i32>(&mut values, 4);
-    try std.collection.push<i32>(&mut values, 5);
-    try std.collection.push<i32>(&mut values, 6);
-    try std.collection.push<i32>(&mut values, 7);
+    try values.push(4);
+    try values.push(5);
+    try values.push(6);
+    try values.push(7);
 
-    assert(std.collection.capacity<i32>(&values) == 4);
+    assert(values.capacity() == 4);
 
     let cursor: std.collection.MoveCursor<i32> = values(Iterable).iterate();
     let mut taken: std.iteration.Take<std.collection.MoveCursor<i32>, i32> = cursor.take(count = 2);
@@ -170,9 +170,9 @@ trusted func iterator_adapters_preserve_order() -> Result<unit, std.memory.Memor
 {
     let mut values: std.collection.List<i32> = try std.collection.List<i32>();
 
-    try std.collection.push<i32>(&mut values, 4);
-    try std.collection.push<i32>(&mut values, 5);
-    try std.collection.push<i32>(&mut values, 6);
+    try values.push(4);
+    try values.push(5);
+    try values.push(6);
 
     let cursor: std.collection.MoveCursor<i32> = values(Iterable).iterate();
     let skipped: std.iteration.Skip<std.collection.MoveCursor<i32>, i32> = cursor.skip(count = 1);
@@ -215,9 +215,9 @@ trusted func iterator_adapters_end_with_the_cursor_in_them() -> Result<unit, std
 {
     let mut values: std.collection.List<i32> = try std.collection.List<i32>();
 
-    try std.collection.push<i32>(&mut values, 4);
-    try std.collection.push<i32>(&mut values, 5);
-    try std.collection.push<i32>(&mut values, 6);
+    try values.push(4);
+    try values.push(5);
+    try values.push(6);
 
     let cursor: std.collection.MoveCursor<i32> = values(Iterable).iterate();
     let skipped: std.iteration.Skip<std.collection.MoveCursor<i32>, i32> = cursor.skip(count = 1);
@@ -252,8 +252,8 @@ trusted func a_predicate_iterates_over_a_list() -> Result<unit, std.memory.Memor
 {
     let mut values: std.collection.List<i32> = try std.collection.List<i32>();
 
-    try std.collection.push<i32>(&mut values, 4);
-    try std.collection.push<i32>(&mut values, 5);
+    try values.push(4);
+    try values.push(5);
 
     assert(smallest_is_positive(&values));
 
@@ -304,8 +304,8 @@ trusted func generic_code_iterates_over_the_source_of_its_caller() -> Result<uni
 {
     let mut values: std.collection.List<i32> = try std.collection.List<i32>();
 
-    try std.collection.push<i32>(&mut values, 4);
-    try std.collection.push<i32>(&mut values, -5);
+    try values.push(4);
+    try values.push(-5);
 
     assert(walked_length(&values) == 2);
     assert(walked_length(&[1, 2, 3]) == 3);
@@ -325,17 +325,17 @@ trusted func list_mutation_edges() -> Result<unit, std.memory.MemoryLayoutError>
 {
     let mut values: std.collection.List<i32> = try std.collection.List<i32>();
 
-    assert(std.collection.is_empty<i32>(&values));
+    assert(values.is_empty());
 
-    let inserted: bool = try std.collection.insert<i32>(&mut values, 1, index = 1);
+    let inserted: bool = try values.insert(1, index = 1);
 
     assert(!inserted);
 
-    try std.collection.push<i32>(&mut values, 1);
-    try std.collection.push<i32>(&mut values, 2);
-    try std.collection.push<i32>(&mut values, 3);
+    try values.push(1);
+    try values.push(2);
+    try values.push(3);
 
-    std.collection.reverse<i32>(&mut values);
+    values.reverse();
 
     {
         let items: &mut [i32] = values.as_slice_mut();
@@ -349,15 +349,15 @@ trusted func list_mutation_edges() -> Result<unit, std.memory.MemoryLayoutError>
     assert(items[1] == 8);
     assert(items[2] == 1);
 
-    std.collection.truncate<i32>(&mut values, new_length = 2);
+    values.truncate(new_length = 2);
 
-    assert(std.collection.length<i32>(&values) == 2);
+    assert(values.length() == 2);
 
-    std.collection.clear<i32>(&mut values);
+    values.clear();
 
-    assert(std.collection.is_empty<i32>(&values));
+    assert(values.is_empty());
 
-    let missing: i32? = std.collection.remove<i32>(&mut values, index = 0);
+    let missing: i32? = values.remove(index = 0);
 
     std.testing.assert_absent<i32>(missing);
 
@@ -369,8 +369,8 @@ trusted func borrowed_list_iteration_preserves_access() -> Result<unit, std.memo
 {
     let mut values: std.collection.List<i32> = try std.collection.List<i32>();
 
-    try std.collection.push<i32>(&mut values, 4);
-    try std.collection.push<i32>(&mut values, 5);
+    try values.push(4);
+    try values.push(5);
 
     let index: usize = 1;
     let selected: &i32 = &values[index];
@@ -410,8 +410,8 @@ trusted func iterator_boundaries() -> Result<unit, std.memory.MemoryLayoutError>
 {
     let mut values: std.collection.List<i32> = try std.collection.List<i32>();
 
-    try std.collection.push<i32>(&mut values, 1);
-    try std.collection.push<i32>(&mut values, 2);
+    try values.push(1);
+    try values.push(2);
 
     let zero_cursor: std.collection.MoveCursor<i32> = values(Iterable).iterate();
     let mut zero: std.iteration.Take<std.collection.MoveCursor<i32>, i32> = zero_cursor.take(count = 0);
@@ -421,7 +421,7 @@ trusted func iterator_boundaries() -> Result<unit, std.memory.MemoryLayoutError>
 
     let mut skipped_values: std.collection.List<i32> = try std.collection.List<i32>();
 
-    try std.collection.push<i32>(&mut skipped_values, 3);
+    try skipped_values.push(3);
 
     let skip_cursor: std.collection.MoveCursor<i32> = skipped_values(Iterable).iterate();
     let mut skipped: std.iteration.Skip<std.collection.MoveCursor<i32>, i32> = skip_cursor.skip(count = 2);
@@ -456,17 +456,17 @@ trusted func list_owned_values_survive_growth_and_removal() -> Result<unit, std.
 
     let mut values: std.collection.List<OwnedValue> = try std.collection.List<OwnedValue>(capacity = 4);
 
-    try std.collection.push<OwnedValue>(&mut values, first);
-    try std.collection.push<OwnedValue>(&mut values, second);
-    try std.collection.push<OwnedValue>(&mut values, third);
-    try std.collection.reserve<OwnedValue>(&mut values, additional = 3);
+    try values.push(first);
+    try values.push(second);
+    try values.push(third);
+    try values.reserve(additional = 3);
 
-    assert(std.collection.length<OwnedValue>(&values) == 3);
-    assert(std.collection.capacity<OwnedValue>(&values) == 8);
+    assert(values.length() == 3);
+    assert(values.capacity() == 8);
 
-    try std.collection.reserve_exact<OwnedValue>(&mut values, additional = 1);
+    try values.reserve_exact(additional = 1);
 
-    assert(std.collection.capacity<OwnedValue>(&values) == 8);
+    assert(values.capacity() == 8);
 
     let stored: &[OwnedValue] = values.as_slice();
 
@@ -474,12 +474,12 @@ trusted func list_owned_values_survive_growth_and_removal() -> Result<unit, std.
     assert(stored[1].bytes.as_slice()[0] == 22);
     assert(stored[2].bytes.as_slice()[0] == 33);
 
-    let removed: OwnedValue? = std.collection.remove<OwnedValue>(&mut values, index = 1);
+    let removed: OwnedValue? = values.remove(index = 1);
 
     let value: OwnedValue = std.testing.assert_present<OwnedValue>(removed);
 
     assert(value.bytes.as_slice()[0] == 22);
-    assert(std.collection.length<OwnedValue>(&values) == 2);
+    assert(values.length() == 2);
 
     let remaining: &[OwnedValue] = values.as_slice();
 
@@ -494,14 +494,14 @@ trusted func list_growth_preserves_zero_sized_values() -> Result<unit, std.memor
 {
     let mut empty: std.collection.List<unit> = try std.collection.List<unit>();
 
-    try std.collection.push<unit>(&mut empty, unit);
-    try std.collection.push<unit>(&mut empty, unit);
-    try std.collection.push<unit>(&mut empty, unit);
-    try std.collection.push<unit>(&mut empty, unit);
-    try std.collection.push<unit>(&mut empty, unit);
+    try empty.push(unit);
+    try empty.push(unit);
+    try empty.push(unit);
+    try empty.push(unit);
+    try empty.push(unit);
 
-    assert(std.collection.length<unit>(&empty) == 5);
-    assert(std.collection.capacity<unit>(&empty) == 8);
+    assert(empty.length() == 5);
+    assert(empty.capacity() == 8);
 
     return Ok(unit);
 }
@@ -1224,8 +1224,8 @@ trusted func folds_end_over_moved_collections() -> Result<unit, std.memory.Memor
 {
     let mut flags: std.collection.List<bool> = try std.collection.List<bool>();
 
-    try std.collection.push<bool>(&mut flags, true);
-    try std.collection.push<bool>(&mut flags, false);
+    try flags.push(true);
+    try flags.push(false);
 
     assert(any(flags));
 

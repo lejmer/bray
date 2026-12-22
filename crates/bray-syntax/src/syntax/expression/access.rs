@@ -1,5 +1,5 @@
 use crate::node::define_source_syntax_node;
-use crate::{ExpressionSyntax, SliceIndexOperationSyntax, SyntaxKind};
+use crate::{ExpressionSyntax, GenericArgumentListSyntax, SliceIndexOperationSyntax, SyntaxKind};
 
 define_source_syntax_node! {
     /// Access expression.
@@ -64,6 +64,14 @@ define_source_syntax_node! {
                 push_access_expression;
                 ty: AccessExpressionSyntax;
                 kind: SyntaxKind::AccessExpression;
+            },
+            {
+                /// Returns the generic argument lists that follow a name, in source order.
+                generic_argument_lists;
+                /// Appends a generic argument list.
+                push_generic_argument_list;
+                ty: GenericArgumentListSyntax;
+                kind: SyntaxKind::GenericArgumentList;
             },
             {
                 /// Returns member-access operations in source order.

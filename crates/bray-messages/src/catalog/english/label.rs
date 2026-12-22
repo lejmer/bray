@@ -1,4 +1,4 @@
-use bray_diagnostics::{DiagnosticArgName, DiagnosticLabelKind, DiagnosticLabelStyle};
+use bray_diagnostics::{DiagnosticArgName, DiagnosticLabelKind};
 
 use crate::catalog::{MessageTemplate, MessageTemplatePart};
 
@@ -214,13 +214,6 @@ const INVALID_TRUSTED_CAPABILITY_REQUIREMENT: &[MessageTemplatePart] = &[Message
 const CONFLICTING_MODULE_DECLARATION: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("conflicting module declaration")];
 
-pub(crate) const fn style(style: DiagnosticLabelStyle) -> &'static str {
-    match style {
-        DiagnosticLabelStyle::Primary => "primary source",
-        DiagnosticLabelStyle::Secondary => "secondary source",
-    }
-}
-
 pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
     match kind {
         DiagnosticLabelKind::ContractConditionNotPortable => MessageTemplate::new(&[MessageTemplatePart::Text(
@@ -400,6 +393,9 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::RefinementImplemented => {
             MessageTemplate::new(&[MessageTemplatePart::Text("this names a trait refinement")])
         }
+        DiagnosticLabelKind::CopyContractImplemented => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "the parts of a type decide whether it can be copied",
+        )]),
         DiagnosticLabelKind::GrowingImplementationSearch => MessageTemplate::new(&[MessageTemplatePart::Text(
             "the `with(...)` clause of this implementation needs it again for a larger type",
         )]),

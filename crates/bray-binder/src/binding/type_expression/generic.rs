@@ -40,6 +40,24 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         Ok(bray_diagnostics::DiagnosticResult::new(arguments, self.diagnostics))
     }
 
+    /// Binds the generic arguments of a reference to a declaration with these generic parameters. There are none when
+    /// their number is wrong, which is reported at `reference` in `source`.
+    pub fn bind_reference_arguments(
+        mut self,
+        parameters: &[GenericParameterSymbolId],
+        source: &SourceSnapshot,
+        reference: TextRange,
+        arguments: Option<&GenericArgumentListSyntax>,
+    ) -> BindingQueryResult<bray_diagnostics::DiagnosticResult<Option<Vec<GenericArgumentTemplate>>>, Upstream> {
+        let bound = if self.validate_generic_argument_count(source, reference, arguments, parameters.len())? {
+            Some(self.bind_generic_arguments(arguments, parameters)?)
+        } else {
+            None
+        };
+
+        Ok(bray_diagnostics::DiagnosticResult::new(bound, self.diagnostics))
+    }
+
     pub(super) fn bind_generic_named_type(
         &mut self,
         syntax: &TypeExpressionSyntax,

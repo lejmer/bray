@@ -285,6 +285,35 @@ value can therefore store every borrow in its inputs in any part of its write se
 The body is checked against its declaration. A lent borrow that the body stores where the declaration has no place for
 it is rejected.
 
+### Hidden borrows
+
+Generic code can't see the borrows inside a value whose type is a type parameter, `Self` in a trait or a type-valued
+member. A declaration that writes the type of an input with one of these hides those borrows.
+
+An implementation of a trait member can't store a borrow that was already inside its inputs in storage that it reaches
+through a borrow that the member's declaration hides. It can move or copy a borrow within the storage behind one hidden
+borrow.
+
+```bray
+trait Combine
+{
+    consume func combine(pos other: Self);
+}
+
+impl &mut Node(Combine)
+{
+    consume func combine(pos other: Self)
+    {
+        self.link = &other.value; // invalid
+    }
+}
+```
+
+A callable value has the same limit. When a callable type writes the type of an input with a type parameter, a callable
+can become a value of that type only if its own declaration rules out such a store.
+
+A call of a generic declaration therefore stores nothing behind a borrow that a type parameter hides.
+
 ## Values that borrow from each other
 
 Two owners in one body can hold borrows of each other. That is an error when they end and the end of either one runs a

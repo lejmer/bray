@@ -20,6 +20,8 @@ pub(super) struct HandedInput<'operand> {
     pub(super) leads_to_lent: bool,
     /// Whether the references in the result can lead to a borrow stored directly in the input.
     pub(super) leads_to_stored: bool,
+    /// Whether the code can store a borrow behind the borrows that are already inside the input.
+    pub(super) stores_behind: bool,
 }
 
 /// The loans that other code gets from the body.
@@ -38,6 +40,10 @@ struct HandedOver {
     position: u32,
     /// The loans of the input itself, without what lies inside what it borrows.
     own: DenseSet<LoanId>,
+    /// Whether the input is a borrow that is only lent to the callee.
+    is_lent: bool,
+    /// Whether the callee can store a borrow behind the borrows that are already inside the input.
+    stores_behind: bool,
     /// The loans that the callee may store in what it can change.
     passed_on: DenseSet<LoanId>,
     /// The loans of which the input may hold more than one borrow, such as the borrows of two parts of one value.
@@ -198,6 +204,8 @@ impl LoanAnalysis<'_> {
             handed.push(HandedOver {
                 position,
                 own,
+                is_lent: matches!(borrows, InputBorrows::Lent { .. }),
+                stores_behind: input.stores_behind,
                 passed_on: stored.unwrap_or(passed_on),
                 several,
                 changed,
@@ -256,6 +264,7 @@ impl LoanState {
                 .changed
                 .iter()
                 .filter(|loan| loans.loan(*loan).carries_borrows())
+                .filter(|loan| into.stores_behind || into.is_lent && into.own.contains(*loan))
                 .map(|loan| (loan, self.borrows_around(loans, loan)))
                 .collect::<Vec<_>>();
 
@@ -308,15 +317,15 @@ impl LoanState {
                         .filter(|written| takes_in.contains(*written));
 
                     for written in takes_in {
-                        self.note_circular(loans, &held, written);
+                        self.note_unseen(loans, &held, written);
 
                         // The caller knows only one borrow here, so it can't tell that one part of it got into another.
                         if is_split
                             && loans.takes_in_borrows(loan)
                             && leads_to.as_ref().is_some_and(|leads_to| leads_to.contains(written))
-                            && let Some(circular) = &mut self.circular
+                            && let Some(unseen) = &mut self.unseen
                         {
-                            circular.insert(loan);
+                            unseen.circular.insert(loan);
                         }
 
                         if loans.is_outside(written) {

@@ -388,6 +388,9 @@ pub(in crate::output::diagnostic::json) enum DiagnosticProjectSelectionJson {
     InvalidTestFilter {
         value: String,
     },
+    InvalidLocale {
+        value: String,
+    },
 }
 
 impl DiagnosticProjectSelectionJson {
@@ -465,6 +468,7 @@ impl DiagnosticProjectSelectionJson {
             Problem::InvalidTestFilter(value) => {
                 Self::InvalidTestFilter { value: value.structured_output_source().to_owned() }
             }
+            Problem::InvalidLocale(value) => Self::InvalidLocale { value: value.structured_output_source().to_owned() },
         }
     }
 }

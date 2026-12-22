@@ -204,7 +204,6 @@ impl Compilation {
                 test_discoveries: FactCellMap::new(),
                 compiler_known_symbols,
                 selected_target,
-                target_validity: FactCellMap::new(),
                 module_contribution_gates: FactCellMap::new(),
                 callable_type_directives: FactCellMap::new(),
                 bound_unit_identities: BoundUnitIdentityMap::default(),

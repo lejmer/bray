@@ -517,9 +517,22 @@ impl Parser {
         builder.build()
     }
 
-    pub(in crate::parser) fn parse_access_expression(
+    fn parse_access_expression(&mut self, at_boundary: &mut dyn FnMut(&mut Parser) -> bool) -> AccessExpressionSyntax {
+        self.parse_access_path(at_boundary, false)
+    }
+
+    /// Parses an entry of a contract clause. A `<` in it can't compare anything, so it starts generic arguments.
+    pub(in crate::parser) fn parse_clause_access_path(
         &mut self,
         at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
+    ) -> AccessExpressionSyntax {
+        self.parse_access_path(at_boundary, true)
+    }
+
+    fn parse_access_path(
+        &mut self,
+        at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
+        in_clause: bool,
     ) -> AccessExpressionSyntax {
         let Some(outer) = self.try_enter_syntax_nesting() else {
             let start = self.peek().full_range().start();
@@ -546,11 +559,11 @@ impl Parser {
             }
             SyntaxKind::InternalKeyword => {
                 builder.push_internal_token(self.expect(SyntaxKind::InternalKeyword));
-                builder.push_access_expression(self.parse_access_expression(at_boundary));
+                builder.push_access_expression(self.parse_access_path(at_boundary, in_clause));
             }
             SyntaxKind::OpenParenToken => {
                 builder.push_open_paren_token(self.expect(SyntaxKind::OpenParenToken));
-                builder.push_access_expression(self.parse_access_expression(at_boundary));
+                builder.push_access_expression(self.parse_access_path(at_boundary, in_clause));
                 builder.push_close_paren_token(self.expect(SyntaxKind::CloseParenToken));
             }
             _ => {
@@ -562,7 +575,7 @@ impl Parser {
             }
         }
 
-        self.parse_access_expression_postfixes(&mut builder, at_boundary);
+        self.parse_access_expression_postfixes(&mut builder, at_boundary, in_clause);
 
         let expression = builder.build();
 
@@ -575,6 +588,7 @@ impl Parser {
         &mut self,
         builder: &mut bray_syntax::AccessExpressionSyntaxBuilder,
         at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
+        in_clause: bool,
     ) {
         loop {
             if at_boundary(self) {
@@ -593,6 +607,9 @@ impl Parser {
                 }
                 SyntaxKind::OpenBracketToken => {
                     builder.push_element_index_operation(self.parse_element_index_operation(at_boundary));
+                }
+                SyntaxKind::LessToken if in_clause => {
+                    builder.push_generic_argument_list(self.parse_generic_argument_list());
                 }
                 _ => break,
             }

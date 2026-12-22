@@ -318,8 +318,14 @@ fn write_json_report(
         let mut output = Vec::new();
         let mut error = Vec::new();
 
-        write_diagnostic_groups(result.diagnostic_groups(), OutputFormat::Json, &mut output, &mut error)
-            .expect("diagnostic groups write to in-memory buffers");
+        write_diagnostic_groups(
+            result.diagnostic_groups(),
+            result.renderer(),
+            OutputFormat::Json,
+            &mut output,
+            &mut error,
+        )
+        .expect("diagnostic groups write to in-memory buffers");
 
         Some(
             serde_json::from_slice::<serde_json::Value>(&output)

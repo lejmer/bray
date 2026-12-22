@@ -241,6 +241,83 @@ trusted func ordered_set_orders_replaces_removes_and_ranges() -> Result<unit, st
     return Ok(unit);
 }
 
+/// Asserts which even numbers below 20 lie within the bounds.
+trusted func assert_even_range(
+    pos start: std.collection.Bound<u64>,
+    pos end: std.collection.Bound<u64>,
+    first: u64,
+    count: u64,
+) -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut set: std.collection.OrderedSet<u64> = try std.collection.OrderedSet<u64>();
+
+    let member_count: u64 = 10;
+
+    for value in 0..member_count
+    {
+        _ = try set.insert(value * 2);
+    }
+
+    let mut cursor: std.collection.OrderedSetRangeCursor<u64> = set.range(start, end);
+
+    for step in 0..count
+    {
+        let observed: &u64 = std.testing.assert_present(cursor.next());
+
+        assert(observed == first + step * 2);
+    }
+
+    std.testing.assert_absent(cursor.next());
+
+    return Ok(unit);
+}
+
+@test
+trusted func ordered_ranges_hold_what_lies_within_their_bounds() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let low: u64 = 3;
+    let middle: u64 = 8;
+    let high: u64 = 9;
+    let above: u64 = 40;
+
+    try assert_even_range(std.collection.Bound.Unbounded, std.collection.Bound.Unbounded, first = 0, count = 10);
+
+    try assert_even_range(
+        std.collection.Bound.Included(&low),
+        std.collection.Bound.Included(&high),
+        first = 4,
+        count = 3,
+    );
+
+    try assert_even_range(std.collection.Bound.Included(&high), std.collection.Bound.Unbounded, first = 10, count = 5);
+
+    try assert_even_range(
+        std.collection.Bound.Included(&middle),
+        std.collection.Bound.Included(&middle),
+        first = 8,
+        count = 1,
+    );
+
+    try assert_even_range(
+        std.collection.Bound.Included(&middle),
+        std.collection.Bound.Excluded(&middle),
+        first = 0,
+        count = 0,
+    );
+
+    try assert_even_range(
+        std.collection.Bound.Included(&high),
+        std.collection.Bound.Included(&low),
+        first = 0,
+        count = 0,
+    );
+
+    try assert_even_range(std.collection.Bound.Included(&above), std.collection.Bound.Unbounded, first = 0, count = 0);
+    try assert_even_range(std.collection.Bound.Unbounded, std.collection.Bound.Included(&above), first = 0, count = 10);
+
+    return Ok(unit);
+}
+
 @test
 trusted func ordered_collections_preserve_membership_under_monotonic_updates(
 ) -> Result<unit, std.memory.MemoryLayoutError>

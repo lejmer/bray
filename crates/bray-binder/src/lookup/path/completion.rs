@@ -64,9 +64,10 @@ where
     C: BindingQueryContext + ?Sized,
 {
     let mut bind = |names: &mut dyn Iterator<Item = &SymbolName>| {
+        // The unfinished path declares its own dependency.
         let references = names.map(|name| NameReference::declared(name, span)).collect();
 
-        bind_module_reference_lookup(context, module, references, access, members).map(|lookup| lookup.result)
+        bind_module_reference_lookup(context, module, None, references, access, members).map(|lookup| lookup.result)
     };
 
     let Some(owner) = offered_member(bind(&mut prefix.iter())?) else {

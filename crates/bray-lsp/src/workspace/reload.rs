@@ -102,6 +102,7 @@ mod tests {
     use std::sync::Arc;
 
     use bray_compilation::{CancellationToken, WorkerBudget};
+    use bray_messages::DiagnosticRenderer;
     use bray_project::load_project_graph;
 
     use super::super::{Workspace, WorkspaceError};
@@ -241,8 +242,13 @@ mod tests {
     fn diagnostic_codes(workspace: &Workspace, uri: &str) -> Vec<u64> {
         let document = workspace.document(uri).unwrap_or_else(|| panic!("the document should be open"));
 
-        let report = execute(&document, Query::Diagnostics, &CancellationToken::new())
-            .unwrap_or_else(|error| panic!("diagnostics should complete: {error:?}"));
+        let report = execute(
+            &document,
+            Query::Diagnostics,
+            DiagnosticRenderer::english(),
+            &CancellationToken::new(),
+        )
+        .unwrap_or_else(|error| panic!("diagnostics should complete: {error:?}"));
 
         report["items"]
             .as_array()

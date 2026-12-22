@@ -103,9 +103,12 @@ choices, and discarding caches cannot change compilation semantics.
 Result-affecting semantic limits participate in the relevant identity. Worker count, request priority, cancellation, and
 cache retention do not. Variable-size caches have bounded retention without disrupting coordination of in-flight work.
 
-Language tooling requests the narrowest relevant result through the same compiler APIs. Source-position access resolves
-to source-versioned identities and exposes available, recovered, or unavailable results without adding protocol concerns
-to compiler representations.
+[Snapshot reuse](snapshot-reuse.md) describes the identities and dependencies that keep results valid across source
+edits.
+
+Language tooling requests the narrowest relevant result through the same compiler APIs. Source-position access goes
+through the source snapshot that owns the position and exposes available, recovered, or unavailable results without
+adding protocol concerns to compiler representations.
 
 ## Target and runtime inputs
 
@@ -151,6 +154,7 @@ and reports.
 
 ## Further design
 
+- [Snapshot reuse](snapshot-reuse.md)
 - [Compiler diagnostics](compiler-diagnostics.md)
 - [Standard library](standard-library.md) and [core data](core-data-standard-library.md)
 - [I/O and platform services](io-and-platform-services.md)

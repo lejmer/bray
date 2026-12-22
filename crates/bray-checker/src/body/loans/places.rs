@@ -317,21 +317,41 @@ impl<'body> Loans<'body> {
     /// Returns whether a loan came in with an input or belongs to a static, and the types say that code can store a borrow in what the loan leads
     /// to. A type that the body doesn't know says nothing, because the body can't take its values apart.
     pub(super) fn takes_in_borrows(&self, loan: LoanId) -> bool {
+        !self.loan(loan).is_made_by_body() && (self.rules.stores_known)(self.brought_type(loan))
+    }
+
+    /// Returns the type of the value that holds the borrows of a loan that came in with an input or belongs to a static.
+    fn brought_type(&self, loan: LoanId) -> TypeId {
         let loan = self.loan(loan);
+        let ty = loan.place().ty();
 
-        if loan.is_made_by_body() {
-            return false;
-        }
+        // The loan of what is stored behind a borrow that is lent doesn't lead to the target of that borrow.
+        let is_behind_lent = matches!(loan.origin(), LoanOrigin::Contents(position)
+            if self.rules.body.is_some_and(|body| matches!(body.input(position), InputBorrows::Lent { .. })));
 
-        // An input that is a borrow itself is lent, and the loan of what is stored behind it doesn't lead to its target.
-        let is_behind_lent = matches!(loan.origin(), LoanOrigin::Contents(_)) && loan.place().projections().is_empty();
-
-        let ty = match self.values.type_data(loan.place().ty()) {
+        match self.values.type_data(ty) {
             TypeData::Borrow { target, .. } if is_behind_lent => *target,
-            _ => loan.place().ty(),
-        };
+            _ => ty,
+        }
+    }
 
-        (self.rules.stores_known)(ty)
+    /// Returns whether a loan leads to storage behind a borrow that came in with an input and that the callers of the body
+    /// may not see.
+    pub(super) fn is_hidden(&self, loan: LoanId) -> bool {
+        matches!(self.loan(loan).origin(), LoanOrigin::Contents(position) if self.rules.hidden_inputs.contains(&position))
+    }
+
+    /// Returns whether any input brings borrows that the callers of the body may not see.
+    pub(in crate::body) fn has_hidden_inputs(&self) -> bool {
+        !self.rules.hidden_inputs.is_empty()
+    }
+
+    /// Returns whether the borrows of a loan that came in with an input lead to more than one storage that the body can
+    /// store a borrow in, as far as the loan itself tells.
+    pub(super) fn leads_to_several_stores(&self, loan: LoanId) -> bool {
+        let ty = self.brought_type(loan);
+
+        (self.rules.holds_several)(ty) || (self.rules.stores_deeper)(ty)
     }
 
     /// Returns the loan that a borrow operation creates, from its result.

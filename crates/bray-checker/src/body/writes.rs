@@ -1,6 +1,6 @@
 use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_ir::{MirFieldReference, MirMemoryOperation, MirOperand, MirOperationKind, MirProjection, MirProjectionKind};
-use bray_symbols::{AccessPath, AccessPathRoot, AccessPathStep, StaticSymbolId, TypeId};
+use bray_symbols::{AccessPath, AccessPathRoot, AccessPathStep, StaticReferenceSelection, TypeId};
 
 /// The storage that some code may change, besides the storage that it creates.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -110,12 +110,24 @@ impl WriteSet {
     }
 
     /// Whether the code may change what a part of a static leads to.
-    pub(in crate::body) fn includes_static(&self, declaration: StaticSymbolId, part: &[MirProjection]) -> bool {
+    pub(in crate::body) fn includes_static(
+        &self,
+        reference: &StaticReferenceSelection,
+        part: &[MirProjection],
+    ) -> bool {
+        let is_named = |root| match root {
+            AccessPathRoot::Static(declaration, arguments) => {
+                declaration == reference.template().declaration()
+                    && arguments.is_none_or(|arguments| arguments == reference.substitution())
+            }
+            _ => false,
+        };
+
         match &self.outside {
             OutsideStorage::All => true,
             OutsideStorage::Listed { statics, .. } => statics
                 .iter()
-                .any(|path| *path.root() == AccessPathRoot::Static(declaration) && leads_to(path.steps(), part)),
+                .any(|path| is_named(*path.root()) && leads_to(path.steps(), part)),
         }
     }
 

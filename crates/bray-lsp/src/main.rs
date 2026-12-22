@@ -11,26 +11,36 @@ use bray_diagnostics::{
     DiagnosticProjectCommandFailure, DiagnosticProjectOperation, DiagnosticProjectSelectionProblem, SeverityKind,
 };
 use bray_lsp::LanguageServer;
+use bray_messages::DiagnosticRenderer;
 use bray_standard_library::PackageSourceAuthority;
 use bray_tooling::{
-    CommandLineText, OutputFormat, clap_styles, load_workspace_graph, standard_library_root_argument, write_diagnostics,
+    CommandLineText, MessageCatalogArguments, OutputFormat, clap_styles, load_workspace_graph,
+    standard_library_root_argument, write_diagnostics,
 };
 use clap::Parser;
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
 
+    let messages = match cli.messages.into_selection() {
+        Ok(messages) => messages,
+        Err(diagnostics) => return write_failure(diagnostics, DiagnosticRenderer::english()),
+    };
+
+    // The server reports a broken bundle to its client, so startup failures only fall back to English here.
+    let renderer = messages.renderer().unwrap_or_default();
+
     let worker_budget = match cli.cpu_count {
         Some(cpu_count) => match WorkerBudget::new(cpu_count) {
             Ok(worker_budget) => worker_budget,
-            Err(error) => return write_failure(error.into_diagnostic_bag()),
+            Err(error) => return write_failure(error.into_diagnostic_bag(), renderer),
         },
         None => WorkerBudget::default(),
     };
 
     let workspace_root = match workspace_root(&cli.workspace) {
         Ok(workspace_root) => workspace_root,
-        Err(diagnostics) => return write_failure(diagnostics),
+        Err(diagnostics) => return write_failure(diagnostics, renderer),
     };
 
     let source_authority = if cli.standard_library_source {
@@ -41,7 +51,7 @@ fn main() -> ExitCode {
 
     let graph = match load_workspace_graph(&workspace_root, source_authority) {
         Ok(graph) => graph,
-        Err(diagnostics) => return write_failure(diagnostics),
+        Err(diagnostics) => return write_failure(diagnostics, renderer),
     };
 
     let target = graph
@@ -51,16 +61,21 @@ fn main() -> ExitCode {
         .map(|target| target.identity().clone());
 
     let Some(target) = target else {
-        return write_failure(DiagnosticBag::single(
-            Diagnostic::new(
-                DiagnosticId::new(0),
-                DiagnosticKind::ProjectCommandSelectionInvalid,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::project_selection_problem(
-                DiagnosticProjectSelectionProblem::UnknownTarget(bray_diagnostics::DiagnosticSnippet::of(&cli.target)),
-            )),
-        ));
+        return write_failure(
+            DiagnosticBag::single(
+                Diagnostic::new(
+                    DiagnosticId::new(0),
+                    DiagnosticKind::ProjectCommandSelectionInvalid,
+                    SeverityKind::Error,
+                )
+                .with_arg(DiagnosticArg::project_selection_problem(
+                    DiagnosticProjectSelectionProblem::UnknownTarget(bray_diagnostics::DiagnosticSnippet::of(
+                        &cli.target,
+                    )),
+                )),
+            ),
+            renderer,
+        );
     };
 
     let standard_library = match cli
@@ -70,20 +85,30 @@ fn main() -> ExitCode {
         .transpose()
     {
         Ok(standard_library) => standard_library,
-        Err(diagnostics) => return write_failure(diagnostics),
+        Err(diagnostics) => return write_failure(diagnostics, renderer),
     };
 
-    let server = LanguageServer::new(workspace_root, Arc::new(graph), target, standard_library, worker_budget);
+    let server = LanguageServer::new(
+        workspace_root,
+        Arc::new(graph),
+        target,
+        standard_library,
+        worker_budget,
+        messages,
+    );
 
     match server.run(Box::new(io::stdin()), &mut io::stdout().lock()) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(error) => write_failure(DiagnosticBag::single(
-            DiagnosticProjectCommandFailure::HostIo {
-                operation: DiagnosticProjectOperation::LanguageServerProcess,
-                error: DiagnosticIoErrorKind::from(error.kind()),
-            }
-            .diagnostic(DiagnosticId::new(0)),
-        )),
+        Err(error) => write_failure(
+            DiagnosticBag::single(
+                DiagnosticProjectCommandFailure::HostIo {
+                    operation: DiagnosticProjectOperation::LanguageServerProcess,
+                    error: DiagnosticIoErrorKind::from(error.kind()),
+                }
+                .diagnostic(DiagnosticId::new(0)),
+            ),
+            renderer,
+        ),
     }
 }
 
@@ -116,11 +141,11 @@ fn workspace_root(workspace: &Path) -> Result<PathBuf, DiagnosticBag> {
     Ok(root)
 }
 
-fn write_failure(diagnostics: DiagnosticBag) -> ExitCode {
+fn write_failure(diagnostics: DiagnosticBag, renderer: DiagnosticRenderer) -> ExitCode {
     let mut stdout = io::stdout().lock();
     let mut stderr = io::stderr().lock();
 
-    let _ = write_diagnostics(&diagnostics, None, OutputFormat::Text, &mut stdout, &mut stderr);
+    let _ = write_diagnostics(&diagnostics, None, renderer, OutputFormat::Text, &mut stdout, &mut stderr);
 
     ExitCode::FAILURE
 }
@@ -143,6 +168,8 @@ struct Cli {
     standard_library_root: Option<PathBuf>,
     #[arg(long = "standard-library-source", hide = true)]
     standard_library_source: bool,
+    #[command(flatten)]
+    messages: MessageCatalogArguments,
 }
 
 #[cfg(test)]

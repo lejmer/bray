@@ -162,9 +162,13 @@ impl Compilation {
                         ))
                         .map_err(binding_query_error)?;
 
-                    actual = actual
-                        .with_clauses(values, declared.value().clauses())
-                        .map_err(FactQueryError::from)?;
+                    let clauses = values
+                        .substitute_value(declared.value().clauses(), instance.substitution())
+                        .map_err(FactQueryError::SemanticValueStore)?;
+
+                    let clauses = self.normalized_clauses(&clauses, cancellation)?;
+
+                    actual = actual.with_clauses(values, &clauses).map_err(FactQueryError::from)?;
                 }
 
                 if needs_promises

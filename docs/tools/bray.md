@@ -42,6 +42,29 @@ submodule acquisition disabled.
 Package, product, and target filters use `--package`, `--product`, and `--target`. Target names are workspace-local
 manifest names rather than host inference.
 
+## Message language
+
+`--locale <tag>` shows diagnostics in an installed language. The tag follows BCP 47, such as `de` or `pt-BR`. Repeat the
+option to list several languages in order of preference. Bray Tack forwards the choice to the compiler, the formatter,
+and the language server:
+
+```text
+bray check --locale pt-BR --locale es
+```
+
+For each tag in order, Bray Tack uses the most specific installed match, so `pt-BR` can select an installed `pt`.
+Diagnostics are in English when no requested language is installed or no `--locale` is given. The host locale and
+environment variables such as `LANG` have no effect. JSON output identifies diagnostics by structured data and is the
+same in every language.
+
+Translations come from `share/bray/messages` in the selected [toolchain](#toolchain-artifacts). A command stops with an
+error when a locale is requested and any part of the installed translations is broken. `bray lsp` also uses the locale
+that the editor sends, after the locales given with `--locale`. It shows a warning and continues in English when the
+translations are broken.
+
+`brayc`, `brayfmt`, and `bray-lsp` accept the same `--locale` option together with `--message-catalogs <directory>`,
+which names the directory of translations.
+
 ## Build configurations
 
 Build, run, and test commands use the debug configuration by default. `--release` selects the release configuration. The
@@ -196,19 +219,23 @@ The installed artifact layout is:
 ```text
 <toolchain>/
 ├─ bin/
-└─ lib/
+├─ lib/
+│  └─ bray/
+│     ├─ standard-library/
+│     └─ runtime/
+│        └─ <target>/
+│           ├─ bray-runtime.brayrt
+│           └─ <runtime archive>
+└─ share/
    └─ bray/
-      ├─ standard-library/
-      └─ runtime/
-         └─ <target>/
-            ├─ bray-runtime.brayrt
-            └─ <runtime archive>
+      └─ messages/
 ```
 
 The standard-library directory is the bundle root containing its normalized manifest and target-selected package
 interfaces, implementation payloads, and native artifacts. Each runtime directory contains metadata and the archive
-named by that metadata. Release assembly and development xtasks must publish this layout. Normal Bray Tack commands only
-consume it and never compile toolchain source.
+named by that metadata. The optional messages directory holds
+[translated diagnostics](../contributing/diagnostics.md#translations). Release assembly and development xtasks must
+publish this layout. Normal Bray Tack commands only consume it and never compile toolchain source.
 
 The selected artifacts must match the requested target and runtime contracts. Missing or incompatible inputs fail the
 command.

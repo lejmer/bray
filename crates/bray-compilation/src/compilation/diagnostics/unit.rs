@@ -281,7 +281,7 @@ impl Compilation {
                 TargetValidityRequirement::Representation(role),
             );
 
-            let result = self.target_validity_with_cancellation(request, cancellation)?;
+            let result = self.target_validity(&request, cancellation)?;
 
             diagnostics.add_range(result.diagnostics().iter().cloned());
         }
@@ -374,7 +374,7 @@ impl Compilation {
                 ),
             );
 
-            let result = self.target_validity_with_cancellation(request, cancellation)?;
+            let result = self.target_validity(&request, cancellation)?;
 
             diagnostics.add_range(result.diagnostics().iter().cloned());
         }

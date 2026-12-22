@@ -39,7 +39,7 @@ trusted internal func zeroed(pos count: usize) -> Natural
 
             for _ in 0..count
             {
-                match std.collection.push<u64>(&mut values, 0)
+                match values.push(0)
                 {
                     case Ok(_) {}
                     case Error(_) { trusted core.target.abort(); }
@@ -66,7 +66,7 @@ internal func capacity(pos value: &Natural) -> usize
     match value.storage
     {
         case Inline(_) { return 16; }
-        case Heap(values) { return std.collection.length<u64>(&values); }
+        case Heap(values) { return values.length(); }
     }
 }
 

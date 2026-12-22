@@ -56,9 +56,8 @@ pub(crate) fn write_error(
     id: Value,
     code: i32,
     message: LanguageServerMessage,
-    renderer: LanguageServerMessageRenderer,
 ) -> io::Result<()> {
-    let message = renderer.render(message);
+    let message = LanguageServerMessageRenderer::english().render(message);
 
     write_value(
         output,
@@ -79,9 +78,8 @@ pub(crate) fn write_error_with_data(
     code: i32,
     message: LanguageServerMessage,
     data: Value,
-    renderer: LanguageServerMessageRenderer,
 ) -> io::Result<()> {
-    let message = renderer.render(message);
+    let message = LanguageServerMessageRenderer::english().render(message);
 
     write_value(
         output,
@@ -208,7 +206,7 @@ mod tests {
 
     use serde_json::json;
 
-    use bray_messages::{LanguageServerMessage, LanguageServerMessageRenderer};
+    use bray_messages::LanguageServerMessage;
 
     use super::{INVALID_PARAMS, IncomingMessage, read_messages, write_error, write_error_with_data, write_result};
 
@@ -259,14 +257,8 @@ mod tests {
     fn protocol_errors_render_localized_structured_messages() {
         let mut output = Vec::new();
 
-        write_error(
-            &mut output,
-            json!(7),
-            INVALID_PARAMS,
-            LanguageServerMessage::InvalidParams,
-            LanguageServerMessageRenderer::english(),
-        )
-        .unwrap_or_else(|error| panic!("protocol error should write: {error}"));
+        write_error(&mut output, json!(7), INVALID_PARAMS, LanguageServerMessage::InvalidParams)
+            .unwrap_or_else(|error| panic!("protocol error should write: {error}"));
 
         let output =
             String::from_utf8(output).unwrap_or_else(|error| panic!("protocol output should be UTF-8: {error}"));
@@ -288,7 +280,6 @@ mod tests {
                 "reason": "invalid_params",
                 "cause": "missing field `textDocument`",
             }),
-            LanguageServerMessageRenderer::english(),
         )
         .unwrap_or_else(|error| panic!("protocol error should write: {error}"));
 

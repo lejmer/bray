@@ -5,16 +5,25 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+[features]
+# Lets the tests of other crates install translated messages.
+test-support = []
+
 [dependencies]
+bray-base = { path = "../bray-base" }
 bray-diagnostics = { path = "../bray-diagnostics" }
 bray-profile = { path = "../bray-profile" }
 bray-runtime-abi = { path = "../bray-runtime-abi" }
 bray-source = { path = "../bray-source" }
 bray-syntax = { path = "../bray-syntax" }
 bray-test-protocol = { path = "../bray-test-protocol" }
+language-tags = "0.3"
+serde = { workspace = true }
+serde_json = "1"
 
 [dev-dependencies]
 prose-style = { path = "../../tools/prose-style" }
+tempfile = "3"
 
 [lints]
 workspace = true

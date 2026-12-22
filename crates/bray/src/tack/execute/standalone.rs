@@ -7,7 +7,7 @@ use bray_diagnostics::{
 };
 use bray_project::ProjectGraph;
 use bray_standard_library::{PackageSourceAuthority, StandardLibraryRoot};
-use bray_tooling::{CommandLineText, OutputFormat, load_workspace_graph};
+use bray_tooling::{CommandLineText, MessageCatalogSelection, OutputFormat, load_workspace_graph};
 
 use crate::tack::error::{operation_diagnostics, selection_diagnostics, tool_execution_failure};
 use crate::tack::output::{failure, result_from_output};
@@ -17,13 +17,14 @@ use crate::tack::tool::{Tool, ToolExecutor, ToolRequest};
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "the language server needs the loaded graph, the standard library bundle and tool settings, plus its protocol input and output streams"
+    reason = "the language server needs the loaded graph, the standard library bundle, message language and tool settings, plus its protocol input and output streams"
 )]
 pub(super) fn run_language_server(
     workspace_root: PathBuf,
     graph: &ProjectGraph,
     standard_library: &StandardLibraryRoot,
     worker_count: usize,
+    messages: &MessageCatalogSelection,
     target: Option<&CommandLineText>,
     output_format: OutputFormat,
     executor: &dyn ToolExecutor,
@@ -54,7 +55,8 @@ pub(super) fn run_language_server(
         .arg("--cpu-count")
         .arg(worker_count.to_string())
         .arg("--standard-library-root")
-        .arg(standard_library.path());
+        .arg(standard_library.path())
+        .args(messages.arguments());
 
     if graph.source_authority().is_standard_library() {
         request.arg("--standard-library-source");
@@ -71,11 +73,12 @@ pub(super) fn run_language_server(
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "format execution retains independent source selection, configuration, execution controls, output mode, and input stream"
+    reason = "format execution retains independent source selection, configuration, execution controls, output mode, message language, and input stream"
 )]
 pub(super) fn run_format(
     workspace_root: &Path,
     worker_count: usize,
+    messages: &MessageCatalogSelection,
     check: bool,
     configuration: Option<PathBuf>,
     files: Vec<PathBuf>,
@@ -158,7 +161,8 @@ pub(super) fn run_format(
         .arg("--format")
         .arg(output_format.as_str())
         .arg("--cpu-count")
-        .arg(worker_count.to_string());
+        .arg(worker_count.to_string())
+        .args(messages.arguments());
 
     if let Some(configuration) = configuration {
         request.arg("--config").arg(configuration.into_os_string());

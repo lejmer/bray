@@ -137,9 +137,16 @@ where
         return Ok(lookup);
     };
 
-    bind_module_reference_lookup(binding_context, module.id(), references, access, &mut |owner, name, access| {
-        binding_context.semantic_member_lookup(owner, name, access)
-    })
+    let declarations = Some(binding_context.declarations());
+
+    bind_module_reference_lookup(
+        binding_context,
+        module.id(),
+        declarations,
+        references,
+        access,
+        &mut |owner, name, access| binding_context.semantic_member_lookup(owner, name, access),
+    )
 }
 
 pub(crate) fn bind_owner_path<C>(

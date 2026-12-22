@@ -1,4 +1,5 @@
 use crate::argument::DiagnosticArg;
+use crate::category::define_diagnostic_categories;
 
 /// Structured note attached to a diagnostic.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -31,9 +32,9 @@ impl DiagnosticNote {
     }
 }
 
-/// Stable category for a diagnostic note.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum DiagnosticNoteKind {
+define_diagnostic_categories! {
+    /// Stable category for a diagnostic note.
+    DiagnosticNoteKind;
     /// Location reported by a structured-document parser.
     DocumentFailureLocation,
     /// Recover an expired or cleaned retained product.
@@ -295,6 +296,10 @@ pub enum DiagnosticNoteKind {
     PassIsolatedStorage,
     /// A borrow must not be stored in storage that it reaches itself.
     StoreBorrowElsewhere,
+    /// A value of an unknown type goes behind a borrow only when it holds no borrow.
+    StateSelfContainedOrOwnStorage,
+    /// A value with a borrow doesn't go behind a borrow that generic code can't see.
+    StoreCopyOrOwnStorage,
     /// Storage gets a value back after one moved out through a raw pointer.
     WriteMovedValueBack,
     /// Keep a value with its own storage or cleanup in a static.
@@ -338,6 +343,8 @@ pub enum DiagnosticNoteKind {
     NeedTraitForSmallerTypes,
     /// Implement the trait that a refinement refines instead of the refinement.
     ImplementRefinedTrait,
+    /// A type gets a copy contract from a directive on its declaration.
+    DeclareCopyDirective,
     FixStaticSelfReferenceArguments,
     MeetStaticConstraints,
     StateConditionForTypeParameters,
@@ -492,6 +499,8 @@ impl DiagnosticNoteKind {
             Self::KeepIsolatedStorageUnreached => "keep_isolated_storage_unreached",
             Self::PassIsolatedStorage => "pass_isolated_storage",
             Self::StoreBorrowElsewhere => "store_borrow_elsewhere",
+            Self::StateSelfContainedOrOwnStorage => "state_self_contained_or_own_storage",
+            Self::StoreCopyOrOwnStorage => "store_copy_or_own_storage",
             Self::WriteMovedValueBack => "write_moved_value_back",
             Self::KeepUniqueValueInStatic => "keep_unique_value_in_static",
             Self::BreakConstantCycle => "break_constant_cycle",
@@ -519,6 +528,7 @@ impl DiagnosticNoteKind {
             Self::ImplementFiniteIterator => "implement_finite_iterator",
             Self::NeedTraitForSmallerTypes => "need_trait_for_smaller_types",
             Self::ImplementRefinedTrait => "implement_refined_trait",
+            Self::DeclareCopyDirective => "declare_copy_directive",
             Self::FixStaticSelfReferenceArguments => "fix_static_self_reference_arguments",
             Self::MeetStaticConstraints => "meet_static_constraints",
             Self::StateConditionForTypeParameters => "state_condition_for_type_parameters",

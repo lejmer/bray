@@ -1,5 +1,4 @@
-use crate::DiagnosticLocale;
-use crate::catalog::MessageCatalog;
+use crate::catalog::english;
 
 /// Localized label or status in a build-storage report.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -32,25 +31,18 @@ pub enum StorageReportMessage {
     Retained,
 }
 
-/// Locale-aware renderer for build-storage report labels and statuses.
+/// Renderer for build-storage report labels and statuses.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct StorageReportMessageRenderer {
-    catalog: MessageCatalog,
-}
+pub struct StorageReportMessageRenderer;
 
 impl StorageReportMessageRenderer {
-    /// Creates a renderer for the selected locale.
-    pub const fn new(locale: DiagnosticLocale) -> Self {
-        Self { catalog: MessageCatalog::new(locale) }
-    }
-
     /// Creates an English renderer.
     pub const fn english() -> Self {
-        Self::new(DiagnosticLocale::English)
+        Self
     }
 
     /// Renders a report label or status.
     pub const fn render(self, message: StorageReportMessage) -> &'static str {
-        self.catalog.storage_report_message(message)
+        english::storage_report_message(message)
     }
 }

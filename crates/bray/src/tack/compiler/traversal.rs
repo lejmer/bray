@@ -8,7 +8,7 @@ use bray_diagnostics::{
 use bray_project::{ProjectGraph, ProjectProduct};
 use bray_symbols::{ProductIdentity, ProductKind};
 use bray_target::{TargetIdentity, TargetOutputKind};
-use bray_tooling::OutputFormat;
+use bray_tooling::{MessageCatalogSelection, OutputFormat};
 
 use super::invocation::CompilerAction;
 use super::output::storage_diagnostics;
@@ -25,6 +25,7 @@ pub(crate) struct ProjectCompiler<'project> {
     pub(super) toolchain: &'project Toolchain,
     pub(super) worker_count: usize,
     pub(super) output_format: OutputFormat,
+    pub(super) messages: MessageCatalogSelection,
     pub(super) profile: Option<&'project TackProfileConfiguration>,
     pub(super) native_link_inputs: Vec<String>,
     pub(super) linker_map: bool,
@@ -67,6 +68,7 @@ impl<'project> ProjectCompiler<'project> {
             toolchain,
             worker_count,
             output_format,
+            messages: MessageCatalogSelection::default(),
             profile,
             native_link_inputs: Vec::new(),
             linker_map: false,
@@ -90,6 +92,13 @@ impl<'project> ProjectCompiler<'project> {
 
     pub(crate) const fn output_format(&self) -> OutputFormat {
         self.output_format
+    }
+
+    /// Selects the language in which each compiler reports text diagnostics.
+    pub(crate) fn with_messages(mut self, messages: MessageCatalogSelection) -> Self {
+        self.messages = messages;
+
+        self
     }
 
     pub(crate) const fn with_linker_map(mut self, linker_map: bool) -> Self {

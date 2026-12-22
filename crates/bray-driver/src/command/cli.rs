@@ -4,8 +4,12 @@ use std::process::ExitCode;
 
 use bray_compilation::{CompilationProfileConfiguration, CompilationProfileMode, WorkerBudget};
 use bray_diagnostics::{DiagnosticBag, DiagnosticId};
+use bray_messages::DiagnosticRenderer;
 use bray_messages::command_help as help;
-use bray_tooling::{InspectionTarget, OutputFormat, clap_styles, exit_code_from_diagnostics, render_styled_text};
+use bray_tooling::{
+    InspectionTarget, MessageCatalogArguments, OutputFormat, clap_styles, exit_code_from_diagnostics,
+    render_styled_text,
+};
 use clap::error::ErrorKind as ClapErrorKind;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
@@ -23,6 +27,7 @@ enum DriverCliErrorKind {
     Diagnostics {
         diagnostics: DiagnosticBag,
         output_format: OutputFormat,
+        renderer: DiagnosticRenderer,
     },
 }
 
@@ -45,6 +50,14 @@ impl DriverCliError {
         match &self.kind {
             DriverCliErrorKind::Clap(_) => OutputFormat::Text,
             DriverCliErrorKind::Diagnostics { output_format, .. } => *output_format,
+        }
+    }
+
+    /// Returns the renderer selected before this parse failure, or the English renderer.
+    pub(crate) const fn renderer(&self) -> DiagnosticRenderer {
+        match &self.kind {
+            DriverCliErrorKind::Clap(_) => DiagnosticRenderer::english(),
+            DriverCliErrorKind::Diagnostics { renderer, .. } => *renderer,
         }
     }
 
@@ -101,6 +114,7 @@ pub(crate) fn expand_compiler_request(
         kind: DriverCliErrorKind::Diagnostics {
             diagnostics: DiagnosticBag::single(failure.diagnostic(DiagnosticId::new(0))),
             output_format: OutputFormat::Json,
+            renderer: DiagnosticRenderer::english(),
         },
     })?;
 
@@ -121,6 +135,8 @@ pub(crate) fn expand_compiler_request(
 struct Cli {
     #[command(flatten)]
     options: CliOptions,
+    #[command(flatten)]
+    messages: MessageCatalogArguments,
     #[command(subcommand)]
     command: CliCommand,
 }
@@ -149,9 +165,21 @@ impl Cli {
     fn into_driver_invocation(self) -> Result<DriverInvocation, DriverCliError> {
         let output_format = self.options.output_format();
 
-        let options = self.options.into_driver_options().map_err(|diagnostics| DriverCliError {
-            kind: DriverCliErrorKind::Diagnostics { diagnostics, output_format },
-        })?;
+        let failure = |diagnostics, renderer| DriverCliError {
+            kind: DriverCliErrorKind::Diagnostics { diagnostics, output_format, renderer },
+        };
+
+        // The language comes first, so that a problem with another option is reported in it.
+        let renderer = self
+            .messages
+            .into_renderer()
+            .map_err(|diagnostics| failure(diagnostics, DiagnosticRenderer::english()))?;
+
+        let options = self
+            .options
+            .into_driver_options()
+            .map_err(|diagnostics| failure(diagnostics, renderer))?
+            .with_renderer(renderer);
 
         let (command, output_file) = self.command.into_driver_parts();
 

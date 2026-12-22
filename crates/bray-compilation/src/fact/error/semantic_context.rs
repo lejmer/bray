@@ -100,26 +100,6 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
     use crate::fact::CompilationFactKey as Fact;
 
     let kind = match fact {
-        Fact::TargetValidity(request) => {
-            let source = request.source();
-
-            push_syntax_anchor(fields, source.syntax());
-
-            fields.push(count_field("source_version", source.source_version().raw()));
-
-            fields.push(key_field(
-                "target_requirement_kind",
-                match request.requirement() {
-                    bray_checker::TargetValidityRequirement::Representation(_) => "representation",
-                    bray_checker::TargetValidityRequirement::CallableAbi(_) => "callable_abi",
-                    bray_checker::TargetValidityRequirement::Layout(_) => "layout",
-                },
-            ));
-
-            fields.push(identity_field("target_validity_requirement", request.requirement()));
-
-            "target_validity"
-        }
         Fact::ModuleContributionGate(module) => {
             fields.push(count_field("module_part", u64::from(module.raw())));
 

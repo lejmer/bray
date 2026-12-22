@@ -942,6 +942,9 @@ impl DiagnosticKind {
             Self::CheckingRefinementImplemented => {
                 Self::quality_source(&[], note_components!(&[], [DiagnosticNoteKind::ImplementRefinedTrait]))
             }
+            Self::CheckingCopyContractImplemented => {
+                Self::quality_source(&[], note_components!(&[], [DiagnosticNoteKind::DeclareCopyDirective]))
+            }
             Self::CheckingMisalignedPackedBorrow => Self::quality_source(
                 &[ActualType],
                 note_components!(&[ActualType], [DiagnosticNoteKind::CopyPackedValueBeforeBorrow]),
@@ -1206,6 +1209,17 @@ impl DiagnosticKind {
                     &[],
                     DiagnosticRelatedLocationKind::DependencyStorageOrigin,
                     DiagnosticNoteKind::StoreBorrowElsewhere
+                ),
+            ),
+            Self::CheckingHiddenBorrowStore => Self::quality_source(
+                &[],
+                related_note_components!(
+                    &[],
+                    DiagnosticRelatedLocationKind::DependencyStorageOrigin,
+                    [
+                        DiagnosticNoteKind::StateSelfContainedOrOwnStorage,
+                        DiagnosticNoteKind::StoreCopyOrOwnStorage,
+                    ]
                 ),
             ),
             Self::CheckingUnrestoredRawMove => Self::quality_source(

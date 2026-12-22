@@ -227,13 +227,19 @@ where
         return Ok(PathLookup { result: malformed_lookup(), reference: None });
     };
 
-    bind_module_reference_lookup(binding_context, module, references, access, members)
+    let declarations = Some(binding_context.declarations());
+
+    bind_module_reference_lookup(binding_context, module, declarations, references, access, members)
 }
 
 /// Binds the module path that `references` spell from `module`, as a `using` or export path does.
+///
+/// A `using` declaration in `declarations` must cover the module that the path starts with. The path of a `using`
+/// declaration that is still being written has no such declaration, so its caller passes `None`.
 pub(super) fn bind_module_reference_lookup<C>(
     binding_context: &C,
     module: ModuleSymbolId,
+    declarations: Option<&bray_declarations::DeclarationTable>,
     references: Vec<NameReference>,
     access: NameAccess,
     members: &mut impl FnMut(
@@ -267,7 +273,7 @@ where
         binding_context.symbols(),
         imported_root,
         module.owner(),
-        Some((binding_context.declarations(), module.id())),
+        declarations.map(|declarations| (declarations, module.id())),
         access,
         references,
         ordinary,

@@ -3,7 +3,7 @@ use bray_bound_tree::{
     AnyBoundNodeId, BoundExpression, BoundUnit, BoundUnitRoot, BoundWalkControl, BoundWalkEvent, BoundWalkOutcome,
     walk_bound_unit_view,
 };
-use bray_checker::NestedCallableEvidence;
+use bray_checker::{NestedCallableEvidence, TypeNormalizer};
 use bray_diagnostics::DiagnosticBag;
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -14,6 +14,7 @@ use bray_symbols::{
 
 use super::support::{unit_contract_failure, unit_walk_failure};
 use crate::compilation::binder::binding_query_error;
+use crate::compilation::checker::CompilationCheckerContext;
 use crate::compilation::state::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -27,6 +28,12 @@ impl Compilation {
         source: Option<SourceSpan>,
     ) -> Result<(StaticReferenceSelection, DiagnosticBag), FactQueryError> {
         let target = self.requested_target().profile().identity().clone();
+
+        // Equal arguments select the same static, also when they are written in different ways. An argument without a value
+        // has its own error where it is written.
+        let substitution = TypeNormalizer::new(&CompilationCheckerContext::new(*binding_context), None)
+            .normalize_substitution(substitution)
+            .map_err(FactQueryError::from)?;
 
         if !binding_context.semantic_values().substitution_is_concrete(substitution) {
             return Ok((

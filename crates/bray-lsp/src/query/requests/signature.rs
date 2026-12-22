@@ -129,7 +129,8 @@ fn callable_definition_before_call(
 
     let Some(declaration) = document
         .compilation
-        .declaration_table()
+        .product_source_graph()?
+        .declarations()
         .declarations()
         .iter()
         .find(|declaration| declaration.syntax_anchor() == anchor.syntax())

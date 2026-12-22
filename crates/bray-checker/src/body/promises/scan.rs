@@ -399,8 +399,8 @@ impl<'body> PromiseScan<'body> {
 
                     self.unit
                         .storage(place.storage())
-                        .and_then(|storage| storage.kind().static_declaration())
-                        .is_some_and(|declaration| permitted.includes_static(declaration, place.projections()))
+                        .and_then(|storage| storage.kind().static_reference())
+                        .is_some_and(|reference| permitted.includes_static(reference, place.projections()))
                 }
             })
     }

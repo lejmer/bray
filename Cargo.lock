@@ -494,13 +494,18 @@ dependencies = [
 name = "bray-messages"
 version = "0.0.0"
 dependencies = [
+ "bray-base",
  "bray-diagnostics",
  "bray-profile",
  "bray-runtime-abi",
  "bray-source",
  "bray-syntax",
  "bray-test-protocol",
+ "language-tags",
  "prose-style",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -810,6 +815,8 @@ name = "brayc"
 version = "0.0.0"
 dependencies = [
  "bray-driver",
+ "bray-messages",
+ "bray-testing",
  "mimalloc",
 ]
 
@@ -1353,6 +1360,12 @@ dependencies = [
  "futures-util",
  "wasm-bindgen",
 ]
+
+[[package]]
+name = "language-tags"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d4345964bb142484797b161f473a503a434de77149dd8c7427788c6e13379388"
 
 [[package]]
 name = "lazy_static"
@@ -2476,6 +2489,7 @@ dependencies = [
  "bray-formatter",
  "bray-linker",
  "bray-llvm-toolchain",
+ "bray-messages",
  "bray-native-artifact",
  "bray-numeric",
  "bray-package-interface",
