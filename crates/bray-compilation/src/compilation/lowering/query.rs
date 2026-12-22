@@ -293,6 +293,8 @@ impl Compilation {
         let mir =
             self.remove_empty_admissions(result.map_err(lowering_error)?, cleanup.result().value(), cancellation)?;
 
+        let mir = self.with_stated_refinements(mir, unit.result().value(), cancellation)?;
+
         Ok(Ok((mir, diagnostics)))
     }
 

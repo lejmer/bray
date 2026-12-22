@@ -488,14 +488,16 @@ impl<'body> PromiseScan<'body> {
             return None;
         }
 
-        // A declaration's own promises say more than the type of the called function value.
-        let entries = self.code.promised.get(&(id, property)).cloned().unwrap_or_else(|| {
-            body.execution_promises()
-                .iter()
-                .filter(|promise| promise.properties().iter().any(|declared| declared.implies(property)))
-                .filter_map(|promise| promise.entry().iter().map(|entry| entry.condition()).collect())
-                .collect::<PromisedEntries>()
-        });
+        // The declaration that the call selects has promises of its own.
+        let declared = self.code.promised.get(&(id, property)).into_iter().flatten().cloned();
+
+        let stated = body
+            .execution_promises()
+            .iter()
+            .filter(|promise| promise.promises(property))
+            .filter_map(|promise| promise.entry().iter().map(|entry| entry.condition()).collect());
+
+        let entries = declared.chain(stated).collect::<PromisedEntries>();
 
         if !entries.is_empty() {
             return Some((Cause::Unproven, Excuse::Promised(entries)));
