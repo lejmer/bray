@@ -1211,6 +1211,14 @@ impl DiagnosticKind {
                     DiagnosticNoteKind::StoreBorrowElsewhere
                 ),
             ),
+            Self::CheckingBorrowedPartEndsFirst => Self::quality_source(
+                &[],
+                related_note_components!(
+                    &[],
+                    DiagnosticRelatedLocationKind::DependencyStorageOrigin,
+                    DiagnosticNoteKind::PutBorrowedPartFirst
+                ),
+            ),
             Self::CheckingHiddenBorrowStore => Self::quality_source(
                 &[],
                 related_note_components!(

@@ -363,6 +363,32 @@ impl LoanState {
         into.union_with(&held.inside);
     }
 
+    /// Returns each smallest part of a storage that can hold a borrow, with every loan that it may hold or lead to.
+    pub(in crate::body) fn held_by_parts(
+        &self,
+        loans: &Loans<'_>,
+        storage: MirStorageId,
+    ) -> Vec<(Box<[MirProjection]>, DenseSet<LoanId>)> {
+        let mut parts = Vec::new();
+
+        if let Some(row) = loans.rows.storage(storage) {
+            loans.rows.add_smallest_parts(row, &mut Vec::new(), &mut Vec::new(), &mut parts);
+        }
+
+        parts
+            .into_iter()
+            .filter(|(_, _, ty)| loans.carries_borrows(*ty))
+            .map(|(rows, path, _)| {
+                let mut held = self.at(loans, rows).flat();
+
+                held.own.union_with(&held.inside);
+                self.close_over_referents(loans, &mut held.own);
+
+                (path, held.own)
+            })
+            .collect()
+    }
+
     /// Returns the loans that point into the storage of an input although an `isolated(...)` postcondition of the body's
     /// declaration says that nothing the other input reaches does, with the position of that input. For what lies
     /// outside the program it takes everything stored outside the body, which includes the storage of callers.

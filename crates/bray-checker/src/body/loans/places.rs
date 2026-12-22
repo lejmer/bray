@@ -14,7 +14,7 @@ use super::super::facts::BodyFacts;
 use super::declared::{BorrowRules, InputBorrows, SharedChanges, StoredBorrows};
 use super::model::{Loan, LoanId, LoanOrigin};
 use super::parts::{CallPart, Parts};
-use super::rows::{PlaceRows, Rows};
+use super::rows::{PlaceRows, Rows, array_position};
 use super::state::{before_reference, is_behind_reference, reference_depth};
 
 /// The loans of one body, one for each borrow of the program and for what the inputs lead to, and what can hold them.
@@ -699,6 +699,11 @@ impl<'body> Loans<'body> {
     /// Returns whether what a loan borrows is storage of a caller or of the program, as far as the loan itself tells.
     pub(in crate::body) fn is_outside(&self, loan: LoanId) -> bool {
         !self.loan(loan).is_made_by_body() || !self.loan(loan).is_behind_reference() && self.outlives_body(loan)
+    }
+
+    /// Returns the position of the array element that a projection selects, when the body doesn't calculate it.
+    pub(in crate::body) fn element_position(&self, projection: &MirProjection) -> Option<u32> {
+        array_position(projection.kind(), projection.source_type(), self.values)
     }
 
     /// Returns whether a value of a type can contain a borrow.

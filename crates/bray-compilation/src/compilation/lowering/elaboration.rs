@@ -1,12 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
+use bray_bound_tree::AsyncStorageCleanupRequirement;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind, StoragePlan};
 use bray_checker::body::{
-    BodyFacts, BodyLoans, BodyTerms, BorrowRules, Obligations, PredicateCondition, UnprovenClauses, changed_inputs,
-    escaping_borrows, has_raw_accesses, incomplete_ends, missing_proof_diagnostics, mutually_borrowing_owners,
-    raw_accesses, rejected_accesses, unproven_isolation_diagnostics, unproven_requirement_diagnostics,
-    unproven_value_diagnostics, witness_transfer_diagnostics,
+    BodyFacts, BodyLoans, BodyTerms, BorrowRules, Obligations, PartEnds, PredicateCondition, UnprovenClauses,
+    borrowed_ended_parts, changed_inputs, escaping_borrows, has_raw_accesses, incomplete_ends,
+    missing_proof_diagnostics, mutually_borrowing_owners, raw_accesses, rejected_accesses,
+    unproven_isolation_diagnostics, unproven_requirement_diagnostics, unproven_value_diagnostics,
+    witness_transfer_diagnostics,
 };
 use bray_checker::{
     CheckerQueryResult, CheckerUnitView, SemanticUnitContext, escaping_borrow_diagnostics, incomplete_end_diagnostics,
@@ -357,6 +359,26 @@ impl Compilation {
             return self
                 .check_unit(key, cancellation, |request| {
                     Ok(mutual_borrow_diagnostics(request, mir, &mutual))
+                })
+                .map(Err);
+        }
+
+        let cleanup = self.storage_cleanup_with_cancellation(key.clone(), cancellation)?;
+
+        let ends = PartEnds {
+            parts: &|ty| self.cleanup_parts(ty),
+            needs_cleanup: &|ty| match cleanup.result().value().cleanup_type(ty) {
+                Some(shape) => shape.cleanup() != AsyncStorageCleanupRequirement::None,
+                None => may_need_cleanup(constants, known, ty),
+            },
+        };
+
+        let ended_parts = borrowed_ended_parts(ownership, &ends)?;
+
+        if !ended_parts.is_empty() {
+            return self
+                .check_unit(key, cancellation, |request| {
+                    Ok(escaping_borrow_diagnostics(request, &ended_parts, |_| None, |_| false))
                 })
                 .map(Err);
         }
