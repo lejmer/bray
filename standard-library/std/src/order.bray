@@ -16,9 +16,8 @@ trait OrderedSequence
     func find(pos value: &Element) -> usize?
     {
         let count: usize = self.order_length();
-        let mut index: usize = 0;
 
-        while index < count
+        for index in 0..count
         {
             if self.compare_value(index, value) == Ordering.Equal
             {
@@ -28,8 +27,6 @@ trait OrderedSequence
 
                 return result;
             }
-
-            index += 1;
         }
 
         return none;
@@ -67,9 +64,8 @@ trait OrderedSequence
     mut func sort_stable() -> unit
     {
         let count: usize = self.order_length();
-        let mut index: usize = 1;
 
-        while index < count
+        for index in 1..count
         {
             let mut current: usize = index;
 
@@ -83,8 +79,6 @@ trait OrderedSequence
                 self.swap_indices(current - 1, current);
                 current -= 1;
             }
-
-            index += 1;
         }
     }
 

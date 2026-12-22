@@ -781,15 +781,14 @@ trusted func stack_and_queue_are_explicit_deque_adapters() -> Result<unit, std.m
 trusted func hash_map_supports_growth_replacement_and_removal() -> Result<unit, std.memory.MemoryLayoutError>
 {
     let mut map: std.collection.HashMap<u64, u64> = try std.collection.HashMap<u64, u64>(capacity = 2);
-    let mut key: u64 = 0;
 
-    while key < 128
+    let key_count: u64 = 128;
+
+    for key in 0..key_count
     {
         let replaced: u64? = try map.insert(key, key * 10);
 
         std.testing.assert_absent<u64>(replaced);
-
-        key += 1;
     }
 
     assert(map.length() == 128);
@@ -822,9 +821,9 @@ trusted func hash_map_preserves_owned_keys_and_values_across_every_teardown_path
         OwnedHashValue
     >(capacity = 1);
 
-    let mut identity: u64 = 0;
+    let entry_count: u64 = 32;
 
-    while identity < 32
+    for identity in 0..entry_count
     {
         let key: OwnedHashValue = try owned_hash_value(identity, 1);
 
@@ -833,8 +832,6 @@ trusted func hash_map_preserves_owned_keys_and_values_across_every_teardown_path
         let replaced: OwnedHashValue? = try map.insert(key, value);
 
         std.testing.assert_absent<OwnedHashValue>(replaced);
-
-        identity += 1;
     }
 
     let replacement_key: OwnedHashValue = try owned_hash_value(7, 207);
@@ -860,17 +857,15 @@ trusted func hash_map_preserves_owned_keys_and_values_across_every_teardown_path
             OwnedHashValue
         >(capacity = 1);
 
-        identity = 0;
+        let partial_count: u64 = 8;
 
-        while identity < 8
+        for identity in 0..partial_count
         {
             let key: OwnedHashValue = try owned_hash_value(identity, 1);
 
             let value: OwnedHashValue = try owned_hash_value(identity + 10, 2);
 
             _ = try partially_consumed.insert(key, value);
-
-            identity += 1;
         }
 
         let mut cursor: std.collection.HashMapMoveCursor<OwnedHashValue, OwnedHashValue> = partially_consumed(
@@ -945,13 +940,12 @@ trusted func hash_map_produces_mutable_iteration_entries() -> Result<unit, std.m
 trusted func hash_map_supports_shared_and_consuming_iteration() -> Result<unit, std.memory.MemoryLayoutError>
 {
     let mut map: std.collection.HashMap<u64, u64> = try std.collection.HashMap<u64, u64>();
-    let mut inserted: u64 = 0;
 
-    while inserted < 128
+    let entry_count: u64 = 128;
+
+    for inserted in 0..entry_count
     {
         _ = try map.insert(inserted, inserted * 10);
-
-        inserted += 1;
     }
 
     let mut visited: usize = 0;
@@ -1020,9 +1014,10 @@ trusted func hash_map_supports_shared_and_consuming_iteration() -> Result<unit, 
 trusted func hash_map_backshift_deletion_preserves_collision_clusters() -> Result<unit, std.memory.MemoryLayoutError>
 {
     let mut map: std.collection.HashMap<CollisionKey, u64> = try std.collection.HashMap<CollisionKey, u64>();
-    let mut value: u64 = 0;
 
-    while value < 64
+    let key_count: u64 = 64;
+
+    for value in 0..key_count
     {
         _ = try map.insert(
             {
@@ -1030,13 +1025,9 @@ trusted func hash_map_backshift_deletion_preserves_collision_clusters() -> Resul
             },
             value,
         );
-
-        value += 1;
     }
 
-    value = 0;
-
-    while value < 64
+    for value in 0..key_count
     {
         let key: CollisionKey =
         {
@@ -1049,13 +1040,9 @@ trusted func hash_map_backshift_deletion_preserves_collision_clusters() -> Resul
 
             assert(removed == value);
         }
-
-        value += 1;
     }
 
-    value = 0;
-
-    while value < 64
+    for value in 0..key_count
     {
         let key: CollisionKey =
         {
@@ -1072,11 +1059,9 @@ trusted func hash_map_backshift_deletion_preserves_collision_clusters() -> Resul
 
             assert(retained == value);
         }
-
-        value += 1;
     }
 
-    while value < 128
+    for value in key_count..128
     {
         _ = try map.insert(
             {
@@ -1084,8 +1069,6 @@ trusted func hash_map_backshift_deletion_preserves_collision_clusters() -> Resul
             },
             value,
         );
-
-        value += 1;
     }
 
     assert(map.length() == 106);
@@ -1097,9 +1080,10 @@ trusted func hash_map_backshift_deletion_preserves_collision_clusters() -> Resul
 trusted func hash_set_uses_value_storage_for_replace_take_and_iteration() -> Result<unit, std.memory.MemoryLayoutError>
 {
     let mut set: std.collection.HashSet<CollisionKey> = try std.collection.HashSet<CollisionKey>(capacity = 4);
-    let mut value: u64 = 0;
 
-    while value < 48
+    let value_count: u64 = 48;
+
+    for value in 0..value_count
     {
         assert(
             try set.insert(
@@ -1108,8 +1092,6 @@ trusted func hash_set_uses_value_storage_for_replace_take_and_iteration() -> Res
                 }
             )
         );
-
-        value += 1;
     }
 
     let replaced: CollisionKey = std.testing.assert_present(
@@ -1193,15 +1175,13 @@ trusted func hash_set_preserves_owned_values_across_every_teardown_path() -> Res
 {
     let mut set: std.collection.HashSet<OwnedHashValue> = try std.collection.HashSet<OwnedHashValue>(capacity = 1);
 
-    let mut identity: u64 = 0;
+    let value_count: u64 = 32;
 
-    while identity < 32
+    for identity in 0..value_count
     {
         let value: OwnedHashValue = try owned_hash_value(identity, 1);
 
         assert(try set.insert(value));
-
-        identity += 1;
     }
 
     let replacement: OwnedHashValue = try owned_hash_value(7, 207);
@@ -1223,15 +1203,13 @@ trusted func hash_set_preserves_owned_values_across_every_teardown_path() -> Res
             capacity = 1
         );
 
-        identity = 0;
+        let partial_count: u64 = 8;
 
-        while identity < 8
+        for identity in 0..partial_count
         {
             let value: OwnedHashValue = try owned_hash_value(identity, 1);
 
             assert(try partially_consumed.insert(value));
-
-            identity += 1;
         }
 
         let mut cursor: std.collection.HashSetMoveCursor<OwnedHashValue> = partially_consumed(Iterable).iterate();

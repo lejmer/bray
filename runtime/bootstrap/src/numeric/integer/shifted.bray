@@ -6,15 +6,13 @@ using std.numeric;
 trusted internal func shift_in_place(pos value: &mut Natural, pos count: u128)
 {
     let mut carry: u128 = 0;
-    let mut index: usize = 0;
 
-    while index < word_count(&value.*)
+    for index in 0..word_count(&value.*)
     {
         let combined: u128 = (word(&value.*, index) as u128) << count | carry;
 
         put(value, index, std.numeric.truncate_to<u64>(combined));
         carry = combined >> 64;
-        index += 1;
     }
 
     assert(carry == 0);
@@ -104,9 +102,8 @@ trusted internal func subtract_shifted(pos left: &mut [u64], pos right: &Natural
 {
     let base: u128 = 18446744073709551616;
     let mut borrow: u128 = 0;
-    let mut index: usize = 0;
 
-    while index < left.length()
+    for index in 0..left.length()
     {
         let a: u128 = left[index] as u128;
         let b: u128 = (shifted_word(right, index, shift, low_one) as u128) + borrow;
@@ -124,7 +121,6 @@ trusted internal func subtract_shifted(pos left: &mut [u64], pos right: &Natural
         }
 
         left[index] = std.numeric.truncate_to<u64>(difference);
-        index += 1;
     }
 
     assert(borrow == 0);

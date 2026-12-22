@@ -20,15 +20,11 @@ trait IteratorOperations
         with(Self: Iterator, Self(Iterator).Element == Element, disposable<Self(Iterator).Element>())
         borrows(&mut self)
     {
-        let mut current: usize = 0;
-
-        while current < index
+        for _ in 0..index
         {
             let skipped: Element? = self(Iterator).next();
 
             _ = skipped?;
-
-            current += 1;
         }
 
         let item: Element? = self(Iterator).next();

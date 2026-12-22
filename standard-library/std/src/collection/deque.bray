@@ -321,9 +321,8 @@ trusted internal func reallocate_deque<T>(
     let retained: usize = deque.count;
     let source_head: usize = deque.head;
     let source_capacity: usize = deque.capacity();
-    let mut moved: usize = 0;
 
-    while moved < retained
+    for moved in 0..retained
     {
         let source_index: usize = internal std.collection.ring.index(
             head = source_head,
@@ -334,8 +333,6 @@ trusted internal func reallocate_deque<T>(
         let value: T = internal std.collection.slot.take<T>(&mut deque.storage, index = source_index);
 
         internal std.collection.slot.write<T>(&mut replacement, value, index = moved);
-
-        moved += 1;
     }
 
     trusted internal std.memory.raw_buffer_replace<(T?)>(destination = &mut deque.storage, source = replacement);

@@ -159,9 +159,7 @@ trusted internal func prepare_provider(pos key: usize, pos binding: &ProviderBin
 
         if let ?dependencies = owner.dependencies
         {
-            let mut index: usize = 0;
-
-            while index < binding.dependency_count
+            for index in 0..binding.dependency_count
             {
                 let dependency: ProviderDependency =
                 {
@@ -170,16 +168,13 @@ trusted internal func prepare_provider(pos key: usize, pos binding: &ProviderBin
                 };
 
                 trusted internal std.memory.raw_buffer_push<ProviderDependency>(&mut dependencies, dependency);
-                index += 1;
             }
 
             let rows = trusted std.memory.initialized_slice_mut<ProviderDependency>(&mut dependencies);
 
             trusted sort_dependencies(rows);
 
-            index = 0;
-
-            while index < rows.length()
+            for index in 0..rows.length()
             {
                 if rows[index].handle.key == key || rows[index].handle.epoch == 0 || index != 0 && rows[
                     index - 1
@@ -187,8 +182,6 @@ trusted internal func prepare_provider(pos key: usize, pos binding: &ProviderBin
                 {
                     return Error(3);
                 }
-
-                index += 1;
             }
         }
         else
@@ -248,9 +241,8 @@ trusted internal func bind_dependencies(
         if let ?dependencies = owner.dependencies
         {
             let rows = trusted std.memory.initialized_slice_mut<ProviderDependency>(&mut dependencies);
-            let mut index: usize = 0;
 
-            while index < rows.length()
+            for index in 0..rows.length()
             {
                 if let ?products = host.products
                 {
@@ -263,8 +255,6 @@ trusted internal func bind_dependencies(
                             if product.state.phase matches Open && cell.epoch == rows[index].handle.epoch &&
                                 trusted provider_roots(&provider) < std.numeric.USIZE_MAX - 1
                             {
-                                index += 1;
-
                                 continue;
                             }
                         }
@@ -274,9 +264,7 @@ trusted internal func bind_dependencies(
                 return 3;
             }
 
-            index = 0;
-
-            while index < rows.length()
+            for index in 0..rows.length()
             {
                 if let ?products = host.products
                 {
@@ -288,8 +276,6 @@ trusted internal func bind_dependencies(
                         }
                     }
                 }
-
-                index += 1;
             }
         }
     }

@@ -225,9 +225,8 @@ trusted internal func clean_statics(pos cleanup: &mut PendingCleanup)
     {
         let entries = trusted std.memory.initialized_slice_mut<StaticOwner>(&mut statics);
         let count: usize = entries.length();
-        let mut index: usize = 0;
 
-        while index < count
+        for index in 0..count
         {
             if let Product(owner) = entries[index]
             {
@@ -245,8 +244,6 @@ trusted internal func clean_statics(pos cleanup: &mut PendingCleanup)
                     }
                 }
             }
-
-            index += 1;
         }
     }
 }

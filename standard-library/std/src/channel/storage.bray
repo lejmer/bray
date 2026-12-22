@@ -48,12 +48,9 @@ internal struct ChannelState<T>
 
             if length <= suffix
             {
-                let mut index: usize = 0;
-
-                while index < length
+                for index in 0..length
                 {
                     internal std.collection.swap_at<Uninit<T>>(&mut values, left = index, right = head + index);
-                    index += 1;
                 }
             }
             else
@@ -62,17 +59,13 @@ internal struct ChannelState<T>
 
                 if capacity - length >= suffix
                 {
-                    let mut index: usize = 0;
-
-                    while index < suffix
+                    for index in 0..suffix
                     {
                         internal std.collection.swap_at<Uninit<T>>(
                             &mut values,
                             left = prefix + index,
                             right = head + index
                         );
-
-                        index += 1;
                     }
 
                     internal std.collection.reverse_values<Uninit<T>>(&mut values, count = prefix);

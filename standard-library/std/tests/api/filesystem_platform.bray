@@ -206,12 +206,9 @@ trusted func native_directory_retains_an_entry_until_the_buffer_fits() -> Result
 
     assert(length as usize == expected_bytes.length());
 
-    let mut index: usize = 0;
-
-    while index < expected_bytes.length()
+    for index in 0..expected_bytes.length()
     {
         assert(name[index] == expected_bytes[index]);
-        index += 1;
     }
 
     let decoded: std.fs.FileMetadata = std.testing.assert_ok<std.fs.FileMetadata, std.io.IoError>(

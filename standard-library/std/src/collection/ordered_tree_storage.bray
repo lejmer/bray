@@ -50,9 +50,8 @@ trusted internal func ordered_tree_reallocate<Item>(
         );
 
         let source_capacity: usize = ordered_tree_capacity<Item>(&tree.*);
-        let mut index: usize = 0;
 
-        while index < source_capacity
+        for index in 0..source_capacity
         {
             let node: OrderedTreeNode = ordered_tree_node<Item>(&tree.*, index = index);
 
@@ -64,8 +63,6 @@ trusted internal func ordered_tree_reallocate<Item>(
 
                 destination_nodes[index] = node;
             }
-
-            index += 1;
         }
     }
 

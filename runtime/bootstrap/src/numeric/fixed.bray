@@ -33,14 +33,12 @@ internal func product(
     let factors: [u64; 2] = [std.numeric.truncate_to<u64>(a), std.numeric.truncate_to<u64>(a >> 64)];
     let multipliers: [u64; 2] = [std.numeric.truncate_to<u64>(b), std.numeric.truncate_to<u64>(b >> 64)];
     let mut result: [u64; 4] = [0; 4];
-    let mut row: usize = 0;
 
-    while row < 2
+    for row in 0..factors.length()
     {
         let mut carry: u128 = 0;
-        let mut column: usize = 0;
 
-        while column < 2
+        for column in 0..multipliers.length()
         {
             let index: usize = row + column;
 
@@ -48,11 +46,9 @@ internal func product(
 
             result[index] = std.numeric.truncate_to<u64>(combined);
             carry = combined >> 64;
-            column += 1;
         }
 
         result[row + 2] = std.numeric.truncate_to<u64>(carry);
-        row += 1;
     }
 
     return
@@ -67,12 +63,10 @@ internal func aligned(pos value: &Product, pos scale: i64) -> ([u64; 9], bool)
 {
     let mut result: [u64; 9] = [0; 9];
     let shift: i64 = value.scale - scale;
-    let mut index: usize = 0;
 
-    while index < 9
+    for index in 0..result.length()
     {
         result[index] = bray.runtime.bootstrap.numeric.integer.shifted_slice_word(&value.words[..], index, shift);
-        index += 1;
     }
 
     let mut exact: bool = true;
@@ -222,30 +216,23 @@ internal func divide_component(
     let mut u: [u64; 12] = [0; 12];
     let mut v: [u64; 12] = [0; 12];
     let mut q: [u64; 12] = [0; 12];
-    let mut index: usize = 0;
 
-    while index < a_count + 1
+    for index in 0..a_count + 1
     {
         u[index] = bray.runtime.bootstrap.numeric.integer.shifted_slice_word(
             &numerator.words[..],
             index,
             std.numeric.truncate_to<i64>(a_shift + normalization)
         );
-
-        index += 1;
     }
 
-    index = 0;
-
-    while index < b_count
+    for index in 0..b_count
     {
         v[index] = bray.runtime.bootstrap.numeric.integer.shifted_slice_word(
             &denominator.words[..],
             index,
             std.numeric.truncate_to<i64>(b_shift + normalization)
         );
-
-        index += 1;
     }
 
     let q_count: usize = a_count - b_count + 1;

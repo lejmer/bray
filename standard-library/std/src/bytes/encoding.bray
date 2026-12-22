@@ -6,12 +6,10 @@ using std.numeric;
 func u64_little_endian(pos value: u64) -> bytes<8>
 {
     let mut bytes: bytes<8> = [0; 8];
-    let mut index: usize = 0;
 
-    while index < 8
+    for index in 0..bytes.length()
     {
         bytes[index] = std.numeric.truncate_to<u8>(value >> index as u64 * 8);
-        index += 1;
     }
 
     return bytes;

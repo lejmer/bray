@@ -172,12 +172,9 @@ impl RecoveringWriterIo = RecoveringWriter(std.io.Writer)
             accepted = 2;
         }
 
-        let mut index: usize = 0;
-
-        while index < accepted
+        for index in 0..accepted
         {
             self.bytes[self.length + index] = source[index];
-            index += 1;
         }
 
         self.length += accepted;
@@ -227,12 +224,9 @@ impl CountingReaderIo = CountingReader(std.io.Reader)
         let available: usize = internal std.io.smaller(self.remaining, self.limit);
         let transferred: usize = internal std.io.smaller(requested, available);
 
-        let mut index: usize = 0;
-
-        while index < transferred
+        for index in 0..transferred
         {
             destination[index] = std.numeric.truncate_to<u8>(self.remaining - index);
-            index += 1;
         }
 
         self.calls += 1;

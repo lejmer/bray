@@ -49,16 +49,12 @@ internal func borrow_wide_string(pos units: &[WideChar]) -> Result<BorrowedWideS
         return Error(StringError.MissingTerminator);
     }
 
-    let mut index: usize = 0;
-
-    while index + 1 < count
+    for index in 0..count - 1
     {
         if wide_unit_is_nul(&units[index])
         {
             return Error(StringError.InteriorNul);
         }
-
-        index += 1;
     }
 
     return Ok(
@@ -100,17 +96,13 @@ struct OwnedWideString
             case Error(_) { return Error(StringError.Allocation); }
         };
 
-        let mut index: usize = 0;
-
-        while index < count
+        for code_unit in units.*
         {
-            match std.collection.push<WideChar>(&mut storage, units[index])
+            match std.collection.push<WideChar>(&mut storage, code_unit.*)
             {
                 case Ok(_) {}
                 case Error(_) { return Error(StringError.Allocation); }
             }
-
-            index += 1;
         }
 
         match std.collection.push<WideChar>(&mut storage, wide_char_exact(0))
@@ -138,17 +130,12 @@ struct OwnedWideString
 
 internal func wide_contains_nul(pos units: &[WideChar]) -> bool
 {
-    let count: usize = units.length();
-    let mut index: usize = 0;
-
-    while index < count
+    for code_unit in units.*
     {
-        if wide_unit_is_nul(&units[index])
+        if wide_unit_is_nul(code_unit)
         {
             return true;
         }
-
-        index += 1;
     }
 
     return false;

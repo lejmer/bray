@@ -19,11 +19,9 @@ trusted internal func decode_wide_string(pos value: &BorrowedWideString) -> Resu
         case Error(_) { return Error(StringError.Allocation); }
     };
 
-    let mut index: usize = 0;
-
-    while index < count
+    for code_unit in units.*
     {
-        let scalar: i32 = units[index].value();
+        let scalar: i32 = code_unit.value();
 
         if scalar < 0
         {
@@ -31,7 +29,6 @@ trusted internal func decode_wide_string(pos value: &BorrowedWideString) -> Resu
         }
 
         try internal append_wide_decoded_scalar(&mut bytes, scalar = std.numeric.truncate_to<u32>(scalar));
-        index += 1;
     }
 
     return internal decoded_wide_string(&bytes);

@@ -68,17 +68,13 @@ trusted internal func thread_storage_control_pointer<T>(
 internal func thread_name_contains_nul(pos name: &string) -> bool
 {
     let bytes: &[u8] = name.as_bytes();
-    let count: usize = bytes.length();
-    let mut index: usize = 0;
 
-    while index < count
+    for byte in bytes.*
     {
-        if bytes[index] == 0
+        if byte.* == 0
         {
             return true;
         }
-
-        index += 1;
     }
 
     return false;

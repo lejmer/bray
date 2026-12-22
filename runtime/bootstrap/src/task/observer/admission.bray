@@ -163,13 +163,12 @@ internal func storage_shape(
         0
     ];
 
-    let mut index: usize = 0;
+    let field_bytes: usize = 8;
 
-    while index < 8
+    for index in 0..field_bytes
     {
         identity[16 + index] = std.numeric.truncate_to<u8, usize>(bytes >> index * 8);
         identity[24 + index] = std.numeric.truncate_to<u8, usize>(alignment >> index * 8);
-        index += 1;
     }
 
     let descriptor: bray.runtime.bootstrap.storage.Descriptor =

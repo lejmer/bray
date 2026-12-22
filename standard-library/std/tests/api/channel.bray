@@ -301,26 +301,20 @@ async func endpoint_closure_preserves_unsent_values_and_terminal_receives()
 @test
 func concurrency_model_receiver_close_resolves_buffered_messages()
 {
-    let mut capacity: usize = 1;
+    let maximum_capacity: usize = 8;
 
-    while capacity <= 8
+    for capacity in 1..maximum_capacity + 1
     {
-        let mut head: usize = 0;
-
-        while head < capacity
+        for head in 0..capacity
         {
-            let mut length: usize = 0;
-
-            while length <= capacity
+            for length in 0..capacity + 1
             {
                 let (sender, receiver) = std.testing.assert_ok<
                     (std.channel.Sender<ChannelCleanupProbe>, std.channel.Receiver<ChannelCleanupProbe>),
                     std.channel.ChannelError
                 >(std.channel.bounded<ChannelCleanupProbe>(capacity = capacity));
 
-                let mut advanced: usize = 0;
-
-                while advanced < head
+                for _ in 0..head
                 {
                     std.testing.assert_ok<unit, std.channel.TrySendError<ChannelCleanupProbe>>(
                         trusted sender.try_send(
@@ -337,17 +331,14 @@ func concurrency_model_receiver_close_resolves_buffered_messages()
                         case Empty { assert(false); }
                         case Closed { assert(false); }
                     }
-
-                    advanced += 1;
                 }
 
                 core.atomic.store<u32, 4>(&CHANNEL_CLEANUP_COUNT, 0);
                 core.atomic.store<u32, 4>(&CHANNEL_CLEANUP_VALUES, 0);
 
-                let mut queued: usize = 0;
                 let mut expected: u32 = 0;
 
-                while queued < length
+                for _ in 0..length
                 {
                     std.testing.assert_ok<unit, std.channel.TrySendError<ChannelCleanupProbe>>(
                         trusted sender.try_send(
@@ -358,7 +349,6 @@ func concurrency_model_receiver_close_resolves_buffered_messages()
                         )
                     );
 
-                    queued += 1;
                     expected += 1;
                 }
 
@@ -371,13 +361,8 @@ func concurrency_model_receiver_close_resolves_buffered_messages()
                 trusted sender.close();
                 assert(core.atomic.load<u32, 1>(&CHANNEL_CLEANUP_COUNT) == expected);
                 assert(core.atomic.load<u32, 1>(&CHANNEL_CLEANUP_VALUES) == expected_values);
-                length += 1;
             }
-
-            head += 1;
         }
-
-        capacity += 1;
     }
 }
 

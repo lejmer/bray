@@ -281,12 +281,8 @@ trusted internal func advance_dispatch(
         return (bray.runtime.bootstrap.activation.empty_progress(), initial.execution, 3);
     }
 
-    let mut transitions: usize = 0;
-
-    while transitions < 256
+    for _ in 0..256
     {
-        transitions += 1;
-
         let (mut progress, unused, status) = trusted step_dispatch(owner, failure.stage != 0);
 
         _ = trusted bray.runtime.bootstrap.consume_record_values(unused, 0);

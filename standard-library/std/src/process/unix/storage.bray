@@ -42,11 +42,9 @@ trusted internal func spawn_storage(
         };
     }
 
-    let mut index: usize = 0;
-
-    while index < argument_count
+    for argument in arguments.*
     {
-        let span: &[u8] = arguments[index];
+        let span: &[u8] = argument.*;
 
         let length: usize = match internal native_text_length(span, allow_empty = true)
         {
@@ -59,16 +57,10 @@ trusted internal func spawn_storage(
             case Ok(value) { yield value; }
             case Error(status) { return Error(status); }
         };
-
-        index += 1;
     }
 
-    index = 0;
-
-    while index < environment_count
+    for entry in environment.*
     {
-        let entry: PlatformEnvironmentEntry = environment[index];
-
         let key_length: usize = match internal environment_key_length(entry.key)
         {
             case Ok(value) { yield value; }
@@ -86,8 +78,6 @@ trusted internal func spawn_storage(
             case Ok(value) { yield value; }
             case Error(status) { return Error(status); }
         };
-
-        index += 1;
     }
 
     let mut text: std.memory.RawBuffer<u8> = match std.memory.RawBuffer<u8>(capacity = total)
@@ -122,30 +112,22 @@ trusted internal func spawn_storage(
     }
 
     internal std.memory.initialize_spare<DataPointer<u8>>(&mut argument_pointers, executable_pointer);
-    index = 0;
 
-    while index < argument_count
+    for argument in arguments.*
     {
-        let span: &[u8] = arguments[index];
+        let span: &[u8] = argument.*;
         let copied: DataPointer<u8> = internal copy_native_text(&mut text, span);
 
         internal std.memory.initialize_spare<DataPointer<u8>>(&mut argument_pointers, copied);
-
-        index += 1;
     }
 
     internal std.memory.initialize_spare<DataPointer<u8>>(&mut argument_pointers, std.memory.null<u8>());
 
-    index = 0;
-
-    while index < environment_count
+    for entry in environment.*
     {
-        let entry: PlatformEnvironmentEntry = environment[index];
-        let copied: DataPointer<u8> = internal copy_environment_entry(&mut text, entry);
+        let copied: DataPointer<u8> = internal copy_environment_entry(&mut text, entry.*);
 
         internal std.memory.initialize_spare<DataPointer<u8>>(&mut environment_pointers, copied);
-
-        index += 1;
     }
 
     internal std.memory.initialize_spare<DataPointer<u8>>(&mut environment_pointers, std.memory.null<u8>());
@@ -173,16 +155,12 @@ trusted internal func native_text_length(
         return Error(internal std.platform.invalid_input_status());
     }
 
-    let mut index: usize = 0;
-
-    while index < length
+    for byte in text.*
     {
-        if text[index] == 0
+        if byte.* == 0
         {
             return Error(internal std.platform.invalid_input_status());
         }
-
-        index += 1;
     }
 
     return Ok(length);
@@ -196,16 +174,12 @@ trusted internal func environment_key_length(pos text: &[u8]) -> Result<usize, s
         case Error(status) { return Error(status); }
     };
 
-    let mut index: usize = 0;
-
-    while index < length
+    for byte in text.*
     {
-        if text[index] == 61
+        if byte.* == 61
         {
             return Error(internal std.platform.invalid_input_status());
         }
-
-        index += 1;
     }
 
     return Ok(length);

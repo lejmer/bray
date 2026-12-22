@@ -82,11 +82,10 @@ struct Generator
     mut func fill(pos destination: &mut [u8])
     {
         let count: usize = destination.length();
-        let mut index: usize = 0;
         let mut value: u64 = 0;
         let mut available: usize = 0;
 
-        while index < count
+        for index in 0..count
         {
             if available == 0
             {
@@ -98,7 +97,6 @@ struct Generator
 
             value >>= 8;
             available -= 1;
-            index += 1;
         }
     }
 }
@@ -151,14 +149,14 @@ async func fill_entropy_async(pos destination: &mut [u8]) -> Result<unit, Entrop
 internal func seed_word(pos seed: &bytes<32>, start: usize) -> u64
 {
     let mut value: u128 = 0;
-    let mut index: usize = 0;
     let mut multiplier: u128 = 1;
 
-    while index < 8
+    let byte_count: usize = 8;
+
+    for index in 0..byte_count
     {
         value += seed[start + index] as u128 * multiplier;
         multiplier *= 256;
-        index += 1;
     }
 
     return std.numeric.truncate_to<u64>(value);

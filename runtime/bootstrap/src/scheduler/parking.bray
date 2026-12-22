@@ -31,17 +31,14 @@ trusted internal func parking_withdrawal(pos pointer: DataPointer<Reference>, po
 trusted internal func prepare_signal(pos value: &Domain, pos state: &State) -> u32
 {
     let mut notifications: u32 = 0;
-    let mut group: usize = 0;
 
-    while group < 2
+    for group in 0..state.waiters.length()
     {
         if state.waiters[group] != 0 && core.atomic.load<u32, 1>(&value.signals[group]) == 0
         {
             core.atomic.store<u32, 4>(&value.signals[group], 1);
             notifications |= 1 << std.numeric.truncate_to<u32, usize>(group);
         }
-
-        group += 1;
     }
 
     return notifications;
@@ -87,9 +84,8 @@ trusted internal func register_parking(pos owner: &Reference) -> u32
     let value = trusted domain(owner);
     let mut guard = trusted lock(value);
     let state = guard.get();
-    let mut group: usize = 0;
 
-    while group < 2
+    for group in 0..state.waiters.length()
     {
         if core.atomic.load<u32, 1>(&value.signals[group]) == 0
         {
@@ -97,8 +93,6 @@ trusted internal func register_parking(pos owner: &Reference) -> u32
 
             return std.numeric.truncate_to<u32, usize>(group);
         }
-
-        group += 1;
     }
 
     // Both committed broadcasts are still being acknowledged, and no new waiter

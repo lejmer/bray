@@ -70,13 +70,10 @@ trusted internal func hash_table_filled_buffer<Value>(
     with(Value: Copyable)
 {
     let mut buffer: std.memory.RawBuffer<Value> = try std.memory.RawBuffer<Value>(capacity = bucket_count);
-    let mut initialized: usize = 0;
 
-    while initialized < bucket_count
+    for _ in 0..bucket_count
     {
         internal std.memory.initialize_spare<Value>(&mut buffer, value);
-
-        initialized += 1;
     }
 
     return Ok(buffer);
@@ -209,9 +206,7 @@ trusted internal func hash_table_find_hash<Item>(pos table: &HashTable<Item>, po
         case none { yield hash_table_bucket_index(hash, bucket_count); }
     };
 
-    let mut examined: usize = 0;
-
-    while examined < bucket_count
+    for _ in 0..bucket_count
     {
         if buckets[index] & HASH_TABLE_OCCUPIED == 0
         {
@@ -228,7 +223,6 @@ trusted internal func hash_table_find_hash<Item>(pos table: &HashTable<Item>, po
         }
 
         index = hash_table_next(index, bucket_count);
-        examined += 1;
     }
 
     return none;
@@ -294,9 +288,8 @@ trusted internal func hash_table_reallocate<Item>(
     let requested_capacity: usize = hash_table_bucket_capacity(bucket_count);
     let mut replacement: HashTable<Item> = try HashTable<Item>(capacity = requested_capacity);
     let source_bucket_count: usize = std.memory.capacity<usize>(&table.buckets);
-    let mut index: usize = 0;
 
-    while index < source_bucket_count
+    for index in 0..source_bucket_count
     {
         let occupied: bool = hash_table_occupied(&table.buckets, index = index);
 
@@ -304,8 +297,6 @@ trusted internal func hash_table_reallocate<Item>(
         {
             hash_table_transfer_at<Item>(&mut table.*, &mut replacement, index = index);
         }
-
-        index += 1;
     }
 
     table.count = 0;
@@ -383,15 +374,12 @@ trusted internal func hash_table_clear_storage<Item>(
     with(disposable<Item>())
 {
     let bucket_count = std.memory.capacity<usize>(&buckets.*);
-    let mut index: usize = 0;
 
-    while index < bucket_count
+    for index in 0..bucket_count
     {
         if hash_table_occupied(&buckets.*, index = index)
         {
             _ = hash_table_take_storage<Item>(buckets, items, index = index);
         }
-
-        index += 1;
     }
 }

@@ -491,9 +491,9 @@ func channel_close_finishes_each_panicking_element_once()
         std.channel.ChannelError
     >(std.channel.bounded<PanickingBufferElement>(capacity = 3));
 
-    let mut value: u8 = 0;
+    let value_count: u8 = 3;
 
-    while value < 3
+    for value in 0..value_count
     {
         std.testing.assert_ok<unit, std.channel.TrySendError<PanickingBufferElement>>(
             trusted sender.try_send(
@@ -503,8 +503,6 @@ func channel_close_finishes_each_panicking_element_once()
                 }
             )
         );
-
-        value += 1;
     }
 
     let caught: Result<unit, PanicReport> = catch

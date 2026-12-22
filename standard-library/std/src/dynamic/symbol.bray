@@ -55,16 +55,12 @@ internal func valid_symbol_name(pos name: &[u8]) -> bool
         return false;
     }
 
-    let mut index: usize = 0;
-
-    while index < count
+    for byte in name.*
     {
-        if name[index] == 0
+        if byte.* == 0
         {
             return false;
         }
-
-        index += 1;
     }
 
     return true;

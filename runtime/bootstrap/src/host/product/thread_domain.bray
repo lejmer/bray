@@ -23,14 +23,15 @@ internal struct ThreadDomain
 trusted internal func same_identity(pos left: Identity, pos right: Identity) -> bool
     executes(pure, total)
 {
-    let mut byte: usize = 0;
-
-    while byte < 32 && left.bytes[byte] == right.bytes[byte]
+    for byte in 0..left.bytes.length()
     {
-        byte += 1;
+        if left.bytes[byte] != right.bytes[byte]
+        {
+            return false;
+        }
     }
 
-    return byte == 32;
+    return true;
 }
 
 trusted internal func find_domain_record(
@@ -41,16 +42,13 @@ trusted internal func find_domain_record(
     uses(raw_memory)
 {
     let rows = trusted std.memory.initialized_slice_mut<ThreadDomain>(domains);
-    let mut index: usize = 0;
 
-    while index < rows.length()
+    for index in 0..rows.length()
     {
         if rows[index].key == key
         {
             return &mut rows[index];
         }
-
-        index += 1;
     }
 
     return none;
@@ -128,27 +126,20 @@ trusted internal func retire_thread_domains(pos input: &mut(bray.runtime.bootstr
             &mut storage.attachments
         );
 
-        let mut index: usize = 0;
-
-        while index < attachments.length()
+        for index in 0..attachments.length()
         {
             if let ?domains = attachments[index].domains
             {
                 let rows = trusted std.memory.initialized_slice_mut<ThreadDomain>(&mut domains);
-                let mut row: usize = 0;
 
-                while row < rows.length()
+                for row in 0..rows.length()
                 {
                     if rows[row].identity == 0 && rows[row].key == key
                     {
                         rows[row].key = 0;
                     }
-
-                    row += 1;
                 }
             }
-
-            index += 1;
         }
     }
 }
@@ -250,9 +241,8 @@ trusted internal func reserve_domain_locked(
     if let ?domains = attachment.domains
     {
         let rows = trusted std.memory.initialized_slice_mut<ThreadDomain>(&mut domains);
-        let mut index: usize = 0;
 
-        while index < rows.length()
+        for index in 0..rows.length()
         {
             if rows[index].identity == 0 && (rows[index].key == key || rows[index].key == 0)
             {
@@ -260,8 +250,6 @@ trusted internal func reserve_domain_locked(
 
                 break;
             }
-
-            index += 1;
         }
     }
 

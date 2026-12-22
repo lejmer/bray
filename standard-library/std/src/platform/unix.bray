@@ -62,16 +62,12 @@ trusted internal func environment_keys_equal(pos left: &[u8], pos right: &[u8]) 
         return false;
     }
 
-    let mut index: usize = 0;
-
-    while index < left.length()
+    for index in 0..left.length()
     {
         if left[index] != right[index]
         {
             return false;
         }
-
-        index += 1;
     }
 
     return true;
@@ -238,14 +234,12 @@ trusted internal func copy_native_text_list(pos mut cursor: NativeTextCursor) ->
     }
 
     let mut buffer: std.memory.RawBuffer<u8> = trusted internal prepare_native_text_copy(&mut cursor, capacity = total);
-    let mut index: usize = 0;
 
-    while index < length
+    for _ in 0..length
     {
         trusted internal copy_native_text_entry(&cursor, &mut buffer);
 
         trusted internal advance_native_text_cursor(&mut cursor);
-        index += 1;
     }
 
     return buffer;

@@ -262,13 +262,11 @@ trusted internal func digest(pos value: &bytes<32>) -> u32
 {
     let digits: bytes<16> = [48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 97, 98, 99, 100, 101, 102];
     let mut bytes: bytes<64> = [0; 64];
-    let mut index: usize = 0;
 
-    while index < 32
+    for index in 0..value.length()
     {
         bytes[index * 2] = digits[(value[index] / 16) as usize];
         bytes[index * 2 + 1] = digits[(value[index] % 16) as usize];
-        index += 1;
     }
 
     return write(&bytes[..]);
@@ -301,16 +299,12 @@ trusted internal func typed(pos source: bray.runtime.bootstrap.report.incident.S
 
 internal func first_failure(pos statuses: &[u32]) -> u32
 {
-    let mut index: usize = 0;
-
-    while index < statuses.length()
+    for index in 0..statuses.length()
     {
         if statuses[index] != 0
         {
             return statuses[index];
         }
-
-        index += 1;
     }
 
     return 0;

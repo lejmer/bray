@@ -51,9 +51,8 @@ trusted internal func registration_slot_locked(
         if let ?statics = domain.statics
         {
             let entries = trusted std.memory.initialized_slice_mut<StaticOwner>(&mut statics);
-            let mut index: usize = 0;
 
-            while index < entries.length()
+            for index in 0..entries.length()
             {
                 if let Product(owner) = entries[index]
                 {
@@ -93,8 +92,6 @@ trusted internal func registration_slot_locked(
                         return 0;
                     }
                 }
-
-                index += 1;
             }
         }
     }
@@ -123,9 +120,8 @@ trusted internal func declared_thread_registration(pos key: usize, pos identity:
             if let ?statics = product.statics
             {
                 let entries = trusted std.memory.initialized_slice_mut<StaticOwner>(&mut statics);
-                let mut index: usize = 0;
 
-                while index < entries.length()
+                for index in 0..entries.length()
                 {
                     if let ExactThread(selected, _) = entries[index]
                     {
@@ -134,8 +130,6 @@ trusted internal func declared_thread_registration(pos key: usize, pos identity:
                             return true;
                         }
                     }
-
-                    index += 1;
                 }
             }
         }
@@ -152,23 +146,19 @@ trusted internal func access_thread_dependencies(pos key: usize, pos identity: I
     uses(foreign_call)
 {
     let selected = trusted descriptor(key);
-    let mut ordinal: usize = 0;
 
-    while ordinal < selected.static_count
+    for ordinal in 0..selected.static_count
     {
         let owner = trusted selected.static_entry(ordinal);
 
         if same_identity(owner.identity, identity)
         {
-            let mut dependency: usize = 0;
-
-            while dependency < owner.dependency_count
+            for dependency in 0..owner.dependency_count
             {
                 let required = trusted owner.dependency(dependency);
-                let mut provider: usize = 0;
                 let mut found: bool = false;
 
-                while provider < selected.static_count
+                for provider in 0..selected.static_count
                 {
                     let entry = trusted selected.static_entry(provider);
 
@@ -183,22 +173,16 @@ trusted internal func access_thread_dependencies(pos key: usize, pos identity: I
 
                         break;
                     }
-
-                    provider += 1;
                 }
 
                 if !found
                 {
                     return false;
                 }
-
-                dependency += 1;
             }
 
             return true;
         }
-
-        ordinal += 1;
     }
 
     return false;
@@ -416,16 +400,13 @@ trusted internal func prepare_thread_templates(
             {
                 let entries = trusted std.memory.initialized_slice_mut<StaticOwner>(&mut statics);
                 let mut count: usize = 0;
-                let mut index: usize = 0;
 
-                while index < entries.length()
+                for index in 0..entries.length()
                 {
                     if entries[index] matches ExactThread(_, _)
                     {
                         count += 1;
                     }
-
-                    index += 1;
                 }
 
                 if count == 0
@@ -440,9 +421,7 @@ trusted internal func prepare_thread_templates(
                         trusted core.target.abort();
                     }
 
-                    index = 0;
-
-                    while index < entries.length()
+                    for index in 0..entries.length()
                     {
                         if let ExactThread(identity, order) = entries[index]
                         {
@@ -451,8 +430,6 @@ trusted internal func prepare_thread_templates(
                                 StaticOwner.ExactThread(identity, order)
                             );
                         }
-
-                        index += 1;
                     }
 
                     return 0;

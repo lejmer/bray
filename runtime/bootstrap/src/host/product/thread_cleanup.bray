@@ -210,9 +210,8 @@ trusted internal func cleanup_domains(pos identity: u64)
                     if let ?domains = attachment.domains
                     {
                         let rows = trusted std.memory.initialized_slice_mut<ThreadDomain>(&mut domains);
-                        let mut index: usize = 0;
 
-                        while index < rows.length()
+                        for index in 0..rows.length()
                         {
                             if rows[index].identity != 0
                             {
@@ -226,8 +225,6 @@ trusted internal func cleanup_domains(pos identity: u64)
 
                                 break;
                             }
-
-                            index += 1;
                         }
                     }
                 }
@@ -284,9 +281,8 @@ trusted internal func drain_detaching_domains(pos attachment: &bray.runtime.boot
                     if let ?domains = current.domains
                     {
                         let rows = trusted std.memory.initialized_slice<ThreadDomain>(&domains);
-                        let mut index: usize = 0;
 
-                        while index < rows.length()
+                        for index in 0..rows.length()
                         {
                             let row = &rows[index];
 
@@ -297,8 +293,6 @@ trusted internal func drain_detaching_domains(pos attachment: &bray.runtime.boot
 
                                 break;
                             }
-
-                            index += 1;
                         }
                     }
                 }
@@ -330,16 +324,13 @@ trusted internal func detaching_product(pos products: &(std.memory.RawBuffer<Pro
     if let ?entries = products
     {
         let rows = trusted std.memory.initialized_slice<Product>(&entries);
-        let mut index: usize = 0;
 
-        while index < rows.length()
+        for index in 0..rows.length()
         {
             if rows[index].key == key
             {
                 return rows[index].state.phase matches Detaching | WaitingForWorkers;
             }
-
-            index += 1;
         }
     }
 

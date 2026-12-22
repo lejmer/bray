@@ -28,16 +28,13 @@ trusted internal func find(pos pool: &mut bray.runtime.bootstrap.ReportPool, pos
     }
 
     let values = shapes(pool);
-    let mut index: usize = 0;
 
-    while index < values.length()
+    for index in 0..values.length()
     {
         if same_shape(&values[index].descriptor, descriptor)
         {
             return index + 1;
         }
-
-        index += 1;
     }
 
     return 0;
@@ -178,9 +175,8 @@ trusted internal func reserve(
     let skip: usize = shape.descriptor.align - (address & padding) & padding;
     let first: usize = shape.total + 1;
     let mut head: usize = shape.free;
-    let mut index: usize = 0;
 
-    while index < additional
+    for index in 0..additional
     {
         internal std.memory.initialize_spare<Slot>(
             &mut entries,
@@ -192,7 +188,6 @@ trusted internal func reserve(
         );
 
         head = first + index;
-        index += 1;
     }
 
     if let ?slabs = shape.slabs
@@ -224,16 +219,13 @@ trusted internal func can_release(pos pool: &mut bray.runtime.bootstrap.ReportPo
     }
 
     let values = shapes(pool);
-    let mut index: usize = 0;
 
-    while index < values.length()
+    for index in 0..values.length()
     {
         if values[index].credits != 0 || values[index].available != values[index].total
         {
             return false;
         }
-
-        index += 1;
     }
 
     return true;

@@ -192,13 +192,9 @@ trusted func remove<T>(pos list: &mut List<T>, index: usize) -> T?
         return none;
     }
 
-    let mut current: usize = index;
-
-    while current + 1 < current_length
+    for current in index..current_length - 1
     {
         swap_at<T>(&mut list.*, left = current, right = current + 1);
-
-        current += 1;
     }
 
     return pop<T>(&mut list.*);

@@ -52,12 +52,10 @@ trusted internal func table_constant(
 {
     let mut magnitude = bray.runtime.bootstrap.numeric.integer.zeroed(16);
     let destination = bray.runtime.bootstrap.numeric.integer.write_words(&mut magnitude);
-    let mut index: usize = 0;
 
-    while index < 16
+    for index in 0..words.length()
     {
         destination[index] = words[index];
-        index += 1;
     }
 
     return bray.runtime.bootstrap.numeric.number.round(

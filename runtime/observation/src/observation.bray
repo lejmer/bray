@@ -117,14 +117,12 @@ trusted internal func record(pos kind: u8, pos value: u64)
 
     let mut bytes: bytes<9> = [0; 9];
     let value_bytes: bytes<8> = std.bytes.u64_little_endian(value);
-    let mut index: usize = 0;
 
     bytes[0] = kind;
 
-    while index < 8
+    for index in 0..value_bytes.length()
     {
         bytes[index + 1] = value_bytes[index];
-        index += 1;
     }
 
     internal write_bytes(&bytes[..]);

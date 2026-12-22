@@ -275,17 +275,13 @@ trusted internal func same_provider(pos established: &LoadedProvider, pos incomi
                 return false;
             }
 
-            let mut index: usize = 0;
-
-            while index < left_rows.length()
+            for index in 0..left_rows.length()
             {
                 if left_rows[index].handle.key != right_rows[index].handle.key || left_rows[index].handle.epoch !=
                     right_rows[index].handle.epoch
                 {
                     return false;
                 }
-
-                index += 1;
             }
 
             return true;

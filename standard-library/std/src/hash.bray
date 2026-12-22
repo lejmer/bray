@@ -183,13 +183,9 @@ impl StringHashable = string(Hashable<Sink>)
 
         sink.write(count as u128);
 
-        let mut index: usize = 0;
-
-        while index < count
+        for byte in bytes.*
         {
-            sink.write(bytes[index] as u128);
-
-            index += 1;
+            sink.write(byte.* as u128);
         }
     }
 }

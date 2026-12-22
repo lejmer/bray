@@ -68,17 +68,13 @@ trusted internal func equals(
         return false;
     }
 
-    let mut index: usize = 0;
-
-    while index < left_length && index != std.numeric.USIZE_MAX
+    for index in 0..left_length
     {
         if trusted internal std.memory.byte_buffer_read(left_data, index = index) !=
             trusted internal std.memory.byte_buffer_read(right_data, index = index)
         {
             return false;
         }
-
-        index += 1;
     }
 
     return true;

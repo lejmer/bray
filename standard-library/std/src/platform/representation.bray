@@ -179,12 +179,11 @@ trusted internal func read_native_u64(pos pointer: DataPointer<u8>) -> u64
     uses(raw_memory)
 {
     let mut value: u64 = 0;
-    let mut index: usize = 0;
+    let byte_count: usize = 8;
 
-    while index < 8 && index != std.numeric.USIZE_MAX
+    for index in 0..byte_count
     {
         value |= trusted internal std.memory.byte_buffer_read(pointer, index = index) as u64 << index as u64 * 8;
-        index += 1;
     }
 
     return value;

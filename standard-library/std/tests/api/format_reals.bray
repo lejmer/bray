@@ -333,18 +333,15 @@ impl PartialRealSinkFormatting = PartialRealSink(std.format.Sink<RealFormatFailu
 {
     mut func write(pos source: &[u8]) -> Result<unit, RealFormatFailure>
     {
-        let mut index: usize = 0;
-
-        while index < source.length()
+        for byte in source.*
         {
             if self.accepted == self.limit
             {
                 return Error(RealFormatFailure.Stopped(self.accepted));
             }
 
-            self.storage[self.accepted] = source[index];
+            self.storage[self.accepted] = byte.*;
             self.accepted += 1;
-            index += 1;
         }
 
         return Ok(unit);

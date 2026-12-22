@@ -29,12 +29,10 @@ impl char
     {
         let length: usize = internal utf8_length(self);
         let mut bytes: bytes<4> = [0; 4];
-        let mut index: usize = 0;
 
-        while index < length
+        for index in 0..length
         {
             bytes[index] = internal utf8_byte(self, index = index);
-            index += 1;
         }
 
         return Utf8Encoding
