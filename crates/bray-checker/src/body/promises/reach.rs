@@ -4,8 +4,9 @@ use std::collections::BTreeSet;
 
 use bray_base::strongly_connected_components;
 use bray_ir::{
-    MirAsyncOperation, MirBlockId, MirOperand, MirOperationId, MirOperationKind, MirPatternPredicate, MirPlace,
-    MirPlaceEffect, MirProjection, MirTaskTerminalState, MirTerminatorKind, MirUnit, MirValueId,
+    MirAsyncOperation, MirBlockId, MirCall, MirOperand, MirOperationId, MirOperationKind, MirPatternPredicate,
+    MirPlace, MirPlaceEffect, MirProjection, MirStorageId, MirTaskTerminalState, MirTerminatorKind, MirUnit,
+    MirValueId,
 };
 use bray_symbols::BorrowKind;
 
@@ -215,15 +216,7 @@ fn cursor_step(unit: &MirUnit, block: MirBlockId) -> Option<CursorStep<'_>> {
                 return None;
             };
 
-            let MirOperand::Value(receiver) = call.arguments().first()?.value() else {
-                return None;
-            };
-
-            let (borrow, MirOperationKind::Borrow { kind: BorrowKind::Mutable, place }) =
-                defining_operation(unit, *receiver)?
-            else {
-                return None;
-            };
+            let (borrow, place) = stepped_cursor(unit, call)?;
 
             call.is_finite_step().then_some(CursorStep {
                 exhausted: unmatched.target(),
@@ -233,6 +226,54 @@ fn cursor_step(unit: &MirUnit, block: MirBlockId) -> Option<CursorStep<'_>> {
         }
         _ => None,
     }
+}
+
+/// Returns the cursor that a call of its `next` takes an element from, with the operation that lends the cursor to the call.
+pub(in crate::body) fn stepped_cursor<'unit>(
+    unit: &'unit MirUnit,
+    call: &MirCall,
+) -> Option<(MirOperationId, &'unit MirPlace)> {
+    let receiver = match call.arguments().first()?.value() {
+        MirOperand::Value(receiver) => *receiver,
+        MirOperand::Move(place) if place.projections().is_empty() => only_value(unit, place.storage())?,
+        _ => return None,
+    };
+
+    match defining_operation(unit, receiver)? {
+        (borrow, MirOperationKind::Borrow { kind: BorrowKind::Mutable, place }) => Some((borrow, place)),
+        _ => None,
+    }
+}
+
+/// Returns the value that a storage holds for the one operation that uses it.
+fn only_value(unit: &MirUnit, storage: MirStorageId) -> Option<MirValueId> {
+    let mut stored = None;
+    let mut uses = 0;
+
+    let mut visit = |used, _: &[MirProjection], _| uses += usize::from(used == storage);
+
+    for (_, block) in unit.blocks_with_ids() {
+        for id in block.operations() {
+            let kind = unit.operation(*id).expect("a block lists operations of its body").kind();
+
+            kind.for_each_place_effect(&mut visit);
+
+            if let MirOperationKind::Store { destination, value: MirOperand::Value(value), .. } = kind
+                && destination.storage() == storage
+                && destination.projections().is_empty()
+            {
+                stored = Some(*value);
+            }
+        }
+
+        let terminator = block.terminator().kind();
+
+        terminator.for_each_place_effect(&mut visit);
+        terminator.for_each_successor_edge(|successor| successor.for_each_place_effect(&mut visit));
+    }
+
+    // The store and the use.
+    stored.filter(|_| uses == 2)
 }
 
 /// Returns the operation that computes a value.

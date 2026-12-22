@@ -421,17 +421,20 @@ impl Compilation {
     }
 
     /// Returns what is known about the `const` functions, the default values and the statics that the proofs of a body
-    /// speak of.
+    /// speak of. The proofs also speak of the function that `named` has.
     pub(super) fn known_callees(
         &self,
         analysis: &BodyAnalysis<'_>,
         clauses: &BodyClauses<'_>,
+        named: Option<ConstantCallee>,
         cancellation: &CancellationToken,
     ) -> Result<KnownCallees, FactQueryError> {
         let constants = self.semantic_value_store()?;
 
-        let called = called_constants(constants, analysis.mir, clauses, analysis.predicates.values())
+        let mut called = called_constants(constants, analysis.mir, clauses, analysis.predicates.values())
             .map_err(FactQueryError::SemanticValueStore)?;
+
+        called.extend(named);
 
         let own = analysis.own.map(CallableSymbolId::into_any);
 

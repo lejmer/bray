@@ -18,7 +18,7 @@ struct List<T>
         return Ok(list);
     }
 
-    trusted func as_slice() -> &[T]
+    trusted const func as_slice() -> &[T]
         uses(raw_memory)
     {
         return trusted std.memory.initialized_slice<T>(&self.storage);
@@ -280,19 +280,18 @@ struct ReadCursor<T>
 {
     internal values: &[T];
     internal mut index: usize = 0;
-    internal count: usize;
 }
 
 impl ReadCursorIterator = ReadCursor<T>(Iterator)
 {
     type Element = &T;
 
-    mut func next() -> (&T)?
+    const mut func next() -> (&T)?
         borrows(self)
     {
         let index: usize = self.index;
 
-        if index >= self.count
+        if index >= self.values.length()
         {
             return none;
         }
@@ -315,12 +314,11 @@ impl ListReadIterable = &List<T>(Iterable)
     type Element = &T;
     type Cursor = ReadCursor<T>;
 
-    consume func iterate() -> ReadCursor<T>
+    const consume func iterate() -> ReadCursor<T>
     {
         let cursor: ReadCursor<T> =
         {
             values = self.as_slice(),
-            count = length<T>(self),
         };
 
         return cursor;
@@ -331,7 +329,6 @@ struct WriteCursor<T>
 {
     internal mut values: &mut [T];
     internal mut index: usize = 0;
-    internal count: usize;
 }
 
 impl WriteCursorIterator = WriteCursor<T>(Iterator)
@@ -342,7 +339,7 @@ impl WriteCursorIterator = WriteCursor<T>(Iterator)
     {
         let index: usize = self.index;
 
-        if index >= self.count
+        if index >= self.values.length()
         {
             return none;
         }
@@ -367,12 +364,9 @@ impl ListWriteIterable = &mut List<T>(Iterable)
 
     consume func iterate() -> WriteCursor<T>
     {
-        let count: usize = self.storage.initialized;
-
         let cursor: WriteCursor<T> =
         {
             values = self.as_slice_mut(),
-            count = count,
         };
 
         return cursor;

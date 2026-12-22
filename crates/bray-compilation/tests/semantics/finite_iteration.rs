@@ -1,5 +1,8 @@
 use bray_diagnostics::DiagnosticKind;
-use bray_testing::{assert_goal_state_diagnostic_kind, assert_goal_state_diagnostic_outcome};
+use bray_testing::{
+    assert_goal_state_diagnostic, assert_goal_state_diagnostic_kind, assert_goal_state_diagnostic_outcome,
+    single_diagnostic,
+};
 
 use super::test_support::compilation;
 
@@ -138,6 +141,245 @@ fn a_generic_finite_cursor_finds_its_iterator_through_its_constraints() {
 }
 
 #[test]
+fn a_cursor_ends_with_the_slice_in_it() {
+    for (next, valid) in [
+        (
+            "if self.index >= self.values.length() { return none; } self.index += 1; return true;",
+            true,
+        ),
+        (
+            "if self.values.length() == 0 { return none; } self.values = &self.values[1..]; return true;",
+            true,
+        ),
+        ("if self.index >= self.values.length() { return none; } return true;", false),
+        (
+            "if self.index > self.values.length() { return none; } self.index += 1; return true;",
+            true,
+        ),
+        (
+            "if self.index == self.values.length() { return none; } self.index += 1; return true;",
+            false,
+        ),
+    ] {
+        let source = format!(
+            "module app;
+
+            struct Walk<T> {{ mut values: &[T]; mut index: usize; }}
+
+            impl WalkIterator = Walk<T>(Iterator)
+            {{
+                type Element = bool;
+
+                mut func next() -> bool? {{ {next} }}
+            }}
+
+            impl WalkFinite = Walk<T>(FiniteIterator) {{}}"
+        );
+
+        assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingUnendingFiniteIterator),
+            &source,
+        );
+    }
+}
+
+/// A cursor that gives one element, which no number in its fields shows.
+fn once(next: &str, remaining: &str) -> String {
+    format!(
+        "module app;
+
+        struct Once {{ mut used: bool; }}
+
+        impl OnceIterator = Once(Iterator)
+        {{
+            type Element = bool;
+
+            mut func next() -> bool? executes(total) {{ {next} }}
+        }}
+
+        impl OnceFinite = Once(FiniteIterator)
+        {{
+            {remaining}
+        }}"
+    )
+}
+
+#[test]
+fn a_cursor_ends_when_fewer_elements_remain() {
+    let next = "if self.used { return none; } self.used = true; return true;";
+    let counted = "const func remaining() -> usize? executes(pure, total) { if self.used { return 0; } return 1; }";
+
+    for (next, remaining, valid) in [
+        (next, counted, true),
+        (
+            next,
+            "func remaining() -> usize?
+                executes(pure, total)
+                ensures(self.used || result matches ?1, !self.used || result matches ?0)
+            {
+                if self.used { return 0; }
+
+                return 1;
+            }",
+            true,
+        ),
+        // The last element can leave a cursor that doesn't say how many are left.
+        (
+            next,
+            "const func remaining() -> usize? executes(pure, total) { if self.used { return none; } return 1; }",
+            true,
+        ),
+        (next, "", false),
+        ("return true;", counted, false),
+        ("self.used = true; return true;", counted, false),
+        (
+            next,
+            "const func remaining() -> usize? executes(pure, total) { return 1; }",
+            false,
+        ),
+        (
+            next,
+            "const func remaining() -> usize? executes(pure, total) { if self.used { return 0; } return none; }",
+            false,
+        ),
+        // Without a promise, nothing is known about the result.
+        (
+            next,
+            "func remaining() -> usize? executes(pure, total) { if self.used { return 0; } return 1; }",
+            false,
+        ),
+    ] {
+        let source = once(next, remaining);
+
+        assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingUnendingFiniteIterator),
+            &source,
+        );
+    }
+}
+
+/// A cursor that takes its elements from another one.
+fn adapter(next: &str, constraints: &str) -> String {
+    format!(
+        "module app;
+
+        struct Adapter<I, E> {{ mut source: I; mut other: I; mut skipped: usize; }}
+
+        impl AdapterIterator = Adapter<I, E>(Iterator)
+            with(I: Iterator, I(Iterator).Element == E, disposable<E>())
+        {{
+            type Element = E;
+
+            mut func next() -> E? {{ {next} }}
+        }}
+
+        impl AdapterFinite = Adapter<I, E>(FiniteIterator)
+            with(I: Iterator, I(Iterator).Element == E, disposable<E>(){constraints})
+        {{
+        }}"
+    )
+}
+
+#[test]
+fn a_cursor_ends_when_a_cursor_in_it_ends() {
+    let finite = ", I: FiniteIterator";
+    let forwards = "let item: E? = self.source(Iterator).next(); return item;";
+
+    for (next, constraints, valid) in [
+        (forwards, finite, true),
+        (forwards, "", false),
+        ("return self.source(Iterator).next();", finite, true),
+        (
+            "let item: E? = self.source(Iterator).next(); let value: E = item?; self.skipped = 7; return value;",
+            finite,
+            true,
+        ),
+        (
+            "while self.skipped > 0
+            {
+                let item: E? = self.source(Iterator).next();
+
+                match consume item
+                {
+                    case ?_ { self.skipped -= 1; }
+                    case none { return none; }
+                }
+            }
+
+            let item: E? = self.source(Iterator).next();
+
+            return item;",
+            finite,
+            true,
+        ),
+        // One cursor after the other.
+        (
+            "let item: E? = self.source(Iterator).next();
+
+            match consume item
+            {
+                case ?value { return value; }
+                case none { return self.other(Iterator).next(); }
+            }",
+            finite,
+            true,
+        ),
+        // An element from both cursors.
+        (
+            "let first: E? = self.source(Iterator).next();
+            let item: E? = self.other(Iterator).next();
+            _ = first;
+
+            return item;",
+            finite,
+            true,
+        ),
+    ] {
+        let source = adapter(next, constraints);
+
+        assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingUnendingFiniteIterator),
+            &source,
+        );
+    }
+}
+
+#[test]
+fn a_cursor_that_replaces_the_one_in_it_may_not_end() {
+    let source = countdown(
+        "self.left -= 1; return true;",
+        "impl CountdownFinite = Countdown(FiniteIterator) {}
+
+        struct Repeated { mut source: Countdown; }
+
+        impl RepeatedIterator = Repeated(Iterator)
+        {
+            type Element = bool;
+
+            mut func next() -> bool? executes(total)
+            {
+                let item = self.source.next();
+
+                if item matches none { self.source = Countdown { left = 3 }; }
+
+                return self.source.next();
+            }
+        }
+
+        impl RepeatedFinite = Repeated(FiniteIterator) {}",
+    );
+
+    assert_goal_state_diagnostic_outcome(
+        compilation(&source).check_diagnostics(),
+        Some(DiagnosticKind::CheckingUnendingFiniteIterator),
+        &source,
+    );
+}
+
+#[test]
 fn a_finite_cursor_implements_iterator() {
     let source = "module app;
 
@@ -182,4 +424,39 @@ fn a_fold_needs_bool_elements() {
         Some(DiagnosticKind::CheckingFoldElementNotBool),
         &source,
     );
+}
+
+#[test]
+fn a_fold_over_a_source_with_an_error_reports_only_that_error() {
+    let source = "module app; func every() -> bool { return all({ each item in missing { yield item; } }); }";
+
+    assert_goal_state_diagnostic(single_diagnostic(compilation(source).check_diagnostics()));
+
+    assert_goal_state_diagnostic_kind(compilation(source).check_diagnostics(), DiagnosticKind::BindingUnresolvedName);
+}
+
+#[test]
+fn a_predicate_iterates_over_finite_cursors() {
+    for (finite, valid) in [
+        ("impl CountdownFinite = Countdown(FiniteIterator) {}", true),
+        ("", false),
+    ] {
+        let source = countdown(
+            "self.left -= 1; return true;",
+            &format!(
+                "{finite}
+
+                predicate every(items: &Items) = all({{ each item in move items {{ yield item; }} }});"
+            ),
+        )
+        .replace("consume func", "const consume func")
+        .replace("mut func", "const mut func")
+        .replace("executes(total)", "");
+
+        assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+            &source,
+        );
+    }
 }

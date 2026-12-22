@@ -5,10 +5,12 @@ use std::collections::BTreeSet;
 use bray_bound_tree::{BoundSourceAnchor, StorageProjection};
 use bray_compiler_known::IntegerRepresentation;
 use bray_ir::{
-    MirBinaryOperator, MirOperand, MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirStorageId,
-    MirStorageKind, MirUnit,
+    MirBinaryOperator, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirProjection, MirProjectionKind,
+    MirStorageId, MirStorageKind, MirUnit,
 };
-use bray_symbols::{ConstantValueId, SemanticValueStore, SizeChange, TypeData, TypeId};
+use bray_symbols::{
+    CallableInstanceData, ConstantValueId, ImplementationInstanceId, SemanticValueStore, SizeChange, TypeData, TypeId,
+};
 
 use crate::body::dataflow::BodyLocation;
 use crate::body::parts::component;
@@ -68,7 +70,13 @@ pub fn input_sizes(
 
         if let Some(representation) = representation(ty) {
             numbers.insert(InputNumber { representation, value: NumberValue::Part(part) });
-        } else if matches!(constants.type_data(ty), TypeData::Slice(_)) {
+            return;
+        }
+
+        // A reference to a slice has the length of the slice.
+        let ty = constants.unborrowed_type(ty);
+
+        if matches!(constants.type_data(ty), TypeData::Slice(_)) {
             numbers.insert(InputNumber {
                 representation: IntegerRepresentation::TargetUnsigned,
                 value: NumberValue::Length(part, ty),
@@ -258,6 +266,15 @@ impl CalledWith {
     }
 }
 
+/// What can show that a cursor ends, besides the sizes of its own parts.
+#[derive(Clone, Debug, Default)]
+pub struct CursorProgress {
+    /// The calls that take an element from another cursor, one that is known to end.
+    pub steps: BTreeSet<MirOperationId>,
+    /// The function that says how many elements the cursor returns at most, with the type of its result.
+    pub remaining: Option<(CallableInstanceData, ImplementationInstanceId, TypeId)>,
+}
+
 /// How everything that each input of some code contains compares to what each input of other code contains, which leads to
 /// the first one.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -375,6 +392,19 @@ impl CallSizes {
     /// Returns a call about whose inputs nothing is known.
     pub const fn unknown(caller: usize, callee: usize, source: Option<BoundSourceAnchor>) -> Self {
         Self { caller, callee, source, changes: Vec::new() }
+    }
+
+    /// Adds how a further size, which only the declaration itself has, compares to what it was in the caller.
+    pub(in crate::body) fn add_own_size(&mut self, change: SizeChange) {
+        let mut changes = vec![SizeChange::Unknown; self.changes.len()];
+
+        changes.push(change);
+        self.changes.push(changes);
+    }
+
+    /// Returns how many sizes the inputs of the called declaration have.
+    pub(in crate::body) const fn callee_sizes(&self) -> usize {
+        self.changes.len()
     }
 
     /// Returns the position of the declaration that makes the call.

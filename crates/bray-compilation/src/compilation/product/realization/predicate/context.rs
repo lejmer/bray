@@ -144,17 +144,10 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
             })
             .collect::<Result<Vec<_>, _>>()?;
 
-        if let Some(provider) = bray_symbols::DefaultValueProvider::try_from_symbol(symbol) {
-            return self.predicate_default_call(provider, substitution, dispatch, &witnesses, inputs);
-        }
-
         if let Some(predicate) = PredicateDefinitionSymbolId::try_from_any(symbol) {
             return self
                 .predicate_application(bray_symbols::PredicateInstanceData::new(predicate, substitution), inputs);
         }
-
-        let definition =
-            CallableDefinitionId::try_new(symbol).expect("checked predicate call retains a callable declaration");
 
         let implementation = dispatch
             .and_then(|dispatch| match dispatch {
@@ -180,6 +173,13 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
             Some(requirement) => Some(bray_symbols::CallImplementation::Required(requirement)),
             None => implementation.map(bray_symbols::CallImplementation::Selected),
         };
+
+        if let Some(provider) = bray_symbols::DefaultValueProvider::try_from_symbol(symbol) {
+            return self.predicate_default_call(provider, substitution, implementation, &witnesses, inputs);
+        }
+
+        let definition =
+            CallableDefinitionId::try_new(symbol).expect("checked predicate call retains a callable declaration");
 
         self.predicate_instance_call(
             CallableInstanceData::new(definition, substitution),
@@ -233,7 +233,8 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
         implementation_witnesses: &[ImplementationInstanceId],
         inputs: Vec<MirOperand>,
     ) -> Result<(MirCall, Vec<TypeId>), Self::Error> {
-        let (signature, parameters) = self.predicate_callable_signature(callable)?;
+        let (signature, parameters) =
+            self.predicate_callable_signature(callable, implementation, implementation_witnesses)?;
 
         let binding = self.compilation.binding_context(self.cancellation)?;
 

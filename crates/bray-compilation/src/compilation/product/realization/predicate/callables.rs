@@ -1,12 +1,14 @@
-use bray_binder::{BindingQueryContext, SymbolQueryProvider};
+use bray_binder::BindingQueryContext;
+use bray_diagnostics::DiagnosticBag;
 use bray_ir::{MirCall, MirCallTarget, MirCallableReference, MirDefaultOwner, MirOperand};
 use bray_lowering::PredicateLoweringContext;
 use bray_symbols::{
-    CallableDefinitionId, CallableInstanceData, CallableSignature, CallableSignatureQuery, GenericSubstitutionId,
-    SymbolQueryRequest, TypeData, TypeId,
+    CallImplementation, CallableDefinitionId, CallableInstanceData, CallableSignature, GenericSubstitutionId,
+    ImplementationInstanceId, TypeData, TypeId,
 };
 
 use super::super::synthetic::CompilationSyntheticLoweringContext;
+use crate::compilation::checker::CompilationCheckerContext;
 use crate::compilation::{CodegenPreparationError, binder::binding_query_error};
 use crate::fact::FactQueryError;
 
@@ -14,37 +16,48 @@ impl CompilationSyntheticLoweringContext<'_> {
     pub(super) fn predicate_callable_signature(
         &self,
         callable: CallableInstanceData,
+        implementation: Option<CallImplementation>,
+        witnesses: &[ImplementationInstanceId],
     ) -> Result<(CallableSignature, Vec<TypeId>), CodegenPreparationError> {
         let binding = self.compilation.binding_context(self.cancellation)?;
+        let symbol = callable.definition().symbol();
 
-        let template = binding
-            .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(
-                callable.definition().callable_symbol(),
-            ))
-            .map_err(binding_query_error)?;
-
-        let constants = self.compilation.checked_constant_terms_for_templates_with_cancellation(
-            [template.value().callable_type(), template.value().result()],
-            self.cancellation,
-        )?;
-
-        for diagnostics in [template.diagnostics(), constants.diagnostics()] {
-            if diagnostics.has_errors() {
-                return Err(CodegenPreparationError::Diagnostics(diagnostics.clone()));
+        let contextual_self = match implementation {
+            Some(CallImplementation::Selected(implementation)) => {
+                self.compilation
+                    .implementation_self_context(symbol, implementation, self.cancellation)?
             }
+            Some(CallImplementation::Required(requirement)) => binding
+                .symbols()
+                .enclosing_self_type_context(symbol)
+                .map(|context| (context, requirement.subject())),
+            None => None,
+        };
+
+        let checker = CompilationCheckerContext::new(binding)
+            .with_implementation_witnesses(
+                witnesses
+                    .iter()
+                    .copied()
+                    .chain(implementation.and_then(CallImplementation::selected)),
+            )
+            .with_contextual_self(contextual_self)?;
+
+        let mut diagnostics = DiagnosticBag::new();
+
+        let signature =
+            self.compilation
+                .resolve_callable_signature_types(&binding, callable, &checker, &mut diagnostics)?;
+
+        if diagnostics.has_errors() {
+            return Err(CodegenPreparationError::Diagnostics(diagnostics));
         }
 
-        let signature = bray_checker::resolve_callable_signature_template(
-            self.values,
-            template.value(),
-            callable.substitution(),
-            constants.value(),
-        )
-        .expect("checked callable signature has its demanded constant inputs");
+        let signature = signature.expect("checked callable signature has its demanded constant inputs");
 
         let parameters = signature
             .input_types(self.values)
-            .map_err(crate::fact::FactQueryError::SemanticValueStore)?
+            .map_err(FactQueryError::SemanticValueStore)?
             .into_iter()
             .map(|ty| self.predicate_type(ty))
             .collect::<Result<_, _>>()?;
@@ -56,8 +69,8 @@ impl CompilationSyntheticLoweringContext<'_> {
         &self,
         provider: bray_symbols::DefaultValueProvider,
         substitution: GenericSubstitutionId,
-        dispatch: Option<&bray_bound_tree::CheckedTemplateDispatch>,
-        witnesses: &[bray_symbols::ImplementationInstanceId],
+        implementation: Option<CallImplementation>,
+        witnesses: &[ImplementationInstanceId],
         inputs: Vec<MirOperand>,
     ) -> Result<(MirCall, Vec<TypeId>), CodegenPreparationError> {
         let bray_symbols::DefaultValueProvider::CallableParameter(_) = provider else {
@@ -85,7 +98,7 @@ impl CompilationSyntheticLoweringContext<'_> {
 
         let callable = CallableInstanceData::new(definition, substitution);
 
-        let (signature, parameters) = self.predicate_callable_signature(callable)?;
+        let (signature, parameters) = self.predicate_callable_signature(callable, implementation, witnesses)?;
 
         let expected = usize::try_from(parameter.ordinal()).expect("parameter ordinal fits host")
             + usize::from(signature.receiver().is_some());
@@ -118,7 +131,7 @@ impl CompilationSyntheticLoweringContext<'_> {
             MirCallTarget::DefaultValue {
                 owner: MirDefaultOwner::Callable(bray_ir::MirCallableSelection::new(
                     MirCallableReference::new(callable, ty.abi()),
-                    dispatch.and_then(bray_bound_tree::CheckedTemplateDispatch::requirement),
+                    implementation.and_then(CallImplementation::required),
                     None,
                     witnesses.iter().copied(),
                 )),

@@ -2,9 +2,9 @@
 
 use bray_bound_tree::BoundUnitKey;
 use bray_checker::body::{
-    BodyOwnership, BodyTypes, KnownCallees, Obligations, calls_with_requirements, calls_with_trusted_guarantees,
-    calls_with_trusted_requirements, changed_types, evaluates_trusted, gets_trusted_evidence, limits_writes,
-    transfers_values,
+    BodyOwnership, BodyTypes, ConstantCallee, KnownCallees, Obligations, calls_with_requirements,
+    calls_with_trusted_guarantees, calls_with_trusted_requirements, changed_types, evaluates_trusted,
+    gets_trusted_evidence, limits_writes, transfers_values,
 };
 
 use super::super::Compilation;
@@ -27,6 +27,26 @@ pub(super) struct BodyProofs<'a> {
     pub(super) obligations: &'a Obligations<'a>,
 }
 
+/// What needs the proofs of a body.
+#[derive(Clone, Copy)]
+pub(super) enum ProofUse {
+    /// The body itself, when something in it needs a proof.
+    Body,
+    /// The check that a cursor ends, which also speaks of the cursor's `remaining` function when it has its own.
+    Cursor {
+        remaining: Option<ConstantCallee>,
+    },
+}
+
+impl ProofUse {
+    const fn named(self) -> Option<ConstantCallee> {
+        match self {
+            Self::Body => None,
+            Self::Cursor { remaining } => remaining,
+        }
+    }
+}
+
 impl Compilation {
     /// Derives what a body can prove.
     pub(super) fn with_proofs<T>(
@@ -36,16 +56,15 @@ impl Compilation {
         cancellation: &CancellationToken,
         check: impl FnOnce(&BodyProofs<'_>) -> Result<T, FactQueryError>,
     ) -> Result<T, FactQueryError> {
-        self.with_proofs_when(analysis, key, false, cancellation, check)
+        self.with_proofs_when(analysis, key, ProofUse::Body, cancellation, check)
     }
 
-    /// Like `with_proofs`, but prepares what proofs need even when nothing in the body itself needs a proof, when
-    /// `required` says so.
+    /// Like `with_proofs`, for proofs that `used` describes.
     pub(super) fn with_proofs_when<T>(
         &self,
         analysis: &BodyAnalysis<'_>,
         key: &BoundUnitKey,
-        required: bool,
+        used: ProofUse,
         cancellation: &CancellationToken,
         check: impl FnOnce(&BodyProofs<'_>) -> Result<T, FactQueryError>,
     ) -> Result<T, FactQueryError> {
@@ -62,7 +81,7 @@ impl Compilation {
         // checks, what must hold at the end of some blocks, union payloads, borrows of elements, trusted evidence about
         // the values that end, copies and partial moves of values that the body's trusted requirements speak of and what a
         // finalizer or a destructor requires need proofs, so other bodies skip their clauses.
-        let needs_proofs = required
+        let needs_proofs = matches!(used, ProofUse::Cursor { .. })
             || own_clauses.needs_proofs()
             || (is_cleanup_body(key) && !own_clauses.requires.is_empty())
             || (transfers_values(mir)
@@ -98,7 +117,7 @@ impl Compilation {
         };
 
         let (types, callees) = if needs_proofs {
-            self.proof_types(analysis, &mut own_clauses, compile_time, cancellation)?
+            self.proof_types(analysis, &mut own_clauses, compile_time, used.named(), cancellation)?
         } else {
             Default::default()
         };
@@ -123,6 +142,7 @@ impl Compilation {
         analysis: &BodyAnalysis<'_>,
         own_clauses: &mut OwnClauses,
         compile_time: bool,
+        named: Option<ConstantCallee>,
         cancellation: &CancellationToken,
     ) -> Result<(BodyTypes, KnownCallees), FactQueryError> {
         let BodyAnalysis { mir, loans, predicates, .. } = *analysis;
@@ -132,7 +152,7 @@ impl Compilation {
         // What a type requires can speak of values of other types, which require something too.
         let (types, callees) = loop {
             let clauses = own_clauses.as_body_clauses(compile_time);
-            let callees = self.known_callees(analysis, &clauses, cancellation)?;
+            let callees = self.known_callees(analysis, &clauses, named, cancellation)?;
             let context = self.checker_context_for(analysis.context.key(), cancellation)?;
 
             let types = BodyTypes::new(

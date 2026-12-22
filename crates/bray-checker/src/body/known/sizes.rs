@@ -133,41 +133,6 @@ impl BodyPremises<'_> {
         )
     }
 
-    /// Returns how the sizes of the inputs where the body returns compare to those where it started, at each of some
-    /// returns. Each return counts as a call from the body to itself.
-    pub(in crate::body) fn returned_sizes(
-        &self,
-        known: &KnownFacts,
-        sizes: &[InputSize],
-        returns: &[BodyLocation],
-    ) -> Vec<CallSizes> {
-        let inputs = self.inputs.iter().map(|input| input.entry.clone()).collect::<Vec<_>>();
-
-        returns
-            .iter()
-            .map(|location| {
-                let returned = self.terms.at(*location, |terms| {
-                    self.inputs.iter().map(|input| input.completed(terms)).collect::<Vec<_>>()
-                });
-
-                let results = self.results_at(known, *location);
-                let mut facts = self.at(known, *location);
-                let mut compared = CallSizes::unknown(0, 0, source(self.unit, *location));
-
-                let passed = PassedInputs {
-                    start: &inputs,
-                    next: &returned,
-                    inside: false,
-                    results: &results,
-                };
-
-                compared.changes = self.changes(&mut facts, sizes, sizes, passed);
-
-                compared
-            })
-            .collect()
-    }
-
     /// Returns what the inputs of called code hold when the call starts, as far as it's known.
     fn called_with(&self, location: BodyLocation, with: &CalledWith) -> Vec<ExecutionCondition> {
         match with {
@@ -187,7 +152,7 @@ impl BodyPremises<'_> {
     }
 
     /// Returns what the names known before a location were calculated from.
-    fn results_at(&self, known: &KnownFacts, location: BodyLocation) -> CalculatedFrom {
+    pub(super) fn results_at(&self, known: &KnownFacts, location: BodyLocation) -> CalculatedFrom {
         let mut results = CalculatedFrom::default();
 
         self.visit_facts_at(&known.blocks, location, &mut |fact| results.add(fact));
@@ -196,7 +161,7 @@ impl BodyPremises<'_> {
     }
 
     /// Returns, for each size of a called declaration, how it compares to each size of the caller.
-    fn changes(
+    pub(super) fn changes(
         &self,
         facts: &mut Facts,
         caller: &[InputSize],
@@ -276,7 +241,7 @@ impl BodyPremises<'_> {
 
     /// Returns how a size compares to an earlier one, given what shows that it compares in a certain way. Each
     /// alternative is enough.
-    fn ordered(
+    pub(super) fn ordered(
         &self,
         facts: &mut Facts,
         alternatives: impl Fn(BoundOperator) -> Vec<Vec<ExecutionCondition>>,
@@ -316,12 +281,12 @@ impl BodyPremises<'_> {
 
 /// What the inputs hold where a caller started, and what it passes on.
 #[derive(Clone, Copy)]
-struct PassedInputs<'a> {
-    start: &'a [ExecutionCondition],
-    next: &'a [ExecutionCondition],
+pub(super) struct PassedInputs<'a> {
+    pub(super) start: &'a [ExecutionCondition],
+    pub(super) next: &'a [ExecutionCondition],
     /// Whether the called declaration gets something inside of the value that it is passed.
-    inside: bool,
-    results: &'a CalculatedFrom,
+    pub(super) inside: bool,
+    pub(super) results: &'a CalculatedFrom,
 }
 
 /// Returns how what a value contains compares to what another one contained. `inside` says that something inside of it

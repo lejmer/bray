@@ -94,6 +94,9 @@ impl SkipIterator = Skip<I, E>(Iterator)
     }
 }
 
+impl SkipFinite = Skip<I, E>(FiniteIterator)
+    with(I: Iterator, I: FiniteIterator, I(Iterator).Element == E, disposable<E>()) {}
+
 impl EnumerateIterator = Enumerate<I, E>(Iterator)
     with(I: Iterator, I(Iterator).Element == E)
 {
@@ -118,3 +121,6 @@ impl EnumerateIterator = Enumerate<I, E>(Iterator)
         return result;
     }
 }
+
+impl EnumerateFinite = Enumerate<I, E>(FiniteIterator)
+    with(I: Iterator, I: FiniteIterator, I(Iterator).Element == E) {}

@@ -17,7 +17,7 @@ use bray_diagnostics::{
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    BorrowKind, CheckedConstraintKind, ImplementationCandidate, ImplementationInstanceData,
+    BorrowKind, CheckedConstraintKind, ExactSymbolId, ImplementationCandidate, ImplementationInstanceData,
     ImplementationRequirementKey, ImplementationSelection, NamedTypeSymbolId, StructSymbolId,
     TraitCallableMemberSymbolId, TraitSymbolId, TypeData, TypeId,
 };
@@ -125,12 +125,7 @@ impl Compilation {
 
         let binding_context = self.binding_context_for(key.unit(), cancellation)?;
 
-        let protocol = self.available_compiler_known_symbols().iteration_protocol().ok_or_else(|| {
-            SemanticQueryFailure::contract(
-                SemanticQueryContext::Fact(CompilationFactKey::IterationSource(key.clone())),
-                SemanticQueryViolation::Missing(SemanticDataKind::IterationProtocol),
-            )
-        })?;
+        let protocol = self.iteration_protocol()?;
 
         let source_type = source_type.ty();
 
@@ -228,6 +223,8 @@ impl Compilation {
                     selection.cursor_type(),
                 )
             }
+            // The source has an error of its own.
+            TypeData::Error => return Ok(None),
             _ => (
                 DiagnosticKind::CheckingFoldElementNotBool,
                 DiagnosticLabelKind::FoldElementNotBool,
@@ -259,13 +256,33 @@ impl Compilation {
         }))
     }
 
+    /// Returns the built-in `Iterable` and `Iterator` traits with their members.
+    pub(in crate::compilation) fn iteration_protocol(
+        &self,
+    ) -> Result<bray_symbols::CompilerKnownIterationProtocol, FactQueryError> {
+        Ok(self.available_compiler_known_symbols().iteration_protocol().ok_or_else(|| {
+            SemanticQueryFailure::contract(
+                SemanticQueryContext::Fact(CompilationFactKey::ProductSemantics),
+                SemanticQueryViolation::Missing(SemanticDataKind::IterationProtocol),
+            )
+        })?)
+    }
+
     /// Returns the built-in `FiniteIterator` trait.
     pub(in crate::compilation) fn finite_iterator_trait(&self) -> Result<TraitSymbolId, FactQueryError> {
-        Ok(bray_compiler_known::CompilerKnownDeclarationKey::try_new("FiniteIterator")
-            .and_then(|key| {
-                self.available_compiler_known_symbols()
-                    .declaration_symbol::<TraitSymbolId>(&key)
-            })
+        self.finite_iterator_symbol("FiniteIterator")
+    }
+
+    /// Returns the `remaining` function of the built-in `FiniteIterator` trait.
+    pub(in crate::compilation) fn finite_iterator_remaining(
+        &self,
+    ) -> Result<TraitCallableMemberSymbolId, FactQueryError> {
+        self.finite_iterator_symbol("FiniteIteratorRemaining")
+    }
+
+    fn finite_iterator_symbol<I: ExactSymbolId>(&self, key: &str) -> Result<I, FactQueryError> {
+        Ok(bray_compiler_known::CompilerKnownDeclarationKey::try_new(key)
+            .and_then(|key| self.available_compiler_known_symbols().declaration_symbol::<I>(&key))
             .ok_or_else(|| {
                 SemanticQueryFailure::contract(
                     SemanticQueryContext::Fact(CompilationFactKey::ProductSemantics),
@@ -275,7 +292,7 @@ impl Compilation {
     }
 
     /// Whether a cursor type implements `FiniteIterator` where the `evidence` constraints hold.
-    fn is_finite_cursor(
+    pub(in crate::compilation) fn is_finite_cursor(
         &self,
         binding_context: &CompilationBindingContext<'_>,
         cursor: TypeId,

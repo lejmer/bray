@@ -4,7 +4,7 @@ use bray_symbols::{
     CheckedConstraintKind, GenericConstraintObligationKey, GenericConstraintTemplate, GenericConstraintsQuery,
     GenericSubstitutionId, ImplementationCandidate, ImplementationRequirementKey, ImplementationSelection,
     PredicateSemanticSummary, ProofOutcome, SemanticValueStore, SymbolOrdinal, SymbolQueryRequest, TraitApplicationId,
-    TypeExpressionTemplate, TypeId,
+    TypeCondition, TypeExpressionTemplate, TypeId,
 };
 
 use super::super::Compilation;
@@ -143,7 +143,13 @@ impl Compilation {
 
                         continue;
                     }
-                    CheckedConstraintKind::Condition { .. } => return Ok(false),
+                    CheckedConstraintKind::Condition { condition, subject } => {
+                        if !self.declares_condition(evidence, (condition, subject), substitution, cancellation)? {
+                            return Ok(false);
+                        }
+
+                        continue;
+                    }
                 },
                 GenericConstraintTemplate::TraitSatisfaction { subject, application, .. } => {
                     let resolved =
@@ -179,6 +185,17 @@ impl Compilation {
 
                     continue;
                 }
+                GenericConstraintTemplate::Condition {
+                    condition,
+                    subject: TypeExpressionTemplate::Resolved(subject),
+                    ..
+                } => {
+                    if !self.declares_condition(evidence, (*condition, *subject), substitution, cancellation)? {
+                        return Ok(false);
+                    }
+
+                    continue;
+                }
                 GenericConstraintTemplate::TypeEquality { .. } | GenericConstraintTemplate::Condition { .. } => {
                     return Ok(false);
                 }
@@ -194,6 +211,35 @@ impl Compilation {
         }
 
         Ok(true)
+    }
+
+    /// Whether the type conditions that the declared constraints state show the one that a candidate requires.
+    fn declares_condition(
+        &self,
+        evidence: ConstraintEvidence<'_>,
+        (condition, subject): (TypeCondition, TypeId),
+        substitution: GenericSubstitutionId,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let premises = evidence
+            .declared
+            .iter()
+            .filter_map(|declared| match declared {
+                CheckedConstraintKind::Condition { condition, subject } => Some((*condition, *subject)),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+
+        if premises.is_empty() {
+            return Ok(false);
+        }
+
+        let subject = self
+            .semantic_value_store()?
+            .substitute_type(subject, substitution)
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        self.type_condition_holds(condition, subject, &premises, cancellation)
     }
 
     /// Returns the predicate that a candidate's source constraint states, when a declared constraint could state it too.

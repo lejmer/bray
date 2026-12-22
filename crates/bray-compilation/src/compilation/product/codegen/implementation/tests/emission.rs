@@ -1012,3 +1012,67 @@ fn closed_array_extents_reach_native_layout_and_cleanup() {
 
     assert_source_emits_valid_native_units(source, crate::BuildConfiguration::Development);
 }
+
+#[test]
+#[ignore = "tier:native"]
+fn contract_assertions_call_methods_of_generic_types() {
+    let items = r#"
+        module app;
+
+        struct Items<T> { values: &[T]; }
+
+        struct Walk<T> { values: &[T]; mut index: usize; }
+
+        trait Counted { const func amount() -> usize executes(pure, total); }
+
+        impl Items<T> { const func as_slice() -> &[T] { return self.values; } }
+
+        impl Items<T>(Counted)
+        {
+            const func amount() -> usize executes(pure, total) { return self.values.length(); }
+        }
+
+        impl WalkIterator = Walk<T>(Iterator)
+        {
+            type Element = &T;
+
+            const mut func next() -> (&T)? borrows(self)
+            {
+                let index: usize = self.index;
+
+                if index >= self.values.length() { return none; }
+
+                self.index = index + 1;
+
+                return &self.values[index];
+            }
+        }
+
+        impl WalkFinite = Walk<T>(FiniteIterator) {}
+
+        impl ItemsIterable = &Items<T>(Iterable)
+        {
+            type Element = &T;
+            type Cursor = Walk<T>;
+
+            const consume func iterate() -> Walk<T>
+            {
+                return Walk<T> { values = self.as_slice(), index = 0 };
+            }
+        }
+    "#;
+
+    for check in [
+        "func check(pos values: &Items<i32>) requires(assert(values.as_slice().length() > 0)) {}",
+        "func check(pos values: &Items<i32>) requires(assert(values(Counted).amount() > 0)) {}",
+        "func check<S>(pos values: &S) with(S: Counted) requires(assert(values(Counted).amount() > 0)) {}",
+        "predicate positive(values: &Items<i32>) = all({ each value in move values { yield value.* > 0; } });
+
+        func check(pos values: &Items<i32>) requires(assert(positive(values = values))) {}",
+    ] {
+        let source = format!("{items} {check} func caller(pos values: &Items<i32>) {{ check(values); }}");
+        let ir = library_ir(&source, bray_codegen::OptimizationLevel::None);
+
+        assert!(ir.contains("define "), "{check}: {ir}");
+    }
+}
