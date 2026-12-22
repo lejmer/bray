@@ -178,9 +178,7 @@ where
                 },
             ) => {
                 let Some(BoundPatternTarget::Surface(AnySymbolId::UnionVariant(variant))) = target else {
-                    for entry in pattern.entries() {
-                        self.push_recovered_entry(entry, &mut children);
-                    }
+                    self.push_recovered_children(pattern, &mut children);
 
                     return Ok(children);
                 };
@@ -224,13 +222,7 @@ where
                     }
                 }
             }
-            _ => {
-                for child in pattern.children() {
-                    children.patterns.insert(*child, (self.recovered_subject(), None));
-                }
-
-                children.is_recovered |= !pattern.children().is_empty();
-            }
+            _ => self.push_recovered_children(pattern, &mut children),
         }
 
         Ok(children)
@@ -261,6 +253,19 @@ where
 
         children.entries.push((subject, Some(projection)));
         children.is_recovered |= subject.is_recovered;
+    }
+
+    /// Gives every part of a pattern that doesn't fit its subject a type, so that the names it binds have one too.
+    fn push_recovered_children(&self, pattern: &BoundPattern, children: &mut PatternChildren) {
+        for child in pattern.children() {
+            children.patterns.insert(*child, (self.recovered_subject(), None));
+        }
+
+        children.is_recovered |= !pattern.children().is_empty();
+
+        for entry in pattern.entries().iter().filter(|entry| !entry.is_remaining()) {
+            self.push_recovered_entry(entry, children);
+        }
     }
 
     fn push_recovered_entry(&self, entry: &BoundPatternEntry, children: &mut PatternChildren) {

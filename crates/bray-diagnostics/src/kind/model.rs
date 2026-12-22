@@ -976,7 +976,7 @@ impl DiagnosticKind {
             Self::CheckingBorrowsEntryOwnedInput => 7175,
             Self::CheckingBrokenIsolation => 7176,
             Self::CheckingCircularBorrow => 7179,
-            Self::CheckingUnrestoredRawMove => 7184,
+            Self::CheckingUnrestoredRawMove => 7185,
             Self::CheckingMissingTrustBoundary => 7180,
             Self::CheckingRedundantTrustBoundary => 7181,
             Self::CheckingInapplicableMember => 7177,

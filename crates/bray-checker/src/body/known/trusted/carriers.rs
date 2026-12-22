@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use bray_bound_tree::StorageProjection;
 use bray_ir::MirBlockId;
-use bray_symbols::TypeData;
+use bray_symbols::{TypeData, TypeId};
 
 use super::model::{Carrier, HeldValue, HeldValues, TrustedConditions};
 use crate::body::dataflow::{BodyLocation, solve_backward};
@@ -93,7 +93,7 @@ impl TrustedConditions<'_, '_> {
     }
 
     /// Whether a value can have a copy. The term of a reference stands for what the reference reaches.
-    fn is_copyable(&self, value: &ExecutionCondition) -> bool {
+    pub(super) fn is_copyable(&self, value: &ExecutionCondition) -> bool {
         let mut whole = value;
 
         while let ExecutionConditionKind::Constructed(base, _) | ExecutionConditionKind::Tagged(_, base) = whole.kind()
@@ -113,7 +113,7 @@ impl TrustedConditions<'_, '_> {
         held.iter().any(|held| {
             carrier
                 .part_in(&held.value)
-                .is_some_and(|path| held.is_whole || self.is_behind_reference(&held.value, &path))
+                .is_some_and(|path| held.is_whole || self.owns_part(held.ty, &path) == Some(false))
         })
     }
 
@@ -167,21 +167,31 @@ impl TrustedConditions<'_, '_> {
         held.map_or(&[], |held| held)
     }
 
-    fn is_behind_reference(&self, value: &ExecutionCondition, path: &[StorageProjection]) -> bool {
-        let is_reference = |value: &ExecutionCondition| {
-            let ty = self.premises.groups.types().type_of(value);
+    /// Whether a value of a type owns the part that a path leads to, instead of reaching it through a borrow. `None` when
+    /// the types that the body uses don't tell.
+    pub(super) fn owns_part(&self, ty: TypeId, path: &[StorageProjection]) -> Option<bool> {
+        let types = self.premises.groups.types();
+        let mut whole = ty;
 
-            ty.is_some_and(|ty| matches!(self.premises.constants.type_data(ty), TypeData::Borrow { .. }))
-        };
+        for part in path {
+            whole = match self.premises.constants.type_data(whole) {
+                TypeData::Borrow { .. } => return Some(false),
+                TypeData::Nullable(held) => *held,
+                _ if types.is_reference(whole, *part) => return Some(false),
+                _ => types.part(whole, *part)?,
+            };
+        }
 
-        (0..=path.len()).any(|length| is_reference(&follow(value, &path[..length])))
+        Some(!matches!(self.premises.constants.type_data(whole), TypeData::Borrow { .. }))
     }
 
     /// Finds the values that the body has at each of its points and that can be carriers.
     pub(super) fn find_held(&mut self, owners: &BodyTerms<'_>) {
-        // What a type requires of a value holds only while the body has the value.
+        // What a type requires of a value holds only while the body has the value, and a denial says nothing about the
+        // other values that the body has.
         if self.evidence.iter().all(|evidence| evidence.carriers.is_empty())
             && !self.premises.clauses.require_trusted_of_values()
+            && !self.deny_predicates()
         {
             return;
         }
@@ -212,7 +222,7 @@ impl TrustedConditions<'_, '_> {
                 let mut values = Vec::new();
 
                 terms.visit_held(|holder, ty, term| {
-                    let ty = self.premises.constants.unborrowed_type(ty);
+                    let held = self.premises.constants.unborrowed_type(ty);
 
                     let is_whole = match holder {
                         Holder::Value(value) if !live.is_value_live(value) => return,
@@ -220,8 +230,8 @@ impl TrustedConditions<'_, '_> {
                         Holder::Input(path) => !gone.contains(&path),
                     };
 
-                    if !term.is_unknown() && !self.premises.trusted.copyable.contains(&ty) {
-                        values.push(HeldValue { value: term.clone(), is_whole });
+                    if !term.is_unknown() && !self.premises.trusted.copyable.contains(&held) {
+                        values.push(HeldValue { value: term.clone(), ty, is_whole });
                     }
                 });
 
