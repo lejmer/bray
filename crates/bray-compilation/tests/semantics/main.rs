@@ -53,6 +53,7 @@ mod execution_promises;
 mod expression_typing;
 mod field_borrows;
 mod finite_iteration;
+mod freed_memory;
 mod generator_borrows;
 mod generic_cleanup;
 mod generic_constants;

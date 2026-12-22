@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use bray_binder::SymbolQueryProvider;
 use bray_checker::body::{BodyClauses, BodyTypes, KnownCallees, PredicateCondition, trusted_predicates};
-use bray_ir::{MirPredicateReference, MirUnit};
+use bray_ir::{MirOperationKind, MirPredicateReference, MirUnit};
 use bray_symbols::{PredicateInstanceData, PredicateSignatureTemplateQuery, SymbolQueryRequest, TypeId};
 
 use super::super::Compilation;
@@ -57,8 +57,27 @@ impl Compilation {
         let pointer_free = self.types_without(types.described(), TypeContents::raw_pointers())?;
 
         let values = self.semantic_value_store()?;
-        let reached = types.described().iter().map(|ty| values.unborrowed_type(*ty)).collect();
+
+        let mut reached = types
+            .described()
+            .iter()
+            .map(|ty| values.unborrowed_type(*ty))
+            .collect::<BTreeSet<_>>();
+
         let unchanged_through_shared = self.types_without(&reached, TypeContents::shared_changes())?;
+
+        reached.extend(analysis.mir.operations().iter().filter_map(|operation| match operation.kind() {
+            MirOperationKind::Memory(memory) => memory.kind().stored_type(),
+            _ => None,
+        }));
+
+        let mut plain = BTreeSet::new();
+
+        for ty in reached {
+            if self.is_plain_data(ty, cancellation)? {
+                plain.insert(ty);
+            }
+        }
 
         let parameters =
             self.trusted_predicate_parameters(analysis.mir, clauses, analysis.predicates, callees, cancellation)?;
@@ -67,7 +86,7 @@ impl Compilation {
 
         Ok(types.with_trusted(
             (&context, analysis.context),
-            (pointer_free, unchanged_through_shared),
+            [pointer_free, unchanged_through_shared, plain],
             parameters,
         )?)
     }

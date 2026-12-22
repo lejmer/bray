@@ -421,6 +421,7 @@ using core.memory;
             func pack(pointer: DataPointer<u8>, bytes: usize, align: usize) -> std.memory.RawAllocation
                 requires(
                     trusted core.memory.owned_allocation(pointer = pointer, bytes = bytes, align = align),
+                    trusted core.memory.cleanup_resolved(pointer = pointer, count = bytes),
                     trusted core.memory.sole_ownership<u8>(pointer = pointer),
                 )
             {

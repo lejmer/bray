@@ -1,7 +1,9 @@
+use std::collections::BTreeSet;
 use std::collections::btree_map::Entry;
 use std::rc::Rc;
 
 use bray_ir::{MirBlockId, MirOperation, MirOperationId, MirOperationKind, MirSuccessor, MirTerminatorKind};
+use bray_symbols::TypeId;
 
 use super::model::{AssumptionId, Assumptions, Carrier, Claim, EvidenceId, HeldValue, Standing, TrustedConditions};
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis};
@@ -92,6 +94,8 @@ impl EvidenceFlow<'_, '_> {
             BodyLocation::Terminator(_) => false,
         };
 
+        let plain = &self.conditions.premises.trusted.plain;
+
         for change in changes {
             let Standing { evidence, shared, broken, .. } = standing;
 
@@ -101,7 +105,7 @@ impl EvidenceFlow<'_, '_> {
 
             // Code that can't replace a value keeps what its type requires.
             if !matches!(change.kind, MemoryChangeKind::OtherCode { .. }) {
-                let ends = |claims: &[Claim]| claims.iter().any(|claim| claim.ends_at(change, shared, &apart));
+                let ends = |claims: &[Claim]| claims.iter().any(|claim| claim.ends_at(change, shared, &apart, plain));
 
                 broken.extend(
                     (0..)
@@ -126,7 +130,7 @@ impl EvidenceFlow<'_, '_> {
                     continue;
                 }
 
-                if evidence.claims.iter().any(|claim| claim.ends_at(change, shared, apart)) {
+                if evidence.claims.iter().any(|claim| claim.ends_at(change, shared, apart, plain)) {
                     *names = None;
                 }
             }
@@ -262,15 +266,22 @@ impl EvidenceFlow<'_, '_> {
 impl Claim {
     /// Whether a change of raw memory can make the claim false, where evidence says that the ranges in `apart` share no
     /// value.
-    pub(super) fn ends_at(&self, change: &MemoryChange, shared: &Origins, apart: &[&[Extent; 2]]) -> bool {
+    pub(super) fn ends_at(
+        &self,
+        change: &MemoryChange,
+        shared: &Origins,
+        apart: &[&[Extent; 2]],
+        plain: &BTreeSet<TypeId>,
+    ) -> bool {
+        let speaks_of_values = matches!(self.dependence, Dependence::Contents | Dependence::Cleanup);
+
         let is_reached = match change.kind {
             MemoryChangeKind::OtherCode { outside } => {
                 // Only the owner of memory may end it, but code outside the body may know how to change its contents. What
                 // the inputs lead to is lent to the body for the call, so other code changes it only through pointers that
                 // the body hands over. What a call gave the body, other code may still know.
                 let is_known = is_known_outside(&self.memory, shared)
-                    || self.dependence == Dependence::Contents
-                        && self.memory.iter().any(|origin| matches!(origin, Origin::Given(_)));
+                    || speaks_of_values && self.memory.iter().any(|origin| matches!(origin, Origin::Given(_)));
 
                 is_handed_over(&self.memory, &change.changed) || outside && is_known
             }
@@ -287,10 +298,14 @@ impl Claim {
             MemoryChangeKind::MoveOut(Some(moved)) if self.is_storage => {
                 self.dependence == Dependence::Contents && self.value == Some(moved)
             }
-            MemoryChangeKind::Store(_) if self.is_storage => false,
+            MemoryChangeKind::Store(_) if self.is_storage && self.dependence == Dependence::Contents => false,
             MemoryChangeKind::MoveOut(_) => self.dependence == Dependence::Contents,
             // A store leaves a value of the same type where there was one.
-            MemoryChangeKind::Store(value) => self.dependence == Dependence::Contents && self.value != Some(value),
+            MemoryChangeKind::Store(value) => match self.dependence {
+                Dependence::Contents => self.value != Some(value),
+                Dependence::Cleanup => !plain.contains(&value),
+                Dependence::Nothing | Dependence::Memory => false,
+            },
         };
 
         is_reached && is_affected

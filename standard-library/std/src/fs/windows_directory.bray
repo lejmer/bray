@@ -273,6 +273,10 @@ trusted internal func native_directory_close_handle(
                 bytes = internal std.memory.value_allocation_bytes<NativeWindowsDirectory>(),
                 align = std.memory.align_of<NativeWindowsDirectory>(),
             ),
+            trusted core.memory.cleanup_resolved(
+                pointer = std.memory.byte_address<NativeWindowsDirectory>(pointer),
+                count = internal std.memory.value_allocation_bytes<NativeWindowsDirectory>(),
+            ),
         )
         executes(pure, total) {};
 

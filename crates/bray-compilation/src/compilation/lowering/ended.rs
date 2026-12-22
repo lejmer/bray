@@ -9,11 +9,13 @@ use bray_ir::{
 };
 use bray_symbols::{
     CallableExecution, DeclaredStorageShape, ExecutionProperty, SemanticValueStore, SymbolOrdinal,
-    TypeAssociatedLifecycleSlot, TypeCondition, TypeData, TypeId,
+    TypeAssociatedLifecycleSlot, TypeCondition, TypeData, TypeId, TypeWalk,
 };
 
 use super::super::Compilation;
 use super::elaboration::is_plain;
+use crate::compilation::basic_types::ContentLocation;
+use crate::compilation::type_cycles::TELLING_VERSIONS;
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// The types of the values that end in a body.
@@ -113,6 +115,45 @@ impl Compilation {
                 TypeAssociatedLifecycleSlot::Finalizer | TypeAssociatedLifecycleSlot::Destructor
             )
         }))
+    }
+
+    /// Whether the end of a value of a type does nothing at all, whatever the value holds.
+    pub(super) fn is_plain_data(&self, ty: TypeId, cancellation: &CancellationToken) -> Result<bool, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let symbols = self.available_compiler_known_symbols();
+        let mut walk = TypeWalk::new(values, [ty]);
+
+        while let Some(ty) = walk.next_type() {
+            cancellation.check()?;
+
+            if !may_need_cleanup(values, symbols, ty) {
+                continue;
+            }
+
+            match values.type_data(ty) {
+                TypeData::Tuple(_) | TypeData::Array { .. } | TypeData::Nullable(_) => {}
+                TypeData::Named { .. } => match self.basic_content(ty)? {
+                    // Such storage never ends what it holds.
+                    Some((basic, _)) if basic.may_be_empty || !basic.ends_content => continue,
+                    Some((basic, _)) if basic.location == ContentLocation::Inside => {}
+                    Some(_) => return Ok(false),
+                    None => {
+                        if symbols.type_representation(values, ty).is_some()
+                            || self.has_whole_value_lifecycle(ty, cancellation)?
+                        {
+                            return Ok(false);
+                        }
+                    }
+                },
+                _ => return Ok(false),
+            }
+
+            if !walk.repeats(TELLING_VERSIONS) {
+                walk.add_parts(self.stored_types(ty, cancellation)?);
+            }
+        }
+
+        Ok(true)
     }
 
     /// Returns what the declaration of a type's finalizer promises. A finalizer that never promises to be pure and

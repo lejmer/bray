@@ -44,6 +44,8 @@ pub(super) struct TrustedTypes {
     pub(super) copyable: BTreeSet<TypeId>,
     /// The types of storage that may hold a value or none, so that any contents are valid.
     pub(super) storage: BTreeSet<TypeId>,
+    /// The types whose values never need cleanup. A value of any other type may.
+    pub(super) plain: BTreeSet<TypeId>,
     /// Whether each argument of a trusted predicate says whose value it is. An argument that is copied into the
     /// predicate only says what it contains.
     pub(super) owned_arguments: BTreeMap<PredicateInstanceData, Box<[bool]>>,
@@ -204,11 +206,12 @@ impl BodyTypes {
     }
 
     /// Adds what the proofs of trusted conditions know: which types lead to no raw memory, which types code can't
-    /// change through a shared borrow, and the types of the parameters of each trusted predicate.
+    /// change through a shared borrow, which types never need cleanup, and the types of the parameters of each trusted
+    /// predicate.
     pub fn with_trusted<C: CheckerRequestContext + ?Sized>(
         self,
         (context, semantic_context): (&C, &SemanticUnitContext),
-        (pointer_free, unchanged_through_shared): (BTreeSet<TypeId>, BTreeSet<TypeId>),
+        [pointer_free, unchanged_through_shared, plain]: [BTreeSet<TypeId>; 3],
         parameters: BTreeMap<PredicateInstanceData, Vec<TypeId>>,
     ) -> CheckerQueryResult<Self, C::UpstreamError> {
         let values = context.semantic_values();
@@ -246,6 +249,7 @@ impl BodyTypes {
                 unchanged_through_shared,
                 copyable,
                 storage,
+                plain,
                 owned_arguments,
             },
             ..self
