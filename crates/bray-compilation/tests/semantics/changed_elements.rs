@@ -156,6 +156,59 @@ fn a_write_through_a_borrow_of_an_element_changes_only_that_element() {
     );
 }
 
+const FILLS: &str = r#"
+    struct Cell { mut value: u32; }
+
+    func fill(pos cell: &mut Cell) writes(cell) ensures(cell.value > 0) { cell.value = 1; }
+    func raise(pos value: &mut u32) ensures(value.* > 0) { value.* = 1; }
+    func filled(pos cell: &Cell) requires(cell.value > 0) {}
+"#;
+
+#[test]
+fn a_call_that_borrows_an_element_promises_something_about_that_element() {
+    for body in [
+        "func f(pos xs: &mut [Cell; 3], i: usize) requires(i < 3) { fill(&mut xs[i]); positive(xs[i].value); }",
+        "func f(pos xs: &mut [Cell; 3], i: usize) requires(i < 3) { fill(&mut xs[i]); filled(&xs[i]); }",
+        "func f(pos xs: &mut [Cell], i: usize) requires(i < xs.length()) { fill(&mut xs[i]); positive(xs[i].value); }",
+        "func f(pos xs: &mut [u32; 3], i: usize) requires(i < 3) { raise(&mut xs[i]); positive(xs[i]); }",
+        "func f(i: usize) requires(i < 3) { let mut xs: [u32; 3] = [0, 0, 0]; raise(&mut xs[i]); positive(xs[i]); }",
+        r#"
+            func f(pos xs: &mut [Cell; 3], i: usize, j: usize)
+                requires(i < 3, j < 3, i != j)
+            {
+                fill(&mut xs[i]);
+                xs[j].value = 0;
+                positive(xs[i].value);
+            }
+        "#,
+    ] {
+        assert_unproven(&format!("{FILLS}{body}"), DiagnosticKind::CheckingRequirementNotProven, &[]);
+    }
+}
+
+#[test]
+fn a_promise_about_one_element_says_nothing_about_another() {
+    for body in [
+        "fill(&mut xs[i]); positive(xs[j].value);",
+        "fill(&mut xs[i]); xs[j].value = 0; positive(xs[i].value);",
+        "let mut k = i; fill(&mut xs[k]); k = j; positive(xs[k].value);",
+        "let mut k: usize = 0; while k < 3 { if k > 0 { positive(xs[k].value); } fill(&mut xs[k]); k += 1; }",
+    ] {
+        let function = format!(
+            "{FILLS}func f(pos xs: &mut [Cell; 3], i: usize, j: usize) requires(i < 3, j < 3) {{ {body} }}"
+        );
+
+        let start = body.find("positive").expect("each body asks for a positive value");
+        let length = body[start..].find(';').expect("a call ends");
+
+        assert_unproven(
+            &function,
+            DiagnosticKind::CheckingRequirementNotProven,
+            &[&body[start..start + length]],
+        );
+    }
+}
+
 /// The borrow still reaches the element that it was made for, whatever the variable of the index says later.
 #[test]
 fn an_index_that_changes_after_the_borrow_does_not_say_what_the_borrow_reaches() {
