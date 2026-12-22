@@ -1,7 +1,6 @@
 //! Why the cycles of a body end.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
 
 use bray_base::strongly_connected_components;
 use bray_bound_tree::{BoundOperator, StorageProjection};
@@ -11,7 +10,7 @@ use num_bigint::BigInt;
 
 use super::find::{BodyPremises, Fact, KnownFacts};
 use super::merges::replace;
-use super::paths::{MetEdge, MetValues};
+use super::paths::MetValues;
 use super::promises::compare;
 use crate::body::promises::{Cycle, remaining_cycles};
 use crate::execution_guarantees::Facts;
@@ -54,7 +53,6 @@ pub(super) struct CycleSearch<'a, 'body> {
     known: &'a KnownFacts,
     /// What holds when the body starts, next to what the body itself requires.
     entry: &'a [ExecutionCondition],
-    met: BTreeMap<MirBlockId, Option<Rc<[MetEdge]>>>,
     /// What would have shown that some turn makes a measure smaller.
     pub(super) unproven: Vec<ExecutionCondition>,
 }
@@ -65,13 +63,7 @@ impl<'a, 'body> CycleSearch<'a, 'body> {
         known: &'a KnownFacts,
         entry: &'a [ExecutionCondition],
     ) -> Self {
-        Self {
-            premises,
-            known,
-            entry,
-            met: BTreeMap::new(),
-            unproven: Vec::new(),
-        }
+        Self { premises, known, entry, unproven: Vec::new() }
     }
 
     /// Returns where a cycle starts that nothing shows to end, if there is one.
@@ -222,7 +214,7 @@ impl<'a, 'body> CycleSearch<'a, 'body> {
                 continue;
             }
 
-            let Some(met) = self.met(block) else {
+            let Some(met) = self.premises.met_edges(block) else {
                 continue;
             };
 
@@ -252,7 +244,7 @@ impl<'a, 'body> CycleSearch<'a, 'body> {
     ) -> Vec<Turn> {
         let facts = self.premises.facts;
 
-        let Some(met) = self.met(start) else {
+        let Some(met) = self.premises.met_edges(start) else {
             return Vec::new();
         };
 
@@ -301,7 +293,10 @@ impl<'a, 'body> CycleSearch<'a, 'body> {
         }
 
         for (from, block) in taken {
-            let met = self.met(*block).expect("a block where ways meet knows its edges");
+            let met = self
+                .premises
+                .met_edges(*block)
+                .expect("a block where ways meet knows its edges");
 
             let (_, values) = met
                 .iter()
@@ -418,15 +413,6 @@ impl<'a, 'body> CycleSearch<'a, 'body> {
             .visit_edge_facts(&self.known.blocks, from, to, &mut |fact: &Fact| results.add(fact));
 
         results
-    }
-
-    fn met(&mut self, block: MirBlockId) -> Option<Rc<[MetEdge]>> {
-        let premises = self.premises;
-
-        self.met
-            .entry(block)
-            .or_insert_with(|| premises.met_edges(block).map(Rc::from))
-            .clone()
     }
 }
 

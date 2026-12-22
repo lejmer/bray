@@ -11,7 +11,7 @@ use bray_symbols::{
 use num_bigint::BigInt;
 
 use super::super::{ExecutionCondition, ExecutionConditionKind as K, ValueName};
-use super::range::Range;
+use super::range::{Range, operation_range};
 use crate::{CheckerQueryError, CheckerRequestContext};
 
 /// A type whose values the proof rules know something about.
@@ -589,6 +589,31 @@ impl ValueTypes {
                 ScalarType::Integer(range) => Some(range),
                 ScalarType::Boolean | ScalarType::Floating => None,
             },
+        }
+    }
+
+    /// The integers that a calculation can result in, as far as the types of its operands say. The proof rules never say
+    /// less.
+    pub(crate) fn calculated_range(&self, value: &ExecutionCondition) -> Option<Range> {
+        let value = value.computed_value();
+
+        match value.kind() {
+            K::Literal(literal) => literal_integer(literal).map(|integer| Range::new(integer.clone(), integer)),
+            K::Operation(operator, operands) => {
+                let ranges = operands
+                    .iter()
+                    .map(|operand| self.calculated_range(operand))
+                    .collect::<Option<Vec<_>>>()?;
+
+                match (operator, ranges.as_slice()) {
+                    (BoundOperator::Add, [range]) => Some(range.clone()),
+                    (BoundOperator::Subtract, [range]) => Some(range.negated()),
+                    (BoundOperator::Add, [left, right]) => Some(left.plus(right)),
+                    (BoundOperator::Subtract, [left, right]) => Some(left.plus(&right.negated())),
+                    _ => operation_range(*operator, &ranges),
+                }
+            }
+            _ => self.range(value).cloned(),
         }
     }
 

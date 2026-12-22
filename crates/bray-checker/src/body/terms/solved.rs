@@ -1,4 +1,4 @@
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
@@ -20,12 +20,26 @@ use crate::body::writes::WriteSet;
 use crate::execution_guarantees::is_arithmetic;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
+/// A block that an edge leaves, and what each name that paths meet with at its target stands for on it, as pairs of the
+/// name and the term.
+pub(in crate::body) type MetEdge = (MirBlockId, Vec<(ExecutionCondition, ExecutionCondition)>);
+
 /// The terms of one body, solved once and replayed inside a block on demand.
 pub struct BodyTerms<'body> {
     pub(super) analysis: TermAnalysis<'body>,
-    /// Solved when the first obligation asks for a term, because most bodies have none.
-    results: Rc<OnceCell<ForwardResults<TermState>>>,
+    solved: Rc<SolvedTerms>,
     owners: Rc<OwnerTerms>,
+}
+
+/// What the terms of a body were solved to, as far as something asked for it.
+#[derive(Default)]
+struct SolvedTerms {
+    /// Solved when the first obligation asks for a term, because most bodies have none.
+    results: OnceCell<ForwardResults<TermState>>,
+    /// The last location that something asked about, with its state. The next question is often about a later location of
+    /// the same block.
+    last: RefCell<Option<(BodyLocation, TermState)>>,
+    met: RefCell<HashMap<MirBlockId, Rc<[MetEdge]>>>,
 }
 
 /// What the terms that tell owners apart are solved from and to. Only a body with trusted conditions needs them.
@@ -33,7 +47,7 @@ pub struct BodyTerms<'body> {
 struct OwnerTerms {
     /// What each index of a sequence contains.
     indices: OnceCell<Rc<HashMap<MirOperand, ExecutionCondition>>>,
-    results: Rc<OnceCell<ForwardResults<TermState>>>,
+    solved: Rc<SolvedTerms>,
 }
 
 impl<'body> BodyTerms<'body> {
@@ -48,7 +62,7 @@ impl<'body> BodyTerms<'body> {
     ) -> Self {
         Self {
             analysis: TermAnalysis::new(unit, facts, constants, loans, conditions),
-            results: Rc::default(),
+            solved: Rc::default(),
             owners: Rc::default(),
         }
     }
@@ -59,7 +73,7 @@ impl<'body> BodyTerms<'body> {
 
         Self {
             analysis: self.analysis.of_owners(Rc::clone(indices)),
-            results: Rc::clone(&self.owners.results),
+            solved: Rc::clone(&self.owners.solved),
             owners: Rc::clone(&self.owners),
         }
     }
@@ -295,13 +309,21 @@ impl<'body> BodyTerms<'body> {
         });
     }
 
-    /// Returns what each name that paths meet with at a block stands for on each edge into the block, as pairs of the
-    /// name and the term on that edge. A borrow stands for what the borrowed place holds there. The edges come with the
-    /// block that they leave.
-    pub(in crate::body) fn met_values(
-        &self,
-        block: MirBlockId,
-    ) -> Vec<(MirBlockId, Vec<(ExecutionCondition, ExecutionCondition)>)> {
+    /// Returns what each name that paths meet with at a block stands for on each edge into the block. A borrow stands for
+    /// what the borrowed place holds there.
+    pub(in crate::body) fn met_values(&self, block: MirBlockId) -> Rc<[MetEdge]> {
+        if let Some(met) = self.solved.met.borrow().get(&block) {
+            return Rc::clone(met);
+        }
+
+        let met = Rc::from(self.find_met_values(block));
+
+        self.solved.met.borrow_mut().insert(block, Rc::clone(&met));
+
+        met
+    }
+
+    fn find_met_values(&self, block: MirBlockId) -> Vec<MetEdge> {
         let analysis = &self.analysis;
         let state = self.results().entry(block);
 
@@ -402,23 +424,47 @@ impl<'body> BodyTerms<'body> {
     pub(super) fn results(&self) -> &ForwardResults<TermState> {
         let analysis = &self.analysis;
 
-        self.results.get_or_init(|| analysis.solve())
+        self.solved.results.get_or_init(|| analysis.solve())
     }
 
     pub(super) fn state_at<T>(&self, location: BodyLocation, read: impl FnOnce(&TermState) -> T) -> T {
-        let block = self.analysis.facts.block(location);
-        let mut read = Some(read);
-        let mut result = None;
+        let TermAnalysis { unit, facts, .. } = self.analysis;
+        let block = facts.block(location);
 
-        self.results().replay(&self.analysis, self.analysis.unit, block, |at, state| {
-            if at == location
-                && let Some(read) = read.take()
-            {
-                result = Some(read(state));
-            }
-        });
+        let operations = unit
+            .block(block)
+            .unwrap_or_else(|| panic!("{block:?} belongs to its body"))
+            .operations();
 
-        result.unwrap_or_else(|| panic!("{location:?} lies in its block"))
+        // The position of the terminator is the number of operations.
+        let position = |location| match location {
+            BodyLocation::Operation(operation) => operations
+                .iter()
+                .position(|other| *other == operation)
+                .unwrap_or_else(|| panic!("{operation:?} lies in its block")),
+            BodyLocation::Terminator(_) => operations.len(),
+        };
+
+        let last = self.solved.last.take().filter(|(last, _)| facts.block(*last) == block);
+        let end = position(location);
+
+        let (start, mut state) = last
+            .map(|(last, state)| (position(last), state))
+            .filter(|(start, _)| *start <= end)
+            // The state changes from here on, and the solved one stays for other questions.
+            .unwrap_or_else(|| (0, self.results().entry(block).clone()));
+
+        for id in &operations[start..end] {
+            let operation = unit.operation(*id).unwrap_or_else(|| panic!("{id:?} belongs to its body"));
+
+            self.analysis.apply_operation(&mut state, *id, operation);
+        }
+
+        let result = read(&state);
+
+        self.solved.last.replace(Some((location, state)));
+
+        result
     }
 }
 

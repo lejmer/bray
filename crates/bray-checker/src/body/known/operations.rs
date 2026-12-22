@@ -8,6 +8,7 @@ use bray_symbols::{
     CallableInstanceData, CallablePhaseBehaviors, ConstantTermId, PredicateDomain, PredicateSemanticSummary,
     SemanticValueStoreError, SymbolOrdinal,
 };
+use num_bigint::BigInt;
 
 use super::find::{BodyPremises, Fact, KnownFacts, OperationFacts};
 use super::promises::integer;
@@ -540,6 +541,15 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
     /// Returns the ways in which a calculated value may not fit a range, as far as the facts don't rule them out.
     fn misfits(&mut self, value: &ExecutionCondition, range: &Range, result: MirValueId) -> Vec<ExecutionCondition> {
         let ty = self.premises.unit.value(result).expect("a result belongs to its body").ty();
+        let calculated = self.premises.groups.types().calculated_range(value);
+
+        // The types of the operands often keep the result within the range, and then no fact has to.
+        let is_within = |operator: BoundOperator, limit: &BigInt| {
+            calculated.as_ref().is_some_and(|calculated| match operator {
+                BoundOperator::GreaterEqual => calculated.minimum.as_ref().is_some_and(|minimum| minimum >= limit),
+                _ => calculated.maximum.as_ref().is_some_and(|maximum| maximum <= limit),
+            })
+        };
 
         [
             (BoundOperator::GreaterEqual, &range.minimum),
@@ -547,7 +557,13 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
         ]
         .into_iter()
         .filter_map(|(operator, limit)| {
-            let limit = integer(ty, limit.clone()?);
+            let limit = limit.as_ref()?;
+
+            if is_within(operator, limit) {
+                return None;
+            }
+
+            let limit = integer(ty, limit.clone());
             let within = ExecutionCondition::operation(operator, vec![value.clone(), limit]);
 
             (!self.proves(&within)).then(|| ExecutionCondition::operation(BoundOperator::LogicalNot, vec![within]))

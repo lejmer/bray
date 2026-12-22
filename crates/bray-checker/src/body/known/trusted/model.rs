@@ -14,8 +14,8 @@ use crate::body::known::find::{BlockFacts, BodyPremises, KnownFacts};
 use crate::body::known::memory::MemoryOrigins;
 use crate::body::known::operations::StartedCall;
 use crate::body::known::origins::{Extent, Origin, Origins};
-use crate::body::known::paths::MetEdge;
 use crate::body::obligations::UnprovenRequirement;
+use crate::body::terms::MetEdge;
 use crate::execution_guarantees::Dependence;
 
 /// A trusted condition that one place in the body establishes.

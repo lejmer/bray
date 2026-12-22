@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::rc::Rc;
 
 use bray_bound_tree::{BoundOperator, StorageProjection};
 use bray_ir::MirBlockId;
@@ -7,10 +8,10 @@ use num_bigint::{BigInt, Sign};
 
 use super::cycles::CalculatedFrom;
 use super::find::{BodyPremises, Fact, KnownFacts};
-use super::paths::{MetEdge, MetValues, equal_names, not};
+use super::paths::{MetValues, equal_names, not};
 use super::promises::{compare, integer};
 use crate::body::facts::block_index;
-use crate::body::terms::BodyValueName;
+use crate::body::terms::{BodyValueName, MetEdge};
 use crate::execution_guarantees::{Facts, literal_integer};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
@@ -20,7 +21,7 @@ pub(super) type KeptFacts = BTreeMap<usize, Vec<Fact>>;
 /// A block where paths meet.
 struct Merge {
     block: MirBlockId,
-    edges: Vec<MetEdge>,
+    edges: Rc<[MetEdge]>,
     starts_loop: bool,
 }
 

@@ -5,11 +5,11 @@ use bray_symbols::{SemanticValueStoreError, TypeData};
 
 use super::find::{BlockFacts, BodyPremises, Fact, KnownFacts, OperationFacts};
 use super::operations::{ContractCall, StartedCall, call_operands};
-use super::paths::{MetEdge, join};
+use super::paths::join;
 use crate::ExecutionCondition;
 use crate::body::dataflow::BodyLocation;
 use crate::body::facts::block_index;
-use crate::body::terms::BodyTerms;
+use crate::body::terms::{BodyTerms, MetEdge};
 use crate::execution_guarantees::OwnerInputs;
 
 /// Whose values the inputs of a contract are at one call.
@@ -97,11 +97,11 @@ impl BodyPremises<'_> {
 
         (edges.len() == self.facts.entry_count(block)).then(|| {
             edges
-                .into_iter()
+                .iter()
                 .map(|(from, values)| {
                     let values = values.iter().map(|(name, value)| (name.as_owner(), value.as_owner()));
 
-                    (from, values.collect())
+                    (*from, values.collect())
                 })
                 .collect()
         })

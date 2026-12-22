@@ -33,6 +33,12 @@ impl FactGroups {
         Arc::clone(&self.types)
     }
 
+    /// Returns from how many facts the graphs of this analysis were built, which tells how its work grows with a body.
+    #[cfg(test)]
+    pub(crate) fn facts_in_graphs(&self) -> usize {
+        self.groups.lock().expect(POISONED).keys().map(Vec::len).sum()
+    }
+
     fn group(&self, facts: Vec<Fact>) -> SharedGroup {
         // The group keeps its conditions, so no other condition gets their addresses.
         let mut key = facts

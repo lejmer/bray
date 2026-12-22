@@ -311,6 +311,8 @@ pub struct Obligations<'body> {
     pub(super) premises: BodyPremises<'body>,
     /// Found when the first obligation asks for a proof, because most bodies have none.
     known: OnceCell<KnownFacts>,
+    /// The trusted predicates that the body's evidence applies to values, found when something first asks for one.
+    vouched: OnceCell<Vec<ExecutionCondition>>,
 }
 
 impl<'body> Obligations<'body> {
@@ -351,6 +353,7 @@ impl<'body> Obligations<'body> {
                 observed: crate::body::suspension::observed_tasks(unit),
             },
             known: OnceCell::new(),
+            vouched: OnceCell::new(),
         }
     }
 
@@ -446,7 +449,18 @@ impl<'body> Obligations<'body> {
         predicate: PredicateDefinitionSymbolId,
         places: &[&MirPlace],
     ) -> Result<bool, SemanticValueStoreError> {
-        self.premises.vouches(self.known()?, location, predicate, places)
+        let known = self.known()?;
+
+        let vouched = match self.vouched.get() {
+            Some(vouched) => vouched,
+            None => {
+                let vouched = self.premises.vouched(known)?;
+
+                self.vouched.get_or_init(|| vouched)
+            }
+        };
+
+        self.premises.vouches(known, vouched, location, predicate, places)
     }
 
     /// Returns whether a union is known to hold a variant where a location reaches into its payload.
@@ -548,7 +562,10 @@ impl<'body> Obligations<'body> {
         let holds = |known: &KnownFacts| self.premises.prove(&mut self.premises.at(known, location), goal);
         let goals = std::slice::from_ref(goal);
 
-        let known = self.premises.find_with_merges(self.premises.find()?, goals, |known| {
+        // The search replaces what it starts from, and the next question starts from the same.
+        let base = self.known()?.clone();
+
+        let known = self.premises.find_with_merges(base, goals, |known| {
             if holds(known) {
                 Vec::new()
             } else {
@@ -773,7 +790,7 @@ mod tests {
         BorrowKind, CallableExecutionContract, CallableExecutionDomain, CallablePhaseBehavior, CallablePhaseBehaviors,
         ConstantBinaryOperation, ConstantTermData, ConstantTermId, ConstantValueData, ConstantValueKind,
         ExecutionProperty, PredicateDomain, PredicateSemanticSummary, SemanticValueStore, SymbolId, SymbolOrdinal,
-        UnionVariantSymbolId,
+        TypeId, UnionVariantSymbolId,
     };
 
     use super::{BodyClauses, FinalizerPromise, Obligations};
@@ -791,6 +808,17 @@ mod tests {
             condition: MirOperand::Value(condition),
             then_edge: MirEdge::new(then, []),
             else_edge: MirEdge::new(otherwise, []),
+        }
+    }
+
+    /// Returns types that make the values of `ty` integers from zero to `maximum`.
+    fn integers_up_to(ty: TypeId, maximum: u32) -> BodyTypes {
+        BodyTypes {
+            values: ValueTypes {
+                scalars: [(ty, ScalarType::Integer(Range::new(BigInt::ZERO, BigInt::from(maximum))))].into(),
+                ..ValueTypes::default()
+            },
+            ..BodyTypes::default()
         }
     }
 
@@ -818,13 +846,7 @@ mod tests {
         let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
 
-        let types = BodyTypes {
-            values: ValueTypes {
-                scalars: [(ty, ScalarType::Integer(Range::new(BigInt::ZERO, BigInt::from(1023))))].into(),
-                ..ValueTypes::default()
-            },
-            ..BodyTypes::default()
-        };
+        let types = integers_up_to(ty, 1023);
 
         let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES, types, &NO_CALLEES);
 
@@ -846,6 +868,40 @@ mod tests {
         assert_eq!(decide(otherwise, &nonzero), Some(false));
 
         assert_eq!(decide(join, &nonzero), None);
+    }
+
+    #[test]
+    fn a_chain_of_statements_that_types_keep_in_range_solves_no_facts() {
+        // Each statement continues with the result of the last one, as `value ^ (value >> 1)`.
+        let mut body = Body::new();
+        let parameter = body.storage(MirStorageKind::Parameter(0));
+        let entry = body.block();
+        let one = body.constant(1);
+        let mut value = MirOperand::Copy(parameter);
+
+        for _ in 0..16 {
+            let shifted = body.binary(entry, MirBinaryOperator::ShiftRight, value.clone(), one.clone());
+
+            value =
+                MirOperand::Value(body.binary(entry, MirBinaryOperator::BitwiseXor, value, MirOperand::Value(shifted)));
+        }
+
+        body.end(entry, RETURN);
+
+        let ty = body.ty;
+
+        let (unit, constants) = body.finish_with_constants(entry);
+
+        let facts = BodyFacts::new(&unit);
+        let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
+        let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
+        let types = integers_up_to(ty, 1023);
+
+        let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES, types, &NO_CALLEES);
+
+        obligations.known().expect("test conditions decode");
+
+        assert_eq!(obligations.premises.groups.facts_in_graphs(), 0);
     }
 
     #[test]

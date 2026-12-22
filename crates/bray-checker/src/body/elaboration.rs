@@ -1,9 +1,10 @@
+use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 
 use bray_ir::{
     MirCleanupExit, MirCleanupPhase, MirCleanupPlan, MirDropFlag, MirDropFlagStep, MirElementEnds, MirEndAction,
     MirExitCleanup, MirMatchedEnds, MirOperationId, MirOperationKind, MirPlace, MirProjection, MirProjectionKind,
-    MirStorageId, MirUnit, MirUnitId, MirValueEnd, MirValueId,
+    MirStorageId, MirUnit, MirValueEnd, MirValueId,
 };
 use bray_symbols::{PredicateDefinitionSymbolId, SemanticValueStoreError, TypeId, UnionVariantSymbolId};
 
@@ -137,7 +138,7 @@ pub fn cleanup_plan(
     let held_before = |at, path| initialized_before(unit, facts, &initialization, initialized, at, path);
 
     let mut ends = ValueEnds {
-        unit: unit.unit(),
+        unit,
         facts,
         held: &held_before,
         obligations,
@@ -145,7 +146,7 @@ pub fn cleanup_plan(
         flags: HashMap::new(),
         drop_flags: Vec::new(),
         depth: 0,
-        successful: None,
+        exit: None,
         unfinished: Vec::new(),
         receiver: receiver.map(|receiver| {
             let ty = unit.storage(receiver.storage).expect("a receiver belongs to its body").ty();
@@ -164,20 +165,7 @@ pub fn cleanup_plan(
             let mut decided = Vec::new();
             let mut order = Vec::new();
 
-            let successful = match unit.cleanup_exit(first) {
-                MirCleanupExit::Successful => true,
-                MirCleanupExit::Failing | MirCleanupExit::Enclosing => false,
-                MirCleanupExit::Returning(storage) => {
-                    let ty = unit.storage(storage).expect("a returned value belongs to its body").ty();
-
-                    match (types.error_variant)(ty) {
-                        Some(error) => !obligations.holds_variant(at, &MirPlace::new(storage, [], ty), error)?,
-                        None => true,
-                    }
-                }
-            };
-
-            ends.successful = successful.then_some(first);
+            ends.exit = Some(ScopeExit { first, succeeds: OnceCell::new() });
 
             initialized.replay(&initialization, unit, *block, |location, state| {
                 if location == at {
@@ -243,9 +231,18 @@ pub fn cleanup_plan(
     Ok((MirCleanupPlan::new(exits, ends.drop_flags), ends.unfinished))
 }
 
+/// An exit from one or more scopes.
+struct ScopeExit {
+    /// The first cleanup candidate of the exit.
+    first: MirOperationId,
+    /// Whether the code goes on normally from the exit. Decided for the first value whose end can fail, because the
+    /// answer can take a proof and most values end without failing.
+    succeeds: OnceCell<bool>,
+}
+
 /// Turns the cleanup of move paths into the ends of places.
 struct ValueEnds<'plan> {
-    unit: MirUnitId,
+    unit: &'plan MirUnit,
     facts: &'plan BodyFacts,
     /// The latest points before an end where a path holds a value on every way through them.
     held: &'plan dyn Fn(BodyLocation, MovePathId) -> Vec<BodyLocation>,
@@ -256,14 +253,39 @@ struct ValueEnds<'plan> {
     drop_flags: Vec<MirDropFlag>,
     /// How many element loops and owned targets the ends being added run in.
     depth: usize,
-    /// The first candidate of the exit whose ends are being added, when it is a successful exit.
-    successful: Option<MirOperationId>,
+    /// The exit whose ends are being added.
+    exit: Option<ScopeExit>,
     unfinished: Vec<UnfinishedEnd>,
     /// The value that a finalizer or a destructor ends, with the storages that hold the parts it moved out of it.
     receiver: Option<(MirPlace, HashSet<MirStorageId>, CleanupReceiver)>,
 }
 
 impl ValueEnds<'_> {
+    /// Returns the first candidate of the exit whose ends are being added, when it is a successful exit.
+    fn successful_exit(&self) -> Result<Option<MirOperationId>, SemanticValueStoreError> {
+        let exit = self.exit.as_ref().expect("a value ends at an exit");
+
+        if let Some(succeeds) = exit.succeeds.get() {
+            return Ok(succeeds.then_some(exit.first));
+        }
+
+        let succeeds = match self.unit.cleanup_exit(exit.first) {
+            MirCleanupExit::Successful => true,
+            MirCleanupExit::Failing | MirCleanupExit::Enclosing => false,
+            MirCleanupExit::Returning(storage) => {
+                let ty = self.unit.storage(storage).expect("a returned value belongs to its body").ty();
+                let at = BodyLocation::Operation(exit.first);
+
+                match (self.types.error_variant)(ty) {
+                    Some(error) => !self.obligations.holds_variant(at, &MirPlace::new(storage, [], ty), error)?,
+                    None => true,
+                }
+            }
+        };
+
+        Ok(exit.succeeds.get_or_init(|| succeeds).then_some(exit.first))
+    }
+
     /// Whether a part of a value holds nothing that ends where the value ends at `at`. A value behind a drop flag is
     /// there only on some ways to `at`, so the part must hold nothing on each of them.
     fn holds_nothing(
@@ -629,7 +651,7 @@ impl ValueEnds<'_> {
 
         steps.reverse();
 
-        Ok(MirDropFlag::new(paths.place(self.unit, current).storage(), steps))
+        Ok(MirDropFlag::new(paths.place(self.unit.unit(), current).storage(), steps))
     }
 
     fn push(
@@ -647,8 +669,9 @@ impl ValueEnds<'_> {
         // An unfinished value can't end where the code goes on normally. A finalizer step that is complete, or that is
         // known to return no error, leaves the parts. A part known to be `none`, or the payload of a variant that a union
         // doesn't hold, holds nothing that ends. A part whose own finalizer settles is finished.
-        if let Some(exit) = self.successful
-            && phase == MirCleanupPhase::LifecycleResolution
+        if phase == MirCleanupPhase::LifecycleResolution
+            && !(self.types.unfinished_parts)(place.ty(), true).is_empty()
+            && let Some(exit) = self.successful_exit()?
             && !self.is_part(at, place)?
             && !self.is_finished(at, place)?
         {
