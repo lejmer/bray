@@ -1,3 +1,4 @@
+use super::support::fixtures::source_errors;
 use crate::test_support::{
     compilation, compilation_with_sources_and_worker_budget, only_call_selection, source_callable_body_key,
     source_function_body_key,
@@ -827,4 +828,29 @@ fn a_conditional_without_an_else_body_yields_only_where_its_condition_holds() {
             vec![DiagnosticNoteKind::AddElseBody]
         )]
     );
+}
+
+#[test]
+fn a_target_and_a_tuple_element_keep_their_own_type() {
+    for (parameter, body, wrong) in [
+        ("&i32", "return a.*;", None),
+        ("&i32", "let other: bool = a.*; return 1;", Some("a.*")),
+        ("&&i32", "return a.*.*;", None),
+        ("&&i32", "return a.*;", Some("a.*")),
+        ("&&i32", "let other: i32 = 1; return other + a.*;", Some("a.*")),
+        ("&mut i32", "let other: bool = a.*; return 1;", Some("a.*")),
+        ("box[Heap] i32", "let other: bool = a.*; return 1;", Some("a.*")),
+        ("(i32, bool)", "return a.0;", None),
+        ("(bool, bool)", "return a.0;", Some("a.0")),
+        ("&(bool, bool)", "return a.1;", Some("a.1")),
+    ] {
+        let source = format!("module app; func check(pos a: {parameter}) -> i32 {{ {body} }}");
+
+        let expected = wrong
+            .into_iter()
+            .map(|text| (DiagnosticKind::CheckingIncompatibleExpressionType, text.to_owned()))
+            .collect::<Vec<_>>();
+
+        assert_eq!(source_errors(&source), expected, "{parameter}: {body}");
+    }
 }

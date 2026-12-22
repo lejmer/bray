@@ -248,17 +248,24 @@ where
     prepared.defer(deferred);
     prepared.defer(supplemental_deferred.iter().copied());
 
-    // Selected value operations have complete type evidence. Keep generic method
-    // callees deferred while their call instantiates the member's open signature.
-    for entry in operation_input.operation_selections() {
+    // Resolved value operations have complete type evidence. A target such as `value.*` and a tuple element have only
+    // that and no selection. Keep generic method callees deferred while their call instantiates the member's open
+    // signature.
+    let resolved = operation_input
+        .operation_selections()
+        .iter()
+        .map(SemanticSelectionEntry::expression)
+        .chain(operation_input.evidence().iter().map(|evidence| evidence.expression()));
+
+    for expression in resolved {
         let is_callee = request
             .view()
-            .expression_parent(entry.expression())
+            .expression_parent(expression)
             .and_then(|parent| request.view().expression(parent))
-            .is_some_and(|parent| matches!(parent, BoundExpression::Call(call) if call.callee() == entry.expression()));
+            .is_some_and(|parent| matches!(parent, BoundExpression::Call(call) if call.callee() == expression));
 
         if !is_callee {
-            prepared.deferred_mut().remove(&entry.expression());
+            prepared.deferred_mut().remove(&expression);
         }
     }
 
