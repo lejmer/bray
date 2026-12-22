@@ -4,6 +4,7 @@ use crate::model::{CompletionItem, CompletionItemData, DeclarationReference, Mar
 use crate::workspace::{DocumentSnapshot, offset_for_position};
 use bray_bound_tree::BoundBlockItem;
 use bray_compilation::{CancellationToken, CompletionCandidate, CompletionPosition, QueryPriority};
+use bray_declarations::DeclarationTable;
 use bray_source::{SourceIdentity, TextSize};
 use bray_symbols::{LocalScopeId, LocalSymbolSnapshot, SymbolGraph, SymbolKind};
 use bray_tooling::format_semantic_type;
@@ -189,6 +190,7 @@ struct Entry {
 struct Items<'a> {
     document: &'a DocumentSnapshot,
     graph: &'a SymbolGraph,
+    declarations: &'a DeclarationTable,
     entries: BTreeMap<String, Entry>,
 }
 
@@ -197,19 +199,17 @@ impl<'a> Items<'a> {
         Ok(Self {
             document,
             graph: document.compilation.symbol_graph()?,
+            declarations: document.compilation.product_source_graph()?.declarations(),
             entries: BTreeMap::new(),
         })
     }
 
     fn candidate(&mut self, candidate: &CompletionCandidate, group: SortGroup) {
-        let Self { document, graph, entries } = self;
+        let Self { document, graph, declarations, entries } = self;
 
         entries.entry(candidate.name().to_owned()).or_insert_with(|| {
             let declaration = candidate.symbol().and_then(|symbol| {
-                let record = document
-                    .compilation
-                    .declaration_table()
-                    .declaration(graph.symbol_declaration(symbol)?)?;
+                let record = declarations.declaration(graph.symbol_declaration(symbol)?)?;
 
                 Some((document.compilation.source(record.source_id())?, record))
             });

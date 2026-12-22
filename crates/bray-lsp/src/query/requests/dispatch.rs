@@ -491,6 +491,35 @@ mod tests {
     }
 
     #[test]
+    fn completion_describes_a_function_after_an_unselected_module() {
+        let document = document_after(&[UNSELECTED_SOURCE], "module app;\n\nfunc run(count: i32)\n{\n    count;\n}\n");
+        let cancellation = bray_compilation::CancellationToken::new();
+
+        let items = completion(&document, Position { line: 4, character: 4 }, &cancellation)
+            .unwrap_or_else(|error| panic!("completion should complete: {error:?}"));
+
+        let run = items.iter().find(|item| item.label == "run").map(|item| item.detail.as_deref());
+
+        assert_eq!(run, Some(Some("func run(count: i32)")));
+    }
+
+    #[test]
+    fn signature_help_works_after_an_unselected_module() {
+        let document = document_after(
+            &[UNSELECTED_SOURCE],
+            "module app;\n\nfunc run(count: i32)\n{\n    run(count);\n}\n",
+        );
+
+        let cancellation = bray_compilation::CancellationToken::new();
+
+        let help = signature_help(&document, Position { line: 4, character: 8 }, &cancellation)
+            .unwrap_or_else(|error| panic!("signature help should complete: {error:?}"))
+            .expect("the cursor is in the arguments of a call");
+
+        assert_eq!(help.signatures[0].parameters.len(), 1, "{help:?}");
+    }
+
+    #[test]
     fn document_symbols_preserve_declaration_hierarchy() {
         let document = feature_document();
         let cancellation = bray_compilation::CancellationToken::new();
@@ -699,6 +728,9 @@ mod tests {
         }
     }
 
+    /// A module that a library product leaves out, so its declarations shift the numbering of the discovered ones.
+    const UNSELECTED_SOURCE: &str = "@test\nmodule app.tests;\n\nfunc unselected(first: i32, second: i32) {}\n";
+
     fn feature_document() -> DocumentSnapshot {
         document(concat!(
             "module app;\n",
@@ -718,18 +750,32 @@ mod tests {
     }
 
     fn document(text: &str) -> DocumentSnapshot {
+        document_after(&[], text)
+    }
+
+    /// Opens `text` in a product whose `earlier` sources come before it.
+    fn document_after(earlier: &[&str], text: &str) -> DocumentSnapshot {
         let Some(package) = PackageIdentity::try_new("test.package") else {
             panic!("test package identity should be valid");
         };
 
+        let earlier_uris = (0..earlier.len()).map(|index| format!("file:///earlier{index}.bray"));
+
+        let sources = earlier
+            .iter()
+            .zip(earlier_uris)
+            .chain([(&text, String::from("file:///test.bray"))])
+            .zip(0..)
+            .map(|((text, uri), identity)| {
+                SourceInput::lsp_open_document(SourceIdentity::new(identity), uri, SourceVersion::new(1), *text)
+            })
+            .collect::<Vec<_>>();
+
+        let source_id = SourceId::new(earlier.len().try_into().expect("the test has few sources"));
+
         let request = CompilationRequest::with_options(
             package.clone(),
-            vec![SourceInput::lsp_open_document(
-                SourceIdentity::new(1),
-                "file:///test.bray",
-                SourceVersion::new(1),
-                text,
-            )],
+            sources,
             CompilationOptions::new(
                 WorkerBudget::serial(),
                 ProductKind::Library,
@@ -747,7 +793,7 @@ mod tests {
 
         DocumentSnapshot {
             compilation: std::sync::Arc::new(compilation),
-            source_id: SourceId::new(0),
+            source_id,
             uri: String::from("file:///test.bray"),
             revision: 1,
             compilation_revision: CompilationRevision { product, target, generation: 1 },

@@ -11,7 +11,6 @@ use bray_syntax::{
     walk_syntax_node,
 };
 
-use super::lookup::SemanticAvailability;
 use super::lookup::declaration_for_syntax;
 use crate::compilation::binder::{binding_query_error, using_path_candidates};
 use crate::compilation::state::Compilation;
@@ -76,17 +75,17 @@ impl Compilation {
         priority: QueryPriority,
     ) -> Result<Vec<CompletionCandidate>, FactQueryError> {
         self.run_semantic_query(cancellation, priority, || {
-            let declaration = match self.declaration_at(source_id, position, cancellation, priority)? {
-                SemanticAvailability::Available(declaration) | SemanticAvailability::Recovered(Some(declaration)) => {
-                    Some(declaration)
-                }
-                SemanticAvailability::Recovered(None) | SemanticAvailability::Unavailable => None,
-            };
+            // The symbol graph knows only the declarations of the product's selected modules.
+            let declarations = self.product_source_graph()?.declarations();
+
+            let declaration = self
+                .syntax_at(source_id, position, cancellation, priority)?
+                .and_then(|syntax| declaration_for_syntax(declarations, syntax.syntax()));
 
             let graph = self.symbol_graph()?;
             let mut owners = Vec::new();
 
-            if let Some(symbol) = declaration.and_then(|declaration| graph.symbol_for_declaration(declaration)) {
+            if let Some(symbol) = declaration.and_then(|declaration| graph.symbol_for_declaration(declaration.id())) {
                 let mut current = Some(symbol);
 
                 while let Some(symbol) = current {
@@ -245,10 +244,12 @@ impl Compilation {
         path: UsingPathSyntax,
         cancellation: &CancellationToken,
     ) -> Result<Vec<CompletionCandidate>, FactQueryError> {
-        let declarations = self.declaration_table();
+        let declarations = self.product_source_graph()?.declarations();
 
-        let declaration = declaration_for_syntax(declarations, path.declaration)
-            .expect("a using declaration in a source unit has a declaration record");
+        // A module that the product does not select has no symbols.
+        let Some(declaration) = declaration_for_syntax(declarations, path.declaration) else {
+            return Ok(Vec::new());
+        };
 
         let part = declarations
             .module_parts()
