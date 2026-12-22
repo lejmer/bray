@@ -300,6 +300,8 @@ define_diagnostic_categories! {
     StateSelfContainedOrOwnStorage,
     /// A value with a borrow doesn't go behind a borrow that generic code can't see.
     StoreCopyOrOwnStorage,
+    /// A callable value states more than its place asks for, and `as` converts it.
+    ConvertCallableContract,
     /// Storage gets a value back after one moved out through a raw pointer.
     WriteMovedValueBack,
     /// Keep a value with its own storage or cleanup in a static.
@@ -501,6 +503,7 @@ impl DiagnosticNoteKind {
             Self::StoreBorrowElsewhere => "store_borrow_elsewhere",
             Self::StateSelfContainedOrOwnStorage => "state_self_contained_or_own_storage",
             Self::StoreCopyOrOwnStorage => "store_copy_or_own_storage",
+            Self::ConvertCallableContract => "convert_callable_contract",
             Self::WriteMovedValueBack => "write_moved_value_back",
             Self::KeepUniqueValueInStatic => "keep_unique_value_in_static",
             Self::BreakConstantCycle => "break_constant_cycle",
