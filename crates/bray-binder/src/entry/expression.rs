@@ -8,7 +8,7 @@ use bray_symbols::{
 };
 use bray_syntax::{
     ConstantDeclarationSyntax, EnsuresClauseSyntax, ExpressionSyntax, RequiresClauseSyntax, SyntaxKind,
-    TypeExpressionSyntax, WithClauseSyntax,
+    SyntaxWalkControl, TypeExpressionSyntax, WithClauseSyntax, walk_direct_child_nodes,
 };
 
 use super::BoundUnitBindingError;
@@ -17,7 +17,7 @@ use super::support::{
     map_query_error, missing_owner, missing_syntax, path_context, push_callable_inputs,
 };
 use crate::binder::{Binder, BinderOutput};
-use crate::binding::{ExpressionBinder, callable_normal_completion_has_value, push_contract_scope};
+use crate::binding::{EntryScope, ExpressionBinder, callable_normal_completion_has_value, push_contract_scope};
 use crate::publication::assemble_bound_unit;
 use crate::{BindingQueryContext, BoundUnitComputation, SymbolQueryProvider};
 
@@ -499,6 +499,15 @@ where
     let mut roots = Vec::with_capacity(expressions.len());
 
     for expression in expressions {
+        // The unit of a lambda's clause also has the `when` conditions around it. They already speak about the start.
+        let names_old =
+            syntax.syntax_kind() == SyntaxKind::EnsuresClause && syntax.range().contains_range(expression.range());
+
+        expression_binder.set_entry_scope(names_old.then(|| EntryScope {
+            scope: expression_scope,
+            is_asserted: is_assertion(&expression),
+        }));
+
         let root = expression_binder
             .bind_expression(&mut binder, expression_scope, Some(&expression))
             .map_err(map_binding_error)?;
@@ -526,6 +535,20 @@ where
     let output = binder.finish();
 
     Ok((output, root))
+}
+
+fn is_assertion(expression: &ExpressionSyntax) -> bool {
+    let mut is_assertion = false;
+
+    if let Some(primary) = expression.primary_expression() {
+        walk_direct_child_nodes(&primary, |child| {
+            is_assertion |= child.kind() == SyntaxKind::AssertionExpression;
+
+            SyntaxWalkControl::Continue
+        });
+    }
+
+    is_assertion
 }
 
 /// Returns whether an anchor is an `ensures(...)` clause whose entries are all storage predicates, which the

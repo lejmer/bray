@@ -189,7 +189,8 @@ fn storage_kind(
         | StorageIdentity::AnonymousParameter(_)
         | StorageIdentity::PredicateParameter(_)
         | StorageIdentity::ContractParameter(_)
-        | StorageIdentity::PostconditionResult(_) => MirStorageKind::Parameter(parameter_position.unwrap_or(u32::MAX)),
+        | StorageIdentity::PostconditionResult(_)
+        | StorageIdentity::Entry(_) => MirStorageKind::Parameter(parameter_position.unwrap_or(u32::MAX)),
         StorageIdentity::Static(reference) => {
             let reference = reference.as_ref().clone();
 

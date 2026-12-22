@@ -1,6 +1,6 @@
 use bray_bound_tree::{
-    BoundSourceAnchor, StorageAccessId, StorageAccessPurpose, StorageAccessRoot, StorageIdentity, StorageIdentityId,
-    StoragePlan, StorageProjection,
+    BoundSourceAnchor, EntryInput, StorageAccessId, StorageAccessPurpose, StorageAccessRoot, StorageIdentity,
+    StorageIdentityId, StoragePlan, StorageProjection,
 };
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
@@ -529,8 +529,14 @@ fn diagnostic_storage_access<C: CheckerRequestContext + ?Sized>(
 fn diagnostic_storage_identity(storage: &StoragePlan, identity: StorageIdentityId) -> DiagnosticStorageRoot {
     match storage.identity(identity) {
         Some(StorageIdentity::LocalOwned(_)) => DiagnosticStorageRoot::Local,
-        Some(StorageIdentity::Parameter(_) | StorageIdentity::ContractParameter(_)) => DiagnosticStorageRoot::Parameter,
-        Some(StorageIdentity::Receiver(_)) => DiagnosticStorageRoot::Receiver,
+        Some(
+            StorageIdentity::Parameter(_)
+            | StorageIdentity::ContractParameter(_)
+            | StorageIdentity::Entry(EntryInput::Parameter(_) | EntryInput::Local(_)),
+        ) => DiagnosticStorageRoot::Parameter,
+        Some(StorageIdentity::Receiver(_) | StorageIdentity::Entry(EntryInput::Receiver(_))) => {
+            DiagnosticStorageRoot::Receiver
+        }
         Some(StorageIdentity::Static(_)) => DiagnosticStorageRoot::Static,
         Some(StorageIdentity::AnonymousParameter(_)) => DiagnosticStorageRoot::AnonymousParameter,
         Some(StorageIdentity::PredicateParameter(_)) => DiagnosticStorageRoot::PredicateParameter,

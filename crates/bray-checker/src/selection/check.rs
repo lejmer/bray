@@ -327,7 +327,7 @@ where
         && matches!(
             request.view().expression(call.callee()),
             Some(BoundExpression::Name(name)) if matches!(
-                name.target(),
+                name.target().declared(),
                 BoundReferenceTarget::Local(_) | BoundReferenceTarget::Surface(AnySymbolId::CallableParameter(_))
             )
         )
@@ -595,7 +595,9 @@ where
             DiagnosticSelectionCandidateIdentity::ExpressionValue
         }
         SelectionCandidateKey::Value(
-            DeclaredValueTypeTerm::BoxStoragePolicy(_) | DeclaredValueTypeTerm::ConstantResult,
+            DeclaredValueTypeTerm::BoxStoragePolicy(_)
+            | DeclaredValueTypeTerm::ConstantResult
+            | DeclaredValueTypeTerm::Value(BoundReferenceTarget::Entry(_)),
         ) => {
             panic!(
                 "Semantic-selection inputs do not describe the requested bound unit or operation category. in diagnostic_candidate_identity"
@@ -686,7 +688,9 @@ where
             locations.insert(request.source(expression.origin().source_anchor()).span());
         }
         SelectionCandidateKey::Value(
-            DeclaredValueTypeTerm::BoxStoragePolicy(_) | DeclaredValueTypeTerm::ConstantResult,
+            DeclaredValueTypeTerm::BoxStoragePolicy(_)
+            | DeclaredValueTypeTerm::ConstantResult
+            | DeclaredValueTypeTerm::Value(BoundReferenceTarget::Entry(_)),
         ) => {
             panic!(
                 "Semantic-selection inputs do not describe the requested bound unit or operation category. in candidate_source_locations"

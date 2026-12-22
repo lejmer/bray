@@ -135,7 +135,12 @@ pub(super) fn export_callable_semantics(
             return Err(incomplete(symbol));
         }
 
-        predicate.into_parts().0.ok_or_else(|| incomplete(symbol))?;
+        let predicate = predicate.into_parts().0.ok_or_else(|| incomplete(symbol))?;
+
+        // Nothing evaluates a postcondition that the body proves.
+        if expression.kind() == DeclarationPredicateClauseKind::Ensures && predicate.assertion().is_none() {
+            continue;
+        }
 
         let source = compilation
             .bound_source(expression.unit_syntax())

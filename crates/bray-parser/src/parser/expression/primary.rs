@@ -509,7 +509,13 @@ impl Parser {
         let mut builder = AccessExpressionSyntax::builder(self.syntax_source(), start);
 
         match self.peek().kind() {
-            SyntaxKind::IdentifierToken => builder.push_identifier_token(self.parse_identifier()),
+            SyntaxKind::IdentifierToken => {
+                builder.push_identifier_token(self.parse_identifier());
+
+                if self.at(SyntaxKind::DotToken) && self.lookahead(1).kind() == SyntaxKind::SelfValueKeyword {
+                    builder.push_member_access_operation(self.parse_self_member_operation());
+                }
+            }
             SyntaxKind::SelfValueKeyword => {
                 builder.push_self_token(self.expect(SyntaxKind::SelfValueKeyword));
             }

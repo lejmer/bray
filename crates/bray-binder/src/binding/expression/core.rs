@@ -12,6 +12,7 @@ use bray_syntax::{
 
 use super::super::block::BlockBindingOperations;
 use super::super::{BindingError, BindingResult};
+use super::old::EntryScope;
 use super::support::{classify_assignment_operator, classify_operator};
 use crate::BindingQueryContext;
 use crate::binder::{Binder, ControlTarget, ControlTargetKind};
@@ -21,6 +22,8 @@ pub(crate) struct ExpressionBinder {
     pub(in crate::binding::expression) path_context: PathBindingContext,
     pub(in crate::binding::expression) error_type: TypeId,
     pub(in crate::binding::expression) unresolved_names: UnresolvedNameBinding,
+    /// Where `old` names the inputs, while a postcondition is bound.
+    pub(in crate::binding::expression) entry_scope: Option<EntryScope>,
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -35,6 +38,7 @@ impl ExpressionBinder {
             path_context,
             error_type,
             unresolved_names: UnresolvedNameBinding::ContextualVariant,
+            entry_scope: None,
         }
     }
 
@@ -43,6 +47,7 @@ impl ExpressionBinder {
             path_context,
             error_type,
             unresolved_names: UnresolvedNameBinding::Diagnostic,
+            entry_scope: None,
         }
     }
 
@@ -72,6 +77,10 @@ impl ExpressionBinder {
             let member_origin = binder.postfix_origin(syntax, &member);
 
             return self.bind_call_member(binder, &member, member_origin, call);
+        }
+
+        if let Some(old) = self.bind_old_call(binder, scope, syntax)? {
+            return Ok(old);
         }
 
         if let Some(fold) = self.bind_boolean_fold_call(binder, scope, syntax)? {

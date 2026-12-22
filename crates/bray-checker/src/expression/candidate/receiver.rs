@@ -78,7 +78,7 @@ fn name_receiver_capability<C>(
 where
     C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized,
 {
-    match target {
+    match target.declared() {
         BoundReferenceTarget::Local(bray_symbols::AnyLocalSymbolId::Binding(binding)) => {
             let is_mutable = request
                 .unit()
@@ -149,7 +149,9 @@ where
                 CallableParameterMode::Mutable => crate::ReceiverCapability::OwnedMutable,
             })
         }
-        BoundReferenceTarget::Local(_) | BoundReferenceTarget::Surface(_) => Ok(crate::ReceiverCapability::Owned),
+        BoundReferenceTarget::Local(_) | BoundReferenceTarget::Surface(_) | BoundReferenceTarget::Entry(_) => {
+            Ok(crate::ReceiverCapability::Owned)
+        }
     }
 }
 

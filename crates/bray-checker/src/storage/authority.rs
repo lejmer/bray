@@ -265,7 +265,8 @@ where
             | StorageIdentity::LocalOwned(_)
             | StorageIdentity::PredicateParameter(_)
             | StorageIdentity::ContractParameter(_)
-            | StorageIdentity::PostconditionResult(_) => false,
+            | StorageIdentity::PostconditionResult(_)
+            | StorageIdentity::Entry(_) => false,
         })
     }
 

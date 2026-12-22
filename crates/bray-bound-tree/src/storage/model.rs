@@ -68,6 +68,8 @@ pub enum StorageIdentity {
     PredicateParameter(PredicateParameterSymbolId),
     /// A callable result supplied to a postcondition.
     PostconditionResult(PostconditionResultSymbolId),
+    /// What an input held when the body started, supplied to a postcondition.
+    Entry(crate::EntryInput),
     /// Storage receiving the value produced by this semantic unit.
     Result(AnyBoundNodeId),
     /// Source-correlated temporary storage.
@@ -111,6 +113,17 @@ pub enum StorageIdentity {
     Error(BoundSourceAnchor),
 }
 
+impl From<crate::EntryInput> for StorageIdentity {
+    /// Returns the storage of the input itself.
+    fn from(input: crate::EntryInput) -> Self {
+        match input {
+            crate::EntryInput::Receiver(id) => Self::Receiver(id),
+            crate::EntryInput::Parameter(id) => Self::Parameter(id),
+            crate::EntryInput::Local(id) => Self::ContractParameter(id),
+        }
+    }
+}
+
 impl StorageIdentity {
     pub(crate) const fn owns_slot(&self) -> bool {
         matches!(
@@ -122,6 +135,7 @@ impl StorageIdentity {
                 | StorageIdentity::AnonymousParameter(_)
                 | StorageIdentity::PredicateParameter(_)
                 | StorageIdentity::PostconditionResult(_)
+                | StorageIdentity::Entry(_)
                 | StorageIdentity::Result(_)
                 | StorageIdentity::Temporary(_)
                 | StorageIdentity::Evaluated(_)
@@ -161,6 +175,7 @@ impl StorageIdentity {
                         | Self::AnonymousParameter(_)
                         | Self::PredicateParameter(_)
                         | Self::PostconditionResult(_)
+                        | Self::Entry(_)
                 )
             }
         }
@@ -177,6 +192,7 @@ impl StorageIdentity {
             Self::AnonymousParameter(_) => "anonymous_parameter",
             Self::PredicateParameter(_) => "predicate_parameter",
             Self::PostconditionResult(_) => "postcondition_result",
+            Self::Entry(_) => "entry_input",
             Self::Result(_) => "result",
             Self::Temporary(_) => "temporary",
             Self::Evaluated(_) => "evaluated",
@@ -203,6 +219,7 @@ impl StorageIdentity {
                 | Self::AnonymousParameter(_)
                 | Self::PredicateParameter(_)
                 | Self::PostconditionResult(_)
+                | Self::Entry(_)
         )
     }
 
@@ -244,6 +261,7 @@ impl StorageIdentity {
             | Self::AnonymousParameter(_)
             | Self::PredicateParameter(_)
             | Self::PostconditionResult(_)
+            | Self::Entry(_)
             | Self::ScopedResultReplacement(_)
             | Self::CompilerCreated(_)
             | Self::Error(_) => None,
@@ -268,6 +286,7 @@ impl StorageIdentity {
             | Self::Static(_)
             | Self::PredicateParameter(_)
             | Self::PostconditionResult(_)
+            | Self::Entry(_)
             | Self::Receiver(_)
             | Self::CompilerCreated(_)
             | Self::Error(_) => true,

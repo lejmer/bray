@@ -388,7 +388,8 @@ fn name_condition(
             | AnySymbolId::ReceiverParameter(_)
             | AnySymbolId::GenericConstParameter(_),
         )
-        | BoundReferenceTarget::Local(AnyLocalSymbolId::AnonymousCallableParameter(_)) => {
+        | BoundReferenceTarget::Local(AnyLocalSymbolId::AnonymousCallableParameter(_))
+        | BoundReferenceTarget::Entry(_) => {
             if matches!(target, BoundReferenceTarget::Surface(AnySymbolId::GenericConstParameter(_))) {
                 ExecutionCondition::new(crate::ExecutionConditionKind::Input(target.into()))
             } else {

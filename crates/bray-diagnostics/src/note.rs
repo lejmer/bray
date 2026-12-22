@@ -92,6 +92,14 @@ pub enum DiagnosticNoteKind {
     PanicRequiresOneMessage,
     /// Pass a panic message without an argument name.
     PanicMessageRequiresPositionalArgument,
+    /// Recovery guidance for `old` without an input.
+    NameInputAfterOld,
+    /// Recovery guidance for a call of `old`.
+    WritePathFromOld,
+    /// Recovery guidance for `old` in an asserted postcondition.
+    KeepEarlierValueInBody,
+    /// Recovery guidance for `self` after a name other than `old`.
+    SelfMemberBelongsToOld,
     /// Declare the cross-module path with using in the referencing module.
     ModuleDependencyRequiresUsing,
     /// Remove a dependency declaration that has no source references.
@@ -368,6 +376,10 @@ impl DiagnosticNoteKind {
             Self::GenericArgumentCountMustMatch => "generic_argument_count_must_match",
             Self::PanicRequiresOneMessage => "panic_requires_one_message",
             Self::PanicMessageRequiresPositionalArgument => "panic_message_requires_positional_argument",
+            Self::NameInputAfterOld => "name_input_after_old",
+            Self::WritePathFromOld => "write_path_from_old",
+            Self::KeepEarlierValueInBody => "keep_earlier_value_in_body",
+            Self::SelfMemberBelongsToOld => "self_member_belongs_to_old",
             Self::ModuleDependencyRequiresUsing => "module_dependency_requires_using",
             Self::RemoveUnusedUsing => "remove_unused_using",
             Self::GenericArgumentRequiresType => "generic_argument_requires_type",

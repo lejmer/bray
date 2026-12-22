@@ -854,3 +854,15 @@ fn a_target_and_a_tuple_element_keep_their_own_type() {
         assert_eq!(source_errors(&source), expected, "{parameter}: {body}");
     }
 }
+
+#[test]
+fn a_module_has_only_its_declarations_as_members() {
+    for member in ["missing", "0"] {
+        let source = format!("module app; func read() -> usize {{ return app.{member}; }}");
+
+        bray_testing::assert_goal_state_diagnostic_kind(
+            compilation(&source).check_diagnostics(),
+            DiagnosticKind::BindingUnresolvedName,
+        );
+    }
+}

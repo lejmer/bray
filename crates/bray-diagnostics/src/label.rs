@@ -122,6 +122,10 @@ pub enum DiagnosticLabelKind {
     GenericApplication,
     /// Label for a panic expression's message arguments.
     PanicArguments,
+    /// A name that stands for the values from before a call.
+    EarlierValue,
+    /// `self` as a member of a path.
+    SelfMember,
     /// Label for a module export rejected during binding.
     ModuleExport,
     /// Label for an expression whose actual type conflicts with its expected type.
@@ -325,6 +329,8 @@ impl DiagnosticLabelKind {
             Self::DirectiveArgument => "directive_argument",
             Self::GenericApplication => "generic_application",
             Self::PanicArguments => "panic_arguments",
+            Self::EarlierValue => "earlier_value",
+            Self::SelfMember => "self_member",
             Self::ModuleExport => "module_export",
             Self::IncompatibleExpressionType => "incompatible_expression_type",
             Self::DifferentValueType => "different_value_type",

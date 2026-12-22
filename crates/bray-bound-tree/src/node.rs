@@ -18,7 +18,7 @@ pub use expression::{
     BoundResolvedCall, BoundSliceBounds, BoundStructConstructionExpression, BoundStructFieldInitializer,
     BoundStructuredExpression, BoundStructuredExpressionKind, BoundTraitQualifiedMemberExpression,
     BoundUnaryExpression, BoundUnqualifiedVariantExpression, BoundUnresolvedReferenceExpression,
-    BoundUnresolvedReferenceKind, IterationSourceMode,
+    BoundUnresolvedReferenceKind, EntryInput, IterationSourceMode,
 };
 pub use id::{
     AnyBoundNodeId, BoundBlockId, BoundCallableBodyId, BoundExecutionSite, BoundExpressionId, BoundNodeKind,

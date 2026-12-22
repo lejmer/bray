@@ -614,6 +614,7 @@ impl DeclaredValueTypeBinding<'_> {
             BoundReferenceTarget::Local(AnyLocalSymbolId::Constant(constant)) => {
                 return self.bind_enclosing_constant_type(constant);
             }
+            BoundReferenceTarget::Entry(input) => return self.bind_reference_type(input.into()),
             BoundReferenceTarget::Local(_) => return Ok(()),
         };
 

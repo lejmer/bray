@@ -124,6 +124,8 @@ pub enum StorageBindingTarget {
     PatternSubject(BoundPatternId),
     /// A callable result visible to a postcondition.
     PostconditionResult(PostconditionResultSymbolId),
+    /// What an input held when the body started, visible to a postcondition.
+    Entry(crate::EntryInput),
     /// The receiver-first input staged for a selected call.
     InvocationInput {
         /// The call whose evaluation owns this slot.
@@ -155,6 +157,7 @@ impl StorageBindingTarget {
             BoundReferenceTarget::Local(AnyLocalSymbolId::PostconditionResult(id)) => {
                 Some(Self::PostconditionResult(id))
             }
+            BoundReferenceTarget::Entry(input) => Some(Self::Entry(input)),
             BoundReferenceTarget::Surface(AnySymbolId::CallableParameter(id)) => Some(Self::Parameter(id)),
             BoundReferenceTarget::Surface(AnySymbolId::ReceiverParameter(id)) => Some(Self::Receiver(id)),
             BoundReferenceTarget::Surface(AnySymbolId::PredicateParameter(id)) => Some(Self::PredicateParameter(id)),
@@ -173,6 +176,7 @@ impl StorageBindingTarget {
             Self::AnonymousParameter(id) => Some(BoundReferenceTarget::Local(id.into())),
             Self::PostconditionResult(id) => Some(BoundReferenceTarget::Local(id.into())),
             Self::PredicateParameter(id) => Some(BoundReferenceTarget::Surface(id.into())),
+            Self::Entry(input) => Some(BoundReferenceTarget::Entry(input)),
             _ => None,
         }
     }

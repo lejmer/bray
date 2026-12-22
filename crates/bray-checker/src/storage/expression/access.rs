@@ -34,6 +34,7 @@ where
             BoundReferenceTarget::Local(AnyLocalSymbolId::PostconditionResult(id)) => {
                 self.builder().binding(StorageBindingTarget::PostconditionResult(id))
             }
+            BoundReferenceTarget::Entry(input) => self.builder().binding(StorageBindingTarget::Entry(input)),
             BoundReferenceTarget::Surface(AnySymbolId::CallableParameter(id)) => {
                 self.builder().binding(StorageBindingTarget::Parameter(id))
             }

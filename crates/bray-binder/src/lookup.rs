@@ -11,7 +11,7 @@ mod test_support;
 pub use access::{can_access_symbol, check_member_access, using_scope_contains};
 pub(crate) use binding::{combine_name_lookups, lookup_surface_name, lookup_unqualified_name};
 pub(crate) use category::{ResolvedName, ResolvedTypeName, ResolvedValueName, classify_type};
-pub(crate) use diagnostic::{NameReference, lookup_diagnostic, runtime_value_diagnostic};
+pub(crate) use diagnostic::{NameReference, lookup_diagnostic, runtime_value_diagnostic, unresolved_name};
 pub use implementation::{BoundImplementationUsing, bind_implementation_using, bind_named_trait_implementation_path};
 pub use path::{
     ImportedPathRoot, NameAccess, access_path_tokens, bind_owner_surface_path, bind_surface_path_with_member_lookup,

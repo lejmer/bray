@@ -435,6 +435,7 @@ impl StoragePlanBuilder {
                     | StorageBindingTarget::Receiver(_)
                     | StorageBindingTarget::AnonymousParameter(_)
                     | StorageBindingTarget::PredicateParameter(_)
+                    | StorageBindingTarget::Entry(_)
                     | StorageBindingTarget::Local(_)
                     | StorageBindingTarget::PatternDiscard(_)
                     | StorageBindingTarget::PatternSubject(_)
@@ -487,6 +488,7 @@ impl StoragePlanBuilder {
                 StorageBindingTarget::PostconditionResult(expected),
                 Some(StorageIdentity::PostconditionResult(actual)),
             ) => expected == actual,
+            (StorageBindingTarget::Entry(expected), Some(StorageIdentity::Entry(actual))) => expected == actual,
             _ => false,
         }
     }

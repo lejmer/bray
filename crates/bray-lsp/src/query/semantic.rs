@@ -1,4 +1,3 @@
-use bray_bound_tree::BoundReferenceTarget;
 use bray_compilation::{CancellationToken, QueryPriority, SemanticAvailability};
 use bray_declarations::DeclarationKind;
 use bray_diagnostics::{DiagnosticBag, DiagnosticLabelStyle, DiagnosticSuggestionApplicability, SeverityKind};
@@ -341,10 +340,9 @@ fn identifier_token_type(
     let symbol = compilation.symbol_at(document.source_id, position, cancellation, QueryPriority::Interactive)?;
 
     let kind = match symbol {
-        SemanticAvailability::Available(BoundReferenceTarget::Local(symbol))
-        | SemanticAvailability::Recovered(Some(BoundReferenceTarget::Local(symbol))) => Some(symbol.kind()),
-        SemanticAvailability::Available(BoundReferenceTarget::Surface(symbol))
-        | SemanticAvailability::Recovered(Some(BoundReferenceTarget::Surface(symbol))) => Some(symbol.kind()),
+        SemanticAvailability::Available(target) | SemanticAvailability::Recovered(Some(target)) => {
+            Some(target.symbol_kind())
+        }
         SemanticAvailability::Recovered(None) | SemanticAvailability::Unavailable => None,
     };
 

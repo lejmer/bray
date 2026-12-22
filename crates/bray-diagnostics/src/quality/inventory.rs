@@ -689,6 +689,22 @@ impl DiagnosticKind {
                 &[ReferencedName],
                 note_components!(&[ReferencedName], DiagnosticNoteKind::PanicMessageRequiresPositionalArgument),
             ),
+            Self::BindingOldWithoutInput => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::NameInputAfterOld))
+            }
+            Self::BindingOldCalled => Self::quality_source(
+                &[],
+                &[DiagnosticComponentContract::Note {
+                    kinds: &[DiagnosticNoteKind::WritePathFromOld],
+                    args: &[ReferencedName],
+                }],
+            ),
+            Self::BindingOldInAssertedPostcondition => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::KeepEarlierValueInBody))
+            }
+            Self::BindingSelfMemberOutsideOld => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::SelfMemberBelongsToOld))
+            }
             Self::BindingSelfOutsideType => Self::quality_source(
                 &[TokenText],
                 note_components!(&[TokenText], DiagnosticNoteKind::SelfRequiresEnclosingType),

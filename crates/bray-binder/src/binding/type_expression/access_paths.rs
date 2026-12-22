@@ -2,11 +2,10 @@ use std::sync::Arc;
 
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel,
-    DiagnosticLabelKind, DiagnosticNameKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticResult, DiagnosticSnippet,
-    SeverityKind,
+    DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticResult, DiagnosticSnippet, SeverityKind,
 };
 use bray_source::SourceSpan;
-use bray_symbols::{AccessPathRoot, BorrowKind, MemberLookupResult, SymbolOrdinal};
+use bray_symbols::{AccessPathRoot, BorrowKind, SymbolOrdinal};
 use bray_syntax::{
     AccessExpressionSyntax, BorrowsClauseSyntax, CallOperationSyntax, DependencyEntrySyntax,
     ElementIndexOperationSyntax, EnsuresClauseSyntax, ExpressionSyntax, MemberAccessOperationSyntax,
@@ -14,7 +13,7 @@ use bray_syntax::{
     TargetSelectionOperationSyntax, WritesClauseSyntax, walk_direct_child_nodes,
 };
 
-use crate::lookup::{NameReference, lookup_diagnostic};
+use crate::lookup::{NameReference, unresolved_name};
 
 /// What the `borrows(...)` and `writes(...)` clauses of a declaration name, with nothing for a clause that it lacks, and
 /// the `isolated(...)` postconditions of its `ensures(...)` clauses.
@@ -385,10 +384,7 @@ fn bind_entry(
     let Some(entry) = entry else {
         let reference = NameReference::new(root.text(source.text()).unwrap_or_default(), source, root.range());
 
-        diagnostics.add(
-            lookup_diagnostic(&reference, DiagnosticNameKind::Value, &MemberLookupResult::<(), ()>::NotFound)
-                .expect("a name that isn't found has a diagnostic"),
-        );
+        diagnostics.add(unresolved_name(&reference));
 
         return None;
     };
@@ -409,6 +405,11 @@ fn bind_entry(
         }
         (root, Ok(steps)) => Some(ClausePath { root, steps, borrow: None, span, spelling }),
         (_, Err(Unbound::Reported)) => None,
+        (_, Err(Unbound::SelfMember(member))) => {
+            diagnostics.add(crate::binding::expression::self_member(member));
+
+            None
+        }
         (_, Err(Unbound::NoForm)) => {
             diagnostics.add(unsupported(span, spelling));
 
@@ -421,6 +422,8 @@ fn bind_entry(
 enum Unbound {
     /// A step has no form in a clause.
     NoForm,
+    /// The path has `self` as a member, which only `old` in a postcondition has.
+    SelfMember(SourceSpan),
     /// A path in a bound has an error that is already reported.
     Reported,
 }
@@ -455,7 +458,9 @@ fn clause_steps(
                     .and_then(|text| text.parse().ok())
                     .map(ClauseStep::TupleElement)
                     .ok_or(Unbound::NoForm),
-                (None, None) => Err(Unbound::NoForm),
+                (None, None) => Err(member.self_token().map_or(Unbound::NoForm, |token| {
+                    Unbound::SelfMember(SourceSpan::new(source.source_id(), token.range()))
+                })),
             }
         } else if let Some(target) = child.cast::<TargetSelectionOperationSyntax>() {
             name(target.dot_star_token()).map(ClauseStep::Target).ok_or(Unbound::NoForm)

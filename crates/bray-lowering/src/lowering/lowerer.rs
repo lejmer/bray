@@ -399,23 +399,52 @@ impl<'unit> Lowerer<'unit> {
     }
 }
 
+/// Numbers the inputs of a unit. The declared ones come first, then the result, and then what `old` names. That has the
+/// distance from the result that its input has from the start.
 fn parameter_positions(plan: &bray_bound_tree::StoragePlan) -> BTreeMap<StorageIdentityId, u32> {
-    let entries = plan
-        .identity_entries()
-        .filter(|(_, identity)| is_parameter_identity(identity))
+    let inputs = |is_wanted: fn(&StorageIdentity) -> bool| {
+        plan.identity_entries()
+            .filter(move |(_, identity)| is_parameter_identity(identity) && is_wanted(identity))
+    };
+
+    let declared = inputs(|identity| matches!(identity, StorageIdentity::Receiver(_)))
+        .chain(inputs(|identity| {
+            !matches!(
+                identity,
+                StorageIdentity::Receiver(_) | StorageIdentity::PostconditionResult(_) | StorageIdentity::Entry(_)
+            )
+        }))
         .collect::<Vec<_>>();
 
-    entries
+    let result = declared.len();
+
+    let mut positions = declared
         .iter()
-        .filter(|(_, identity)| matches!(identity, StorageIdentity::Receiver(_)))
+        .map(|(storage, _)| *storage)
         .chain(
-            entries
-                .iter()
-                .filter(|(_, identity)| !matches!(identity, StorageIdentity::Receiver(_))),
+            inputs(|identity| matches!(identity, StorageIdentity::PostconditionResult(_))).map(|(storage, _)| storage),
         )
-        .enumerate()
-        .map(|(position, (identity, _))| (*identity, u32::try_from(position).unwrap_or(u32::MAX)))
-        .collect()
+        .zip(0..)
+        .collect::<BTreeMap<_, _>>();
+
+    for (storage, identity) in inputs(|identity| matches!(identity, StorageIdentity::Entry(_))) {
+        let StorageIdentity::Entry(input) = identity else {
+            unreachable!("only what `old` names is left");
+        };
+
+        let input = StorageIdentity::from(input);
+
+        let position = declared
+            .iter()
+            .position(|(_, identity)| *identity == input)
+            .expect("`old` names a declared input");
+
+        let position = u32::try_from(result + 1 + position).expect("the number of inputs fits");
+
+        positions.insert(storage, position);
+    }
+
+    positions
 }
 
 /// Whether a storage holds something that the unit gets from outside.
@@ -428,6 +457,7 @@ pub(super) const fn is_parameter_identity(identity: &StorageIdentity) -> bool {
             | StorageIdentity::PredicateParameter(_)
             | StorageIdentity::ContractParameter(_)
             | StorageIdentity::PostconditionResult(_)
+            | StorageIdentity::Entry(_)
     )
 }
 

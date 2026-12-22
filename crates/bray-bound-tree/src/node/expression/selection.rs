@@ -1,7 +1,10 @@
 use std::sync::Arc;
 
 use bray_base::shared_slice;
-use bray_symbols::{AnyLocalSymbolId, AnySymbolId, LocalBindingSymbolId, NamedTypeSymbolId, SymbolName, TypeId};
+use bray_symbols::{
+    AnyLocalSymbolId, AnySymbolId, CallableParameterSymbolId, LocalBindingSymbolId, NamedTypeSymbolId,
+    ReceiverParameterSymbolId, SymbolName, TypeId,
+};
 
 use crate::{BoundExpressionId, BoundNodeOrigin, BoundPatternId, BoundUnresolvedReferenceKind};
 
@@ -12,9 +15,61 @@ pub enum BoundReferenceTarget {
     Local(AnyLocalSymbolId),
     /// A compilation-wide identity.
     Surface(AnySymbolId),
+    /// An input as it was when the body started, which a postcondition names through `old`.
+    Entry(EntryInput),
+}
+
+/// An input of a declaration whose value at the start of the body a postcondition can name.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum EntryInput {
+    /// The receiver.
+    Receiver(ReceiverParameterSymbolId),
+    /// A declared parameter.
+    Parameter(CallableParameterSymbolId),
+    /// A parameter of a lambda or a callable type.
+    Local(LocalBindingSymbolId),
+}
+
+impl EntryInput {
+    /// Returns the input that a reference names, if it names one.
+    pub fn try_new(target: BoundReferenceTarget) -> Option<Self> {
+        match target {
+            BoundReferenceTarget::Surface(AnySymbolId::ReceiverParameter(id)) => Some(Self::Receiver(id)),
+            BoundReferenceTarget::Surface(AnySymbolId::CallableParameter(id)) => Some(Self::Parameter(id)),
+            BoundReferenceTarget::Local(AnyLocalSymbolId::Binding(id)) => Some(Self::Local(id)),
+            _ => None,
+        }
+    }
+}
+
+impl From<EntryInput> for BoundReferenceTarget {
+    fn from(input: EntryInput) -> Self {
+        match input {
+            EntryInput::Receiver(id) => Self::Surface(id.into()),
+            EntryInput::Parameter(id) => Self::Surface(id.into()),
+            EntryInput::Local(id) => Self::Local(id.into()),
+        }
+    }
 }
 
 impl BoundReferenceTarget {
+    /// Returns the declared identity that this reference names, without the time at which it reads the value.
+    pub fn declared(self) -> Self {
+        match self {
+            Self::Entry(input) => input.into(),
+            target => target,
+        }
+    }
+
+    /// Returns the kind of the symbol that this reference names.
+    pub fn symbol_kind(self) -> bray_symbols::SymbolKind {
+        match self {
+            Self::Local(symbol) => symbol.kind(),
+            Self::Surface(symbol) => symbol.kind(),
+            Self::Entry(input) => Self::from(input).symbol_kind(),
+        }
+    }
+
     /// Returns whether this target qualifies a path or type-associated member without producing a
     /// runtime value.
     pub fn is_compile_time_qualifier(self) -> bool {

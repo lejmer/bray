@@ -347,7 +347,19 @@ impl ExpressionBinder {
     where
         C: BindingQueryContext + ?Sized,
     {
-        let root_token = syntax.identifier_token().or_else(|| syntax.self_token());
+        let old_input = self.bind_old_input(binder, scope, syntax, access)?;
+
+        if let Some(input) = old_input
+            && binder.expression_is_recovered(input)
+        {
+            return Ok(input);
+        }
+
+        // `old` belongs to the input that it names, so it has no root of its own to look up.
+        let root_token = match old_input {
+            Some(_) => None,
+            None => syntax.identifier_token().or_else(|| syntax.self_token()),
+        };
 
         let route_tokens = crate::lookup::access_path_tokens(syntax);
 
@@ -369,6 +381,7 @@ impl ExpressionBinder {
         let route_length = route.as_ref().map(|(_, length, _)| *length);
 
         let mut current = match (route, root_token) {
+            _ if let Some(input) = old_input => input,
             (Some((lookup, _, _)), _) => match lookup.result {
                 bray_symbols::MemberLookupResult::Found(crate::lookup::ResolvedName::Surface(
                     bray_symbols::AnySymbolId::Module(module),
@@ -457,7 +470,9 @@ impl ExpressionBinder {
                 SyntaxKind::MemberAccessOperation => {
                     member_index += 1;
 
-                    if route_length.is_some_and(|length| member_index < length) {
+                    if route_length.is_some_and(|length| member_index < length)
+                        || (old_input.is_some() && member_index == 1)
+                    {
                         return SyntaxWalkControl::Continue;
                     }
 

@@ -463,6 +463,7 @@ impl Compilation {
                         return self.block_constant_reference(unit, constant, cancellation, &mut diagnostics);
                     }
                     BoundReferenceTarget::Local(_) => return Ok(ConstantReferenceResolution::Invalid),
+                    BoundReferenceTarget::Entry(_) => panic!("a constant reference names a declaration, not `old`"),
                 };
 
                 if let AnySymbolId::GenericConstParameter(parameter) = symbol {

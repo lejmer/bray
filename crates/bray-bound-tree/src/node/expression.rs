@@ -37,5 +37,5 @@ pub use recovery::{
 pub use selection::{
     BoundLeadingDotVariantExpression, BoundMemberAccessExpression, BoundMemberSelector, BoundNameExpression,
     BoundPatternReferenceExpression, BoundReferenceTarget, BoundTraitQualifiedMemberExpression,
-    BoundUnqualifiedVariantExpression,
+    BoundUnqualifiedVariantExpression, EntryInput,
 };

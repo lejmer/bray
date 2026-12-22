@@ -457,15 +457,24 @@ fn encode_input(
     {
         values.intern_constant_term(ConstantTermData::Parameter(parameter))?
     } else {
+        let reference = name.reference();
+        let declared = reference.map(BoundReferenceTarget::declared);
+
         let Some(ordinal) = inputs
             .iter()
-            .position(|input| Some(*input) == name.reference())
+            .position(|input| Some(*input) == declared)
             .and_then(|index| u32::try_from(index).ok())
         else {
             return Ok(None);
         };
 
-        values.intern_constant_term(ConstantTermData::CallableArgument(SymbolOrdinal::new(ordinal)))?
+        let input = values.intern_constant_term(ConstantTermData::CallableArgument(SymbolOrdinal::new(ordinal)))?;
+
+        if reference == declared {
+            input
+        } else {
+            before_call(values, input)?
+        }
     };
 
     for field in &*name.projections {

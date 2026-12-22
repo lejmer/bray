@@ -128,7 +128,7 @@ fn selection_internal_dependency(
         SemanticSelection::Reference(BoundReferenceTarget::Surface(symbol)) => {
             dependencies.push(*symbol);
         }
-        SemanticSelection::Reference(BoundReferenceTarget::Local(_)) => {}
+        SemanticSelection::Reference(BoundReferenceTarget::Local(_) | BoundReferenceTarget::Entry(_)) => {}
         SemanticSelection::ScopedUse(selection) => {
             for (callable, _) in [selection.enter(), selection.exit()] {
                 dependencies.push(callable.definition().symbol());

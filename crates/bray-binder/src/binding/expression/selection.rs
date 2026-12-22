@@ -109,16 +109,38 @@ impl ExpressionBinder {
     where
         C: BindingQueryContext + ?Sized,
     {
+        if let Some(token) = syntax.self_token() {
+            if !binder.expression_is_recovered(receiver) {
+                binder.add_diagnostic(super::old::self_member(bray_source::SourceSpan::new(
+                    syntax.source().source_id(),
+                    token.range(),
+                )));
+            }
+
+            return self.push_error_at(binder, origin);
+        }
+
         let namespace = match binder.unit_view().expression(receiver) {
             Some(BoundExpression::Name(name)) => match name.target() {
                 BoundReferenceTarget::Surface(AnySymbolId::Module(module)) => Some(module),
-                BoundReferenceTarget::Local(_) | BoundReferenceTarget::Surface(_) => None,
+                BoundReferenceTarget::Local(_) | BoundReferenceTarget::Surface(_) | BoundReferenceTarget::Entry(_) => {
+                    None
+                }
             },
             _ => None,
         };
 
         if let Some(namespace) = namespace {
             let Some(token) = syntax.identifier_token() else {
+                // The parser reports a missing name. A module has no numbered elements.
+                if let Some(token) = syntax.tuple_element_index_token() {
+                    let source = syntax.source();
+                    let spelling = token.text(source.text()).unwrap_or_default().trim_start_matches('.');
+                    let reference = crate::lookup::NameReference::new(spelling, source, token.range());
+
+                    binder.add_diagnostic(crate::lookup::unresolved_name(&reference));
+                }
+
                 return self.push_error_at(binder, origin);
             };
 
