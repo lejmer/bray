@@ -1443,6 +1443,7 @@ mod tests {
                 entry: Arc::new([]),
                 properties: Arc::new([ExecutionProperty::Pure, ExecutionProperty::Total]),
                 postconditions: Arc::new([]),
+                clauses: bray_symbols::AccessClauses::default(),
             }]),
             constraint_calls: None,
         });

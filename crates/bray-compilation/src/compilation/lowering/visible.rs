@@ -23,6 +23,7 @@ use super::super::Compilation;
 use super::borrows::{TypeContents, declared_callee};
 use super::clauses::{postcondition, predicates};
 use super::elaboration::BodyAnalysis;
+use super::limited::BodyScope;
 use super::promises::possible_promises;
 use crate::compilation::binder::{
     binding_query_error, contract_target_inputs, imported_call_facts, imported_target_inputs,
@@ -245,61 +246,62 @@ impl Compilation {
 
         let mut reads_pointer_width = false;
 
-        let (mir, facts) = self.analyze_body(mir, &EndCalls::new(), key, None, cancellation, |analysis| {
-            let BodyAnalysis { mir, facts, terms, predicates, defaults, .. } = *analysis;
+        let (mir, facts) =
+            self.analyze_body(mir, &EndCalls::new(), key, BodyScope::default(), cancellation, |analysis| {
+                let BodyAnalysis { mir, facts, terms, predicates, defaults, .. } = *analysis;
 
-            let named = called_constants(constants, mir, &clauses, predicates.values())
-                .map_err(FactQueryError::SemanticValueStore)?;
+                let named = called_constants(constants, mir, &clauses, predicates.values())
+                    .map_err(FactQueryError::SemanticValueStore)?;
 
-            let statics = BTreeMap::new();
+                let statics = BTreeMap::new();
 
-            let callees = KnownCallees::collect(
-                constants,
-                named,
-                defaults.clone(),
-                statics,
-                ViewedTypes::default(),
-                None,
-                |callee| match callee {
-                    ConstantCallee::Function(..) => Ok(None),
-                    ConstantCallee::Constant(constant) => self.declared_constant(*constant, cancellation).map(Some),
-                },
-            )?;
+                let callees = KnownCallees::collect(
+                    constants,
+                    named,
+                    defaults.clone(),
+                    statics,
+                    ViewedTypes::default(),
+                    None,
+                    |callee| match callee {
+                        ConstantCallee::Function(..) => Ok(None),
+                        ConstantCallee::Constant(constant) => self.declared_constant(*constant, cancellation).map(Some),
+                    },
+                )?;
 
-            let context = self.checker_context_for(key, cancellation)?;
-            let types = BodyTypes::new(&context, mir, &clauses, predicates.values(), &callees, BTreeSet::new())?;
+                let context = self.checker_context_for(key, cancellation)?;
+                let types = BodyTypes::new(&context, mir, &clauses, predicates.values(), &callees, BTreeSet::new())?;
 
-            reads_pointer_width = types.reads_pointer_width();
+                reads_pointer_width = types.reads_pointer_width();
 
-            // Only a function can state what trusted evidence its result carries.
-            let has_evidence = key.kind() != BoundUnitKind::CallableBody && gets_trusted_evidence(mir, &callees);
+                // Only a function can state what trusted evidence its result carries.
+                let has_evidence = key.kind() != BoundUnitKind::CallableBody && gets_trusted_evidence(mir, &callees);
 
-            let types = if has_evidence {
-                self.with_trusted_types(types, analysis, &clauses, &callees, cancellation)?
-            } else {
-                types
-            };
+                let types = if has_evidence {
+                    self.with_trusted_types(types, analysis, &clauses, &callees, cancellation)?
+                } else {
+                    types
+                };
 
-            let obligations = Obligations::new(mir, facts, terms, constants, clauses, types, &callees);
-            let mut facts = obligations.call_facts(boolean).map_err(FactQueryError::SemanticValueStore)?;
+                let obligations = Obligations::new(mir, facts, terms, constants, clauses, types, &callees);
+                let mut facts = obligations.call_facts(boolean).map_err(FactQueryError::SemanticValueStore)?;
 
-            if key.kind() == BoundUnitKind::RuntimeDefault {
-                let (lent, handed_on) = inputs_in_result(mir, analysis.facts, analysis.loans);
+                if key.kind() == BoundUnitKind::RuntimeDefault {
+                    let (lent, handed_on) = inputs_in_result(mir, analysis.facts, analysis.loans);
 
-                facts = self
-                    .with_default_properties(facts, analysis, key, &promises, &obligations, cancellation)?
-                    .with_borrowed_inputs(lent, handed_on);
-            }
+                    facts = self
+                        .with_default_properties(facts, analysis, key, &promises, &obligations, cancellation)?
+                        .with_borrowed_inputs(lent, handed_on);
+                }
 
-            if !has_evidence {
-                return Ok(facts);
-            }
+                if !has_evidence {
+                    return Ok(facts);
+                }
 
-            obligations
-                .result_evidence(boolean)
-                .map(|evidence| facts.with_evidence(evidence))
-                .map_err(FactQueryError::SemanticValueStore)
-        })?;
+                obligations
+                    .result_evidence(boolean)
+                    .map(|evidence| facts.with_evidence(evidence))
+                    .map_err(FactQueryError::SemanticValueStore)
+            })?;
 
         let targets = self.assumed_targets(&mir, key, reads_pointer_width, cancellation)?;
 

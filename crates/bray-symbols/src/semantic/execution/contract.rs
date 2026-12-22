@@ -74,6 +74,9 @@ pub struct CallableExecutionDomain<I: SemanticIds = SymbolIds> {
     pub properties: Arc<[ExecutionProperty]>,
     /// Completion predicates with ordinals unique within the callable.
     pub postconditions: Arc<[(SymbolOrdinal, I::ConstantTerm)]>,
+    /// What a call can keep and change on the entry domain, within what the declaration allows everywhere. There are no
+    /// clauses when the domain doesn't limit it.
+    pub clauses: crate::AccessClauses<I>,
 }
 
 impl<I: SemanticIds> CallableExecutionDomain<I> {

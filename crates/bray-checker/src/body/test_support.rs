@@ -497,3 +497,12 @@ pub(super) fn initialization_before_terminator<T>(
 
     value.expect("the block's terminator is replayed")
 }
+
+/// Goes to one of two blocks, as a condition says.
+pub(super) fn branch_on(condition: bray_ir::MirValueId, then: MirBlockId, otherwise: MirBlockId) -> MirTerminatorKind {
+    MirTerminatorKind::Branch {
+        condition: MirOperand::Value(condition),
+        then_edge: MirEdge::new(then, []),
+        else_edge: MirEdge::new(otherwise, []),
+    }
+}

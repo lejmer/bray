@@ -2,16 +2,17 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundReferenceTarget, BoundUnitKey};
-use bray_checker::{ExecutionCondition, execution_condition_term};
+use bray_checker::{ExecutionCondition, ExecutionDomain, execution_condition_term};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, CallableConstness, CallableDefinitionId, CallableExecutionContract, CallableExecutionDomain,
-    CallableInstanceData, CallableSignatureQuery, CallableSymbolId, ConstantBinaryOperation, ConstantTermData,
-    ConstantTermId, SymbolOrdinal, SymbolQueryRequest,
+    AccessClauses, AnySymbolId, CallableConstness, CallableContractsQuery, CallableDefinitionId,
+    CallableExecutionContract, CallableExecutionDomain, CallableInstanceData, CallableSignatureQuery, CallableSymbolId,
+    ConstantBinaryOperation, ConstantTermData, ConstantTermId, SymbolOrdinal, SymbolQueryRequest,
 };
 
+use crate::compilation::binder::{binding_query_error, guarded_access_clauses};
 use crate::compilation::{
     Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
 };
@@ -127,7 +128,7 @@ impl Compilation {
         for (index, domain) in declaration.static_domains().iter().enumerate() {
             let holds = domain.static_guards.last().is_some_and(|group| groups.contains(group));
 
-            if !holds || domain.guards.is_empty() || domain.properties.is_empty() {
+            if !holds || domain.guards.is_empty() || domain.properties.is_empty() && domain.access_clause.is_none() {
                 continue;
             }
 
@@ -150,6 +151,7 @@ impl Compilation {
                 entry: conditions.into_parts().0.entry.into(),
                 properties: domain.properties.iter().map(|property| property.property).collect(),
                 postconditions: std::sync::Arc::from([]),
+                clauses: self.domain_access_clauses(symbol, domain, cancellation)?,
             });
         }
 
@@ -179,7 +181,7 @@ impl Compilation {
 
         diagnostics.add_range(declaration.diagnostics().iter().cloned());
 
-        for (index, domain) in declaration.value().domains().iter().enumerate() {
+        for domain in declaration.value().domains() {
             let mut properties = domain
                 .properties
                 .iter()
@@ -190,8 +192,8 @@ impl Compilation {
                 properties.extend(CallableConstness::Constant.execution_properties());
             }
 
-            // A domain without properties or postconditions promises nothing.
-            if properties.is_empty() && domain.postconditions.is_empty() {
+            // A domain without properties, postconditions or clauses promises nothing.
+            if properties.is_empty() && domain.postconditions.is_empty() && domain.access_clause.is_none() {
                 continue;
             }
 
@@ -226,14 +228,77 @@ impl Compilation {
                 .collect::<Result<Vec<_>, FactQueryError>>()?;
 
             domains.push(CallableExecutionDomain {
-                ordinal: contract_ordinal(symbol, index)?,
+                ordinal: contract_ordinal(symbol, domains.len())?,
                 entry: conditions.entry.into(),
                 properties: properties.into_iter().collect(),
                 postconditions: posts.into(),
+                clauses: self.domain_access_clauses(symbol, domain, cancellation)?,
             });
         }
 
         Ok(DiagnosticResult::new(domains, diagnostics))
+    }
+
+    /// Returns what a call can keep and change on an entry domain whose guards limit it, and no clauses for any other.
+    pub(in crate::compilation) fn domain_access_clauses(
+        &self,
+        symbol: AnySymbolId,
+        domain: &ExecutionDomain,
+        cancellation: &CancellationToken,
+    ) -> Result<AccessClauses, FactQueryError> {
+        let (Some(_), Some(group), Some(callable)) = (
+            domain.access_clause,
+            domain.guards.last(),
+            CallableSymbolId::try_from_any(symbol),
+        ) else {
+            return Ok(AccessClauses::default());
+        };
+
+        let clauses = guarded_access_clauses(&self.binding_context(cancellation)?, callable, *group)
+            .map_err(binding_query_error)?;
+
+        Ok(AccessClauses::new(
+            clauses.borrows().map(Into::into),
+            clauses.writes().map(Into::into),
+            [],
+        ))
+    }
+
+    /// Returns the entry domains that a declaration states about what a call can keep and change, for its own generic
+    /// parameters.
+    pub(in crate::compilation) fn stated_access_domains(
+        &self,
+        callable: CallableSymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<CallableExecutionDomain>, FactQueryError> {
+        let mut domains = match self.execution_contract_owner(callable.into_any())? {
+            Some(owner) => {
+                let declaration = self.execution_declaration(owner.source().syntax())?;
+
+                if declaration
+                    .value()
+                    .domains()
+                    .iter()
+                    .all(|domain| domain.access_clause.is_none())
+                {
+                    return Ok(Vec::new());
+                }
+
+                self.declared_domains(callable.into_any(), &owner, cancellation)?.into_parts().0
+            }
+            None => {
+                let contract = self
+                    .binding_context(cancellation)?
+                    .resolve_symbol_query(SymbolQueryRequest::<CallableContractsQuery>::new(callable))
+                    .map_err(binding_query_error)?;
+
+                contract.value().execution_contract().domains.to_vec()
+            }
+        };
+
+        domains.retain(|domain| !domain.clauses.is_empty());
+
+        Ok(domains)
     }
 
     /// Returns the inputs of a callable or predicate, in the order that its conditions number them.
@@ -249,7 +314,7 @@ impl Compilation {
                 .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::PredicateSignatureTemplateQuery>::new(
                     predicate,
                 ))
-                .map_err(crate::compilation::binder::binding_query_error)?;
+                .map_err(binding_query_error)?;
 
             return Ok(signature
                 .value()
@@ -267,7 +332,7 @@ impl Compilation {
 
         let signature = context
             .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))
-            .map_err(crate::compilation::binder::binding_query_error)?;
+            .map_err(binding_query_error)?;
 
         Ok(signature
             .value()

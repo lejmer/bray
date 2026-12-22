@@ -1,16 +1,19 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::BoundSourceAnchor;
-use bray_ir::{MirSourceAnchor, MirStorageKind, MirUnit};
-use bray_symbols::SemanticValueStoreError;
+use bray_ir::{
+    MirBlockId, MirOperand, MirOperation, MirOperationId, MirSourceAnchor, MirStorageKind, MirSuccessor,
+    MirTerminatorKind, MirUnit,
+};
+use bray_symbols::{ConstantTermId, SemanticValueStoreError};
 
 use super::BodyFacts;
 use super::accesses::{BodyOwnership, source};
 use super::apart::stored_behind_other_element;
 use super::completion::{Completion, completion_at};
-use super::dataflow::{BodyLocation, solve_forward};
+use super::dataflow::{BodyLocation, ForwardAnalysis, solve_forward};
 use super::dense::DenseSet;
-use super::loans::{BodyLoans, LoanAnalysis, LoanId, LoanOrigin, Loans};
+use super::loans::{BodyLoans, LoanAnalysis, LoanId, LoanOrigin, LoanState, Loans};
 use super::obligations::Obligations;
 
 /// A borrow that would last longer than it may.
@@ -107,12 +110,7 @@ pub fn escaping_borrows(
                 return;
             };
 
-            let (own, behind) = (analysis.operand(state, result), analysis.behind_operand(state, result));
-
-            let kept = own.iter().filter(|loan| !loans.may_return(*loan));
-            let led_to = behind.iter().filter(|loan| !loans.may_return_behind(*loan));
-
-            for loan in kept.chain(led_to) {
+            for loan in undeclared_in_result(&analysis, loans, state, result) {
                 // A borrow that already got out of its scope is reported there.
                 if !conflicts.outliving.contains(&loan) {
                     escaping.entry((loan, BorrowExit::Result)).or_insert(location);
@@ -175,6 +173,105 @@ pub fn escaping_borrows(
     }
 
     Ok(found)
+}
+
+/// Returns the loans that a result holds, or that its references lead to, although the body's declaration doesn't say so.
+fn undeclared_in_result(
+    analysis: &LoanAnalysis<'_>,
+    loans: &Loans<'_>,
+    state: &LoanState,
+    result: &MirOperand,
+) -> Vec<LoanId> {
+    let (own, behind) = (analysis.operand(state, result), analysis.behind_operand(state, result));
+
+    let kept = own.iter().filter(|loan| !loans.may_return(*loan));
+    let led_to = behind.iter().filter(|loan| !loans.may_return_behind(*loan));
+
+    kept.chain(led_to).collect()
+}
+
+/// Finds the borrows that a result of a body keeps although its declaration doesn't allow that when some conditions hold
+/// at the entry of the body. Only what control can get to then counts.
+pub fn escaping_results_from(
+    ownership: &BodyOwnership<'_>,
+    obligations: &Obligations<'_>,
+    entry: &[ConstantTermId],
+) -> Result<Vec<EscapingBorrow>, SemanticValueStoreError> {
+    let BodyOwnership { unit, facts, loans: BodyLoans { loans, .. }, .. } = ownership;
+
+    let unreached = obligations.unreached_from(entry)?;
+
+    let analysis = ReachedPaths {
+        analysis: &LoanAnalysis::new(unit, facts, loans),
+        unreached: &unreached,
+    };
+
+    let held = solve_forward(unit, facts, &analysis);
+    let mut escaping = BTreeMap::new();
+
+    for block in facts.order().iter().filter(|block| !unreached.contains(block)) {
+        held.replay(&analysis, unit, *block, |location, state| {
+            let Some(Completion { result: Some(result) }) = completion_at(unit, location) else {
+                return;
+            };
+
+            for loan in undeclared_in_result(analysis.analysis, loans, state, result) {
+                escaping.entry((loan, BorrowExit::Result)).or_insert(location);
+            }
+        });
+    }
+
+    drop_vouched_results(ownership, &mut escaping);
+
+    let mut found = Vec::with_capacity(escaping.len());
+
+    for ((loan, exit), location) in escaping {
+        let escaping = escaping_borrow(unit, loans, loan, exit, location);
+
+        if !found.contains(&escaping) {
+            found.push(escaping);
+        }
+    }
+
+    Ok(found)
+}
+
+/// Follows a forward analysis only along the paths that don't go through some blocks.
+struct ReachedPaths<'paths, A> {
+    analysis: &'paths A,
+    unreached: &'paths BTreeSet<MirBlockId>,
+}
+
+impl<A: ForwardAnalysis> ForwardAnalysis for ReachedPaths<'_, A> {
+    type State = A::State;
+
+    fn unreached(&self) -> Self::State {
+        self.analysis.unreached()
+    }
+
+    fn entry(&self) -> Self::State {
+        self.analysis.entry()
+    }
+
+    fn apply_operation(&self, state: &mut Self::State, id: MirOperationId, operation: &MirOperation) {
+        self.analysis.apply_operation(state, id, operation);
+    }
+
+    fn apply_terminator(&self, state: &mut Self::State, block: MirBlockId, terminator: &MirTerminatorKind) {
+        self.analysis.apply_terminator(state, block, terminator);
+    }
+
+    fn apply_edge(&self, state: &mut Self::State, block: MirBlockId, successor: &MirSuccessor<'_>) {
+        if self.unreached.contains(&block) {
+            *state = self.analysis.unreached();
+        } else {
+            self.analysis.apply_edge(state, block, successor);
+        }
+    }
+
+    fn join(&self, state: &mut Self::State, block: MirBlockId, incoming: &Self::State) -> bool {
+        self.analysis.join(state, block, incoming)
+    }
 }
 
 /// Returns the positions of the inputs that the result of a body borrows from: those whose own storage it borrows, and

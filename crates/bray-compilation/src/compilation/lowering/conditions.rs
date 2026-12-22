@@ -19,6 +19,7 @@ use bray_syntax::SyntaxKind;
 use super::super::Compilation;
 use super::borrows::TypeContents;
 use super::clauses::OwnClauses;
+use super::limited::BodyScope;
 use crate::compilation::binder::{
     binding_query_error, callable_clause_conditions, clause_header, clauses_in_force, symbol_ancestry,
 };
@@ -203,7 +204,7 @@ impl Compilation {
         };
 
         Ok(OwnClauses {
-            promises: self.own_promises(key, None, None, cancellation)?,
+            promises: self.own_promises(key, None, BodyScope::default(), cancellation)?,
             inputs,
             requires,
             completion,

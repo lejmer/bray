@@ -434,7 +434,7 @@ impl InterfaceSemantics {
 
 /// Checks that each entry of the access clauses of a callable starts from one of its inputs, or from a static or `external`
 /// where that has a meaning.
-fn validate_clause_roots(
+pub(super) fn validate_clause_roots(
     clauses: &bray_symbols::AccessClauses<InterfaceIds>,
     has_receiver: bool,
     parameters: usize,

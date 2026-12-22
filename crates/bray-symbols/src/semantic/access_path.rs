@@ -164,6 +164,32 @@ impl<I: SemanticIds> AccessClauses<I> {
         &self.isolated
     }
 
+    /// Returns the clauses that allow only what these and `other` both allow, with the postconditions of these.
+    pub fn narrowed_by(&self, other: &Self) -> Self {
+        let both = |left: &Option<Arc<[AccessPath<I>]>>, right: &Option<Arc<[AccessPath<I>]>>| {
+            let (Some(left), Some(right)) = (left, right) else {
+                return left.clone().or_else(|| right.clone());
+            };
+
+            let within =
+                |path: &&AccessPath<I>, others: &[AccessPath<I>]| others.iter().any(|other| other.covers(path));
+
+            Some(
+                left.iter()
+                    .filter(|path| within(path, right))
+                    .chain(right.iter().filter(|path| within(path, left) && !left.contains(path)))
+                    .cloned()
+                    .collect(),
+            )
+        };
+
+        Self {
+            borrows: both(&self.borrows, &other.borrows),
+            writes: both(&self.writes, &other.writes),
+            isolated: Arc::clone(&self.isolated),
+        }
+    }
+
     /// Returns whether there is no clause and no such postcondition.
     pub fn is_empty(&self) -> bool {
         self.borrows.is_none() && self.writes.is_none() && self.isolated.is_empty()

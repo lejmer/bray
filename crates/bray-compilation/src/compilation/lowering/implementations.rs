@@ -17,6 +17,7 @@ use bray_symbols::{
 use super::super::Compilation;
 use super::clauses::OwnClauses;
 use super::elaboration::BodyAnalysis;
+use super::limited::BodyScope;
 use crate::compilation::binder::binding_query_error;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -117,7 +118,7 @@ impl Compilation {
             terms: &terms,
             predicates: &HashMap::new(),
             defaults: &BTreeMap::new(),
-            guard: None,
+            scope: BodyScope::default(),
         };
 
         let (types, callees) = self.proof_types(&analysis, &mut own_clauses, false, None, cancellation)?;

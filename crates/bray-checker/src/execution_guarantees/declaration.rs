@@ -21,8 +21,8 @@ pub fn declared_execution_properties(declaration: SyntaxNodeView<'_>) -> Diagnos
     let mut assertions = Vec::new();
     let root = SyntaxAnchor::from_node(&declaration);
 
-    // Only the declaration of a callable is checked again for each static guard.
-    let checks_static_guards = !matches!(declaration.kind(), SyntaxKind::TypeExpression | SyntaxKind::LambdaExpression);
+    // Only the body of a declared callable is checked again for each group that limits what a call keeps and changes.
+    let checks_groups = !matches!(declaration.kind(), SyntaxKind::TypeExpression | SyntaxKind::LambdaExpression);
 
     walk_syntax_node(&declaration, |event| match event {
         SyntaxWalkEvent::EnterNode(node) => {
@@ -54,9 +54,14 @@ pub fn declared_execution_properties(declaration: SyntaxNodeView<'_>) -> Diagnos
                     read_properties(node, &mut domain.properties, &mut diagnostics);
                 }
                 SyntaxKind::BorrowsClause | SyntaxKind::WritesClause
-                    if !domain.guards.is_empty() || !(checks_static_guards || domain.static_guards.is_empty()) =>
+                    if !checks_groups && !(domain.guards.is_empty() && domain.static_guards.is_empty()) =>
                 {
                     reject_access_path_clause(node, &mut diagnostics);
+                }
+                SyntaxKind::BorrowsClause | SyntaxKind::WritesClause if !domain.guards.is_empty() => {
+                    domain
+                        .access_clause
+                        .get_or_insert(SourceSpan::new(node.source().source_id(), node.range()));
                 }
                 // The signature or the callable type, or a check of the body for each static guard, states these clauses.
                 SyntaxKind::WritesClause if domain.static_guards.is_empty() => {
@@ -185,7 +190,7 @@ fn asserted_total_postcondition(assertion: SourceSpan, promise: SourceSpan) -> D
     .with_note(DiagnosticNote::new(DiagnosticNoteKind::RemoveAssertionUnderTotal))
 }
 
-/// Rejects the declared dependencies and write sets that checking can't verify against the body yet.
+/// Rejects the declared dependencies and write sets in a group of a lambda or a callable type.
 fn reject_access_path_clause(node: SyntaxNodeView<'_>, diagnostics: &mut DiagnosticBag) {
     let keyword = node
         .cast::<BorrowsClauseSyntax>()

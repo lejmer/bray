@@ -1,0 +1,258 @@
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+use bray_ir::{MirBlockId, MirOperand, MirOperationId, MirPlace};
+use bray_symbols::{ConstantTermId, ExecutionProperty, SemanticValueStoreError};
+
+use super::dataflow::BodyLocation;
+use super::obligations::{FinalizerPromise, Obligations};
+use crate::execution_guarantees::{Facts, decode_condition};
+use crate::{ExecutionCondition, ExecutionConditionKind};
+
+/// The `when(...)` domains of declarations, whose entry conditions decide whether they apply.
+impl Obligations<'_> {
+    /// Whether the body proves the entry conditions of a domain of the callable that `call` calls.
+    pub fn meets_entry(
+        &self,
+        call: MirOperationId,
+        entry: &Arc<[ConstantTermId]>,
+    ) -> Result<bool, SemanticValueStoreError> {
+        let location = BodyLocation::Operation(call);
+
+        // Nothing holds in a block that control never reaches.
+        if self.premises.facts.position(self.premises.facts.block(location)).is_none() {
+            return Ok(false);
+        }
+
+        let alternatives = self.premises.terms.at(location, |terms| {
+            self.premises.promised(location, std::slice::from_ref(entry), terms)
+        })?;
+
+        for condition in alternatives.iter().flatten() {
+            if !self.holds(location, condition)? {
+                return Ok(false);
+            }
+        }
+
+        Ok(true)
+    }
+
+    /// Returns the blocks that control never gets to when some conditions hold at the entry of the body.
+    pub(super) fn unreached_from(
+        &self,
+        entry: &[ConstantTermId],
+    ) -> Result<BTreeSet<MirBlockId>, SemanticValueStoreError> {
+        let inputs = self.premises.inputs.iter().map(|input| input.entry.clone()).collect::<Vec<_>>();
+        let entry = self.premises.decoded(entry, &inputs)?;
+        let known = self.known()?;
+
+        let is_unreached = |block: &MirBlockId| {
+            let start = self
+                .premises
+                .block(*block)
+                .operations()
+                .first()
+                .map_or(BodyLocation::Terminator(*block), |first| BodyLocation::Operation(*first));
+
+            self.premises.at_with_entry(known, start, &entry).is_none()
+        };
+
+        Ok(self.premises.facts.order().iter().copied().filter(is_unreached).collect())
+    }
+
+    /// Whether a finalizer's graceful step for `owner` is complete at `location`, so cleanup there skips it. Some
+    /// declared domain of the finalizer must promise `pure` and `total`, its entry must hold for the owner there, and
+    /// its postconditions must give a successful result.
+    pub fn finalizer_completes(
+        &self,
+        location: BodyLocation,
+        owner: &MirPlace,
+        promise: &FinalizerPromise,
+    ) -> Result<bool, SemanticValueStoreError> {
+        self.finalizer_domain_holds(location, owner, promise, &[ExecutionProperty::Pure, ExecutionProperty::Total])
+    }
+
+    /// Whether a finalizer that runs for `owner` at `location` is known to return no error: the entry of some declared
+    /// domain holds for the owner there, and its postconditions give a successful result.
+    pub fn finalizer_succeeds(
+        &self,
+        location: BodyLocation,
+        owner: &MirPlace,
+        promise: &FinalizerPromise,
+    ) -> Result<bool, SemanticValueStoreError> {
+        self.finalizer_domain_holds(location, owner, promise, &[])
+    }
+
+    /// Whether some declared domain of a finalizer that promises `properties` applies to `owner` at `location`, and its
+    /// postconditions give a successful result.
+    fn finalizer_domain_holds(
+        &self,
+        location: BodyLocation,
+        owner: &MirPlace,
+        promise: &FinalizerPromise,
+        properties: &[ExecutionProperty],
+    ) -> Result<bool, SemanticValueStoreError> {
+        let receiver = [self.premises.terms.operand_at(location, &MirOperand::Copy(owner.clone()))];
+
+        let succeeded = promise.success.map(|variant| {
+            ExecutionCondition::new(ExecutionConditionKind::VariantTest(
+                variant,
+                Arc::new(ExecutionCondition::result()),
+            ))
+        });
+
+        let mut facts = self.facts_at(location)?;
+
+        for domain in promise.contract.domains.iter() {
+            if !properties.iter().all(|property| domain.properties.contains(property)) {
+                continue;
+            }
+
+            let entry = domain
+                .entry
+                .iter()
+                .map(|term| decode_condition(self.premises.constants, *term, &receiver))
+                .collect::<Result<Vec<_>, SemanticValueStoreError>>()?;
+
+            let holds = domain.entry.iter().zip(&entry).all(|(term, condition)| {
+                promise.requires.contains(term) || self.premises.decide(&mut facts, condition) == Some(true)
+            });
+
+            if !holds {
+                continue;
+            }
+
+            // The postconditions of the domain tell the result, together with its entry, which holds.
+            if let Some(succeeded) = &succeeded {
+                let postconditions = domain
+                    .postconditions
+                    .iter()
+                    .map(|(_, term)| Ok((decode_condition(self.premises.constants, *term, &receiver)?, true)))
+                    .collect::<Result<Vec<_>, SemanticValueStoreError>>()?;
+
+                let mut known = Facts::new([]);
+
+                for fact in postconditions.iter().chain(
+                    entry
+                        .iter()
+                        .map(|condition| (condition.clone(), true))
+                        .collect::<Vec<_>>()
+                        .iter(),
+                ) {
+                    self.premises.add(&mut known, fact);
+                }
+
+                if self.premises.decide(&mut known, succeeded) != Some(true) {
+                    continue;
+                }
+            }
+
+            return Ok(true);
+        }
+
+        Ok(false)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+    use std::sync::Arc;
+
+    use bray_ir::{MirBinaryOperator, MirOperand, MirStorageKind};
+    use bray_symbols::{
+        AccessClauses, CallableExecutionContract, CallableExecutionDomain, ConstantBinaryOperation, ConstantTermData,
+        ConstantTermId, ExecutionProperty, SymbolId, SymbolOrdinal, UnionVariantSymbolId,
+    };
+
+    use crate::body::dataflow::BodyLocation;
+    use crate::body::facts::BodyFacts;
+    use crate::body::loans::BodyLoans;
+    use crate::body::obligations::{FinalizerPromise, Obligations};
+    use crate::body::terms::BodyTerms;
+    use crate::body::test_support::{Body, NO_CALLEES, NO_CLAUSES, NO_CONDITIONS, RETURN, branch_on, rules};
+    use crate::body::types::BodyTypes;
+    #[test]
+    fn a_finalizer_completes_where_a_pure_total_domain_holds_and_succeeds() {
+        let mut body = Body::new();
+        let owner = body.storage(MirStorageKind::Parameter(0));
+
+        let [entry, then, otherwise] = [body.block(), body.block(), body.block()];
+
+        let zero = body.constant(0);
+
+        let positive = body.binary(
+            entry,
+            MirBinaryOperator::GreaterThan,
+            MirOperand::Copy(owner.clone()),
+            zero.clone(),
+        );
+
+        body.end(entry, branch_on(positive, then, otherwise));
+        body.end(then, RETURN);
+        body.end(otherwise, RETURN);
+
+        let (unit, constants) = body.finish_with_constants(entry);
+
+        let facts = BodyFacts::new(&unit);
+        let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
+        let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
+
+        let obligations =
+            Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES, BodyTypes::default(), &NO_CALLEES);
+
+        let MirOperand::Constant { value: zero, .. } = zero else {
+            unreachable!("a test constant is a constant operand");
+        };
+
+        let term = |data| constants.intern_constant_term(data).expect("test term interns");
+        let receiver = term(ConstantTermData::CallableArgument(SymbolOrdinal::new(0)));
+        let result = term(ConstantTermData::CallableArgument(SymbolOrdinal::new(1)));
+        let zero = term(ConstantTermData::Value(zero));
+        let ok = UnionVariantSymbolId::from_symbol_id(SymbolId::new(1));
+        let succeeds = term(ConstantTermData::VariantTest { subject: result, variant: ok });
+
+        // `when(self > 0) { executes(...) ensures(...) }`
+        let contract =
+            |properties: &[ExecutionProperty], postconditions: &[ConstantTermId]| CallableExecutionContract {
+                domains: Arc::new([CallableExecutionDomain {
+                    ordinal: SymbolOrdinal::new(0),
+                    entry: Arc::new([term(ConstantTermData::Binary {
+                        operation: ConstantBinaryOperation::Greater,
+                        left: receiver,
+                        right: zero,
+                    })]),
+                    properties: properties.into(),
+                    postconditions: postconditions.iter().map(|term| (SymbolOrdinal::new(1), *term)).collect(),
+                    clauses: AccessClauses::default(),
+                }]),
+                constraint_calls: None,
+            };
+
+        let completes = |block, contract: &CallableExecutionContract, success| {
+            let promise = FinalizerPromise {
+                contract: Arc::new(contract.clone()),
+                success,
+                requires: BTreeSet::new(),
+                waits: false,
+            };
+
+            obligations
+                .finalizer_completes(BodyLocation::Terminator(block), &owner, &promise)
+                .expect("test clauses decode")
+        };
+
+        let both = [ExecutionProperty::Pure, ExecutionProperty::Total];
+        let returns_unit = contract(&both, &[]);
+
+        assert_eq!(
+            (completes(then, &returns_unit, None), completes(otherwise, &returns_unit, None)),
+            (true, false)
+        );
+
+        // A `Result` finalizer must also say it succeeds, and a domain must promise both properties.
+        assert!(!completes(then, &returns_unit, Some(ok)));
+        assert!(completes(then, &contract(&both, &[succeeds]), Some(ok)));
+        assert!(!completes(then, &contract(&[ExecutionProperty::Total], &[]), None));
+    }
+}

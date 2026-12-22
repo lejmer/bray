@@ -12,6 +12,7 @@ mod dataflow;
 mod dense;
 mod derived;
 mod diagnostic;
+mod domains;
 mod elaboration;
 mod emptied;
 mod escapes;
@@ -57,7 +58,7 @@ pub use diagnostic::{
 };
 pub use elaboration::{CleanupTypes, MutualBorrow, UnfinishedEnd, cleanup_plan, mutually_borrowing_owners};
 pub use emptied::{MovedTypes, UnrestoredMove, unrestored_moves};
-pub use escapes::{BorrowExit, BorrowLimit, EscapingBorrow, escaping_borrows, inputs_in_result};
+pub use escapes::{BorrowExit, BorrowLimit, EscapingBorrow, escaping_borrows, escaping_results_from, inputs_in_result};
 pub use facts::BodyFacts;
 pub use initialization::{InitializationAnalysis, InitializationState, InitializationStatus};
 pub use known::cleanups_promise;

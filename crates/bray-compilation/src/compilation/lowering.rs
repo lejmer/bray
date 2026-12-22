@@ -14,6 +14,7 @@ mod ended;
 mod guarded;
 mod implementations;
 mod kept_fields;
+mod limited;
 mod packed_borrows;
 mod promises;
 mod proofs;

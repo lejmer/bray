@@ -11,6 +11,7 @@ use bray_symbols::{ExecutionProperty, SemanticValueStore, TypeId};
 
 use super::super::super::Compilation;
 use super::super::clauses::source_span;
+use super::super::limited::BodyScope;
 use super::passed::Run;
 use super::reached::{Inputs, Reached, ReachedCall};
 use crate::fact::{CancellationToken, FactQueryError};
@@ -117,7 +118,8 @@ impl Compilation {
 
             body.is_some_and(|body| body.facts().keeps(ExecutionProperty::Total))
         } else {
-            self.own_promises(key, None, None, cancellation)?.promises_total()
+            self.own_promises(key, None, BodyScope::default(), cancellation)?
+                .promises_total()
         };
 
         if !is_total {
@@ -198,7 +200,7 @@ impl Compilation {
         // Only the default of a `const` function's parameter promises to end, so another body that relies on any other
         // default gets the error.
         for key in std::iter::once(caller).chain(group) {
-            let promises = self.own_promises(key, None, None, cancellation)?;
+            let promises = self.own_promises(key, None, BodyScope::default(), cancellation)?;
 
             if let Some(error) = promises.broken_total(source, DiagnosticExecutionProofFailure::UnboundedRecursion) {
                 errors.add(error);
@@ -231,53 +233,54 @@ impl Compilation {
         let key = &group[caller];
         let outside = self.calls_outside_operations(key, &unit, cancellation)?;
 
-        let (_, compared) = self.analyze_body(unit, &EndCalls::new(), key, None, cancellation, |analysis| {
-            self.with_proofs(analysis, key, cancellation, |proofs| {
-                let plan = self
-                    .planned_cleanup(key, analysis.mir, proofs, cancellation)?
-                    .map(|(plan, _)| plan);
+        let (_, compared) =
+            self.analyze_body(unit, &EndCalls::new(), key, BodyScope::default(), cancellation, |analysis| {
+                self.with_proofs(analysis, key, cancellation, |proofs| {
+                    let plan = self
+                        .planned_cleanup(key, analysis.mir, proofs, cancellation)?
+                        .map(|(plan, _)| plan);
 
-                let calls = self.calls_of(analysis.mir, plan.as_ref(), cancellation)?;
-                let all = calls.iter().map(|(_, call, _)| call).chain(&outside);
-                let passed = self.passed_inputs(all, cancellation)?;
+                    let calls = self.calls_of(analysis.mir, plan.as_ref(), cancellation)?;
+                    let all = calls.iter().map(|(_, call, _)| call).chain(&outside);
+                    let passed = self.passed_inputs(all, cancellation)?;
 
-                // The bodies of the group that a call runs, with how their inputs compare to those of the call.
-                let run_in_group = |call: &ReachedCall| {
-                    let run = self.run_by(call, &passed, cancellation)?.into_iter();
+                    // The bodies of the group that a call runs, with how their inputs compare to those of the call.
+                    let run_in_group = |call: &ReachedCall| {
+                        let run = self.run_by(call, &passed, cancellation)?.into_iter();
 
-                    Ok::<_, FactQueryError>(run.filter_map(|(run, changes)| match run {
-                        Run::Body(body) => Some((group.binary_search(&body).ok()?, changes)),
-                        Run::Member(..) => None,
-                    }))
-                };
+                        Ok::<_, FactQueryError>(run.filter_map(|(run, changes)| match run {
+                            Run::Body(body) => Some((group.binary_search(&body).ok()?, changes)),
+                            Run::Member(..) => None,
+                        }))
+                    };
 
-                let mut recursive = Vec::new();
+                    let mut recursive = Vec::new();
 
-                for (location, call, with) in &calls {
-                    recursive.extend(run_in_group(call)?.map(|(callee, changes)| RecursiveCall {
-                        location: *location,
-                        callee,
-                        with: match changes {
-                            Some(changes) => CalledWith::Through { with: Box::new(with.clone()), changes },
-                            None => with.clone(),
-                        },
-                    }));
-                }
+                    for (location, call, with) in &calls {
+                        recursive.extend(run_in_group(call)?.map(|(callee, changes)| RecursiveCall {
+                            location: *location,
+                            callee,
+                            with: match changes {
+                                Some(changes) => CalledWith::Through { with: Box::new(with.clone()), changes },
+                                None => with.clone(),
+                            },
+                        }));
+                    }
 
-                let mut compared = proofs
-                    .obligations
-                    .call_sizes(caller, sizes, &recursive)
-                    .map_err(FactQueryError::SemanticValueStore)?;
+                    let mut compared = proofs
+                        .obligations
+                        .call_sizes(caller, sizes, &recursive)
+                        .map_err(FactQueryError::SemanticValueStore)?;
 
-                for call in &outside {
-                    let run = run_in_group(call)?;
+                    for call in &outside {
+                        let run = run_in_group(call)?;
 
-                    compared.extend(run.map(|(callee, _)| CallSizes::unknown(caller, callee, None)));
-                }
+                        compared.extend(run.map(|(callee, _)| CallSizes::unknown(caller, callee, None)));
+                    }
 
-                Ok(compared)
-            })
-        })?;
+                    Ok(compared)
+                })
+            })?;
 
         Ok(compared)
     }

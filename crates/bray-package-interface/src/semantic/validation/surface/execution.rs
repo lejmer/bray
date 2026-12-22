@@ -4,6 +4,7 @@ use bray_symbols::{SemanticReference, SemanticValue};
 
 use bray_diagnostics::{DiagnosticInterfaceSemanticRule as Rule, DiagnosticInterfaceSemanticSubject as Subject};
 
+use super::callable::validate_clause_roots;
 use super::reference::{local_symbol, validate_symbol_kind};
 use crate::semantic::codec::broken_rule;
 use crate::semantic::validation::lookup::declaration_subject;
@@ -54,6 +55,15 @@ impl InterfaceSemantics {
         self.validate_phase_inputs(contract.contract.phase_behaviors(), input_count, surface)?;
 
         let execution = contract.contract.execution_contract();
+
+        for domain in &*execution.domains {
+            validate_clause_roots(
+                &domain.clauses,
+                signature.signature().receiver().is_some(),
+                signature.signature().parameters().len(),
+                subject,
+            )?;
+        }
 
         self.validate_execution_domains(execution, input_count, surface)?;
 

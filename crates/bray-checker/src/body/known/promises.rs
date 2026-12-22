@@ -1,4 +1,5 @@
 use std::cell::OnceCell;
+use std::sync::Arc;
 
 use bray_bound_tree::BoundOperator;
 use bray_ir::{
@@ -15,11 +16,11 @@ use super::operations::StartedCall;
 use super::paths::not;
 use crate::body::accesses::source;
 use crate::body::dataflow::BodyLocation;
-use crate::body::promises::{
-    Breach, BrokenPromise, EndingGuard, Excuse, PromisedEffect, PromisedEntries, selects_element,
-};
+use crate::body::promises::{Breach, BrokenPromise, EndingGuard, Excuse, PromisedEffect, selects_element};
 use crate::body::terms::{TermsAt, calculates_exactly};
-use crate::execution_guarantees::{ExecutionDescriptorKind, Range, array_length, decode_condition, is_arithmetic};
+use crate::execution_guarantees::{
+    ExecutionDescriptorKind, Facts, Range, array_length, decode_condition, is_arithmetic,
+};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// Conditions that show a promise together. Each group is enough on its own.
@@ -134,6 +135,23 @@ impl<'body> BodyPremises<'body> {
         })
     }
 
+    /// Returns what is known at a location when some conditions hold at the entry of the body, or `None` when control
+    /// never gets there then.
+    pub(in crate::body) fn at_with_entry(
+        &self,
+        known: &KnownFacts,
+        location: BodyLocation,
+        entry: &[ExecutionCondition],
+    ) -> Option<Facts> {
+        let mut facts = self.at(known, location);
+
+        for condition in entry {
+            self.held(condition).for_each(|fact| self.add(&mut facts, &fact));
+        }
+
+        (!facts.contradict(&self.groups)).then_some(facts)
+    }
+
     /// Whether the facts show that a breach doesn't happen while its promise holds.
     fn keeps<'find>(
         &'find self,
@@ -141,15 +159,9 @@ impl<'body> BodyPremises<'body> {
         origins: &OnceCell<MemoryOrigins<'find, 'body>>,
         open: &mut Open<'_>,
     ) -> bool {
-        let mut facts = self.at(known, open.breach.location);
-
-        for condition in &open.entry {
-            self.held(condition).for_each(|fact| self.add(&mut facts, &fact));
-        }
-
-        if facts.contradict(&self.groups) {
+        let Some(mut facts) = self.at_with_entry(known, open.breach.location, &open.entry) else {
             return true;
-        }
+        };
 
         if let (Excuse::InWriteSet, PromisedEffect::Writes(permitted), BodyLocation::Operation(id)) =
             (&open.breach.excuse, &open.breach.effect, open.breach.location)
@@ -282,10 +294,10 @@ impl<'body> BodyPremises<'body> {
     }
 
     /// Returns the entry conditions of the domains in which the callee of a call promises to keep the limit.
-    fn promised(
+    pub(in crate::body) fn promised(
         &self,
         location: BodyLocation,
-        entries: &PromisedEntries,
+        entries: &[Arc<[ConstantTermId]>],
         terms: &TermsAt<'_>,
     ) -> Result<Alternatives, SemanticValueStoreError> {
         let BodyLocation::Operation(id) = location else {
@@ -298,7 +310,7 @@ impl<'body> BodyPremises<'body> {
     }
 
     /// Returns the conditions that some terms state about the given inputs.
-    pub(super) fn decoded(
+    pub(in crate::body) fn decoded(
         &self,
         terms: &[ConstantTermId],
         inputs: &[ExecutionCondition],

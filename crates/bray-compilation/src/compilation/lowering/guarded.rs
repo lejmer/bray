@@ -10,12 +10,14 @@ use bray_diagnostics::DiagnosticBag;
 use bray_ir::{MirAsyncOperation, MirFrameInitializer, MirOperationId, MirOperationKind, MirUnit};
 use bray_lowering::EndCalls;
 use bray_symbols::{
-    AnySymbolId, CallablePhaseBehaviors, CallableSymbolId, ImplementationRequirementKey, MemberLookupResult,
+    AccessClauses, AnySymbolId, CallablePhaseBehaviors, CallableSymbolId, ImplementationRequirementKey,
+    MemberLookupResult,
 };
 
 use super::super::Compilation;
 use super::borrows::{declared_callee, declared_operation};
-use crate::compilation::binder::{binding_query_error, static_guard_groups};
+use super::limited::BodyScope;
+use crate::compilation::binder::{binding_query_error, guarded_access_clauses, static_guard_groups};
 use crate::compilation::trait_refinement::{applied_refined_trait_application, trait_member_name};
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -27,6 +29,8 @@ pub(super) struct StaticGuardScope {
     /// selects the member for a type and a trait application, and the guard says that the type meets a refinement of
     /// that application.
     restated: HashMap<(ImplementationRequirementKey, CallableSymbolId), CallableSymbolId>,
+    /// What a call of the declaration can keep and change in the group.
+    pub(super) clauses: AccessClauses,
     /// What the calls that rely on members of trait refinements promise in the group.
     behaviors: Vec<(MirOperationId, Arc<CallablePhaseBehaviors>)>,
 }
@@ -78,13 +82,17 @@ impl Compilation {
         for scope in self.static_guard_scopes(mir, own, cancellation)? {
             let mir = bray_lowering::record_call_behaviors(mir.clone(), scope.behaviors.iter().cloned());
 
+            let mir = self.with_limited_calls(mir, key, Some(&scope), cancellation)?;
+            let checked_as = BodyScope { guard: Some(&scope), limit: None };
+
             let (_, checked) =
-                self.analyze_body(mir, &EndCalls::new(), key, Some(&scope), cancellation, |analysis| {
+                self.analyze_body(mir.clone(), &EndCalls::new(), key, checked_as, cancellation, |analysis| {
                     self.check_body(analysis, key, storage, cancellation)
                 })?;
 
-            let Err(found_here) = checked else {
-                continue;
+            let found_here = match checked {
+                Ok(_) => self.limited_body_errors(&mir, key, Some(&scope), cancellation)?,
+                Err(errors) => errors,
             };
 
             let known = |diagnostic: &&bray_diagnostics::Diagnostic| {
@@ -178,8 +186,11 @@ impl Compilation {
                 }
             }
 
+            let (group, ..) = *chain.last().expect("a group with a static guard is on its own way");
+
             scopes.push(StaticGuardScope {
                 chain: chain.iter().map(|(group, ..)| *group).collect(),
+                clauses: guarded_access_clauses(&context, own, group).map_err(binding_query_error)?,
                 restated,
                 behaviors,
             });

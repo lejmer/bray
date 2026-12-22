@@ -33,6 +33,8 @@ pub(super) struct BodyProofs<'a> {
 pub(super) enum ProofUse {
     /// The body itself, when something in it needs a proof.
     Body,
+    /// The clauses that hold for the body only where a guard does.
+    Guards,
     /// The check that a cursor ends, which also speaks of the cursor's `remaining` function when it has its own.
     Cursor {
         remaining: Option<ConstantCallee>,
@@ -42,7 +44,7 @@ pub(super) enum ProofUse {
 impl ProofUse {
     const fn named(self) -> Option<ConstantCallee> {
         match self {
-            Self::Body => None,
+            Self::Body | Self::Guards => None,
             Self::Cursor { remaining } => remaining,
         }
     }
@@ -74,7 +76,7 @@ impl Compilation {
         let ended = self.ended_types(mir, facts, self.can_wait(key, cancellation)?, cancellation)?;
         let compile_time = self.proves_requirements(key, cancellation)?;
 
-        let own_clauses = self.own_clauses(key, loans.declared_writes(), analysis.guard, cancellation)?;
+        let own_clauses = self.own_clauses(key, loans.declared_writes(), analysis.scope, cancellation)?;
         let has_postconditions = own_clauses.has_postconditions;
         let ownership = BodyOwnership::new(mir, facts, loans);
 
@@ -82,7 +84,7 @@ impl Compilation {
         // checks, what must hold at the end of some blocks, union payloads, borrows of elements, trusted evidence about
         // the values that end, copies and partial moves of values that the body's trusted requirements speak of and what a
         // finalizer or a destructor requires need proofs, so other bodies skip their clauses.
-        let needs_proofs = matches!(used, ProofUse::Cursor { .. })
+        let needs_proofs = matches!(used, ProofUse::Guards | ProofUse::Cursor { .. })
             || own_clauses.needs_proofs()
             || (is_cleanup_body(key) && !own_clauses.requires.is_empty())
             || (transfers_values(mir)

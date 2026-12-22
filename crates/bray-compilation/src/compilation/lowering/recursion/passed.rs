@@ -17,6 +17,7 @@ use bray_symbols::{
 };
 
 use super::super::super::Compilation;
+use super::super::limited::BodyScope;
 use super::reached::{Callee, Code, ConstraintEvidence, EvidenceSource, ReachedCall};
 use crate::compilation::binder::binding_query_error;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -360,7 +361,9 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<Option<Vec<(ReachedCall, InputChanges)>>, FactQueryError> {
         if key.kind() != BoundUnitKind::CallableBody
-            || !self.own_promises(key, None, None, cancellation)?.promises_total()
+            || !self
+                .own_promises(key, None, BodyScope::default(), cancellation)?
+                .promises_total()
         {
             return Ok(None);
         }
@@ -375,31 +378,32 @@ impl Compilation {
             .map(|call| (call, InputChanges::unknown()))
             .collect::<Vec<_>>();
 
-        let (_, compared) = self.analyze_body(mir, &EndCalls::new(), key, None, cancellation, |analysis| {
-            self.with_proofs(analysis, key, cancellation, |proofs| {
-                let plan = self
-                    .planned_cleanup(key, analysis.mir, proofs, cancellation)?
-                    .map(|(plan, _)| plan);
+        let (_, compared) =
+            self.analyze_body(mir, &EndCalls::new(), key, BodyScope::default(), cancellation, |analysis| {
+                self.with_proofs(analysis, key, cancellation, |proofs| {
+                    let plan = self
+                        .planned_cleanup(key, analysis.mir, proofs, cancellation)?
+                        .map(|(plan, _)| plan);
 
-                let calls = self.calls_of(analysis.mir, plan.as_ref(), cancellation)?;
+                    let calls = self.calls_of(analysis.mir, plan.as_ref(), cancellation)?;
 
-                let with = calls
-                    .iter()
-                    .map(|(location, _, with)| (*location, with.clone()))
-                    .collect::<Vec<(BodyLocation, CalledWith)>>();
+                    let with = calls
+                        .iter()
+                        .map(|(location, _, with)| (*location, with.clone()))
+                        .collect::<Vec<(BodyLocation, CalledWith)>>();
 
-                let changes = proofs
-                    .obligations
-                    .input_changes(&with)
-                    .map_err(FactQueryError::SemanticValueStore)?;
+                    let changes = proofs
+                        .obligations
+                        .input_changes(&with)
+                        .map_err(FactQueryError::SemanticValueStore)?;
 
-                Ok(calls
-                    .into_iter()
-                    .zip(changes)
-                    .filter_map(|((_, call, _), changes)| Some((call, changes?)))
-                    .collect::<Vec<_>>())
-            })
-        })?;
+                    Ok(calls
+                        .into_iter()
+                        .zip(changes)
+                        .filter_map(|((_, call, _), changes)| Some((call, changes?)))
+                        .collect::<Vec<_>>())
+                })
+            })?;
 
         calls.extend(compared);
 
