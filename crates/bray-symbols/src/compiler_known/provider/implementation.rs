@@ -380,12 +380,19 @@ impl CompilerKnownSymbolProvider {
     }
 
     /// Returns the syntax of every built-in declaration.
-    pub fn declaration_syntax(&self) -> bray_syntax::GeneratedSyntax {
-        bray_syntax::GeneratedSyntax::new(self.catalog.declaration_surfaces().iter().map(|surface| {
-            surface
-                .syntax_fragment()
-                .unwrap_or_else(|cause| panic!("a catalog surface has valid preparsed syntax: cause={cause:?}"))
-        }))
+    pub fn declaration_syntax() -> bray_syntax::GeneratedSyntax {
+        let surfaces = COMPILER_KNOWN_CATALOG.declaration_surfaces();
+
+        bray_syntax::GeneratedSyntax::new(
+            surfaces.iter().map(|surface| (surface.source_id(), surface.node_count())),
+            |source_id| {
+                COMPILER_KNOWN_CATALOG
+                    .declaration_surface_with_source(source_id)
+                    .expect("generated syntax only asks for the surfaces that describe it")
+                    .syntax_fragment()
+                    .unwrap_or_else(|cause| panic!("a catalog surface has valid preparsed syntax: cause={cause:?}"))
+            },
+        )
     }
 
     pub(in crate::compiler_known) const fn catalog(&self) -> &'static CompilerKnownCatalog {
@@ -750,8 +757,8 @@ mod tests {
 
     use crate::compiler_known::test_support::{build_provider, declaration_key, scope_key, struct_id};
     use crate::{
-        CallablePosition, CompilerKnownScopeSymbolId, FunctionSymbolId, StructSymbolId, SymbolKind, SymbolOrigin,
-        SymbolProvider, TrustedCapabilitySymbolId, UnionPayloadFieldSymbolId,
+        CallablePosition, CompilerKnownScopeSymbolId, CompilerKnownSymbolProvider, FunctionSymbolId, StructSymbolId,
+        SymbolKind, SymbolOrigin, SymbolProvider, TrustedCapabilitySymbolId, UnionPayloadFieldSymbolId,
     };
 
     #[test]
@@ -769,6 +776,29 @@ mod tests {
         };
 
         assert_eq!(bool_id.kind(), SymbolKind::Struct);
+    }
+
+    #[test]
+    fn declaration_syntax_numbers_all_nodes_without_gaps() {
+        let syntax = CompilerKnownSymbolProvider::declaration_syntax();
+        let mut ordinals = Vec::new();
+
+        for fragment in syntax.fragments() {
+            bray_syntax::walk_syntax_node(&fragment.root(), |event| {
+                if let bray_syntax::SyntaxWalkEvent::EnterNode(node) = event {
+                    ordinals.extend(syntax.node_ordinal(
+                        node.source().source_id(),
+                        node.kind(),
+                        node.full_range(),
+                        node.is_recovered(),
+                    ));
+                }
+
+                bray_syntax::SyntaxWalkControl::Continue
+            });
+        }
+
+        assert!(ordinals.iter().copied().eq(0..ordinals.len()));
     }
 
     #[test]

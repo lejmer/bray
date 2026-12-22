@@ -93,6 +93,14 @@ impl CatalogDeclarationSurfaceSyntax {
             .expect("a generated catalog surface has a representable source ID")
     }
 
+    /// Returns the number of nodes in this surface's syntax.
+    pub fn node_count(&self) -> usize {
+        self.elements
+            .iter()
+            .filter(|element| matches!(element, CatalogSurfaceElement::EnterNode(_)))
+            .count()
+    }
+
     /// Returns signature-owned child metadata derived from the generated syntax tree.
     pub fn signature(&self) -> CatalogDeclarationSignature {
         declaration_signature(&self.elements)
