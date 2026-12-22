@@ -4,15 +4,14 @@ use std::rc::Rc;
 use bray_bound_tree::{BoundOperator, StorageProjection};
 use bray_ir::MirBlockId;
 use bray_symbols::{SemanticValueStoreError, UnionVariantSymbolId};
-use num_bigint::{BigInt, Sign};
 
 use super::cycles::CalculatedFrom;
 use super::find::{BodyPremises, Fact, KnownFacts};
 use super::paths::{MetValues, equal_names, not};
-use super::promises::{compare, integer};
+use super::promises::compare;
 use crate::body::facts::block_index;
 use crate::body::terms::{BodyValueName, MetEdge};
-use crate::execution_guarantees::{Facts, literal_integer};
+use crate::execution_guarantees::Facts;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// What holds at each block where paths meet, because every path establishes it.
@@ -224,7 +223,7 @@ impl BodyPremises<'_> {
     }
 
     /// Returns how the integers that change in each loop compare to what they are on the entry into it, and to each other
-    /// when they are a constant distance apart there. A loop that only counts up, for example, keeps that the count is at
+    /// given their distance there. A loop that only counts up, for example, keeps that the count is at
     /// least what it started with.
     ///
     /// Only the integers that a goal speaks of matter, and those that the conditions of the loop test.
@@ -262,7 +261,7 @@ impl BodyPremises<'_> {
 
                     let of_others = tested
                         .iter()
-                        .filter(|(other, _)| other != name)
+                        .filter(|(other, _)| *other != name)
                         .flat_map(|(other, held)| self.distance_bounds((name, value), (other, held)));
 
                     bounds
@@ -276,29 +275,33 @@ impl BodyPremises<'_> {
         bounds
     }
 
-    /// Returns the integers among the names that an edge brings into a loop that some conditions speak of, with what they
-    /// are on that edge.
-    fn changing_integers<'values>(
+    /// Returns the integers that some conditions speak of among the values that an edge brings into a loop and their
+    /// fields, with what they are on that edge.
+    fn changing_integers(
         &self,
-        values: &'values MetValues,
+        values: &MetValues,
         conditions: &[ExecutionCondition],
         results: &CalculatedFrom,
-    ) -> Vec<&'values (ExecutionCondition, ExecutionCondition)> {
-        let mut named = HashSet::new();
+    ) -> BTreeMap<ExecutionCondition, ExecutionCondition> {
+        let mut integers = BTreeMap::new();
 
         for condition in conditions {
-            named.extend(at_merge(&results.follow(condition), values).observations().cloned());
+            for term in at_merge(&results.follow(condition), values).observations() {
+                if integers.contains_key(term) || !self.groups.types().is_integer(term) {
+                    continue;
+                }
+
+                if let Some(value) = value_on_edge(term, values).filter(|value| !value.contains_unknown()) {
+                    integers.insert(term.clone(), value);
+                }
+            }
         }
 
-        values
-            .iter()
-            .filter(|(name, value)| {
-                named.contains(name) && self.groups.types().is_integer(name) && !value.contains_unknown()
-            })
-            .collect()
+        integers
     }
 
-    /// Returns that the distance between two integers stays at most, or at least, what it is for these values.
+    /// Returns that the distance between two integers stays at most, or at least, what it is for these values. Integers
+    /// that count together start equal, or at least one of them starts with a constant.
     fn distance_bounds(
         &self,
         (left, left_value): (&ExecutionCondition, &ExecutionCondition),
@@ -306,26 +309,23 @@ impl BodyPremises<'_> {
     ) -> Vec<ExecutionCondition> {
         let type_of = |name| self.groups.types().type_of(name);
 
-        let Some(ty) = type_of(left).filter(|ty| type_of(right) == Some(*ty)) else {
+        let is_constant = |value: &ExecutionCondition| matches!(value.kind(), ExecutionConditionKind::Literal(_));
+
+        if type_of(left).is_none()
+            || type_of(left) != type_of(right)
+            || left_value != right_value && !is_constant(left_value) && !is_constant(right_value)
+        {
             return Vec::new();
-        };
+        }
 
-        let Some(distance) = distance(left_value, right_value) else {
-            return Vec::new();
+        // An unsigned type has no negative values, so each side adds what the other one starts with.
+        let sum = |now: &ExecutionCondition, start: &ExecutionCondition| {
+            ExecutionCondition::operation(BoundOperator::Add, vec![now.clone(), start.clone()])
         };
-
-        // An unsigned type has no negative constants, so the distance goes to the lower side.
-        let (low, high, distance) = if distance.sign() == Sign::Minus {
-            (left, right, -distance)
-        } else {
-            (right, left, distance)
-        };
-
-        let limit = ExecutionCondition::operation(BoundOperator::Add, vec![low.clone(), integer(ty, distance)]);
 
         [BoundOperator::LessEqual, BoundOperator::GreaterEqual]
             .into_iter()
-            .map(|operator| compare(operator, high.clone(), limit.clone()))
+            .map(|operator| compare(operator, sum(left, right_value), sum(right, left_value)))
             .collect()
     }
 
@@ -414,20 +414,6 @@ struct Candidates {
     seen: HashSet<Fact>,
 }
 
-/// Returns the constant by which one integer exceeds another, when their terms say it.
-fn distance(left: &ExecutionCondition, right: &ExecutionCondition) -> Option<BigInt> {
-    if left == right {
-        return Some(BigInt::ZERO);
-    }
-
-    let number = |term: &ExecutionCondition| match term.kind() {
-        ExecutionConditionKind::Literal(literal) => literal_integer(literal),
-        _ => None,
-    };
-
-    Some(number(left)? - number(right)?)
-}
-
 /// Values that don't equal the first one of their group can still equal each other. Returns a candidate for each of
 /// them.
 fn still_equal(failing: &[Fact]) -> Vec<Fact> {
@@ -495,6 +481,15 @@ fn on_edges(merge: &Merge, facts: &[Fact], met: &HashSet<ExecutionCondition>) ->
             })
         })
         .collect()
+}
+
+/// Returns what one of the values that paths meet with, or a field of one, is on the edge that brings these values.
+fn value_on_edge(term: &ExecutionCondition, values: &MetValues) -> Option<ExecutionCondition> {
+    if let ExecutionConditionKind::Projection(field, owner) = term.kind() {
+        return Some(value_on_edge(owner, values)?.project(*field));
+    }
+
+    values.iter().find(|(name, _)| name == term).map(|(_, value)| value.clone())
 }
 
 /// Returns a condition with the names that a merge gives the variables that the condition speaks of.
