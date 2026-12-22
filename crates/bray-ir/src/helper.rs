@@ -241,7 +241,15 @@ impl MirOperationKind {
             Self::DeclaredCallable(callable) => {
                 helpers.push(MirHelperReference::DeclaredCallable(*callable));
             }
-            Self::TraitView { entries, .. } => {
+            Self::TraitView { owner, entries, .. } => {
+                if let Some(owner) = owner {
+                    helpers.extend(owner.borrows.iter().cloned().map(|borrow| {
+                        MirHelperReference::TraitViewEntry(Arc::new(crate::MirTraitViewEntry::Callable(borrow)))
+                    }));
+
+                    helpers.push(MirHelperReference::Destroy(owner.ty, MirDestructionDisposition::Dynamic));
+                }
+
                 helpers.extend(
                     entries
                         .iter()

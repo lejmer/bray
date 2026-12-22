@@ -240,7 +240,7 @@ fn borrowed_trait_view_rejects_missing_and_mismatched_implementations() {
         } else {
             bray_testing::assert_goal_state_diagnostic_kind(
                 compilation.check_diagnostics(),
-                bray_diagnostics::DiagnosticKind::CheckingNoApplicableCandidate,
+                bray_diagnostics::DiagnosticKind::CheckingMissingViewImplementation,
             );
         }
     }
@@ -440,7 +440,7 @@ fn borrowed_trait_view_checks_cleanup_before_erasing_unused_members() {
 
     bray_testing::assert_goal_state_diagnostic_kind(
         compilation.check_diagnostics(),
-        bray_diagnostics::DiagnosticKind::CheckingNoApplicableCandidate,
+        bray_diagnostics::DiagnosticKind::CheckingMissingViewImplementation,
     );
 }
 
@@ -1128,7 +1128,7 @@ fn a_borrow_of_what_a_view_shows_is_the_same_view() {
     // The last one borrows the reference, and a reference doesn't implement the trait.
     assert_eq!(
         errors_by_function(source),
-        [("reference", DiagnosticKind::CheckingNoApplicableCandidate)]
+        [("reference", DiagnosticKind::CheckingMissingViewImplementation)]
     );
 }
 
@@ -1179,6 +1179,181 @@ fn a_default_body_uses_self_as_a_value_that_implements_the_trait() {
 
     assert_eq!(
         errors_by_function(source),
-        [("mismatched", DiagnosticKind::CheckingNoApplicableCandidate)]
+        [("mismatched", DiagnosticKind::CheckingMissingViewImplementation)]
     );
+}
+
+const OWNED_VIEWS: &str = r#"
+    module app;
+
+    trait Counter { func total() -> u32; mut func add(pos amount: u32); }
+
+    struct Single { mut value: u32; }
+    struct Plain { value: u32; }
+
+    struct Failing { value: u32; finalize() -> Result<unit, u32> { return .Ok(unit); } }
+
+    impl SingleCounter = Single(Counter)
+    {
+        func total() -> u32 { return self.value; }
+        mut func add(pos amount: u32) { self.value = amount; }
+    }
+
+    impl FailingCounter = Failing(Counter)
+    {
+        func total() -> u32 { return self.value; }
+        mut func add(pos amount: u32) {}
+    }
+"#;
+
+#[test]
+fn a_box_construction_forms_an_owned_view_where_one_is_expected() {
+    let source = format!(
+        "{OWNED_VIEWS}{}",
+        r#"
+            struct Holder { counter: box view Counter; }
+
+            func single() -> Single { return { value = 1 }; }
+
+            func local() -> u32 { let counter: box view Counter = box(single()); return counter.total(); }
+            func policy() { let counter: box[Heap] view Counter = box[Heap](single()); }
+            func returned() -> box view Counter { return box(single()); }
+            func passed(pos counter: box view Counter) {}
+            func argument() { passed(box(single())); }
+            func field() { let holder = Holder { counter = box(single()) }; }
+            func element() { let counters: [box view Counter; 2] = [box(single()), box(single())]; }
+            func changed() { let mut counter: box view Counter = box(single()); counter.add(2); }
+            func borrowed() -> u32
+            {
+                let counter: box view Counter = box(single());
+                let shown: &view Counter = &counter.*;
+
+                return shown.total();
+            }
+            func replaced() { let mut counter = returned(); counter = box(single()); }
+            func generic<T>(pos value: T) -> box view Counter with(T: Counter, self_contained<T>(), disposable<T>())
+            {
+                return box(value);
+            }
+        "#
+    );
+
+    let compilation = compilation(&source);
+
+    assert_eq!(errors_by_function(&source), []);
+
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
+}
+
+#[test]
+fn an_owned_view_needs_an_implementation_of_its_trait() {
+    let source = format!("{OWNED_VIEWS}func plain() {{ let counter: box view Counter = box(Plain {{ value = 1 }}); }}");
+    let compilation = compilation(&source);
+    let errors = compilation.check_diagnostics().errors().collect::<Vec<_>>();
+
+    assert_eq!(errors.len(), 1, "{errors:?}");
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        compilation.check_diagnostics(),
+        DiagnosticKind::CheckingMissingViewImplementation,
+    );
+
+    let message = bray_messages::DiagnosticRenderer::english().render(errors[0]);
+
+    assert!(
+        message.message().contains("Plain") && message.message().contains("Counter"),
+        "{}",
+        message.message()
+    );
+}
+
+#[test]
+fn an_owned_view_stores_only_a_value_that_can_end_anywhere() {
+    for source in [
+        "func failing() { let counter: box view Counter = box(Failing { value = 1 }); }",
+        "func generic<T>(pos value: T) -> box view Counter with(T: Counter, self_contained<T>()) { return box(value); }",
+    ] {
+        let compilation = compilation(&format!("{OWNED_VIEWS}{source}"));
+        let errors = compilation.check_diagnostics().errors().collect::<Vec<_>>();
+
+        assert_eq!(errors.len(), 1, "{source}: {errors:?}");
+        assert_eq!(errors[0].kind(), DiagnosticKind::CheckingTypeConditionNotSatisfied, "{source}");
+
+        assert!(
+            errors[0]
+                .notes()
+                .iter()
+                .any(|note| note.kind() == bray_diagnostics::DiagnosticNoteKind::BoxDisposableValueInView),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn a_view_that_owns_a_value_changes_it_only_with_authority() {
+    let source = format!(
+        "{OWNED_VIEWS}func changed() {{ let counter: box view Counter = box(Single {{ value = 1 }}); counter.add(2); }}"
+    );
+
+    assert_eq!(compilation(&source).check_diagnostics().errors().count(), 1);
+}
+
+#[test]
+fn an_owned_view_keeps_the_borrows_of_its_value() {
+    let source = format!(
+        "{OWNED_VIEWS}{}",
+        r#"
+            struct Held { value: &u32; }
+
+            impl HeldCounter = Held(Counter)
+            {
+                func total() -> u32 { return self.value.*; }
+                mut func add(pos amount: u32) {}
+            }
+
+            func kept(pos value: &u32) -> box view Counter { return box(Held { value = value }); }
+            func read() -> u32
+            {
+                let value: u32 = 1;
+                let counter: box view Counter = box(Held { value = &value });
+
+                return counter.total();
+            }
+            func leaked() -> box view Counter
+            {
+                let value: u32 = 1;
+
+                return box(Held { value = &value });
+            }
+            func changed() -> u32
+            {
+                let mut value: u32 = 1;
+                let counter: box view Counter = box(Held { value = &value });
+
+                value = 2;
+
+                return counter.total();
+            }
+            func returned() -> u32
+            {
+                let mut value: u32 = 1;
+                let counter = kept(&value);
+
+                value = 2;
+
+                return counter.total();
+            }
+        "#
+    );
+
+    let failing = errors_by_function(&source)
+        .into_iter()
+        .map(|(function, _)| function)
+        .collect::<Vec<_>>();
+
+    assert_eq!(failing, ["leaked", "changed", "returned"], "{:?}", errors_by_function(&source));
 }

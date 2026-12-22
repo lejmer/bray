@@ -51,6 +51,12 @@ impl SemanticValueStore {
         }
     }
 
+    /// Returns whether a type is a box of a trait view, which hides the type of the value that it owns.
+    pub fn is_owned_view(&self, ty: TypeId) -> bool {
+        matches!(self.type_data(ty), TypeData::OwnedIndirection { target, .. }
+            if matches!(self.type_data(*target), TypeData::TraitView(_)))
+    }
+
     /// Interns a named type using its declaration's generic parameters as open arguments.
     pub fn intern_open_named_type(
         &self,

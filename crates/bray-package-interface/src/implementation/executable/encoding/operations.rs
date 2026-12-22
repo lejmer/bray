@@ -72,9 +72,19 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.place(destination)?;
                 self.operand(value)?;
             }
-            MirOperationKind::TraitView { operand, entries } => {
+            MirOperationKind::TraitView { operand, owner, entries } => {
                 self.wire.write_u32(29);
                 self.operand(operand)?;
+                write_bool(&mut self.wire, owner.is_some());
+
+                if let Some(owner) = owner {
+                    self.ty(owner.ty)?;
+
+                    for borrow in &owner.borrows {
+                        self.callable_selection(borrow)?;
+                    }
+                }
+
                 write_count(&mut self.wire, entries.len());
 
                 for entry in entries.iter() {

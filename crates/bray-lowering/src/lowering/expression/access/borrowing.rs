@@ -154,8 +154,9 @@ impl Lowerer<'_> {
             panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
 
-        if let Some(bray_bound_tree::SemanticSelection::Operation(bray_bound_tree::SelectedOperation::TraitView(view))) =
-            self.input.semantic_selections().expression(id)
+        if let Some(bray_bound_tree::SemanticSelection::Operation(bray_bound_tree::SelectedOperation::TraitView(
+            view,
+        ))) = self.input.semantic_selections().expression(id)
         {
             let view = view.clone();
 
@@ -188,9 +189,14 @@ impl Lowerer<'_> {
                 let source = self.expression_source(receiver.expression());
 
                 return self
-                    .lower_materialized_access_place_with(receiver.expression(), access, current, |_, current, place| {
-                        Ok(LoweredExpression::continuing(current, Some(MirOperand::Copy(place)), source))
-                    })
+                    .lower_materialized_access_place_with(
+                        receiver.expression(),
+                        access,
+                        current,
+                        |_, current, place| {
+                            Ok(LoweredExpression::continuing(current, Some(MirOperand::Copy(place)), source))
+                        },
+                    )
                     .map(|lowered| (lowered, target));
             }
             ReceiverMode::Consuming | ReceiverMode::ConsumingMutable => {

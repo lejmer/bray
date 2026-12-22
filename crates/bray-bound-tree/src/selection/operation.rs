@@ -8,4 +8,4 @@ pub use construction::{ConstructionInputId, ConstructionTarget, SelectedConstruc
 pub use conversion::{ConversionTarget, SelectedConversion};
 pub use member::{MemberTarget, TraitViewDispatch};
 pub use operator::{IndexTarget, OperatorTarget};
-pub use selected::{SelectedCompoundAssignment, SelectedOperation, SelectionKind};
+pub use selected::{SelectedCompoundAssignment, SelectedOperation, SelectedTraitView, SelectionKind};

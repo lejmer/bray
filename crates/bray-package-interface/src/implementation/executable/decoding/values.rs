@@ -97,6 +97,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             }),
             9 => Ok(MirProjectionKind::NullableValue),
             10 => Ok(MirProjectionKind::OwnedStorage),
+            12 => Ok(MirProjectionKind::OwnedTarget),
             11 => Ok(MirProjectionKind::ActiveUnionPayloadElement {
                 variant: self.exact_symbol()?,
                 ordinal: bray_symbols::SymbolOrdinal::new(read_u32(

@@ -56,7 +56,7 @@ pub use operation::{
 pub use predicate::{MirPredicateKey, MirPredicateReference};
 pub use reference::{
     MirAnonymousCallableReference, MirCall, MirCallArgument, MirCallTarget, MirCallableReference, MirCallableSelection,
-    MirConstantCall, MirDefaultOwner, MirFieldReference, MirRuntimeReference, MirTraitViewEntry,
+    MirConstantCall, MirDefaultOwner, MirFieldReference, MirHiddenOwner, MirRuntimeReference, MirTraitViewEntry,
 };
 pub use source::{MirSourceAnchor, MirSourceOrigin};
 pub use storage::{MirPlace, MirProjection, MirProjectionKind, MirStorage, MirStorageKind, named_place};

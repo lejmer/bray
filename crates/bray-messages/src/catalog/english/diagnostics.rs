@@ -1734,6 +1734,14 @@ const CHECKING_DIFFERENT_VALUE_TYPES: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
 ];
 
+const CHECKING_MISSING_VIEW_IMPLEMENTATION: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("a value of type "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+    MessageTemplatePart::Text(" cannot be used as "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ExpectedType),
+    MessageTemplatePart::Text(", because the type does not implement the trait"),
+];
+
 const CHECKING_INCOMPATIBLE_PATTERN: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("pattern is incompatible with "),
     MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
@@ -2092,6 +2100,14 @@ const NOTE_BLOCK_END_GIVES_UNIT: &[MessageTemplatePart] = &[MessageTemplatePart:
     "a block that ends without `yield` has the value `unit`, so use `yield` to give it another value",
 )];
 
+const NOTE_IMPLEMENT_TRAIT_OF_VIEW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "implement the trait for this type, or use a value of a type that implements it. A named implementation of another package needs a `using` declaration for it here, and an implementation with a `with(...)` clause only applies where its conditions hold",
+)];
+
+const NOTE_BOX_DISPOSABLE_VALUE_IN_VIEW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "a box of a trait view hides the type of its value, so nothing can wait for the end of the value or handle an error of it. Store a value whose finalizer, if it has one, is synchronous and returns no error. Generic code can state `with(disposable<T>())`",
+)];
+
 const NOTE_SHRINK_RECURSIVE_ARGUMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Make each call that leads back to this function pass a smaller argument, such as a part of a value that it received, or an unsigned integer that is one less.",
 )];
@@ -2377,7 +2393,7 @@ const NOTE_COPY_CONTRACT_REQUIREMENTS: &[MessageTemplatePart] = &[MessageTemplat
 )];
 
 const NOTE_STORED_TYPE_REQUIRES_INDIRECTION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "store this value behind an owned or borrowed indirection",
+    "put the value behind a borrow or in a box",
 )];
 const NOTE_SELECTION_MUST_BE_DISAMBIGUATED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "qualify the intended declaration or make the supplied types select one candidate",
@@ -2531,6 +2547,8 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ExplicitDiscardAcknowledgesResult
         | DiagnosticNoteKind::TypeInferenceNeedsConstraint
         | DiagnosticNoteKind::BlockEndGivesUnit
+        | DiagnosticNoteKind::ImplementTraitOfView
+        | DiagnosticNoteKind::BoxDisposableValueInView
         | DiagnosticNoteKind::ConstantExpressionMustBeEvaluable
         | DiagnosticNoteKind::ConstantReadsOnlyConstants
         | DiagnosticNoteKind::ConstantDefaultMustBeEvaluable
@@ -2759,6 +2777,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplate::new(CHECKING_INCOMPATIBLE_EXPRESSION_TYPE)
         }
         DiagnosticKind::CheckingDifferentValueTypes => MessageTemplate::new(CHECKING_DIFFERENT_VALUE_TYPES),
+        DiagnosticKind::CheckingMissingViewImplementation => MessageTemplate::new(CHECKING_MISSING_VIEW_IMPLEMENTATION),
         DiagnosticKind::CheckingCapacityExceeded => MessageTemplate::new(CHECKING_CAPACITY_EXCEEDED),
         DiagnosticKind::CheckingIncompatiblePattern => MessageTemplate::new(CHECKING_INCOMPATIBLE_PATTERN),
         DiagnosticKind::CheckingRefutablePattern => MessageTemplate::new(CHECKING_REFUTABLE_PATTERN),
@@ -3495,6 +3514,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         )]),
         DiagnosticNoteKind::TypeInferenceNeedsConstraint => MessageTemplate::new(NOTE_TYPE_INFERENCE_NEEDS_CONSTRAINT),
         DiagnosticNoteKind::BlockEndGivesUnit => MessageTemplate::new(NOTE_BLOCK_END_GIVES_UNIT),
+        DiagnosticNoteKind::ImplementTraitOfView => MessageTemplate::new(NOTE_IMPLEMENT_TRAIT_OF_VIEW),
+        DiagnosticNoteKind::BoxDisposableValueInView => MessageTemplate::new(NOTE_BOX_DISPOSABLE_VALUE_IN_VIEW),
         DiagnosticNoteKind::ConstantExpressionMustBeEvaluable
         | DiagnosticNoteKind::ConstantReadsOnlyConstants
         | DiagnosticNoteKind::ConstantDefaultMustBeEvaluable

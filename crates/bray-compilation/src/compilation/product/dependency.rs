@@ -379,34 +379,8 @@ fn push_operation_dependencies(
         SelectedOperation::Conversion(conversion) => {
             internal = push_conversion_dependencies(semantic_values, symbols, declarations, conversion, dependencies)?;
         }
-        SelectedOperation::TraitView { requirement, methods, defaults, .. } => {
-            dependencies.push(
-                semantic_values
-                    .trait_application_data(requirement.trait_application())
-                    .definition()
-                    .into(),
-            );
-
-            internal =
-                resolved_type_internal_dependency(requirement.subject(), semantic_values, symbols, declarations)?;
-
-            for target in methods
-                .iter()
-                .flatten()
-                .chain(defaults.iter().flatten().map(|(target, _)| target))
-            {
-                internal = internal.or(push_member_dependencies(
-                    semantic_values,
-                    symbols,
-                    declarations,
-                    target,
-                    dependencies,
-                )?);
-            }
-
-            for (_, provider) in defaults.iter().flatten() {
-                dependencies.push((*provider).into());
-            }
+        SelectedOperation::TraitView(view) => {
+            internal = push_view_dependencies(semantic_values, symbols, declarations, view, dependencies)?;
         }
         SelectedOperation::Implementation(witness) => {
             internal = push_witness_dependencies(semantic_values, symbols, declarations, *witness, dependencies)?;
@@ -450,6 +424,51 @@ fn push_trait_operation_dependencies(
     Ok(internal)
 }
 
+fn push_view_dependencies(
+    semantic_values: &SemanticValueStore,
+    symbols: &SymbolGraph,
+    declarations: &DeclarationTable,
+    view: &bray_bound_tree::SelectedTraitView,
+    dependencies: &mut Vec<AnySymbolId>,
+) -> Result<Option<AnySymbolId>, FactQueryError> {
+    dependencies.push(
+        semantic_values
+            .trait_application_data(view.requirement.trait_application())
+            .definition()
+            .into(),
+    );
+
+    let mut internal =
+        resolved_type_internal_dependency(view.requirement.subject(), semantic_values, symbols, declarations)?;
+
+    for target in view.members() {
+        internal = internal.or(push_member_dependencies(
+            semantic_values,
+            symbols,
+            declarations,
+            target,
+            dependencies,
+        )?);
+    }
+
+    for (_, provider) in view.defaults.iter().flatten() {
+        dependencies.push((*provider).into());
+    }
+
+    for borrow in view.storage.iter().flatten() {
+        dependencies.push(borrow.definition().symbol());
+
+        internal = internal.or(callable_instance_internal_dependency(
+            *borrow,
+            semantic_values,
+            symbols,
+            declarations,
+        )?);
+    }
+
+    Ok(internal)
+}
+
 fn push_construction_dependencies(
     semantic_values: &SemanticValueStore,
     symbols: &SymbolGraph,
@@ -482,6 +501,16 @@ fn push_construction_dependencies(
                 dependencies.push(provider.symbol());
             }
         }
+    }
+
+    if let Some(view) = construction.view() {
+        internal = internal.or(push_view_dependencies(
+            semantic_values,
+            symbols,
+            declarations,
+            view,
+            dependencies,
+        )?);
     }
 
     Ok(internal)

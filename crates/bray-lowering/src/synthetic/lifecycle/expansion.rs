@@ -138,6 +138,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             bray_bound_tree::LifecycleAction::RawBuffer(_)
                 | bray_bound_tree::LifecycleAction::Generator(_)
                 | bray_bound_tree::LifecycleAction::Owned { .. }
+                | bray_bound_tree::LifecycleAction::Hidden
         );
 
         if indirect && !self.context.lifecycle_requires_frame(place.ty(), role)? {

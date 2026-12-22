@@ -41,7 +41,7 @@ fn a_total_function_that_takes_its_type_is_found_through_other_types() {
         &[
             ("struct Step { run: func(pos step: Step) executes(total); }", 1),
             ("struct Step { run: func(pos step: DataPointer<Step>) executes(total); }", 1),
-            ("struct Step { run: func(pos steps: [Step]) executes(total); }", 1),
+            ("struct Step { run: func(pos steps: &[Step]) executes(total); }", 1),
             ("struct Step { run: const func(pos step: &Step); }", 1),
             ("struct Step { run: (func(pos step: &Step) executes(total))?; }", 1),
             ("struct Step { make: func() -> func(pos step: &Step) executes(total); }", 1),

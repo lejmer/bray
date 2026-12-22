@@ -80,14 +80,21 @@ fn a_changing_method_needs_an_element_that_can_change() {
         ("func run(pos counters: &mut [box Counter; 2]) { counters[0].add(); }", true),
         ("func run(pos counters: &mut [[Counter; 2]; 2]) { counters[0][1].add(); }", true),
         ("func run(mut counters: [Counter; 2]) { counters[0].add(); }", true),
-        ("func run(pos counters: &mut [Counter]) { if counters.length() > 0 { counters[0].add(); } }", true),
+        (
+            "func run(pos counters: &mut [Counter]) { if counters.length() > 0 { counters[0].add(); } }",
+            true,
+        ),
         ("func run(pos counters: &[Counter; 2]) { counters[0].add(); }", false),
         ("func run(counters: [Counter; 2]) { counters[0].add(); }", false),
         ("func run(pos counters: &mut [&Counter; 2]) { counters[0].add(); }", false),
     ] {
         let expected = (!is_allowed).then_some(DiagnosticKind::CheckingIncompatibleCandidate);
 
-        assert_eq!(errors(&format!("{counters} {function}")), Vec::from_iter(expected), "{function}");
+        assert_eq!(
+            errors(&format!("{counters} {function}")),
+            Vec::from_iter(expected),
+            "{function}"
+        );
     }
 }
 
@@ -116,7 +123,6 @@ fn only_owned_storage_gives_its_value_away() {
 fn storage_without_a_fixed_size_is_no_value() {
     for (body, count) in [
         ("let part = values[1..2];", 1),
-        ("let part: [usize] = values[1..2];", 1),
         ("_ = values[1..2];", 1),
         ("let part = { yield values[1..2]; };", 1),
         ("let pair = (values[1..2], 1);", 1),

@@ -7,6 +7,7 @@ use bray_symbols::{
 };
 
 use super::conversion::SelectedConversion;
+use super::selected::SelectedTraitView;
 use crate::BoundExpressionId;
 
 /// The exact declaration or type-form behavior used for construction.
@@ -124,6 +125,7 @@ pub struct SelectedConstruction {
     target: ConstructionTarget,
     result_type: TypeId,
     inputs: Arc<[SelectedConstructionInput]>,
+    view: Option<Arc<SelectedTraitView>>,
 }
 
 impl SelectedConstruction {
@@ -133,7 +135,24 @@ impl SelectedConstruction {
         result_type: TypeId,
         inputs: impl IntoIterator<Item = SelectedConstructionInput>,
     ) -> Self {
-        Self { target, result_type, inputs: shared_slice(inputs) }
+        Self {
+            target,
+            result_type,
+            inputs: shared_slice(inputs),
+            view: None,
+        }
+    }
+
+    /// Returns this construction of a box as the construction of a box of a trait view.
+    pub fn with_view(mut self, view: SelectedTraitView) -> Self {
+        self.view = Some(Arc::new(view));
+
+        self
+    }
+
+    /// Returns the view through which the constructed box is used, when its type hides the type of the stored value.
+    pub fn view(&self) -> Option<&SelectedTraitView> {
+        self.view.as_deref()
     }
 
     /// Returns the exact declaration or type-form construction target.
@@ -141,7 +160,7 @@ impl SelectedConstruction {
         self.target
     }
 
-    /// Returns the constructed semantic type.
+    /// Returns the constructed semantic type. A box of a view names the type of the stored value here.
     pub const fn result_type(&self) -> TypeId {
         self.result_type
     }

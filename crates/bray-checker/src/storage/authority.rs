@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundPattern, BoundUnitKind, BoundUnitRoot, CheckedSemanticSelections, SelectedOperation,
-    SemanticSelection, StorageAccessId, StorageAccessPlan, StorageAccessPurpose, StorageAccessRoot, StorageBinding,
-    StorageBindingTarget, StorageIdentity, StorageIdentityId, StoragePlan, StorageProjection,
+    AnyBoundNodeId, BoundBlockItem, BoundPattern, BoundUnitKind, BoundUnitRoot, CheckedSemanticSelections,
+    SelectedOperation, SemanticSelection, StorageAccessId, StorageAccessPlan, StorageAccessPurpose, StorageAccessRoot,
+    StorageBinding, StorageBindingTarget, StorageIdentity, StorageIdentityId, StoragePlan, StorageProjection,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticId, DiagnosticKind};
 use bray_symbols::{
@@ -82,6 +82,23 @@ impl<C> AccessAuthority<'_, C>
 where
     C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized,
 {
+    /// Returns whether the accessed value is the initializer of a local binding that writes its type.
+    fn initializes_declared_type(&self, plan: StorageAccessPlan) -> bool {
+        let Some(expression) = plan.occurrence().expression() else {
+            return false;
+        };
+
+        self.request
+            .unit()
+            .tree()
+            .blocks()
+            .flat_map(|(_, block)| block.items())
+            .any(|item| {
+                matches!(item, BoundBlockItem::LocalBinding(binding)
+                    if binding.initializer() == expression && binding.declared_type().is_some())
+            })
+    }
+
     fn missing_authority(
         &mut self,
         plan: StorageAccessPlan,
@@ -110,7 +127,8 @@ where
                 TypeData::Slice(_) | TypeData::TraitView(_)
             )
         {
-            return Ok(Some(DiagnosticKind::CheckingUnsizedValue));
+            // The declared type of a binding is the mistake if it asks for such a value, and has its own error.
+            return Ok((!self.initializes_declared_type(plan)).then_some(DiagnosticKind::CheckingUnsizedValue));
         }
 
         // A raw place gets its authority from the trusted requirements of the access, not from the pointer's storage.
@@ -175,10 +193,10 @@ where
         let values = self.request.semantic_values();
         let expression = plan.occurrence().expression();
 
-        let reached = if let Some(SemanticSelection::Operation(SelectedOperation::TraitView { requirement, .. })) =
+        let reached = if let Some(SemanticSelection::Operation(SelectedOperation::TraitView(view))) =
             expression.and_then(|expression| self.selections.expression(expression))
         {
-            requirement.subject()
+            view.requirement.subject()
         } else {
             let TypeData::Borrow { target, .. } = values.type_data(self.storage.access(plan.access())?.reached_type())
             else {

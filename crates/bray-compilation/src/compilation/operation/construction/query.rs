@@ -12,6 +12,7 @@ use super::super::super::Compilation;
 use super::super::super::binder::CompilationBindingContext;
 use super::super::model::SemanticResolution;
 use super::super::query::{construction_operands, operation_contract_failure};
+use super::super::trait_view::is_unresolved;
 use crate::compilation::operation::OperationSubject;
 use crate::compilation::{SemanticDataKind, SemanticQueryViolation};
 use crate::fact::{CancellationToken, FactQueryError};
@@ -81,6 +82,29 @@ impl Compilation {
             );
 
             return Ok(Some(SemanticResolution::new(key.expression(), result_type, [], None)));
+        }
+
+        let is_box = matches!(expression, BoundExpression::BoxConstruction(_));
+
+        if is_box && is_unresolved(binding_context.semantic_values(), result_type) {
+            return Ok(None);
+        }
+
+        if is_box
+            && binding_context.semantic_values().is_owned_view(result_type)
+            && construction_operands(expression).next().is_some()
+        {
+            let selected = self.resolve_view_construction(
+                key,
+                binding_context,
+                unit,
+                types,
+                (expression, result_type),
+                cancellation,
+                diagnostics,
+            )?;
+
+            return Ok(Some(SemanticResolution::new(key.expression(), result_type, [], selected)));
         }
 
         let candidate = match expression {

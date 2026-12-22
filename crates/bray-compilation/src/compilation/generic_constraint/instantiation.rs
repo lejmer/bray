@@ -440,6 +440,18 @@ impl Compilation {
 
         self.report_type_applications([ty], span, cancellation, diagnostics)?;
 
+        // A type member is only a name for a type. What uses the name for a place is checked.
+        let is_type_member = matches!(
+            declaration,
+            AnySymbolId::InherentTypeMember(_) | AnySymbolId::TraitTypeFulfillment(_)
+        );
+
+        if !is_type_member && let Some(problem) = bray_checker::stored_type_problem(self.semantic_value_store()?, ty) {
+            let id = DiagnosticId::from_index(diagnostics.len());
+
+            diagnostics.add(bray_checker::invalid_stored_type_diagnostic(id, span, problem));
+        }
+
         let mut members = Vec::new();
 
         template.visit(&mut |part| {

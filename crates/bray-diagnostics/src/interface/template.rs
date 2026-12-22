@@ -85,6 +85,7 @@ define_executable_template_fields! {
     NullableQueryKind => "nullable_query_kind";
     TraitViewEntry => "trait_view_entry";
     TraitViewEntryPresence => "trait_view_entry_presence";
+    TraitViewOwner => "trait_view_owner";
     TraitViewEntryCount => "trait_view_entry_count";
     TraitViewSlot => "trait_view_slot";
     AnonymousCallable => "anonymous_callable";

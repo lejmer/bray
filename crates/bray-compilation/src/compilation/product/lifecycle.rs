@@ -256,6 +256,10 @@ impl Compilation {
 
                 CodegenLifecycleNeeds::represented(child)
             }
+            // The value that a trait view hides is disposable, so its end never waits.
+            TypeData::OwnedIndirection { .. } if values.is_owned_view(ty) => CodegenLifecycleNeeds::NONE
+                .with(CodegenLifecycleNeeds::DESTROY)
+                .with(CodegenLifecycleNeeds::LIFECYCLE_RESOLUTION),
             TypeData::OwnedIndirection { target, .. } | TypeData::Generator(target) => {
                 let children = self.compute_codegen_lifecycle_needs(*target, cancellation, graph)?;
 

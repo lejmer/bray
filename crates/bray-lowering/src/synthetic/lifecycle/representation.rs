@@ -160,6 +160,24 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 .push_owned_indirection_lifecycle_operations(
                     builder, block, source, role, place, storage, target, borrow, release,
                 ),
+            LifecycleAction::Hidden => {
+                let outcome = self.cleanup_outcome(builder, block, source)?;
+
+                // The generated destruction of a box of a trait view is the one place that destroys its own subject: the
+                // view says which destruction that is.
+                self.push_lifecycle_operation(
+                    builder,
+                    block,
+                    source,
+                    MirOperationKind::Destroy {
+                        place,
+                        collection: Some(Box::new(outcome.collection())),
+                        abandoned: self.abandoned.clone(),
+                    },
+                )?;
+
+                self.finish_cleanup_outcome(builder, block, source, &outcome, &mut None)
+            }
             action @ (LifecycleAction::Generator(_)
             | LifecycleAction::RawBuffer(_)
             | LifecycleAction::ReleaseString

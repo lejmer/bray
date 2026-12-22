@@ -729,6 +729,9 @@ impl DiagnosticKind {
             Self::CheckingIncompatibleExpressionType => {
                 Self::quality_source(&[ExpectedType, ActualType], primary_components!(&[ExpectedType, ActualType]))
             }
+            Self::CheckingMissingViewImplementation => {
+                Self::quality_source(&[ExpectedType, ActualType], primary_components!(&[ExpectedType, ActualType]))
+            }
             Self::CheckingDifferentValueTypes => Self::quality_source(
                 &[FirstValueType, ActualType],
                 related_components!(&[FirstValueType, ActualType], DiagnosticRelatedLocationKind::FirstValue),

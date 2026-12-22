@@ -124,6 +124,7 @@ fn select_represented_action<C: LifecycleSelectionContext + ?Sized>(
         TypeData::Tuple(elements) => Ok(LifecycleAction::Members(Arc::clone(elements))),
         TypeData::Array { element, length } => Ok(LifecycleAction::Array { element: *element, length: *length }),
         TypeData::Nullable(target) => Ok(LifecycleAction::Nullable(*target)),
+        TypeData::OwnedIndirection { .. } if context.semantic_values().is_owned_view(ty) => Ok(LifecycleAction::Hidden),
         TypeData::OwnedIndirection { storage, target } => {
             let select = |name: &str| {
                 let member = CompilerKnownDeclarationKey::try_new(name)
