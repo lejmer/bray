@@ -304,9 +304,7 @@ impl Chains {
             })
             .collect::<Vec<_>>();
 
-        strict
-            .into_iter()
-            .all(|(from, to, limit)| self.allows(from, to, &limit))
+        strict.into_iter().all(|(from, to, limit)| self.allows(from, to, &limit))
     }
 
     /// Whether `left` can exceed `right` by at most `limit`, as far as the links back say.
@@ -315,8 +313,7 @@ impl Chains {
             return !limit.is_impossible();
         }
 
-        self.linked(right, left)
-            .is_none_or(|back| !back.plus(limit).is_impossible())
+        self.linked(right, left).is_none_or(|back| !back.plus(limit).is_impossible())
     }
 
     /// The most by which `left` exceeds `right`.

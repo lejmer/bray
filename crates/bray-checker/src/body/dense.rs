@@ -165,6 +165,7 @@ impl<I: DenseIndex> DenseRows<I> {
     /// Removes `item` from every row.
     pub(super) fn remove(&mut self, item: I) {
         let (word, bit) = DenseSet::position(item);
+
         let row_words = self.row_words;
 
         self.words.change_parts(

@@ -153,6 +153,7 @@ mod tests {
         };
 
         let empty = SharedList::filled(0, 8, 4);
+
         let (mut left, mut right) = (empty.clone(), empty);
 
         left[0] = 1;

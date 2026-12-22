@@ -183,7 +183,10 @@ fn a_run_of_operations_calculates_each_range_once() {
 
         result = value(LARGE + slot);
 
-        assert_eq!(facts.decide(&is(LessEqual, &sum, &integer(4 * i64::from(slot) + 4)), &cache), Some(true));
+        assert_eq!(
+            facts.decide(&is(LessEqual, &sum, &integer(4 * i64::from(slot) + 4)), &cache),
+            Some(true)
+        );
 
         facts.add(&(is(Operator::Equal, &result, &sum), true));
     }

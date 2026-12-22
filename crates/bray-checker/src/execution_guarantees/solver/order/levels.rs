@@ -244,7 +244,8 @@ impl Limits {
         };
 
         // NaN doesn't equal itself.
-        if crate::constant::fold_binary(BoundOperator::Equal, number, number, 0) != Ok(ConstantValueKind::Boolean(true)) {
+        if crate::constant::fold_binary(BoundOperator::Equal, number, number, 0) != Ok(ConstantValueKind::Boolean(true))
+        {
             return;
         }
 
@@ -252,7 +253,10 @@ impl Limits {
         let lower = self.numbers.range(..&number).next_back().cloned();
         let higher = self.numbers.range(&number..).next().cloned();
 
-        for (lower, higher) in [(lower, Some(number.clone())), (Some(number.clone()), higher)] {
+        for (lower, higher) in [
+            (lower, Some(number.clone())),
+            (Some(number.clone()), higher),
+        ] {
             // The length says which type the numbers have.
             if let (Some((lower, left)), Some((higher, right))) = (lower, higher)
                 && lower.0 == higher.0
@@ -293,6 +297,7 @@ impl Limits {
     /// Finds what the known limits say about the pairs of sums with the same difference.
     fn compare_pairs(&mut self, terms: &Terms) {
         let (joined, groups) = (self.joined, terms.differences.joined());
+
         let mut new = HashSet::new();
 
         self.joined = groups.len();
@@ -371,6 +376,7 @@ impl Limits {
     /// A pair is limited through zero when both of its sums are.
     fn compare_ends(&mut self, (group, left, right): (usize, usize, usize), is_opposite: bool, level: usize) {
         let (left, right) = directed((left, right), is_opposite);
+
         let (from, to) = (self.known.end(0, left), self.known.end(1, right));
 
         let limits = from
@@ -496,10 +502,7 @@ impl Limits {
             && *factor == BigInt::from(1)
             && let Part::Operation(operator, operands) = &terms.parts.keys()[*part]
         {
-            let operands = operands
-                .iter()
-                .map(|operand| limits.range(operand, level))
-                .collect::<Vec<_>>();
+            let operands = operands.iter().map(|operand| limits.range(operand, level)).collect::<Vec<_>>();
 
             return self
                 .ranges
@@ -554,11 +557,7 @@ impl Limits {
             return Some(true);
         }
 
-        limits
-            .between(*right, *left)?
-            .plus(limit)
-            .is_impossible()
-            .then_some(false)
+        limits.between(*right, *left)?.plus(limit).is_impossible().then_some(false)
     }
 
     /// Whether two integers are equal.
