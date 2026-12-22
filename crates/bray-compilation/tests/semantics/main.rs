@@ -105,6 +105,7 @@ mod trust_boundaries;
 mod trusted_calls;
 mod trusted_capabilities;
 mod trusted_conditions;
+mod trusted_witnesses;
 mod type_conditions;
 mod type_cycles;
 mod type_members;

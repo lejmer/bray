@@ -147,12 +147,14 @@ pub fn calls_with_trusted_requirements(unit: &MirUnit) -> bool {
 
 /// Whether a body copies a value, by naming its place or by repeating it into an array, or moves a part of a value.
 pub fn transfers_values(unit: &MirUnit) -> bool {
-    let returns_part = unit
-        .blocks()
-        .iter()
-        .any(|block| returned_part(block.terminator().kind()).is_some());
+    let hands_on = unit.blocks().iter().any(|block| {
+        handed_on(block.terminator().kind()).any(|operand| match operand {
+            MirOperand::Copy(_) => true,
+            _ => moved_part(operand).is_some(),
+        })
+    });
 
-    returns_part
+    hands_on
         || unit.operations().iter().any(|operation| {
             let mut transfers = matches!(operation.kind(), MirOperationKind::Aggregate(aggregate)
             if aggregate.kind() == MirAggregateKind::RepeatedArray);
@@ -165,12 +167,24 @@ pub fn transfers_values(unit: &MirUnit) -> bool {
         })
 }
 
-/// Returns the place of a part of a value that a terminator moves out of the value to return it.
-pub(super) fn returned_part(kind: &MirTerminatorKind) -> Option<&MirPlace> {
-    match kind {
-        MirTerminatorKind::Return { value: Some(MirOperand::Move(place)) } if !place.projections().is_empty() => {
-            Some(place)
-        }
+/// Returns the values that a terminator hands on: the one that the body returns, and the results of inner blocks.
+pub(super) fn handed_on(kind: &MirTerminatorKind) -> impl Iterator<Item = &MirOperand> {
+    let returned = match kind {
+        MirTerminatorKind::Return { value } => value.as_ref(),
+        _ => None,
+    };
+
+    let mut results = Vec::new();
+
+    kind.for_each_successor_edge(|successor| results.extend(successor.arguments()));
+
+    returned.into_iter().chain(results)
+}
+
+/// Returns the place of the part of a value that an operand moves out of the value.
+pub(super) fn moved_part(operand: &MirOperand) -> Option<&MirPlace> {
+    match operand {
+        MirOperand::Move(place) if !place.projections().is_empty() => Some(place),
         _ => None,
     }
 }
@@ -185,7 +199,7 @@ pub(super) fn moves_a_part(kind: &MirOperationKind) -> bool {
     };
 
     kind.for_each_operand(|operand| {
-        moves |= matches!(operand, MirOperand::Move(place) if !place.projections().is_empty());
+        moves |= moved_part(operand).is_some();
     });
 
     moves

@@ -160,6 +160,7 @@ pub(super) struct HeldValues {
 #[derive(Clone, Eq, PartialEq)]
 pub(super) struct HeldValue {
     pub(super) value: ExecutionCondition,
+    pub(super) ty: TypeId,
     /// Whether the body has the value itself. Otherwise it was an input, and its caller still has what the references in
     /// it reach.
     pub(super) is_whole: bool,

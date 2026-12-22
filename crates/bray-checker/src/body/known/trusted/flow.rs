@@ -17,8 +17,8 @@ use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// Finds which evidence still stands at each point of a body.
 ///
-/// Evidence ends where an operation can make false what it says about memory, and where the body no longer has one of
-/// its carriers. A point where paths meet keeps evidence that some paths established, if it hasn't ended on any of them.
+/// Evidence ends where an operation can make false what it says about memory, where a call may say the opposite, and
+/// where the body no longer has one of its carriers. A point where paths meet keeps evidence that some paths established, if it hasn't ended on any of them.
 /// The facts there say on which paths it holds.
 pub(super) struct EvidenceFlow<'find, 'body> {
     pub(super) conditions: &'find TrustedConditions<'find, 'body>,
@@ -121,7 +121,7 @@ impl EvidenceFlow<'_, '_> {
     }
 
     /// Whether evidence still has the names that its carriers had where the body established it.
-    fn names_as_established(&self, id: EvidenceId, names: &Option<Rc<[ExecutionCondition]>>) -> bool {
+    pub(super) fn names_as_established(&self, id: EvidenceId, names: &Option<Rc<[ExecutionCondition]>>) -> bool {
         let carriers = &self.conditions.evidence[id.index()].carriers;
 
         names
@@ -140,6 +140,7 @@ impl EvidenceFlow<'_, '_> {
         }
 
         self.change(standing, BodyLocation::Operation(id));
+        self.end_contradicted(standing, id);
 
         let block = self.conditions.premises.facts.block(BodyLocation::Operation(id));
 
