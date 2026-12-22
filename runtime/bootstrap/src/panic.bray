@@ -3,6 +3,7 @@ trusted internal module bray.runtime.bootstrap;
 
 using std.numeric;
 using core.target;
+using internal bray.runtime.bootstrap.domain;
 using internal bray.runtime.bootstrap.heap;
 using core.atomic;
 using core.memory;
@@ -291,6 +292,7 @@ trusted internal func message_copy_lock(
     pos destination: DataPointer<u8>,
     pos count: usize
 ) -> std.sync.SpinLockGuard<ReportPool>
+    borrows(&bray.runtime.bootstrap.domain.BINDING, &bray.runtime.bootstrap.pool.STORAGE)
     requires(
         trusted bray.runtime.bootstrap.pool.protocol_access(),
         trusted core.memory.valid_write<u8>(pointer = destination, count = count)

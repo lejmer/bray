@@ -209,6 +209,12 @@ impl Compilation {
 
         let first = named_by.first_parameter();
 
+        // Callers rely on the contract, so a clause that only a fulfillment has names no static for them.
+        let statics = match contract.clauses.borrows() {
+            Some(_) => static_entries(kept_paths.as_deref().unwrap_or_default()),
+            None => Box::default(),
+        };
+
         // With a clause, the result depends only on what its entries name. Every entry names what lies in an input, and
         // only an entry that borrows can keep the borrow that the call is lent. A borrow through a shared borrow stored in
         // an input names that stored borrow, which was already inside the input.
@@ -385,6 +391,7 @@ impl Compilation {
             completes_later,
             lists_borrows: contract.clauses.borrows().is_some() || own.clauses.borrows().is_some(),
             parts: parts.into(),
+            statics,
             writes,
             required: required_isolations(contract.clauses, own.clauses, first),
             isolated: contract
@@ -609,6 +616,15 @@ pub(super) fn entries(paths: Option<&[AccessPath]>, root: AccessPathRoot) -> Vec
             .collect(),
         None => vec![&[]],
     }
+}
+
+/// Returns the entries that name a static.
+fn static_entries(entries: &[AccessPath]) -> Box<[AccessPath]> {
+    entries
+        .iter()
+        .filter(|entry| matches!(entry.root(), AccessPathRoot::Static(..)))
+        .cloned()
+        .collect()
 }
 
 /// Returns the storage that a kind of clause of a callable names.

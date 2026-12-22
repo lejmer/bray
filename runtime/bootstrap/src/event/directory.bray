@@ -1,6 +1,7 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.event;
 
+using internal bray.runtime.bootstrap.domain;
 using core.memory;
 using core.target;
 using std.memory;
@@ -167,6 +168,7 @@ trusted internal func names_live(pos directory: &(std.memory.RawBuffer<Directory
 }
 
 trusted internal func lookup(pos runtime: u64, pos identity: usize, pos remove: bool) -> Reference?
+    borrows(&bray.runtime.bootstrap.domain.BINDING, &bray.runtime.bootstrap.host.HOST_OWNER, &bray.runtime.bootstrap.host.SYNCHRONIZATION)
     ensures(trusted optional_reference(owner = &result))
 {
     return lookup_from(runtime, identity, remove, 0).0;
@@ -180,6 +182,7 @@ trusted internal func lookup_from(
     pos remove: bool,
     pos cursor: usize
 ) -> (Reference?, usize)
+    borrows(&bray.runtime.bootstrap.domain.BINDING, &bray.runtime.bootstrap.host.HOST_OWNER, &bray.runtime.bootstrap.host.SYNCHRONIZATION)
     ensures(trusted optional_reference(owner = &result.0))
     uses(raw_memory)
 {

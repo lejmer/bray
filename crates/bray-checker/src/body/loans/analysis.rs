@@ -82,7 +82,7 @@ impl<'body> LoanAnalysis<'body> {
     }
 
     /// Returns the loans that a copy of a place may hold.
-    fn copy(&self, state: &LoanState, storage: MirStorageId, projections: &[MirProjection]) -> HeldValue {
+    pub(super) fn copy(&self, state: &LoanState, storage: MirStorageId, projections: &[MirProjection]) -> HeldValue {
         let Some(dereference) =
             (projections.iter()).position(|projection| matches!(projection.kind(), MirProjectionKind::Dereference))
         else {
@@ -474,7 +474,9 @@ impl<'body> LoanAnalysis<'body> {
         };
 
         let isolated = declared.as_ref().map_or(&[][..], |declared| &declared.isolated);
-        let given = self.hand_over(state, inputs, writes, isolated, Some(operation));
+        let mut given = self.hand_over(state, inputs, writes, isolated, Some(operation));
+
+        self.add_statics(state, operation, &mut given);
 
         if is_async {
             // The frame keeps every argument until the child completes.
@@ -517,7 +519,12 @@ impl<'body> LoanAnalysis<'body> {
                 stores_behind: declared.stores_behind(position),
             });
 
-            self.hand_over(state, inputs, declared.writes.as_ref(), &declared.isolated, Some(operation))
+            let mut given =
+                self.hand_over(state, inputs, declared.writes.as_ref(), &declared.isolated, Some(operation));
+
+            self.add_statics(state, operation, &mut given);
+
+            given
         } else {
             let kind = memory.kind();
 

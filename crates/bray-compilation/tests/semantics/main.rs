@@ -106,6 +106,7 @@ mod sequence_and_nullable;
 mod sequence_iteration;
 mod slice_conditions;
 mod stated_types;
+mod static_results;
 mod static_types;
 mod storage_flow;
 mod storage_plans;

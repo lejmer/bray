@@ -1,6 +1,7 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.host.product;
 
+using internal bray.runtime.bootstrap.domain;
 using core.atomic;
 using core.memory;
 using std.memory;
@@ -181,6 +182,7 @@ trusted internal func retire_provider(
 }
 
 trusted internal func retire_value(pos key: usize, pos epoch: u64) -> ProviderRetirement
+    borrows(&bray.runtime.bootstrap.domain.BINDING, &bray.runtime.bootstrap.host.HOST_OWNER, &bray.runtime.bootstrap.host.SYNCHRONIZATION)
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
     ensures(trusted bray.runtime.bootstrap.provider.native_owned_reference(reference = &result.provider))
 {
@@ -320,6 +322,7 @@ trusted internal func take_provider_dependency(
     pos key: usize,
     pos index: usize
 ) -> bray.runtime.bootstrap.provider.Reference
+    borrows(&bray.runtime.bootstrap.domain.BINDING, &bray.runtime.bootstrap.host.HOST_OWNER, &bray.runtime.bootstrap.host.SYNCHRONIZATION)
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
     ensures(trusted bray.runtime.bootstrap.provider.native_owned_reference(reference = &result))
     uses(raw_memory)

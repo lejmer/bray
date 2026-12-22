@@ -83,6 +83,10 @@ impl CheckerRequestContext for TestCheckerContext {
         Ok(true)
     }
 
+    fn names_changeable_static(&self, _: &bray_symbols::AccessPath) -> CheckerQueryResult<bool, Self::UpstreamError> {
+        Ok(true)
+    }
+
     fn placement_constraints(
         &self,
         _context: &SemanticUnitContext,

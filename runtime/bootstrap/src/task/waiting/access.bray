@@ -2,12 +2,14 @@
 trusted internal module bray.runtime.bootstrap.task;
 
 using core.memory;
+using internal bray.runtime.bootstrap.domain;
 using internal bray.runtime.bootstrap.host;
 
 trusted internal func wait_entry_access(
     pos child: &Reference,
     pos parent: &Reference
 ) -> bray.runtime.bootstrap.host.HostLease
+    borrows(&bray.runtime.bootstrap.domain.BINDING, &bray.runtime.bootstrap.host.HOST_OWNER, &bray.runtime.bootstrap.host.SYNCHRONIZATION)
     requires(trusted retained(owner = child), trusted retained(owner = parent))
     ensures(
         trusted retained(owner = child),
@@ -19,6 +21,7 @@ trusted internal func wait_entry_access(
 }
 
 trusted internal func registration_access(pos parent: &Reference) -> bray.runtime.bootstrap.host.HostLease
+    borrows(&bray.runtime.bootstrap.domain.BINDING, &bray.runtime.bootstrap.host.HOST_OWNER, &bray.runtime.bootstrap.host.SYNCHRONIZATION)
     requires(trusted retained(owner = parent))
     ensures(
         trusted retained(owner = parent),
@@ -29,6 +32,7 @@ trusted internal func registration_access(pos parent: &Reference) -> bray.runtim
 }
 
 trusted internal func dispatch_wait_access(pos owner: &Dispatch) -> bray.runtime.bootstrap.host.HostLease
+    borrows(&bray.runtime.bootstrap.domain.BINDING, &bray.runtime.bootstrap.host.HOST_OWNER, &bray.runtime.bootstrap.host.SYNCHRONIZATION)
     requires(trusted dispatch_acquired(owner = &owner.acquisition))
     ensures(
         trusted dispatch_acquired(owner = &owner.acquisition),

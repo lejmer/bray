@@ -16,6 +16,7 @@ use super::model::{Loan, LoanId, LoanOrigin};
 use super::parts::{CallPart, Parts};
 use super::rows::{PlaceRows, Rows};
 use super::state::{before_reference, is_behind_reference, reference_depth};
+use super::statics::{CallStatic, add_call_statics};
 
 /// The loans of one body, one for each borrow of the program and for what the inputs lead to, and what can hold them.
 ///
@@ -44,6 +45,8 @@ pub struct Loans<'body> {
     created: HashMap<MirValueId, LoanId>,
     /// The parts of inputs that the declarations of the body and its calls name.
     parts: Parts,
+    /// The parts of statics that the results of operations can lead to.
+    pub(super) call_statics: HashMap<MirOperationId, Box<[CallStatic]>>,
     /// What each input holds when the body starts, itself and inside.
     pub(super) inputs: Box<[(MirStorageId, LoanId, Option<LoanId>)]>,
     /// The rows of the parts of statics that can hold borrows, with the loan of each.
@@ -208,6 +211,8 @@ impl<'body> Loans<'body> {
             loan
         });
 
+        let call_statics = add_call_statics(values, &rules, &mut loans, &mut borrowed);
+
         for borrow in rules.default_borrows {
             let input = |position| {
                 unit.storages_with_ids()
@@ -270,6 +275,7 @@ impl<'body> Loans<'body> {
             leaves_out_pointers: false,
             created,
             parts,
+            call_statics,
             inputs: inputs.into_boxed_slice(),
             statics,
             separate: Box::default(),
@@ -543,8 +549,7 @@ impl<'body> Loans<'body> {
                 .rules
                 .body
                 .is_none_or(|declared| declared.stored(position) == StoredBorrows::Kept),
-            // The caller knows whether the default made the borrow, and it checks what it does with the result. A result can
-            // depend on a static without naming it.
+            // The caller knows whether the default made the borrow, and it checks what it does with the result.
             LoanOrigin::Default(_) | LoanOrigin::Static => true,
         }
     }

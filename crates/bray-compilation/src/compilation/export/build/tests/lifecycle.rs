@@ -695,6 +695,7 @@ fn aggregate_static_initializers_export_for_source_independent_consumers() {
         }
 
         func atomic_value() -> &example.package.api.AtomicState
+            borrows(&example.package.api.Atomic)
         {
             return &example.package.api.Atomic;
         }

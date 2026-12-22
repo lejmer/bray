@@ -552,6 +552,8 @@ define_diagnostic_categories! {
     CheckingEscapingStorageDependency,
     /// The result holds a borrow that the declaration only borrows for the call.
     CheckingUndeclaredResultBorrow,
+    /// Code can change a static through a result whose declaration doesn't name the static.
+    CheckingUnnamedStaticInResult,
     /// A borrow that is only lent to a call is stored where it outlives the call.
     CheckingStoredLentBorrow,
     /// A trait implementation omits a required member fulfillment.
@@ -1011,6 +1013,7 @@ impl DiagnosticKind {
             Self::CheckingCopyContractImplemented => 7193,
             Self::CheckingMisalignedPackedBorrow => 7173,
             Self::CheckingDefaultChangesArgument => 7192,
+            Self::CheckingUnnamedStaticInResult => 7196,
             Self::CheckingBorrowsEntryMutableThroughShared => 7174,
             Self::CheckingBorrowsEntryOwnedInput => 7175,
             Self::CheckingBrokenIsolation => 7176,
@@ -1512,6 +1515,7 @@ impl DiagnosticKind {
             Self::CheckingInactiveUnionPayload => "checking_inactive_union_payload",
             Self::CheckingEscapingStorageDependency => "checking_escaping_storage_dependency",
             Self::CheckingUndeclaredResultBorrow => "checking_undeclared_result_borrow",
+            Self::CheckingUnnamedStaticInResult => "checking_unnamed_static_in_result",
             Self::CheckingStoredLentBorrow => "checking_stored_lent_borrow",
             Self::CheckingMissingTraitFulfillment => "checking_missing_trait_fulfillment",
             Self::CheckingExtraTraitFulfillment => "checking_extra_trait_fulfillment",

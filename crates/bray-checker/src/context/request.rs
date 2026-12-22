@@ -303,6 +303,13 @@ pub trait CheckerRequestContext: Sync {
     /// Returns whether a value of a type can contain a borrow or a raw pointer, so that it can depend on storage.
     fn may_contain_borrow(&self, ty: TypeId) -> CheckerQueryResult<bool, Self::UpstreamError>;
 
+    /// Returns whether an entry of a `borrows(...)` clause names a static, or a part of one, that code can change with only
+    /// a shared borrow of it.
+    fn names_changeable_static(
+        &self,
+        entry: &bray_symbols::AccessPath,
+    ) -> CheckerQueryResult<bool, Self::UpstreamError>;
+
     /// Returns compiler-known symbols available for the current target.
     fn available_compiler_known_symbols(&self) -> &AvailableCompilerKnownSymbols;
 

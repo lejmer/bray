@@ -1163,6 +1163,19 @@ impl DiagnosticKind {
                     DiagnosticNoteKind::EscapingStorageDependencyResolution
                 ),
             ),
+            Self::CheckingUnnamedStaticInResult => Self::quality_source(
+                &[ReferencedName],
+                &[
+                    DiagnosticComponentContract::PrimaryMessage { args: &[ReferencedName] },
+                    DiagnosticComponentContract::Note {
+                        kinds: &[
+                            DiagnosticNoteKind::NameStaticInBorrows,
+                            DiagnosticNoteKind::NameStaticContentsInBorrows,
+                        ],
+                        args: &[ReferencedName],
+                    },
+                ],
+            ),
             Self::CheckingUndeclaredResultBorrow => Self::quality_source(
                 &[],
                 related_note_components!(

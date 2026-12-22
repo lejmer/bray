@@ -8,6 +8,7 @@ using std.memory;
 using std.numeric;
 using std.sync;
 using internal std.sync.spin_lock;
+using internal bray.runtime.bootstrap.domain;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.execution;
@@ -25,7 +26,7 @@ trusted internal func recycling_access(pos owner: &Reference) -> bray.runtime.bo
         trusted released(owner = owner),
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &result.acquisition)
     )
-    borrows()
+    borrows(&bray.runtime.bootstrap.domain.BINDING, &bray.runtime.bootstrap.host.HOST_OWNER, &bray.runtime.bootstrap.host.SYNCHRONIZATION)
 {
     return bray.runtime.bootstrap.host.host_access();
 }

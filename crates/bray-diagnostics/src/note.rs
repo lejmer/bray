@@ -161,6 +161,10 @@ define_diagnostic_categories! {
     CopyPackedValueBeforeBorrow,
     /// Take the earlier parameter of a default value by borrow, or let callers pass the argument.
     TakeDefaultSourceByBorrow,
+    /// Name a static in the `borrows(...)` clause.
+    NameStaticInBorrows,
+    /// The `borrows(...)` clause has to name the borrow that a static holds.
+    NameStaticContentsInBorrows,
     /// Iterate over a range in an array generator.
     ArrayGeneratorNeedsCountedSource,
     /// Establish that the range of an array generator has as many elements as the array.
@@ -432,6 +436,8 @@ impl DiagnosticNoteKind {
             Self::ArrayGeneratorMustNotBreak => "array_generator_must_not_break",
             Self::CopyPackedValueBeforeBorrow => "copy_packed_value_before_borrow",
             Self::TakeDefaultSourceByBorrow => "take_default_source_by_borrow",
+            Self::NameStaticInBorrows => "name_static_in_borrows",
+            Self::NameStaticContentsInBorrows => "name_static_contents_in_borrows",
             Self::ArrayGeneratorNeedsCountedSource => "array_generator_needs_counted_source",
             Self::ArrayGeneratorSourceMustMatchLength => "array_generator_source_must_match_length",
             Self::CallbackStateRequirements => "callback_state_requirements",

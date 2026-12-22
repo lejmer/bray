@@ -445,6 +445,7 @@ pub(super) fn rules(carries_borrows: &dyn Fn(TypeId) -> bool) -> BorrowRules<'_>
         hidden_inputs: &[],
         guards_borrows: &|_| false,
         changes_shared: &|_| false,
+        changes_target: &|_| false,
         raw_pointer_target: &|_| None,
         leads_to_pointers: &|_| true,
         declared: &|_| None,
@@ -457,6 +458,7 @@ pub(super) fn rules(carries_borrows: &dyn Fn(TypeId) -> bool) -> BorrowRules<'_>
         body: None,
         call_parts: &[],
         body_parts: &[],
+        call_statics: &[],
     }
 }
 
