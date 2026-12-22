@@ -1,6 +1,7 @@
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticName, DiagnosticNameKind, DiagnosticSnippet, SeverityKind,
+    DiagnosticName, DiagnosticNameKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation,
+    DiagnosticRelatedLocationKind, DiagnosticSnippet, SeverityKind,
 };
 use bray_source::{SourceSnapshot, SourceSpan, TextRange};
 use bray_symbols::{MemberLookupResult, SymbolName};
@@ -134,19 +135,10 @@ pub(crate) fn lookup_diagnostic<T, C>(
         MemberLookupResult::Malformed(_) => DiagnosticKind::BindingMalformedName,
     };
 
-    let mut diagnostic = Diagnostic::new(
-        DiagnosticId::new(reference.span().range().start().bytes()),
-        kind,
-        SeverityKind::Error,
-    )
-    .with_primary_span(reference.span())
-    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameReference, reference.span()))
-    .with_arg(reference.spelling_arg());
+    let mut diagnostic = name_diagnostic(reference, kind);
 
     if kind == DiagnosticKind::BindingUndeclaredDependency {
-        diagnostic = diagnostic.with_note(bray_diagnostics::DiagnosticNote::new(
-            bray_diagnostics::DiagnosticNoteKind::ModuleDependencyRequiresUsing,
-        ));
+        diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::ModuleDependencyRequiresUsing));
     }
 
     if kind == DiagnosticKind::BindingWrongNameKind {
@@ -154,6 +146,31 @@ pub(crate) fn lookup_diagnostic<T, C>(
     }
 
     Some(diagnostic)
+}
+
+/// Reports a parameter or a local that a constant expression names, with the place that declares it. `self` has none.
+pub(crate) fn runtime_value_diagnostic(reference: &NameReference, declaration: Option<SourceSpan>) -> Diagnostic {
+    let diagnostic = name_diagnostic(reference, DiagnosticKind::BindingRuntimeValueInConstant)
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::ConstantReadsOnlyConstants));
+
+    match declaration {
+        Some(span) => diagnostic.with_related_location(DiagnosticRelatedLocation::new(
+            DiagnosticRelatedLocationKind::FirstDeclaration,
+            span,
+        )),
+        None => diagnostic,
+    }
+}
+
+fn name_diagnostic(reference: &NameReference, kind: DiagnosticKind) -> Diagnostic {
+    Diagnostic::new(
+        DiagnosticId::new(reference.span().range().start().bytes()),
+        kind,
+        SeverityKind::Error,
+    )
+    .with_primary_span(reference.span())
+    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameReference, reference.span()))
+    .with_arg(reference.spelling_arg())
 }
 
 pub(super) fn malformed_lookup<T>() -> NameLookupResult<T> {

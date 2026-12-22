@@ -1661,6 +1661,12 @@ const BINDING_UNRESOLVED_NAME: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
 ];
 
+const BINDING_RUNTIME_VALUE_IN_CONSTANT: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("a constant expression can't read "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+    MessageTemplatePart::Text(", because its value exists only while the program runs"),
+];
+
 const BINDING_NAME_ALREADY_DEFINED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("name is already defined: "),
     MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
@@ -2255,6 +2261,10 @@ const NOTE_CONSTANT_EXPRESSION_MUST_BE_EVALUABLE: &[MessageTemplatePart] = &[Mes
     "Use only literals, other constants, values built from them, built-in operators and calls of `const` functions here.",
 )];
 
+const NOTE_CONSTANT_READS_ONLY_CONSTANTS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Declare the name with `const`, or as a `const` generic parameter, if its value is known at compile time. Use `let` for a value that the program computes while it runs.",
+)];
+
 const NOTE_CONSTANT_DEFAULT_MUST_BE_EVALUABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "A default of a `const` function's parameter must be a constant expression. Use only literals, other constants, \
      values built from them, built-in operators and calls of `const` functions, or remove the default and pass the \
@@ -2437,6 +2447,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ExplicitDiscardAcknowledgesResult
         | DiagnosticNoteKind::TypeInferenceNeedsConstraint
         | DiagnosticNoteKind::ConstantExpressionMustBeEvaluable
+        | DiagnosticNoteKind::ConstantReadsOnlyConstants
         | DiagnosticNoteKind::ConstantDefaultMustBeEvaluable
         | DiagnosticNoteKind::ConstantEvaluationMustFitLimits
         | DiagnosticNoteKind::MoveConditionToType
@@ -2644,6 +2655,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         )]),
         DiagnosticKind::DeclarationDuplicateLifecycleSlot => MessageTemplate::new(DECLARATION_DUPLICATE_LIFECYCLE_SLOT),
         DiagnosticKind::BindingUnresolvedName => MessageTemplate::new(BINDING_UNRESOLVED_NAME),
+        DiagnosticKind::BindingRuntimeValueInConstant => MessageTemplate::new(BINDING_RUNTIME_VALUE_IN_CONSTANT),
         DiagnosticKind::BindingAmbiguousName => MessageTemplate::new(BINDING_AMBIGUOUS_NAME),
         DiagnosticKind::BindingInaccessibleName => MessageTemplate::new(BINDING_INACCESSIBLE_NAME),
         DiagnosticKind::BindingUndeclaredDependency => MessageTemplate::new(BINDING_UNDECLARED_DEPENDENCY),
@@ -3360,6 +3372,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         )]),
         DiagnosticNoteKind::TypeInferenceNeedsConstraint => MessageTemplate::new(NOTE_TYPE_INFERENCE_NEEDS_CONSTRAINT),
         DiagnosticNoteKind::ConstantExpressionMustBeEvaluable
+        | DiagnosticNoteKind::ConstantReadsOnlyConstants
         | DiagnosticNoteKind::ConstantDefaultMustBeEvaluable
         | DiagnosticNoteKind::ConstantEvaluationMustFitLimits
         | DiagnosticNoteKind::ConstantCallArgumentsMustSatisfyRequirements
@@ -3670,6 +3683,7 @@ const fn constant_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::ConstantExpressionMustBeEvaluable => {
             MessageTemplate::new(NOTE_CONSTANT_EXPRESSION_MUST_BE_EVALUABLE)
         }
+        DiagnosticNoteKind::ConstantReadsOnlyConstants => MessageTemplate::new(NOTE_CONSTANT_READS_ONLY_CONSTANTS),
         DiagnosticNoteKind::ConstantDefaultMustBeEvaluable => {
             MessageTemplate::new(NOTE_CONSTANT_DEFAULT_MUST_BE_EVALUABLE)
         }

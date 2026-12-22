@@ -254,3 +254,165 @@ fn a_type_equality_can_name_a_type_with_generic_arguments() {
         &[],
     );
 }
+
+#[test]
+fn a_wrong_constant_gets_one_error() {
+    assert_errors(
+        r#"
+            const WRONG: u32 = "text";
+            const USES: u32 = WRONG + 1;
+            const MISSING: u32 = nothing;
+            const DIVIDED: usize = 1 / ZERO;
+            const AGAIN: usize = DIVIDED + 1;
+
+            struct Bounded<const N: usize>
+                with(N > DIVIDED)
+            {
+                value: u32;
+            }
+
+            func bounded(pos value: &Bounded<4>) {}
+
+            func local() -> usize
+            {
+                const INNER: usize = "inner";
+                const NEXT: usize = INNER + 1;
+                let values: [u8; INNER] = [0; INNER];
+
+                return NEXT + AGAIN;
+            }
+        "#,
+        &[
+            (DiagnosticKind::CheckingIncompatibleExpressionType, "\"text\""),
+            (DiagnosticKind::BindingUnresolvedName, "nothing"),
+            (DiagnosticKind::CheckingConstantDivisionByZero, "1 / ZERO"),
+            (DiagnosticKind::CheckingIncompatibleExpressionType, "\"inner\""),
+        ],
+    );
+}
+
+#[test]
+fn an_array_with_a_wrong_count_gets_one_error() {
+    assert_errors(
+        r#"
+            func local()
+            {
+                const WRONG: usize = "text";
+
+                let named = [0; WRONG];
+                let divided = [0; 1 / ZERO];
+                let missing = [0; nothing];
+                let mistyped = [0; "three"];
+                let expected: [u8; 3] = [0; 2 / ZERO];
+                let nested = [[0; 3 / ZERO]; 2];
+            }
+        "#,
+        &[
+            (DiagnosticKind::CheckingIncompatibleExpressionType, "\"text\""),
+            (DiagnosticKind::CheckingConstantDivisionByZero, "1 / ZERO"),
+            (DiagnosticKind::BindingUnresolvedName, "nothing"),
+            (DiagnosticKind::CheckingIncompatibleExpressionType, "\"three\""),
+            (DiagnosticKind::CheckingConstantDivisionByZero, "2 / ZERO"),
+            (DiagnosticKind::CheckingConstantDivisionByZero, "3 / ZERO"),
+        ],
+    );
+}
+
+#[test]
+fn a_name_in_a_type_that_does_not_exist_is_reported_as_such() {
+    assert_errors(
+        r#"
+            struct Sized<const N: usize> { value: u32; }
+
+            struct Field { values: [u8; nothing]; }
+
+            func signature(pos value: &Sized<absent + 1>) {}
+
+            func local()
+            {
+                let values: [u8; missing] = [0; 1];
+            }
+        "#,
+        &[
+            (DiagnosticKind::BindingUnresolvedName, "nothing"),
+            (DiagnosticKind::BindingUnresolvedName, "absent"),
+            (DiagnosticKind::BindingUnresolvedName, "missing"),
+        ],
+    );
+}
+
+#[test]
+fn a_constant_cannot_read_a_value_that_exists_only_at_run_time() {
+    for (body, name) in [
+        ("const A: usize = count;", "count"),
+        ("const A: usize = count + 1;", "count"),
+        ("const A: usize = count.length();", "count"),
+        ("let local: usize = 1; const A: usize = local;", "local"),
+        ("let (first, second) = (1, 2); const A: usize = second;", "second"),
+        ("let values: [u8; count] = [0; 1];", "count"),
+        ("let values: [u8; count + 1] = [0; 1];", "count"),
+        ("for index in 0..3 { const A: usize = index; }", "index"),
+        ("if let ?inner = maybe { const A: usize = inner; }", "inner"),
+        ("while let ?inner = maybe { const A: usize = inner; }", "inner"),
+        ("match maybe { case ?inner { const A: usize = inner; } case none {} }", "inner"),
+        (
+            "let picked = lambda (pos given: usize) -> usize { const A: usize = given; return A; };",
+            "given",
+        ),
+    ] {
+        assert_errors(
+            &format!("func outer(pos count: usize, pos maybe: usize?) {{ {body} }}"),
+            &[(DiagnosticKind::BindingRuntimeValueInConstant, name)],
+        );
+    }
+
+    let application =
+        crate::test_support::compilation("module app; func outer(pos count: usize) { const A: usize = count; }");
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        application.check_diagnostics(),
+        DiagnosticKind::BindingRuntimeValueInConstant,
+    );
+}
+
+#[test]
+fn a_constant_cannot_read_parameters_in_a_signature_or_self() {
+    assert_errors(
+        r#"
+            func signature(pos count: usize, pos values: &[u8; count]) {}
+
+            struct Counter { value: usize; }
+
+            impl Counter
+            {
+                func read() -> usize
+                {
+                    const A: usize = self.value;
+
+                    return A;
+                }
+            }
+        "#,
+        &[
+            (DiagnosticKind::BindingRuntimeValueInConstant, "count"),
+            (DiagnosticKind::BindingRuntimeValueInConstant, "self"),
+        ],
+    );
+}
+
+#[test]
+fn a_name_is_unresolved_where_its_scope_has_ended() {
+    for body in [
+        "{ let inner: usize = 1; } const A: usize = inner;",
+        "const A: usize = inner; let inner: usize = 1;",
+        "if let ?inner = maybe {} else { const A: usize = inner; }",
+        "for inner in 0..3 {} const A: usize = inner;",
+        "match maybe { case ?inner {} case none { const A: usize = inner; } }",
+        "let picked = lambda (pos inner: usize) -> usize { return inner; }; const A: usize = inner;",
+    ] {
+        assert_errors(
+            &format!("func outer(pos maybe: usize?) {{ {body} }}"),
+            &[(DiagnosticKind::BindingUnresolvedName, "inner")],
+        );
+    }
+}

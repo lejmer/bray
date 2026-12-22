@@ -145,10 +145,12 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
 
         let BoundReferenceTarget::Surface(symbol) = target else {
             if let BoundReferenceTarget::Local(bray_symbols::AnyLocalSymbolId::Constant(constant)) = target {
-                let term =
-                    self.context
-                        .compilation()
-                        .block_constant_term(self.unit, constant, self.context.cancellation())?;
+                let term = self.context.compilation().block_constant_term(
+                    self.unit,
+                    constant,
+                    self.context.cancellation(),
+                    &mut self.diagnostics,
+                )?;
 
                 return Ok(CheckedTemplateOperation::Constant { term, usage: Default::default() });
             }

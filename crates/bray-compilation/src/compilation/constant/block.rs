@@ -5,7 +5,7 @@ use bray_source::SourceSpan;
 use bray_symbols::{ConstantTermId, GenericSubstitutionId, LocalConstantSymbolId, SelfTypeContext, TypeId};
 
 use super::CompilationConstantTemplateResolver;
-use super::definition::expression_root;
+use super::definition::checked_root_type;
 use crate::compilation::Compilation;
 use crate::compilation::checker::checker_result;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -17,9 +17,12 @@ impl Compilation {
         unit: &BoundUnit,
         constant: LocalConstantSymbolId,
         cancellation: &CancellationToken,
+        diagnostics: &mut DiagnosticBag,
     ) -> Result<ConstantTermId, FactQueryError> {
         let published =
             self.symbolic_constant_term_with_cancellation(block_constant_key(unit, constant), cancellation)?;
+
+        diagnostics.extend(published.result().diagnostics().iter().cloned());
 
         Ok(*published.result().value())
     }
@@ -37,13 +40,7 @@ impl Compilation {
         let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
         let semantics = self.expression_semantics_with_cancellation(key, cancellation)?;
 
-        Ok(semantics
-            .result()
-            .value()
-            .types()
-            .expression(expression_root(bound.result().value())?)
-            .expect("a checked constant initializer retains its type")
-            .ty())
+        checked_root_type(bound.result().value(), semantics.result().value().types())
     }
 
     /// Resolves a constant that a block declares to its value, or to its term while it depends on a generic parameter.

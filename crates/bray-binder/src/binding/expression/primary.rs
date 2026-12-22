@@ -35,7 +35,19 @@ impl ExpressionBinder {
         };
 
         let access = self.path_context.access();
-        let result = binder.bind_value_path(self.path_context_for(scope, access), &path)?;
+        let context = self.path_context_for(scope, access);
+
+        if let Some(root) = path.identifier_tokens().next()
+            && matches!(
+                binder.lookup_reference_identifier(context, path.source(), root.clone())?,
+                bray_symbols::MemberLookupResult::NotFound
+            )
+            && binder.report_runtime_value(path.source(), &root)
+        {
+            return self.push_error(binder, Some(syntax));
+        }
+
+        let result = binder.bind_value_path(context, &path)?;
 
         let resolution = classify_reference_result(result.map(ResolvedValueName::into_name, |candidate| candidate));
 
@@ -555,12 +567,17 @@ impl ExpressionBinder {
             };
         }
 
-        let result = match self.unresolved_names {
-            UnresolvedNameBinding::ContextualVariant => {
-                binder.bind_contextual_variant_identifier(context, syntax.source(), token)?
+        let result = binder.bind_contextual_variant_identifier(context, syntax.source(), token.clone())?;
+
+        if matches!(result, bray_symbols::MemberLookupResult::NotFound) {
+            if binder.report_runtime_value(syntax.source(), &token) {
+                return self.push_error(binder, Some(syntax));
             }
-            UnresolvedNameBinding::Diagnostic => binder.bind_reference_identifier(context, syntax.source(), token)?,
-        };
+
+            if self.unresolved_names == UnresolvedNameBinding::Diagnostic {
+                binder.bind_reference_identifier(context, syntax.source(), token)?;
+            }
+        }
 
         let resolution = classify_reference_result(result);
 

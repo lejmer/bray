@@ -8,7 +8,7 @@ use bray_bound_tree::{
 use bray_checker::ConstantReferenceResolution;
 use bray_symbols::{
     AnyConstantDefinitionId, AnyLocalSymbolId, AnySymbolId, ConstantDefinition, ConstantDefinitionState,
-    ConstantInstanceKey, ConstantValueId, GenericSubstitutionId,
+    ConstantInstanceKey, ConstantValueId, GenericSubstitutionId, TypeId,
 };
 
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
@@ -233,9 +233,7 @@ pub(in crate::compilation::constant) fn instantiate_expression_types(
     ))
 }
 
-pub(in crate::compilation::constant) fn expression_root(
-    bound: &BoundUnit,
-) -> Result<BoundExpressionId, FactQueryError> {
+fn expression_root(bound: &BoundUnit) -> Result<BoundExpressionId, FactQueryError> {
     match bound.root() {
         BoundUnitRoot::Expression(root) => Ok(root),
         BoundUnitRoot::CallableBody { .. }
@@ -246,6 +244,22 @@ pub(in crate::compilation::constant) fn expression_root(
         )
         .into()),
     }
+}
+
+/// Returns the type of the expression that a constant expression unit holds.
+pub(in crate::compilation::constant) fn checked_root_type(
+    bound: &BoundUnit,
+    types: &CheckedExpressionTypes,
+) -> Result<TypeId, FactQueryError> {
+    let root = expression_root(bound)?;
+
+    types.expression(root).map(ExpressionTypeResult::ty).ok_or_else(|| {
+        SemanticQueryFailure::contract(
+            SemanticQueryContext::Expression { unit: bound.key().clone(), expression: root },
+            SemanticQueryViolation::Missing(SemanticDataKind::Type),
+        )
+        .into()
+    })
 }
 
 pub(super) const fn selected_implementation_for_reference(
