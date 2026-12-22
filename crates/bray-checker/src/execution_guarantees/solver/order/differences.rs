@@ -13,8 +13,6 @@ pub(super) struct Differences {
     numbers: Vec<u128>,
     table: HashTable<usize>,
     groups: Vec<Group>,
-    /// The groups with more than one pair.
-    shared: Vec<usize>,
     /// The group that each pair joined.
     joined: Vec<usize>,
     /// How many pairs there were when each sum was added.
@@ -27,8 +25,13 @@ struct Group {
 }
 
 impl Differences {
-    pub(super) fn shared(&self) -> impl Iterator<Item = &[(usize, usize)]> {
-        self.shared.iter().map(|group| &*self.groups[*group].pairs)
+    /// The group that each pair joined, in order.
+    pub(super) fn joined(&self) -> &[usize] {
+        &self.joined
+    }
+
+    pub(super) fn pairs(&self, group: usize) -> &[(usize, usize)] {
+        &self.groups[group].pairs
     }
 
     /// Adds the last sum with its pairs. Two single values have a difference of their own, so they only matter next to a
@@ -57,10 +60,6 @@ impl Differences {
             let pairs = &mut self.groups[group].pairs;
 
             pairs.pop();
-
-            if pairs.len() == 1 {
-                self.shared.pop();
-            }
 
             if pairs.is_empty() {
                 let number = self.groups[group].number;
@@ -118,14 +117,7 @@ impl Differences {
     }
 
     fn join(&mut self, group: usize, pair: (usize, usize)) {
-        let pairs = &mut self.groups[group].pairs;
-
-        pairs.push(pair);
-
-        if pairs.len() == 2 {
-            self.shared.push(group);
-        }
-
+        self.groups[group].pairs.push(pair);
         self.joined.push(group);
     }
 }

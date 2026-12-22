@@ -11,6 +11,7 @@ use super::analysis::{TermAnalysis, TermState};
 use super::names::{BodyValueName, body_value, borrow_name};
 use crate::body::loans::reference_depth;
 use crate::body::paths::MovePathId;
+use crate::body::shared::SharedList;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// What the borrows that were already followed stand for.
@@ -214,7 +215,7 @@ impl<'body> TermAnalysis<'body> {
             return;
         }
 
-        let settled = |terms: &[Option<ExecutionCondition>]| {
+        let settled = |terms: &SharedList<Option<ExecutionCondition>>| {
             terms
                 .iter()
                 .enumerate()

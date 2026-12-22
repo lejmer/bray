@@ -356,8 +356,8 @@ impl<'body> BodyTerms<'body> {
                     .map(|(path, name)| (name, analysis.read(entering, *path)))
                     .collect::<Vec<_>>();
 
-                for (index, (name, held)) in state.values.iter().zip(&entering.values).enumerate() {
-                    let (Some(name), Some(held)) = (name, held) else {
+                for index in state.values.unshared(&entering.values) {
+                    let (Some(name), Some(held)) = (&state.values[index], &entering.values[index]) else {
                         continue;
                     };
 
@@ -400,10 +400,11 @@ impl<'body> BodyTerms<'body> {
                         analysis.read(entering, *path)
                     }
                     _ => {
-                        let value = (0..entering.values.len())
-                            .find(|index| *name == analysis.opaque_value(value_id(target.unit(), *index)));
+                        let value = (0..)
+                            .zip(entering.values.iter())
+                            .find(|(index, _)| *name == analysis.opaque_value(value_id(target.unit(), *index)));
 
-                        let Some(held) = value.and_then(|index| entering.values[index].clone()) else {
+                        let Some(held) = value.and_then(|(_, held)| held.clone()) else {
                             continue;
                         };
 
@@ -506,7 +507,7 @@ impl TermsAt<'_> {
     pub(in crate::body) fn visit_held(&self, mut visit: impl FnMut(Holder, TypeId, &ExecutionCondition)) {
         let unit = self.analysis.unit;
 
-        for ((id, storage), term) in unit.storages_with_ids().zip(&self.state.storages) {
+        for ((id, storage), term) in unit.storages_with_ids().zip(self.state.storages.iter()) {
             if let Some(term) = term {
                 let path = self.analysis.facts.move_paths().root(id);
 
@@ -524,7 +525,7 @@ impl TermsAt<'_> {
             }
         }
 
-        for (index, (value, term)) in unit.values().iter().zip(&self.state.values).enumerate() {
+        for (index, (value, term)) in unit.values().iter().zip(self.state.values.iter()).enumerate() {
             if let Some(term) = term {
                 let term = self.analysis.without_inner_borrows(self.state, term.clone());
 

@@ -102,8 +102,8 @@ impl TermAnalysis<'_> {
     fn add_changes(&self, changes: &mut Changes, start: MirBlockId, entry: &TermState, incoming: &TermState) -> bool {
         let mut found = Vec::new();
 
-        for (index, (term, incoming)) in entry.storages.iter().zip(&incoming.storages).enumerate() {
-            if let (Some(term), Some(incoming)) = (term, incoming) {
+        for index in entry.storages.unshared(&incoming.storages) {
+            if let (Some(term), Some(incoming)) = (&entry.storages[index], &incoming.storages[index]) {
                 self.find_changes(MovePathId::from_index(index), term, incoming, &mut found);
             }
         }

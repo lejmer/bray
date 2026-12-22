@@ -31,7 +31,7 @@ pub(in crate::execution_guarantees::solver) struct Terms {
     /// What each value's type says about it.
     pub(super) ranges: Vec<Option<Range>>,
     /// The first sum is empty. It stands for the number zero.
-    pub(super) sums: Interned<Sum>,
+    pub(in crate::execution_guarantees::solver) sums: Interned<Sum>,
     pub(super) levels: Vec<usize>,
     pub(super) differences: Differences,
 }

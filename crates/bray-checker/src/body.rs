@@ -31,6 +31,7 @@ mod promises;
 mod raw;
 mod recursion;
 mod repeated;
+mod shared;
 mod suspension;
 mod terminal;
 mod terms;
