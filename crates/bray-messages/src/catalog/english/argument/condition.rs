@@ -100,7 +100,7 @@ pub(crate) fn format_condition(condition: &DiagnosticCondition) -> String {
             let [start, end, condition] = [start, end, condition].map(|part| format_group(part));
 
             format!(
-                "all({{ each {} in {start}..{end} {{ yield {condition}; }} }})",
+                "all({{ each {} in {start}..{end} {{ yield {condition}{STATEMENT_END} }} }})",
                 format_position(*position)
             )
         }
@@ -109,6 +109,9 @@ pub(crate) fn format_condition(condition: &DiagnosticCondition) -> String {
         DiagnosticCondition::Elided => "...".to_owned(),
     }
 }
+
+/// The end of a statement in the source that a condition is written as. The rules for prose don't apply to it.
+const STATEMENT_END: char = ';';
 
 /// Names the integer of a condition about each integer of a range. Only nested conditions need more than one name.
 fn format_position(position: u32) -> String {
