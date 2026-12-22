@@ -3369,3 +3369,77 @@ fn an_imported_callable_type_keeps_its_borrows_clause() {
         }
     }
 }
+
+#[test]
+fn recursion_through_imported_generic_code_ends_when_every_call_goes_deeper() {
+    let provider = compilation(
+        r#"
+        module api;
+
+        trait Same { func same(pos other: &Self) -> bool executes(total); }
+
+        struct List<T> { first: T; second: T; }
+
+        impl ListSame = List<T>(Same) with(T: Same)
+        {
+            func same(pos other: &Self) -> bool executes(total)
+            {
+                return self.first.same(&other.first) && compare<T>(&self.second, &other.second);
+            }
+        }
+
+        func compare<T>(pos left: &T, pos right: &T) -> bool with(T: Same) executes(total) { return left.same(right); }
+        "#,
+    );
+
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+
+    for (comparison, valid) in [
+        ("mine.same(&theirs)", true),
+        ("example.package.api.compare<Tree>(&self, other)", false),
+    ] {
+        let dependency = super::fixtures::implementation_dependency(export(&provider));
+
+        let consumer = crate::test_support::compilation_with_dependencies(
+            &format!(
+                r#"
+                module app;
+
+                using example.package.api;
+                using example.package.api.ListSame;
+
+                union Tree {{ Leaf(pos value: u32); Node(pos children: box example.package.api.List<Tree>); }}
+
+                impl Tree(example.package.api.Same)
+                {{
+                    func same(pos other: &Self) -> bool executes(total)
+                    {{
+                        match self
+                        {{
+                            case .Leaf(_) {{ return true; }}
+                            case .Node(box(mine))
+                            {{
+                                match other
+                                {{
+                                    case .Leaf(_) {{ return false; }}
+                                    case .Node(box(theirs)) {{ return {comparison}; }}
+                                }}
+                            }}
+                        }}
+                    }}
+                }}
+                "#
+            ),
+            [dependency],
+        );
+
+        if valid {
+            bray_testing::assert_diagnostic_free(consumer.check_diagnostics(), true, "");
+        } else {
+            bray_testing::assert_goal_state_diagnostic_kind(
+                consumer.check_diagnostics(),
+                bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+            );
+        }
+    }
+}

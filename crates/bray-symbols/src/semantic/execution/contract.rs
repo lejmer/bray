@@ -4,7 +4,9 @@ use bray_base::sorted_unique_shared_slice;
 
 use bray_symbols_derive::SemanticValue;
 
-use crate::{ExecutionProperty, PredicateSemanticSummary, SemanticIds, SymbolIds, SymbolOrdinal};
+use crate::{
+    ExecutionProperty, PredicateSemanticSummary, SemanticIds, SymbolIds, SymbolOrdinal, TraitCallableMemberSymbolId,
+};
 
 /// An exact execution promise identified in its owning callable's contract.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
@@ -106,10 +108,52 @@ pub enum CallableExecutionTarget<I: SemanticIds = SymbolIds> {
 pub struct CallableExecutionContract<I: SemanticIds = SymbolIds> {
     /// Declared input domains, including their completion predicates.
     pub domains: Arc<[CallableExecutionDomain<I>]>,
+    /// The calls that the body makes through its constraints, when the export knows them. Without them, the body can call
+    /// every member with anything.
+    pub constraint_calls: Option<Arc<[ConstraintCall<I>]>>,
+}
+
+/// A member of a trait that generic code calls because one of its constraints requires the trait. A caller that gives the
+/// constraint an implementation needs this to see that a cycle through both of them ends.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct ConstraintCall<I: SemanticIds = SymbolIds> {
+    /// What the constraint asks for, in terms of the generic parameters of the declaration.
+    pub constraint: I::ImplementationRequirement,
+    /// The called member of the trait.
+    pub member: I::Symbol<TraitCallableMemberSymbolId>,
+    /// For each input of the member, how everything that it contains compares to what each input of the generic code
+    /// contains.
+    pub inputs: Arc<[Arc<[SizeChange]>]>,
+}
+
+/// How the size of one value compares to that of another one. The worst comes last.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub enum SizeChange {
+    /// It is smaller.
+    #[semantic(tag = 1)]
+    Smaller,
+    /// It isn't larger.
+    #[semantic(tag = 2)]
+    NotLarger,
+    /// Nothing is known about it.
+    #[semantic(tag = 3)]
+    Unknown,
+}
+
+impl SizeChange {
+    /// Returns how the first size compares to the last one, when `self` compares it to one between them and `next`
+    /// compares that one to the last.
+    pub const fn then(self, next: Self) -> Self {
+        match (self, next) {
+            (Self::Unknown, _) | (_, Self::Unknown) => Self::Unknown,
+            (Self::NotLarger, Self::NotLarger) => Self::NotLarger,
+            _ => Self::Smaller,
+        }
+    }
 }
 
 impl<I: SemanticIds> Default for CallableExecutionContract<I> {
     fn default() -> Self {
-        Self { domains: Arc::from([]) }
+        Self { domains: Arc::from([]), constraint_calls: None }
     }
 }
