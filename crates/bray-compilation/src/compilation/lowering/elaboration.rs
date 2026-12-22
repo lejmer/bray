@@ -336,7 +336,7 @@ impl Compilation {
 
         if !escaping.is_empty() {
             let symbols = self.symbol_graph()?;
-            let unknown = self.unknown_stored_values(&escaping)?;
+            let unknown = self.unknown_stored_values(own, &escaping, cancellation)?;
 
             return self
                 .check_unit(key, cancellation, |request| {

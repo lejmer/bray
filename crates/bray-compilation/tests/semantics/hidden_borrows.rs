@@ -94,7 +94,7 @@ fn an_implementation_can_store_what_generic_code_sees_or_what_holds_no_borrow() 
 }
 
 #[test]
-fn the_error_suggests_what_fits_the_type_of_the_stored_value() {
+fn the_error_suggests_what_fits_the_types_of_the_value_and_the_storage() {
     for (declarations, note) in [
         (
             "impl &mut Node(Combine) { consume func combine(pos other: Self) { self.link = &other.value; } }",
@@ -103,6 +103,13 @@ fn the_error_suggests_what_fits_the_type_of_the_stored_value() {
         (
             "struct Lent<E> { cell: &mut Cell<E>; }
              impl Lent<E>(Sink<E>) with(disposable<E>()) { mut func put(pos item: E) { self.cell.item = item; } }",
+            DiagnosticNoteKind::StateSelfContainedOrOwnStorage,
+        ),
+        // Only an item of an unknown type can take in the borrow.
+        (
+            "struct Pair<E> { left: &E; right: &E; }
+             trait Merge<Rhs> { func merge(pos other: &Rhs); }
+             impl Pair<E>(Copying) with(E: Merge<E>) { mut func copy_part() { self.left(Merge<E>).merge(self.right); } }",
             DiagnosticNoteKind::StateSelfContainedOrOwnStorage,
         ),
     ] {

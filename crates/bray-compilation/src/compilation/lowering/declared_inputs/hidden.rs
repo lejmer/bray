@@ -101,22 +101,60 @@ impl Compilation {
         Ok(hidden)
     }
 
-    /// Returns the types of the values that a body stores behind hidden borrows and that hold borrows only where the body
-    /// doesn't know their type.
+    /// Returns the types of the values that a body can store behind hidden borrows only because it doesn't know a type:
+    /// the type of the value, or the type of the storage.
     pub(in crate::compilation::lowering) fn unknown_stored_values(
         &self,
+        own: Option<CallableSymbolId>,
         escaping: &[EscapingBorrow],
+        cancellation: &CancellationToken,
     ) -> Result<BTreeSet<TypeId>, FactQueryError> {
+        let stored = escaping.iter().filter_map(|borrow| borrow.stored).collect::<BTreeSet<_>>();
+
+        let Some(own) = own.filter(|_| !stored.is_empty()) else {
+            return Ok(BTreeSet::new());
+        };
+
+        if !self.hides_known_places(own, cancellation)? {
+            return Ok(stored);
+        }
+
         let mut places = TypeContents::places();
         let mut unknown = BTreeSet::new();
 
-        for ty in escaping.iter().filter_map(|borrow| borrow.stored) {
+        for ty in stored {
             if !self.may_contain(ty, &mut places)? {
                 unknown.insert(ty);
             }
         }
 
         Ok(unknown)
+    }
+
+    /// Returns whether the borrows that callers of a callable may not see lead to a place for a borrow whatever the
+    /// type parameters stand for.
+    fn hides_known_places(
+        &self,
+        callable: CallableSymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let hidden = self.hidden_inputs(callable, cancellation)?;
+
+        let (signature, _) = self.signature_and_contract(callable, cancellation)?;
+        let (inputs, _) = self.declared_types(callable, signature.value(), cancellation)?;
+
+        let mut places = TypeContents::stored_places();
+
+        for (position, input) in (0..).zip(&self.input_reach(&inputs, cancellation)?) {
+            if hidden.contains(&position)
+                && let Some(ty) = input.brought_type()
+                && self.may_contain(ty, &mut places)?
+            {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
     }
 
     /// Returns whether `own` has borrows that code can store a borrow behind, which `stores` looks for, where `stated`,
