@@ -528,14 +528,7 @@ mod tests {
         for (clause, kind) in [
             ("when(missing) { executes(pure) }", DiagnosticKind::BindingUnresolvedName),
             ("executes(magic)", DiagnosticKind::CheckingUnknownExecutionProperty),
-            (
-                "when(true) { borrows(flag) }",
-                DiagnosticKind::CheckingAccessPathClauseUnsupported,
-            ),
-            (
-                "when(true) { writes(external) }",
-                DiagnosticKind::CheckingAccessPathClauseUnsupported,
-            ),
+            ("when(true) { writes(missing) }", DiagnosticKind::BindingUnresolvedName),
         ] {
             for declaration in [
                 "callable Action = func(pos flag: bool) -> bool CLAUSE;",
@@ -543,12 +536,6 @@ mod tests {
                 "func outer(pos flag: i32, action: func(pos input: bool) -> bool CLAUSE) {}",
                 "func check(pos flag: bool) -> bool CLAUSE { return flag; }",
             ] {
-                // The body of a declaration is checked for each of its groups.
-                if kind == DiagnosticKind::CheckingAccessPathClauseUnsupported && declaration.starts_with("func check")
-                {
-                    continue;
-                }
-
                 let source = format!("module app;\n{}", declaration.replace("CLAUSE", clause));
                 let checked = compilation(&source);
 

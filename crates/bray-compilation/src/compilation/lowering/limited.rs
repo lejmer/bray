@@ -15,8 +15,9 @@ use bray_source::SourceSpan;
 use bray_symbols::{AccessClauses, CallableSignatureQuery, CallableSymbolId, ConstantTermId, SymbolQueryRequest};
 
 use super::super::Compilation;
-use super::borrows::declared_callee;
+use super::borrows::{called, declared_callee};
 use super::clauses::source_span;
+use super::declared_inputs::{CalleeSource, called_value};
 use super::elaboration::BodyAnalysis;
 use super::guarded::StaticGuardScope;
 use super::proofs::{BodyProofs, ProofUse};
@@ -42,6 +43,9 @@ impl<'a> BodyScope<'a> {
     }
 }
 
+/// The conditions on the inputs of a call that its guards ask for, and the clauses that limit the call then.
+type GuardedClauses = (Arc<[ConstantTermId]>, AccessClauses);
+
 /// What a declaration lets a call keep and change when some conditions hold as the call starts.
 pub(super) struct EntryLimit {
     pub(super) entry: Arc<[ConstantTermId]>,
@@ -50,39 +54,48 @@ pub(super) struct EntryLimit {
     pub(super) source: SourceSpan,
 }
 
-/// Returns the clauses that a call relies on where its body proved the guards of some `when(...)` groups.
+/// Returns the clauses that a call itself has: those of the type of a called value, narrowed to those of the `when(...)`
+/// groups whose guards the body proved.
 pub(super) fn call_limit(operation: &MirOperationKind) -> Option<&AccessClauses> {
-    let MirOperationKind::Call(call) = operation else {
-        return None;
-    };
-
-    let clauses = call.phase_behaviors()?.body().clauses();
+    let clauses = called(operation)?.phase_behaviors()?.body().clauses();
 
     (!clauses.is_empty()).then_some(clauses)
 }
 
 impl Compilation {
-    /// Returns a body whose calls rely on the clauses of the `when(...)` groups whose guards the body proves.
+    /// Returns a body whose calls rely on the clauses of the `when(...)` groups whose guards the body proves. The limit of
+    /// the scope tells what holds as the body starts.
     pub(super) fn with_limited_calls(
         &self,
         mir: MirUnit,
         key: &BoundUnitKey,
-        guard: Option<&StaticGuardScope>,
+        scope: BodyScope<'_>,
         cancellation: &CancellationToken,
     ) -> Result<MirUnit, FactQueryError> {
         let mut domains = Vec::new();
+        let called_values = self.called_values(&mir)?;
 
         for (id, operation) in mir.operations_with_ids() {
-            let MirOperationKind::Call(call) = operation.kind() else {
+            let Some(call) = called(operation.kind()) else {
                 continue;
             };
+
+            if let Some(value) = called_value(&called_values, operation.kind()) {
+                domains.extend(
+                    self.value_limits(&value, cancellation)?
+                        .into_iter()
+                        .map(|(entry, clauses)| (id, entry, clauses)),
+                );
+
+                continue;
+            }
 
             let Some(callable) = declared_callee(call) else {
                 continue;
             };
 
             // A call that relies on a trait refinement in the group follows only what the refinement states.
-            if StaticGuardScope::callee(guard, operation.kind()) != Some(callable) {
+            if StaticGuardScope::callee(scope.guard, operation.kind()) != Some(callable) {
                 continue;
             }
 
@@ -112,7 +125,8 @@ impl Compilation {
             return Ok(mir);
         }
 
-        let scope = BodyScope { guard, limit: None };
+        let assumed = scope.limit.map_or(&[][..], |limit| &limit.entry);
+        let scope = BodyScope { limit: None, ..scope };
 
         let (_, limits) = self.analyze_body(mir.clone(), &EndCalls::new(), key, scope, cancellation, |analysis| {
             self.with_proofs_when(analysis, key, ProofUse::Guards, cancellation, |proofs| {
@@ -121,7 +135,7 @@ impl Compilation {
                 for (id, entry, clauses) in &domains {
                     if !proofs
                         .obligations
-                        .meets_entry(*id, entry)
+                        .meets_entry(*id, entry, assumed)
                         .map_err(FactQueryError::SemanticValueStore)?
                     {
                         continue;
@@ -142,13 +156,9 @@ impl Compilation {
             .map(|(id, clauses)| {
                 let operation = mir.operation(id).expect("the call belongs to its body");
 
-                let MirOperationKind::Call(call) = operation.kind() else {
-                    panic!("only a call has a declaration that limits it, not {operation:?}");
-                };
-
-                let behaviors = call
-                    .phase_behaviors()
-                    .expect("a call of a declaration has its behavior")
+                let behaviors = called(operation.kind())
+                    .and_then(|call| call.phase_behaviors())
+                    .expect("only a call with a declaration or a callable type has clauses that limit it")
                     .clone();
 
                 (id, Arc::new(behaviors.with_clauses(clauses)))
@@ -156,6 +166,35 @@ impl Compilation {
             .collect::<Vec<_>>();
 
         Ok(bray_lowering::record_call_behaviors(mir, behaviors))
+    }
+
+    /// Returns the conditions under which the type of a called value limits a call more, with the clauses that limit it
+    /// then.
+    fn value_limits(
+        &self,
+        value: &CalleeSource,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<GuardedClauses>, FactQueryError> {
+        let ty = match value {
+            CalleeSource::Lambda(key) => self.anonymous_callable_type(key, cancellation)?,
+            CalleeSource::Value(ty) => *ty,
+            CalleeSource::Declared(_) => return Ok(Vec::new()),
+        };
+
+        Ok(self
+            .value_type(ty)?
+            .phase_behaviors()
+            .body()
+            .execution_promises()
+            .iter()
+            .filter(|promise| !promise.clauses().is_empty())
+            .filter_map(|promise| {
+                // Nothing proves a guard that no condition expresses.
+                let entry = promise.entry().iter().map(|entry| entry.condition()).collect::<Option<_>>()?;
+
+                Some((entry, promise.clauses().clone()))
+            })
+            .collect())
     }
 
     /// Returns the errors of a body that keeps or changes more than the `when(...)` groups with runtime guards allow. In
@@ -169,19 +208,17 @@ impl Compilation {
     ) -> Result<DiagnosticBag, FactQueryError> {
         let mut errors = DiagnosticBag::new();
 
-        let Some(own) = self.body_callable(key)? else {
-            return Ok(errors);
-        };
+        let own = self.body_callable(key)?;
 
         for limit in self.own_limits(own, key, guard, cancellation)? {
             let scope = BodyScope { guard, limit: Some(&limit) };
+            let mir = self.with_limited_calls(mir.clone(), key, scope, cancellation)?;
 
-            let (_, found) =
-                self.analyze_body(mir.clone(), &EndCalls::new(), key, scope, cancellation, |analysis| {
-                    self.with_proofs_when(analysis, key, ProofUse::Guards, cancellation, |proofs| {
-                        self.limit_errors(analysis, proofs, own, key, &limit, cancellation)
-                    })
-                })?;
+            let (_, found) = self.analyze_body(mir, &EndCalls::new(), key, scope, cancellation, |analysis| {
+                self.with_proofs_when(analysis, key, ProofUse::Guards, cancellation, |proofs| {
+                    self.limit_errors(analysis, proofs, own, key, &limit, cancellation)
+                })
+            })?;
 
             // Two groups can limit the same thing.
             let new = found
@@ -200,7 +237,7 @@ impl Compilation {
         &self,
         analysis: &BodyAnalysis<'_>,
         proofs: &BodyProofs<'_>,
-        own: CallableSymbolId,
+        own: Option<CallableSymbolId>,
         key: &BoundUnitKey,
         limit: &EntryLimit,
         cancellation: &CancellationToken,
@@ -215,7 +252,7 @@ impl Compilation {
 
             return self.check_unit(key, cancellation, |request| {
                 Ok(escaping_borrow_diagnostics(request, &escaping, |position| {
-                    self.input_span(symbols, own, position)
+                    own.and_then(|own| self.input_span(symbols, own, position))
                 }))
             });
         }
@@ -228,11 +265,11 @@ impl Compilation {
         self.promise_errors(analysis, key, &own_clauses.promises, obligations, plan.as_ref(), cancellation)
     }
 
-    /// Returns what the declaration of a body and the trait member that it fulfills allow in each `when(...)` group with a
+    /// Returns what the header of a body and the trait member that it fulfills allow in each `when(...)` group with a
     /// runtime guard that limits what a call can keep or change.
     fn own_limits(
         &self,
-        own: CallableSymbolId,
+        own: Option<CallableSymbolId>,
         key: &BoundUnitKey,
         guard: Option<&StaticGuardScope>,
         cancellation: &CancellationToken,
@@ -269,16 +306,16 @@ impl Compilation {
 
             limits.push(EntryLimit {
                 entry: conditions.into_parts().0.entry.into(),
-                clauses: self.domain_access_clauses(own.into_any(), domain, cancellation)?,
+                clauses: self.unit_access_clauses(key, domain, cancellation)?,
                 source,
             });
         }
 
-        let context = self.binding_context(cancellation)?;
-
-        if guard.is_some() {
+        let (Some(own), None) = (own, guard) else {
             return Ok(limits);
-        }
+        };
+
+        let context = self.binding_context(cancellation)?;
 
         let Some(fulfilled) = FulfilledMember::of(&context, own).map_err(binding_query_error)? else {
             return Ok(limits);

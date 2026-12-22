@@ -276,12 +276,9 @@ impl Compilation {
         if let Some(owner) = self.execution_contract_owner(symbol)? {
             let declared = self.execution_declaration(owner.source().syntax())?;
 
-            if declared
-                .value()
-                .domains()
-                .iter()
-                .all(|domain| domain.guards.is_empty() || domain.properties.is_empty())
-            {
+            if declared.value().domains().iter().all(|domain| {
+                domain.guards.is_empty() || domain.properties.is_empty() && domain.access_clause.is_none()
+            }) {
                 diagnostics.add_range(declared.diagnostics().iter().cloned());
 
                 return Ok(promises);
@@ -296,7 +293,8 @@ impl Compilation {
                 .value()
                 .domains()
                 .iter()
-                .filter(|domain| !domain.guards.is_empty() && !domain.properties.is_empty())
+                .filter(|domain| !domain.guards.is_empty())
+                .filter(|domain| !domain.properties.is_empty() || domain.access_clause.is_some())
             {
                 let checked = self.predicate_condition_inputs(&owner, &domain.guards, cancellation)?;
 
@@ -315,10 +313,12 @@ impl Compilation {
                     })
                     .collect::<Result<Vec<_>, _>>()?;
 
-                promises.push(bray_symbols::CallableExecutionPromise::new(
+                let promise = bray_symbols::CallableExecutionPromise::new(
                     entry,
                     domain.properties.iter().map(|property| property.property),
-                ));
+                );
+
+                promises.push(promise.with_clauses(self.domain_access_clauses(symbol, domain, cancellation)?));
             }
         } else if let Some(callable) = CallableSymbolId::try_from_any(symbol) {
             let context = self.binding_context(cancellation)?;

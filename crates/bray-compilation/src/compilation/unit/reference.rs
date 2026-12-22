@@ -145,7 +145,8 @@ impl Compilation {
                 let mut actual = actual;
                 let expected_type = values.type_data(expected.ty());
 
-                let (needs_execution_promises, has_clauses) = match expected_type {
+                // A promise of the function can also limit what a call keeps and changes, so clauses need it too.
+                let (promises_execution, has_clauses) = match expected_type {
                     bray_symbols::TypeData::Callable(callable) => {
                         let phases = callable.phase_behaviors();
 
@@ -166,7 +167,7 @@ impl Compilation {
                         .map_err(FactQueryError::from)?;
                 }
 
-                if needs_execution_promises
+                if (promises_execution || has_clauses)
                     && !bray_checker::callable_contract_conversion_is_valid(
                         checker_context,
                         actual.callable_type(),

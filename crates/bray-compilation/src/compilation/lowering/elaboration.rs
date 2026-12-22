@@ -29,7 +29,7 @@ use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 
 use super::super::Compilation;
 use super::borrows::TypeContents;
-use super::declared_inputs::{Callee, called_value, raw_pointer_target};
+use super::declared_inputs::{Callee, CalleeSource, called_value, raw_pointer_target};
 use super::ended::may_need_cleanup;
 use super::guarded::StaticGuardScope;
 use super::limited::{BodyScope, call_limit};
@@ -79,7 +79,7 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<Result<(MirUnit, TargetInputs), DiagnosticBag>, FactQueryError> {
         let unchecked = mir.clone();
-        let mir = self.with_limited_calls(mir, key, None, cancellation)?;
+        let mir = self.with_limited_calls(mir, key, BodyScope::default(), cancellation)?;
 
         let (mir, checked) =
             self.analyze_body(mir, &EndCalls::new(), key, BodyScope::default(), cancellation, |analysis| {
@@ -149,21 +149,28 @@ impl Compilation {
         let called_values = self.called_values(&mir)?;
 
         let callee = |operation: &MirOperationKind| {
-            StaticGuardScope::callee(scope.guard, operation)
-                .map(|callable| match call_limit(operation) {
-                    Some(clauses) => Callee::Limited(callable, clauses.clone()),
-                    None => Callee::Declared(callable),
-                })
-                .or_else(|| called_value(&called_values, operation))
+            let source = StaticGuardScope::callee(scope.guard, operation)
+                .map(CalleeSource::Declared)
+                .or_else(|| called_value(&called_values, operation))?;
+
+            let clauses = call_limit(operation).cloned();
+
+            // A value whose type states nothing for this call can keep and change everything.
+            if clauses.is_none() && matches!(source, CalleeSource::Value(_)) {
+                return None;
+            }
+
+            Some(Callee { source, clauses })
         };
 
         let declared = self.declared_callees(&mir, own, &callee, cancellation)?;
 
         let own_inputs = match (own, scope.clauses()) {
             (Some(own), Some(clauses)) => Some(Arc::new(self.guarded_inputs(own, clauses, cancellation)?)),
-            (Some(own), None) => Some(Arc::clone(&declared[&Callee::Declared(own)])),
+            (Some(own), None) => Some(Arc::clone(&declared[&Callee::declared(own)])),
             (None, _) if key.kind() == BoundUnitKind::AnonymousCallable => Some(Arc::new(self.lambda_inputs(
                 key,
+                scope.clauses(),
                 &mut TypeContents::places(),
                 &mut TypeContents::completions(),
                 cancellation,

@@ -96,7 +96,7 @@ pub(super) const fn format_english_interface_declaration_rule(rule: Rule) -> &'s
             "places a predicate in the execution domain without using an execution requirement"
         }
         Rule::AssertionOutsideValueDomain => "asserts a predicate outside the value domain",
-        Rule::PromiseWithoutProperties => "gives an execution promise no properties",
+        Rule::EmptyPromise => "gives a promise neither properties nor access clauses",
         Rule::TrustedCapabilityOrder => "lists trusted capabilities out of strictly increasing ordinal order",
         Rule::DefaultParameterKind => "gives a default to a symbol that is not a callable parameter",
         Rule::DefaultWithoutProvider => "marks a parameter default present when no default provider is declared",

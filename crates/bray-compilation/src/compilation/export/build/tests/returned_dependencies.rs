@@ -1,3 +1,6 @@
+use bray_diagnostics::DiagnosticKind;
+use bray_testing::assert_goal_state_diagnostic_kind;
+
 use crate::Compilation;
 use crate::test_support::source_function_body_key;
 
@@ -3687,5 +3690,72 @@ fn entries_through_stored_shared_borrows_name_the_stored_borrow() {
         );
 
         assert_eq!(diagnostic_kinds(&source), Vec::from_iter(expected), "{clause} {body}");
+    }
+}
+
+#[test]
+fn groups_with_guards_limit_calls_and_conversions_of_another_package() {
+    let api = r#"
+        module api;
+
+        struct Item { mut id: i32; }
+
+        callable Pick = func(pos left: &Item, pos right: &Item, use_left: bool) -> &Item
+            when(use_left) { borrows(left) };
+
+        struct Holder { choose: Pick; }
+
+        func pick(pos left: &Item, pos right: &Item, use_left: bool) -> &Item
+            when(use_left) { borrows(left) }
+        {
+            if use_left { return left; }
+
+            return right;
+        }
+
+        func pick_right(pos left: &Item, pos right: &Item, use_left: bool) -> &Item { return right; }
+    "#;
+
+    let provider = compilation(api);
+
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+
+    let consumer = |function: &str, use_left: &str| {
+        let caller = format!(
+            r#"
+                module app;
+
+                using example.package.api;
+
+                func form() -> example.package.api.Holder
+                {{
+                    return {{ choose = example.package.api.{function} }};
+                }}
+
+                func caller(pos holder: &example.package.api.Holder) -> i32
+                {{
+                    let left: example.package.api.Item = {{ id = 1 }};
+                    let mut right: example.package.api.Item = {{ id = 2 }};
+                    let picked = (holder.choose)(&left, &right, use_left = {use_left});
+
+                    right.id = 3;
+
+                    return picked.id;
+                }}
+            "#
+        );
+
+        execution_consumer(&provider, &caller)
+    };
+
+    let valid = consumer("pick", "true");
+
+    assert!(!valid.check_diagnostics().has_errors(), "{:?}", valid.check_diagnostics());
+
+    for (function, use_left, kind) in [
+        ("pick", "false", DiagnosticKind::CheckingConflictingBorrow),
+        ("pick_right", "true", DiagnosticKind::CheckingIncompatibleExpressionType),
+    ] {
+        assert_goal_state_diagnostic_kind(consumer(function, use_left).check_diagnostics(), kind);
     }
 }

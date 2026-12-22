@@ -192,7 +192,7 @@ define_interface_rules! {
         /// A predicate outside the value domain has an assertion.
         AssertionOutsideValueDomain => "assertion_outside_value_domain";
         /// An execution promise promises no properties.
-        PromiseWithoutProperties => "promise_without_properties";
+        EmptyPromise => "empty_promise";
         /// Trusted capabilities are not in strictly increasing ordinal order.
         TrustedCapabilityOrder => "trusted_capability_order";
         /// A parameter default names a symbol that is not a callable parameter.

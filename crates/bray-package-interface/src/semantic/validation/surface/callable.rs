@@ -52,7 +52,7 @@ impl InterfaceSemantics {
 
         for ty in &*self.types {
             if let crate::InterfaceType::Callable(callable) = ty {
-                self.validate_phase_inputs(callable.phase_behaviors(), callable.parameters().len(), surface)?;
+                self.validate_phase_inputs(callable.phase_behaviors(), false, callable.parameters().len(), surface)?;
             }
         }
 
@@ -385,9 +385,9 @@ impl InterfaceSemantics {
             if behavior
                 .execution_promises()
                 .iter()
-                .any(|promise| promise.properties().is_empty())
+                .any(|promise| promise.properties().is_empty() && promise.clauses().is_empty())
             {
-                return Err(broken_declaration_rule(Rule::PromiseWithoutProperties, None));
+                return Err(broken_declaration_rule(Rule::EmptyPromise, None));
             }
 
             if !behavior
@@ -415,14 +415,19 @@ impl InterfaceSemantics {
     pub(super) fn validate_phase_inputs(
         &self,
         behaviors: &CallablePhaseBehaviors<InterfaceIds>,
-        inputs: usize,
+        has_receiver: bool,
+        parameters: usize,
         surface: &PackageInterfaceSurface,
     ) -> Result<(), InterfaceValidationError> {
         for behavior in behaviors.phases() {
-            validate_clause_roots(behavior.clauses(), false, inputs, None)?;
+            validate_clause_roots(behavior.clauses(), has_receiver, parameters, None)?;
         }
 
+        let inputs = parameters + usize::from(has_receiver);
+
         for promise in behaviors.phases().flat_map(|behavior| behavior.execution_promises()) {
+            validate_clause_roots(promise.clauses(), has_receiver, parameters, None)?;
+
             for term in promise.entry().iter().filter_map(|predicate| predicate.condition()) {
                 self.validate_execution_term(term, inputs, false, surface)?;
             }

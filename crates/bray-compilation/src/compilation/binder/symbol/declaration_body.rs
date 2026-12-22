@@ -9,7 +9,7 @@ mod shared;
 
 pub(in crate::compilation) use callable_type::{
     callable_clause_conditions, callable_postcondition_sources, callable_requirement_source,
-    checked_callable_type_contracts, clauses_in_force,
+    checked_callable_type_contracts, clauses_in_force, type_group_clauses,
 };
 pub(super) use clause::checked_bound_predicates;
 pub(in crate::compilation) use clause::{ContractClauseEntries, bind_clause_unit, clause_header};

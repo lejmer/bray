@@ -21,6 +21,9 @@ pub(super) struct CallableSurface {
     pub(super) result: Option<TypeExpressionSyntax>,
     pub(super) qualifiers: DiagnosticResult<CallableTypeQualifiers>,
     pub(super) access_paths: DiagnosticResult<AccessPathClauses>,
+    /// For each `when(...)` group with a `borrows(...)` or a `writes(...)` clause, the clauses of the groups on the way
+    /// down to it, outermost first.
+    pub(super) group_access_paths: Vec<Vec<DiagnosticResult<AccessPathClauses>>>,
     pub(super) has_body: bool,
 }
 
@@ -77,6 +80,10 @@ fn callable_surface(root: SyntaxNodeView<'_>, symbol: AnySymbolId) -> BindingQue
     let has_receiver = receiver_mode(symbol, modifiers).is_some();
 
     Ok(CallableSurface {
+        group_access_paths: limiting_groups(root)
+            .into_iter()
+            .map(|group| group_access_path_clauses(root, group, has_receiver, modifiers.is_constant, &parameters))
+            .collect(),
         access_paths: bind_access_path_clauses(root, has_receiver, modifiers.is_constant, &parameters),
         parameters,
         result,
@@ -88,34 +95,37 @@ fn callable_surface(root: SyntaxNodeView<'_>, symbol: AnySymbolId) -> BindingQue
     })
 }
 
+/// Returns the `when(...)` groups below a node that have a `borrows(...)` or a `writes(...)` clause of their own.
+fn limiting_groups(node: SyntaxNodeView<'_>) -> Vec<SyntaxAnchor> {
+    let mut groups = Vec::new();
+
+    walk_direct_child_nodes(&node, |child| {
+        if child.kind() == SyntaxKind::WhenClause {
+            let mut limits = false;
+
+            walk_direct_child_nodes(&child, |clause| {
+                limits |= matches!(clause.kind(), SyntaxKind::BorrowsClause | SyntaxKind::WritesClause);
+
+                SyntaxWalkControl::SkipChildren
+            });
+
+            groups.extend(limits.then(|| SyntaxAnchor::from_node(&child)));
+            groups.extend(limiting_groups(child));
+        }
+
+        SyntaxWalkControl::SkipChildren
+    });
+
+    groups
+}
+
 /// Binds the `borrows(...)` and `writes(...)` clauses of each `when(...)` group of a callable declaration on the way
 /// from the declaration down to the group at `guard`, outermost first.
 pub(super) fn guarded_access_path_clauses(
     context: &CompilationBindingContext<'_>,
     symbol: AnySymbolId,
     guard: SyntaxAnchor,
-) -> BindingQueryResult<Vec<AccessPathClauses>> {
-    fn visit(
-        node: &SyntaxNodeView<'_>,
-        guard: SyntaxAnchor,
-        bind: &dyn Fn(SyntaxNodeView<'_>) -> AccessPathClauses,
-        chain: &mut Vec<AccessPathClauses>,
-    ) {
-        walk_direct_child_nodes(node, |child| {
-            if child.kind() == SyntaxKind::WhenClause && child.range().contains_range(guard.range()) {
-                chain.push(bind(child));
-
-                if SyntaxAnchor::from_node(&child) != guard {
-                    visit(&child, guard, bind, chain);
-                }
-
-                return SyntaxWalkControl::Stop;
-            }
-
-            SyntaxWalkControl::Continue
-        });
-    }
-
+) -> BindingQueryResult<Vec<DiagnosticResult<AccessPathClauses>>> {
     with_declaration_root(context, symbol, |root| {
         let mut parameters = None;
         let mut modifiers = CallableModifierPresence::default();
@@ -133,20 +143,54 @@ pub(super) fn guarded_access_path_clauses(
         let parameters = parameters.expect("a callable declaration has a parameter list");
         let has_receiver = receiver_mode(symbol, modifiers).is_some();
 
-        let bind = |group: SyntaxNodeView<'_>| {
-            bind_access_path_clauses(group, has_receiver, modifiers.is_constant, &parameters)
-                .value()
-                .clone()
-        };
-
-        let mut chain = Vec::new();
-
-        visit(&root, guard, &bind, &mut chain);
-
-        assert!(!chain.is_empty(), "a static guard lies within its declaration: {guard:?}");
-
-        Ok(chain)
+        Ok(group_access_path_clauses(
+            root,
+            guard,
+            has_receiver,
+            modifiers.is_constant,
+            &parameters,
+        ))
     })
+}
+
+/// Binds the `borrows(...)` and `writes(...)` clauses of each `when(...)` group on the way from the callable header
+/// `root` down to the group at `guard`, outermost first.
+pub(super) fn group_access_path_clauses(
+    root: SyntaxNodeView<'_>,
+    guard: SyntaxAnchor,
+    has_receiver: bool,
+    is_constant: bool,
+    parameters: &ParameterListSyntax,
+) -> Vec<DiagnosticResult<AccessPathClauses>> {
+    fn visit(
+        node: &SyntaxNodeView<'_>,
+        guard: SyntaxAnchor,
+        bind: &dyn Fn(SyntaxNodeView<'_>) -> DiagnosticResult<AccessPathClauses>,
+        chain: &mut Vec<DiagnosticResult<AccessPathClauses>>,
+    ) {
+        walk_direct_child_nodes(node, |child| {
+            if child.kind() == SyntaxKind::WhenClause && child.range().contains_range(guard.range()) {
+                chain.push(bind(child));
+
+                if SyntaxAnchor::from_node(&child) != guard {
+                    visit(&child, guard, bind, chain);
+                }
+
+                return SyntaxWalkControl::Stop;
+            }
+
+            SyntaxWalkControl::Continue
+        });
+    }
+
+    let bind = |group: SyntaxNodeView<'_>| bind_access_path_clauses(group, has_receiver, is_constant, parameters);
+    let mut chain = Vec::new();
+
+    visit(&root, guard, &bind, &mut chain);
+
+    assert!(!chain.is_empty(), "a guard lies within its declaration: {guard:?}");
+
+    chain
 }
 
 fn collect_modifiers(node: SyntaxNodeView<'_>, modifiers: &mut CallableModifierPresence) {

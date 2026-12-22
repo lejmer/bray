@@ -6,6 +6,6 @@ mod parts;
 mod stored;
 mod values;
 
-pub(super) use callable::Callee;
+pub(super) use callable::{Callee, CalleeSource};
 pub(super) use stored::raw_pointer_target;
 pub(super) use values::called_value;

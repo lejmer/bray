@@ -82,8 +82,8 @@ impl Compilation {
         for scope in self.static_guard_scopes(mir, own, cancellation)? {
             let mir = bray_lowering::record_call_behaviors(mir.clone(), scope.behaviors.iter().cloned());
 
-            let mir = self.with_limited_calls(mir, key, Some(&scope), cancellation)?;
             let checked_as = BodyScope { guard: Some(&scope), limit: None };
+            let mir = self.with_limited_calls(mir, key, checked_as, cancellation)?;
 
             let (_, checked) =
                 self.analyze_body(mir.clone(), &EndCalls::new(), key, checked_as, cancellation, |analysis| {
