@@ -14,6 +14,7 @@ const DECLARATIONS: &str = r#"
     func look(pos item: &Item) {}
     func put(pos slot: &mut Slot, pos item: &Item) {}
     func fill(pos slots: &mut Slots, pos item: &Item) {}
+    func last(pos items: [&Item; 3]) -> &Item { return items[2]; }
     func pair_up(pos item: &Item) -> Pair { return { left = item, right = item }; }
 "#;
 
@@ -88,6 +89,35 @@ fn a_write_to_a_part_replaces_only_what_that_part_holds() {
             "let mut pair: Pair = { left = outer, right = outer }; pair.left = &own; return pair.left;",
             "let mut pair: Pair = { left = &own, right = &own }; pair.left = outer; return pair.right;",
             "let mut pair: Pair = { left = &own, right = &own }; if flag { pair.left = outer; } return pair.left;",
+        ],
+        false,
+    );
+}
+
+#[test]
+fn an_element_of_an_array_holds_only_its_own_borrows() {
+    assert_returns(
+        &[
+            "let items: [&Item; 2] = [outer, &own]; return items[0];",
+            "let mut items: [&Item; 2] = [outer, outer]; items[1] = &own; return items[0];",
+            "let mut items: [&Item; 2] = [&own, &own]; items[0] = outer; return items[0];",
+            "let pairs: [Pair; 2] = [{ left = outer, right = &own }, { left = &own, right = &own }];
+             return pairs[0].left;",
+        ],
+        true,
+    );
+
+    assert_returns(
+        &[
+            "let items: [&Item; 2] = [outer, &own]; return items[1];",
+            "let mut items: [&Item; 2] = [outer, outer]; items[0] = &own; return items[0];",
+            // Any element may be the one at an index that the body calculates.
+            "let index: usize = if flag { yield 0; } else { yield 1; }; let mut items: [&Item; 2] = [outer, outer];
+             items[index] = &own; return items[1];",
+            "let index: usize = if flag { yield 0; } else { yield 1; }; let items: [&Item; 2] = [outer, &own];
+             return items[index];",
+            // The body names no part that holds the borrow, but the call can return it.
+            "let items: [&Item; 3] = [outer, outer, &own]; look(items[0]); return last(items);",
         ],
         false,
     );

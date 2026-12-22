@@ -171,6 +171,8 @@ impl Compilation {
             names_borrows: &|ty| types.named.known(ty),
             leads_to_borrows: &|ty| types.stored.known(ty),
             stores_named: &|ty| types.stored_named.known(ty),
+            stores_known: &|ty| types.stored_known.known(ty),
+            holds_several: &|ty| types.several.contains(&ty),
             guards_borrows: &|ty| types.guarded.known(ty),
             changes_shared: &|ty| types.shared.known(ty),
             raw_pointer_target: &|ty| raw_pointer_target(self, constants, ty),
@@ -280,7 +282,7 @@ impl Compilation {
             return Ok(Err(unrestored));
         }
 
-        let escaping = escaping_borrows(ownership);
+        let escaping = escaping_borrows(ownership, obligations).map_err(FactQueryError::SemanticValueStore)?;
 
         if !escaping.is_empty() {
             let symbols = self.symbol_graph()?;

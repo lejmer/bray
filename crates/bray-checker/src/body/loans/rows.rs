@@ -3,7 +3,7 @@ use bray_ir::{
     ConversionTarget, MirAggregateKind, MirConstruction, MirFieldReference, MirOperand, MirOperationKind,
     MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId, MirUnit, MirValueId,
 };
-use bray_symbols::{SemanticValueStore, StructFieldSymbolId, TypeData, TypeId};
+use bray_symbols::{ConstantValueKind, SemanticValueStore, StructFieldSymbolId, TypeData, TypeId};
 use hashbrown::HashMap;
 
 use super::super::terms::value_id;
@@ -12,32 +12,63 @@ use super::places::Holder;
 
 /// A fixed part of a value whose borrows are tracked on their own.
 ///
-/// The elements of an array count as one, because a pointer to one of them can reach the others. The payload of a union
-/// belongs to the whole union.
+/// The payload of a union belongs to the whole union.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(super) enum Part {
     Field(StructFieldSymbolId),
     TupleElement(u32),
     NullableValue,
+    /// The element of an array at a position that the body doesn't calculate.
+    Element(u32),
+    /// All parts of a value that the body doesn't name.
+    Rest,
 }
 
 impl Part {
-    const fn of(projection: &MirProjectionKind) -> Option<Self> {
-        match projection {
+    fn of(projection: &MirProjection, values: &SemanticValueStore) -> Option<Self> {
+        match projection.kind() {
             MirProjectionKind::Field(MirFieldReference::Struct(field)) => Some(Self::Field(*field)),
             MirProjectionKind::TupleField(position) => Some(Self::TupleElement(*position)),
             MirProjectionKind::NullableValue => Some(Self::NullableValue),
-            _ => None,
+            kind => array_position(kind, projection.source_type(), values).map(Self::Element),
         }
     }
 
-    const fn projection(self) -> MirProjectionKind {
+    /// Returns the projection that leads to the part, when one does.
+    const fn projection(self) -> Option<MirProjectionKind> {
         match self {
-            Self::Field(field) => MirProjectionKind::Field(MirFieldReference::Struct(field)),
-            Self::TupleElement(position) => MirProjectionKind::TupleField(position),
-            Self::NullableValue => MirProjectionKind::NullableValue,
+            Self::Field(field) => Some(MirProjectionKind::Field(MirFieldReference::Struct(field))),
+            Self::TupleElement(position) => Some(MirProjectionKind::TupleField(position)),
+            Self::NullableValue => Some(MirProjectionKind::NullableValue),
+            Self::Element(position) => Some(MirProjectionKind::ElementFromStart(position)),
+            Self::Rest => None,
         }
     }
+}
+
+/// Returns the position of the element that a projection of an array selects, when the body doesn't calculate it.
+fn array_position(projection: &MirProjectionKind, array: TypeId, values: &SemanticValueStore) -> Option<u32> {
+    let TypeData::Array { length, .. } = values.type_data(array) else {
+        return None;
+    };
+
+    let position = match projection {
+        MirProjectionKind::ElementFromStart(position) => return Some(*position),
+        MirProjectionKind::ElementFromEnd(position) => {
+            let length = values.constant_term_integer(*length)?.to_u64()?;
+
+            length.checked_sub(u64::from(*position) + 1)?
+        }
+        MirProjectionKind::Index(MirOperand::Constant { value, .. }) => {
+            match values.shared_constant_value_data(*value).kind() {
+                ConstantValueKind::Integer(position) => position.to_u64()?,
+                _ => return None,
+            }
+        }
+        _ => return None,
+    };
+
+    u32::try_from(position).ok()
 }
 
 /// Visits every place that a body names, with what happens to it.
@@ -62,7 +93,8 @@ pub(super) fn built_parts(operation: &MirOperationKind) -> Option<Vec<(Part, &Mi
             MirAggregateKind::NullablePresent => {
                 Some(aggregate.operands().iter().map(|value| (Part::NullableValue, value)).collect())
             }
-            MirAggregateKind::Array | MirAggregateKind::RepeatedArray | MirAggregateKind::Range => None,
+            MirAggregateKind::Array => Some((0..).map(Part::Element).zip(aggregate.operands()).collect()),
+            MirAggregateKind::RepeatedArray | MirAggregateKind::Range => None,
         },
         MirOperationKind::Construct(construction) => built_fields(construction),
         MirOperationKind::Convert { operand, conversion }
@@ -101,9 +133,9 @@ struct Row {
 
 /// The rows of the storages and values of a body that can hold borrows.
 ///
-/// Each of them has a row for its whole value and one for each part that the body names somewhere in a value of that
-/// type. A borrow in the row of a value may lie anywhere in that value. Code that reads a part therefore gets what the
-/// rows of the values around it hold too.
+/// Each of them has a row for its whole value, one for each part that the body names somewhere in a value of that type,
+/// and one for the rest of its parts. A borrow in the row of a value may lie anywhere in that value. Code that reads a
+/// part therefore gets what the rows of the values around it hold too.
 #[derive(Clone, Debug)]
 pub(super) struct Rows {
     rows: Vec<Row>,
@@ -113,6 +145,7 @@ pub(super) struct Rows {
 }
 
 /// The rows on the way to a place.
+#[derive(Clone, Debug)]
 pub(super) struct PlaceRows {
     /// The rows of the values around the last one.
     pub(super) around: Vec<usize>,
@@ -131,7 +164,7 @@ impl Rows {
             values: Box::new([]),
         };
 
-        let parts = named_parts(unit, rules);
+        let parts = named_parts(unit, values, rules);
         let context = Context { values, rules, parts: &parts };
 
         rows.storages = unit
@@ -238,29 +271,47 @@ impl Rows {
         self.values[slot(value.slot())]
     }
 
-    /// Adds the row, path and type of each tracked part in a value that has no tracked parts itself. `path` leads to the
-    /// value.
+    /// Adds the rows, path and type of each tracked part in a value that has no tracked parts itself. `path` leads to the
+    /// value, and `around` has the rows of the values around it. The path of the rest of a value leads to that value.
     pub(super) fn add_smallest_parts(
         &self,
         row: usize,
+        around: &mut Vec<usize>,
         path: &mut Vec<MirProjection>,
-        into: &mut Vec<(usize, Box<[MirProjection]>, TypeId)>,
+        into: &mut Vec<(PlaceRows, Box<[MirProjection]>, TypeId)>,
     ) {
         let ty = self.rows[row].ty;
 
         if self.parts(row).is_empty() {
-            into.push((row, path.clone().into_boxed_slice(), ty));
+            let rows = PlaceRows { around: around.clone(), row, is_exact: true };
+
+            into.push((rows, path.clone().into_boxed_slice(), ty));
         }
 
+        around.push(row);
+
         for (part, inner) in self.parts(row) {
-            path.push(MirProjection::new(part.projection(), ty, self.rows[*inner].ty));
-            self.add_smallest_parts(*inner, path, into);
-            path.pop();
+            let length = path.len();
+
+            path.extend(
+                part.projection()
+                    .map(|projection| MirProjection::new(projection, ty, self.rows[*inner].ty)),
+            );
+
+            self.add_smallest_parts(*inner, around, path, into);
+            path.truncate(length);
         }
+
+        around.pop();
     }
 
     /// Returns the rows on the way to a place, up to the first projection that leaves the tracked parts.
-    pub(super) fn place(&self, storage: MirStorageId, projections: &[MirProjection]) -> Option<PlaceRows> {
+    pub(super) fn place(
+        &self,
+        values: &SemanticValueStore,
+        storage: MirStorageId,
+        projections: &[MirProjection],
+    ) -> Option<PlaceRows> {
         let mut found = PlaceRows {
             around: Vec::new(),
             row: self.storage(storage)?,
@@ -268,7 +319,7 @@ impl Rows {
         };
 
         for projection in projections {
-            let part = Part::of(projection.kind())
+            let part = Part::of(projection, values)
                 .and_then(|part| self.parts(found.row).iter().find(|(named, _)| *named == part));
 
             let Some((_, row)) = part else {
@@ -291,14 +342,18 @@ struct Context<'body> {
     parts: &'body HashMap<TypeId, Vec<(Part, TypeId)>>,
 }
 
-/// Returns the parts that can hold borrows of each type whose parts the body names in a place. Those that the body only
-/// builds count too, so that what they hold isn't taken for something that may lie anywhere in the value.
-fn named_parts(unit: &MirUnit, rules: &BorrowRules<'_>) -> HashMap<TypeId, Vec<(Part, TypeId)>> {
+/// Returns the parts that can hold borrows of each type whose parts the body names in a place, with the rest of its parts
+/// when there can be others.
+fn named_parts(
+    unit: &MirUnit,
+    values: &SemanticValueStore,
+    rules: &BorrowRules<'_>,
+) -> HashMap<TypeId, Vec<(Part, TypeId)>> {
     let mut parts = HashMap::<_, Vec<_>>::new();
 
     for_each_place(unit, |_, projections, _| {
         for projection in projections {
-            let Some(part) = Part::of(projection.kind()) else {
+            let Some(part) = Part::of(projection, values) else {
                 continue;
             };
 
@@ -311,21 +366,10 @@ fn named_parts(unit: &MirUnit, rules: &BorrowRules<'_>) -> HashMap<TypeId, Vec<(
         }
     });
 
-    for operation in unit.operations() {
-        let Some(result) = operation.result().and_then(|result| unit.value(result)) else {
-            continue;
-        };
-
-        let (Some(named), Some(built)) = (parts.get_mut(&result.ty()), built_parts(operation.kind())) else {
-            continue;
-        };
-
-        for (part, operand) in built {
-            let ty = unit.operand_type(operand).expect("a part's operand belongs to its body");
-
-            if (rules.carries_borrows)(ty) && !named.iter().any(|(named, _)| *named == part) {
-                named.push((part, ty));
-            }
+    for (ty, named) in &mut parts {
+        // A nullable has only one part.
+        if !named.is_empty() && !matches!(values.type_data(*ty), TypeData::Nullable(_)) {
+            named.push((Part::Rest, *ty));
         }
     }
 

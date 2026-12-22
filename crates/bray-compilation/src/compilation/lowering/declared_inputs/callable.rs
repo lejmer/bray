@@ -271,8 +271,45 @@ impl Compilation {
             None => true,
         };
 
-        let mut keeps_stored = self.keeps_stored(&contract.inputs, has_place, cancellation)?;
-        let own_keeps_stored = self.keeps_stored(&own.inputs, own_has_place, cancellation)?;
+        // Raw memory can hold a value of any type.
+        let mut unknown = TypeContents::unknown_parts_or_pointers();
+
+        let mut keeps_stored = self.keeps_stored(&contract.inputs, has_place, &mut unknown, cancellation)?;
+        let own_keeps_stored = self.keeps_stored(&own.inputs, own_has_place, &mut unknown, cancellation)?;
+
+        // The types of the declaration that runs say what its result really leads to. What a raw pointer in an input was
+        // made from isn't stored in the value that it points to.
+        let hides_type = |result| is_opaque && !values.type_is_concrete(result);
+
+        let (has_place_behind, leads_to_unknown) = match own.result {
+            Some(result) => (
+                self.may_contain(result, &mut TypeContents::places_behind())? || hides_type(result),
+                self.may_contain(result, &mut TypeContents::unknown_parts_behind())?,
+            ),
+            None => (true, true),
+        };
+
+        let leads_to_stored = if has_place_behind || leads_to_unknown {
+            self.keeps_stored(&own.inputs, has_place_behind, &mut TypeContents::unknown_parts(), cancellation)?
+        } else {
+            vec![false; keeps_stored.len()]
+        };
+
+        // A callee can put a borrow that it is lent into memory that it never frees, where the type of the memory has a
+        // place for a borrow of that type.
+        let leads_to_lent = match own.result {
+            _ if !has_place_behind => None,
+            Some(result) if !hides_type(result) => Some(
+                self.input_reach(&own.inputs, cancellation)?
+                    .iter()
+                    .map(|input| match input.lent {
+                        Some((kind, target)) => self.may_contain(result, &mut TypeContents::place_behind(kind, target)),
+                        None => Ok(false),
+                    })
+                    .collect::<Result<_, _>>()?,
+            ),
+            _ => Some(vec![true; keeps_stored.len()].into()),
+        };
 
         for (keeps, own) in keeps_stored.iter_mut().zip(own_keeps_stored) {
             *keeps &= own;
@@ -397,6 +434,8 @@ impl Compilation {
         Ok(DeclaredInputs {
             inputs: inputs.into(),
             stored,
+            leads_to_lent,
+            leads_to_stored: leads_to_stored.into(),
             completes_later,
             lists_borrows: contract.clauses.borrows().is_some() || own.clauses.borrows().is_some(),
             parts: parts.into(),

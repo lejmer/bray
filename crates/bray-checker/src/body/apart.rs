@@ -1,14 +1,19 @@
 use std::convert::Infallible;
 
 use bray_bound_tree::BoundOperator;
-use bray_ir::{MirBlockId, MirOperand, MirOperationId, MirProjection, MirProjectionKind};
-use bray_symbols::SemanticValueStoreError;
+use bray_ir::{
+    MirBlockId, MirOperand, MirOperationId, MirOperationKind, MirPlaceEffect, MirProjection, MirProjectionKind,
+    MirStorageId, MirStorageKind, MirUnit,
+};
+use bray_symbols::{BorrowKind, SemanticValueStoreError};
 use num_bigint::BigInt;
 
 use super::accesses::BodyOwnership;
 use super::conflicts::LoanConflict;
 use super::dataflow::BodyLocation;
+use super::facts::BodyFacts;
 use super::known::{compare, integer};
+use super::loans::{LoanId, LoanOrigin, Loans, before_reference, is_behind_reference};
 use super::obligations::Obligations;
 use super::terms::BodyValueName;
 use crate::{ExecutionCondition, ExecutionConditionKind};
@@ -116,7 +121,119 @@ pub(super) fn conflict_overlap(
     proof.overlap(borrowed, &accessed)
 }
 
-fn selects_elements(kind: &MirProjectionKind) -> bool {
+/// Returns whether a store puts a borrow of the body behind another reference of an input than the one that the borrow
+/// goes through, given what is known where the store happens.
+///
+/// The two are mutable references in one owned input, and they are different elements of a sequence there. Nothing that
+/// the caller lends through two mutable references overlaps, as long as the body leaves them as they came in.
+pub(super) fn stored_behind_other_element(
+    ownership: &BodyOwnership<'_>,
+    obligations: &Obligations<'_>,
+    loan: LoanId,
+    store: MirOperationId,
+) -> Result<bool, SemanticValueStoreError> {
+    let BodyOwnership { unit, facts, loans, .. } = ownership;
+
+    let operation = unit.operation(store).expect("a store belongs to its body").kind();
+    let borrowed = loans.loans.loan(loan);
+
+    let LoanOrigin::Borrow(borrow) = borrowed.origin() else {
+        return Ok(false);
+    };
+
+    let Some(written) = element_beside(unit, facts, &loans.loans, loan, operation) else {
+        return Ok(false);
+    };
+
+    let proof = ElementProof {
+        obligations,
+        is_in_use: &|block| ownership.is_in_use_at_start(loan, block),
+        borrow: BodyLocation::Operation(borrow),
+        access: BodyLocation::Operation(store),
+    };
+
+    let overlap = proof.overlap(before_reference(borrowed.place().projections()), &written)?;
+
+    Ok(overlap == Overlap::Apart && keeps_references(unit, facts, borrowed.place().storage()))
+}
+
+/// Returns whether a body stores something behind one element of an owned input while it borrows from what another one
+/// leads to, so that only a proof tells whether they are different elements.
+pub(super) fn stores_beside_borrowed_element(unit: &MirUnit, facts: &BodyFacts, loans: &Loans<'_>) -> bool {
+    loans.ids().any(|loan| {
+        unit.operations()
+            .iter()
+            .any(|operation| element_beside(unit, facts, loans, loan, operation.kind()).is_some())
+    })
+}
+
+/// Returns the path to the mutable reference in an owned input that a store goes through, when a loan borrows from what
+/// a mutable reference in the same input leads to and only their elements can tell the two references apart.
+fn element_beside(
+    unit: &MirUnit,
+    facts: &BodyFacts,
+    loans: &Loans<'_>,
+    loan: LoanId,
+    operation: &MirOperationKind,
+) -> Option<Box<[MirProjection]>> {
+    let place = loans.loan(loan).place();
+    let storage = unit.storage(place.storage()).expect("a borrowed storage belongs to its body");
+
+    if !matches!(storage.kind(), MirStorageKind::Parameter(_)) || !loans.goes_through_mutable(place.projections()) {
+        return None;
+    }
+
+    let MirOperationKind::Store { destination, .. } = operation else {
+        return None;
+    };
+
+    let (storage, written) = facts.move_paths().named(destination.storage(), destination.projections());
+
+    if storage != place.storage() || !loans.goes_through_mutable(&written) {
+        return None;
+    }
+
+    let written = before_reference(&written);
+
+    (overlap_by_shape(before_reference(place.projections()), written) == Overlap::UnknownElements)
+        .then(|| written.into())
+}
+
+/// Returns whether a body never changes which references a storage holds, except by moving them away.
+fn keeps_references(unit: &MirUnit, facts: &BodyFacts, storage: MirStorageId) -> bool {
+    let mut keeps = true;
+
+    let mut check = |changed, projections: &[MirProjection], effect| {
+        let (changed, projections) = facts.move_paths().named(changed, projections);
+
+        if changed == storage && !is_behind_reference(&projections) {
+            keeps &= matches!(
+                effect,
+                MirPlaceEffect::Read
+                    | MirPlaceEffect::Move
+                    | MirPlaceEffect::End
+                    | MirPlaceEffect::Borrow(BorrowKind::Shared)
+            );
+        }
+    };
+
+    for block in unit.blocks() {
+        block.terminator().kind().for_each_place_effect(&mut check);
+
+        block
+            .terminator()
+            .kind()
+            .for_each_successor_edge(|successor| successor.for_each_place_effect(&mut check));
+    }
+
+    for operation in unit.operations() {
+        operation.kind().for_each_place_effect(&mut check);
+    }
+
+    keeps
+}
+
+pub(super) fn selects_elements(kind: &MirProjectionKind) -> bool {
     matches!(
         kind,
         MirProjectionKind::Index(_)

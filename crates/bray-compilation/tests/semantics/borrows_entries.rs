@@ -117,3 +117,33 @@ fn an_entry_through_a_raw_pointer_names_the_value_stored_where_it_points() {
         }
     }
 }
+
+/// What a pointer was made from isn't stored where it points.
+#[test]
+fn an_entry_through_a_raw_pointer_from_a_callable_value_leaves_out_what_the_call_got() {
+    let source = r#"
+        trusted module app;
+
+        using core.memory;
+
+        struct Bytes { mut address: DataPointer<u8>; }
+        struct Selection { address: usize; }
+        extern func pointer_to(pos selection: &Selection) -> DataPointer<Bytes>;
+        extern trusted func read<T>(pos pointer: DataPointer<T>) -> T borrows(pointer.*);
+
+        trusted func selected(pos selection: &Selection) -> Bytes borrows()
+        {
+            let pointer = lambda(pos selection: &Selection) -> DataPointer<Bytes>
+            {
+                return pointer_to(selection);
+            };
+
+            return read<Bytes>(pointer(selection));
+        }
+    "#;
+
+    let application = compilation(source);
+    let diagnostics = application.check_diagnostics();
+
+    assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
+}

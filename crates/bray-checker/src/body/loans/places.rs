@@ -2,18 +2,19 @@ use std::borrow::Cow;
 
 use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_ir::{
-    MirOperand, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind,
-    MirStorageId, MirStorageKind, MirUnit, MirValueId,
+    MirOperand, MirOperationId, MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirStorageId,
+    MirStorageKind, MirUnit, MirValueId,
 };
 use bray_symbols::{BorrowKind, SemanticValueStore, TypeData, TypeId};
-use hashbrown::{HashMap, HashSet};
+use hashbrown::HashMap;
 
+use super::super::apart::selects_elements;
 use super::super::dense::{DenseIndex, DenseSet};
 use super::super::facts::BodyFacts;
 use super::declared::{BorrowRules, InputBorrows, SharedChanges, StoredBorrows};
 use super::parts::{CallPart, Parts};
-use super::rows::{Rows, for_each_place};
-use super::state::{is_behind_reference, reference_depth};
+use super::rows::{PlaceRows, Rows};
+use super::state::{before_reference, is_behind_reference, reference_depth};
 
 /// One loan of a body.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -47,7 +48,7 @@ pub enum LoanOrigin {
 #[derive(Clone, Debug)]
 pub struct Loan {
     origin: LoanOrigin,
-    place: MirPlace,
+    pub(super) place: MirPlace,
     kind: BorrowKind,
     carries_borrows: bool,
     takes_named: bool,
@@ -126,8 +127,8 @@ pub struct Loans<'body> {
     parts: Parts,
     /// What each input holds when the body starts, itself and inside.
     pub(super) inputs: Box<[(MirStorageId, LoanId, Option<LoanId>)]>,
-    /// The loans of the parts of owned inputs that have loans of their own, with their rows.
-    pub(super) separate: HashMap<MirStorageId, Box<[(usize, LoanId)]>>,
+    /// The rows of the parts of owned inputs that have loans of their own. Those loans are the last ones.
+    pub(super) separate: Box<[PlaceRows]>,
     borrowed: HashMap<MirStorageId, Box<[LoanId]>>,
     /// The storages and values that can hold borrows, and their parts.
     pub(super) rows: Rows,
@@ -320,7 +321,7 @@ impl<'body> Loans<'body> {
             created,
             parts,
             inputs: inputs.into_boxed_slice(),
-            separate: HashMap::new(),
+            separate: Box::default(),
             borrowed: borrowed
                 .into_iter()
                 .map(|(storage, loans)| (storage, loans.into_boxed_slice()))
@@ -352,9 +353,34 @@ impl<'body> Loans<'body> {
         (is_reached, (self.rules.shared_changes)(reached))
     }
 
+    /// Returns every loan.
+    pub(in crate::body) fn ids(&self) -> impl Iterator<Item = LoanId> {
+        (0..self.len()).map(LoanId::from_index)
+    }
+
     /// Returns one loan.
     pub fn loan(&self, loan: LoanId) -> &Loan {
         &self.loans[loan.index()]
+    }
+
+    /// Returns whether a loan came in with an input, and the types say that code can store a borrow in what the loan leads
+    /// to. A type that the body doesn't know says nothing, because the body can't take its values apart.
+    pub(super) fn takes_in_borrows(&self, loan: LoanId) -> bool {
+        let loan = self.loan(loan);
+
+        if loan.is_made_by_body() {
+            return false;
+        }
+
+        // An input that is a borrow itself is lent, and the loan of what is stored behind it doesn't lead to its target.
+        let is_behind_lent = matches!(loan.origin(), LoanOrigin::Contents(_)) && loan.place().projections().is_empty();
+
+        let ty = match self.values.type_data(loan.place().ty()) {
+            TypeData::Borrow { target, .. } if is_behind_lent => *target,
+            _ => loan.place().ty(),
+        };
+
+        (self.rules.stores_known)(ty)
     }
 
     /// Returns the loan that a borrow operation creates, from its result.
@@ -427,14 +453,14 @@ impl<'body> Loans<'body> {
         }
     }
 
-    /// Returns whether the body can change what a loan of an input borrows, when the body's declaration names parts of
-    /// the input.
     /// Returns the loan of the narrowest part of a body's input that a place lies within, when the body's declaration
     /// names a part behind every reference on the way to the place.
     pub(in crate::body) fn part_behind(&self, storage: MirStorageId, projections: &[MirProjection]) -> Option<LoanId> {
         self.parts.behind(storage, projections).map(|(_, loan)| loan)
     }
 
+    /// Returns whether the body can change what a loan of an input borrows, when the body's declaration names parts of
+    /// the input.
     pub(in crate::body) fn changes_part(&self, loan: LoanId) -> Option<bool> {
         self.parts
             .of_body_loan(loan, self.loan(loan).origin())
@@ -474,73 +500,35 @@ impl<'body> Loans<'body> {
             .then(|| Self { leaves_out_pointers: true, ..self.clone() })
     }
 
-    /// Returns these loans for an analysis in which each part of an owned input that the body names has a loan of its own
-    /// for the borrows that came in with it. That tells apart what two parts of one input lead to.
+    /// Returns the rows of the storage that a loan borrows, or of the first reference on the way to it.
     ///
-    /// An input that the body also uses as a whole keeps its one loan, because it can have parts that the body doesn't
-    /// name.
-    pub(in crate::body) fn with_separate_inputs(&self, facts: &BodyFacts) -> Self {
-        let mut used_whole = HashSet::new();
+    /// A raw pointer made from a borrow of one element of an array can reach the other elements, so such a borrow counts
+    /// as one of the whole array.
+    pub(super) fn reached_rows(&self, loan: LoanId) -> Option<PlaceRows> {
+        let first = self.len() - self.separate.len();
 
-        for_each_place(self.unit, |storage, projections, effect| {
-            let (storage, projections) = facts.move_paths().named(storage, projections);
-
-            if effect != MirPlaceEffect::End
-                && let Some(place) = self.rows.place(storage, &projections)
-                && !self.rows.parts(place.row).is_empty()
-            {
-                used_whole.insert(storage);
-            }
-        });
-
-        let mut loans = self.loans.to_vec();
-        let mut separate = HashMap::<_, Box<[(usize, LoanId)]>>::new();
-
-        for (storage, contents, _) in &self.inputs {
-            let whole = self.loan(*contents);
-
-            if !matches!(whole.origin(), LoanOrigin::Contents(_)) || used_whole.contains(storage) {
-                continue;
-            }
-
-            let row = self.rows.storage(*storage).expect("an input that brings borrows has a row");
-            let mut parts = Vec::new();
-
-            self.rows.add_smallest_parts(row, &mut Vec::new(), &mut parts);
-
-            let parts = parts
-                .into_iter()
-                .map(|(row, path, ty)| {
-                    loans.push(Loan {
-                        place: MirPlace::new(*storage, path, ty),
-                        ..whole.clone()
-                    });
-
-                    (row, LoanId::from_index(loans.len() - 1))
-                })
-                .collect();
-
-            separate.insert(*storage, parts);
+        if let Some(separate) = loan.index().checked_sub(first) {
+            return Some(self.separate[separate].clone());
         }
 
-        let mut came_in = DenseSet::empty(loans.len());
-        let mut vouched = DenseSet::empty(loans.len());
+        let place = self.loan(loan).place();
+        let mut projections = before_reference(place.projections());
 
-        self.came_in.iter().for_each(|loan| came_in.insert(loan));
-        self.vouched.iter().for_each(|loan| vouched.insert(loan));
-
-        separate
-            .values()
-            .flat_map(|parts| parts.iter())
-            .for_each(|(_, loan)| came_in.insert(*loan));
-
-        Self {
-            loans: loans.into_boxed_slice(),
-            came_in,
-            vouched,
-            separate,
-            ..self.clone()
+        if projections.len() == place.projections().len() {
+            projections = &projections[..self.first_element(loan).unwrap_or(projections.len())];
         }
+
+        self.rows.place(self.values, place.storage(), projections)
+    }
+
+    /// Returns the position of the first projection that selects elements of an array on the way to what a loan borrows,
+    /// when no reference leads there.
+    pub(super) fn first_element(&self, loan: LoanId) -> Option<usize> {
+        let projections = self.loan(loan).place().projections();
+
+        (!is_behind_reference(projections))
+            .then(|| projections.iter().position(|projection| selects_elements(projection.kind())))
+            .flatten()
     }
 
     /// Returns whether borrows of raw places leave out what their pointers depend on.
@@ -579,6 +567,19 @@ impl<'body> Loans<'body> {
                 .body
                 .is_none_or(|declared| declared.stored(position) == StoredBorrows::Kept),
         }
+    }
+
+    /// Returns whether the references in the result of the body may lead to a loan. The declaration says for each lent
+    /// borrow whether a type there has a place for it.
+    pub(in crate::body) fn may_return_behind(&self, loan: LoanId) -> bool {
+        let LoanOrigin::Lent(position) = self.loan(loan).origin() else {
+            return true;
+        };
+
+        // Where no type has a place for a borrow, the analysis only couldn't tell what is there from the result itself.
+        self.rules
+            .body
+            .is_none_or(|declared| declared.leads_to_lent.is_none() || declared.leads_to_lent(position))
     }
 
     /// Returns whether a loan is a mutable borrow of a part of an input that the body's declaration lets the result keep
@@ -748,6 +749,13 @@ impl<'body> Loans<'body> {
     /// Returns whether a type is a raw pointer.
     pub(in crate::body) fn is_raw_pointer(&self, ty: TypeId) -> bool {
         (self.rules.raw_pointer_target)(ty).is_some()
+    }
+
+    /// Returns whether the first reference that projections step through is a mutable one.
+    pub(in crate::body) fn goes_through_mutable(&self, projections: &[MirProjection]) -> bool {
+        projections
+            .get(before_reference(projections).len())
+            .is_some_and(|reference| !is_shared_reference(self.values, reference))
     }
 
     /// Returns the position of the last projection that steps through a shared reference.

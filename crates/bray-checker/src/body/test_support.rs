@@ -434,6 +434,8 @@ pub(super) fn rules(carries_borrows: &dyn Fn(TypeId) -> bool) -> BorrowRules<'_>
         names_borrows: carries_borrows,
         leads_to_borrows: carries_borrows,
         stores_named: carries_borrows,
+        stores_known: carries_borrows,
+        holds_several: carries_borrows,
         guards_borrows: &|_| false,
         changes_shared: &|_| false,
         raw_pointer_target: &|_| None,

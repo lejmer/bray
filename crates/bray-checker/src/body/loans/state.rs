@@ -2,94 +2,9 @@ use bray_ir::{MirProjection, MirProjectionKind, MirStorageId};
 use bray_symbols::BorrowKind;
 
 use super::super::dense::{DenseRows, DenseSet};
+use super::held::{Held, HeldValue};
 use super::places::{Holder, Loan, LoanId, Loans};
-use super::rows::Part;
-
-/// The loans that one value may hold.
-#[derive(Clone)]
-pub(super) struct Held {
-    /// The borrows that the value itself contains, and those that they were derived from.
-    pub(super) own: DenseSet<LoanId>,
-    /// The borrows that code reaches through the references in the value, as far as no storage of the body tells. For a
-    /// future, they are the borrows that its completion value may hold.
-    pub(super) inside: DenseSet<LoanId>,
-}
-
-impl Held {
-    pub(super) fn nothing(loans: &Loans<'_>) -> Self {
-        Self {
-            own: DenseSet::empty(loans.len()),
-            inside: DenseSet::empty(loans.len()),
-        }
-    }
-
-    /// Returns what a value holds that may hold each loan in `loans`, both itself and inside.
-    pub(super) fn anywhere(loans: DenseSet<LoanId>) -> Self {
-        Self { own: loans.clone(), inside: loans }
-    }
-
-    pub(super) fn add(&mut self, other: &Self) {
-        self.own.union_with(&other.own);
-        self.inside.union_with(&other.inside);
-    }
-}
-
-/// The loans that one value may hold, and where in the value they are as far as the body tells.
-#[derive(Clone)]
-pub(super) struct HeldValue {
-    /// The loans that may be anywhere in the value.
-    pub(super) anywhere: Held,
-    /// The loans that parts of the value hold besides those.
-    pub(super) parts: Vec<(Part, Self)>,
-}
-
-impl HeldValue {
-    pub(super) fn nothing(loans: &Loans<'_>) -> Self {
-        Held::nothing(loans).into()
-    }
-
-    pub(super) fn add(&mut self, other: &Self) {
-        self.anywhere.add(&other.anywhere);
-
-        for (part, held) in &other.parts {
-            match self.parts.iter_mut().find(|(own, _)| own == part) {
-                Some((_, own)) => own.add(held),
-                None => self.parts.push((*part, held.clone())),
-            }
-        }
-    }
-
-    /// Returns everything that the value may hold.
-    pub(super) fn flat(mut self) -> Held {
-        for (_, part) in std::mem::take(&mut self.parts) {
-            self.anywhere.add(&part.flat());
-        }
-
-        self.anywhere
-    }
-}
-
-impl From<Held> for HeldValue {
-    fn from(anywhere: Held) -> Self {
-        Self { anywhere, parts: Vec::new() }
-    }
-}
-
-/// What a callee gets from the body through one input.
-pub(super) struct HandedOver {
-    /// The position of the input in the declaration.
-    pub(super) position: u32,
-    /// The loans of the input itself, without what lies inside what it borrows.
-    pub(super) own: DenseSet<LoanId>,
-    /// The loans that the input holds.
-    pub(super) leads_to: DenseSet<LoanId>,
-    /// The loans that the callee may store in what it can change.
-    pub(super) passed_on: DenseSet<LoanId>,
-    /// Whether the callee can store a borrow that the body can name in what the input leads to.
-    pub(super) stores_named: bool,
-    /// Whether the callee may change what the input leads to at all.
-    pub(super) is_changed: bool,
-}
+use super::rows::{Part, PlaceRows};
 
 /// Which loans each storage and value may hold at one point of a body.
 ///
@@ -100,10 +15,13 @@ pub struct LoanState {
     pub(super) own: DenseRows<LoanId>,
     pub(super) inside: DenseRows<LoanId>,
     /// The loans that the body, or a callee for it, may have stored in storage of a caller or of the program.
-    stored_outside: DenseSet<LoanId>,
-    /// The body's borrows that got into storage outside the body that they reach themselves, when an analysis asks for
-    /// them.
-    circular: Option<DenseSet<LoanId>>,
+    pub(super) stored_outside: DenseSet<LoanId>,
+    /// The borrows that got into storage outside the body that they reach themselves, when an analysis asks for them. A
+    /// borrow that came in with an input counts when a callee stored a part of it in another part.
+    pub(super) circular: Option<DenseSet<LoanId>>,
+    /// The loans of which one value may hold several borrows: those that other code may have split into borrows of
+    /// several parts, and those that the body put into more than one place of a value.
+    pub(super) split: DenseSet<LoanId>,
 }
 
 impl LoanState {
@@ -115,6 +33,7 @@ impl LoanState {
             inside: DenseRows::empty(inside, loans.len()),
             stored_outside: DenseSet::empty(loans.len()),
             circular: None,
+            split: DenseSet::empty(loans.len()),
         }
     }
 
@@ -123,14 +42,7 @@ impl LoanState {
         let mut state = Self::empty(loans);
 
         for (storage, own, inside) in &loans.inputs {
-            if let Some(parts) = loans.separate.get(storage) {
-                for (row, loan) in parts {
-                    let mut held = DenseSet::empty(loans.len());
-
-                    held.insert(*loan);
-                    state.set_value(loans, Some(*row), &Held::anywhere(held).into());
-                }
-
+            if loans.is_separate(*storage) {
                 continue;
             }
 
@@ -145,6 +57,13 @@ impl LoanState {
             state.set_value(loans, loans.rows.storage(*storage), &held.into());
         }
 
+        for (rows, loan) in loans.separate_parts() {
+            let mut held = DenseSet::empty(loans.len());
+
+            held.insert(loan);
+            state.add_to_row(loans, rows.row, &Held::anywhere(held));
+        }
+
         state
     }
 
@@ -153,7 +72,10 @@ impl LoanState {
         let own = self.own.union_with(&other.own);
         let inside = self.inside.union_with(&other.inside);
 
-        self.stored_outside.union_with(&other.stored_outside) || own || inside
+        let outside = self.stored_outside.union_with(&other.stored_outside);
+        let split = self.split.union_with(&other.split);
+
+        own || inside || outside || split
     }
 
     /// Returns the same state before anything was stored outside.
@@ -180,7 +102,7 @@ impl LoanState {
 
     /// Records which of the body's borrows in `stored` reach what a loan from outside the body borrows. They are stored
     /// there. The storage behind a borrow that came in with an input belongs to the caller, so the search ends there.
-    fn note_circular(&mut self, loans: &Loans<'_>, stored: &DenseSet<LoanId>, target: LoanId) {
+    pub(super) fn note_circular(&mut self, loans: &Loans<'_>, stored: &DenseSet<LoanId>, target: LoanId) {
         if self.circular.is_none() || !loans.is_outside(target) {
             return;
         }
@@ -212,6 +134,11 @@ impl LoanState {
     /// Returns the loans that the body, or a callee for it, may have stored in storage of a caller or of the program.
     pub(in crate::body) const fn stored_outside(&self) -> &DenseSet<LoanId> {
         &self.stored_outside
+    }
+
+    /// Returns the loans of which one value may hold several borrows.
+    pub(in crate::body) const fn split(&self) -> &DenseSet<LoanId> {
+        &self.split
     }
 
     fn may_hold(&self, loans: &Loans<'_>, row: usize, loan: LoanId) -> bool {
@@ -273,10 +200,15 @@ impl LoanState {
         self.add_to_row(loans, row, &value.anywhere);
 
         for (part, held) in &value.parts {
-            match loans.rows.parts(row).iter().find(|(own, _)| own == part) {
-                Some((_, row)) => self.add_value(loans, *row, held),
+            let parts = loans.rows.parts(row);
+
+            if let Some((_, row)) = parts.iter().find(|(own, _)| own == part) {
+                self.add_value(loans, *row, held);
+            } else {
                 // Nothing in the body reads the part on its own.
-                None => self.add_to_row(loans, row, &held.clone().flat()),
+                let rest = parts.iter().find(|(own, _)| *own == Part::Rest).map_or(row, |(_, rest)| *rest);
+
+                self.add_to_row(loans, rest, &held.clone().flat());
             }
         }
     }
@@ -340,10 +272,14 @@ impl LoanState {
 
     /// Returns what the value in a place may hold, as far as the storage of the place tells.
     pub(super) fn place(&self, loans: &Loans<'_>, storage: MirStorageId, projections: &[MirProjection]) -> HeldValue {
-        let Some(place) = loans.rows.place(storage, projections) else {
-            return HeldValue::nothing(loans);
-        };
+        loans
+            .rows
+            .place(loans.values, storage, projections)
+            .map_or_else(|| HeldValue::nothing(loans), |place| self.at(loans, place))
+    }
 
+    /// Returns what the value in the rows of a place may hold.
+    pub(super) fn at(&self, loans: &Loans<'_>, place: PlaceRows) -> HeldValue {
         let mut value = self.value(loans, place.row);
 
         if !place.is_exact {
@@ -365,9 +301,9 @@ impl LoanState {
 
     /// Returns what the storage that a loan borrows may hold, or what the first reference on the way to it may.
     pub(super) fn borrowed(&self, loans: &Loans<'_>, loan: LoanId) -> Held {
-        let place = loans.loan(loan).place();
-
-        self.reference(loans, place.storage(), place.projections())
+        loans
+            .reached_rows(loan)
+            .map_or_else(|| Held::nothing(loans), |place| self.at(loans, place).flat())
     }
 
     /// Adds the loans a storage may hold to `into`.
@@ -423,13 +359,13 @@ impl LoanState {
         let mut pending = seen.iter().collect::<Vec<_>>();
 
         while let Some(loan) = pending.pop() {
-            let around = self.borrowed(loans, loan);
-
             if loans.leaves_out_pointer(loan) {
-                reached.union_with(&around.inside);
+                reached.union_with(&self.behind_raw_place(loans, loan));
 
                 continue;
             }
+
+            let around = self.borrowed(loans, loan);
 
             // Behind a reference lies what the reference leads to, not the reference itself.
             if !loans.loan(loan).is_behind_reference() {
@@ -447,6 +383,11 @@ impl LoanState {
         }
 
         reached
+    }
+
+    /// Returns what a borrow of a raw place leads to, without what its pointer depends on.
+    pub(super) fn behind_raw_place(&self, loans: &Loans<'_>, loan: LoanId) -> DenseSet<LoanId> {
+        self.borrowed(loans, loan).behind_pointer()
     }
 
     /// Adds what the storage borrowed by each loan in `held` holds, until nothing changes.
@@ -503,7 +444,7 @@ impl LoanState {
 
     /// Returns the loans that code can store a borrow through when it gets what holds the loans in `held`. Those are
     /// the mutable loans it reaches, and the shared ones whose storage has guarded storage that can take in a borrow.
-    fn changeable(&self, loans: &Loans<'_>, held: &DenseSet<LoanId>) -> DenseSet<LoanId> {
+    pub(super) fn changeable(&self, loans: &Loans<'_>, held: &DenseSet<LoanId>) -> DenseSet<LoanId> {
         self.reachable(loans, held, |loan| {
             loan.kind() == BorrowKind::Mutable || (loans.rules.guards_borrows)(loan.place().ty())
         })
@@ -536,85 +477,6 @@ impl LoanState {
         found
     }
 
-    /// Records what a callee may store behind the mutable borrows in its inputs.
-    ///
-    /// It can't store a borrow from an input in what that same borrow leads to, which the check of its own body makes
-    /// sure of. What another input leads to can take it in, also when both borrow from one storage. An `isolated(...)`
-    /// postcondition, given as the positions of the two inputs, says that the callee stores nothing that points into the
-    /// first input in what the second one leads to.
-    pub(super) fn store_by_callee(
-        &mut self,
-        loans: &Loans<'_>,
-        inputs: &[HandedOver],
-        isolated: &[(u32, Option<u32>)],
-    ) {
-        let mut stored = Vec::new();
-
-        for (target, into) in inputs.iter().enumerate().filter(|(_, into)| into.is_changed) {
-            let written = self
-                .changeable(loans, &into.leads_to)
-                .iter()
-                .filter(|loan| loans.loan(*loan).carries_borrows())
-                .collect::<Vec<_>>();
-
-            if written.is_empty() {
-                continue;
-            }
-
-            for (source, from) in inputs.iter().enumerate() {
-                let mut passed_on = loans.taken_in(&from.passed_on, into.stores_named);
-
-                if isolated.contains(&(from.position, Some(into.position))) {
-                    passed_on.to_mut().subtract(&from.own);
-                }
-
-                for loan in passed_on.iter() {
-                    let mut held = DenseSet::empty(loans.len());
-
-                    held.insert(loan);
-
-                    let leads_to = (source == target).then(|| {
-                        let mut leads_to = held.clone();
-
-                        self.close_over_referents(loans, &mut leads_to);
-
-                        leads_to
-                    });
-
-                    for written in &written {
-                        if leads_to.as_ref().is_some_and(|leads_to| leads_to.contains(*written)) {
-                            continue;
-                        }
-
-                        // The callee's own check covers what it gets through one input.
-                        if source != target {
-                            self.note_circular(loans, &held, *written);
-                        }
-
-                        let target = loans.loan(*written);
-
-                        if loans.is_outside(*written) {
-                            self.stored_outside.union_with(&loans.taken_in(&held, target.takes_named()));
-                        }
-
-                        stored.push((*written, loan));
-                    }
-                }
-            }
-        }
-
-        stored.sort_unstable();
-        stored.dedup();
-
-        for (target, loan) in stored {
-            let mut held = DenseSet::empty(loans.len());
-
-            held.insert(loan);
-
-            self.hold_in_borrowed(loans, target, &Held::anywhere(held));
-        }
-    }
-
     /// Records a write of `written` into a place behind a reference.
     pub(super) fn write_behind(
         &mut self,
@@ -624,7 +486,7 @@ impl LoanState {
         written: &Held,
     ) {
         let held = self.reference(loans, storage, projections);
-        let mut reached = held.own;
+        let mut reached = held.own.clone();
 
         if reference_depth(projections) > 1 {
             reached.union_with(&held.inside);
@@ -632,6 +494,7 @@ impl LoanState {
         }
 
         self.hold_in_place(loans, storage, projections, true, written);
+        self.note_second_borrows(loans, &reached, &held.inside, written);
 
         for loan in reached.iter() {
             let target = loans.loan(loan);
@@ -652,11 +515,10 @@ impl LoanState {
     }
 
     /// Adds `held` to what the storage that a loan borrows holds.
-    fn hold_in_borrowed(&mut self, loans: &Loans<'_>, loan: LoanId, held: &Held) {
-        let loan = loans.loan(loan);
-        let place = loan.place();
-
-        self.hold_in_place(loans, place.storage(), place.projections(), loan.is_behind_reference(), held);
+    pub(super) fn hold_in_borrowed(&mut self, loans: &Loans<'_>, loan: LoanId, held: &Held) {
+        if let Some(place) = loans.reached_rows(loan) {
+            self.hold_at(loans, place.row, loans.loan(loan).is_behind_reference(), held);
+        }
     }
 
     /// Adds `held` to what a place holds, or to what the first reference on the way to it leads to when the place
@@ -669,10 +531,12 @@ impl LoanState {
         is_behind: bool,
         held: &Held,
     ) {
-        let Some(place) = loans.rows.place(storage, before_reference(projections)) else {
-            return;
-        };
+        if let Some(place) = loans.rows.place(loans.values, storage, before_reference(projections)) {
+            self.hold_at(loans, place.row, is_behind, held);
+        }
+    }
 
+    fn hold_at(&mut self, loans: &Loans<'_>, row: usize, is_behind: bool, held: &Held) {
         if is_behind {
             let mut inside = held.inside.clone();
 
@@ -680,14 +544,14 @@ impl LoanState {
 
             let held = Held { own: DenseSet::empty(loans.len()), inside };
 
-            self.add_to_row(loans, place.row, &held);
+            self.add_to_row(loans, row, &held);
         } else {
-            self.add_to_row(loans, place.row, held);
+            self.add_to_row(loans, row, held);
         }
     }
 
     /// Records that a place that no reference leads to holds `value` now. A place that the body can't tell from the
-    /// places next to it, such as an element of an array, may still hold what it did.
+    /// places next to it, such as an element at an index that the body calculates, may still hold what it did.
     pub(super) fn write_place(
         &mut self,
         loans: &Loans<'_>,
@@ -695,13 +559,23 @@ impl LoanState {
         projections: &[MirProjection],
         value: &HeldValue,
     ) {
-        let Some(place) = loans.rows.place(storage, projections) else {
+        let Some(place) = loans.rows.place(loans.values, storage, projections) else {
             return;
         };
 
         if projections.is_empty() {
             self.replace(loans, storage, value);
-        } else if place.is_exact {
+
+            return;
+        }
+
+        if place.is_exact {
+            self.set_value(loans, Some(place.row), &HeldValue::nothing(loans));
+        }
+
+        self.note_repeated(&self.storage(loans, storage), &value.clone().flat());
+
+        if place.is_exact {
             self.set_value(loans, Some(place.row), value);
         } else {
             self.add_to_row(loans, place.row, &value.clone().flat());
@@ -730,7 +604,7 @@ pub(in crate::body) fn is_behind_reference(projections: &[MirProjection]) -> boo
 }
 
 /// Returns the projections up to the first one that steps through a reference.
-fn before_reference(projections: &[MirProjection]) -> &[MirProjection] {
+pub(in crate::body) fn before_reference(projections: &[MirProjection]) -> &[MirProjection] {
     let reference = projections
         .iter()
         .position(|projection| matches!(projection.kind(), MirProjectionKind::Dereference));

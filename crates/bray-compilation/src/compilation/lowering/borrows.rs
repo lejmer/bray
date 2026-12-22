@@ -1,19 +1,15 @@
 use std::collections::{BTreeSet, HashMap};
 
-use bray_bound_tree::BoundUnitKey;
 use bray_compiler_known::RepresentationRole;
-use bray_ir::{
-    MirAsyncOperation, MirCall, MirCallTarget, MirFrameInitializer, MirOperationKind, MirProjection, MirUnit,
-};
+use bray_ir::{MirAsyncOperation, MirCall, MirCallTarget, MirFrameInitializer, MirOperationKind, MirUnit};
 use bray_symbols::{
-    BorrowKind, CallableAbi, CallableSymbolId, DeclaredStorageShape, GenericArgument, NamedTypeSymbolId,
-    SelfTypeContext, SemanticValueStore, TypeData, TypeId,
+    BorrowKind, CallableAbi, CallableSymbolId, DeclaredStorageShape, GenericArgument, GenericSubstitutionId,
+    NamedTypeSymbolId, SelfTypeContext, SemanticValueStore, TypeData, TypeId,
 };
 
 use super::super::Compilation;
 use super::super::basic_types::BasicType;
 use super::super::substitution::open_named_type;
-use super::declared_inputs::raw_pointer_target;
 use super::elaboration::is_plain;
 use crate::compilation::overlap::type_parameter_may_be;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -30,6 +26,11 @@ enum Content {
     /// A place for a borrow that a callee makes. The callee knows nothing about the type that a type parameter stands
     /// for, so it can't put one there.
     LentBorrow,
+    /// A place for a borrow that a callee makes, without raw pointers. Only trusted code gets a borrow back out of one.
+    LentReference,
+    /// A borrow or a raw pointer in the value that leads to what `targets` looks for. A type that only an implementation
+    /// knows can be one.
+    Behind,
     /// A future or a task, whose completion value is there only later.
     Completion,
     /// A mutable borrow of something that can contain a borrow, so code can store one there.
@@ -53,6 +54,8 @@ enum Content {
     Place {
         kind: BorrowKind,
         target: TypeId,
+        /// Whether raw pointers count. Only trusted code gets a borrow back out of one.
+        pointers: bool,
     },
     /// A mutable borrow that leads to a place that `targets` looks for, so code that gets the value can store a borrow
     /// there.
@@ -80,7 +83,8 @@ enum Content {
 pub(super) struct TypeContents {
     types: HashMap<TypeId, bool>,
     content: Content,
-    /// Which types behind a mutable borrow can take in a borrow, or in guarded storage when looking for that.
+    /// What a search looks for in other types. A search behind borrows looks there. The others ask which types behind a
+    /// mutable borrow can take in a borrow, or can do so in guarded storage.
     targets: Option<Box<TypeContents>>,
     /// Which types behind any borrow have guarded storage that can take in a borrow.
     guarded: Option<Box<TypeContents>>,
@@ -100,6 +104,30 @@ impl TypeContents {
     /// Answers whether a type has a place for a borrow whatever its type parameters stand for.
     pub(super) fn places() -> Self {
         Self::of(Content::LentBorrow)
+    }
+
+    /// Answers whether a reference in a value leads to a place for a borrow, without raw pointers, whatever the type
+    /// parameters stand for.
+    pub(super) fn places_behind() -> Self {
+        Self::behind(Self::of(Content::LentReference))
+    }
+
+    /// Answers whether a reference in a value leads to a place for a borrow of a kind and target type, without raw
+    /// pointers.
+    pub(super) fn place_behind(kind: BorrowKind, target: TypeId) -> Self {
+        Self::behind(Self::of(Content::Place { kind, target, pointers: false }))
+    }
+
+    /// Answers whether a reference in a value leads to a part whose type the body doesn't know.
+    pub(super) fn unknown_parts_behind() -> Self {
+        Self::behind(Self::unknown_parts())
+    }
+
+    fn behind(targets: Self) -> Self {
+        Self {
+            targets: Some(Box::new(targets)),
+            ..Self::of(Content::Behind)
+        }
     }
 
     /// Answers whether a value can contain a future or a task, whose completion value is there only later.
@@ -140,7 +168,7 @@ impl TypeContents {
 
     /// Answers whether a value has a place for a borrow of a kind and target type, in it or behind its mutable borrows.
     pub(super) fn place(kind: BorrowKind, target: TypeId) -> Self {
-        Self::of(Content::Place { kind, target })
+        Self::of(Content::Place { kind, target, pointers: true })
     }
 
     /// Answers whether code that gets a value can store a borrow of a kind and target type behind a mutable borrow in it.
@@ -222,142 +250,7 @@ impl TypeContents {
     }
 }
 
-/// What the body check needs to know about the types in a body.
-pub(super) struct BodyBorrowTypes {
-    /// Which types can contain a borrow.
-    pub(super) any: TypeContents,
-    /// Which types can contain a borrow that isn't a raw pointer.
-    pub(super) references: TypeContents,
-    /// Which types can contain a borrow that the body itself can name.
-    pub(super) named: TypeContents,
-    /// Which types of inputs let code store a borrow in what they lead to.
-    pub(super) stored: TypeContents,
-    /// Which types let code that gets a value store a borrow that the body can name in what the value leads to.
-    pub(super) stored_named: TypeContents,
-    /// Which types have guarded storage that can take in a borrow, in them or behind a borrow in them.
-    pub(super) guarded: TypeContents,
-    /// Which types code can change behind a shared borrow.
-    pub(super) shared: TypeContents,
-    /// Whether a value of a type that the body doesn't know can take in a borrow that the body makes.
-    pub(super) unknown_takes_borrows: bool,
-}
-
 impl Compilation {
-    /// Finds out which types in a body, and in the parts of inputs that results keep, can contain which borrows.
-    pub(super) fn body_borrow_types(
-        &self,
-        mir: &MirUnit,
-        parts: impl Iterator<Item = TypeId>,
-        key: &BoundUnitKey,
-        cancellation: &CancellationToken,
-    ) -> Result<BodyBorrowTypes, FactQueryError> {
-        let values = self.semantic_value_store()?;
-        let mut any = TypeContents::borrows();
-        let mut references = TypeContents::references();
-        let mut named = TypeContents::places();
-        let mut stored = TypeContents::stored_borrows();
-        let mut stored_named = TypeContents::stored_places();
-        let mut guarded = TypeContents::guarded_borrows();
-        let mut shared = TypeContents::shared_changes();
-
-        for ty in mir
-            .storages()
-            .iter()
-            .map(|storage| storage.ty())
-            .chain(mir.values().iter().map(|value| value.ty()))
-            .chain(accessed_types(mir))
-            .chain(parts)
-        {
-            self.may_contain(ty, &mut any)?;
-            self.may_contain(ty, &mut references)?;
-            self.may_contain(ty, &mut named)?;
-            self.may_contain(ty, &mut stored)?;
-            self.may_contain(ty, &mut stored_named)?;
-            self.may_contain(ty, &mut guarded)?;
-            self.may_contain(ty, &mut shared)?;
-
-            if let TypeData::Borrow { target, .. } = values.type_data(ty) {
-                self.may_contain(*target, &mut any)?;
-                self.may_contain(*target, &mut references)?;
-                self.may_contain(*target, &mut named)?;
-                self.may_contain(*target, &mut stored)?;
-                self.may_contain(*target, &mut guarded)?;
-                self.may_contain(*target, &mut shared)?;
-            }
-
-            if let Some(target) = raw_pointer_target(self, values, ty) {
-                self.may_contain(target, &mut any)?;
-            }
-        }
-
-        // The two differ only for values of a type that the body doesn't know.
-        let unknown_takes_borrows =
-            !named.agrees_with(&any) && self.unknown_types_take_borrows(key, mir, cancellation)?;
-
-        if unknown_takes_borrows {
-            named = any.clone();
-            stored_named = stored.clone();
-        }
-
-        Ok(BodyBorrowTypes {
-            any,
-            references,
-            named,
-            stored,
-            stored_named,
-            guarded,
-            shared,
-            unknown_takes_borrows,
-        })
-    }
-
-    /// Returns whether a call of the body returns a value of a type that the body doesn't know, which may hold a borrow
-    /// that the call is lent.
-    ///
-    /// Only a `borrows(...)` clause can say that. The callee can put the borrow into a part whose type it doesn't know
-    /// either, when it gets that part from code that knows the type.
-    pub(super) fn calls_lend_to_unknown_types(
-        &self,
-        mir: &MirUnit,
-        cancellation: &CancellationToken,
-    ) -> Result<bool, FactQueryError> {
-        let mut unknown = TypeContents::unknown_parts();
-
-        for (call, callable) in declared_calls(mir) {
-            if !self.may_contain(call.result().ty(), &mut unknown)? {
-                continue;
-            }
-
-            let (signature, contract) = self.signature_and_contract(callable, cancellation)?;
-
-            // Only an entry that borrows keeps the borrow that the call is lent.
-            let keeps_lent = contract.value().clauses().borrows().is_some_and(|kept| {
-                kept.iter().filter(|entry| entry.borrow().is_some()).any(|entry| {
-                    signature
-                        .value()
-                        .clauses()
-                        .borrows()
-                        .is_none_or(|borrows| borrows.iter().any(|own| entry.covers(own)))
-                })
-            });
-
-            if !keeps_lent {
-                continue;
-            }
-
-            let has_unknown = match self.resolve_declared_type(signature.value().result(), cancellation)? {
-                Some(result) => self.may_contain(result, &mut unknown)?,
-                None => true,
-            };
-
-            if has_unknown {
-                return Ok(true);
-            }
-        }
-
-        Ok(false)
-    }
-
     /// Returns whether a value of a type can contain a borrow or a raw pointer.
     pub(in crate::compilation) fn may_contain_borrow(&self, ty: TypeId) -> Result<bool, FactQueryError> {
         self.may_contain(ty, &mut TypeContents::borrows())
@@ -395,11 +288,12 @@ impl Compilation {
 
         let contains = match values.type_data(ty) {
             TypeData::Borrow { kind, target } => match known.content {
-                Content::Place { kind: lent, target: reached } => {
+                Content::Place { kind: lent, target: reached, .. } => {
                     *target == reached && (*kind == lent || *kind == BorrowKind::Shared)
                         || *kind == BorrowKind::Mutable && self.may_contain_within(*target, visiting, known)?
                 }
-                Content::Borrow | Content::Reference | Content::LentBorrow => true,
+                Content::Borrow | Content::Reference | Content::LentBorrow | Content::LentReference => true,
+                Content::Behind => self.leads_to_contents(*target, visiting, known)?,
                 Content::MutableBorrow => *kind == BorrowKind::Mutable,
                 // What lies behind a borrow is no part of the value.
                 Content::Completion | Content::UnknownPart | Content::UnknownPartOrPointer | Content::Part(_) => false,
@@ -479,8 +373,14 @@ impl Compilation {
             }
             // Nobody lends memory that a value owns, so a pointer to it addresses no lent borrow.
             TypeData::Named { definition, substitution }
-                if matches!(known.content, Content::LentBorrow | Content::Place { .. })
-                    && let Some((basic, content)) = self.basic_content_of(*definition, *substitution)?
+                if matches!(
+                    known.content,
+                    Content::LentBorrow
+                        | Content::LentReference
+                        | Content::Behind
+                        | Content::UnknownPart
+                        | Content::Place { .. }
+                ) && let Some((basic, content)) = self.basic_content_of(*definition, *substitution)?
                     && basic.owns_address() =>
             {
                 self.may_contain_within(content, visiting, known)?
@@ -497,9 +397,16 @@ impl Compilation {
                 }
                 Some(role @ RepresentationRole::RawPointer) => match known.content {
                     Content::RawPointer | Content::UnknownPartOrPointer | Content::Borrow | Content::LentBorrow => true,
+                    Content::Behind => {
+                        let target = available
+                            .unary_representation_argument(values, role, ty)
+                            .expect("a raw pointer keeps the type that it points to");
+
+                        self.leads_to_contents(target, visiting, known)?
+                    }
                     // The pointer can address what a borrow of its target type borrows.
-                    Content::Place { target, .. } => {
-                        available.unary_representation_argument(values, role, ty) == Some(target)
+                    Content::Place { target, pointers, .. } => {
+                        pointers && available.unary_representation_argument(values, role, ty) == Some(target)
                     }
                     _ => false,
                 },
@@ -520,7 +427,9 @@ impl Compilation {
                     false
                 }
                 Some(role @ (RepresentationRole::Future | RepresentationRole::Task)) => match known.content {
-                    Content::OutsideCode
+                    // The code that runs got all its inputs when the call was made.
+                    Content::StoredLentBorrow
+                    | Content::OutsideCode
                     | Content::BorrowingCallable
                     | Content::UnknownPart
                     | Content::UnknownPartOrPointer
@@ -569,12 +478,14 @@ impl Compilation {
                 | Content::SharedChange
                 | Content::Part(_) => true,
                 Content::LentBorrow
+                | Content::LentReference
                 | Content::StoredLentBorrow
                 | Content::Completion
                 | Content::OutsideCode
                 | Content::BorrowingCallable
                 | Content::Place { .. }
                 | Content::ChangeablePlace => false,
+                Content::Behind => !matches!(values.type_data(ty), TypeData::TypeParameter(_)),
                 Content::Whole { unknown_takes_borrows, .. } => unknown_takes_borrows,
                 Content::Guarded => unreachable!("guarded storage in an open type is the type's own answer"),
             },
@@ -582,6 +493,10 @@ impl Compilation {
             // the body lends.
             TypeData::TraitView(_) if matches!(known.content, Content::Place { .. } | Content::ChangeablePlace) => {
                 false
+            }
+            // Code that runs a generator gives it nothing, and gets only its elements.
+            TypeData::Generator(element) if matches!(known.content, Content::Guarded) => {
+                self.may_contain_within(*element, visiting, known)?
             }
             TypeData::Error
             | TypeData::ContextualSelf(SelfTypeContext::Implementation(_))
@@ -597,12 +512,53 @@ impl Compilation {
         Ok(contains)
     }
 
+    /// Returns whether a borrow or a raw pointer of a type leads to what a search behind them looks for.
+    fn leads_to_contents(
+        &self,
+        target: TypeId,
+        visiting: &mut BTreeSet<NamedTypeSymbolId>,
+        known: &mut TypeContents,
+    ) -> Result<bool, FactQueryError> {
+        let targets = known.targets.as_mut().expect("a search behind borrows looks at their targets");
+
+        Ok(self.may_contain(target, targets)? || self.may_contain_within(target, visiting, known)?)
+    }
+
+    /// Returns the types of the fields of a named type, or nothing when its structure isn't known here.
+    pub(super) fn known_field_types(
+        &self,
+        definition: NamedTypeSymbolId,
+        substitution: GenericSubstitutionId,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<Vec<TypeId>>, FactQueryError> {
+        let representation = self.declared_type_representation_with_cancellation(definition, cancellation)?;
+        let declared = representation.value();
+
+        if declared.is_recovered() || declared.is_incomplete() || declared.opaque_size().is_some() {
+            return Ok(None);
+        }
+
+        let templates: Vec<_> = match declared.storage() {
+            DeclaredStorageShape::Structure(members) => members.iter().map(|member| member.ty()).collect(),
+            DeclaredStorageShape::Union(variants) => variants
+                .iter()
+                .flat_map(|variant| variant.members().iter().map(|member| member.ty()))
+                .collect(),
+        };
+
+        templates
+            .into_iter()
+            .map(|template| self.resolve_codegen_type(template, substitution, cancellation))
+            .collect::<Result<_, _>>()
+            .map(Some)
+    }
+
     /// Returns whether some field of a named type can contain it. A type reached again through its own fields has the same
     /// fields, so only its generic arguments can add something.
     fn fields_may_contain(
         &self,
         definition: NamedTypeSymbolId,
-        substitution: bray_symbols::GenericSubstitutionId,
+        substitution: GenericSubstitutionId,
         visiting: &mut BTreeSet<NamedTypeSymbolId>,
         known: &mut TypeContents,
     ) -> Result<bool, FactQueryError> {
@@ -633,28 +589,15 @@ impl Compilation {
             }
         }
 
-        let representation = self.declared_type_representation_with_cancellation(definition, cancellation)?;
-        let declared = representation.value();
-
-        if declared.is_recovered() || declared.is_incomplete() || declared.opaque_size().is_some() {
+        let Some(fields) = self.known_field_types(definition, substitution, cancellation)? else {
             visiting.remove(&definition);
 
             return Ok(true);
-        }
-
-        let templates: Vec<_> = match declared.storage() {
-            DeclaredStorageShape::Structure(members) => members.iter().map(|member| member.ty()).collect(),
-            DeclaredStorageShape::Union(variants) => variants
-                .iter()
-                .flat_map(|variant| variant.members().iter().map(|member| member.ty()))
-                .collect(),
         };
 
         let mut contains = false;
 
-        for template in templates {
-            let field = self.resolve_codegen_type(template, substitution, cancellation)?;
-
+        for field in fields {
             if self.may_contain_within(field, visiting, known)? {
                 contains = true;
 
@@ -718,34 +661,4 @@ pub(super) fn declared_callee(call: &MirCall) -> Option<CallableSymbolId> {
         MirCallTarget::Direct(reference) => Some(reference.instance().definition().callable_symbol()),
         _ => None,
     }
-}
-
-/// Returns the types of the parts that a body reaches inside its storage, and of the constants in its operations.
-fn accessed_types(mir: &MirUnit) -> BTreeSet<TypeId> {
-    let mut types = BTreeSet::new();
-
-    for operation in mir.operations() {
-        operation
-            .kind()
-            .for_each_operand(|operand| types.extend(operand.explicit_type()));
-    }
-
-    let mut visit = |_, projections: &[MirProjection], _| {
-        types.extend(projections.iter().map(MirProjection::result_type));
-    };
-
-    for operation in mir.operations() {
-        operation.kind().for_each_place_effect(&mut visit);
-    }
-
-    for block in mir.blocks() {
-        block.terminator().kind().for_each_place_effect(&mut visit);
-
-        block
-            .terminator()
-            .kind()
-            .for_each_successor_edge(|successor| successor.for_each_place_effect(&mut visit));
-    }
-
-    types
 }

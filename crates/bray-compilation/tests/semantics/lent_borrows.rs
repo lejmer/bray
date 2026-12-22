@@ -939,6 +939,95 @@ fn a_default_hands_on_the_borrows_of_earlier_arguments() {
 }
 
 #[test]
+fn what_a_returned_reference_leads_to_can_hold_what_the_call_got() {
+    // The callee can put the borrow into memory that it never frees.
+    for (callee, argument) in [
+        ("func leak(pos item: &Item) -> &Slot<&Item> { panic(\"not called\"); }", "&own"),
+        (
+            "func leak(pos slot: Slot<&Item>) -> &Slot<&Item> { panic(\"not called\"); }",
+            "{ item = &own }",
+        ),
+        ("func leak<T>(pos value: T) -> &T { panic(\"not called\"); }", "hold(&own)"),
+    ] {
+        assert_rejected(
+            &format!(
+                r#"
+                {callee}
+                func hold(pos item: &Item) -> Slot<&Item> {{ return {{ item = item }}; }}
+
+                func caller() -> &Item
+                {{
+                    let own: Item = {{ id = 1 }};
+                    let slot = leak({argument});
+
+                    return slot.item;
+                }}
+            "#
+            ),
+            DiagnosticKind::CheckingEscapingStorageDependency,
+            None,
+        );
+    }
+}
+
+#[test]
+fn a_returned_reference_leads_to_a_lent_borrow_only_where_a_type_has_a_place_for_it() {
+    // A `State` has no place for a borrow of a `Guard`.
+    assert_borrows(
+        r#"
+            struct State { mut count: i32; item: &Item; }
+            struct Guard { mut state: State; }
+
+            func state(pos guard: &mut Guard) -> &mut State { return &mut guard.state; }
+            func read(pos state: &State) -> &Item borrows(state.item) { return state.item; }
+
+            func caller(pos item: &Item) -> i32
+            {
+                let mut guard: Guard = { state = { count = 1, item = item } };
+                let kept = read(&state(&mut guard).*);
+
+                guard.state.count = 2;
+
+                return kept.id;
+            }
+        "#,
+        true,
+    );
+
+    // Callers can't know that the slot holds a part of the item.
+    for value in ["&item.id", "part(item)"] {
+        assert_rejected(
+            &format!(
+                r#"
+                func leak(pos slot: Slot<&i32>) -> &Slot<&i32> {{ panic("not called"); }}
+                func part(pos item: &Item) -> &i32 {{ return &item.id; }}
+                func hide(pos item: &Item) -> &Slot<&i32> {{ return leak({{ item = {value} }}); }}
+                "#
+            ),
+            DiagnosticKind::CheckingUndeclaredResultBorrow,
+            None,
+        );
+    }
+}
+
+#[test]
+fn a_value_behind_a_returned_reference_can_outlive_the_storage_that_held_it() {
+    assert_borrows(
+        r#"
+            func first<T>(pos items: &[T]) -> &T requires(items.length() > 0) { return &items[0]; }
+
+            func caller(pos outer: &Item) -> &Item
+            {
+                let held: [&Item; 1] = [outer];
+
+                return first<&Item>(&held[..]).*;
+            }
+        "#,
+        true,
+    );
+}
+
+#[test]
 fn a_generic_type_inside_itself_can_hold_a_borrow() {
     const NESTED: &str = r#"
         func nest(pos item: &Item) -> Slot<Slot<&Item>> { return { item = { item = item } }; }
