@@ -20,6 +20,7 @@ const FINITE_ITERATOR_PROMISE: &[MessageTemplatePart] = &[MessageTemplatePart::T
     "this implementation promises that the cursor ends",
 )];
 const MOVE_ORIGIN: &[MessageTemplatePart] = &[MessageTemplatePart::Text("storage moved here")];
+const MOVED_VALUE_NEEDED: &[MessageTemplatePart] = &[MessageTemplatePart::Text("the value is needed here")];
 const TRUSTED_EVIDENCE_END: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this can make the condition false",
 )];
@@ -52,6 +53,7 @@ pub(crate) const fn template(kind: DiagnosticRelatedLocationKind) -> MessageTemp
         DiagnosticRelatedLocationKind::Suspension => SUSPENSION,
         DiagnosticRelatedLocationKind::FiniteIteratorPromise => FINITE_ITERATOR_PROMISE,
         DiagnosticRelatedLocationKind::MoveOrigin => MOVE_ORIGIN,
+        DiagnosticRelatedLocationKind::MovedValueNeeded => MOVED_VALUE_NEEDED,
         DiagnosticRelatedLocationKind::TrustedEvidenceEnd => TRUSTED_EVIDENCE_END,
         DiagnosticRelatedLocationKind::ConflictingDependency => CONFLICTING_DEPENDENCY,
         DiagnosticRelatedLocationKind::RepresentationMember => REPRESENTATION_MEMBER,

@@ -616,7 +616,7 @@ pub(in crate::body) struct ContractCall<'body> {
     /// What the callee requires and promises.
     pub(in crate::body) behaviors: &'body CallablePhaseBehaviors,
     /// Whether the call completes with the operation. The call of an async callable starts when its frame runs.
-    pub(super) completes: bool,
+    pub(in crate::body) completes: bool,
 }
 
 enum Callee<'body> {
@@ -667,7 +667,7 @@ impl<'body> ContractCall<'body> {
 
     /// Returns the argument of each parameter, from the receiver on and then in declaration order. `None` stands for an
     /// argument that exists at compile time only.
-    pub(super) fn arguments(&self) -> Vec<Option<&'body MirOperand>> {
+    pub(in crate::body) fn arguments(&self) -> Vec<Option<&'body MirOperand>> {
         match self.callee {
             Callee::Callable(call) => operands(call).into_iter().map(Some).collect(),
             Callee::Memory(memory, contract) => (0..contract.inputs())

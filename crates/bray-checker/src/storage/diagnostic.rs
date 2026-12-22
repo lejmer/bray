@@ -12,8 +12,10 @@ use bray_ir::MirPlaceEffect;
 use bray_source::SourceSpan;
 use bray_symbols::{AnySymbolId, BorrowKind, TypeData};
 
-use crate::body::{AccessRejection, BorrowExit, BorrowLimit, EscapingBorrow, RejectedAccess, RejectionOrigin};
-use crate::diagnostic::escaping_storage_dependency_diagnostic;
+use crate::body::{
+    AccessRejection, BorrowExit, BorrowLimit, EscapingBorrow, RejectedAccess, RejectionOrigin, UnrestoredMove,
+};
+use crate::diagnostic::{diagnostic_type, escaping_storage_dependency_diagnostic};
 use crate::{CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
 /// Creates the error for one access that the program may not make, at the source of that access.
@@ -252,10 +254,7 @@ pub fn terminal_breach_diagnostics<C: CheckerRequestContext + ?Sized>(
             .with_note(DiagnosticNote::new(note));
 
         if let crate::body::TerminalBreach::Introduced { ty, .. } = breach {
-            diagnostic = diagnostic.with_arg(DiagnosticArg::actual_type(crate::diagnostic::diagnostic_type(
-                request.context(),
-                *ty,
-            )?));
+            diagnostic = diagnostic.with_arg(DiagnosticArg::actual_type(diagnostic_type(request.context(), *ty)?));
         }
 
         diagnostics.add(diagnostic);
@@ -294,16 +293,48 @@ pub fn kept_value_diagnostics<C: CheckerRequestContext + ?Sized>(
             )
             .with_primary_span(definition)
             .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::KeptAcrossAwait, definition))
-            .with_arg(DiagnosticArg::actual_type(crate::diagnostic::diagnostic_type(
-                request.context(),
-                data.ty(),
-            )?))
+            .with_arg(DiagnosticArg::actual_type(diagnostic_type(request.context(), data.ty())?))
             .with_related_location(DiagnosticRelatedLocation::new(
                 DiagnosticRelatedLocationKind::Suspension,
                 span(block.terminator().source()),
             ))
             .with_note(DiagnosticNote::new(DiagnosticNoteKind::EndValueBeforeAwait)),
         );
+    }
+
+    Ok(diagnostics)
+}
+
+/// Reports the values that a body moves out through a raw pointer and doesn't put back in time, at each move.
+pub fn unrestored_move_diagnostics<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    unrestored: &[UnrestoredMove],
+) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
+    let mut diagnostics = DiagnosticBag::new();
+
+    for UnrestoredMove { moved, needed, ty } in unrestored {
+        let span = request.source(*moved).span();
+
+        let mut diagnostic = Diagnostic::new(
+            DiagnosticId::from_index(diagnostics.len()),
+            DiagnosticKind::CheckingUnrestoredRawMove,
+            SeverityKind::Error,
+        )
+        .with_primary_span(span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::RawMove, span))
+        .with_arg(DiagnosticArg::actual_type(diagnostic_type(request.context(), *ty)?));
+
+        if let Some(needed) = needed
+            .map(|needed| request.source(needed).span())
+            .filter(|needed| *needed != span)
+        {
+            diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
+                DiagnosticRelatedLocationKind::MovedValueNeeded,
+                needed,
+            ));
+        }
+
+        diagnostics.add(diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::WriteMovedValueBack)));
     }
 
     Ok(diagnostics)
@@ -339,10 +370,7 @@ pub fn misaligned_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
             )
             .with_primary_span(span)
             .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::MisalignedPackedBorrow, span))
-            .with_arg(DiagnosticArg::actual_type(crate::diagnostic::diagnostic_type(
-                request.context(),
-                borrow.ty,
-            )?))
+            .with_arg(DiagnosticArg::actual_type(diagnostic_type(request.context(), borrow.ty)?))
             .with_note(DiagnosticNote::new(DiagnosticNoteKind::CopyPackedValueBeforeBorrow)),
         );
     }
@@ -381,10 +409,7 @@ pub fn unfinished_end_diagnostics<C: CheckerRequestContext + ?Sized>(
 
         diagnostics.add(
             Diagnostic::new(DiagnosticId::from_index(diagnostics.len()), kind, SeverityKind::Error)
-                .with_arg(DiagnosticArg::actual_type(crate::diagnostic::diagnostic_type(
-                    request.context(),
-                    place.ty(),
-                )?))
+                .with_arg(DiagnosticArg::actual_type(diagnostic_type(request.context(), place.ty())?))
                 .with_primary_span(span)
                 .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnresolvedFinalization, span))
                 .with_note(DiagnosticNote::new(note)),
@@ -414,10 +439,7 @@ pub fn incomplete_end_diagnostics<C: CheckerRequestContext + ?Sized>(
             )
             .with_primary_span(span)
             .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::IncompleteLifecycleStorage, span))
-            .with_arg(DiagnosticArg::actual_type(crate::diagnostic::diagnostic_type(
-                request.context(),
-                *ty,
-            )?))
+            .with_arg(DiagnosticArg::actual_type(diagnostic_type(request.context(), *ty)?))
             .with_note(DiagnosticNote::new(DiagnosticNoteKind::RestoreMovedPart)),
         );
     }
@@ -494,7 +516,7 @@ fn diagnostic_storage_access<C: CheckerRequestContext + ?Sized>(
         .map(|projection| diagnostic_storage_projection(request, *projection))
         .collect::<Result<Vec<_>, _>>()?;
 
-    let reached_type = crate::diagnostic::diagnostic_type(request.context(), access.reached_type())?;
+    let reached_type = diagnostic_type(request.context(), access.reached_type())?;
 
     Ok(DiagnosticStorageAccess::new(
         diagnostic_storage_purpose(purpose),

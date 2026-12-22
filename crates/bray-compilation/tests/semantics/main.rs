@@ -70,6 +70,7 @@ mod pattern_names;
 mod postconditions;
 mod proof_constants;
 mod raw_memory_refinements;
+mod raw_moves;
 mod raw_places;
 mod raw_pointer_storage;
 mod raw_pointers;

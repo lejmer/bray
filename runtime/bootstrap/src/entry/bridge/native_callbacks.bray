@@ -34,7 +34,8 @@ internal callable Observer =
             trusted core.memory.valid_read<bray.runtime.bootstrap.ReportPrimary>(pointer = primary, count = 1),
             trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportPrimary>(pointer = primary),
             trusted core.memory.initialized_as<bray.runtime.bootstrap.ReportPrimary>(pointer = primary)
-        );
+        )
+        ensures(trusted core.memory.initialized_as<bray.runtime.bootstrap.ReportPrimary>(pointer = primary));
 
 // The selected execution scope retains this provider through exact-thread cleanup.
 // Host completion runs after driver retirement and consumes the selected native host.

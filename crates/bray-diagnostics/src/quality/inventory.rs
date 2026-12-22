@@ -1159,6 +1159,14 @@ impl DiagnosticKind {
                     DiagnosticNoteKind::StoreBorrowElsewhere
                 ),
             ),
+            Self::CheckingUnrestoredRawMove => Self::quality_source(
+                &[ActualType],
+                related_note_components!(
+                    &[ActualType],
+                    DiagnosticRelatedLocationKind::MovedValueNeeded,
+                    DiagnosticNoteKind::WriteMovedValueBack
+                ),
+            ),
             Self::CheckingStoredLentBorrow => Self::quality_source(
                 &[],
                 related_note_components!(

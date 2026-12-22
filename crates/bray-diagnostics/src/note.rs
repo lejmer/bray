@@ -273,6 +273,8 @@ pub enum DiagnosticNoteKind {
     KeepIsolatedStorageUnreached,
     /// A borrow must not be stored in storage that it reaches itself.
     StoreBorrowElsewhere,
+    /// Storage gets a value back after one moved out through a raw pointer.
+    WriteMovedValueBack,
     /// Keep a value with its own storage or cleanup in a static.
     KeepUniqueValueInStatic,
     /// Compute one constant in a cycle without reading the others.
@@ -454,6 +456,7 @@ impl DiagnosticNoteKind {
             Self::NameOwnedEntryValue => "name_owned_entry_value",
             Self::KeepIsolatedStorageUnreached => "keep_isolated_storage_unreached",
             Self::StoreBorrowElsewhere => "store_borrow_elsewhere",
+            Self::WriteMovedValueBack => "write_moved_value_back",
             Self::KeepUniqueValueInStatic => "keep_unique_value_in_static",
             Self::BreakConstantCycle => "break_constant_cycle",
             Self::ConstantOperationNeedsAcceptedOperands => "constant_operation_needs_accepted_operands",

@@ -208,6 +208,20 @@ may hold borrows of each other that the body made are an error when the end of e
 neither order is safe then. A body makes such a pair through a call that can store each borrow it lends in the other
 owner, or through storage that changes behind a shared borrow.
 
+### Raw moves
+
+A raw read moves a value out of the place that its pointer addresses. When terms name that place, the initialization
+analysis follows the move like any other. A pointer can also lead to a place that the body doesn't know exactly: behind
+a reference that came from elsewhere, one of two places, an element chosen at run time, or storage of another type. A
+call that needs an initialized value behind a pointer and doesn't promise to leave one there moves it in the same way.
+
+For such a move, the loans that the pointer may come from say whose value may be gone. All of them need a value back,
+because the body can't tell which one lost it. A forward analysis keeps these loans from the move on, until a raw write
+or a call puts a value back through a pointer to the same place, or the storage ends without running cleanup. Until
+then, an access that may overlap the borrowed place is an error, and so is any way back to the caller for a place that
+the caller lent. A call that can fail is such a way. The proofs that keep elements apart for loans also let a body move
+two elements at once. A pointer that no loan leads to is left to the contracts around it.
+
 ### Suspensions
 
 A task can continue on another thread after an `await`, unless its declaration keeps it on one. What the frame keeps

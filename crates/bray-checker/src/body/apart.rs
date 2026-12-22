@@ -1,7 +1,7 @@
 use std::convert::Infallible;
 
 use bray_bound_tree::BoundOperator;
-use bray_ir::{MirOperand, MirOperationId, MirProjection, MirProjectionKind};
+use bray_ir::{MirBlockId, MirOperand, MirOperationId, MirProjection, MirProjectionKind};
 use bray_symbols::SemanticValueStoreError;
 use num_bigint::BigInt;
 
@@ -9,7 +9,6 @@ use super::accesses::BodyOwnership;
 use super::conflicts::LoanConflict;
 use super::dataflow::BodyLocation;
 use super::known::{compare, integer};
-use super::loans::LoanId;
 use super::obligations::Obligations;
 use super::terms::BodyValueName;
 use crate::{ExecutionCondition, ExecutionConditionKind};
@@ -108,19 +107,13 @@ pub(super) fn conflict_overlap(
     let borrowed = ownership.loans.loans.loan(conflict.loan).place().projections();
 
     let proof = ElementProof {
-        ownership,
         obligations,
-        loan: conflict.loan,
+        is_in_use: &|block| ownership.is_in_use_at_start(conflict.loan, block),
         borrow: BodyLocation::Operation(borrow),
         access: conflict.location,
     };
 
-    overlap(borrowed, &accessed, |borrowed, accessed| {
-        match relate_by_shape(borrowed, accessed) {
-            Elements::Unknown => proof.relate(borrowed, accessed),
-            known => Ok(known),
-        }
-    })
+    proof.overlap(borrowed, &accessed)
 }
 
 fn selects_elements(kind: &MirProjectionKind) -> bool {
@@ -143,15 +136,29 @@ enum Selected {
 }
 
 /// Proves how the elements of a loan relate to those of an access.
-struct ElementProof<'proof> {
-    ownership: &'proof BodyOwnership<'proof>,
-    obligations: &'proof Obligations<'proof>,
-    loan: LoanId,
-    borrow: BodyLocation,
-    access: BodyLocation,
+pub(super) struct ElementProof<'proof> {
+    pub(super) obligations: &'proof Obligations<'proof>,
+    /// Whether the loan can still matter after a block starts.
+    pub(super) is_in_use: &'proof dyn Fn(MirBlockId) -> bool,
+    pub(super) borrow: BodyLocation,
+    pub(super) access: BodyLocation,
 }
 
 impl ElementProof<'_> {
+    /// Returns whether the borrowed place and the accessed place of the same storage may overlap.
+    pub(super) fn overlap(
+        &self,
+        borrowed: &[MirProjection],
+        accessed: &[MirProjection],
+    ) -> Result<Overlap, SemanticValueStoreError> {
+        overlap(borrowed, accessed, |borrowed, accessed| {
+            match relate_by_shape(borrowed, accessed) {
+                Elements::Unknown => self.relate(borrowed, accessed),
+                known => Ok(known),
+            }
+        })
+    }
+
     fn relate(
         &self,
         borrowed: &MirProjectionKind,
@@ -275,7 +282,7 @@ impl ElementProof<'_> {
                 .premises
                 .terms
                 .definition(*name)
-                .is_none_or(|block| !self.ownership.is_in_use_at_start(self.loan, block)),
+                .is_none_or(|block| !(self.is_in_use)(block)),
             _ => term.children().all(|child| self.still_stands(child)),
         }
     }

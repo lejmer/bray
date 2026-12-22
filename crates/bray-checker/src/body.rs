@@ -13,6 +13,7 @@ mod dense;
 mod derived;
 mod diagnostic;
 mod elaboration;
+mod emptied;
 mod escapes;
 mod facts;
 mod filled_arrays;
@@ -55,6 +56,7 @@ pub use diagnostic::{
     unproven_postcondition_diagnostics, unproven_requirement_diagnostics, witness_transfer_diagnostics,
 };
 pub use elaboration::{CleanupTypes, MutualBorrow, UnfinishedEnd, cleanup_plan, mutually_borrowing_owners};
+pub use emptied::{MovedTypes, UnrestoredMove, unrestored_moves};
 pub use escapes::{BorrowExit, BorrowLimit, EscapingBorrow, escaping_borrows};
 pub use facts::BodyFacts;
 pub use initialization::{InitializationAnalysis, InitializationState, InitializationStatus};

@@ -25,7 +25,7 @@ use crate::fact::{CancellationToken, FactQueryError};
 
 /// How many smaller versions of itself a type can lie in before its parts say nothing new. The second larger version
 /// leads to the same declarations as the first.
-pub(super) const TELLING_VERSIONS: usize = 2;
+pub(in crate::compilation) const TELLING_VERSIONS: usize = 2;
 
 /// A way in which a type can't lead back to itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -202,7 +202,11 @@ impl Compilation {
     }
 
     /// Returns the types of the parts that lie in the storage of a value itself.
-    fn stored_types(&self, ty: TypeId, cancellation: &CancellationToken) -> Result<Vec<TypeId>, FactQueryError> {
+    pub(in crate::compilation) fn stored_types(
+        &self,
+        ty: TypeId,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<TypeId>, FactQueryError> {
         let values = self.semantic_value_store()?;
 
         let lies_elsewhere = match values.type_data(ty) {
