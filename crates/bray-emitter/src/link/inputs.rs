@@ -1,3 +1,4 @@
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use bray_linker::{BinarySymbolName, LinkInputSpec, LinkPolicy, LinkSearchPath, LinkTarget};
@@ -12,6 +13,7 @@ pub struct ProductLinkInputs {
     pub(super) native_inputs: Arc<[LinkInputSpec]>,
     pub(super) termination_inputs: Arc<[LinkInputSpec]>,
     pub(super) runtime: Option<RuntimeArtifactSelection>,
+    pub(super) runtime_object_archive: Option<PathBuf>,
     pub(super) entry_point: Option<BinarySymbolName>,
     pub(super) exported_symbols: Arc<[BinarySymbolName]>,
     pub(super) retained_symbols: Arc<[BinarySymbolName]>,
@@ -33,6 +35,7 @@ impl ProductLinkInputs {
             native_inputs: Arc::from([]),
             termination_inputs: Arc::from([]),
             runtime: None,
+            runtime_object_archive: None,
             entry_point: None,
             exported_symbols: Arc::from([]),
             retained_symbols: Arc::from([]),
@@ -71,6 +74,13 @@ impl ProductLinkInputs {
     /// Supplies the exact selected runtime archive and compatibility contract.
     pub fn with_runtime(mut self, runtime: RuntimeArtifactSelection) -> Self {
         self.runtime = Some(runtime);
+
+        self
+    }
+
+    /// Links the selected runtime objects from an archive that holds all of them instead of from their own files.
+    pub fn with_runtime_object_archive(mut self, archive: impl AsRef<Path>) -> Self {
+        self.runtime_object_archive = Some(archive.as_ref().to_path_buf());
 
         self
     }

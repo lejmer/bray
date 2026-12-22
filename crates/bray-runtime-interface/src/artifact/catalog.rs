@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use bray_base::NonEmptySharedStr;
 pub use bray_native_artifact::NativeContentDigest as RuntimeArtifactDigest;
+use bray_symbols::ProductKind;
 use bray_target::TargetIdentity;
 use serde::{Deserialize, Serialize};
 
@@ -24,6 +25,15 @@ pub enum RuntimeArtifactPurpose {
     Product,
     /// Test executables with the native test-host protocol.
     TestRunner,
+}
+
+impl From<ProductKind> for RuntimeArtifactPurpose {
+    fn from(kind: ProductKind) -> Self {
+        match kind {
+            ProductKind::Test => Self::TestRunner,
+            ProductKind::Executable | ProductKind::Library => Self::Product,
+        }
+    }
 }
 
 /// Authenticated native unit index for one runtime product category.
@@ -226,6 +236,14 @@ impl RuntimeArtifactMetadata {
     /// Returns the canonical per-purpose native index references.
     pub fn native_indexes(&self) -> &[RuntimeNativeIndexMetadata] {
         &self.native_indexes
+    }
+
+    /// Returns the native index reference for one product category.
+    pub fn native_index(&self, purpose: RuntimeArtifactPurpose) -> &RuntimeNativeIndexMetadata {
+        self.native_indexes
+            .iter()
+            .find(|index| index.purpose() == purpose)
+            .expect("validated runtime metadata has one native index for every purpose")
     }
 
     fn from_wire(wire: ArtifactWire) -> Result<Self, RuntimeArtifactMetadataDecodeError> {
@@ -725,14 +743,18 @@ mod tests {
 
         let index = native_index(directory.path());
 
-        let artifact = RuntimeArtifact::try_new(metadata(), directory.path().to_path_buf(), [index.clone(), index])
-            .unwrap_or_else(|error| panic!("test runtime must resolve: {error:?}"));
+        let runtime = |purpose| {
+            RuntimeArtifact::try_new(metadata(), directory.path().to_path_buf(), purpose, index.clone())
+                .unwrap_or_else(|error| panic!("test runtime must resolve: {error:?}"))
+        };
+
+        let artifact = runtime(RuntimeArtifactPurpose::Product);
 
         let empty = requirements([], []);
 
         assert!(
             artifact
-                .plan(RuntimeArtifactPurpose::Product, &empty)
+                .plan(&empty)
                 .unwrap_or_else(|error| panic!("empty selection must succeed: {error:?}"))
                 .components()
                 .is_empty()
@@ -741,15 +763,15 @@ mod tests {
         let main_thread = requirements([], [RuntimeCapability::MainThreadLane]);
 
         let selected = artifact
-            .plan(RuntimeArtifactPurpose::Product, &main_thread)
+            .plan(&main_thread)
             .unwrap_or_else(|error| panic!("capability selection must succeed: {error:?}"));
 
         assert_eq!(selected.components()[0].identity().as_str(), "runtime.product.main_thread");
 
         let startup = requirements([RuntimeAbiRole::MainThreadLaneStartup], []);
 
-        let selected = artifact
-            .plan(RuntimeArtifactPurpose::TestRunner, &startup)
+        let selected = runtime(RuntimeArtifactPurpose::TestRunner)
+            .plan(&startup)
             .unwrap_or_else(|error| panic!("role selection must succeed: {error:?}"));
 
         assert_eq!(selected.components()[0].identity().as_str(), "runtime.test.execution");
@@ -775,14 +797,16 @@ mod tests {
         std::fs::write(&path, b"corrupted runtime unit")
             .unwrap_or_else(|error| panic!("test payload must be replaced: {error}"));
 
-        let artifact = RuntimeArtifact::try_new(metadata(), directory.path().to_path_buf(), [index.clone(), index])
-            .unwrap_or_else(|error| panic!("unread payloads must not fail runtime loading: {error:?}"));
+        let artifact = RuntimeArtifact::try_new(
+            metadata(),
+            directory.path().to_path_buf(),
+            RuntimeArtifactPurpose::TestRunner,
+            index,
+        )
+        .unwrap_or_else(|error| panic!("unread payloads must not fail runtime loading: {error:?}"));
 
         let plan = artifact
-            .plan(
-                RuntimeArtifactPurpose::TestRunner,
-                &requirements([RuntimeAbiRole::MainThreadLaneStartup], []),
-            )
+            .plan(&requirements([RuntimeAbiRole::MainThreadLaneStartup], []))
             .unwrap_or_else(|error| panic!("role selection must succeed: {error:?}"));
 
         let resolver = bray_native_artifact::NativeUnitResolver::new([plan.native_index().clone()]);

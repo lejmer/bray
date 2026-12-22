@@ -12,6 +12,7 @@ use bray_runtime_interface::{
     RuntimeArtifact, RuntimeArtifactBuildError, RuntimeArtifactMetadataBuildError, RuntimeArtifactMetadataDecodeError,
     RuntimeArtifactPurpose, RuntimeContractBuildError,
 };
+use bray_symbols::ProductKind;
 use bray_tooling::{RuntimeArtifactLoadError, load_runtime_artifact};
 
 use crate::command::{DriverRuntimeProfile, DriverRuntimeSelection};
@@ -22,11 +23,12 @@ type RuntimeResolution = Result<Option<RuntimeArtifact>, DiagnosticBag>;
 pub(super) fn spawn_runtime_resolution(
     selection: Option<&DriverRuntimeSelection>,
     target: &SelectedTarget,
+    product_kind: ProductKind,
 ) -> std::thread::JoinHandle<RuntimeResolution> {
     let selection = selection.cloned();
     let target = target.clone();
 
-    std::thread::spawn(move || resolve_runtime(selection.as_ref(), &target))
+    std::thread::spawn(move || resolve_runtime(selection.as_ref(), &target, product_kind))
 }
 
 /// Waits for a started runtime load, or resolves no runtime when none was started.
@@ -41,6 +43,7 @@ pub(super) fn join_runtime_resolution(
 fn resolve_runtime(
     selection: Option<&DriverRuntimeSelection>,
     target: &SelectedTarget,
+    product_kind: ProductKind,
 ) -> Result<Option<RuntimeArtifact>, DiagnosticBag> {
     let Some(selection) = selection else {
         return Ok(None);
@@ -57,9 +60,14 @@ fn resolve_runtime(
         }
     };
 
-    load_runtime_artifact(&metadata, target.profile().identity(), target.runtime_abi())
-        .map(Some)
-        .map_err(runtime_load_diagnostics)
+    load_runtime_artifact(
+        &metadata,
+        product_kind.into(),
+        target.profile().identity(),
+        target.runtime_abi(),
+    )
+    .map(Some)
+    .map_err(runtime_load_diagnostics)
 }
 
 fn runtime_load_diagnostics(error: RuntimeArtifactLoadError) -> DiagnosticBag {
@@ -295,6 +303,7 @@ mod tests {
         RuntimeArtifactMetadataBuildError, RuntimeArtifactMetadataDecodeError, RuntimeArtifactPurpose,
         RuntimeCapability, RuntimeContractBuildError,
     };
+    use bray_symbols::ProductKind;
     use bray_target::TargetIdentity;
     use bray_tooling::RuntimeArtifactLoadError;
 
@@ -307,7 +316,8 @@ mod tests {
         let metadata = directory.path().join("missing-runtime.brayrt");
         let selection = DriverRuntimeSelection::Artifact(metadata.clone());
 
-        let diagnostics = match resolve_runtime(Some(&selection), &SelectedTarget::baseline()) {
+        let diagnostics = match resolve_runtime(Some(&selection), &SelectedTarget::baseline(), ProductKind::Executable)
+        {
             Ok(_) => panic!("missing runtime metadata must fail"),
             Err(diagnostics) => diagnostics,
         };

@@ -13,29 +13,31 @@ use bray_target::NativeTarget;
 use super::catalog::{RuntimeArtifactComponentMetadata, RuntimeArtifactMetadata, RuntimeArtifactPurpose};
 use crate::{RuntimeAbiRole, RuntimeCapability, RuntimeContract};
 
-/// Resolved runtime catalog available to one compiler invocation.
+/// Resolved runtime catalog with the native units for one product category.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct RuntimeArtifact {
     metadata: RuntimeArtifactMetadata,
     directory: PathBuf,
-    native_indexes: [ValidatedNativeArtifact; 2],
+    purpose: RuntimeArtifactPurpose,
+    native_index: ValidatedNativeArtifact,
 }
 
 impl RuntimeArtifact {
-    /// Binds a validated runtime catalog to its authenticated native indexes.
+    /// Binds a validated runtime catalog to the authenticated native index of one product category.
     pub fn try_new(
         metadata: RuntimeArtifactMetadata,
         directory: PathBuf,
-        native_indexes: [ValidatedNativeArtifact; 2],
+        purpose: RuntimeArtifactPurpose,
+        native_index: ValidatedNativeArtifact,
     ) -> Result<Self, RuntimeArtifactBuildError> {
         let target = NativeTarget::for_identity(metadata.contract().target())
             .ok_or(RuntimeArtifactBuildError::InvalidNativeTarget)?;
 
-        if native_indexes.iter().any(|artifact| artifact.index().target() != target) {
+        if native_index.index().target() != target {
             return Err(RuntimeArtifactBuildError::IncompatibleIndexTarget);
         }
 
-        Ok(Self { metadata, directory, native_indexes })
+        Ok(Self { metadata, directory, purpose, native_index })
     }
 
     /// Returns the immutable artifact metadata.
@@ -48,20 +50,24 @@ impl RuntimeArtifact {
         self.metadata.contract()
     }
 
-    /// Returns the root directory containing the selected native indexes.
+    /// Returns the root directory containing the selected native index.
     pub fn directory(&self) -> &Path {
         &self.directory
     }
 
-    /// Returns authenticated native indexes in product, then test-runner order.
-    pub fn native_indexes(&self) -> &[ValidatedNativeArtifact; 2] {
-        &self.native_indexes
+    /// Returns the product category that this runtime serves.
+    pub const fn purpose(&self) -> RuntimeArtifactPurpose {
+        self.purpose
+    }
+
+    /// Returns the authenticated native index for this runtime's product category.
+    pub const fn native_index(&self) -> &ValidatedNativeArtifact {
+        &self.native_index
     }
 
     /// Resolves semantic owners and their native demands for the product dependency set.
     pub fn plan(
         &self,
-        purpose: RuntimeArtifactPurpose,
         requirements: &crate::RuntimeRequirements,
     ) -> Result<RuntimeArtifactPlan, RuntimeArtifactSelectionError> {
         self.contract()
@@ -77,17 +83,14 @@ impl RuntimeArtifact {
         let mut selected = BTreeSet::new();
 
         for role in requirements.roles() {
-            selected.insert(self.owner_of_role(purpose, *role)?);
+            selected.insert(self.owner_of_role(*role)?);
         }
 
         for capability in required_capabilities {
-            selected.insert(self.owner_of_capability(purpose, capability)?);
+            selected.insert(self.owner_of_capability(capability)?);
         }
 
-        let artifact = &self.native_indexes[match purpose {
-            RuntimeArtifactPurpose::Product => 0,
-            RuntimeArtifactPurpose::TestRunner => 1,
-        }];
+        let artifact = &self.native_index;
 
         let demands = requirements.roles().iter().map(|role| {
             let binding = self
@@ -124,28 +127,20 @@ impl RuntimeArtifact {
         })
     }
 
-    fn owner_of_role(
-        &self,
-        purpose: RuntimeArtifactPurpose,
-        role: RuntimeAbiRole,
-    ) -> Result<usize, RuntimeArtifactSelectionError> {
+    fn owner_of_role(&self, role: RuntimeAbiRole) -> Result<usize, RuntimeArtifactSelectionError> {
         self.metadata
             .components()
             .iter()
-            .position(|component| component.purpose() == purpose && component.roles().binary_search(&role).is_ok())
+            .position(|component| component.purpose() == self.purpose && component.roles().binary_search(&role).is_ok())
             .ok_or(RuntimeArtifactSelectionError::MissingRoleOwner(role))
     }
 
-    fn owner_of_capability(
-        &self,
-        purpose: RuntimeArtifactPurpose,
-        capability: RuntimeCapability,
-    ) -> Result<usize, RuntimeArtifactSelectionError> {
+    fn owner_of_capability(&self, capability: RuntimeCapability) -> Result<usize, RuntimeArtifactSelectionError> {
         self.metadata
             .components()
             .iter()
             .position(|component| {
-                component.purpose() == purpose && component.capabilities().binary_search(&capability).is_ok()
+                component.purpose() == self.purpose && component.capabilities().binary_search(&capability).is_ok()
             })
             .ok_or(RuntimeArtifactSelectionError::MissingCapabilityOwner(capability))
     }
@@ -205,7 +200,7 @@ impl RuntimeArtifactPlan {
                     .binary_search_by_key(&digest, |unit| unit.digest())
                     .expect("selected runtime unit must belong to its authenticated index");
 
-                let path = self
+                let payload = self
                     .artifact
                     .payload(digest)
                     .expect("selected runtime unit must belong to its authenticated index")
@@ -216,11 +211,12 @@ impl RuntimeArtifactPlan {
                             .join(index.units()[unit].kind().file_name(digest, index.target())),
                         source,
                     })?
-                    .to_path_buf();
+                    // The selection outlives the runtime that authenticated the payload.
+                    .clone();
 
                 Ok(RuntimeNativeUnit {
                     digest,
-                    path,
+                    payload,
                     kind: index.units()[unit].kind(),
                     native_links: Arc::from(index.units()[unit].native_links()),
                     inclusion: selection
@@ -255,7 +251,7 @@ pub struct RuntimeArtifactSelection {
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct RuntimeNativeUnit {
     digest: NativeContentDigest,
-    path: PathBuf,
+    payload: bray_native_artifact::NativePayload,
     kind: bray_native_artifact::NativeUnitKind,
     native_links: Arc<[NativeLinkRequirement]>,
     inclusion: Arc<[NativeUnitInclusion]>,
@@ -277,9 +273,9 @@ impl RuntimeNativeUnit {
         self.kind
     }
 
-    /// Returns the authenticated native file path.
-    pub fn path(&self) -> &Path {
-        &self.path
+    /// Returns the authenticated native file.
+    pub const fn payload(&self) -> &bray_native_artifact::NativePayload {
+        &self.payload
     }
 }
 
@@ -310,7 +306,7 @@ impl RuntimeArtifactSelection {
     }
 }
 
-/// A mismatch between runtime metadata and its imported native indexes.
+/// A mismatch between runtime metadata and its imported native index.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RuntimeArtifactBuildError {
     /// The runtime target has no supported native representation.

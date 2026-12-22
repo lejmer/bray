@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
+use std::hash::Hash;
 use std::sync::{Arc, Mutex};
 
+use bray_base::{Cancellation, StableDigestHasher, lowercase_hex};
 use bray_codegen::{
     ArtifactContent, AssemblySyntaxKind, BackendArtifactContribution, BackendArtifactKind, BackendArtifactRequirement,
     BackendBitcodeOptimizationOutcome, BackendBitcodeOptimizer, BackendCapabilities, BackendCapabilityRevision,
@@ -18,6 +20,7 @@ use bray_target::{CodeModel, NativeTarget, RelocationModel, TargetArchitecture};
 use inkwell::context::Context;
 use inkwell::module::Module;
 
+use crate::bitcode::{merge_modules, thin_lto_bitcode};
 use crate::machine::LlvmTargetMachine;
 use crate::mapping::{LlvmTypeMappings, create_debug_metadata, declare_symbols};
 use crate::optimization::optimize_module;
@@ -117,6 +120,8 @@ impl LlvmCodeGenerator {
         let machine = LlvmTargetMachine::create_for_session(&session)?;
 
         let module = context.create_module("bray.codegen.unit");
+
+        module.set_source_file_name(&unit_source_name(request.unit()));
 
         machine.validate_contract(request.target(), context);
         machine.configure_module(&module);
@@ -261,6 +266,22 @@ impl LlvmCodeGenerator {
         Ok(CodegenOutcome::complete(contributions, diagnostics))
     }
 
+    fn thin_lto_bitcode(
+        &self,
+        target: &CodegenTarget,
+        machine: &LlvmTargetMachine,
+        module: &Module<'_>,
+        cancellation: &dyn Cancellation,
+    ) -> Result<BackendBitcodeOptimizationOutcome, CodegenFailure> {
+        thin_lto_bitcode(
+            machine,
+            module,
+            target.machine().object_format(),
+            self.bitcode_optimizer.as_deref(),
+            cancellation,
+        )
+    }
+
     fn serialize_artifact(
         &self,
         request: CodegenRequest<'_>,
@@ -268,19 +289,15 @@ impl LlvmCodeGenerator {
         module: &Module<'_>,
         kind: BackendArtifactKind,
     ) -> Result<Option<SerializedArtifact>, CodegenFailure> {
-        let content = serialize_artifact(machine, module, kind)?;
-
         let content = if kind == BackendArtifactKind::BackendBitcode
             && request.artifacts().serialization().bitcode_semantics() == bray_codegen::BackendBitcodeSemantics::ThinLto
         {
-            let optimizer = self.bitcode_optimizer.as_ref().ok_or(CodegenFailure::InvalidConfiguration)?;
-
-            match optimizer.add_thin_lto_summary(&content, request.cancellation())? {
+            match self.thin_lto_bitcode(request.target(), machine, module, request.cancellation())? {
                 BackendBitcodeOptimizationOutcome::Complete(content) => content,
                 BackendBitcodeOptimizationOutcome::Cancelled => return Ok(None),
             }
         } else {
-            content
+            serialize_artifact(machine, module, kind)?
         };
 
         let native_unit = if request.product() == ProductKind::Library {
@@ -312,23 +329,21 @@ impl CodeGenerator for LlvmCodeGenerator {
         Ok(())
     }
 
-    fn bitcode_target_contract(
+    fn merge_bitcode(
         &self,
         target: &CodegenTarget,
-    ) -> Result<Option<bray_codegen::BackendBitcodeTargetContract>, CodegenFailure> {
-        if self.bitcode_optimizer.is_none() {
-            return Ok(None);
-        }
-
-        self.validate_target(target)?;
-
+        units: &[&[u8]],
+        cancellation: &dyn Cancellation,
+    ) -> Result<BackendBitcodeOptimizationOutcome, CodegenFailure> {
         let session = self.session(target, OptimizationLevel::None)?;
         let machine = LlvmTargetMachine::create_for_session(&session)?;
-        let data_layout = machine.data_layout()?;
+        let context = Context::create();
 
-        bray_codegen::BackendBitcodeTargetContract::try_new(target, data_layout)
-            .map(Some)
-            .ok_or(CodegenFailure::InvalidConfiguration)
+        let Some(module) = merge_modules(units, &context, cancellation)? else {
+            return Ok(BackendBitcodeOptimizationOutcome::Cancelled);
+        };
+
+        self.thin_lto_bitcode(target, &machine, &module, cancellation)
     }
 
     fn generate(&self, request: CodegenRequest<'_>) -> CodegenOutcome {
@@ -343,6 +358,20 @@ impl CodeGenerator for LlvmCodeGenerator {
         self.generate_artifacts(request)
             .unwrap_or_else(|failure| CodegenOutcome::failed(request, failure, DiagnosticBag::new()))
     }
+}
+
+/// Names a unit by the definitions that it generates.
+///
+/// LLVM identifies a private symbol by its own name and the source name of its module. Merged library modules and thin
+/// link-time optimization need different identities for private symbols of different units.
+fn unit_source_name(unit: &bray_codegen::CodegenUnit) -> String {
+    let mut hasher = StableDigestHasher::new();
+
+    for instance in unit.instances() {
+        instance.key().hash(&mut hasher);
+    }
+
+    lowercase_hex(&hasher.finalize()[..8])
 }
 
 fn capabilities(supports_thin_lto: bool) -> Result<BackendCapabilities, CodegenFailure> {
@@ -790,20 +819,7 @@ mod tests {
                 .supports_bitcode_semantics(bray_codegen::BackendBitcodeSemantics::ThinLto)
         );
 
-        let target = codegen_target();
-
-        let contract = backend
-            .bitcode_target_contract(&target)
-            .unwrap_or_else(|error| panic!("bitcode target contract must form: {error:?}"))
-            .unwrap_or_else(|| panic!("ThinLTO backend must publish a target contract"));
-
-        assert_eq!(contract.target(), target.identity());
-        assert_eq!(contract.triple(), target.triple());
-        assert!(!contract.data_layout().is_empty());
-        assert_eq!(contract.relocation_model(), target.relocation_model());
-        assert_eq!(contract.code_model(), target.code_model());
-
-        let fixture = codegen_request_for_backend(backend.identity().clone()).with_thin_lto_bitcode();
+        let fixture = host_optimized_fixture(&backend);
 
         let outcome = backend.generate(fixture.request());
 
@@ -855,7 +871,7 @@ mod tests {
         ))
         .expect("fixture with bitcode optimizer must succeed");
 
-        let fixture = codegen_request_for_backend(backend.identity().clone()).with_thin_lto_bitcode();
+        let fixture = host_optimized_fixture(&backend);
 
         let input = fixture.request();
 
@@ -894,7 +910,7 @@ mod tests {
             assert!(
                 unit.summary()
                     .defined_symbols()
-                    .any(|name| name.name() == Some("finalized_storage"))
+                    .any(|name| name.name() == Some("_finalized_storage"))
             );
 
             assert_eq!(
@@ -916,13 +932,71 @@ mod tests {
             panic!("LLVM backend constants must be valid");
         };
 
-        let fixture = codegen_request_for_backend(backend.identity().clone()).with_thin_lto_bitcode();
+        let fixture = host_optimized_fixture(&backend);
 
         let outcome = backend.generate(fixture.request());
 
         assert!(matches!(outcome.status(), CodegenStatus::Cancelled));
         assert!(outcome.artifacts().is_none());
         assert_eq!(optimizer.calls(), 1);
+    }
+
+    #[test]
+    fn units_with_different_definitions_have_different_source_names() {
+        let unit = |declaration| {
+            bray_codegen::CodegenUnit::try_new(
+                bray_codegen::CodegenPartitionPolicy::NATIVE_BALANCED,
+                bray_codegen::test_support::codegen_partition_compatibility(),
+                [bray_testing::test_mir_unit_with_declaration(1, declaration)],
+                bray_testing::test_mir_content_identity,
+            )
+            .expect("fixture unit must be valid")
+        };
+
+        let first = super::unit_source_name(&unit(1));
+
+        assert_eq!(first, super::unit_source_name(&unit(1)));
+        assert_ne!(first, super::unit_source_name(&unit(2)));
+
+        let backend = LlvmCodeGenerator::try_new().expect("LLVM backend constants must be valid");
+        let fixture = codegen_request_for_backend(backend.identity().clone());
+        let context = Context::create();
+
+        let (_, module) = backend
+            .prepare_module(fixture.request(), &context)
+            .expect("fixture unit must translate")
+            .expect("nothing cancels the translation");
+
+        assert_eq!(
+            module.get_source_file_name().to_str(),
+            Ok(super::unit_source_name(fixture.request().unit()).as_str())
+        );
+    }
+
+    #[test]
+    fn elf_and_coff_bitcode_never_starts_the_host_optimizer() {
+        for target in NativeTarget::ALL {
+            if target.object_format() == ObjectFormat::MachO {
+                continue;
+            }
+
+            let optimizer = Arc::new(RecordingBitcodeOptimizer::new(false));
+
+            let backend = LlvmCodeGenerator::try_with_bitcode_optimizer(Some(
+                Arc::clone(&optimizer) as Arc<dyn BackendBitcodeOptimizer>
+            ))
+            .expect("fixture with bitcode optimizer must succeed");
+
+            let fixture =
+                codegen_request_for_target_and_backend(target, backend.identity().clone()).with_thin_lto_bitcode();
+
+            let first = backend.generate(fixture.request());
+            let second = backend.generate(fixture.request());
+
+            assert!(matches!(first.status(), CodegenStatus::Complete(_)), "{target:?}: {first:?}");
+            assert_eq!(artifact_bytes(&first), artifact_bytes(&second), "{target:?}");
+            assert_eq!(optimizer.calls(), 0, "{target:?}");
+        }
     }
 
     #[test]
@@ -1127,6 +1201,12 @@ mod tests {
                 }
             })
             .collect()
+    }
+
+    /// Requests thin link-time optimization for a target whose summary only the host optimizer can write.
+    fn host_optimized_fixture(backend: &LlvmCodeGenerator) -> bray_codegen::test_support::CodegenRequestFixture {
+        codegen_request_for_target_and_backend(NativeTarget::Aarch64MacOs, backend.identity().clone())
+            .with_thin_lto_bitcode()
     }
 
     struct RecordingBitcodeOptimizer {

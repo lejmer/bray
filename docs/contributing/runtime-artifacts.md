@@ -104,6 +104,10 @@ Precise strong definitions take precedence over redundant archives. Weak definit
 while an archive can still supply a stronger definition. LLVM spin-loop intrinsics preserve precise summaries on the
 six supported targets without relaxing the treatment of arbitrary inline assembly or unknown linker directives.
 
+On Linux and Windows, a link reads the selected runtime objects from one archive that Bray packs for that link, because
+linkers read many small files slowly. The members keep the file names of the runtime artifact, so a linker map still
+identifies each unit. Apple linkers read the separate object files.
+
 Metadata assigns every runtime role and capability to exactly one component per product category, records exact
 component dependencies, and names any platform-service roles explicitly overridden by a selected component. When
 investigating unexpected runtime size, inspect the [selected runtime artifacts in compiler

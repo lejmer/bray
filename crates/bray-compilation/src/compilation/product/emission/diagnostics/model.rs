@@ -110,6 +110,8 @@ pub enum ProductEmissionErrorKind {
     InvalidCompilation,
     /// Planned lazy code generation could not produce complete contributions.
     Codegen(EmissionCodegenError),
+    /// The backend could not combine the selected library bitcode.
+    LibraryBitcode(bray_codegen::CodegenFailure),
     /// A linked plan has no linker and resolved product link inputs.
     MissingLinker,
     /// Link inputs were supplied for a plan without a linked product.

@@ -24,8 +24,6 @@ pub enum NativeLinkInputPlanningError {
 pub enum NativeProductPlanningError {
     /// The compilation has no selected code generation backend.
     CodegenUnavailable,
-    /// The selected backend could not form its native bitcode target contract.
-    BitcodeTargetContract(bray_codegen::CodegenFailure),
     /// An asynchronous product has no selected runtime artifact.
     MissingRuntime,
     /// A configured native link input is invalid.

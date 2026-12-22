@@ -1,4 +1,4 @@
-use bray_diagnostics::{DiagnosticFailureField, DiagnosticFailureValue, DiagnosticName};
+use bray_diagnostics::{DiagnosticFailureField, DiagnosticFailureValue};
 
 use super::diagnostic_context::{
     boolean_field, count_field, identity_field, identity_list_field, key_field, key_list_field, name_field,
@@ -272,7 +272,7 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
             }
 
             push_build_configuration(fields, key.configuration());
-            push_runtime_indexes(fields, key.runtime());
+            push_runtime_index(fields, key.runtime());
 
             fields.push(key_list_field(
                 "required_runtime_capabilities",
@@ -528,37 +528,25 @@ fn push_build_configuration(fields: &mut Vec<DiagnosticFailureField>, configurat
     fields.push(key_field("build_configuration", configuration.as_str()));
 }
 
-fn push_runtime_indexes(
+fn push_runtime_index(
     fields: &mut Vec<DiagnosticFailureField>,
-    runtime: Option<&[crate::fact::RuntimeNativeIndexQueryIdentity]>,
+    runtime: Option<&crate::fact::RuntimeNativeIndexQueryIdentity>,
 ) {
     fields.push(boolean_field("runtime_selected", runtime.is_some()));
 
-    let Some(runtime) = runtime else {
+    let Some(index) = runtime else {
         return;
     };
 
     fields.extend([
-        count_field("runtime_native_index_count", u64::try_from(runtime.len()).unwrap_or(u64::MAX)),
+        name_field("runtime_native_index_artifact", index.artifact()),
+        key_field("runtime_native_index_purpose", index.purpose().as_str()),
         DiagnosticFailureField::new(
-            "runtime_native_index_artifacts",
-            DiagnosticFailureValue::NameList(
-                runtime.iter().map(|index| DiagnosticName::of(index.artifact())).collect(),
-            ),
+            "runtime_native_index_digest",
+            DiagnosticFailureValue::Identity(index.digest().bytes()),
         ),
-        key_list_field(
-            "runtime_native_index_purposes",
-            runtime.iter().map(|index| index.purpose().as_str()),
-        ),
-        DiagnosticFailureField::new(
-            "runtime_native_index_digests",
-            DiagnosticFailureValue::IdentityList(runtime.iter().map(|index| index.digest().bytes()).collect()),
-        ),
+        path_field("runtime_native_index_path", index.path()),
     ]);
-
-    for index in runtime {
-        fields.push(path_field("runtime_native_index_path", index.path()));
-    }
 }
 
 const fn linker_driver_kind(value: bray_linker::LinkerDriverKind) -> &'static str {
@@ -640,7 +628,7 @@ mod tests {
                     .unwrap_or_else(|| panic!("test iteration count must be nonzero")),
             },
             Some(bray_linker::LinkedProductKind::Executable),
-            Some(vec![runtime_index].into()),
+            Some(runtime_index),
             [bray_runtime_interface::RuntimeCapability::Reactor],
             [linker],
         );
@@ -658,9 +646,9 @@ mod tests {
             "linked_product",
             "build_inner_iterations",
             "runtime_selected",
-            "runtime_native_index_artifacts",
-            "runtime_native_index_purposes",
-            "runtime_native_index_digests",
+            "runtime_native_index_artifact",
+            "runtime_native_index_purpose",
+            "runtime_native_index_digest",
             "runtime_native_index_path",
             "required_runtime_capabilities",
             "linker_drivers",

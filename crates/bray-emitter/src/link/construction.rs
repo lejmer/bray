@@ -7,6 +7,7 @@ use bray_linker::{
     LinkStartupMode, LinkedArtifactKind, LinkedProductKind, Linker, LinkerDriverIdentity, PlannedLinkedArtifact,
     StagingDestination, StagingDestinationBuildError, StagingDestinationId, StagingPathKey,
 };
+use bray_native_artifact::NativeUnitKind;
 use bray_target::TargetIdentity;
 
 use super::{LinkOutputStaging, ProductLinkInputs, StagedArtifact};
@@ -40,10 +41,20 @@ pub fn construct_link_plan(
             .iter()
             .filter(|_| product_kind != LinkedProductKind::StaticLibrary)
             .flat_map(|runtime| {
-                runtime
+                let artifact = runtime.contract().artifact();
+
+                let packed = inputs.runtime_object_archive.as_ref().map(|archive| {
+                    // Every input owns the Arc-backed runtime identity.
+                    LinkInputSpec::whole_archive(archive, LinkInputProvenance::Runtime(artifact.clone()))
+                });
+
+                let separate = runtime
                     .native_units()
                     .iter()
-                    .map(|unit| LinkInputSpec::runtime_unit(runtime.contract().artifact(), unit))
+                    .filter(|unit| inputs.runtime_object_archive.is_none() || unit.kind() != NativeUnitKind::Object)
+                    .map(|unit| LinkInputSpec::runtime_unit(artifact, unit));
+
+                packed.into_iter().chain(separate)
             })
             .chain(inputs.native_inputs.iter().cloned()),
     );
@@ -689,6 +700,45 @@ mod tests {
     }
 
     #[test]
+    fn a_runtime_object_archive_replaces_the_separate_runtime_objects() {
+        let (plan, runtime) = async_executable_plan();
+
+        let host = plan
+            .request()
+            .executable_host()
+            .expect("async executable must have a host contract");
+
+        let inputs = product_link_inputs()
+            .with_runtime(runtime)
+            .with_runtime_object_archive("stage/runtime-objects.a")
+            .with_entry_point(host.native_entry().clone());
+
+        let link_plan = construct_link_plan(
+            &plan,
+            staged_artifacts(&plan),
+            output_staging(&plan),
+            &inputs,
+            &linker_for(LinkStartupMode::PlatformCompilerDriver),
+        )
+        .unwrap_or_else(|error| panic!("async link plan must construct: {error:?}"));
+
+        let runtime_inputs = link_plan
+            .inputs()
+            .iter()
+            .filter(|input| matches!(input.provenance(), LinkInputProvenance::Runtime(_)))
+            .collect::<Vec<_>>();
+
+        let [objects, archive] = runtime_inputs.as_slice() else {
+            panic!("the runtime must link one object archive and its own archive: {runtime_inputs:?}");
+        };
+
+        assert_eq!(objects.source(), &LinkInputSource::file("stage/runtime-objects.a"));
+        assert_eq!(objects.mode(), LinkInputMode::WholeArchive);
+        assert_eq!(archive.kind(), LinkInputKind::Archive);
+        assert_eq!(archive.mode(), LinkInputMode::Ordinary);
+    }
+
+    #[test]
     fn async_executable_plans_preserve_runtime_and_entry_contracts() {
         let (plan, runtime) = async_executable_plan();
 
@@ -937,7 +987,7 @@ mod tests {
         let (runtime, _runtime_directory) = runtime_artifact(&host);
 
         let runtime = runtime
-            .plan(RuntimeArtifactPurpose::Product, host.requirements())
+            .plan(host.requirements())
             .unwrap_or_else(|error| panic!("test runtime must select: {error:?}"));
 
         let selection = NativeUnitResolver::new([runtime.native_index().clone()])
@@ -1135,8 +1185,10 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("test runtime metadata must be valid: {error:?}"));
 
+        let [(_, index), _] = indexes;
+
         let artifact =
-            RuntimeArtifact::try_new(metadata, directory.path().to_path_buf(), indexes.map(|(_, index)| index))
+            RuntimeArtifact::try_new(metadata, directory.path().to_path_buf(), RuntimeArtifactPurpose::Product, index)
                 .unwrap_or_else(|error| panic!("test runtime artifact must be valid: {error:?}"));
 
         (artifact, directory)
@@ -1164,6 +1216,7 @@ mod tests {
                 LinkPlanCapability::Input(LinkInputKind::Archive),
                 LinkPlanCapability::Input(LinkInputKind::NativeLibrary),
                 LinkPlanCapability::InputMode(LinkInputMode::Ordinary),
+                LinkPlanCapability::InputMode(LinkInputMode::WholeArchive),
                 LinkPlanCapability::Output(LinkedArtifactKind::SharedLibrary),
                 LinkPlanCapability::Output(LinkedArtifactKind::StaticLibrary),
                 LinkPlanCapability::Output(LinkedArtifactKind::Executable),

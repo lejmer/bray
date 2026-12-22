@@ -262,11 +262,20 @@ fn authenticate_payload(
     unit: &NativeUnit,
     target: NativeTarget,
     payload_directory: &Path,
-) -> Result<PathBuf, NativeIndexError> {
+) -> Result<NativePayload, NativeIndexError> {
     let path = payload_directory.join(unit.kind().file_name(unit.digest(), target));
 
-    let actual = bray_base::sha256_file(&path)
-        .map_err(|error| NativeIndexError::Read { path: path.clone(), kind: error.kind() })?;
+    let authenticated = match unit.kind() {
+        NativeUnitKind::OpaqueArchive => bray_base::sha256_file(&path).map(|digest| (digest, None)),
+        NativeUnitKind::Object | NativeUnitKind::Bitcode => std::fs::read(&path).map(|bytes| {
+            let digest = bray_base::sha256_reader(bytes.as_slice()).expect("hashing memory cannot fail");
+
+            (digest, Some(bytes.into()))
+        }),
+    };
+
+    let (actual, contents) =
+        authenticated.map_err(|error| NativeIndexError::Read { path: path.clone(), kind: error.kind() })?;
 
     if NativeContentDigest::new(actual) != unit.digest() {
         return Err(NativeIndexError::PayloadDigestMismatch {
@@ -275,7 +284,29 @@ fn authenticate_payload(
         });
     }
 
-    Ok(path)
+    Ok(NativePayload { path, contents })
+}
+
+/// An authenticated published native unit.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct NativePayload {
+    path: PathBuf,
+    contents: Option<Arc<[u8]>>,
+}
+
+impl NativePayload {
+    /// Returns the published file.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Returns the bytes that authentication read, or `None` for an archive.
+    ///
+    /// Units are small and a product selects many of them, so consumers combine them without opening each file again.
+    /// Archives can be large and stay in their file.
+    pub const fn contents(&self) -> Option<&Arc<[u8]>> {
+        self.contents.as_ref()
+    }
 }
 
 /// An authenticated index whose payloads are authenticated on first demand.
@@ -284,7 +315,7 @@ pub struct ValidatedNativeArtifact {
     index: NativeArtifactIndex,
     payload_directory: Arc<Path>,
     // Clones share one authentication result per unit, in the index's stable order.
-    payloads: Arc<[std::sync::OnceLock<Result<PathBuf, NativeIndexError>>]>,
+    payloads: Arc<[std::sync::OnceLock<Result<NativePayload, NativeIndexError>>]>,
 }
 
 impl ValidatedNativeArtifact {
@@ -310,16 +341,16 @@ impl ValidatedNativeArtifact {
         &self.payload_directory
     }
 
-    /// Returns the authenticated path of the exact content-addressed unit, or why
-    /// its payload cannot be used. Returns `None` for a unit absent from the index.
-    pub fn payload(&self, identity: NativeContentDigest) -> Option<Result<&Path, NativeIndexError>> {
+    /// Returns the authenticated payload of the exact content-addressed unit, or why
+    /// it cannot be used. Returns `None` for a unit absent from the index.
+    pub fn payload(&self, identity: NativeContentDigest) -> Option<Result<&NativePayload, NativeIndexError>> {
         let index = self.index.units().binary_search_by_key(&identity, NativeUnit::digest).ok()?;
 
         let payload = self.payloads[index].get_or_init(|| {
             authenticate_payload(&self.index.units()[index], self.index.target(), &self.payload_directory)
         });
 
-        Some(payload.as_deref().map_err(Clone::clone))
+        Some(payload.as_ref().map_err(Clone::clone))
     }
 }
 

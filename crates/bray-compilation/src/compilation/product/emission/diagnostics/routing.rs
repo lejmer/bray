@@ -12,6 +12,7 @@ use super::linking::{link_plan_failure_diagnostics, staging_failure_diagnostics}
 use super::model::ProductEmissionErrorKind;
 use super::planning::planning_failure_diagnostics;
 use super::terminal::{codegen_failure_diagnostics, package_interface_failure_diagnostics};
+use crate::compilation::product::{codegen_backend_failure_kind, native_product_preparation_diagnostic};
 
 const fn package_interface_validation_error(kind: &ProductEmissionErrorKind) -> Option<&InterfaceValidationError> {
     match kind {
@@ -82,6 +83,9 @@ pub(super) fn product_emission_failure_diagnostics(
         // The compilation errors themselves explain this failure.
         ProductEmissionErrorKind::InvalidCompilation => DiagnosticBag::new(),
         ProductEmissionErrorKind::Codegen(error) => codegen_failure_diagnostics(error, product, target),
+        ProductEmissionErrorKind::LibraryBitcode(error) => DiagnosticBag::single(
+            native_product_preparation_diagnostic(codegen_backend_failure_kind(error), product, target),
+        ),
         ProductEmissionErrorKind::MissingLinker => emission_failure_diagnostics(
             DiagnosticEmissionFailure::LinkPlan(DiagnosticEmissionLinkPlanFailure::MissingLinker),
             product,
@@ -101,6 +105,7 @@ pub(super) fn product_emission_failure_diagnostics(
 
 #[cfg(test)]
 mod tests {
+    use bray_codegen::CodegenFailure;
     use bray_diagnostics::DiagnosticKind;
     use bray_symbols::{PackageIdentity, ProductIdentity, ProductKind};
     use bray_target::TargetIdentity;
@@ -148,6 +153,25 @@ mod tests {
         );
 
         assert_goal_state_diagnostic_kind(&target_mismatch, DiagnosticKind::EmissionTargetMismatch);
+    }
+
+    #[test]
+    fn a_failed_library_bitcode_merge_reports_the_backend_message() {
+        let package = PackageIdentity::try_new("example.package").expect("package identity must be valid");
+        let product = ProductIdentity::try_new(package, "application").expect("product identity must be valid");
+        let target = TargetIdentity::try_new("example-target").expect("target identity must be valid");
+
+        let failure = CodegenFailure::backend_library("symbol multiply defined");
+
+        let diagnostics =
+            product_emission_failure_diagnostics(&ProductEmissionErrorKind::LibraryBitcode(failure), &product, &target);
+
+        assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::NativeProductPreparationFailed);
+
+        assert!(
+            format!("{diagnostics:?}").contains("symbol multiply defined"),
+            "{diagnostics:?}"
+        );
     }
 
     #[test]

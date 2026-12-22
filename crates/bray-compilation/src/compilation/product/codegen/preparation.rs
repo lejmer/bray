@@ -128,7 +128,7 @@ impl Compilation {
                 Some(
                     runtime
                         .expect("runtime requirements must select a runtime")
-                        .plan(super::implementation::runtime_artifact_purpose(kind), requirements)
+                        .plan(requirements)
                         .map_err(NativeProductPlanningError::InvalidRuntimeSelection)?,
                 )
             } else {

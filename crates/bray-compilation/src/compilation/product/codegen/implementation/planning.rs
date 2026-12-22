@@ -8,7 +8,7 @@ use bray_codegen::{
 use bray_emitter::{BackendEmissionPolicy, EmissionBackend};
 use bray_ir::{MirUnitId, MirUnitKey};
 use bray_linker::Linker;
-use bray_runtime_interface::{RuntimeArtifact, RuntimeArtifactPurpose, RuntimeArtifactSelection, RuntimeCapability};
+use bray_runtime_interface::{RuntimeArtifact, RuntimeArtifactSelection, RuntimeCapability};
 use bray_symbols::{CallableDefinitionId, ProductIdentity, ProductKind};
 
 use super::super::error::NativeProductPlanningError;
@@ -64,20 +64,14 @@ impl Compilation {
             configuration,
             linker.map(|(_, kind)| kind),
             runtime.as_ref().map(|runtime| {
-                runtime
-                    .metadata()
-                    .native_indexes()
-                    .iter()
-                    .map(|index| {
-                        crate::fact::RuntimeNativeIndexQueryIdentity::new(
-                            runtime.contract().artifact().clone(),
-                            index.purpose(),
-                            index.digest(),
-                            runtime.directory().join(index.file_name()),
-                        )
-                    })
-                    .collect::<Vec<_>>()
-                    .into()
+                let index = runtime.metadata().native_index(runtime.purpose());
+
+                crate::fact::RuntimeNativeIndexQueryIdentity::new(
+                    runtime.contract().artifact().clone(),
+                    index.purpose(),
+                    index.digest(),
+                    runtime.directory().join(index.file_name()),
+                )
             }),
             Arc::from(required_capabilities.clone()),
             Arc::from(
@@ -360,7 +354,7 @@ impl Compilation {
         for unit in runtime.native_units() {
             let unit_bytes =
                 // rust-style: allow(discarded-failure-cause, reason = "the profile records an uninspectable unit as unknown size, and the link step reads the unit and reports its failure")
-                unit.path().metadata().map(|metadata| metadata.len()).ok();
+                unit.payload().path().metadata().map(|metadata| metadata.len()).ok();
 
             bytes = bytes
                 .zip(unit_bytes)
@@ -368,7 +362,10 @@ impl Compilation {
 
             profile.add_runtime_artifact(bray_profile::CompilationProfileRuntimeArtifact {
                 identity: bray_profile::ProfileText::of(
-                    unit.path().file_name().map_or(unit.path(), std::path::Path::new),
+                    unit.payload()
+                        .path()
+                        .file_name()
+                        .map_or(unit.payload().path(), std::path::Path::new),
                 ),
                 bytes: unit_bytes,
             });
@@ -377,13 +374,6 @@ impl Compilation {
         if let Some(bytes) = bytes {
             profile.record_metric(bray_profile::ProfileMetricKind::RuntimeNativeBytes, bytes);
         }
-    }
-}
-
-pub(in super::super) const fn runtime_artifact_purpose(kind: ProductKind) -> RuntimeArtifactPurpose {
-    match kind {
-        ProductKind::Test => RuntimeArtifactPurpose::TestRunner,
-        ProductKind::Executable | ProductKind::Library => RuntimeArtifactPurpose::Product,
     }
 }
 

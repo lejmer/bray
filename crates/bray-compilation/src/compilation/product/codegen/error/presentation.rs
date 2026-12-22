@@ -4,7 +4,6 @@ use bray_diagnostics::{
 };
 use bray_symbols::ProductIdentity;
 
-use super::backend::codegen_backend_failure_kind;
 use super::context::{failure_detail, path_failure_field};
 use super::link_input::diagnostic_native_link_input_failure;
 use super::model::NativeProductPlanningError;
@@ -44,7 +43,6 @@ pub(super) fn native_product_failure_kind(
 
     Some(match error {
         NativeProductPlanningError::CodegenUnavailable => Kind::CodegenBackendNotSelected,
-        NativeProductPlanningError::BitcodeTargetContract(error) => codegen_backend_failure_kind(error),
         NativeProductPlanningError::MissingRuntime => Kind::MissingRuntime,
         NativeProductPlanningError::InvalidNativeLinkInput(error) => {
             Kind::InvalidNativeLinkInput(diagnostic_native_link_input_failure(error))

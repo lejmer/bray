@@ -17,7 +17,7 @@ use inkwell::values::BasicMetadataValueEnum;
 /// Unmodeled retention or selection semantics remain opaque with their known references.
 pub fn inspect_bitcode_unit_summary(bytes: &[u8], target: NativeTarget) -> Result<NativeUnitSummary, CodegenFailure> {
     let context = Context::create();
-    let module = crate::serialization::parse_bitcode(bytes, &context)?;
+    let module = crate::bitcode::parse_bitcode(bytes, &context)?;
 
     module_summary(&module, target)
 }
@@ -305,7 +305,7 @@ mod tests {
             .create_module_from_ir(buffer)
             .expect("fixture `create_module_from_ir` call must succeed");
 
-        crate::serialization::bitcode_bytes(&module)
+        crate::bitcode::bitcode_bytes(&module)
     }
 
     fn summary(ir: &str, target: NativeTarget) -> NativeUnitSummary {

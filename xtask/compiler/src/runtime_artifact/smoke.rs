@@ -655,12 +655,14 @@ pub(super) fn native_links(package: &Package) -> Result<Vec<NativeLinkRequiremen
 
     let artifact = bray_tooling::load_runtime_artifact(
         &package.metadata,
+        bray_runtime_interface::RuntimeArtifactPurpose::Product,
         metadata.contract().target(),
         metadata.contract().abi_version(),
     )
     .map_err(|error| format!("could not load runtime native units: {error:?}"))?;
 
-    Ok(artifact.native_indexes()[0]
+    Ok(artifact
+        .native_index()
         .index()
         .units()
         .iter()

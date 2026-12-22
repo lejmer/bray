@@ -3,6 +3,7 @@
 #![deny(unsafe_code)]
 
 mod backend;
+mod bitcode;
 mod callbr;
 mod comdat;
 mod conversion;
@@ -20,7 +21,7 @@ mod summary;
 mod translation;
 
 pub use backend::LlvmCodeGenerator;
+pub use bitcode::{bitcode_bytes, parse_bitcode};
 pub use environment::LLVM_PREFIX_ENVIRONMENT_VARIABLE;
 pub use installation::COMPILED_LLVM_PREFIX;
-pub use serialization::{bitcode_bytes, parse_bitcode};
 pub use summary::inspect_bitcode_unit_summary;
