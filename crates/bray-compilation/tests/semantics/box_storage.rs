@@ -1,6 +1,7 @@
 use crate::test_support::{compilation, source_function_body_key};
 use bray_diagnostics::DiagnosticKind;
 use bray_ir::{MirOperationKind, MirTerminatorKind};
+use bray_testing::assert_goal_state_diagnostic_outcome;
 
 #[test]
 fn box_construction_transfers_its_noncopyable_input_storage() {
@@ -388,5 +389,78 @@ fn a_box_of_an_unresolved_type_adds_no_error() {
         );
 
         assert_eq!(compilation.check_diagnostics().errors().count(), 1, "{declaration}");
+    }
+}
+
+const BOXED_COUNTERS: &str = r"
+    module app;
+
+    struct Counter
+    {
+        mut value: i32;
+        mut other: i32;
+
+        mut func add() -> i32
+        {
+            self.value += 1;
+
+            return self.value;
+        }
+
+        consume func finish() -> i32
+        {
+            return self.value;
+        }
+    }
+
+    struct Holder
+    {
+        mut counter: box Counter;
+        mut spare: box Counter;
+
+        mut func renew() -> i32
+        {
+            self.counter = make();
+
+            return 1;
+        }
+
+        func current() -> i32
+        {
+            return self.counter.value;
+        }
+    }
+
+    struct Row
+    {
+        mut cells: [i32; 2];
+    }
+
+    func make() -> box Counter
+    {
+        return box({ value = 1, other = 2 });
+    }
+";
+
+#[test]
+fn a_consuming_method_moves_the_target_out_of_its_box() {
+    for (body, expected) in [
+        ("return counter.finish();", None),
+        ("return make().finish();", None),
+        ("return box(counter).finish();", None),
+        (
+            "let first = counter.finish(); return first + counter.finish();",
+            Some(DiagnosticKind::CheckingUseOfMovedStorage),
+        ),
+        (
+            "let first = counter.finish(); return first + counter.value;",
+            Some(DiagnosticKind::CheckingUseOfMovedStorage),
+        ),
+    ] {
+        let compilation = compilation(&format!(
+            "{BOXED_COUNTERS} func finish(pos counter: box Counter) -> i32 {{ {body} }}"
+        ));
+
+        assert_goal_state_diagnostic_outcome(compilation.check_diagnostics(), expected, body);
     }
 }
