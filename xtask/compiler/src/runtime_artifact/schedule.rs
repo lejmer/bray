@@ -19,7 +19,7 @@ use bray_linker::{
 use bray_native_artifact::NativeUnitKind;
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
 use bray_symbols::{NativeLinkRequirement, PackageIdentity, ProductIdentity, ProductKind};
-use bray_target::{NativeTarget, TargetOutputKind};
+use bray_target::{NativeTarget, TargetOutputKind, TargetOutputName};
 use bray_tooling::{llvm_tool_path, load_llvm_compilation};
 use inkwell::AtomicOrdering;
 use inkwell::context::Context;
@@ -65,6 +65,7 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
     let host = Arc::new(ControlledLinkHost {
         native: NativeExternalToolHost::default(),
         runtime: std::path::absolute(&objects).map_err(|error| CommandError::read(&objects, error))?,
+        runtime_archive: packed_runtime_name(target),
         directory: directory.to_path_buf(),
         archive: runtime_archive(runtime, target, directory)?,
     });
@@ -272,6 +273,8 @@ struct ControlledLinkHost {
     native: NativeExternalToolHost,
     /// The directory of the runtime's own objects, for targets that link them one by one.
     runtime: PathBuf,
+    /// The file name of the archive that holds the runtime's objects on the other targets.
+    runtime_archive: String,
     directory: PathBuf,
     archive: PathBuf,
 }
@@ -286,7 +289,7 @@ impl ControlledLinkHost {
             let path = PathBuf::from(line.trim_matches('"').replace(r"\\", r"\"));
 
             if path.starts_with(&self.runtime)
-                || path.file_stem().is_some_and(|stem| stem == LinkStaging::RUNTIME_OBJECT_ARCHIVE)
+                || path.file_name().is_some_and(|name| name == self.runtime_archive.as_str())
             {
                 replaces_runtime = true;
                 continue;
@@ -314,6 +317,12 @@ impl ControlledLinkHost {
     }
 }
 
+fn packed_runtime_name(target: NativeTarget) -> String {
+    TargetOutputName::for_native(target.object_format(), TargetOutputKind::StaticLibrary)
+        .file_name(LinkStaging::RUNTIME_OBJECT_ARCHIVE)
+        .expect("the runtime object archive has a valid name")
+}
+
 fn argument(path: &Path) -> String {
     format!("\"{}\"", path.display().to_string().replace('\\', r"\\"))
 }
@@ -334,5 +343,42 @@ impl ExternalToolHost for ControlledLinkHost {
         .expect("the controlled link keeps a valid invocation");
 
         self.native.run(&invocation, cancellation)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use bray_linker::{ExternalToolResponseFile, NativeExternalToolHost};
+    use bray_target::NativeTarget;
+
+    use super::{ControlledLinkHost, packed_runtime_name};
+
+    #[test]
+    fn the_controlled_runtime_replaces_the_packed_runtime_on_every_naming_scheme() {
+        for (target, runtime) in [
+            (NativeTarget::X86_64LinuxGnu, "staging/libruntime-objects.a"),
+            (NativeTarget::X86_64WindowsMsvc, "/wholearchive:staging/runtime-objects.lib"),
+        ] {
+            let host = ControlledLinkHost {
+                native: NativeExternalToolHost::default(),
+                runtime: PathBuf::from("runtime/native"),
+                runtime_archive: packed_runtime_name(target),
+                directory: PathBuf::from("staging"),
+                archive: PathBuf::from("controlled-runtime.a"),
+            };
+
+            let arguments = format!("\"program.o\"\n\"{runtime}\"");
+
+            let file = ExternalToolResponseFile::try_new(Path::new("link.rsp"), arguments.into_bytes())
+                .expect("fixture response file must be valid");
+
+            assert_eq!(
+                String::from_utf8_lossy(host.response_file(&file).contents()),
+                "\"program.o\"\n\"controlled-runtime.a\"",
+                "{target:?}"
+            );
+        }
     }
 }
