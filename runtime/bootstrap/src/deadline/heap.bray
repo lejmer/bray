@@ -28,13 +28,6 @@ trusted internal func swap(pos rows: &mut [Entry], pos left: usize, pos right: u
 
     trusted std.memory.write<Entry>(std.memory.address_of_mut<Entry>(&mut rows[left]), replacement);
     trusted std.memory.write<Entry>(std.memory.address_of_mut<Entry>(&mut rows[right]), saved);
-
-    // Both entries hold a value again, so the buffer is initialized as before.
-    let authorize = trusted lambda(pos pointer: DataPointer<Entry>, pos count: usize)
-        ensures(trusted core.memory.initialized_range_as<Entry>(pointer = pointer, count = count))
-        executes(pure, total) {};
-
-    authorize(entries.pointer.address, entries.initialized);
 }
 
 trusted internal func sift_up(pos rows: &mut [Entry], pos mut index: usize)
