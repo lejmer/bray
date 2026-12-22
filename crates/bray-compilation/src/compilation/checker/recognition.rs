@@ -8,78 +8,93 @@ use bray_compiler_known::{
 };
 use bray_standard_library::{PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY, is_public_standard_library_package};
 use bray_symbols::{
-    AnySymbolId, MemberLookupResult, PackageIdentity, SymbolRelationshipKind, catalog_declaration_symbol_kind,
+    AnySymbolId, MemberLookupResult, PackageIdentity, SymbolGraph, SymbolRelationshipKind,
+    catalog_declaration_symbol_kind,
 };
 
-use super::context::{CheckerQueryResult, CompilationCheckerContext};
+use super::context::CompilationCheckerContext;
+use crate::SelectedTarget;
 use crate::compilation::Compilation;
 use crate::compilation::standard_library::{ImportedStandardLibraryRecognition, source_standard_library_scope_owner};
 use crate::fact::{CancellationToken, FactQueryError};
 
-impl CompilationCheckerContext<'_> {
-    pub(super) fn source_standard_library_implementations(
+impl<'compilation> CompilationCheckerContext<'compilation> {
+    /// Returns the implementation hooks of the public standard library that this compilation checks from source.
+    pub(super) fn source_standard_library_hooks(
         &self,
-    ) -> CheckerQueryResult<BTreeMap<AnySymbolId, ImplementationHookResolution>> {
-        if !is_public_standard_library_source(self.binding_context.compilation()) {
-            return Ok(BTreeMap::new());
+    ) -> Option<&'compilation BTreeMap<AnySymbolId, ImplementationHookResolution>> {
+        let compilation = self.binding_context.compilation();
+
+        if !is_public_standard_library_source(compilation) {
+            return None;
         }
 
-        let standard_library = standard_library_package_identity()?;
-        let symbols = self.symbols();
+        // Reading the target here records it as an input of every request, not only of the first one.
+        let target = compilation.selected_target().target();
 
-        let Some(package) = symbols
-            .packages()
-            .iter()
-            .find(|package| package.identity() == &standard_library)
-        else {
-            return Ok(BTreeMap::new());
-        };
-
-        let target = self.binding_context.compilation().selected_target().target();
-
-        let mut implementations = BTreeMap::new();
-        let mut declarations = BTreeMap::new();
-
-        for descriptor in COMPILER_KNOWN_CATALOG.recognized_standard_library_declarations() {
-            let owner = match descriptor.owner() {
-                RecognizedStandardLibraryDeclarationOwner::Scope(scope) => {
-                    let Some(owner) = source_standard_library_scope_owner(symbols, package.id(), scope) else {
-                        continue;
-                    };
-
-                    owner
-                }
-                RecognizedStandardLibraryDeclarationOwner::Declaration(owner) => {
-                    let Some(owner) = declarations.get(&owner).copied() else {
-                        continue;
-                    };
-
-                    owner
-                }
-            };
-
-            let Some(symbol) = source_standard_library_declaration(symbols, owner, descriptor) else {
-                continue;
-            };
-
-            declarations.insert(descriptor.id(), symbol);
-
-            let Some(hook) = descriptor.implementation_hook() else {
-                continue;
-            };
-
-            implementations.insert(
-                symbol,
-                ImplementationHookResolution::new(hook, target.supports(descriptor.availability_rule())),
-            );
-        }
-
-        Ok(implementations)
+        Some(
+            self.binding_context
+                .source_implementation_hooks(|symbols| recognize_source_implementation_hooks(symbols, target)),
+        )
     }
 }
 
+fn recognize_source_implementation_hooks(
+    symbols: &SymbolGraph,
+    target: &SelectedTarget,
+) -> BTreeMap<AnySymbolId, ImplementationHookResolution> {
+    let standard_library = standard_library_package_identity();
+
+    let Some(package) = symbols
+        .packages()
+        .iter()
+        .find(|package| package.identity() == &standard_library)
+    else {
+        return BTreeMap::new();
+    };
+
+    let mut implementations = BTreeMap::new();
+    let mut declarations = BTreeMap::new();
+
+    for descriptor in COMPILER_KNOWN_CATALOG.recognized_standard_library_declarations() {
+        let owner = match descriptor.owner() {
+            RecognizedStandardLibraryDeclarationOwner::Scope(scope) => {
+                let Some(owner) = source_standard_library_scope_owner(symbols, package.id(), scope) else {
+                    continue;
+                };
+
+                owner
+            }
+            RecognizedStandardLibraryDeclarationOwner::Declaration(owner) => {
+                let Some(owner) = declarations.get(&owner).copied() else {
+                    continue;
+                };
+
+                owner
+            }
+        };
+
+        let Some(symbol) = source_standard_library_declaration(symbols, owner, descriptor) else {
+            continue;
+        };
+
+        declarations.insert(descriptor.id(), symbol);
+
+        let Some(hook) = descriptor.implementation_hook() else {
+            continue;
+        };
+
+        implementations.insert(
+            symbol,
+            ImplementationHookResolution::new(hook, target.supports(descriptor.availability_rule())),
+        );
+    }
+
+    implementations
+}
+
 fn source_standard_library_declaration(
-    symbols: &bray_symbols::SymbolGraph,
+    symbols: &SymbolGraph,
     owner: AnySymbolId,
     descriptor: &RecognizedStandardLibraryDeclarationDescriptor,
 ) -> Option<AnySymbolId> {
@@ -114,9 +129,9 @@ pub(super) fn is_public_standard_library_source(compilation: &Compilation) -> bo
         && is_public_standard_library_package(compilation.package_identity())
 }
 
-fn standard_library_package_identity() -> CheckerQueryResult<PackageIdentity> {
-    Ok(PackageIdentity::try_new(PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY)
-        .unwrap_or_else(|| panic!("standard_library_package_identity must satisfy its checked construction contract")))
+fn standard_library_package_identity() -> PackageIdentity {
+    PackageIdentity::try_new(PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY)
+        .expect("the public standard library has a valid package identity")
 }
 
 impl Compilation {
@@ -135,7 +150,7 @@ impl Compilation {
                     return Ok(None);
                 };
 
-                let standard_library = standard_library_package_identity().map_err(FactQueryError::from)?;
+                let standard_library = standard_library_package_identity();
 
                 let target = self.selected_target().target();
 
@@ -153,10 +168,12 @@ impl Compilation {
 #[cfg(test)]
 mod tests {
 
-    use bray_checker::CheckerRequestContext;
+    use std::collections::BTreeMap;
+
+    use bray_checker::{CheckerRequestContext, ImplementationHookResolution};
     use bray_compiler_known::ImplementationHook;
     use bray_diagnostics::DiagnosticKind;
-    use bray_symbols::PackageIdentity;
+    use bray_symbols::{AnySymbolId, PackageIdentity};
 
     use super::{Compilation, is_public_standard_library_source};
     use crate::request::CompilationRequest;
@@ -361,7 +378,7 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
                         Ok(None)
                     );
 
-                    assert!(context.source_standard_library_implementations.get().is_none());
+                    assert_eq!(context.source_standard_library_hooks(), None);
                 });
             }
         });
@@ -536,6 +553,41 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
             interface.shared_bytes(),
             bray_package_interface::InterfaceValidationPolicy::new(revision),
         )
+    }
+
+    #[test]
+    fn source_hooks_are_recognized_once_for_all_checker_contexts() {
+        let compilation = standard_library_compilation("std");
+
+        assert!(std::ptr::eq(source_hooks(&compilation), source_hooks(&compilation)));
+    }
+
+    #[test]
+    fn updated_sources_recognize_their_own_hooks() {
+        let previous = standard_library_compilation("std");
+
+        assert!(source_hooks(&previous).is_empty());
+
+        let request = CompilationRequest::new(
+            PackageIdentity::try_new("std").expect("standard library identity must be valid"),
+            vec![source_input(
+                include_str!("../../../../../standard-library/std/src/numeric/policy.bray"),
+                0,
+            )],
+        )
+        .with_standard_library_source_authority();
+
+        let updated = previous.updated(request).expect("source snapshot must load");
+
+        assert!(!source_hooks(&updated).is_empty());
+    }
+
+    fn source_hooks(compilation: &Compilation) -> &BTreeMap<AnySymbolId, ImplementationHookResolution> {
+        compilation
+            .checker_context(&compilation.state.cancellation)
+            .expect("checker context must load")
+            .source_standard_library_hooks()
+            .expect("the public standard library must have source hooks")
     }
 
     fn standard_library_compilation(package: &str) -> Compilation {

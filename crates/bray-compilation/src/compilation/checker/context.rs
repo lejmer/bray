@@ -1,17 +1,16 @@
-use std::collections::BTreeMap;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use bray_binder::{BindingQueryContext, BindingQueryError, SymbolQueryErrorProvider, SymbolQueryProvider};
 use bray_bound_tree::{BoundSourceAnchor, BoundUnitKey};
 use bray_checker::{
     CheckerOutcome, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource, DefaultTargetValidityChecker,
-    ImplementationHookResolution, TargetValidity, TargetValidityChecker, TargetValidityContext, TargetValidityRequest,
+    TargetValidity, TargetValidityChecker, TargetValidityContext, TargetValidityRequest,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSnapshot;
 use bray_symbols::{
-    AnySymbolId, GenericOwnerId, ImplementationInstanceId, ImplementationRequirementKey, SymbolQueryContract,
-    SymbolQueryRequest, TraitSymbolId, TypeId,
+    GenericOwnerId, ImplementationInstanceId, ImplementationRequirementKey, SymbolQueryContract, SymbolQueryRequest,
+    TraitSymbolId, TypeId,
 };
 use bray_target::TargetProfile;
 
@@ -26,8 +25,6 @@ pub(in crate::compilation) struct CompilationCheckerContext<'compilation> {
     pub(super) binding_context: CompilationBindingContext<'compilation>,
     pub(super) implementation_witnesses: Arc<[ImplementationInstanceId]>,
     pub(super) type_equalities: DiagnosticResult<Vec<(TypeId, TypeId)>>,
-    pub(super) source_standard_library_implementations:
-        OnceLock<Result<BTreeMap<AnySymbolId, ImplementationHookResolution>, CheckerQueryError>>,
 }
 
 impl<'compilation> CompilationCheckerContext<'compilation> {
@@ -36,7 +33,6 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
             binding_context,
             implementation_witnesses: Arc::from([]),
             type_equalities: DiagnosticResult::new(Vec::new(), DiagnosticBag::new()),
-            source_standard_library_implementations: OnceLock::new(),
         }
     }
 

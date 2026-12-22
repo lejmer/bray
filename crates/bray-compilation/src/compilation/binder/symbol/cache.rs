@@ -1,21 +1,23 @@
 use crate::compilation::binder::BindingQueryResult;
-use std::sync::Arc;
+use std::collections::BTreeMap;
+use std::sync::{Arc, OnceLock};
 
 use bray_binder::{SymbolQueryErrorProvider, SymbolQueryProvider};
+use bray_checker::ImplementationHookResolution;
 use bray_symbols::{
-    CallableContractTemplateQuery, CallableContractTypeQuery, CallableContractsQuery, CallableOverloadTemplateQuery,
-    CallableParameterDefaultQuery, CallableParameterDefaultTemplateQuery, CallablePredicateContractsQuery,
-    CallableSignatureQuery, ConstantDeclaredTypeQuery, ConstantDefinitionQuery, DeclarationDirectivesQuery,
-    GenericConstParameterDeclaredTypeQuery, GenericConstraintsQuery, GenericDeclarationTemplateQuery,
-    GenericTypeConstraintsQuery, ImplementationCoherenceQuery, ImplementationHeadTemplateQuery,
-    ImplementationOverloadTemplateQuery, ImplementationSubjectQuery, ImplementedTraitApplicationQuery,
-    InherentTypeMemberValueQuery, ModuleSurfaceQuery, PredicateDefinitionQuery, PredicateSignatureTemplateQuery,
-    RefinedTraitApplicationQuery, StaticDeclaredTypeQuery, StaticInstanceTemplateQuery, StructFieldDefaultQuery,
-    StructFieldDefaultTemplateQuery, StructFieldTypeQuery, SymbolQueryContract, SymbolQueryRequest,
-    TraitConstantFulfillmentDeclaredTypeQuery, TraitConstantFulfillmentDefinitionQuery,
-    TraitConstantMemberDeclaredTypeQuery, TraitConstantMemberDefinitionQuery, TraitPredicateFulfillmentDefinitionQuery,
-    TraitPredicateMemberDefinitionQuery, TraitTypeFulfillmentValueQuery, UnionPayloadFieldDefaultQuery,
-    UnionPayloadFieldDefaultTemplateQuery, UnionPayloadFieldTypeQuery,
+    AnySymbolId, CallableContractTemplateQuery, CallableContractTypeQuery, CallableContractsQuery,
+    CallableOverloadTemplateQuery, CallableParameterDefaultQuery, CallableParameterDefaultTemplateQuery,
+    CallablePredicateContractsQuery, CallableSignatureQuery, ConstantDeclaredTypeQuery, ConstantDefinitionQuery,
+    DeclarationDirectivesQuery, GenericConstParameterDeclaredTypeQuery, GenericConstraintsQuery,
+    GenericDeclarationTemplateQuery, GenericTypeConstraintsQuery, ImplementationCoherenceQuery,
+    ImplementationHeadTemplateQuery, ImplementationOverloadTemplateQuery, ImplementationSubjectQuery,
+    ImplementedTraitApplicationQuery, InherentTypeMemberValueQuery, ModuleSurfaceQuery, PredicateDefinitionQuery,
+    PredicateSignatureTemplateQuery, RefinedTraitApplicationQuery, StaticDeclaredTypeQuery,
+    StaticInstanceTemplateQuery, StructFieldDefaultQuery, StructFieldDefaultTemplateQuery, StructFieldTypeQuery,
+    SymbolQueryContract, SymbolQueryRequest, TraitConstantFulfillmentDeclaredTypeQuery,
+    TraitConstantFulfillmentDefinitionQuery, TraitConstantMemberDeclaredTypeQuery, TraitConstantMemberDefinitionQuery,
+    TraitPredicateFulfillmentDefinitionQuery, TraitPredicateMemberDefinitionQuery, TraitTypeFulfillmentValueQuery,
+    UnionPayloadFieldDefaultQuery, UnionPayloadFieldDefaultTemplateQuery, UnionPayloadFieldTypeQuery,
 };
 
 use super::super::binding_query_error;
@@ -27,12 +29,15 @@ macro_rules! define_compilation_symbol_semantics {
     ($($field:ident: $contract:ty),+ $(,)?) => {
         pub(in crate::compilation) struct CompilationSymbolSemantics {
             $(pub(super) $field: SymbolQueryCache<$contract>,)+
+            pub(in crate::compilation::binder) source_implementation_hooks:
+                OnceLock<BTreeMap<AnySymbolId, ImplementationHookResolution>>,
         }
 
         impl CompilationSymbolSemantics {
             pub(in crate::compilation) fn new() -> Self {
                 Self {
                     $($field: SymbolQueryCache::new(),)+
+                    source_implementation_hooks: OnceLock::new(),
                 }
             }
 
@@ -42,6 +47,8 @@ macro_rules! define_compilation_symbol_semantics {
             ) -> Self {
                 Self {
                     $($field: self.$field.updated(reusable),)+
+                    // The updated snapshot can select another symbol graph or target.
+                    source_implementation_hooks: OnceLock::new(),
                 }
             }
         }
