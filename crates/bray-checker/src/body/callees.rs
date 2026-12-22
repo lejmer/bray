@@ -491,7 +491,7 @@ pub fn called_constants<'a>(
         }
     }
 
-    let used = unit.referenced_constant_terms().into_iter().map(|term| (term, 0));
+    let used = unit.referenced_constant_terms().into_keys().map(|term| (term, 0));
 
     for (condition, inputs) in used.chain(conditions_read(unit, own, predicates)) {
         visit_calls(

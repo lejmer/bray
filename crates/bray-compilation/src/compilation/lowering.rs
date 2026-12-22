@@ -27,6 +27,7 @@ mod trait_requirements;
 mod trusted_types;
 mod visible;
 
+pub(in crate::compilation) use requirements::selected_invocations;
 pub(in crate::compilation) use visible::VisibleBody;
 
 #[cfg(test)]

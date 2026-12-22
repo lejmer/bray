@@ -82,7 +82,8 @@ where
 }
 
 /// Keeps a candidate whose constraints hold, with the implementations they select. A candidate whose constraints are
-/// disproven can give the hint for the error when no candidate remains. A constraint that nothing decides doesn't hold.
+/// disproven can give the hint for the error when no candidate remains. A constraint that nothing decides doesn't hold. A
+/// constraint with an error of its own doesn't rule out the candidate, so that the call has no other error.
 pub(super) fn admit_candidate<C>(
     request: CheckerUnitView<'_, C>,
     candidate: CallableCandidate,
@@ -113,7 +114,7 @@ where
                 *rejection_hint = candidate_condition_rejection(request, &candidate, diagnostics)?;
             }
         }
-        ProofOutcome::Recovered => {}
+        ProofOutcome::Recovered => admitted.push(candidate),
     }
 
     Ok(())

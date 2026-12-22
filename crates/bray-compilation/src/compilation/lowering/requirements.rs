@@ -575,7 +575,11 @@ impl Compilation {
     }
 }
 
-fn selected_invocations(selection: &SemanticSelection, result: &mut Vec<CallableInstanceData>) {
+/// Adds the callables that a checked expression runs.
+pub(in crate::compilation) fn selected_invocations(
+    selection: &SemanticSelection,
+    result: &mut Vec<CallableInstanceData>,
+) {
     match selection {
         SemanticSelection::Call(call) => {
             if let BoundCallableTarget::Declaration(callable) = call.target() {

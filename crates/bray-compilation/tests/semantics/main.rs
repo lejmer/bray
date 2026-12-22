@@ -48,6 +48,7 @@ mod expression_typing;
 mod field_borrows;
 mod finite_iteration;
 mod generic_cleanup;
+mod generic_constants;
 mod generic_recovery;
 mod generic_selection;
 mod growing_types;
