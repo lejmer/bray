@@ -62,6 +62,7 @@ impl TrustedConditions<'_, '_> {
                 required: trusted,
                 evidence: Vec::new(),
                 value: None,
+                assumed: None,
             },
             promised,
         });

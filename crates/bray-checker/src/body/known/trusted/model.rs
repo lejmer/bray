@@ -15,7 +15,7 @@ use crate::body::known::memory::MemoryOrigins;
 use crate::body::known::operations::StartedCall;
 use crate::body::known::origins::{Extent, Origin, Origins};
 use crate::body::obligations::UnprovenRequirement;
-use crate::body::terms::MetEdge;
+use crate::body::terms::{MetEdge, NamePoint};
 use crate::execution_guarantees::Dependence;
 
 /// A trusted condition that one place in the body establishes.
@@ -65,7 +65,11 @@ pub(super) struct Claim {
     pub(super) memory: Origins,
     /// The type of the values that it speaks of.
     pub(super) value: Option<TypeId>,
+    /// Whether those values are storage that is valid whatever it holds.
+    pub(super) is_storage: bool,
     pub(super) is_ownership: bool,
+    /// Whether the value that requires it owns the memory.
+    pub(super) is_owned: bool,
     /// The values from a pointer on that it speaks of, when the predicate says which.
     pub(super) extent: Option<Extent>,
 }
@@ -94,7 +98,22 @@ pub(super) struct Goal {
     /// The value, when the goal is what the value's type requires of it. Only such a goal may use what the value's own
     /// type says it owns.
     pub(super) value: Option<GoalValue>,
+    /// What the goal states, when the type of a value that the body didn't change itself requires it. The goal then holds
+    /// as long as the body doesn't break it.
+    pub(super) assumed: Option<AssumptionId>,
 }
+
+/// What the type of a value requires of it, which holds until the body changes the memory that it speaks of.
+pub(super) struct Assumption {
+    pub(super) condition: ExecutionCondition,
+    pub(super) claims: Vec<Claim>,
+    /// Where the value gets its name, unless it has the name from the start of the body.
+    pub(super) named_at: Option<NamePoint>,
+}
+
+/// One of the assumptions of a body.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub(super) struct AssumptionId(pub(super) usize);
 
 /// The value that a goal about what a type requires is about.
 pub(super) struct GoalValue {
@@ -135,7 +154,10 @@ pub(super) struct TrustedConditions<'find, 'body> {
     /// First the goals of the calls, then those about the result and then those about values that the body changes.
     pub(super) goals: Vec<Goal>,
     /// What each goal may assume of the values that it names, because their types require it.
-    pub(super) assumed: Vec<Vec<ExecutionCondition>>,
+    pub(super) assumed: Vec<Vec<AssumptionId>>,
+    pub(super) assumptions: Vec<Assumption>,
+    /// The assumptions that a goal at a location checks again.
+    pub(super) checked: HashMap<BodyLocation, Vec<AssumptionId>>,
     /// What the author of a trusted declaration vouches for at each place where the body completes normally.
     pub(super) vouched: HashMap<BodyLocation, Vec<ExecutionCondition>>,
     /// The promises that wait for a trusted condition from before their call.
@@ -200,6 +222,8 @@ pub(super) struct Standing {
     /// The evidence that doesn't hold before the cleanup that establishes it has ended without a failure, with the call
     /// that promises it.
     pub(super) waiting: BTreeMap<EvidenceId, MirOperationId>,
+    /// What the body can't assume any more, because it changed the memory since it last checked it.
+    pub(super) broken: BTreeSet<AssumptionId>,
 }
 
 impl Standing {

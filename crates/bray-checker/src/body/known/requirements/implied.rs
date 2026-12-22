@@ -36,6 +36,8 @@ pub(in crate::body) struct ImpliedFacts {
     pub(super) borrows_slices: OnceCell<bool>,
     /// Where the references in the body's storage may still be used.
     pub(super) live: OnceCell<BackwardResults<LivenessState>>,
+    /// The storages of inputs that hold the same reference all through the body.
+    pub(super) kept_inputs: OnceCell<HashSet<MirStorageId>>,
     /// Which storage of the body may hold a value, at the entry of each block.
     initialized: OnceCell<ForwardResults<InitializationState>>,
 }

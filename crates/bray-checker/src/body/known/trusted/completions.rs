@@ -72,6 +72,7 @@ impl Completions {
                     required,
                     evidence: Vec::new(),
                     value: None,
+                    assumed: None,
                 });
             }
         }

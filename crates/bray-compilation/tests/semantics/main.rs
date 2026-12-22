@@ -21,6 +21,7 @@ mod asynchronous;
 mod atomic_operations;
 mod borrows_entries;
 mod box_storage;
+mod broken_requirements;
 mod call_requirements;
 mod call_result_lowering;
 mod callable_value_clauses;

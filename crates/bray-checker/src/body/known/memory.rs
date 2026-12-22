@@ -5,7 +5,7 @@ use std::rc::Rc;
 use bray_bound_tree::{CheckedMemoryOperationKind, StorageProjection};
 use bray_ir::{
     MirAsyncOperation, MirBlockId, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace,
-    MirPlaceEffect, MirStorage, MirStorageId, MirStorageKind, MirValueOrigin,
+    MirPlaceEffect, MirProjectionKind, MirStorage, MirStorageId, MirStorageKind, MirValueOrigin,
 };
 use bray_symbols::{BorrowKind, TypeData, TypeId};
 
@@ -113,6 +113,31 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
     /// Whether a value of a type may lead to raw memory.
     pub(super) fn leads_to_memory(&self, ty: TypeId) -> bool {
         !self.premises.trusted.pointer_free.contains(&ty)
+    }
+
+    /// Whether a pointer is the address of a storage of the body, or of a place that an input borrows.
+    pub(super) fn is_lent(&self, pointer: &ExecutionCondition) -> bool {
+        match pointer.kind() {
+            ExecutionConditionKind::BodyValue(BodyValueName::Address(path) | BodyValueName::Borrow(path), _) => {
+                matches!(self.reached(*path), Origin::Reached(_))
+            }
+            ExecutionConditionKind::BodyValue(
+                BodyValueName::ReborrowAddress(operation) | BodyValueName::Reborrow(operation),
+                _,
+            ) => self.is_borrowed_by_input(self.premises.terms.borrowed_place(*operation)),
+            _ => false,
+        }
+    }
+
+    /// Whether a place lies directly behind a reference that the body got as an input and never replaces.
+    fn is_borrowed_by_input(&self, place: &MirPlace) -> bool {
+        let Some((reference, inner)) = place.projections().split_first() else {
+            return false;
+        };
+
+        *reference.kind() == MirProjectionKind::Dereference
+            && !is_behind_reference(inner)
+            && self.premises.kept_inputs().contains(&place.storage())
     }
 
     /// Whether a term names atomic or guarded storage through a shared borrow of memory that the body doesn't have
@@ -371,8 +396,21 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             // What the call promises about a pointer that it left in an input can speak of what the call was only lent.
             let stores_pointer = self.premises.promises_stored_pointer(operation);
 
-            let mut written =
-                self.of_kept(kind, &lent_operands(self.premises.terms, kind, |_, _| !stores_pointer), terms);
+            // A raw memory operation never leaves the address of what it borrows in there.
+            let lent = match kind {
+                MirOperationKind::Memory(memory)
+                    if !matches!(memory.kind(), CheckedMemoryOperationKind::InlineAssembly { .. }) =>
+                {
+                    memory
+                        .operands()
+                        .iter()
+                        .filter(|operand| self.borrow_kind(self.type_of(operand)).is_some())
+                        .collect()
+                }
+                _ => lent_operands(self.premises.terms, kind, |_, _| !stores_pointer),
+            };
+
+            let mut written = self.of_kept(kind, &lent, terms);
 
             let mut result = self.of_kept(
                 kind,
@@ -462,11 +500,17 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
 
         operation.for_each_operand(|operand| origins.extend(of_operand(operand)));
 
-        let is_access = matches!(operation, MirOperationKind::Memory(_));
+        let accessed = match operation {
+            MirOperationKind::Memory(memory) => memory.accessed(),
+            _ => None,
+        };
 
         operation.for_each_place_effect(|storage, projections, effect| {
+            let is_accessed =
+                accessed.is_some_and(|place| place.storage() == storage && place.projections() == projections);
+
             // The operands are already counted. Only a raw memory access also takes values from another place.
-            if matches!(effect, MirPlaceEffect::Read | MirPlaceEffect::Move) && !is_access {
+            if matches!(effect, MirPlaceEffect::Read | MirPlaceEffect::Move) && !is_accessed {
                 return;
             }
 

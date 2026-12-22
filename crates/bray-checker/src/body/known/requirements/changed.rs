@@ -18,6 +18,28 @@ pub(in crate::body::known) struct ChangedValue {
     pub(in crate::body::known) ty: TypeId,
 }
 
+/// Whether a body may break what the type of a value requires of the memory that the value leads to.
+pub(in crate::body::known) type MayBreak<'find> = &'find dyn Fn(&ExecutionCondition, TypeId) -> bool;
+
+/// The changed values that a search found.
+pub(in crate::body::known) struct ChangedValues<'find> {
+    pub(super) values: Vec<ChangedValue>,
+    /// Finds the values that the body didn't change themselves, but whose memory it may have changed.
+    may_break: Option<MayBreak<'find>>,
+}
+
+impl<'find> ChangedValues<'find> {
+    pub(super) const fn new(may_break: Option<MayBreak<'find>>) -> Self {
+        Self { values: Vec::new(), may_break }
+    }
+
+    pub(super) fn add(&mut self, value: ChangedValue) {
+        if !self.values.contains(&value) {
+            self.values.push(value);
+        }
+    }
+}
+
 /// The terms that a search for changed values reads at a location: those of what values contain, and those of their
 /// owners when the search needs both. Both say what the same places and values hold.
 #[derive(Clone, Copy)]
@@ -163,7 +185,7 @@ pub(super) enum Where {
 
 impl BodyPremises<'_> {
     /// Adds the changed values in a term of a type.
-    pub(super) fn add_changed(&self, seen: &Seen, ty: TypeId, place: Where, found: &mut Vec<ChangedValue>) {
+    pub(super) fn add_changed(&self, seen: &Seen, ty: TypeId, place: Where, found: &mut ChangedValues<'_>) {
         if let Some(choices) = seen.choices() {
             for seen in choices {
                 self.add_changed(&seen, ty, place, found);
@@ -181,6 +203,8 @@ impl BodyPremises<'_> {
             Where::Anywhere
         };
 
+        self.add_broken(seen, reached, place, &mut Vec::new(), found);
+
         let mut add = || {
             let changed = ChangedValue {
                 term: term.clone(),
@@ -188,8 +212,8 @@ impl BodyPremises<'_> {
                 ty: reached,
             };
 
-            if place == Where::Anywhere && self.clauses.types.contains_key(&reached) && !found.contains(&changed) {
-                found.push(changed);
+            if place == Where::Anywhere && self.clauses.types.contains_key(&reached) {
+                found.add(changed);
             }
         };
 
@@ -222,6 +246,89 @@ impl BodyPremises<'_> {
         }
     }
 
+    /// Adds the values that end with the value in a place, where the body may break what their types require of the memory
+    /// that they lead to. The destructor of a value that the body changed itself is a call of its own. Where a destructor
+    /// completes, only the parts of its own value are left to end.
+    pub(super) fn add_ended(&self, place: &MirPlace, terms: ValueTerms<'_, '_>, found: &mut ChangedValues<'_>) {
+        let seen = terms.place(place);
+        let has_run = place.projections().is_empty() && self.is_destroyed_here(place.storage());
+
+        for seen in seen.choices().unwrap_or_else(|| vec![seen]) {
+            if has_run {
+                self.add_broken_parts(&seen, place.ty(), Where::Anywhere, &mut Vec::new(), found);
+            } else {
+                self.add_broken(&seen, place.ty(), Where::Anywhere, &mut Vec::new(), found);
+            }
+        }
+    }
+
+    /// Adds a value of a type and the values in it that the body has a name for, where the body may break what their
+    /// types require of the memory that they lead to.
+    fn add_broken(
+        &self,
+        seen: &Seen,
+        ty: TypeId,
+        place: Where,
+        around: &mut Vec<TypeId>,
+        found: &mut ChangedValues<'_>,
+    ) {
+        let Some(may_break) = found.may_break else {
+            return;
+        };
+
+        // A type that holds itself, such as through an owned indirection, has the same parts again.
+        if around.contains(&ty) {
+            return;
+        }
+
+        if place == Where::Anywhere && may_break(&seen.term, ty) {
+            found.add(ChangedValue {
+                term: seen.term.clone(),
+                owner: seen.owner.clone(),
+                ty,
+            });
+        }
+
+        self.add_broken_parts(seen, ty, place, around, found);
+    }
+
+    /// Adds the values in a value that the body has a name for, where the body may break what their types require of the
+    /// memory that they lead to.
+    fn add_broken_parts(
+        &self,
+        seen: &Seen,
+        ty: TypeId,
+        place: Where,
+        around: &mut Vec<TypeId>,
+        found: &mut ChangedValues<'_>,
+    ) {
+        let types = self.groups.types();
+
+        around.push(ty);
+
+        for (part, part_type) in types.parts_of(ty) {
+            if part == StorageProjection::AnyElement {
+                continue;
+            }
+
+            let place = if types.is_reference(ty, part) {
+                Where::Anywhere
+            } else {
+                place
+            };
+
+            self.add_broken(
+                &seen.part(part),
+                self.constants.unborrowed_type(part_type),
+                place,
+                around,
+                found,
+            );
+        }
+
+        around.pop();
+    }
+
     /// Adds the changed values in the term of a part of a value.
     fn add_changed_part(
         &self,
@@ -229,7 +336,7 @@ impl BodyPremises<'_> {
         owner: TypeId,
         part: StorageProjection,
         place: Where,
-        found: &mut Vec<ChangedValue>,
+        found: &mut ChangedValues<'_>,
     ) {
         // A part that holds a part of a value with a name keeps what that value held, so it isn't changed. The part can
         // be one that the body doesn't name itself, such as one that a call keeps.
@@ -247,7 +354,7 @@ impl BodyPremises<'_> {
     }
 
     /// Adds the changed values that a place holds.
-    pub(super) fn add_changed_in(&self, place: &MirPlace, terms: ValueTerms<'_, '_>, found: &mut Vec<ChangedValue>) {
+    pub(super) fn add_changed_in(&self, place: &MirPlace, terms: ValueTerms<'_, '_>, found: &mut ChangedValues<'_>) {
         let (storage, projections) = self.facts.move_paths().named(place.storage(), place.projections());
 
         // An element at a run-time index can be any of them, so the rest of the way leads through each one.
@@ -269,7 +376,7 @@ impl BodyPremises<'_> {
         seen: &Seen,
         ty: TypeId,
         projections: &[MirProjection],
-        found: &mut Vec<ChangedValue>,
+        found: &mut ChangedValues<'_>,
     ) {
         let Some((projection, rest)) = projections.split_first() else {
             self.add_changed(seen, ty, Where::Anywhere, found);

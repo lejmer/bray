@@ -37,7 +37,7 @@ fn raw_move_from_distinct_input_preserves_nullable_heap_refinement() {
 }
 
 /// Returns the diagnostics of a module in the standard library package, checked with the standard memory sources.
-fn std_memory_diagnostics(source: &str) -> Vec<bray_diagnostics::Diagnostic> {
+pub(crate) fn std_memory_diagnostics(source: &str) -> Vec<bray_diagnostics::Diagnostic> {
     let sources = [
         repository_text!("standard-library/std/src/std.bray"),
         repository_text!("standard-library/std/src/memory/pointer.bray"),

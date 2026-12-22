@@ -330,10 +330,17 @@ that can't replace a value keeps the requirements of every value that it reaches
 it a new name without those parts, and that ends the evidence. Where a trusted declaration completes, what it vouches
 for in its trusted `ensures` counts as evidence, so it can return a value that it made.
 
+The body itself can break a requirement without touching the value. It can move a value out through a pointer that the
+value holds, write something else there, or free the memory. The requirement of every value that it may concern is broken
+from there on. No proof may assume it, and the value needs a new proof wherever the body uses it whole, ends it or
+returns it to the caller. Putting a value back proves it again. When a type also requires that its values own the
+memory, neither the body's own storage nor what an input borrows can lie in there, so changes to those break nothing.
+
 What calls say later counts. When a call says that a trusted predicate is false, earlier evidence that it is true ends,
 and the other way around, so a lock that a call released isn't held anymore. That applies wherever the two statements
 may contradict each other: only values that the body owns separately, or numbers that are known to differ, keep them
-apart. The result of a block or a body leaves the value that it was a part of like any other move.
+apart. It applies to what types require as well. Only testing a predicate says nothing new. The result of a block or a
+body leaves the value that it was a part of like any other move.
 
 A condition in a list relies on the conditions before it, trusted ones included. A call of a trusted predicate in a
 clause stands for the trusted condition, so where it holds, the counts that it speaks of and the bytes they cover are

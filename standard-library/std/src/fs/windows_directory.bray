@@ -448,6 +448,13 @@ trusted internal func copy_windows_directory_path(
 
     authorize(address, destination, count);
     trusted std.memory.copy_overlapping<u8>(address, destination, count = count);
+
+    // Any two bytes make a u16, so the buffer still holds as many units as before.
+    let authorize_units = trusted lambda(pos pointer: DataPointer<u16>, pos count: usize)
+        ensures(trusted core.memory.initialized_range_as<u16>(pointer = pointer, count = count))
+        executes(pure, total) {};
+
+    authorize_units(buffer.pointer.address, buffer.initialized);
 }
 
 internal func windows_data_u32(pos data: &[u64], offset: usize) -> u32

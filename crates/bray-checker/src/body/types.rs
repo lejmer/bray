@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::StorageProjection;
+use bray_compiler_known::RepresentationRole;
 use bray_ir::{MirOperand, MirOperationKind, MirPlaceEffect, MirProjection, MirStorageId, MirUnit};
 use bray_symbols::{CallableInstanceData, PredicateInstanceData, TypeData, TypeId};
 
@@ -8,7 +9,8 @@ use super::callees::{KnownCallees, conditions_read, over_inputs};
 use super::obligations::BodyClauses;
 use super::parts::{pattern_component, typed_component};
 use super::terms::{PredicateCondition, created_parts};
-use crate::execution_guarantees::{ExecutionCallResult, ValueTypes, sequence_length};
+use crate::execution_guarantees::{ExecutionCallResult, ValueTypes, only_type_argument, sequence_length};
+use crate::representation::type_representation_for_context;
 use crate::storage::copyable_types;
 use crate::{CheckerQueryResult, CheckerRequestContext, SemanticUnitContext};
 
@@ -35,6 +37,8 @@ pub(super) struct TrustedTypes {
     pub(super) unchanged_through_shared: BTreeSet<TypeId>,
     /// The types whose values can be copied. A value of any other type has one owner.
     pub(super) copyable: BTreeSet<TypeId>,
+    /// The types of storage that may hold a value or none, so that any contents are valid.
+    pub(super) storage: BTreeSet<TypeId>,
     /// Whether each argument of a trusted predicate says whose value it is. An argument that is copied into the
     /// predicate only says what it contains.
     pub(super) owned_arguments: BTreeMap<PredicateInstanceData, Box<[bool]>>,
@@ -193,6 +197,18 @@ impl BodyTypes {
 
         let copyable = copyable_types(context, semantic_context, types)?;
 
+        let storage = self
+            .described
+            .iter()
+            .copied()
+            .chain(
+                parameters
+                    .keys()
+                    .filter_map(|predicate| only_type_argument(values, predicate.substitution())),
+            )
+            .filter(|ty| type_representation_for_context(context, *ty) == Some(RepresentationRole::Uninit))
+            .collect();
+
         let is_owned = |ty: &TypeId| matches!(values.type_data(*ty), TypeData::Borrow { .. }) || !copyable.contains(ty);
 
         let owned_arguments = parameters
@@ -205,6 +221,7 @@ impl BodyTypes {
                 pointer_free,
                 unchanged_through_shared,
                 copyable,
+                storage,
                 owned_arguments,
             },
             ..self
