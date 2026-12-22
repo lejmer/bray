@@ -8,10 +8,10 @@ use bray_checker::{
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AnyConstantDefinitionId, ConstantDefinitionState, ConstantInstanceKey, ConstantValueId, ErrorConstantDefinition,
-    GenericSubstitutionId,
+    GenericSubstitutionId, TypeId,
 };
 
-use super::super::support::{expression_root, instantiate_expression_types};
+use super::super::support::{checked_root_type, instantiate_expression_types};
 use crate::compilation::Compilation;
 use crate::compilation::binder::{binding_query_error, imported_declaration_template};
 use crate::compilation::checker::checker_result;
@@ -122,28 +122,10 @@ impl Compilation {
         .into_parts();
 
         if term.result().diagnostics().has_errors() || type_diagnostics.has_errors() {
-            let root = expression_root(bound.result().value())?;
-
-            let ty = types
-                .expression(root)
-                .ok_or_else(|| {
-                    SemanticQueryFailure::contract(
-                        SemanticQueryContext::Expression {
-                            unit: bound.result().value().key().clone(),
-                            expression: root,
-                        },
-                        SemanticQueryViolation::Missing(SemanticDataKind::Type),
-                    )
-                })?
-                .ty();
-
-            let value = self
-                .semantic_value_store()?
-                .intern_error_constant_value(ty)
-                .map_err(FactQueryError::SemanticValueStore)?;
+            let ty = checked_root_type(bound.result().value(), &types)?;
 
             return Ok(DiagnosticResult::new(
-                EvaluatedConstantCall::new(value, Default::default()),
+                self.error_constant(ty)?,
                 type_diagnostics.merged(term.result().diagnostics()),
             ));
         }
@@ -156,6 +138,12 @@ impl Compilation {
             limits,
             cancellation,
         )?;
+
+        if dependency_diagnostics.has_errors() {
+            let ty = checked_root_type(bound.result().value(), &types)?;
+
+            return Ok(DiagnosticResult::new(self.error_constant(ty)?, dependency_diagnostics));
+        }
 
         let selected_implementation = instance.selected_implementation();
 
@@ -217,8 +205,7 @@ impl Compilation {
         let definition = match definition_result.value() {
             ConstantDefinitionState::Defined(definition) => *definition,
             ConstantDefinitionState::Error(error) => {
-                return recovered_error_constant_instance(
-                    self.semantic_value_store()?,
+                return self.recovered_error_constant_instance(
                     *error,
                     instance.substitution(),
                     DiagnosticBag::merged_all([template.diagnostics(), definition_result.diagnostics()]),
@@ -273,33 +260,36 @@ impl Compilation {
             return Ok(DiagnosticResult::new(evaluated.clone(), diagnostics));
         }
 
-        recovered_error_constant_instance(
-            self.semantic_value_store()?,
+        self.recovered_error_constant_instance(
             ErrorConstantDefinition::new(definition.ty()),
             instance.substitution(),
             diagnostics,
         )
     }
-}
 
-fn recovered_error_constant_instance(
-    values: &bray_symbols::SemanticValueStore,
-    definition: ErrorConstantDefinition,
-    substitution: GenericSubstitutionId,
-    diagnostics: DiagnosticBag,
-) -> Result<DiagnosticResult<EvaluatedConstantCall>, FactQueryError> {
-    let ty = values
-        .substitute_type(definition.ty(), substitution)
-        .map_err(FactQueryError::SemanticValueStore)?;
+    fn recovered_error_constant_instance(
+        &self,
+        definition: ErrorConstantDefinition,
+        substitution: GenericSubstitutionId,
+        diagnostics: DiagnosticBag,
+    ) -> Result<DiagnosticResult<EvaluatedConstantCall>, FactQueryError> {
+        let ty = self
+            .semantic_value_store()?
+            .substitute_type(definition.ty(), substitution)
+            .map_err(FactQueryError::SemanticValueStore)?;
 
-    let value = values
-        .intern_error_constant_value(ty)
-        .map_err(FactQueryError::SemanticValueStore)?;
+        Ok(DiagnosticResult::new(self.error_constant(ty)?, diagnostics))
+    }
 
-    Ok(DiagnosticResult::new(
-        EvaluatedConstantCall::new(value, Default::default()),
-        diagnostics,
-    ))
+    /// Returns the value of a constant expression of type `ty` that has an error.
+    pub(in crate::compilation) fn error_constant(&self, ty: TypeId) -> Result<EvaluatedConstantCall, FactQueryError> {
+        let value = self
+            .semantic_value_store()?
+            .intern_error_constant_value(ty)
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        Ok(EvaluatedConstantCall::new(value, Default::default()))
+    }
 }
 
 /// The value of a `target.*` property, which depends on that property.
@@ -330,7 +320,6 @@ mod tests {
     use bray_target::{TargetIdentity, TargetProfile};
     use bray_testing::assert_goal_state_diagnostic_kind;
 
-    use super::recovered_error_constant_instance;
     use crate::SelectedTarget;
     use crate::fact::{ConstantCallQueryKey, ConstantInstanceQueryKey, FactCellTestEvent};
     use crate::test_support::{FactTestGate, compilation};
@@ -916,13 +905,13 @@ mod tests {
             .intern_generic_substitution(substitution)
             .unwrap_or_else(|error| panic!("generic substitution must intern: {error:?}"));
 
-        let result = recovered_error_constant_instance(
-            values,
-            ErrorConstantDefinition::new(template_type),
-            substitution,
-            DiagnosticBag::new(),
-        )
-        .unwrap_or_else(|error| panic!("malformed imported definition must recover: {error:?}"));
+        let result = compilation
+            .recovered_error_constant_instance(
+                ErrorConstantDefinition::new(template_type),
+                substitution,
+                DiagnosticBag::new(),
+            )
+            .unwrap_or_else(|error| panic!("malformed imported definition must recover: {error:?}"));
 
         let value = constant_value(&compilation, result.value().value());
 

@@ -14,7 +14,7 @@ use bray_syntax::{
 use super::BoundUnitBindingError;
 use super::support::{
     anchored_descendant, create_binder, error_type, insert_callable_inputs, insert_surface, map_binding_error,
-    map_query_error, missing_owner, missing_syntax, path_context, push_callable_inputs, push_enclosing_constants,
+    map_query_error, missing_owner, missing_syntax, path_context, push_callable_inputs,
 };
 use crate::binder::{Binder, BinderOutput};
 use crate::binding::{ExpressionBinder, callable_normal_completion_has_value, push_contract_scope};
@@ -147,8 +147,11 @@ where
 {
     let position = key.source().syntax();
 
-    let configure_scope =
-        |binder: &mut Binder<'_, C>, scope: LocalScopeId| push_enclosing_constants(binder, scope, position);
+    let configure_scope = |binder: &mut Binder<'_, C>, scope: LocalScopeId| {
+        binder
+            .push_enclosing_constants(scope, position)
+            .map_err(BoundUnitBindingError::Construction)
+    };
 
     if key.is_block_constant() {
         let declaration = anchored_descendant::<_, ConstantDeclarationSyntax>(binding_context, position)

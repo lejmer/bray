@@ -108,6 +108,8 @@ pub enum DiagnosticNoteKind {
     ExplicitDiscardAcknowledgesResult,
     /// Compile-time expression recovery guidance.
     ConstantExpressionMustBeEvaluable,
+    /// Name only constants in a constant expression.
+    ConstantReadsOnlyConstants,
     /// Recovery guidance for a default that a `const` function's caller may evaluate at compile time.
     ConstantDefaultMustBeEvaluable,
     /// Constant-evaluation resource-limit recovery guidance.
@@ -370,6 +372,7 @@ impl DiagnosticNoteKind {
             Self::TypeInferenceNeedsConstraint => "type_inference_needs_constraint",
             Self::ExplicitDiscardAcknowledgesResult => "explicit_discard_acknowledges_result",
             Self::ConstantExpressionMustBeEvaluable => "constant_expression_must_be_evaluable",
+            Self::ConstantReadsOnlyConstants => "constant_reads_only_constants",
             Self::ConstantDefaultMustBeEvaluable => "constant_default_must_be_evaluable",
             Self::ConstantEvaluationMustFitLimits => "constant_evaluation_must_fit_limits",
             Self::MoveConditionToType => "move_condition_to_type",

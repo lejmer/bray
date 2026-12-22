@@ -80,7 +80,9 @@ where
 
     let position = binder.unit().key().source().syntax();
 
-    super::support::push_enclosing_constants(&mut binder, boundary.scope(), position)?;
+    binder
+        .push_enclosing_constants(boundary.scope(), position)
+        .map_err(BoundUnitBindingError::Construction)?;
 
     let path_context = super::support::path_context(&binder, boundary.scope());
     let error_type = error_type(binding_context)?;

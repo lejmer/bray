@@ -1,15 +1,13 @@
 use bray_bound_tree::{BoundReferenceTarget, BoundUnitId, BoundUnitKey};
 use bray_declarations::SyntaxAnchor;
-use bray_source::TextRange;
 use bray_symbols::{
     AnySymbolId, CallableExecution, CallableSignatureQuery, CallableSignatureTemplate, CallableSignatureTemplateError,
     CallableSymbolId, LocalScopeId, LocalSymbolRegionId, SelfTypeContext, SymbolName, SymbolQueryRequest, TypeData,
 };
-use bray_syntax::{BlockExpressionSyntax, SourceSyntaxNode, SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_node};
 
 use super::BoundUnitBindingError;
 use crate::binder::Binder;
-use crate::binding::{BindingError, symbol_name};
+use crate::binding::BindingError;
 use crate::lookup::{NameAccess, PathBindingContext};
 use crate::unit::BoundUnitLocalBuilder;
 use crate::{BindingQueryContext, SymbolQueryProvider};
@@ -312,95 +310,6 @@ where
         .semantic_values()
         .intern_type(TypeData::Error)
         .map_err(BoundUnitBindingError::SemanticValue)
-}
-
-/// Makes the constants visible that the blocks around `position` declare before it. A lambda and a constant expression
-/// are units of their own, but a constant has the same value for every use in its scope.
-pub(super) fn push_enclosing_constants<C>(
-    binder: &mut Binder<'_, C>,
-    scope: LocalScopeId,
-    position: SyntaxAnchor,
-) -> Result<(), BoundUnitBindingError<C::UpstreamError>>
-where
-    C: BindingQueryContext + ?Sized,
-{
-    let context = binder.binding_context();
-
-    let declaration = context
-        .symbols()
-        .symbol_for_key(binder.unit().key().declared_owner())
-        .and_then(|owner| {
-            // The provider of a default value has the syntax of the declaration that it belongs to.
-            let declared = context.symbols().runtime_default_subject(owner).unwrap_or(owner);
-
-            context.symbols().declaration_syntax_anchor(declared)
-        })
-        .filter(|declaration| declaration.source_id() == position.source_id())
-        .and_then(|declaration| {
-            context.syntax().find_node(
-                declaration.source_id(),
-                declaration.syntax_kind(),
-                declaration.full_range(),
-                declaration.is_recovered(),
-            )
-        });
-
-    let Some(declaration) = declaration else {
-        return Ok(());
-    };
-
-    let mut constants = Vec::new();
-
-    walk_syntax_node(&declaration, |event| {
-        let SyntaxWalkEvent::EnterNode(node) = event else {
-            return SyntaxWalkControl::Continue;
-        };
-
-        if !encloses(node.full_range(), position.full_range()) {
-            return SyntaxWalkControl::SkipChildren;
-        }
-
-        if let Some(block) = node.cast::<BlockExpressionSyntax>() {
-            constants.extend(
-                block
-                    .block_items()
-                    .filter_map(|item| item.constant_declaration())
-                    .filter(|constant| constant.full_range().end() <= position.full_range().start()),
-            );
-        }
-
-        SyntaxWalkControl::Continue
-    });
-
-    for constant in constants {
-        let Some(name) = symbol_name(constant.source(), &constant.identifier_token()) else {
-            continue;
-        };
-
-        // The unit that holds the block reports a name that is taken already.
-        if !binder.unit().local_symbols_named(scope, name.as_str()).is_empty() {
-            continue;
-        }
-
-        let symbol = binder
-            .unit_mut()
-            .push_constant(
-                scope,
-                name,
-                [SyntaxAnchor::from_node(&constant)],
-                Some(bray_symbols::SymbolOrdinal::new(0)),
-                constant.is_recovered(),
-            )
-            .map_err(BoundUnitBindingError::Construction)?;
-
-        binder.unit_mut().activate_local(scope, symbol);
-    }
-
-    Ok(())
-}
-
-fn encloses(outer: TextRange, inner: TextRange) -> bool {
-    outer != inner && outer.contains_range(inner)
 }
 
 pub(super) fn anchored_descendant<C, T>(binding_context: &C, anchor: SyntaxAnchor) -> Option<T>

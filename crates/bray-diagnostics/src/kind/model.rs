@@ -275,6 +275,8 @@ define_diagnostic_kinds! {
     InterfaceExecutableTemplateUnavailable,
     /// Name binding could not find a declaration or local with the requested spelling.
     BindingUnresolvedName,
+    /// A constant expression names a parameter or a local, whose value exists only while the program runs.
+    BindingRuntimeValueInConstant,
     /// A named cross-module path lacks its required using declaration.
     BindingUndeclaredDependency,
     /// A validated using declaration has no references in its logical module.
@@ -948,6 +950,7 @@ impl DiagnosticKind {
             Self::BindingPanicArgumentCountMismatch => 6020,
             Self::BindingNamedPanicArgument => 6021,
             Self::BindingSelfOutsideType => 6025,
+            Self::BindingRuntimeValueInConstant => 6026,
             Self::CheckingIncompatibleExpressionType => 7001,
             Self::CheckingCapacityExceeded => 7114,
             Self::CheckingCannotInferExpressionType => 7002,
@@ -1321,6 +1324,7 @@ impl DiagnosticKind {
             Self::InterfaceConstantCallableBodyUnavailable => INTERFACE_CONSTANT_BODY_KEY,
             Self::InterfaceExecutableTemplateUnavailable => INTERFACE_EXECUTABLE_TEMPLATE_KEY,
             Self::BindingUnresolvedName => "binding_unresolved_name",
+            Self::BindingRuntimeValueInConstant => "binding_runtime_value_in_constant",
             Self::BindingUndeclaredDependency => "binding_undeclared_dependency",
             Self::BindingUnusedUsing => "binding_unused_using",
             Self::BindingAmbiguousName => "binding_ambiguous_name",

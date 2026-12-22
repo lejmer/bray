@@ -58,7 +58,7 @@ pub struct ExpressionTypeInput {
     evidence: Arc<[ExpressionTypeEvidence]>,
     expectations: Arc<[ExpressionTypeExpectation]>,
     box_storage_policies: Arc<[(BoundExpressionId, TypeId)]>,
-    repeated_array_lengths: Arc<[(BoundExpressionId, ConstantTermId)]>,
+    repeated_array_lengths: Arc<[(BoundExpressionId, Option<ConstantTermId>)]>,
     iteration_sources: Arc<[SelectedIterationSource]>,
     operation_selections: Arc<[SemanticSelectionEntry]>,
     callable_result_type: Option<TypeId>,
@@ -84,17 +84,17 @@ impl ExpressionTypeInput {
         &self.box_storage_policies
     }
 
-    /// Supplies normalized compile-time extents for repeated-array occurrences.
+    /// Supplies normalized compile-time extents for repeated-array occurrences. A count that has an error gives none.
     pub fn with_repeated_array_lengths(
         mut self,
-        lengths: impl IntoIterator<Item = (BoundExpressionId, ConstantTermId)>,
+        lengths: impl IntoIterator<Item = (BoundExpressionId, Option<ConstantTermId>)>,
     ) -> Self {
         self.repeated_array_lengths = sorted_unique_shared_slice(lengths);
 
         self
     }
 
-    pub(crate) fn repeated_array_lengths(&self) -> &[(BoundExpressionId, ConstantTermId)] {
+    pub(crate) fn repeated_array_lengths(&self) -> &[(BoundExpressionId, Option<ConstantTermId>)] {
         &self.repeated_array_lengths
     }
 

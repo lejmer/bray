@@ -4,6 +4,7 @@ mod block;
 mod candidate;
 mod contract;
 mod directive;
+mod enclosing;
 mod error;
 mod expression;
 mod name;

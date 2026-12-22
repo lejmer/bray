@@ -17,7 +17,7 @@ use super::super::Compilation;
 use super::super::checker::checker_result;
 
 use super::CompilationConstantCallResolver;
-use super::definition::expression_root;
+use super::definition::checked_root_type;
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::fact::{
     CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult, SynchronizationComponent,
@@ -159,12 +159,8 @@ impl Compilation {
                 .map_err(FactQueryError::SemanticValueStore)?,
         };
 
-        let value = values
-            .intern_error_constant_value(ty)
-            .map_err(FactQueryError::SemanticValueStore)?;
-
         let term = values
-            .intern_constant_term(ConstantTermData::Value(value))
+            .intern_constant_term(ConstantTermData::Value(self.error_constant(ty)?.value()))
             .map_err(FactQueryError::SemanticValueStore)?;
 
         Ok(DiagnosticResult::new(term, diagnostics))
@@ -220,21 +216,10 @@ impl Compilation {
         let term = self.symbolic_constant_term_with_cancellation(key.clone(), cancellation)?;
 
         if term.result().diagnostics().has_errors() {
-            let ty = semantics
-                .result()
-                .value()
-                .types()
-                .expression(expression_root(bound.result().value())?)
-                .expect("a checked constant expression retains its type")
-                .ty();
-
-            let value = self
-                .semantic_value_store()?
-                .intern_error_constant_value(ty)
-                .map_err(FactQueryError::SemanticValueStore)?;
+            let ty = checked_root_type(bound.result().value(), semantics.result().value().types())?;
 
             return Ok(DiagnosticResult::new(
-                EvaluatedConstantCall::new(value, Default::default()),
+                self.error_constant(ty)?,
                 term.result().diagnostics().clone(),
             ));
         }
@@ -249,6 +234,12 @@ impl Compilation {
             bray_checker::ConstantEvaluationLimits::default(),
             cancellation,
         )?;
+
+        if dependency_diagnostics.has_errors() {
+            let ty = checked_root_type(bound.result().value(), semantics.result().value().types())?;
+
+            return Ok(DiagnosticResult::new(self.error_constant(ty)?, dependency_diagnostics));
+        }
 
         let resolver = CompilationConstantCallResolver::new(self, cancellation);
 

@@ -8,7 +8,7 @@ pub(super) struct ExpressionTypeDependencies {
     pub(super) scoped_failures: std::collections::BTreeMap<bray_bound_tree::BoundExpressionId, TypeId>,
     pub(super) box_storage_policies: std::collections::BTreeMap<bray_bound_tree::BoundExpressionId, TypeId>,
     pub(super) repeated_array_lengths:
-        std::collections::BTreeMap<bray_bound_tree::BoundExpressionId, bray_symbols::ConstantTermId>,
+        std::collections::BTreeMap<bray_bound_tree::BoundExpressionId, Option<bray_symbols::ConstantTermId>>,
     pub(super) error: TypeId,
     pub(super) unit: TypeId,
     pub(super) never: TypeId,

@@ -16,7 +16,7 @@ use bray_symbols::{
     TypeId,
 };
 
-use super::super::support::{expression_root, imported_constant_definition};
+use super::super::support::{checked_root_type, imported_constant_definition};
 use crate::compilation::Compilation;
 use crate::compilation::binder::{binding_query_error, imported_declaration_template};
 use crate::compilation::checker::checker_result;
@@ -143,26 +143,15 @@ impl Compilation {
 
         let term = self.symbolic_constant_term_with_cancellation(key.clone(), cancellation)?;
         let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
-        let root = expression_root(bound.result().value())?;
         let expressions = self.expression_semantics_with_cancellation(key, cancellation)?;
-
-        let Some(root_type) = expressions.result().value().types().expression(root) else {
-            return Err(SemanticQueryFailure::contract(
-                SemanticQueryContext::Expression {
-                    unit: bound.result().value().key().clone(),
-                    expression: root,
-                },
-                SemanticQueryViolation::Missing(SemanticDataKind::Type),
-            )
-            .into());
-        };
+        let ty = checked_root_type(bound.result().value(), expressions.result().value().types())?;
 
         let diagnostics = term.result().diagnostics().clone();
 
         let state = if diagnostics.has_errors() {
-            ConstantDefinitionState::Error(ErrorConstantDefinition::new(root_type.ty()))
+            ConstantDefinitionState::Error(ErrorConstantDefinition::new(ty))
         } else {
-            ConstantDefinitionState::Defined(ConstantDefinition::new(root_type.ty(), *term.result().value()))
+            ConstantDefinitionState::Defined(ConstantDefinition::new(ty, *term.result().value()))
         };
 
         Ok(DiagnosticResult::new(state, diagnostics))
@@ -227,16 +216,35 @@ impl Compilation {
 
                 let patterns = self.patterns_with_cancellation(key.clone(), cancellation)?;
 
-                let context = self.checker_context_for(&key, cancellation)?;
-
-                let semantic_context = semantic_unit_context(context.symbols(), bound.result().value());
-
-                let references = self.symbolic_references(
+                let (references, reference_diagnostics) = self.symbolic_references(
                     bound.result().value(),
                     semantics.result().value().selections(),
                     bound.result().value().root(),
                     cancellation,
                 )?;
+
+                let diagnostics = DiagnosticBag::merged_all([
+                    bound.result().diagnostics(),
+                    semantics.result().diagnostics(),
+                    patterns.result().diagnostics(),
+                    &reference_diagnostics,
+                ]);
+
+                // Evaluating an expression with an error would only report that error again in other words.
+                if diagnostics.has_errors() {
+                    let ty = checked_root_type(bound.result().value(), semantics.result().value().types())?;
+
+                    let term = self
+                        .semantic_value_store()?
+                        .intern_constant_term(ConstantTermData::Value(self.error_constant(ty)?.value()))
+                        .map_err(FactQueryError::SemanticValueStore)?;
+
+                    return Ok((DiagnosticResult::new(term, diagnostics), Box::new([])));
+                }
+
+                let context = self.checker_context_for(&key, cancellation)?;
+
+                let semantic_context = semantic_unit_context(context.symbols(), bound.result().value());
 
                 let resolver = CompilationConstantCallResolver::new(self, cancellation);
 
@@ -253,11 +261,7 @@ impl Compilation {
 
                 let checked = checker_result(DefaultConstantChecker.check_constant_term(unit, &input))?;
 
-                let diagnostics = DiagnosticBag::merged_all([
-                    semantics.result().diagnostics(),
-                    patterns.result().diagnostics(),
-                    checked.diagnostics(),
-                ]);
+                let diagnostics = diagnostics.merged(checked.diagnostics());
 
                 Ok((DiagnosticResult::new(*checked.value(), diagnostics), Box::new([])))
             },

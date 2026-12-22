@@ -1,7 +1,10 @@
 use bray_bound_tree::{BoundPatternKind, BoundPatternLiteral, BoundPatternMode, BoundPatternTarget};
 use bray_declarations::SyntaxAnchor;
 use bray_symbols::SymbolName;
-use bray_syntax::{CasePatternSyntax, IrrefutablePatternSyntax, SourceSyntaxNode, SyntaxToken};
+use bray_syntax::{
+    CasePatternEntrySyntax, CasePatternSyntax, IrrefutablePatternEntrySyntax, IrrefutablePatternSyntax,
+    SourceSyntaxNode, SyntaxKind, SyntaxNodeView, SyntaxToken,
+};
 
 use crate::binder::PatternBindingMode;
 use crate::binding::expression::literal_kind;
@@ -200,6 +203,29 @@ impl_pattern_syntax!(
     |syntax: &CasePatternSyntax| syntax.alternative_separator_tokens().next().is_some(),
     case_alternative_binding_occurrences
 );
+
+/// Returns the name that one pattern node binds when it doesn't name a declaration, without the names of its parts.
+pub(in crate::binding) fn binding_token(node: SyntaxNodeView<'_>) -> Option<SyntaxToken> {
+    match node.kind() {
+        SyntaxKind::CasePattern => node.cast::<CasePatternSyntax>()?.simple_binding_token(),
+        SyntaxKind::IrrefutablePattern => node.cast::<IrrefutablePatternSyntax>()?.simple_binding_token(),
+        SyntaxKind::CasePatternEntry => {
+            let entry = node.cast::<CasePatternEntrySyntax>()?;
+
+            let is_shorthand = entry.case_patterns().next().is_none() && entry.dot_dot_token().is_none();
+
+            is_shorthand.then(|| entry.identifier_token()).flatten()
+        }
+        SyntaxKind::IrrefutablePatternEntry => {
+            let entry = node.cast::<IrrefutablePatternEntrySyntax>()?;
+
+            let is_shorthand = entry.irrefutable_patterns().next().is_none() && entry.dot_dot_token().is_none();
+
+            is_shorthand.then(|| entry.identifier_token()).flatten()
+        }
+        _ => None,
+    }
+}
 
 pub(super) struct BindingOccurrence {
     pub(super) name: SymbolName,

@@ -15,7 +15,8 @@ use crate::compilation::Compilation;
 use crate::compilation::checker::checker_result;
 use crate::fact::{CancellationToken, FactQueryError};
 
-type RepeatedArrayLengths = Vec<(BoundExpressionId, ConstantTermId)>;
+/// The length of each repeated array, or none for one whose count has an error.
+type RepeatedArrayLengths = Vec<(BoundExpressionId, Option<ConstantTermId>)>;
 
 impl Compilation {
     pub(in crate::compilation) fn repeated_array_lengths(
@@ -109,12 +110,17 @@ impl Compilation {
                 continue;
             }
 
-            input = input.with_root(count).with_references(self.symbolic_references(
-                bound,
-                semantics.selections(),
-                count,
-                cancellation,
-            )?);
+            let (references, reference_diagnostics) =
+                self.symbolic_references(bound, semantics.selections(), count, cancellation)?;
+
+            // The constant that the count names has the error.
+            if reference_diagnostics.has_errors() {
+                lengths.push((expression, None));
+
+                continue;
+            }
+
+            input = input.with_root(count).with_references(references);
 
             let result = checker_result(DefaultConstantChecker.check_constant_term(request, &input))?;
 
@@ -124,6 +130,8 @@ impl Compilation {
             diagnostics.extend(result.diagnostics().iter().cloned());
 
             if failed {
+                lengths.push((expression, None));
+
                 continue;
             }
 
@@ -138,10 +146,9 @@ impl Compilation {
 
             let normalized = context.normalize_array_length(term, Some(source.span()))?;
 
-            if !normalized.diagnostics().has_errors() {
-                lengths.push((expression, *normalized.value()));
-            }
+            let length = (!normalized.diagnostics().has_errors()).then_some(*normalized.value());
 
+            lengths.push((expression, length));
             diagnostics.extend(normalized.diagnostics().iter().cloned());
         }
 

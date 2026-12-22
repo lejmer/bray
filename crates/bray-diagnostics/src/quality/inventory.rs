@@ -646,6 +646,10 @@ impl DiagnosticKind {
             | Self::BindingInvalidModuleExportTarget => {
                 Self::quality_source(&[ReferencedName], primary_components!(&[ReferencedName]))
             }
+            Self::BindingRuntimeValueInConstant => Self::quality_source(
+                &[ReferencedName],
+                note_components!(&[ReferencedName], DiagnosticNoteKind::ConstantReadsOnlyConstants),
+            ),
             Self::BindingNameAlreadyDefined => Self::quality_source(
                 &[ReferencedName],
                 related_components!(&[ReferencedName], DiagnosticRelatedLocationKind::FirstDeclaration),

@@ -116,8 +116,17 @@ pub(super) fn infer_repeated_array<C>(
 
     let usize = representation_type(request, RepresentationRole::ScalarUsize);
 
-    if let Some(count) = variables.get(count).copied() {
-        inference.add_expectation(count, usize, expression_id);
+    let length = types.repeated_array_lengths.get(&expression_id).copied();
+    let mut is_recovered = length == Some(None);
+
+    if let Some(variable) = variables.get(count).copied() {
+        inference.add_expectation(variable, usize, *count);
+        is_recovered |= inference.is_recovered(variable);
+    }
+
+    // The error of the count is the only one that the array gets.
+    if is_recovered {
+        inference.mark_recovered(variable);
     }
 
     let expected = contextual_container_element(request, variable, inference, array_element);
@@ -126,7 +135,7 @@ pub(super) fn infer_repeated_array<C>(
         add_operand_expectation(request, Some(*value), Some(element), variables, inference);
     }
 
-    let Some(&length) = types.repeated_array_lengths.get(&expression_id) else {
+    let Some(Some(length)) = length else {
         // Cooperating constant checking supplies the count after operation selection.
         if let Some((ty, _)) = expected {
             add_aggregate_evidence(expression_id, ty, operands, variables, inference);
