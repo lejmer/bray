@@ -207,6 +207,8 @@ pub enum DiagnosticLabelKind {
     GrowingImplementationSearch,
     /// Label for a trait refinement that an implementation names.
     RefinementImplemented,
+    /// The trait of an implementation that only the language gives to types.
+    CopyContractImplemented,
     /// Label for a written type whose `with(...)` clauses don't hold.
     UnsatisfiedTypeConstraint,
     /// Label for a value that holds a borrow of another value that holds a borrow of it.
@@ -378,6 +380,7 @@ impl DiagnosticLabelKind {
             Self::FoldCursorNotFinite => "fold_cursor_not_finite",
             Self::GrowingImplementationSearch => "growing_implementation_search",
             Self::RefinementImplemented => "refinement_implemented",
+            Self::CopyContractImplemented => "copy_contract_implemented",
             Self::UnsatisfiedTypeConstraint => "unsatisfied_type_constraint",
             Self::MutuallyBorrowingOwner => "mutually_borrowing_owner",
             Self::KeptAcrossAwait => "kept_across_await",

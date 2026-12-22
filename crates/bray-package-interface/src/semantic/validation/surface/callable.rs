@@ -142,6 +142,7 @@ impl InterfaceSemantics {
         }
 
         validate_clause_roots(
+            self,
             signature.clauses(),
             signature.receiver().is_some(),
             signature.parameters().len(),
@@ -420,13 +421,13 @@ impl InterfaceSemantics {
         surface: &PackageInterfaceSurface,
     ) -> Result<(), InterfaceValidationError> {
         for behavior in behaviors.phases() {
-            validate_clause_roots(behavior.clauses(), has_receiver, parameters, None)?;
+            validate_clause_roots(self, behavior.clauses(), has_receiver, parameters, None)?;
         }
 
         let inputs = parameters + usize::from(has_receiver);
 
         for promise in behaviors.phases().flat_map(|behavior| behavior.execution_promises()) {
-            validate_clause_roots(promise.clauses(), has_receiver, parameters, None)?;
+            validate_clause_roots(self, promise.clauses(), has_receiver, parameters, None)?;
 
             for term in promise.entry().iter().filter_map(|predicate| predicate.condition()) {
                 self.validate_execution_term(term, inputs, false, surface)?;
@@ -440,6 +441,7 @@ impl InterfaceSemantics {
 /// Checks that each entry of the access clauses of a callable starts from one of its inputs, or from a static or `external`
 /// where that has a meaning.
 pub(super) fn validate_clause_roots(
+    semantics: &InterfaceSemantics,
     clauses: &bray_symbols::AccessClauses<InterfaceIds>,
     has_receiver: bool,
     parameters: usize,
@@ -465,7 +467,14 @@ pub(super) fn validate_clause_roots(
             }
             // Storage outside the program has no parts.
             bray_symbols::AccessPathRoot::External => !is_storage && entry.steps().is_empty(),
-            bray_symbols::AccessPathRoot::Static(_) => !is_isolated,
+            bray_symbols::AccessPathRoot::Static(declaration, arguments) => {
+                let has_own_arguments = match arguments {
+                    Some(arguments) => semantics.substitution_at(*arguments)?.owner() == *declaration,
+                    None => true,
+                };
+
+                !is_isolated && has_own_arguments
+            }
         };
 
         if !is_valid {

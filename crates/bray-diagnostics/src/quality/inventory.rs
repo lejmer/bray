@@ -942,6 +942,9 @@ impl DiagnosticKind {
             Self::CheckingRefinementImplemented => {
                 Self::quality_source(&[], note_components!(&[], [DiagnosticNoteKind::ImplementRefinedTrait]))
             }
+            Self::CheckingCopyContractImplemented => {
+                Self::quality_source(&[], note_components!(&[], [DiagnosticNoteKind::DeclareCopyDirective]))
+            }
             Self::CheckingMisalignedPackedBorrow => Self::quality_source(
                 &[ActualType],
                 note_components!(&[ActualType], [DiagnosticNoteKind::CopyPackedValueBeforeBorrow]),

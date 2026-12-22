@@ -338,6 +338,8 @@ pub enum DiagnosticNoteKind {
     NeedTraitForSmallerTypes,
     /// Implement the trait that a refinement refines instead of the refinement.
     ImplementRefinedTrait,
+    /// A type gets a copy contract from a directive on its declaration.
+    DeclareCopyDirective,
     FixStaticSelfReferenceArguments,
     MeetStaticConstraints,
     StateConditionForTypeParameters,
@@ -519,6 +521,7 @@ impl DiagnosticNoteKind {
             Self::ImplementFiniteIterator => "implement_finite_iterator",
             Self::NeedTraitForSmallerTypes => "need_trait_for_smaller_types",
             Self::ImplementRefinedTrait => "implement_refined_trait",
+            Self::DeclareCopyDirective => "declare_copy_directive",
             Self::FixStaticSelfReferenceArguments => "fix_static_self_reference_arguments",
             Self::MeetStaticConstraints => "meet_static_constraints",
             Self::StateConditionForTypeParameters => "state_condition_for_type_parameters",
