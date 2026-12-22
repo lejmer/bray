@@ -1110,6 +1110,11 @@ const CHECKING_MISSING_MUTATION_AUTHORITY: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::StorageAccess),
 ];
 
+const CHECKING_UNSIZED_VALUE: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("value without a fixed size: "),
+    MessageTemplatePart::Arg(DiagnosticArgName::StorageAccess),
+];
+
 const CHECKING_MISSING_STORAGE_OWNERSHIP: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("storage not owned: "),
     MessageTemplatePart::Arg(DiagnosticArgName::StorageAccess),
@@ -2203,6 +2208,10 @@ const NOTE_WRITE_THROUGH_BORROW: &[MessageTemplatePart] = &[MessageTemplatePart:
     "To change the value that the binding borrows, assign through the borrow with `.*`, as in `name.* = value`.",
 )];
 
+const NOTE_BORROW_UNSIZED_STORAGE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Borrow it with `&` or `&mut`. A slice or a trait view has no fixed size, so it can't be a value of its own.",
+)];
+
 const NOTE_TAKE_OWNERSHIP_OR_COPY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Work on a copy of the value, or take ownership of it, for example by taking the parameter by value instead of as a borrow.",
 )];
@@ -2443,6 +2452,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::MakeStorageMutable
         | DiagnosticNoteKind::WriteThroughBorrow
         | DiagnosticNoteKind::TakeOwnershipOrCopy
+        | DiagnosticNoteKind::BorrowUnsizedStorage
         | DiagnosticNoteKind::CheckActiveVariant
         | DiagnosticNoteKind::FinishBeforeSynchronousEnd
         | DiagnosticNoteKind::RestoreMovedPart
@@ -2899,6 +2909,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingConflictingBorrow => MessageTemplate::new(CHECKING_CONFLICTING_BORROW),
         DiagnosticKind::CheckingMissingMutationAuthority => MessageTemplate::new(CHECKING_MISSING_MUTATION_AUTHORITY),
         DiagnosticKind::CheckingMissingStorageOwnership => MessageTemplate::new(CHECKING_MISSING_STORAGE_OWNERSHIP),
+        DiagnosticKind::CheckingUnsizedValue => MessageTemplate::new(CHECKING_UNSIZED_VALUE),
         DiagnosticKind::CheckingInactiveUnionPayload => MessageTemplate::new(CHECKING_INACTIVE_UNION_PAYLOAD),
         DiagnosticKind::CheckingEscapingStorageDependency => MessageTemplate::new(CHECKING_ESCAPING_STORAGE_DEPENDENCY),
         DiagnosticKind::CheckingUndeclaredResultBorrow => MessageTemplate::new(CHECKING_UNDECLARED_RESULT_BORROW),
@@ -3604,6 +3615,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::MakeStorageMutable => MessageTemplate::new(NOTE_MAKE_STORAGE_MUTABLE),
         DiagnosticNoteKind::WriteThroughBorrow => MessageTemplate::new(NOTE_WRITE_THROUGH_BORROW),
         DiagnosticNoteKind::TakeOwnershipOrCopy => MessageTemplate::new(NOTE_TAKE_OWNERSHIP_OR_COPY),
+        DiagnosticNoteKind::BorrowUnsizedStorage => MessageTemplate::new(NOTE_BORROW_UNSIZED_STORAGE),
         DiagnosticNoteKind::CheckActiveVariant => MessageTemplate::new(NOTE_CHECK_ACTIVE_VARIANT),
         DiagnosticNoteKind::FinishBeforeSynchronousEnd => MessageTemplate::new(NOTE_FINISH_BEFORE_SYNCHRONOUS_END),
         DiagnosticNoteKind::RestoreMovedPart => MessageTemplate::new(NOTE_RESTORE_MOVED_PART),

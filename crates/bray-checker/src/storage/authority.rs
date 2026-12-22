@@ -92,6 +92,27 @@ where
             return Ok(None);
         }
 
+        let is_place = self.path_borrow(plan.access()).is_some()
+            || self
+                .storage
+                .resolved_projections(plan.access())
+                .is_some_and(|projections| !projections.is_empty());
+
+        // A slice or a trait view has no fixed size, so no storage can hold it as a value of its own. The value of a
+        // block or a call takes it from an expression inside, which has the error.
+        if is_place
+            && matches!(
+                self.storage.effective_purpose(plan),
+                StorageAccessPurpose::Move | StorageAccessPurpose::Copy
+            )
+            && matches!(
+                self.request.semantic_values().type_data(record.reached_type()),
+                TypeData::Slice(_) | TypeData::TraitView(_)
+            )
+        {
+            return Ok(Some(DiagnosticKind::CheckingUnsizedValue));
+        }
+
         // A raw place gets its authority from the trusted requirements of the access, not from the pointer's storage.
         if self
             .storage

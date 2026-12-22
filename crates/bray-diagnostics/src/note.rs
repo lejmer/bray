@@ -303,6 +303,7 @@ pub enum DiagnosticNoteKind {
     /// Assign through a binding's borrow with `.*` to change the value that it borrows.
     WriteThroughBorrow,
     TakeOwnershipOrCopy,
+    BorrowUnsizedStorage,
     CheckActiveVariant,
     FinishBeforeSynchronousEnd,
     RestoreMovedPart,
@@ -487,6 +488,7 @@ impl DiagnosticNoteKind {
             Self::MakeStorageMutable => "make_storage_mutable",
             Self::WriteThroughBorrow => "write_through_borrow",
             Self::TakeOwnershipOrCopy => "take_ownership_or_copy",
+            Self::BorrowUnsizedStorage => "borrow_unsized_storage",
             Self::CheckActiveVariant => "check_active_variant",
             Self::FinishBeforeSynchronousEnd => "finish_before_synchronous_end",
             Self::RestoreMovedPart => "restore_moved_part",

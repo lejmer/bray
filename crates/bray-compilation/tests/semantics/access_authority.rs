@@ -1,5 +1,6 @@
 use crate::test_support::compilation;
 use bray_diagnostics::{DiagnosticKind, SeverityKind};
+use bray_testing::assert_goal_state_diagnostic_kind;
 
 /// Returns the errors of a program with the functions in `source`.
 fn errors(source: &str) -> Vec<DiagnosticKind> {
@@ -89,6 +90,33 @@ fn only_owned_storage_gives_its_value_away() {
     ] {
         assert_eq!(errors(source), expected.into_iter().collect::<Vec<_>>(), "{source}");
     }
+}
+
+#[test]
+fn storage_without_a_fixed_size_is_no_value() {
+    for (body, count) in [
+        ("let part = values[1..2];", 1),
+        ("let part: [usize] = values[1..2];", 1),
+        ("_ = values[1..2];", 1),
+        ("let part = { yield values[1..2]; };", 1),
+        ("let pair = (values[1..2], 1);", 1),
+        (
+            "let part = if values[0] == 1 { yield values[1..2]; } else { yield values[0..1]; };",
+            2,
+        ),
+        ("let shared = &values[1..2]; let part = shared.*;", 1),
+        ("let part = &values[1..2]; let count = part.length();", 0),
+    ] {
+        let source = format!("func run(pos values: [usize; 3])\n{{\n    {body}\n}}");
+
+        assert_eq!(errors(&source), vec![DiagnosticKind::CheckingUnsizedValue; count], "{source}");
+    }
+
+    let compilation = compilation(
+        "module app; trait Read { func value() -> u32; } func run(pos reader: &view Read) { let held = reader.*; }",
+    );
+
+    assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), DiagnosticKind::CheckingUnsizedValue);
 }
 
 #[test]

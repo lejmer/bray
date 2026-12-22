@@ -176,6 +176,10 @@ const CONFLICTING_BORROW_OPERATION: &[MessageTemplatePart] = &[MessageTemplatePa
 const MISSING_MUTATION_AUTHORITY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this operation requires mutation authority",
 )];
+const UNSIZED_VALUE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this needs a value with a fixed size",
+)];
+
 const MISSING_STORAGE_OWNERSHIP: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this operation requires storage ownership",
 )];
@@ -424,6 +428,7 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::ConflictingBorrowOperation => MessageTemplate::new(CONFLICTING_BORROW_OPERATION),
         DiagnosticLabelKind::MissingMutationAuthority => MessageTemplate::new(MISSING_MUTATION_AUTHORITY),
         DiagnosticLabelKind::MissingStorageOwnership => MessageTemplate::new(MISSING_STORAGE_OWNERSHIP),
+        DiagnosticLabelKind::UnsizedValue => MessageTemplate::new(UNSIZED_VALUE),
         DiagnosticLabelKind::InactiveUnionPayload => MessageTemplate::new(&[MessageTemplatePart::Text(
             "match this variant before using its fields",
         )]),
