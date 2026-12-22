@@ -240,11 +240,7 @@ internal async func condition_waits_see_every_change()
     assert((try await read_mutex(&stage).start().join()) == 6);
 }
 
-internal async func take_turns(
-    pos stage: &std.sync.Mutex<u32>,
-    pos changed: &std.sync.ConditionVariable,
-    turn: u32
-)
+internal async func take_turns(pos stage: &std.sync.Mutex<u32>, pos changed: &std.sync.ConditionVariable, turn: u32)
 {
     let mut remaining: u32 = 3;
 

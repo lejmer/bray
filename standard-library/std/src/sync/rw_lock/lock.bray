@@ -98,10 +98,7 @@ struct RwLock<T>
     }
 
     internal trusted func acquire_write() -> RwLockWriteGuard<T>
-        ensures(
-            trusted std.sync.rw_lock.write.acquired(&result.acquisition),
-            !result.changing,
-        )
+        ensures(trusted std.sync.rw_lock.write.acquired(&result.acquisition), !result.changing)
     {
         internal std.sync.rw_lock.register_writer(&self.state);
 

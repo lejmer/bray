@@ -74,7 +74,10 @@ fn production_spin_lock_nullable_acquisition_retains_storage() {
 #[test]
 #[ignore = "tier:proof"]
 fn production_rw_lock_requires_distinct_acquisition_authority() {
-    for (kind, method, state) in [("Read", "read", ""), ("Write", "write", ", changing = false")] {
+    for (kind, method, state) in [
+        ("Read", "read", ""),
+        ("Write", "write", ", changing = false"),
+    ] {
         for (guard, nullable, valid) in [
             (
                 format!("{{ lock = &lock, acquisition = internal std.sync.rw_lock.Marker {{}}{state} }}"),
@@ -129,7 +132,10 @@ fn production_locks_require_the_end_of_every_change() {
     for (body, expected) in [
         ("let guard = mutex.lock(); let value = guard.get().*;", None),
         ("let mut guard = mutex.lock(); guard.get_mut().* = 9; guard.keep();", None),
-        ("let mut guard = mutex.lock(); guard.get_mut().* = 9; guard.keep(); guard.unlock();", None),
+        (
+            "let mut guard = mutex.lock(); guard.get_mut().* = 9; guard.keep(); guard.unlock();",
+            None,
+        ),
         ("let mut guard = mutex.lock(); guard.get_mut().* = 9;", unfinished),
         (
             "let mut guard = mutex.lock(); guard.get_mut().* = 9; if stop { return; } guard.keep();",

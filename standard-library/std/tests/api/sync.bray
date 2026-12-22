@@ -48,6 +48,7 @@ func synchronization_owners_guard_and_publish_values()
 
     // These two also hold whether a change is unfinished.
     assert(std.memory.size_of<std.sync.MutexGuard<u32>>() == 2 * std.memory.size_of<DataPointer<u8>>());
+
     assert(std.memory.size_of<std.sync.RwLockWriteGuard<u32>>() == 2 * std.memory.size_of<DataPointer<u8>>());
 
     let spin: std.sync.SpinLock<i32> = std.sync.SpinLock<i32>(1);
