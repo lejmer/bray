@@ -3,8 +3,8 @@ use std::sync::Arc;
 use bray_binder::SymbolQueryProvider;
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
-    ConstantTermData, GenericArgument, GenericConstraintObligationKey, GenericConstraintSatisfactionQuery,
-    GenericDeclarationTemplateQuery, ProofOutcome, SymbolQueryRequest,
+    ConstantTermData, ConstantValueKind, GenericArgument, GenericConstraintObligationKey,
+    GenericConstraintSatisfactionQuery, GenericDeclarationTemplateQuery, ProofOutcome, SymbolQueryRequest,
 };
 
 use super::super::Compilation;
@@ -93,6 +93,22 @@ impl Compilation {
                 SemanticQueryViolation::Unsupported(SemanticDataKind::GenericSubstitution),
             )
             .into());
+        }
+
+        let has_error = |term| match values.constant_term_data(term) {
+            ConstantTermData::Value(value) => {
+                matches!(values.constant_value_data(*value).kind(), ConstantValueKind::Error)
+            }
+            _ => false,
+        };
+
+        // The expression that has no value is reported where it is written.
+        if substitution
+            .bindings()
+            .iter()
+            .any(|binding| matches!(binding.argument(), GenericArgument::Constant(term) if has_error(term)))
+        {
+            return Ok(DiagnosticResult::without_diagnostics(ProofOutcome::Recovered));
         }
 
         let binding_context = self.binding_context(cancellation)?;

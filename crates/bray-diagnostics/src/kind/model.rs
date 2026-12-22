@@ -313,6 +313,8 @@ define_diagnostic_kinds! {
     BindingGenericArgumentCountMismatch,
     /// A generic type parameter receives source syntax that is not a type.
     BindingGenericArgumentMustBeType,
+    /// A generic constant parameter receives source syntax that can only be a type.
+    BindingGenericArgumentMustBeConstant,
     /// Explicit generic arguments are attached to a type form instead of a declaration name.
     BindingGenericApplicationRequiresName,
     /// An explicit box storage policy does not contain exactly one type.
@@ -957,6 +959,7 @@ impl DiagnosticKind {
             Self::BindingMalformedDirectiveArgument => 6015,
             Self::BindingGenericArgumentCountMismatch => 6017,
             Self::BindingGenericArgumentMustBeType => 6018,
+            Self::BindingGenericArgumentMustBeConstant => 6031,
             Self::BindingGenericApplicationRequiresName => 6019,
             Self::BindingInvalidBoxStoragePolicy => 6016,
             Self::BindingPanicArgumentCountMismatch => 6020,
@@ -1361,6 +1364,7 @@ impl DiagnosticKind {
             Self::BindingMalformedDirectiveArgument => "binding_malformed_directive_argument",
             Self::BindingGenericArgumentCountMismatch => "binding_generic_argument_count_mismatch",
             Self::BindingGenericArgumentMustBeType => "binding_generic_argument_must_be_type",
+            Self::BindingGenericArgumentMustBeConstant => "binding_generic_argument_must_be_constant",
             Self::BindingGenericApplicationRequiresName => "binding_generic_application_requires_name",
             Self::BindingInvalidBoxStoragePolicy => "binding_invalid_box_storage_policy",
             Self::BindingPanicArgumentCountMismatch => "binding_panic_argument_count_mismatch",

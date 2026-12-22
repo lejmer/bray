@@ -124,6 +124,15 @@ fn generic_application_errors_identify_the_source_and_required_correction() {
             "replace this argument with a type, such as bool or a declared type name",
         ),
         (
+            DiagnosticKind::BindingGenericArgumentMustBeConstant,
+            vec![DiagnosticArg::token_text(crate::test_support::snippet(
+                "&u8",
+            ))],
+            DiagnosticNoteKind::GenericArgumentRequiresConstant,
+            "generic argument '&u8' must be a constant",
+            "replace this argument with a constant value, such as 4 or the name of a constant",
+        ),
+        (
             DiagnosticKind::BindingGenericApplicationRequiresName,
             vec![DiagnosticArg::token_text(crate::test_support::snippet(
                 "(bool)",

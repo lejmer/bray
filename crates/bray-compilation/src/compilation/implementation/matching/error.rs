@@ -1,6 +1,6 @@
 use bray_symbols::ImplementationSymbolId;
 
-use super::ImplementationMatchError;
+use super::header::ImplementationMatchError;
 use crate::fact::FactQueryError;
 
 pub(in crate::compilation) fn implementation_match_query_error(

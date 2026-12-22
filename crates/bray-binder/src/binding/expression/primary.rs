@@ -31,6 +31,10 @@ impl ExpressionBinder {
         C: BindingQueryContext + ?Sized,
     {
         let Some(path) = syntax.path() else {
+            if !syntax.is_recovered() {
+                binder.add_diagnostic(crate::binding::type_expression::constant_argument_diagnostic(syntax));
+            }
+
             return self.push_error(binder, Some(syntax));
         };
 

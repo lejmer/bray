@@ -323,6 +323,18 @@ impl Parser {
                     continue;
                 }
 
+                // Only an expression has parentheses or brackets after a name, except in `T(Trait).Member`. The prefix
+                // of a name with generic arguments is their `<`.
+                if matches!(prefix, SyntaxKind::IdentifierToken | SyntaxKind::LessToken) {
+                    if kind == SyntaxKind::OpenBracketToken {
+                        return true;
+                    }
+
+                    if kind == SyntaxKind::OpenParenToken && !self.scan_ahead(Parser::scan_trait_qualification) {
+                        return true;
+                    }
+                }
+
                 if groups == 0 && (kind == SyntaxKind::CommaToken || terminators.contains(&kind)) {
                     return false;
                 }
@@ -342,6 +354,27 @@ impl Parser {
 
             depth.observe_grouping_or_angle(self.consume().kind());
         }
+    }
+}
+
+impl Parser {
+    /// Whether the next parentheses name the trait of a member, as in `T(Trait).Member`.
+    fn scan_trait_qualification(&mut self) -> bool {
+        self.consume();
+
+        if !self.at(SyntaxKind::IdentifierToken) {
+            return false;
+        }
+
+        self.parse_trait_application();
+
+        if !self.at(SyntaxKind::CloseParenToken) {
+            return false;
+        }
+
+        self.consume();
+
+        self.at(SyntaxKind::DotToken)
     }
 }
 
@@ -471,6 +504,35 @@ mod tests {
             );
 
             assert_eq!(expression.full_text().trim(), argument);
+        }
+    }
+
+    #[test]
+    fn calls_and_elements_are_constant_arguments() {
+        for (argument, is_type) in [
+            ("count()", false),
+            ("larger(larger(2))", false),
+            ("same<3>()", false),
+            ("limits.size()", false),
+            ("SIZES[0]", false),
+            ("pair().right", false),
+            ("pair(left, right).right", false),
+            ("T(Iterable).Element", true),
+            ("T(Convert<U>).Output", true),
+            ("List<T>(Iterable).Element", true),
+            ("func(pos value: T) -> List<T>", true),
+        ] {
+            let text = format!("< {argument}, T>");
+            let sources = source_store([text.as_str()]);
+            let mut parser = Parser::new(source(&sources, 0));
+            let list = parser.parse_generic_argument_list();
+            let arguments = list.generic_arguments().collect::<Vec<_>>();
+
+            assert_eq!(arguments.len(), 2, "{text}");
+            assert_eq!(arguments[0].type_expressions().count(), usize::from(is_type), "{text}");
+            assert_eq!(arguments[0].expressions().count(), usize::from(!is_type), "{text}");
+            assert_eq!(list.full_text(), text);
+            assert!(parser.finish().is_empty(), "{text}");
         }
     }
 

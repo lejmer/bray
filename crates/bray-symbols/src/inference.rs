@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bray_declarations::{ContainerId, DeclarationId, DeclarationKind, DeclarationTable, SyntaxAnchor};
 use bray_syntax::{
@@ -345,7 +345,11 @@ impl<'lookup> ParameterCollector<'lookup> {
 
     fn collect_constant_argument(&mut self, argument: &GenericArgumentSyntax) {
         for expression in argument.type_expressions() {
-            self.collect_paths(&expression, ParameterKind::Const);
+            match expression.path() {
+                Some(path) => self.collect_path(&path, ParameterKind::Const),
+                // The type in `Buffer<T>.SIZE` or `T(Sized).SIZE`.
+                None => self.collect_type_expression(expression),
+            }
         }
 
         for expression in argument.expressions() {
@@ -354,10 +358,32 @@ impl<'lookup> ParameterCollector<'lookup> {
     }
 
     fn collect_constant_expression(&mut self, expression: &ExpressionSyntax) {
+        let mut call_starts = BTreeSet::new();
+
         walk_syntax_node(expression, |event| {
             let SyntaxWalkEvent::EnterNode(node) = event else {
                 return SyntaxWalkControl::Continue;
             };
+
+            if let Some(expression) = ExpressionSyntax::cast_from(node) {
+                call_starts.extend(expression.call_operations().map(|call| call.full_range().start()));
+
+                let calls = expression.call_operations().collect::<Vec<_>>();
+
+                // The declaration that `Buffer<T>.SIZE` or `size<T>()` names decides how each argument is read.
+                let lists = expression
+                    .generic_argument_lists()
+                    .chain(calls.iter().flat_map(|call| call.generic_argument_lists()))
+                    .collect::<Vec<_>>();
+
+                for arguments in lists {
+                    self.collect_arguments(arguments, self.applied_declaration(&expression));
+                }
+            }
+
+            if GenericArgumentListSyntax::cast_from(node).is_some() {
+                return SyntaxWalkControl::SkipChildren;
+            }
 
             if let Some(path) = PathSyntax::cast_from(node) {
                 self.collect_path(&path, ParameterKind::Const);
@@ -365,8 +391,10 @@ impl<'lookup> ParameterCollector<'lookup> {
                 return SyntaxWalkControl::SkipChildren;
             }
 
-            // A name in an expression is the root of an access expression, as in `[T; count]`.
+            // A name in an expression is the root of an access expression, as in `[T; count]`. A name that is called, as
+            // in `[T; count()]`, is a function and never a parameter.
             if let Some(access) = AccessExpressionSyntax::cast_from(node)
+                && !call_starts.contains(&access.full_range().end())
                 && let Some(identifier) = access.identifier_token()
                 && let Some(text) = identifier.text(access.source().text())
             {
@@ -375,6 +403,13 @@ impl<'lookup> ParameterCollector<'lookup> {
 
             SyntaxWalkControl::Continue
         });
+    }
+
+    /// Returns the declaration that an expression calls or gives generic arguments to.
+    fn applied_declaration(&self, expression: &ExpressionSyntax) -> Option<AnySymbolId> {
+        let applied = expression.expressions().next()?.primary_expression()?.access_expression()?;
+
+        self.resolve_text(applied.identifier_token()?.text(applied.source().text())?)
     }
 
     fn collect_paths(&mut self, syntax: &impl bray_syntax::SyntaxWalkRoot, kind: ParameterKind) {
@@ -421,8 +456,10 @@ impl<'lookup> ParameterCollector<'lookup> {
     }
 
     fn resolve_path(&self, path: &PathSyntax) -> Option<AnySymbolId> {
-        let name = path_text(path)?;
+        self.resolve_text(path_text(path)?)
+    }
 
+    fn resolve_text(&self, name: &str) -> Option<AnySymbolId> {
         match self.lookup.resolve_name(name) {
             HeaderNameResolution::Unique(candidate) => Some(candidate),
             HeaderNameResolution::NotFound | HeaderNameResolution::Occupied => None,

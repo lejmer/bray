@@ -1,8 +1,9 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, SeverityKind,
 };
 use bray_source::{SourceSnapshot, SourceSpan, TextRange};
-use bray_syntax::SourceSyntaxNode;
+use bray_syntax::{SourceSyntaxNode, TypeExpressionSyntax};
 
 /// Reports the exact required and supplied argument counts at a source generic application.
 ///
@@ -69,6 +70,16 @@ pub(super) fn source_diagnostic(syntax: &impl SourceSyntaxNode, kind: Diagnostic
 
 fn span_diagnostic(span: SourceSpan, kind: DiagnosticKind) -> Diagnostic {
     Diagnostic::new(DiagnosticId::new(span.range().start().bytes()), kind, SeverityKind::Error).with_primary_span(span)
+}
+
+/// Reports a type, such as `[u8; 4]`, that stands where a generic parameter takes a constant.
+pub(in crate::binding) fn constant_argument_diagnostic(syntax: &TypeExpressionSyntax) -> Diagnostic {
+    generic_diagnostic(
+        syntax.source(),
+        syntax.range(),
+        DiagnosticKind::BindingGenericArgumentMustBeConstant,
+    )
+    .with_note(DiagnosticNote::new(DiagnosticNoteKind::GenericArgumentRequiresConstant))
 }
 
 pub(super) fn generic_diagnostic(source: &SourceSnapshot, reference: TextRange, kind: DiagnosticKind) -> Diagnostic {

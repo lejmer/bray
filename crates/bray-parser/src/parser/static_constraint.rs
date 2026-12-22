@@ -60,11 +60,6 @@ impl Parser {
             return true;
         }
 
-        if !names_trait_member(&left) {
-            return false;
-        }
-
-        // `x(y).z` is also the field of what a call returns, so the other side has to say which one it is.
         self.expect(SyntaxKind::EqualsEqualsToken);
 
         let mut at_right_boundary = |parser: &mut Parser| {
@@ -74,7 +69,13 @@ impl Parser {
 
         let right = self.parse_type_expression_until(&mut at_right_boundary);
 
-        at_right_boundary(self) && has_explicit_type_syntax(&right)
+        if !at_right_boundary(self) {
+            return false;
+        }
+
+        // A name can stand for a type or a value, and so can `x(y).z`, which is also the field of what a call returns.
+        // The other side then has to say which one it is, and `[x; 8]` says so only for a type member.
+        has_type_only_syntax(&right) || names_trait_member(&left) && has_explicit_type_syntax(&right)
     }
 
     fn parse_explicit_type_equality(&mut self, at_boundary: ContractBoundary) -> ExpressionSyntax {
@@ -120,6 +121,17 @@ fn has_explicit_type_syntax(syntax: &TypeExpressionSyntax) -> bool {
         || syntax.view_keyword().is_some()
         || syntax.open_bracket_token().is_some()
         || syntax.open_paren_token().is_some()
+}
+
+/// Whether no value has the syntax of a type.
+fn has_type_only_syntax(syntax: &TypeExpressionSyntax) -> bool {
+    syntax.func_keyword().is_some()
+        || syntax.view_keyword().is_some()
+        || syntax.unit_keyword().is_some()
+        // `box(x)` constructs a box.
+        || syntax.box_keyword().is_some()
+            && syntax.type_expressions().all(|target| target.open_paren_token().is_none())
+        || syntax.type_expressions().any(|part| has_type_only_syntax(&part))
 }
 
 /// Whether a type names a member of a trait application. Without one, `x(y)` is a call and no type.
@@ -188,9 +200,17 @@ mod tests {
             ("I(Iterable).Element == &u32", 2, 0),
             ("List<I> == I", 2, 0),
             ("&I == &u32", 2, 0),
+            ("[I; 8] == I", 2, 0),
+            ("I == box u32", 2, 0),
+            ("I == box[Heap] [u32; 8]", 2, 0),
+            ("I == [&view Iterable; 2]", 2, 0),
+            ("I == func(pos value: u32) -> u32", 2, 0),
             // The binder decides about these, since names don't say what they are.
             ("I(Iterable).Element == u32", 0, 2),
             ("I == u32", 0, 2),
+            ("I == [u32; 8]", 0, 2),
+            ("I == u32?", 0, 2),
+            ("I == box(N)", 0, 2),
             ("same(N) == 7", 0, 2),
             ("pair(N).left == 7", 0, 2),
             ("7 == pair(N).left", 0, 2),

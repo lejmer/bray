@@ -1048,6 +1048,16 @@ const NOTE_GENERIC_ARGUMENT_COUNT_MUST_MATCH: &[MessageTemplatePart] = &[Message
     "supply one generic argument for each declared generic parameter",
 )];
 
+const BINDING_GENERIC_ARGUMENT_MUST_BE_CONSTANT: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("generic argument "),
+    MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
+    MessageTemplatePart::Text(" must be a constant"),
+];
+
+const NOTE_GENERIC_ARGUMENT_REQUIRES_CONSTANT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "replace this argument with a constant value, such as 4 or the name of a constant",
+)];
+
 const NOTE_GENERIC_ARGUMENT_REQUIRES_TYPE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "replace this argument with a type, such as bool or a declared type name",
 )];
@@ -2484,6 +2494,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ModuleDependencyRequiresUsing
         | DiagnosticNoteKind::RemoveUnusedUsing
         | DiagnosticNoteKind::GenericArgumentRequiresType
+        | DiagnosticNoteKind::GenericArgumentRequiresConstant
         | DiagnosticNoteKind::GenericApplicationRequiresDeclaredName
         | DiagnosticNoteKind::SelfRequiresEnclosingType
         | DiagnosticNoteKind::NameInputAfterOld
@@ -3210,6 +3221,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplate::new(BINDING_GENERIC_APPLICATION_REQUIRES_NAME)
         }
         DiagnosticKind::BindingGenericArgumentMustBeType => MessageTemplate::new(BINDING_GENERIC_ARGUMENT_MUST_BE_TYPE),
+        DiagnosticKind::BindingGenericArgumentMustBeConstant => {
+            MessageTemplate::new(BINDING_GENERIC_ARGUMENT_MUST_BE_CONSTANT)
+        }
         DiagnosticKind::BindingMalformedDirectiveArgument => MessageTemplate::new(BINDING_MALFORMED_DIRECTIVE_ARGUMENT),
         DiagnosticKind::CheckingDuplicateModuleContributionDirective => {
             MessageTemplate::new(CHECKING_DUPLICATE_MODULE_CONTRIBUTION_DIRECTIVE)
@@ -3414,9 +3428,6 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             MessageTemplate::new(NOTE_MODULE_DEPENDENCY_REQUIRES_USING)
         }
         DiagnosticNoteKind::RemoveUnusedUsing => MessageTemplate::new(NOTE_REMOVE_UNUSED_USING),
-        DiagnosticNoteKind::GenericArgumentCountMustMatch => {
-            MessageTemplate::new(NOTE_GENERIC_ARGUMENT_COUNT_MUST_MATCH)
-        }
         DiagnosticNoteKind::PanicRequiresOneMessage => MessageTemplate::new(NOTE_PANIC_REQUIRES_ONE_MESSAGE),
         DiagnosticNoteKind::PanicMessageRequiresPositionalArgument => {
             MessageTemplate::new(NOTE_PANIC_MESSAGE_REQUIRES_POSITIONAL_ARGUMENT)
@@ -3426,9 +3437,6 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::WritePathFromOld => MessageTemplate::new(NOTE_WRITE_PATH_FROM_OLD),
         DiagnosticNoteKind::KeepEarlierValueInBody => MessageTemplate::new(NOTE_KEEP_EARLIER_VALUE_IN_BODY),
         DiagnosticNoteKind::SelfMemberBelongsToOld => MessageTemplate::new(NOTE_SELF_MEMBER_BELONGS_TO_OLD),
-        DiagnosticNoteKind::GenericApplicationRequiresDeclaredName => {
-            MessageTemplate::new(NOTE_GENERIC_APPLICATION_REQUIRES_DECLARED_NAME)
-        }
         DiagnosticNoteKind::GenericArgumentRequiresType => MessageTemplate::new(NOTE_GENERIC_ARGUMENT_REQUIRES_TYPE),
         DiagnosticNoteKind::DirectiveArgumentMustHaveCompleteForm => {
             MessageTemplate::new(NOTE_DIRECTIVE_ARGUMENT_MUST_HAVE_COMPLETE_FORM)
@@ -3462,14 +3470,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::ShareProductStatic
         | DiagnosticNoteKind::FixStaticSelfReferenceArguments
         | DiagnosticNoteKind::MeetStaticConstraints => static_note_template(kind),
-        DiagnosticNoteKind::MoveConditionToType => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "state the condition on the type, or move `destruct` and `finalize` to an implementation without a `with` clause",
-        )]),
-        DiagnosticNoteKind::ContainSameOrSmallerTypes => MessageTemplate::new(NOTE_CONTAIN_SAME_OR_SMALLER_TYPES),
         DiagnosticNoteKind::DropTotalOrTakeAnotherType => MessageTemplate::new(NOTE_DROP_TOTAL_OR_TAKE_ANOTHER_TYPE),
         DiagnosticNoteKind::KeepSharedOwnerOutside => MessageTemplate::new(NOTE_KEEP_SHARED_OWNER_OUTSIDE),
-        DiagnosticNoteKind::TypeLayoutDirectiveForms => MessageTemplate::new(NOTE_TYPE_LAYOUT_DIRECTIVE_FORMS),
-        DiagnosticNoteKind::UnionTagDirectiveForms => MessageTemplate::new(NOTE_UNION_TAG_DIRECTIVE_FORMS),
         DiagnosticNoteKind::PredicateControlFlowRequiresConstHelper => {
             MessageTemplate::new(&[MessageTemplatePart::Text(
                 "move this control flow into a const function and call it from the predicate",
@@ -3487,9 +3489,6 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::CompileTimeRequirementEvidenceRequired
         | DiagnosticNoteKind::TrustedWitnessTransferRequired
         | DiagnosticNoteKind::FalseAssertedCondition => requirement_note_template(kind),
-        DiagnosticNoteKind::StoredTypeRequiresIndirection => {
-            MessageTemplate::new(NOTE_STORED_TYPE_REQUIRES_INDIRECTION)
-        }
         DiagnosticNoteKind::SelectionMustBeDisambiguated => MessageTemplate::new(NOTE_SELECTION_MUST_BE_DISAMBIGUATED),
         DiagnosticNoteKind::PropagationBoundaryMustMatch => MessageTemplate::new(NOTE_PROPAGATION_BOUNDARY_MUST_MATCH),
         DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement
@@ -3600,6 +3599,57 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::RestoreMovedPart => MessageTemplate::new(NOTE_RESTORE_MOVED_PART),
         DiagnosticNoteKind::StoreCleanupValueElsewhere => MessageTemplate::new(NOTE_STORE_CLEANUP_VALUE_ELSEWHERE),
         DiagnosticNoteKind::LimitDestructorCallEffects => MessageTemplate::new(NOTE_LIMIT_DESTRUCTOR_CALL_EFFECTS),
+        DiagnosticNoteKind::EndValueBeforeAwait => MessageTemplate::new(NOTE_END_VALUE_BEFORE_AWAIT),
+        DiagnosticNoteKind::ShrinkCursorBeforeElement => MessageTemplate::new(NOTE_SHRINK_CURSOR_BEFORE_ELEMENT),
+        DiagnosticNoteKind::MarkTrustedPredicate => MessageTemplate::new(NOTE_MARK_TRUSTED_PREDICATE),
+        DiagnosticNoteKind::GenericArgumentCountMustMatch
+        | DiagnosticNoteKind::GenericApplicationRequiresDeclaredName
+        | DiagnosticNoteKind::GenericArgumentRequiresConstant
+        | DiagnosticNoteKind::MoveConditionToType
+        | DiagnosticNoteKind::ContainSameOrSmallerTypes
+        | DiagnosticNoteKind::TypeLayoutDirectiveForms
+        | DiagnosticNoteKind::UnionTagDirectiveForms
+        | DiagnosticNoteKind::StoredTypeRequiresIndirection
+        | DiagnosticNoteKind::StateConditionForTypeParameters
+        | DiagnosticNoteKind::CallNeedsTypeCondition
+        | DiagnosticNoteKind::ChangeFieldTypeOrStateCondition
+        | DiagnosticNoteKind::MeetTypeConstraints
+        | DiagnosticNoteKind::StoreRecursiveFieldIndirectly => type_note_template(kind),
+        DiagnosticNoteKind::ImplementForSatisfyingTypes
+        | DiagnosticNoteKind::MeetMemberImplementation
+        | DiagnosticNoteKind::SeparateOverlappingImplementations
+        | DiagnosticNoteKind::GroupImplementationOverloads
+        | DiagnosticNoteKind::ListMatchingImplementations
+        | DiagnosticNoteKind::ListInOneOverloadFamily
+        | DiagnosticNoteKind::DistinguishOverloadArms
+        | DiagnosticNoteKind::ImplementFiniteIterator
+        | DiagnosticNoteKind::NeedTraitForSmallerTypes
+        | DiagnosticNoteKind::ImplementRefinedTrait
+        | DiagnosticNoteKind::UseBuiltInImplementation => implementation_note_template(kind),
+    }
+}
+
+/// Returns the notes about types, their arguments and their conditions.
+const fn type_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
+    match kind {
+        DiagnosticNoteKind::GenericArgumentCountMustMatch => {
+            MessageTemplate::new(NOTE_GENERIC_ARGUMENT_COUNT_MUST_MATCH)
+        }
+        DiagnosticNoteKind::GenericApplicationRequiresDeclaredName => {
+            MessageTemplate::new(NOTE_GENERIC_APPLICATION_REQUIRES_DECLARED_NAME)
+        }
+        DiagnosticNoteKind::GenericArgumentRequiresConstant => {
+            MessageTemplate::new(NOTE_GENERIC_ARGUMENT_REQUIRES_CONSTANT)
+        }
+        DiagnosticNoteKind::MoveConditionToType => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "state the condition on the type, or move `destruct` and `finalize` to an implementation without a `with` clause",
+        )]),
+        DiagnosticNoteKind::ContainSameOrSmallerTypes => MessageTemplate::new(NOTE_CONTAIN_SAME_OR_SMALLER_TYPES),
+        DiagnosticNoteKind::TypeLayoutDirectiveForms => MessageTemplate::new(NOTE_TYPE_LAYOUT_DIRECTIVE_FORMS),
+        DiagnosticNoteKind::UnionTagDirectiveForms => MessageTemplate::new(NOTE_UNION_TAG_DIRECTIVE_FORMS),
+        DiagnosticNoteKind::StoredTypeRequiresIndirection => {
+            MessageTemplate::new(NOTE_STORED_TYPE_REQUIRES_INDIRECTION)
+        }
         DiagnosticNoteKind::StateConditionForTypeParameters => {
             MessageTemplate::new(NOTE_STATE_CONDITION_FOR_TYPE_PARAMETERS)
         }
@@ -3607,8 +3657,18 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::ChangeFieldTypeOrStateCondition => {
             MessageTemplate::new(NOTE_CHANGE_FIELD_TYPE_OR_STATE_CONDITION)
         }
-        DiagnosticNoteKind::ImplementForSatisfyingTypes => MessageTemplate::new(NOTE_IMPLEMENT_FOR_SATISFYING_TYPES),
         DiagnosticNoteKind::MeetTypeConstraints => MessageTemplate::new(NOTE_MEET_TYPE_CONSTRAINTS),
+        DiagnosticNoteKind::StoreRecursiveFieldIndirectly => {
+            MessageTemplate::new(NOTE_STORE_RECURSIVE_FIELD_INDIRECTLY)
+        }
+        _ => panic!("only a note about types has a template here"),
+    }
+}
+
+/// Returns the notes about traits and their implementations.
+const fn implementation_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
+    match kind {
+        DiagnosticNoteKind::ImplementForSatisfyingTypes => MessageTemplate::new(NOTE_IMPLEMENT_FOR_SATISFYING_TYPES),
         DiagnosticNoteKind::MeetMemberImplementation => MessageTemplate::new(NOTE_MEET_MEMBER_IMPLEMENTATION),
         DiagnosticNoteKind::SeparateOverlappingImplementations => {
             MessageTemplate::new(NOTE_SEPARATE_OVERLAPPING_IMPLEMENTATIONS)
@@ -3617,16 +3677,11 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::ListMatchingImplementations => MessageTemplate::new(NOTE_LIST_MATCHING_IMPLEMENTATIONS),
         DiagnosticNoteKind::ListInOneOverloadFamily => MessageTemplate::new(NOTE_LIST_IN_ONE_OVERLOAD_FAMILY),
         DiagnosticNoteKind::DistinguishOverloadArms => MessageTemplate::new(NOTE_DISTINGUISH_OVERLOAD_ARMS),
-        DiagnosticNoteKind::StoreRecursiveFieldIndirectly => {
-            MessageTemplate::new(NOTE_STORE_RECURSIVE_FIELD_INDIRECTLY)
-        }
-        DiagnosticNoteKind::EndValueBeforeAwait => MessageTemplate::new(NOTE_END_VALUE_BEFORE_AWAIT),
-        DiagnosticNoteKind::ShrinkCursorBeforeElement => MessageTemplate::new(NOTE_SHRINK_CURSOR_BEFORE_ELEMENT),
         DiagnosticNoteKind::ImplementFiniteIterator => MessageTemplate::new(NOTE_IMPLEMENT_FINITE_ITERATOR),
         DiagnosticNoteKind::NeedTraitForSmallerTypes => MessageTemplate::new(NOTE_NEED_TRAIT_FOR_SMALLER_TYPES),
         DiagnosticNoteKind::ImplementRefinedTrait => MessageTemplate::new(NOTE_IMPLEMENT_REFINED_TRAIT),
-        DiagnosticNoteKind::MarkTrustedPredicate => MessageTemplate::new(NOTE_MARK_TRUSTED_PREDICATE),
         DiagnosticNoteKind::UseBuiltInImplementation => MessageTemplate::new(NOTE_USE_BUILT_IN_IMPLEMENTATION),
+        _ => panic!("only a note about implementations has a template here"),
     }
 }
 

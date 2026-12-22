@@ -97,14 +97,13 @@ impl Compilation {
             .substitute_type(actual, instance.substitution())
             .map_err(FactQueryError::SemanticValueStore)?;
 
-        let matched = super::implementation::match_implementation_subject(
+        let matched = self.match_implementation_subject(
             implementation.into(),
             generic.value().parameters(),
             pattern,
             actual,
-            values,
-        )
-        .map_err(|error| super::implementation::implementation_match_query_error(implementation.into(), error))?;
+            binding.cancellation(),
+        )?;
 
         let substitution = matched
             .map(|matched| {

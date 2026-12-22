@@ -1,12 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_symbols::{
-    CallableTypeData, GenericArgument, GenericParameterSymbolId, GenericSubstitutionData, GenericSubstitutionId,
-    GenericSubstitutionShapeError, ImplementationSymbolId, SemanticValueStore, SemanticValueStoreError,
-    TraitApplicationId, TypeData, TypeId,
+    CallableTypeData, ConstantTermData, ConstantTermId, ConstantValueKind, GenericArgument, GenericParameterSymbolId,
+    GenericSubstitutionData, GenericSubstitutionId, GenericSubstitutionShapeError, ImplementationSymbolId,
+    SemanticValueStore, SemanticValueStoreError, TraitApplicationId, TypeData, TypeId,
 };
-
-use super::super::index::ImplementationHeader;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) enum ImplementationMatchError {
@@ -20,43 +18,66 @@ impl From<SemanticValueStoreError> for ImplementationMatchError {
     }
 }
 
-pub(in crate::compilation::implementation) fn match_implementation_header(
-    header: &ImplementationHeader,
-    subject: TypeId,
-    trait_application: TraitApplicationId,
-    values: &SemanticValueStore,
-) -> Result<Option<GenericSubstitutionId>, ImplementationMatchError> {
-    let mut matcher = HeaderMatcher::new(header.parameters(), values);
-
-    if !matcher.match_type(header.subject(), subject)?
-        || !matcher.match_trait_application(header.trait_application(), trait_application)?
-    {
-        return Ok(None);
-    }
-
-    matcher.finish(header.implementation(), header.parameters())
+/// The types that an implementation header and a use of it have in common.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct HeaderTypes {
+    pub(super) subject: TypeId,
+    pub(super) trait_application: Option<TraitApplicationId>,
 }
 
-pub(in crate::compilation) fn match_implementation_subject(
+/// How an implementation header relates to the types of a use.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum HeaderMatch {
+    Applies(GenericSubstitutionId),
+    Differs,
+    /// Only constants differ, and one of them has no value yet, such as `3 + 1`.
+    NeedsValues,
+}
+
+impl HeaderMatch {
+    pub(super) fn substitution(self) -> Option<GenericSubstitutionId> {
+        match self {
+            Self::Applies(substitution) => Some(substitution),
+            Self::Differs | Self::NeedsValues => None,
+        }
+    }
+}
+
+pub(super) fn match_header(
     implementation: ImplementationSymbolId,
     parameters: &[GenericParameterSymbolId],
-    pattern: TypeId,
-    actual: TypeId,
+    pattern: HeaderTypes,
+    actual: HeaderTypes,
     values: &SemanticValueStore,
-) -> Result<Option<GenericSubstitutionId>, ImplementationMatchError> {
+) -> Result<HeaderMatch, ImplementationMatchError> {
     let mut matcher = HeaderMatcher::new(parameters, values);
 
-    if !matcher.match_type(pattern, actual)? {
-        return Ok(None);
+    let is_match = matcher.match_type(pattern.subject, actual.subject)?
+        && match (pattern.trait_application, actual.trait_application) {
+            (Some(pattern), Some(actual)) => matcher.match_trait_application(pattern, actual)?,
+            _ => true,
+        };
+
+    if !is_match {
+        return Ok(HeaderMatch::Differs);
     }
 
-    matcher.finish(implementation, parameters)
+    if matcher.needs_values {
+        return Ok(HeaderMatch::NeedsValues);
+    }
+
+    Ok(match matcher.finish(implementation, parameters)? {
+        Some(substitution) => HeaderMatch::Applies(substitution),
+        None => HeaderMatch::Differs,
+    })
 }
 
 pub(super) struct HeaderMatcher<'values> {
     pub(super) parameters: BTreeSet<GenericParameterSymbolId>,
     pub(super) arguments: BTreeMap<GenericParameterSymbolId, GenericArgument>,
     pub(super) values: &'values SemanticValueStore,
+    /// Whether constants differ that only their values can compare. They count as equal until then.
+    needs_values: bool,
 }
 
 impl<'values> HeaderMatcher<'values> {
@@ -65,6 +86,7 @@ impl<'values> HeaderMatcher<'values> {
             parameters: parameters.iter().copied().collect(),
             arguments: BTreeMap::new(),
             values,
+            needs_values: false,
         }
     }
 
@@ -174,7 +196,7 @@ impl<'values> HeaderMatcher<'values> {
                     return Ok(false);
                 }
 
-                self.match_constant(*pattern_length, *actual_length)
+                self.match_constant_part(*pattern_length, *actual_length)
             }
             (TypeData::Slice(pattern), TypeData::Slice(actual))
             | (TypeData::Nullable(pattern), TypeData::Nullable(actual))
@@ -302,10 +324,46 @@ impl<'values> HeaderMatcher<'values> {
         match (pattern, actual) {
             (GenericArgument::Type(pattern), GenericArgument::Type(actual)) => self.match_type(pattern, actual),
             (GenericArgument::Constant(pattern), GenericArgument::Constant(actual)) => {
-                self.match_constant(pattern, actual)
+                self.match_constant_part(pattern, actual)
             }
             _ => Ok(false),
         }
+    }
+
+    /// Matches a constant argument or the length of an array type.
+    fn match_constant_part(
+        &mut self,
+        pattern: ConstantTermId,
+        actual: ConstantTermId,
+    ) -> Result<bool, SemanticValueStoreError> {
+        if self.match_constant(pattern, actual)? {
+            return Ok(true);
+        }
+
+        // A literal of a target-sized type is no value until it is evaluated.
+        let have_same_form = matches!(
+            (self.values.constant_term_data(pattern), self.values.constant_term_data(actual)),
+            (ConstantTermData::Value(_), ConstantTermData::Value(_))
+                | (ConstantTermData::IntegerLiteral { .. }, ConstantTermData::IntegerLiteral { .. })
+        );
+
+        let is_error = |term| {
+            matches!(
+                self.values.constant_term_data(term),
+                ConstantTermData::Value(value)
+                    if matches!(self.values.constant_value_data(*value).kind(), ConstantValueKind::Error)
+            )
+        };
+
+        let needs_values = is_error(pattern)
+            || is_error(actual)
+            || !have_same_form
+                && self.values.constant_term_is_closed(pattern)
+                && self.values.constant_term_is_closed(actual);
+
+        self.needs_values |= needs_values;
+
+        Ok(needs_values)
     }
 
     pub(super) fn bind(&mut self, parameter: GenericParameterSymbolId, argument: GenericArgument) -> bool {
@@ -328,7 +386,7 @@ mod tests {
         SymbolId, TypeData,
     };
 
-    use super::{HeaderMatcher, match_implementation_subject};
+    use super::{HeaderMatcher, HeaderTypes, match_header};
 
     #[test]
     fn equal_generic_parameters_are_recorded_as_substitution_arguments() {
@@ -411,7 +469,9 @@ mod tests {
 
         assert!(
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                match_implementation_subject(implementation, &[], pattern, pattern, &second)
+                let types = HeaderTypes { subject: pattern, trait_application: None };
+
+                match_header(implementation, &[], types, types, &second)
             }))
             .is_err()
         );

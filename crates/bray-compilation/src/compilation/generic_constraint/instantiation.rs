@@ -272,8 +272,12 @@ impl Compilation {
             .resolve_symbol_query(SymbolQueryRequest::<ImplementationCoherenceQuery>::new(implementation))
             .map_err(binding_query_error)?;
 
-        // A header with errors was reported where it is written.
         if coherence.diagnostics().has_errors() {
+            // A header that needs its own implementation has constants with a value but no type.
+            if !diagnostics.has_errors() {
+                diagnostics.add_range(coherence.diagnostics().iter().cloned());
+            }
+
             return Ok(diagnostics);
         }
 
@@ -532,12 +536,17 @@ impl Compilation {
                 continue;
             };
 
-            let outcome = self.generic_constraint_satisfaction_with_cancellation(
+            let outcome = match self.generic_constraint_satisfaction_with_cancellation(
                 GenericConstraintObligationKey::new(application.owner, application.substitution),
                 cancellation,
-            )?;
+            ) {
+                Ok(outcome) => *outcome.value(),
+                // The clause itself names the type, as in `with(N == Loop<1>.SIZE)`. Every other use checks it.
+                Err(FactQueryError::Cycle(_)) => continue,
+                Err(error) => return Err(error),
+            };
 
-            if *outcome.value() == ProofOutcome::Disproven && !failed.contains(&application.ty) {
+            if outcome == ProofOutcome::Disproven && !failed.contains(&application.ty) {
                 failed.push(application.ty);
             }
         }
