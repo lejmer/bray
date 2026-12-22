@@ -30,6 +30,7 @@ mod circular_borrows;
 mod cleanup;
 mod comparison;
 mod complex_literals;
+mod computed_arguments;
 mod condition_refinements;
 mod confined_execution;
 mod const_bodies;

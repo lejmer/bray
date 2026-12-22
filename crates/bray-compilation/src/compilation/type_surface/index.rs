@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_symbols::{
-    ImplementationCoherenceQuery, ImplementationSymbolId, InherentImplementationSymbolId, NamedTypeSymbolId,
-    SymbolOrigin, SymbolQueryRequest, TypeData,
+    ImplementationSubjectQuery, ImplementationSymbolId, InherentImplementationSymbolId, NamedTypeSymbolId,
+    SemanticValueStore, SymbolOrigin, SymbolQueryRequest, TypeData, TypeExpressionTemplate, TypeId,
 };
 
 use super::aggregation::sort_symbols_by_key;
@@ -91,30 +91,30 @@ impl Compilation {
                         continue;
                     }
 
-                    imported.value().subject().ty()
+                    named_type(binding_context.semantic_values(), imported.value().subject().ty())
                 }
                 None => {
-                    let coherence = binding_context
-                        .resolve_symbol_query(SymbolQueryRequest::<ImplementationCoherenceQuery>::new(
+                    // Checking the constants in a header can look for members of other types, so they wait.
+                    let subject = binding_context
+                        .resolve_symbol_query(SymbolQueryRequest::<ImplementationSubjectQuery>::new(
                             ImplementationSymbolId::from(implementation),
                         ))
                         .map_err(binder::binding_query_error)?;
 
-                    if coherence.value().trait_application().is_some() {
-                        continue;
+                    match subject.value().ty() {
+                        TypeExpressionTemplate::Named { definition, .. } => Some(*definition),
+                        TypeExpressionTemplate::Resolved(ty)
+                        | TypeExpressionTemplate::InherentTypeMember { ty, .. } => {
+                            named_type(binding_context.semantic_values(), *ty)
+                        }
+                        _ => None,
                     }
-
-                    coherence.value().subject()
                 }
             };
 
-            let data = binding_context.semantic_values().type_data(subject);
-
-            let TypeData::Named { definition, .. } = data else {
-                continue;
-            };
-
-            by_subject.entry(*definition).or_default().push(implementation);
+            if let Some(subject) = subject {
+                by_subject.entry(subject).or_default().push(implementation);
+            }
         }
 
         Ok(InherentImplementationAssociationIndex {
@@ -123,5 +123,12 @@ impl Compilation {
                 .map(|(subject, implementations)| (subject, implementations.into()))
                 .collect(),
         })
+    }
+}
+
+fn named_type(values: &SemanticValueStore, ty: TypeId) -> Option<NamedTypeSymbolId> {
+    match values.type_data(ty) {
+        TypeData::Named { definition, .. } => Some(*definition),
+        _ => None,
     }
 }

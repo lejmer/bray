@@ -91,6 +91,12 @@ impl ImplementationHeader {
         self.tuple_elements
     }
 
+    /// Returns this header with another spelling of the same subject and trait application.
+    pub(super) fn with_application(&self, subject: TypeId, trait_application: TraitApplicationId) -> Self {
+        // The other parts of a header are shared.
+        Self { subject, trait_application, ..self.clone() }
+    }
+
     pub(super) const fn key(&self) -> &SymbolKey {
         &self.key
     }

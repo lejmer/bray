@@ -62,7 +62,7 @@ where
         Err(error) => return CheckerOutcome::from_query_error(error),
     };
 
-    add_unresolved_diagnostics(request, &finished.unresolved, deferred, &mut diagnostics);
+    add_unresolved_diagnostics(request, &finished.unresolved, &finished.results, deferred, &mut diagnostics);
 
     for (expression, result) in &finished.results {
         if result.is_recovered() {

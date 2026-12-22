@@ -15,10 +15,7 @@ use bray_syntax::GenericArgumentListSyntax;
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error, type_binder};
 use crate::compilation::checker::CompilationCheckerContext;
-use crate::compilation::implementation::{
-    implementation_callable_instance, implementation_fulfillments, implementation_match_query_error,
-    match_implementation_subject,
-};
+use crate::compilation::implementation::{implementation_callable_instance, implementation_fulfillments};
 use crate::compilation::operation::OperationSubject;
 use crate::compilation::{SemanticDataKind, SemanticQueryViolation};
 use crate::fact::FactQueryError;
@@ -83,18 +80,15 @@ impl Compilation {
                     continue;
                 };
 
-                let substitution = match match_implementation_subject(
+                let Some(substitution) = self.match_implementation_subject(
                     header.implementation(),
                     header.parameters(),
                     header.subject(),
                     subject_type,
-                    values,
-                ) {
-                    Ok(Some(substitution)) => substitution,
-                    Ok(None) => continue,
-                    Err(error) => {
-                        return Err(implementation_match_query_error(header.implementation(), error));
-                    }
+                    binding_context.cancellation(),
+                )?
+                else {
+                    continue;
                 };
 
                 let application = values

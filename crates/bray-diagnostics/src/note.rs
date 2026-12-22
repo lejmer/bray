@@ -106,6 +106,8 @@ pub enum DiagnosticNoteKind {
     RemoveUnusedUsing,
     /// Supply type syntax to a generic type parameter.
     GenericArgumentRequiresType,
+    /// Supply a constant to a generic constant parameter.
+    GenericArgumentRequiresConstant,
     /// Attach generic arguments directly to a declaration name.
     GenericApplicationRequiresDeclaredName,
     /// `Self` names the enclosing type, trait or implementation.
@@ -383,6 +385,7 @@ impl DiagnosticNoteKind {
             Self::ModuleDependencyRequiresUsing => "module_dependency_requires_using",
             Self::RemoveUnusedUsing => "remove_unused_using",
             Self::GenericArgumentRequiresType => "generic_argument_requires_type",
+            Self::GenericArgumentRequiresConstant => "generic_argument_requires_constant",
             Self::GenericApplicationRequiresDeclaredName => "generic_application_requires_declared_name",
             Self::SelfRequiresEnclosingType => "self_requires_enclosing_type",
             Self::TypeInferenceNeedsConstraint => "type_inference_needs_constraint",

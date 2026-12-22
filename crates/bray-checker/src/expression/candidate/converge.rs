@@ -235,12 +235,13 @@ where
             CheckerOutcome::Complete(result) => {
                 let (selection, selection_diagnostics) = result.into_parts();
 
-                let is_argument_reported = has_reported_argument(
-                    request,
-                    types,
-                    || type_diagnostics.errors().chain(name_diagnostics.errors()),
-                    prepared_call,
-                );
+                let is_explained = has_recovered_member(request, types, prepared_call)
+                    || has_reported_argument(
+                        request,
+                        types,
+                        || type_diagnostics.errors().chain(name_diagnostics.errors()),
+                        prepared_call,
+                    );
 
                 for diagnostic in selection_diagnostics {
                     let is_rejected = diagnostic.kind() == DiagnosticKind::CheckingNoApplicableCandidate;
@@ -253,8 +254,8 @@ where
 
                             diagnostics.add(explained(request, diagnostic, rejection)?);
                         }
-                        // Nothing says which types the call needs while an argument has none.
-                        None if is_rejected && is_argument_reported => {}
+                        // Nothing says what the call needs while its callee or an argument has no type.
+                        None if is_rejected && is_explained => {}
                         None => diagnostics.add(diagnostic),
                     }
                 }
@@ -317,6 +318,23 @@ where
     };
 
     arguments.iter().map(bray_bound_tree::BoundArgument::expression)
+}
+
+/// Whether a call names a member that has no type. The error about the member says why.
+fn has_recovered_member<C>(
+    request: CheckerUnitView<'_, C>,
+    types: &bray_bound_tree::CheckedExpressionTypes,
+    prepared: &PreparedCall,
+) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let Some(BoundExpression::Call(call)) = request.view().expression(prepared.expression) else {
+        return false;
+    };
+
+    matches!(request.view().expression(call.callee()), Some(BoundExpression::MemberAccess(_)))
+        && types.expression(call.callee()).is_some_and(|result| result.is_recovered())
 }
 
 /// Whether an argument of a call has no type because of an error that is already reported.

@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use bray_bound_tree::{BoundCallExpression, BoundExpression, BoundExpressionId};
+use bray_bound_tree::{BoundCallExpression, BoundExpression, BoundExpressionId, ExpressionTypeResult};
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
     DiagnosticNoteKind, SeverityKind,
@@ -13,6 +13,7 @@ use crate::{CheckerRequestContext, CheckerUnitView};
 pub(super) fn add_unresolved_diagnostics<C>(
     request: CheckerUnitView<'_, C>,
     unresolved: &[BoundExpressionId],
+    results: &[(BoundExpressionId, ExpressionTypeResult)],
     deferred: &BTreeSet<BoundExpressionId>,
     diagnostics: &mut Vec<Diagnostic>,
 ) where
@@ -39,14 +40,29 @@ pub(super) fn add_unresolved_diagnostics<C>(
         })
         .collect::<BTreeSet<_>>();
 
-    // An argument without a type leaves the call and its callee without one too.
+    if reportable.is_empty() {
+        return;
+    }
+
+    let mut has_reported_error = results
+        .iter()
+        .filter(|(_, result)| result.is_recovered())
+        .map(|(expression, _)| *expression)
+        .collect::<BTreeSet<_>>();
+
+    for expression in unresolved {
+        has_reported_error.remove(expression);
+    }
+
+    // An argument without a type leaves the call and its callee without one too, and so does a callee with an error.
     let is_explained = |expression| {
         call_of(request, expression).is_some_and(|call| {
-            call.arguments().iter().any(|argument| {
-                reportable.contains(&argument.expression())
-                    || is_unknown_variant(argument.expression())
-                    || has_reported_part(request, argument.expression(), diagnostics.iter())
-            })
+            has_reported_error.contains(&call.callee())
+                || call.arguments().iter().any(|argument| {
+                    reportable.contains(&argument.expression())
+                        || is_unknown_variant(argument.expression())
+                        || has_reported_part(request, argument.expression(), diagnostics.iter())
+                })
         })
     };
 

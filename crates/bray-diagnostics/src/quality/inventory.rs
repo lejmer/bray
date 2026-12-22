@@ -713,6 +713,10 @@ impl DiagnosticKind {
                 &[TokenText],
                 note_components!(&[TokenText], DiagnosticNoteKind::GenericApplicationRequiresDeclaredName),
             ),
+            Self::BindingGenericArgumentMustBeConstant => Self::quality_source(
+                &[TokenText],
+                note_components!(&[TokenText], DiagnosticNoteKind::GenericArgumentRequiresConstant),
+            ),
             Self::BindingGenericArgumentMustBeType => Self::quality_source(
                 &[TokenText],
                 note_components!(&[TokenText], DiagnosticNoteKind::GenericArgumentRequiresType),

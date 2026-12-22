@@ -10,8 +10,8 @@ use bray_diagnostics::{
 use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, ImplementationCoherenceDomainKey, ImplementationParticipationKind, ImplementationSymbolId,
-    ImportedSymbolSkeleton, MemberLookupResult, NamedTraitImplementationSymbolId, SymbolGraph, SymbolOrigin,
-    diagnostic_symbol_kind,
+    ImportedSymbolSkeleton, MemberLookupResult, NamedTraitImplementationSymbolId, SemanticValueStore,
+    SemanticValueStoreError, SymbolGraph, SymbolOrigin, diagnostic_symbol_kind,
 };
 use bray_syntax::{ImplementationOverloadDeclarationSyntax, PathSyntax};
 
@@ -25,6 +25,13 @@ use crate::compilation::overlap::{
     HeaderOverlap, implementation_headers_overlap, implementation_subjects_overlap, subject_form,
 };
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
+
+/// Returns how two implementation headers overlap, or nothing when they don't.
+type OverlapCheck = fn(
+    &ImplementationHeader,
+    &ImplementationHeader,
+    &SemanticValueStore,
+) -> Result<Option<HeaderOverlap>, SemanticValueStoreError>;
 
 impl Compilation {
     pub(in crate::compilation) fn implementation_coherence_diagnostics(
@@ -118,10 +125,7 @@ impl Compilation {
                         continue;
                     }
 
-                    let overlap = implementation_headers_overlap(left, right, values)
-                        .map_err(FactQueryError::SemanticValueStore)?;
-
-                    if self.overlap_holds([left, right], overlap, cancellation)? {
+                    if self.headers_overlap([left, right], implementation_headers_overlap, cancellation)? {
                         let left_context =
                             self.implementation_diagnostic_context(left, symbols, imported, cancellation)?;
 
@@ -162,10 +166,7 @@ impl Compilation {
                         continue;
                     }
 
-                    let overlap = implementation_subjects_overlap(left, right, values)
-                        .map_err(FactQueryError::SemanticValueStore)?;
-
-                    if self.overlap_holds([left, right], overlap, cancellation)? {
+                    if self.headers_overlap([left, right], implementation_subjects_overlap, cancellation)? {
                         requires_family.push((*left, right));
                     }
                 }
@@ -220,13 +221,26 @@ impl Compilation {
 
     /// Returns whether two implementation headers overlap: they unify, and neither `with(...)` clause is disproven
     /// under the substitution that unifies them.
-    fn overlap_holds(
+    fn headers_overlap(
         &self,
         headers: [&ImplementationHeader; 2],
-        overlap: Option<HeaderOverlap>,
+        overlap: OverlapCheck,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
-        let Some(substitutions) = overlap else {
+        let values = self.semantic_value_store()?;
+        let overlap = |left, right| overlap(left, right, values).map_err(FactQueryError::SemanticValueStore);
+
+        let [left, right] = headers;
+
+        if overlap(left, right)?.is_none() {
+            return Ok(false);
+        }
+
+        // Constants such as `3 + 1` and `5` can be equal until they have their values.
+        let left = self.evaluated_implementation_header(left, cancellation)?;
+        let right = self.evaluated_implementation_header(right, cancellation)?;
+
+        let Some(substitutions) = overlap(&left, &right)? else {
             return Ok(false);
         };
 

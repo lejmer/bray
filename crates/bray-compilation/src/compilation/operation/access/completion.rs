@@ -12,7 +12,6 @@ use bray_symbols::{
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
-use crate::compilation::implementation::{implementation_match_query_error, match_implementation_subject};
 use crate::fact::FactQueryError;
 
 use super::super::constraint::unit_generic_constraints;
@@ -170,14 +169,13 @@ impl Compilation {
 
         for header in index.value().headers() {
             for receiver_type in receiver_types {
-                let matched = match_implementation_subject(
+                let matched = self.match_implementation_subject(
                     header.implementation(),
                     header.parameters(),
                     header.subject(),
                     receiver_type,
-                    values,
-                )
-                .map_err(|error| implementation_match_query_error(header.implementation(), error))?;
+                    binding_context.cancellation(),
+                )?;
 
                 if matched.is_some() {
                     let definition = values.trait_application_data(header.trait_application()).definition();

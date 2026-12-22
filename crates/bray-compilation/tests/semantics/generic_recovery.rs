@@ -277,6 +277,24 @@ fn malformed_generic_trait_applications_recover_across_consumers() {
 }
 
 #[test]
+fn a_type_cannot_be_a_constant_argument() {
+    let application = compilation(
+        r#"
+            module app;
+
+            struct Sized<const N: usize> { value: u32; }
+
+            func check(pos value: &Sized<[u8; 4]>) {}
+        "#,
+    );
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        application.check_diagnostics(),
+        DiagnosticKind::BindingGenericArgumentMustBeConstant,
+    );
+}
+
+#[test]
 fn malformed_generic_type_arguments_recover_without_syntax_contract_failures() {
     for ty in ["Result<1, bool>", "Result<true, bool>", "Result<bool, 1>"] {
         let source = format!(

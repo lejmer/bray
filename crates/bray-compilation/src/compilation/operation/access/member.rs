@@ -11,7 +11,6 @@ use bray_symbols::{
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::compilation::checker::CompilationCheckerContext;
-use crate::compilation::implementation::{implementation_match_query_error, match_implementation_subject};
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::fact::FactQueryError;
 
@@ -250,6 +249,21 @@ impl Compilation {
             diagnostics,
         )?
         else {
+            if self.member_owner_is_unknown(
+                binding_context,
+                surface.value(),
+                member_origin,
+                receiver_type,
+                diagnostics,
+            )? {
+                let recovered = binding_context
+                    .semantic_values()
+                    .intern_type(TypeData::Error)
+                    .map_err(FactQueryError::SemanticValueStore)?;
+
+                return Ok(Some(SemanticResolution::new(expression, recovered, [], None)));
+            }
+
             self.report_inapplicable_member(site, member, receiver_type, diagnostics)?;
 
             return Ok(None);
@@ -507,14 +521,35 @@ impl Compilation {
 
         let pattern = self.resolve_implementation_self_type(binding_context, implementation.into(), diagnostics)?;
 
-        match_implementation_subject(
+        self.match_implementation_subject(
             implementation.into(),
             contribution.generic().parameters(),
             pattern,
             receiver_type,
-            binding_context.semantic_values(),
+            binding_context.cancellation(),
         )
-        .map_err(|error| implementation_match_query_error(implementation.into(), error))
+    }
+
+    /// Whether a constant without a value, such as `1 / 0`, leaves open if a member belongs to the receiver's type.
+    fn member_owner_is_unknown(
+        &self,
+        binding_context: &CompilationBindingContext<'_>,
+        surface: &bray_symbols::TypeAssociatedSurface,
+        origin: TypeAssociatedMemberOrigin,
+        receiver_type: TypeId,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<bool, FactQueryError> {
+        let TypeAssociatedMemberOrigin::InherentImplementation(implementation) = origin else {
+            return Ok(false);
+        };
+
+        self.implementation_subject_is_unknown(
+            implementation.into(),
+            implementation_contribution(surface, implementation).generic().parameters(),
+            self.resolve_implementation_self_type(binding_context, implementation.into(), diagnostics)?,
+            receiver_type,
+            binding_context.cancellation(),
+        )
     }
 
     /// Whether the `with(...)` clause of the implementation that declares a member is proven where the member is used.

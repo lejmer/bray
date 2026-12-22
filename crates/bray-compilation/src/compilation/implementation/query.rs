@@ -9,7 +9,6 @@ use bray_symbols::{
 };
 
 use super::index::{ImplementationHeader, ImplementationHeaderIndex};
-use super::matching::{implementation_match_query_error, match_implementation_header};
 use crate::compilation::source_graph::{source_declaration_module_parts, source_symbol_contribution_gate};
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
@@ -199,13 +198,10 @@ impl super::super::Compilation {
                 continue;
             }
 
-            let substitution = match match_implementation_header(header, key.subject(), key.trait_application(), values)
-            {
-                Ok(Some(substitution)) => substitution,
-                Ok(None) => continue,
-                Err(error) => {
-                    return Err(implementation_match_query_error(header.implementation(), error));
-                }
+            let Some(substitution) =
+                self.match_implementation_header(header, key.subject(), key.trait_application(), cancellation)?
+            else {
+                continue;
             };
 
             matched.push((header, substitution));

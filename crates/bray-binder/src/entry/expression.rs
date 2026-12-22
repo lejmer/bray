@@ -168,7 +168,10 @@ where
         );
     }
 
-    if let Some(syntax) = anchored_descendant::<_, ExpressionSyntax>(binding_context, position) {
+    // An argument such as `Buffer<4>.SIZE` has the syntax of a type, and its own arguments are expressions too.
+    if position.syntax_kind() != SyntaxKind::TypeExpression
+        && let Some(syntax) = anchored_descendant::<_, ExpressionSyntax>(binding_context, position)
+    {
         return bind_expression_root_unit(
             binding_context,
             unit,
@@ -180,6 +183,18 @@ where
 
     let syntax = anchored_descendant::<_, TypeExpressionSyntax>(binding_context, position)
         .ok_or_else(|| missing_syntax(&key))?;
+
+    if syntax.path().is_none()
+        && let Some(syntax) = syntax.constant_expression()
+    {
+        return bind_expression_root_unit(
+            binding_context,
+            unit,
+            key,
+            configure_scope,
+            move |expression_binder, binder, scope| expression_binder.bind_expression(binder, scope, Some(&syntax)),
+        );
+    }
 
     bind_expression_root_unit(
         binding_context,
