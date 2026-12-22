@@ -1,4 +1,4 @@
-use super::support::artifacts::generated_artifacts;
+use super::support::artifacts::{assert_source_emits_valid_native_units, generated_artifacts};
 use super::support::compilation::{
     codegen_compilation, development_native_plan, product_roots, source_request_with_runtime, test_product_identity,
 };
@@ -809,4 +809,49 @@ fn perturb_semantic_value_order(compilation: &crate::Compilation) {
             .intern_constant_term(ConstantTermData::Value(value))
             .unwrap_or_else(|error| panic!("noise constant term must intern: {error:?}"));
     }
+}
+
+#[test]
+#[ignore = "tier:native"]
+fn iteration_over_a_generic_source_calls_the_implementations_of_its_type() {
+    assert_source_emits_valid_native_units(
+        "module app;
+
+        func sum<I>(pos values: I) -> i32
+            with(I: Iterable, I(Iterable).Element == i32, disposable<I(Iterable).Cursor>())
+        {
+            let mut total: i32 = 0;
+
+            for value in move values
+            {
+                total += value;
+            }
+
+            return total;
+        }
+
+        func has_negative<I>(pos values: I) -> bool
+            with(
+                I: Iterable,
+                I(Iterable).Element == i32,
+                I(Iterable).Cursor: FiniteIterator,
+                disposable<I(Iterable).Cursor>()
+            )
+        {
+            return any({ each value in move values { yield value < 0; } });
+        }
+
+        func main() -> i32
+        {
+            if has_negative(0..4) || has_negative([1, 2])
+            {
+                return 1;
+            }
+
+            let range = 0..4;
+
+            return sum(&range) + sum(range) - sum([5, 7]);
+        }",
+        crate::BuildConfiguration::Development,
+    );
 }

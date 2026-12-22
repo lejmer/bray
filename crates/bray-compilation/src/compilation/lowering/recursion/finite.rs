@@ -2,7 +2,6 @@
 
 use std::collections::BTreeSet;
 
-use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_checker::body::{ConstantCallee, CursorProgress, input_sizes};
 use bray_diagnostics::{
@@ -13,19 +12,17 @@ use bray_ir::{MirCallTarget, MirOperationId, MirOperationKind, MirUnit};
 use bray_lowering::EndCalls;
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, CallImplementation, CallableInstanceData, CheckedConstraintKind, GenericConstraintsQuery,
-    GenericOwnerId, GenericSubstitutionId, ImplementationInstanceData, ImplementationInstanceId,
-    ImplementationSelection, SymbolKey, SymbolQueryRequest, TypeId,
+    AnySymbolId, CallImplementation, CallableInstanceData, CheckedConstraintKind, GenericOwnerId,
+    GenericSubstitutionId, ImplementationInstanceData, ImplementationInstanceId, ImplementationSelection, TypeId,
 };
 
 use super::super::super::Compilation;
-use super::super::super::binder::{binding_query_error, visible_generic_parameters};
+use super::super::super::binder::visible_generic_parameters;
 use super::super::super::implementation::{
     ImplementationHeader, callable_instance, fulfilled_callable, implementation_fulfillments,
     implementation_requirement, selected_callable,
 };
 use super::super::super::substitution::identity_substitution;
-use super::super::super::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use super::super::clauses::source_span;
 use super::super::limited::BodyScope;
 use super::super::proofs::ProofUse;
@@ -48,21 +45,10 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticBag, FactQueryError> {
         let finite = self.finite_iterator_trait()?;
-        let values = self.semantic_value_store()?;
-        let headers = std::sync::Arc::clone(self.implementation_header_index(cancellation)?.value());
         let mut errors = DiagnosticBag::new();
 
-        for header in headers.headers() {
-            if values.trait_application_data(header.trait_application()).definition() != finite {
-                continue;
-            }
-
-            // The built-in implementations and those of other packages are checked where they are declared.
-            let Some(span) = self.implementation_span(header)? else {
-                continue;
-            };
-
-            if let Some(error) = self.finite_iterator_error(header, span, errors.len(), cancellation)? {
+        for (header, span) in self.declared_implementations(finite, cancellation)? {
+            if let Some(error) = self.finite_iterator_error(&header, span, errors.len(), cancellation)? {
                 errors.add(error);
             }
         }
@@ -85,17 +71,9 @@ impl Compilation {
 
         // The cursor needs an `Iterator` implementation wherever it implements `FiniteIterator`, which all the
         // constraints of the implementation show.
-        let owner = GenericOwnerId::try_new(header.implementation().into_any())
-            .expect("an implementation can have generic constraints");
-
-        let constraints = binding_context
-            .resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(owner))
-            .map_err(binding_query_error)?;
-
-        let evidence = constraints
-            .value()
-            .constraints()
-            .iter()
+        let evidence = self
+            .implementation_constraints(header, cancellation)?
+            .into_iter()
             .map(|constraint| constraint.kind())
             .collect::<Vec<_>>();
 
@@ -284,29 +262,5 @@ impl Compilation {
         let (_, result) = self.declared_inputs(declared.into(), cancellation)?;
 
         Ok(Some((callable, implementation, result)))
-    }
-
-    /// Returns where an implementation is declared in the source of this package.
-    fn implementation_span(&self, header: &ImplementationHeader) -> Result<Option<SourceSpan>, FactQueryError> {
-        let Some(declaration) = self
-            .symbol_graph()?
-            .symbol_key(header.implementation().into_any())
-            .and_then(SymbolKey::source_declaration_id)
-        else {
-            return Ok(None);
-        };
-
-        let source_graph = self.product_source_graph()?;
-
-        let record = source_graph.declarations().declaration(declaration).ok_or_else(|| {
-            SemanticQueryFailure::contract(
-                SemanticQueryContext::Symbol(header.implementation().into_any()),
-                SemanticQueryViolation::Missing(SemanticDataKind::SourceAnchor),
-            )
-        })?;
-
-        let anchor = record.syntax_anchor();
-
-        Ok(Some(SourceSpan::new(anchor.source_id(), anchor.range())))
     }
 }

@@ -55,6 +55,7 @@ mod finite_iteration;
 mod generator_borrows;
 mod generic_cleanup;
 mod generic_constants;
+mod generic_iteration;
 mod generic_recovery;
 mod generic_selection;
 mod growing_types;

@@ -4,9 +4,9 @@ use std::collections::BTreeMap;
 
 use bray_binder::{BindingQueryContext, BindingQueryError, SymbolQueryProvider};
 use bray_symbols::{
-    AnySymbolId, CallableSignatureQuery, CallableSymbolId, CheckedConstraint, CheckedConstraintKind, ExactSymbolId,
-    ImplementationInstanceId, RefinedTraitApplicationQuery, SymbolOrdinal, SymbolQueryRequest, TraitApplicationId,
-    TraitCallableMemberSymbolId, TraitSymbolId, TypeId,
+    AnySymbolId, CallableSignatureQuery, CallableSymbolId, CheckedConstraint, ExactSymbolId, ImplementationInstanceId,
+    RefinedTraitApplicationQuery, SymbolQueryRequest, TraitApplicationId, TraitCallableMemberSymbolId, TraitSymbolId,
+    TypeId,
 };
 
 use super::Compilation;
@@ -66,35 +66,22 @@ pub(in crate::compilation) fn applied_refined_trait_application(
         .map_err(|error| BindingQueryError::Upstream(crate::fact::FactQueryError::SemanticValueStore(error)))
 }
 
-/// Returns the constraints that `constraints` establish because they ask for trait refinements: a type that meets a
-/// refinement implements the application that the refinement refines.
-///
-/// The established constraints take ordinals from `first_ordinal` on, after every declared constraint.
-pub(in crate::compilation) fn refined_constraints(
+/// Returns the type and the trait application of each constraint that `constraints` establish because they ask for trait
+/// refinements: a type that meets a refinement implements the application that the refinement refines.
+pub(in crate::compilation) fn refined_requirements(
     context: &CompilationBindingContext<'_>,
     constraints: &[CheckedConstraint],
-    first_ordinal: u32,
-) -> BindingQueryResult<Vec<CheckedConstraint>> {
+) -> BindingQueryResult<Vec<(TypeId, TraitApplicationId)>> {
     let mut refined = Vec::new();
 
     for constraint in constraints {
-        let CheckedConstraintKind::TraitSatisfaction { subject, application } = constraint.kind() else {
+        let Some((subject, application)) = constraint.trait_satisfaction_requirement() else {
             continue;
         };
 
-        let Some(application) = applied_refined_trait_application(context, application)? else {
-            continue;
-        };
-
-        let ordinal = first_ordinal
-            .checked_add(u32::try_from(refined.len()).expect("a declaration has fewer than 2^32 constraints"))
-            .expect("a declaration has fewer than 2^32 constraints");
-
-        refined.push(CheckedConstraint::trait_satisfaction(
-            SymbolOrdinal::new(ordinal),
-            subject,
-            application,
-        ));
+        if let Some(application) = applied_refined_trait_application(context, application)? {
+            refined.push((subject, application));
+        }
     }
 
     Ok(refined)

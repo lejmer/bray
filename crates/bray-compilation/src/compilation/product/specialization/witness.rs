@@ -117,14 +117,14 @@ impl Compilation {
         Ok(witnesses)
     }
 
-    pub(in crate::compilation::product) fn concrete_codegen_requirement_witness(
+    /// Replaces the associated types in a requirement, such as `[i32; 3](Iterable).Cursor`, with the types that the
+    /// available implementations and the declared ones give them.
+    pub(super) fn normalize_codegen_requirement(
         &self,
-        available: impl IntoIterator<Item = ImplementationInstanceId>,
+        available: &[ImplementationInstanceId],
         requirement: ImplementationRequirementKey,
         cancellation: &CancellationToken,
-    ) -> Result<ImplementationInstanceId, CodegenPreparationError> {
-        let available = available.into_iter().collect::<Vec<_>>();
-
+    ) -> Result<ImplementationRequirementKey, CodegenPreparationError> {
         let context = self
             .checker_context(cancellation)?
             .with_implementation_witnesses(available.iter().copied());
@@ -145,8 +145,17 @@ impl Compilation {
             return Err(CodegenPreparationError::Diagnostics(diagnostics));
         }
 
-        let requirement = ImplementationRequirementKey::new(subject, application);
+        Ok(ImplementationRequirementKey::new(subject, application))
+    }
 
+    pub(in crate::compilation::product) fn concrete_codegen_requirement_witness(
+        &self,
+        available: impl IntoIterator<Item = ImplementationInstanceId>,
+        requirement: ImplementationRequirementKey,
+        cancellation: &CancellationToken,
+    ) -> Result<ImplementationInstanceId, CodegenPreparationError> {
+        let available = available.into_iter().collect::<Vec<_>>();
+        let requirement = self.normalize_codegen_requirement(&available, requirement, cancellation)?;
         let realized = self.realize_codegen_requirement(requirement)?;
 
         if let Some(witness) = self.concrete_codegen_matching_witness(available, realized, cancellation)? {

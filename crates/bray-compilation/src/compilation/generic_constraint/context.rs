@@ -3,11 +3,12 @@ use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     GenericConstraintTemplate, GenericDeclarationTemplate, GenericDeclarationTemplateQuery, GenericOwnerId,
-    GenericTypeConstraintsQuery, SymbolQueryRequest, TypeExpressionTemplate, TypeId,
+    GenericTypeConstraintsQuery, SymbolQueryRequest, TraitSymbolId, TypeExpressionTemplate, TypeId,
 };
 
 use crate::compilation::SemanticQueryContext;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
+use crate::compilation::trait_refinement::refined_trait_application;
 use crate::fact::{CompilationFactKey, FactQueryError};
 
 pub(super) fn type_template_context(template: &TypeExpressionTemplate) -> SemanticQueryContext {
@@ -64,11 +65,19 @@ pub(in crate::compilation) fn lexical_type_equalities(
 
             diagnostics.extend(template.diagnostics().iter().cloned());
 
-            let has_equalities = template.value().constraints().iter().any(|constraint| match constraint {
-                GenericConstraintTemplate::TypeEquality { .. } => true,
-                GenericConstraintTemplate::Resolved(constraint) => constraint.type_equality_requirement().is_some(),
-                _ => false,
-            });
+            let mut has_equalities = false;
+
+            for constraint in template.value().constraints() {
+                has_equalities |= match constraint {
+                    GenericConstraintTemplate::TypeEquality { .. } => true,
+                    GenericConstraintTemplate::Resolved(constraint) => constraint.type_equality_requirement().is_some(),
+                    // The elements of an `Iterable` type are those of its cursor.
+                    GenericConstraintTemplate::TraitSatisfaction { application, .. } => {
+                        is_iterable(context, application.definition())?
+                    }
+                    _ => false,
+                };
+            }
 
             if has_equalities
                 && constraint_scope(template.value(), key) != bray_checker::GenericConstraintScope::Unavailable
@@ -99,6 +108,17 @@ pub(in crate::compilation) fn lexical_type_equalities(
     }
 
     Ok(DiagnosticResult::new(equalities, diagnostics))
+}
+
+/// Whether a trait is `Iterable` or a refinement of it.
+fn is_iterable(context: &CompilationBindingContext<'_>, definition: TraitSymbolId) -> Result<bool, FactQueryError> {
+    let refined = refined_trait_application(context, definition).map_err(binding_query_error)?;
+
+    let definition = refined.map_or(definition, |refined| {
+        context.semantic_values().trait_application_data(refined).definition()
+    });
+
+    Ok(definition == context.compilation().iteration_protocol()?.iterable_trait())
 }
 
 fn constraint_scope(template: &GenericDeclarationTemplate, key: &BoundUnitKey) -> bray_checker::GenericConstraintScope {

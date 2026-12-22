@@ -82,6 +82,10 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
         Ok(self)
     }
 
+    pub(in crate::compilation) const fn binding_context(&self) -> &CompilationBindingContext<'compilation> {
+        &self.binding_context
+    }
+
     pub(in crate::compilation) fn symbols(&self) -> &bray_symbols::SymbolGraph {
         self.binding_context.symbols()
     }

@@ -43,6 +43,7 @@ impl Compilation {
 
         diagnostics.add_range(self.recursion_errors(roots, cancellation)?);
         diagnostics.add_range(self.finite_iterator_errors(cancellation)?);
+        diagnostics.add_range(self.iterable_cursor_errors(cancellation)?);
 
         for declaration in source_graph.declarations().declarations() {
             if let Some(symbol) = self.symbol_graph()?.symbol_for_declaration(declaration.id())

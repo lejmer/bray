@@ -1100,3 +1100,60 @@ fn an_imported_constraint_is_decided_while_a_generic_argument_it_does_not_read_i
         }
     }
 }
+
+#[test]
+fn imported_generic_code_iterates_over_the_source_of_its_caller() {
+    let provider = compilation(
+        r#"
+        module api;
+
+        func any_set<I>(pos items: I) -> bool
+            with(
+                I: Iterable,
+                I(Iterable).Element == bool,
+                I(Iterable).Cursor: FiniteIterator,
+                disposable<I(Iterable).Cursor>()
+            )
+        {
+            for item in move items { if item { return true; } }
+
+            return false;
+        }
+        "#,
+    );
+
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+
+    for (call, expected) in [
+        ("example.package.api.any_set([false, true])", None),
+        (
+            "example.package.api.any_set(0..4)",
+            Some(DiagnosticKind::CheckingNoApplicableCandidate),
+        ),
+        ("forward([false, true])", None),
+    ] {
+        let source = format!(
+            "module app;
+
+            using example.package.api;
+
+            func forward<I>(pos items: I) -> bool
+                with(
+                    I: Iterable,
+                    I(Iterable).Element == bool,
+                    I(Iterable).Cursor: FiniteIterator,
+                    disposable<I(Iterable).Cursor>()
+                )
+            {{
+                return example.package.api.any_set(items);
+            }}
+
+            func main() -> bool {{ return {call}; }}"
+        );
+
+        let consumer =
+            crate::test_support::compilation_with_dependencies(&source, [implementation_dependency(export(&provider))]);
+
+        bray_testing::assert_goal_state_diagnostic_outcome(consumer.check_diagnostics(), expected, &source);
+    }
+}

@@ -8,7 +8,7 @@ use bray_symbols::{BorrowKind, NamedTypeSymbolId, StructFieldSymbolId, TypeData,
 
 use crate::lowering::LoweringError;
 
-/// Lowers the built-in operations of generators, arrays and slices that make a cursor or advance one.
+/// Lowers the built-in operations of ranges, generators, arrays and slices that make a cursor or advance one.
 pub(crate) struct IterationLowerer<'a> {
     pub(crate) values: &'a bray_symbols::SemanticValueStore,
     pub(crate) symbols: &'a bray_symbols::AvailableCompilerKnownSymbols,
@@ -288,6 +288,12 @@ pub fn lower_iteration_callable(
         };
 
         let (completed, value) = match hook {
+            ImplementationHook::RangeSharedIterate => (
+                entry,
+                MirOperand::Copy(input.project(MirProjectionKind::Dereference, result)),
+            ),
+            ImplementationHook::RangeMoveIterate => (entry, MirOperand::Move(input)),
+            ImplementationHook::RangeNext => lowering.range_next(entry, &cursor(), result)?,
             ImplementationHook::GeneratorSharedIterate | ImplementationHook::GeneratorMoveIterate => {
                 let generator = values.unborrowed_type(*parameter);
 

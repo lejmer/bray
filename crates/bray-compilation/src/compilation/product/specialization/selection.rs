@@ -304,19 +304,26 @@ impl Compilation {
                 .map_err(crate::compilation::binder::binding_query_error)?
                 .unwrap_or(application);
 
-        let requirement = self.realize_codegen_requirement(ImplementationRequirementKey::new(subject, application))?;
-
         let mut witnesses =
             self.concrete_codegen_demand_witnesses(demand.witnesses(), Some(owner_substitution), contextual_self)?;
 
-        let witness = self.concrete_codegen_matching_witness(
-            witnesses
-                .iter()
-                .copied()
-                .chain(owner.implementation_witnesses().iter().copied()),
-            requirement,
+        let available = witnesses
+            .iter()
+            .chain(owner.implementation_witnesses())
+            .copied()
+            .collect::<Vec<_>>();
+
+        let requirement = self.normalize_codegen_requirement(
+            &available,
+            ImplementationRequirementKey::new(subject, application),
             cancellation,
         )?;
+
+        let subject = requirement.subject();
+        let application = requirement.trait_application();
+
+        let requirement = self.realize_codegen_requirement(requirement)?;
+        let witness = self.concrete_codegen_matching_witness(available, requirement, cancellation)?;
 
         // Only a built-in conversion has no implementation.
         let Some(witness) = witness else {

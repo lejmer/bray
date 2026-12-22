@@ -44,7 +44,7 @@ fn standalone_shared_generator_next_demands_its_buffer_layout() {
     let cancellation = CancellationToken::new();
 
     let instance = compilation
-        .concrete_codegen_callable(selected.next(), [selected.iterator_witness()], &target, &cancellation)
+        .concrete_codegen_callable(selected.next(), selected.iterator().witness(), &target, &cancellation)
         .expect("standalone next has a concrete instance");
 
     let mir = compilation

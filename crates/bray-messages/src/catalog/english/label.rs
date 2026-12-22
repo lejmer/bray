@@ -382,6 +382,12 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::FiniteIteratorWithoutIterator => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this type has no `Iterator` implementation here",
         )]),
+        DiagnosticLabelKind::IterableCursorNotIterator => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this needs a cursor type that implements `Iterator`",
+        )]),
+        DiagnosticLabelKind::IterableElementMismatch => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "`Element` must be the `Element` of the cursor's `Iterator` implementation",
+        )]),
         DiagnosticLabelKind::FoldElementNotBool => MessageTemplate::new(&[MessageTemplatePart::Text(
             "these elements aren't `bool` values",
         )]),

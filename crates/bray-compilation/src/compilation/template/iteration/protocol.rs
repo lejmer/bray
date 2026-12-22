@@ -2,7 +2,7 @@ use bray_binder::BindingQueryContext;
 use bray_bound_tree::{
     BoundExecutionSite, BoundExpressionId, BoundStructuredExpression, BoundStructuredExpressionKind,
     CheckedTemplateDispatch, CheckedTemplateLoopBody, CheckedTemplateNodeId, CheckedTemplateOperation,
-    IterationSourceMode, SemanticSelection, StorageIdentityId,
+    IterationSourceMode, SelectedIterationProtocolOperation, SemanticSelection, StorageIdentityId,
 };
 use bray_symbols::{BorrowKind, TypeData, TypeId};
 
@@ -22,24 +22,27 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
     fn protocol_call(
         &mut self,
-        callable: bray_symbols::CallableInstanceData,
-        witness: bray_symbols::ImplementationInstanceId,
+        selected: SelectedIterationProtocolOperation,
         argument: CheckedTemplateNodeId,
         result: TypeId,
         changes_input: bool,
     ) -> Result<CheckedTemplateNodeId, FactQueryError> {
+        let callable = selected.callable();
+
         let (declaration, substitution) = (callable.definition().symbol(), callable.substitution());
 
-        let (key, implementation) = self.implementation_reference(witness);
+        let dispatch = match selected.witness() {
+            Some(witness) => {
+                let (key, implementation) = self.implementation_reference(witness);
 
-        let operation = CheckedTemplateOperation::ordered_call(
-            declaration,
-            substitution,
-            [argument],
-            [0],
-            Some(CheckedTemplateDispatch::Implementation(key, implementation)),
-        )
-        .with_state_inputs(changes_input.then_some(0));
+                CheckedTemplateDispatch::Implementation(key, implementation)
+            }
+            None => CheckedTemplateDispatch::Requirement(selected.requirement()),
+        };
+
+        let operation =
+            CheckedTemplateOperation::ordered_call(declaration, substitution, [argument], [0], Some(dispatch))
+                .with_state_inputs(changes_input.then_some(0));
 
         let operation = self.called(operation, result)?;
 
@@ -49,19 +52,14 @@ impl SourceTemplateBuilder<'_, '_, '_> {
     fn iteration_cursor(&mut self, id: BoundExpressionId) -> Result<StorageIdentityId, FactQueryError> {
         let selected = self.iteration_selection(id);
 
-        let (source, mode, iterate, witness, ty) = (
-            selected.source(),
-            selected.mode(),
-            selected.iterate(),
-            selected.iterable_witness(),
-            selected.cursor_type(),
-        );
+        let (source, mode, iterable, ty) =
+            (selected.source(), selected.mode(), selected.iterable(), selected.cursor_type());
 
         let primitive = matches!(
             self.context
                 .compilation()
                 .available_compiler_known_symbols()
-                .symbol_implementation(iterate.definition().symbol()),
+                .symbol_implementation(iterable.callable().definition().symbol()),
             Some(
                 bray_compiler_known::ImplementationHook::RangeSharedIterate
                     | bray_compiler_known::ImplementationHook::RangeMoveIterate
@@ -75,7 +73,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         } else {
             let argument = self.iteration_source(source, mode)?;
 
-            self.protocol_call(iterate, witness, argument, ty, false)?
+            self.protocol_call(iterable, argument, ty, false)?
         };
 
         let cursor = self.materialize(cursor);
@@ -135,17 +133,12 @@ impl SourceTemplateBuilder<'_, '_, '_> {
     ) -> Result<(CheckedTemplateNodeId, CheckedTemplateNodeId), FactQueryError> {
         let selected = self.iteration_selection(id);
 
-        let (next, witness, cursor_type, element) = (
-            selected.next(),
-            selected.iterator_witness(),
-            selected.cursor_type(),
-            selected.element_type(),
-        );
+        let (iterator, cursor_type, element) = (selected.iterator(), selected.cursor_type(), selected.element_type());
 
         let result_type = self.context.semantic_values().intern_type(TypeData::Nullable(element))?;
 
         let next = if let Some(place) = self.places.get(&root).copied() {
-            self.protocol_call(next, witness, place, result_type, false)?
+            self.protocol_call(iterator, place, result_type, false)?
         } else {
             let cursor = self
                 .current_state(root)
@@ -155,12 +148,12 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 .context
                 .compilation()
                 .available_compiler_known_symbols()
-                .symbol_implementation(next.definition().symbol())
+                .symbol_implementation(iterator.callable().definition().symbol())
                 == Some(bray_compiler_known::ImplementationHook::RangeNext)
             {
                 self.range_step(cursor, cursor_type, result_type)?
             } else {
-                let next = self.protocol_call(next, witness, cursor, result_type, true)?;
+                let next = self.protocol_call(iterator, cursor, result_type, true)?;
 
                 let state = self.push_node(
                     CheckedTemplateOperation::StateAfter { operation: next, ordinal: 0 },
