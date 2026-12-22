@@ -3,7 +3,7 @@ use bray_declarations::SyntaxAnchor;
 use super::{
     AnonymousCallableParameterSymbol, AnonymousCallableParameterSymbolId, AnonymousCallableSymbol,
     AnonymousCallableSymbolId, AnyLocalSymbolId, LocalBindingSymbol, LocalBindingSymbolId, LocalConstantSymbol,
-    LocalConstantSymbolId, LocalScope, LocalScopeId, LocalSymbolRegionId, LocalSymbolRegionKey,
+    LocalConstantSymbolId, LocalScope, LocalScopeBoundary, LocalScopeId, LocalSymbolRegionId, LocalSymbolRegionKey,
     PostconditionResultSymbol, PostconditionResultSymbolId,
 };
 
@@ -44,6 +44,21 @@ impl LocalSymbolSnapshot {
     /// Returns local bindings in deterministic category order.
     pub fn bindings(&self) -> &[LocalBindingSymbol] {
         &self.bindings
+    }
+
+    /// Returns the inputs that a clause names in its own region, in declaration order. A name that a pattern in the
+    /// clause introduces is no input.
+    pub fn contract_inputs(&self) -> Vec<&LocalBindingSymbol> {
+        let is_input = |binding: &&LocalBindingSymbol| {
+            self.scope(binding.scope())
+                .is_some_and(|scope| scope.boundary() == LocalScopeBoundary::Contract)
+        };
+
+        let mut inputs = self.bindings.iter().filter(is_input).collect::<Vec<_>>();
+
+        inputs.sort_by_key(|binding| binding.key().ordinal());
+
+        inputs
     }
 
     /// Returns a local binding when the ID belongs to this snapshot.

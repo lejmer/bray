@@ -282,3 +282,19 @@ fn generic_constraints_hold_inside_the_declaration() {
         &["positive(count - 3)", "positive(count)", "positive(count)"],
     );
 }
+
+#[test]
+fn a_name_that_a_clause_introduces_is_no_input_of_it() {
+    for declaration in [
+        "struct Scores
+            requires(all({ each score in self.values { yield score.* > 0; } }))
+        {
+            values: [i32; 2];
+        }",
+        "func call(
+            pos check: func(limit: i32, values: &[i32]) requires(all({ each value in values.* { yield value.* < limit; } })),
+        ) {}",
+    ] {
+        assert_errors(declaration, DiagnosticKind::CheckingRequirementNotProven, &[]);
+    }
+}
