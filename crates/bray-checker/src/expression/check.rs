@@ -364,9 +364,11 @@ where
             }
         };
 
-    let (types, type_diagnostics) = type_result.into_parts();
+    let (types, mut type_diagnostics) = type_result.into_parts();
 
-    let (mut entries, selection_diagnostics) = match final_selections(request, &types, &prepared) {
+    let selected = final_selections(request, &types, &mut type_diagnostics, &supplemental_diagnostics, &prepared);
+
+    let (mut entries, selection_diagnostics) = match selected {
         Ok(Some(result)) => result,
         Ok(None) => return CheckerOutcome::Cancelled,
         Err(error) => return CheckerOutcome::from_query_error(error),

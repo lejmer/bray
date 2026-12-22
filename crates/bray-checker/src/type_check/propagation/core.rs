@@ -10,10 +10,9 @@ use bray_symbols::{GenericArgument, TypeData, TypeId};
 use crate::representation::{representation_union_type, type_representation};
 use crate::{CheckerRequestContext, CheckerUnitView};
 
-use super::super::ExpressionTypeExpectation;
-use super::super::constraints::{add_expectations, add_operand_expectation};
+use super::super::constraints::add_operand_expectation;
 use super::super::dependencies::ExpressionTypeDependencies;
-use super::super::inference::{InferenceTypeId, TypeInferenceContext};
+use super::super::inference::{ExpectationOrigin, ExpectedType, InferenceTypeId, TypeInferenceContext, TypeSite};
 use super::super::literal::numeric_literal_accepts_type;
 use super::super::region::ExpressionTypeRegions;
 use super::aggregate::{
@@ -86,12 +85,12 @@ where
                     let expected_success = expected_result_success(request, variable, inference);
 
                     if let Some(success) = expected_success {
-                        inference.add_expectation(body, success, expression_id);
+                        inference.add_expectation(body, success);
                     }
 
                     if let Some(success) = inference.evidence(body) {
                         let success = if success == types.never {
-                            expected_success.unwrap_or(success)
+                            expected_success.map_or(success, |expected| expected.ty)
                         } else {
                             success
                         };
@@ -117,7 +116,7 @@ where
                 infer_repeated_array(request, expression_id, expression.operands(), variables, types, inference)
             }
             BoundStructuredExpressionKind::Range => {
-                infer_range(request, expression_id, expression.operands(), variables, inference)
+                infer_range(request, expression_id, expression.operands(), variables, types, inference)
             }
             BoundStructuredExpressionKind::ArrayGenerator => {
                 infer_array_generator(request, expression_id, expression, variables, regions, types, inference)
@@ -158,7 +157,13 @@ fn infer_converted_literal<C>(
     };
 
     if literal_adapts_to(request, operand, target) {
-        add_operand_expectation(request, Some(operand), Some(target), variables, inference);
+        add_operand_expectation(
+            request,
+            Some(operand),
+            Some(ExpectedType::of_place(target)),
+            variables,
+            inference,
+        );
     }
 }
 
@@ -212,9 +217,9 @@ fn infer_await<C>(
         }
     }
 
-    let completion = inference.evidence(variable).or(inference.unique_expectation(variable));
-
-    let Some(completion) = completion else {
+    // What the completed value goes to can decide the generic arguments of the operand. A mismatch belongs to the
+    // completed value and not to the future.
+    let Some(completion) = inference.unique_expectation(variable) else {
         return;
     };
 
@@ -223,13 +228,15 @@ fn infer_await<C>(
         .unary_representation_type(
             request.semantic_values(),
             RepresentationRole::Future,
-            completion,
+            completion.ty,
         ).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in infer_await: {error:?}"))
     else {
         return ;
     };
 
-    inference.add_evidence(operand_variable, future, operand);
+    let future = ExpectedType { ty: future, origin: ExpectationOrigin::Enclosing };
+
+    add_operand_expectation(request, Some(operand), Some(future), variables, inference);
 }
 
 fn infer_absence<C>(
@@ -251,7 +258,7 @@ fn infer_absence<C>(
     });
 
     if let Some(expected) = expected {
-        inference.add_evidence(variable, expected, expression_id);
+        inference.add_evidence(variable, expected.ty, expression_id);
     }
 }
 
@@ -350,16 +357,18 @@ fn infer_borrow<C>(
     });
 
     let expected = expected.or_else(|| {
-        inference.evidence(variable).filter(|ty| {
+        let evidence = inference.evidence(variable).filter(|ty| {
             let data = request.semantic_values().type_data(*ty);
 
             matches!(data, TypeData::Borrow { kind: selected, target }
             if *selected == kind && matches!(request.semantic_values().type_data(*target), TypeData::TraitView(_)))
-        })
+        })?;
+
+        Some(ExpectedType::of_place(evidence))
     });
 
     if let Some(expected) = expected {
-        let data = request.semantic_values().type_data(expected);
+        let data = request.semantic_values().type_data(expected.ty);
 
         let TypeData::Borrow { target: expected_target, .. } = data else {
             return;
@@ -368,10 +377,12 @@ fn infer_borrow<C>(
         // The operand names the storage that is borrowed, so it must have the target type, even when it holds a
         // borrow itself. A borrow of a trait view converts the operand instead.
         if !matches!(request.semantic_values().type_data(*expected_target), TypeData::TraitView(_)) {
-            add_operand_expectation(request, Some(operand), Some(*expected_target), variables, inference);
+            let target = expected.part(*expected_target);
+
+            add_operand_expectation(request, Some(operand), Some(target), variables, inference);
         }
 
-        inference.add_evidence(variable, expected, expression_id);
+        inference.add_evidence(variable, expected.ty, expression_id);
 
         return;
     }
@@ -381,7 +392,11 @@ fn infer_borrow<C>(
             .semantic_values()
             .intern_type(TypeData::Borrow { kind, target }).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in infer_borrow: {error:?}"));
 
-        inference.add_evidence(variable, ty, expression_id);
+        inference.derive_evidence(variable, ty, expression_id);
+
+        if inference.is_recovered(operand_variable) {
+            inference.mark_recovered(variable);
+        }
     }
 }
 
@@ -411,9 +426,9 @@ where
 
         let last = block.items().last().and_then(BoundBlockItem::expression);
 
-        let Some(source) = regions.block_owner(block_id) else {
+        if regions.block_owner(block_id).is_none() {
             continue;
-        };
+        }
 
         if last.is_some_and(|expression| {
             own_block_yield(request.view(), expression, block.origin().source_anchor().syntax())
@@ -421,16 +436,22 @@ where
             continue;
         }
 
-        let normal = last
-            .and_then(|expression| variables.get(&expression).copied())
-            .and_then(|expression| inference.evidence(expression))
-            .is_none_or(|ty| ty != types.never);
+        let last = match last.and_then(|expression| variables.get(&expression).copied()) {
+            // A call can turn out to never return once it is selected.
+            Some(last) => match inference.evidence(last) {
+                Some(last) => last,
+                None => continue,
+            },
+            None => types.unit,
+        };
 
-        if normal {
-            inference.add_evidence(variable, types.unit, source);
+        let ty = if last == types.never {
+            types.never
         } else {
-            inference.add_evidence(variable, types.never, source);
-        }
+            types.unit
+        };
+
+        inference.add_evidence(variable, ty, TypeSite::BlockEnd(block_id));
     }
 
     true
@@ -508,53 +529,66 @@ fn add_transfer_value<C>(
 ) where
     C: CheckerRequestContext + ?Sized,
 {
-    let is_nullable = |expected| matches!(request.semantic_values().type_data(expected), TypeData::Nullable(_));
+    let Some((operand, variable)) =
+        operand.and_then(|operand| variables.get(&operand).map(|variable| (operand, *variable)))
+    else {
+        inference.add_evidence(target, types.unit, transfer);
 
-    let nullable_expectation = inference
+        return;
+    };
+
+    let actual = inference.sourced_evidence(variable);
+    let is_nullable = |ty| matches!(request.semantic_values().type_data(ty), TypeData::Nullable(_));
+
+    let nullable = inference
         .unique_matching_expectation(target, is_nullable)
-        .or_else(|| inference.evidence(target).filter(|expected| is_nullable(*expected)));
+        .or_else(|| joined_expectation(target, types, inference).filter(|expected| is_nullable(expected.ty)));
 
-    if let (Some(expected), Some(operand)) = (nullable_expectation, operand) {
-        add_expectations(
-            request,
-            [ExpressionTypeExpectation::new(operand, expected)],
-            variables,
-            inference,
-        );
+    if let Some(expected) = nullable {
+        add_operand_expectation(request, Some(operand), Some(expected), variables, inference);
 
-        inference.add_evidence(target, expected, transfer);
+        match actual {
+            Some(actual) if !inference.accepts(expected.ty, actual.ty) => {
+                inference.add_evidence(target, actual.ty, actual.site);
+            }
+            _ => inference.add_evidence(target, expected.ty, transfer),
+        }
 
         return;
     }
 
-    match operand.and_then(|expression| variables.get(&expression).copied().map(|variable| (expression, variable))) {
-        Some((expression, operand)) => {
-            // A yielded value contributes to the join, but the join cannot change its type.
-            // In particular, a never-valued operand stays never when another arm yields.
-            if let Some(actual) = inference.evidence(operand) {
-                inference.add_evidence(target, actual, transfer);
-            }
-
-            // What the surroundings expect decides, because the join can hold the type of this value by now.
-            if let Some(expected) = inference.unique_expectation(target).or_else(|| {
-                inference
-                    .evidence(target)
-                    .filter(|expected| *expected != types.never && *expected != types.error)
-            }) {
-                add_expectations(
-                    request,
-                    [ExpressionTypeExpectation::new(expression, expected)],
-                    variables,
-                    inference,
-                );
-            }
-
-            if inference.is_recovered(operand) {
-                inference.mark_recovered(target);
-            }
-        }
-        None => inference.add_evidence(target, types.unit, transfer),
+    // A yielded value contributes to the join, but the join cannot change its type.
+    // In particular, a never-valued operand stays never when another arm yields.
+    if let Some(actual) = actual {
+        inference.add_evidence(target, actual.ty, actual.site);
     }
+
+    // What the surroundings expect decides, because the join can hold the type of this value by now.
+    let expected = inference
+        .unique_expectation(target)
+        .or_else(|| joined_expectation(target, types, inference));
+
+    add_operand_expectation(request, Some(operand), expected, variables, inference);
+
+    if inference.is_recovered(variable) {
+        inference.mark_recovered(target);
+    }
+}
+
+/// Returns the type that a value gave a join, which the other values of the join then need too.
+fn joined_expectation(
+    target: InferenceTypeId,
+    types: &ExpressionTypeDependencies,
+    inference: &mut TypeInferenceContext,
+) -> Option<ExpectedType> {
+    let joined = inference
+        .sourced_evidence(target)
+        .filter(|joined| joined.ty != types.never && joined.ty != types.error)?;
+
+    Some(ExpectedType {
+        ty: joined.ty,
+        origin: ExpectationOrigin::Value(joined.site),
+    })
 }
 
 fn propagate_assignment<C>(
@@ -584,6 +618,7 @@ fn propagate_assignment<C>(
     let actual = variables.get(value).copied().and_then(|value| inference.evidence(value));
 
     let expected_data = request.semantic_values().type_data(expected);
+    let expected = ExpectedType::of_place(expected);
 
     if assignment.operator().binary_operator().is_some() {
         if actual.is_none() {

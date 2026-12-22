@@ -2,6 +2,7 @@ use bray_diagnostics::DiagnosticLinkRequirement;
 use bray_source::SourceSpan;
 use serde::Serialize;
 
+use crate::output::diagnostic::json::contract::ConditionJson;
 use crate::output::diagnostic::source_map::DiagnosticSourceMap;
 use crate::output::{SourceLocationOutput, SourceOriginOutput, path_to_output_string};
 
@@ -106,8 +107,14 @@ impl DiagnosticRuntimeAbiVersionJson {
 #[derive(Serialize)]
 pub(in crate::output::diagnostic::json) struct DiagnosticTypeJson {
     kind: &'static str,
+    #[serde(flatten)]
+    parts: Option<Box<DiagnosticTypePartsJson>>,
+}
+
+#[derive(Default, Serialize)]
+struct DiagnosticTypePartsJson {
     #[serde(skip_serializing_if = "Option::is_none")]
-    element_count: Option<u64>,
+    name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     path: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -115,9 +122,15 @@ pub(in crate::output::diagnostic::json) struct DiagnosticTypeJson {
     #[serde(skip_serializing_if = "Option::is_none")]
     borrow_kind: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    target: Option<Box<Self>>,
+    storage: Option<DiagnosticTypeJson>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    callable: Option<Box<DiagnosticCallableTypeJson>>,
+    target: Option<DiagnosticTypeJson>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    elements: Option<Vec<DiagnosticTypeJson>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    length: Option<Box<ConditionJson>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    callable: Option<DiagnosticCallableTypeJson>,
 }
 
 #[derive(Serialize)]
@@ -143,67 +156,85 @@ impl DiagnosticTypeJson {
     pub(in crate::output::diagnostic::json) fn from_type(ty: &bray_diagnostics::DiagnosticType) -> Self {
         use bray_diagnostics::DiagnosticType;
 
-        let (kind, element_count, path, arguments) = match ty {
-            DiagnosticType::Error => ("error", None, None, None),
-            DiagnosticType::Boolean => ("boolean", None, None, None),
-            DiagnosticType::Character => ("character", None, None, None),
-            DiagnosticType::I8 => ("i8", None, None, None),
-            DiagnosticType::I16 => ("i16", None, None, None),
-            DiagnosticType::I32 => ("i32", None, None, None),
-            DiagnosticType::I64 => ("i64", None, None, None),
-            DiagnosticType::I128 => ("i128", None, None, None),
-            DiagnosticType::U8 => ("u8", None, None, None),
-            DiagnosticType::U16 => ("u16", None, None, None),
-            DiagnosticType::U32 => ("u32", None, None, None),
-            DiagnosticType::U64 => ("u64", None, None, None),
-            DiagnosticType::U128 => ("u128", None, None, None),
-            DiagnosticType::Isize => ("isize", None, None, None),
-            DiagnosticType::Usize => ("usize", None, None, None),
-            DiagnosticType::Unit => ("unit", None, None, None),
-            DiagnosticType::Never => ("never", None, None, None),
-            DiagnosticType::String => ("string", None, None, None),
-            DiagnosticType::R16 => ("r16", None, None, None),
-            DiagnosticType::R32 => ("r32", None, None, None),
-            DiagnosticType::R64 => ("r64", None, None, None),
-            DiagnosticType::R128 => ("r128", None, None, None),
-            DiagnosticType::C32 => ("c32", None, None, None),
-            DiagnosticType::C64 => ("c64", None, None, None),
-            DiagnosticType::C128 => ("c128", None, None, None),
-            DiagnosticType::C256 => ("c256", None, None, None),
-            DiagnosticType::Named(named) => (
-                "named",
-                None,
-                Some(named.path().iter().map(String::from).collect()),
-                Some(
-                    named
-                        .arguments()
-                        .iter()
-                        .map(DiagnosticTypeArgumentJson::from_argument)
-                        .collect(),
-                ),
+        match ty {
+            DiagnosticType::Error => Self::of("error"),
+            DiagnosticType::Boolean => Self::of("boolean"),
+            DiagnosticType::Character => Self::of("character"),
+            DiagnosticType::I8 => Self::of("i8"),
+            DiagnosticType::I16 => Self::of("i16"),
+            DiagnosticType::I32 => Self::of("i32"),
+            DiagnosticType::I64 => Self::of("i64"),
+            DiagnosticType::I128 => Self::of("i128"),
+            DiagnosticType::U8 => Self::of("u8"),
+            DiagnosticType::U16 => Self::of("u16"),
+            DiagnosticType::U32 => Self::of("u32"),
+            DiagnosticType::U64 => Self::of("u64"),
+            DiagnosticType::U128 => Self::of("u128"),
+            DiagnosticType::Isize => Self::of("isize"),
+            DiagnosticType::Usize => Self::of("usize"),
+            DiagnosticType::Unit => Self::of("unit"),
+            DiagnosticType::Never => Self::of("never"),
+            DiagnosticType::String => Self::of("string"),
+            DiagnosticType::R16 => Self::of("r16"),
+            DiagnosticType::R32 => Self::of("r32"),
+            DiagnosticType::R64 => Self::of("r64"),
+            DiagnosticType::R128 => Self::of("r128"),
+            DiagnosticType::C32 => Self::of("c32"),
+            DiagnosticType::C64 => Self::of("c64"),
+            DiagnosticType::C128 => Self::of("c128"),
+            DiagnosticType::C256 => Self::of("c256"),
+            DiagnosticType::Unknown => Self::of("unknown"),
+            DiagnosticType::Elided => Self::of("elided"),
+            DiagnosticType::ContextualSelf => Self::of("contextual_self"),
+            DiagnosticType::Named(named) => Self::with_parts("named", applied(named)),
+            DiagnosticType::TypeParameter(name) => Self::with_parts(
+                "type_parameter",
+                DiagnosticTypePartsJson {
+                    name: Some(name.as_str().to_owned()),
+                    ..DiagnosticTypePartsJson::default()
+                },
             ),
-            DiagnosticType::Unknown => ("unknown", None, None, None),
-            DiagnosticType::TypeParameter => ("type_parameter", None, None, None),
-            DiagnosticType::ContextualSelf => ("contextual_self", None, None, None),
-            DiagnosticType::TypeValuedMember => ("type_valued_member", None, None, None),
-            DiagnosticType::Tuple(count) => ("tuple", Some(*count), None, None),
-            DiagnosticType::Array => ("array", None, None, None),
-            DiagnosticType::Slice => ("slice", None, None, None),
-            DiagnosticType::Generator => ("generator", None, None, None),
-            DiagnosticType::Nullable => ("nullable", None, None, None),
-            DiagnosticType::Borrow { kind, target } => {
-                return Self {
-                    kind: "borrow",
-                    element_count: None,
-                    path: None,
-                    arguments: None,
+            DiagnosticType::TypeValuedMember { subject, application, member } => Self::with_parts(
+                "type_valued_member",
+                DiagnosticTypePartsJson {
+                    name: Some(member.as_str().to_owned()),
+                    target: Some(Self::from_type(subject)),
+                    ..applied(application)
+                },
+            ),
+            DiagnosticType::Tuple(elements) => Self::with_parts(
+                "tuple",
+                DiagnosticTypePartsJson {
+                    elements: Some(elements.iter().map(Self::from_type).collect()),
+                    ..DiagnosticTypePartsJson::default()
+                },
+            ),
+            DiagnosticType::Array { element, length } => Self::with_parts(
+                "array",
+                DiagnosticTypePartsJson {
+                    length: Some(Box::new(ConditionJson::from_condition(length))),
+                    ..containing(element)
+                },
+            ),
+            DiagnosticType::FlexibleArray(element) => Self::with_parts("flexible_array", containing(element)),
+            DiagnosticType::Slice(element) => Self::with_parts("slice", containing(element)),
+            DiagnosticType::Generator(element) => Self::with_parts("generator", containing(element)),
+            DiagnosticType::Nullable(value) => Self::with_parts("nullable", containing(value)),
+            DiagnosticType::Borrow { kind, target } => Self::with_parts(
+                "borrow",
+                DiagnosticTypePartsJson {
                     borrow_kind: Some(kind.as_str()),
-                    target: Some(Box::new(Self::from_type(target))),
-                    callable: None,
-                };
-            }
-            DiagnosticType::TraitView => ("trait_view", None, None, None),
-            DiagnosticType::OwnedIndirection => ("owned_indirection", None, None, None),
+                    ..containing(target)
+                },
+            ),
+            DiagnosticType::TraitView(application) => Self::with_parts("trait_view", applied(application)),
+            DiagnosticType::OwnedIndirection { storage, target } => Self::with_parts(
+                "owned_indirection",
+                DiagnosticTypePartsJson {
+                    storage: storage.as_deref().map(Self::from_type),
+                    ..containing(target)
+                },
+            ),
             DiagnosticType::Callable {
                 parameters,
                 variadic,
@@ -212,15 +243,10 @@ impl DiagnosticTypeJson {
                 execution,
                 trust,
                 abi,
-            } => {
-                return Self {
-                    kind: "callable",
-                    element_count: None,
-                    path: None,
-                    arguments: None,
-                    borrow_kind: None,
-                    target: None,
-                    callable: Some(Box::new(DiagnosticCallableTypeJson {
+            } => Self::with_parts(
+                "callable",
+                DiagnosticTypePartsJson {
+                    callable: Some(DiagnosticCallableTypeJson {
                         parameters: parameters
                             .iter()
                             .map(|parameter| DiagnosticCallableParameterJson {
@@ -236,20 +262,40 @@ impl DiagnosticTypeJson {
                         execution: execution.as_str(),
                         trust: trust.as_str(),
                         abi: abi.as_str(),
-                    })),
-                };
-            }
-        };
-
-        Self {
-            kind,
-            element_count,
-            path,
-            arguments,
-            borrow_kind: None,
-            target: None,
-            callable: None,
+                    }),
+                    ..DiagnosticTypePartsJson::default()
+                },
+            ),
         }
+    }
+
+    fn of(kind: &'static str) -> Self {
+        Self { kind, parts: None }
+    }
+
+    fn with_parts(kind: &'static str, parts: DiagnosticTypePartsJson) -> Self {
+        Self { kind, parts: Some(Box::new(parts)) }
+    }
+}
+
+fn containing(target: &bray_diagnostics::DiagnosticType) -> DiagnosticTypePartsJson {
+    DiagnosticTypePartsJson {
+        target: Some(DiagnosticTypeJson::from_type(target)),
+        ..DiagnosticTypePartsJson::default()
+    }
+}
+
+fn applied(named: &bray_diagnostics::DiagnosticNamedType) -> DiagnosticTypePartsJson {
+    DiagnosticTypePartsJson {
+        path: Some(named.path().iter().map(String::from).collect()),
+        arguments: Some(
+            named
+                .arguments()
+                .iter()
+                .map(DiagnosticTypeArgumentJson::from_argument)
+                .collect(),
+        ),
+        ..DiagnosticTypePartsJson::default()
     }
 }
 
@@ -257,7 +303,9 @@ impl DiagnosticTypeJson {
 pub(in crate::output::diagnostic::json) struct DiagnosticTypeArgumentJson {
     kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    r#type: Option<Box<DiagnosticTypeJson>>,
+    r#type: Option<DiagnosticTypeJson>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    value: Option<ConditionJson>,
 }
 
 impl DiagnosticTypeArgumentJson {
@@ -267,9 +315,14 @@ impl DiagnosticTypeArgumentJson {
         match argument {
             bray_diagnostics::DiagnosticTypeArgument::Type(ty) => Self {
                 kind: "type",
-                r#type: Some(Box::new(DiagnosticTypeJson::from_type(ty))),
+                r#type: Some(DiagnosticTypeJson::from_type(ty)),
+                value: None,
             },
-            bray_diagnostics::DiagnosticTypeArgument::Constant => Self { kind: "constant", r#type: None },
+            bray_diagnostics::DiagnosticTypeArgument::Constant(value) => Self {
+                kind: "constant",
+                r#type: None,
+                value: Some(ConditionJson::from_condition(value)),
+            },
         }
     }
 }

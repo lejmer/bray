@@ -4,6 +4,8 @@ use bray_base::{shared_slice, sorted_unique_shared_slice};
 use bray_bound_tree::{BoundExpressionId, SelectedIterationSource, SemanticSelectionEntry};
 use bray_symbols::{ConstantTermId, TypeId};
 
+use super::inference::ExpectedType;
+
 /// Canonical type evidence established for one expression by an earlier focused rule.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ExpressionTypeEvidence {
@@ -32,13 +34,17 @@ impl ExpressionTypeEvidence {
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ExpressionTypeExpectation {
     expression: BoundExpressionId,
-    ty: TypeId,
+    expected: ExpectedType,
 }
 
 impl ExpressionTypeExpectation {
-    /// Creates one expected-type constraint.
+    /// Creates the constraint that a place has on the value that goes to it.
     pub const fn new(expression: BoundExpressionId, ty: TypeId) -> Self {
-        Self { expression, ty }
+        Self::expecting(expression, ExpectedType::of_place(ty))
+    }
+
+    pub(super) const fn expecting(expression: BoundExpressionId, expected: ExpectedType) -> Self {
+        Self { expression, expected }
     }
 
     /// Returns the expression checked against the expectation.
@@ -46,9 +52,13 @@ impl ExpressionTypeExpectation {
         self.expression
     }
 
+    pub(super) const fn expected(self) -> ExpectedType {
+        self.expected
+    }
+
     /// Returns the canonical expected type.
     pub const fn ty(self) -> TypeId {
-        self.ty
+        self.expected.ty
     }
 }
 

@@ -37,10 +37,8 @@ pub(super) fn infer_box<C>(
         _ => None,
     });
 
-    let expected = expected.map(|(ty, _)| values.type_data(ty));
-
-    let expected = expected.and_then(|ty| match ty {
-        TypeData::OwnedIndirection { storage, target } => Some((*storage, *target)),
+    let expected = expected.and_then(|(ty, target)| match values.type_data(ty.ty) {
+        TypeData::OwnedIndirection { storage, .. } => Some((*storage, target)),
         _ => None,
     });
 
@@ -49,7 +47,7 @@ pub(super) fn infer_box<C>(
     }
 
     let Some(target) = expected
-        .map(|(_, target)| target)
+        .map(|(_, target)| target.ty)
         .or_else(|| inference.evidence(operand_variable))
     else {
         return;

@@ -627,14 +627,11 @@ where
             return Ok(());
         }
 
-        let data = self.context.semantic_values().type_data(element);
+        if matches!(self.context.semantic_values().type_data(element), TypeData::TypeParameter(_)) {
+            return Ok(());
+        }
 
-        let actual = match data {
-            TypeData::TypeParameter(_) => return Ok(()),
-            _ => role
-                .and_then(crate::diagnostic::diagnostic_representation)
-                .unwrap_or(bray_diagnostics::DiagnosticType::Unknown),
-        };
+        let actual = self.context.diagnostic_type(element)?;
 
         let Some(span) = origin else {
             return Ok(());

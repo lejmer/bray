@@ -63,7 +63,10 @@ pub use context::{
     CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource,
     GenericConstraintScope, ImplementationHookResolution,
 };
-pub use diagnostic::{declaration_path, diagnostic_borrow_kind, diagnostic_type};
+pub use diagnostic::{
+    declaration_path, diagnostic_borrow_kind, diagnostic_declaration_path, diagnostic_generic_argument,
+    diagnostic_generic_parameter, diagnostic_type, diagnostic_type_within, is_default_storage,
+};
 pub use execution_guarantees::{
     ExecutionClauseId, ExecutionCondition, ExecutionConditionKind, ExecutionDeclaration, ExecutionObligation,
     ExecutionPlace, ExecutionProperty, ExecutionVerificationFailure, PredicateEntry, ValueName, ValueOrigin,

@@ -50,6 +50,8 @@ pub enum DiagnosticRelatedLocationKind {
     ConflictingDeclaration,
     /// The source that introduced a dependency or requirement.
     RequirementOrigin,
+    /// The first of several values that need one type.
+    FirstValue,
     /// The expression that established a still-live conflicting borrow.
     BorrowOrigin,
     /// The expression that established storage retained by a dependent value.
@@ -86,6 +88,7 @@ impl DiagnosticRelatedLocationKind {
             Self::FirstDirective => "first_directive",
             Self::ConflictingDeclaration => "conflicting_declaration",
             Self::RequirementOrigin => "requirement_origin",
+            Self::FirstValue => "first_value",
             Self::BorrowOrigin => "borrow_origin",
             Self::DependencyStorageOrigin => "dependency_storage_origin",
             Self::LentInput => "lent_input",

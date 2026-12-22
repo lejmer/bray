@@ -22,15 +22,75 @@ fn layout_overflow_identifies_the_source_type_and_target() {
         DiagnosticKind::CheckingTypeLayoutOverflow,
         SeverityKind::Error,
     )
-    .with_arg(DiagnosticArg::actual_type(DiagnosticType::Array))
+    .with_arg(DiagnosticArg::actual_type(DiagnosticType::Array {
+        element: Box::new(DiagnosticType::I32),
+        length: Box::new(bray_diagnostics::DiagnosticCondition::Unknown),
+    }))
     .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
         "x86_64-unknown-linux-gnu",
     )));
 
     assert_eq!(
         DiagnosticRenderer::english().render(&diagnostic).message(),
-        "the storage size of array type exceeds the addressable range of target 'x86_64-unknown-linux-gnu'"
+        "the storage size of [i32; unknown value] exceeds the addressable range of target 'x86_64-unknown-linux-gnu'"
     );
+}
+
+#[test]
+fn types_are_spelled_as_in_source() {
+    let name = crate::test_support::name;
+    let named = |text| DiagnosticNamedType::new([name(text)], []);
+
+    let borrow = |target| DiagnosticType::Borrow {
+        kind: bray_diagnostics::DiagnosticBorrowKind::Shared,
+        target: Box::new(target),
+    };
+
+    let boxed = |storage: Option<DiagnosticType>, target| DiagnosticType::OwnedIndirection {
+        storage: storage.map(Box::new),
+        target: Box::new(target),
+    };
+
+    let slice = || DiagnosticType::Slice(Box::new(DiagnosticType::U8));
+    let view = || DiagnosticType::TraitView(named("Sink"));
+
+    for (ty, expected) in [
+        (DiagnosticType::TypeParameter(name("T")), "T"),
+        (DiagnosticType::Tuple(vec![DiagnosticType::I32]), "(i32,)"),
+        (DiagnosticType::Tuple(vec![DiagnosticType::I32, slice()]), "(i32, [u8])"),
+        (DiagnosticType::FlexibleArray(Box::new(DiagnosticType::U8)), "[u8; ..]"),
+        (DiagnosticType::Nullable(Box::new(DiagnosticType::U8)), "u8?"),
+        (DiagnosticType::Nullable(Box::new(borrow(DiagnosticType::U8))), "(&u8)?"),
+        (borrow(DiagnosticType::Nullable(Box::new(DiagnosticType::U8))), "&u8?"),
+        (borrow(view()), "&view Sink"),
+        (boxed(None, view()), "box view Sink"),
+        (boxed(None, slice()), "box ([u8])"),
+        (boxed(Some(DiagnosticType::Named(named("Pool"))), slice()), "box[Pool] [u8]"),
+        (
+            DiagnosticType::TypeValuedMember {
+                subject: Box::new(borrow(DiagnosticType::TypeParameter(name("T")))),
+                application: DiagnosticNamedType::new(
+                    [name("Reads")],
+                    [DiagnosticTypeArgument::Type(DiagnosticType::U8)],
+                ),
+                member: name("Item"),
+            },
+            "(&T)(Reads<u8>).Item",
+        ),
+    ] {
+        let diagnostic = Diagnostic::new(
+            DiagnosticId::new(0),
+            DiagnosticKind::CheckingIncompatibleExpressionType,
+            SeverityKind::Error,
+        )
+        .with_arg(DiagnosticArg::expected_type(ty))
+        .with_arg(DiagnosticArg::actual_type(DiagnosticType::Unit));
+
+        assert_eq!(
+            DiagnosticRenderer::english().render(&diagnostic).message(),
+            format!("expected {expected}, but found unit")
+        );
+    }
 }
 
 #[test]
@@ -133,7 +193,10 @@ fn renderer_localizes_checker_diagnostics() {
         bray_diagnostics::DiagnosticType::Boolean,
     ))
     .with_arg(bray_diagnostics::DiagnosticArg::actual_type(
-        bray_diagnostics::DiagnosticType::Tuple(2),
+        bray_diagnostics::DiagnosticType::Tuple(vec![
+            bray_diagnostics::DiagnosticType::I32,
+            bray_diagnostics::DiagnosticType::String,
+        ]),
     ));
 
     let unresolved = Diagnostic::new(
@@ -249,7 +312,7 @@ fn renderer_localizes_checker_diagnostics() {
 
     assert_eq!(
         renderer.render(&incompatible).message(),
-        "expected bool, but found tuple type with 2 elements"
+        "expected bool, but found (i32, string)"
     );
 
     assert_eq!(
@@ -398,7 +461,7 @@ fn renderer_localizes_propagation_and_array_cardinality_causes() {
     )
     .with_arg(DiagnosticArg::propagation_problem(
         DiagnosticPropagationProblem::NullableBoundaryUnavailable {
-            operand: DiagnosticType::Nullable,
+            operand: DiagnosticType::Nullable(Box::new(DiagnosticType::U8)),
             available_boundaries: vec![DiagnosticType::I32].into_boxed_slice(),
         },
     ));
@@ -443,7 +506,7 @@ fn renderer_localizes_propagation_and_array_cardinality_causes() {
 
     assert_eq!(
         renderer.render(&nullable).message(),
-        "cannot propagate nullable type because no enclosing boundary returns a nullable type. Available boundaries return i32"
+        "cannot propagate u8? because no enclosing boundary returns a nullable type. Available boundaries return i32"
     );
 
     assert_eq!(

@@ -151,15 +151,14 @@ where
 
         let data = request.semantic_values().type_data(result.ty());
 
-        let (expected, actual) = match data {
-            TypeData::Array { element, .. }
-                if type_representation(request, *element) == Some(RepresentationRole::ScalarU8) =>
-            {
-                continue;
-            }
-            TypeData::Array { element, .. } => (DiagnosticType::U8, diagnostic_type(request, *element)?),
-            _ => (DiagnosticType::Array, diagnostic_type(request, result.ty())?),
-        };
+        if let TypeData::Array { element, .. } = data
+            && type_representation(request, *element) == Some(RepresentationRole::ScalarU8)
+        {
+            continue;
+        }
+
+        let expected = DiagnosticType::FlexibleArray(Box::new(DiagnosticType::U8));
+        let actual = diagnostic_type(request, result.ty())?;
 
         let span = expression_span(request, initializer);
 

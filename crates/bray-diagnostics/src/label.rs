@@ -126,6 +126,8 @@ pub enum DiagnosticLabelKind {
     ModuleExport,
     /// Label for an expression whose actual type conflicts with its expected type.
     IncompatibleExpressionType,
+    /// Label for a value whose type differs from the type of an earlier value.
+    DifferentValueType,
     /// A borrow of a part of a packed value.
     MisalignedPackedBorrow,
     /// Label for an expression whose semantic selection has no unique visible candidate.
@@ -323,6 +325,7 @@ impl DiagnosticLabelKind {
             Self::PanicArguments => "panic_arguments",
             Self::ModuleExport => "module_export",
             Self::IncompatibleExpressionType => "incompatible_expression_type",
+            Self::DifferentValueType => "different_value_type",
             Self::MisalignedPackedBorrow => "misaligned_packed_borrow",
             Self::SelectionFailure => "selection_failure",
             Self::TraitFulfillment => "trait_fulfillment",

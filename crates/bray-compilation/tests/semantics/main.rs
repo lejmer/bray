@@ -59,6 +59,7 @@ mod kept_across_await;
 mod lent_borrows;
 mod loop_results;
 mod memory_operations;
+mod mismatched_types;
 mod nullable_and_union_patterns;
 mod operators;
 mod overloads;

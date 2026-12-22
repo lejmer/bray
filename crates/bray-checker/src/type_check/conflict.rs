@@ -1,0 +1,102 @@
+use std::collections::BTreeSet;
+
+use bray_bound_tree::BoundExpressionId;
+use bray_diagnostics::{
+    Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
+};
+use bray_source::SourceSpan;
+
+use crate::diagnostic::{block_span, diagnostic_id, expression_span};
+use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
+
+use super::check::diagnostic_type;
+use super::inference::{SourcedType, TypeConflicts, TypeSite};
+
+/// Reports each value that does not have the type that it needs, except where a value belongs to a `deferred`
+/// expression.
+pub(super) fn conflict_diagnostics<C>(
+    request: CheckerUnitView<'_, C>,
+    conflicts: TypeConflicts,
+    deferred: &BTreeSet<BoundExpressionId>,
+) -> Result<Vec<Diagnostic>, CheckerQueryError<C::UpstreamError>>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let is_deferred = |value: SourcedType| match value.site {
+        TypeSite::Expression(expression) => deferred.contains(&expression),
+        TypeSite::BlockEnd(_) => false,
+    };
+
+    let mut diagnostics = Vec::new();
+
+    for conflict in conflicts.places {
+        if is_deferred(conflict.value) {
+            continue;
+        }
+
+        let span = site_span(request, conflict.value.site);
+
+        let diagnostic = Diagnostic::new(
+            diagnostic_id(diagnostics.len()),
+            DiagnosticKind::CheckingIncompatibleExpressionType,
+            SeverityKind::Error,
+        )
+        .with_primary_span(span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::IncompatibleExpressionType, span))
+        .with_arg(DiagnosticArg::expected_type(diagnostic_type(request, conflict.expected)?))
+        .with_arg(DiagnosticArg::actual_type(diagnostic_type(request, conflict.value.ty)?));
+
+        diagnostics.push(explain_block_end(diagnostic, [conflict.value]));
+    }
+
+    for conflict in conflicts.values {
+        if is_deferred(conflict.first) || is_deferred(conflict.second) {
+            continue;
+        }
+
+        let mut values = [conflict.first, conflict.second].map(|value| (site_span(request, value.site), value));
+
+        values.sort_by_key(|(span, _)| span.range().start());
+
+        let [(first_span, first), (span, different)] = values;
+
+        let diagnostic = Diagnostic::new(
+            diagnostic_id(diagnostics.len()),
+            DiagnosticKind::CheckingDifferentValueTypes,
+            SeverityKind::Error,
+        )
+        .with_primary_span(span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::DifferentValueType, span))
+        .with_related_location(DiagnosticRelatedLocation::new(
+            DiagnosticRelatedLocationKind::FirstValue,
+            first_span,
+        ))
+        .with_arg(DiagnosticArg::first_value_type(diagnostic_type(request, first.ty)?))
+        .with_arg(DiagnosticArg::actual_type(diagnostic_type(request, different.ty)?));
+
+        diagnostics.push(explain_block_end(diagnostic, [first, different]));
+    }
+
+    Ok(diagnostics)
+}
+
+/// Says why the value is `unit` when no expression gives it.
+fn explain_block_end(diagnostic: Diagnostic, values: impl IntoIterator<Item = SourcedType>) -> Diagnostic {
+    let has_block_end = values.into_iter().any(|value| matches!(value.site, TypeSite::BlockEnd(_)));
+
+    match has_block_end {
+        true => diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::BlockEndGivesUnit)),
+        false => diagnostic,
+    }
+}
+
+fn site_span<C>(request: CheckerUnitView<'_, C>, site: TypeSite) -> SourceSpan
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    match site {
+        TypeSite::BlockEnd(block) => block_span(request, block),
+        TypeSite::Expression(expression) => expression_span(request, expression),
+    }
+}
