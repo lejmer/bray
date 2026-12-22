@@ -101,3 +101,47 @@ fn a_member_that_a_value_does_not_have_is_reported() {
         DiagnosticKind::CheckingNoApplicableCandidate,
     );
 }
+
+#[test]
+fn a_constant_that_needs_broken_code_gets_only_the_error_of_that_code() {
+    let unresolved = (DiagnosticKind::BindingUnresolvedName, "Missing");
+
+    let missing_constant = (
+        DiagnosticKind::CheckingMissingTraitFulfillment,
+        "impl ItemCapacity = Item(Capacity) {}",
+    );
+
+    for (declarations, error) in [
+        ("const N: Missing = 1;", unresolved),
+        ("const N: Missing = [7; 3];", unresolved),
+        ("const M: Missing = 1; const N: i32 = M + 1;", unresolved),
+        (
+            "const func count<const N: Missing>() -> usize { return 1; } const N: usize = count<3>();",
+            unresolved,
+        ),
+        ("func f(pos value: i64) -> i32 { return value as Missing; }", unresolved),
+        (
+            "impl ItemCapacity = Item(Capacity) {} const N: usize = capacity<Item>();",
+            missing_constant,
+        ),
+        (
+            "impl ItemCapacity = Item(Capacity) {} func f() -> usize { return Item(Capacity).VALUES.length(); }",
+            missing_constant,
+        ),
+        (
+            "impl ItemCapacity = Item(Capacity) { const VALUE: i32 = 3; } const N: usize = capacity<Item>();",
+            (DiagnosticKind::CheckingIncompatibleTraitFulfillment, "const VALUE: i32 = 3;"),
+        ),
+    ] {
+        assert_errors(declarations, &[error]);
+    }
+
+    assert_errors(
+        r"
+            impl ItemCapacity = Item(Capacity) { const VALUE: usize = 3; }
+
+            const N: [i32; 3] = Item(Capacity).VALUES;
+        ",
+        &[],
+    );
+}

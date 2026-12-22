@@ -135,12 +135,20 @@ impl Compilation {
                 AnyConstantDefinitionId::TraitMember(_) => {
                     Ok(DiagnosticResult::without_diagnostics(ConstantDefinitionState::Required))
                 }
+                // A constant without a value is a syntax error already.
                 AnyConstantDefinitionId::Constant(_) | AnyConstantDefinitionId::TraitFulfillment(_) => {
-                    Err(SemanticQueryFailure::contract(
-                        SemanticQueryContext::Symbol(definition.into_any()),
-                        SemanticQueryViolation::Missing(SemanticDataKind::ConstantDefinition),
-                    )
-                    .into())
+                    let declared =
+                        self.declared_constant_type(&binding_context, definition.into_any(), cancellation)?;
+
+                    let ty = match declared.value() {
+                        Some(ty) => *ty,
+                        None => self.semantic_value_store()?.intern_type(bray_symbols::TypeData::Error)?,
+                    };
+
+                    Ok(DiagnosticResult::new(
+                        ConstantDefinitionState::Error(ErrorConstantDefinition::new(ty)),
+                        declared.diagnostics().clone(),
+                    ))
                 }
             };
         };
