@@ -918,7 +918,7 @@ mod tests {
 
         obligations.known().expect("test conditions decode");
 
-        assert_eq!(obligations.premises.groups.facts_in_graphs(), 0);
+        assert_eq!(obligations.premises.groups.learned_facts(), 0);
     }
 
     #[test]

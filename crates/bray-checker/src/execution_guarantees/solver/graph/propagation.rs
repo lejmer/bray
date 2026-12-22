@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use bray_bound_tree::{BoundOperator, StorageProjection};
+use hashbrown::HashMap;
 
 use super::super::super::{ExecutionCondition, ExecutionConditionKind as K};
 use super::super::order::{Comparison, Limits};
@@ -201,6 +202,16 @@ impl Graph {
 
     /// Adds everything that follows, until nothing new follows.
     pub(super) fn conclude(&mut self) {
+        self.propagate();
+
+        while !self.compared && !self.contradiction {
+            self.compare_all();
+            self.propagate();
+        }
+    }
+
+    /// Adds everything that follows without comparing integers.
+    pub(super) fn propagate(&mut self) {
         loop {
             while let Some(id) = self.trail.get(self.next).copied() {
                 if self.contradiction {
@@ -219,13 +230,11 @@ impl Graph {
                 return;
             }
 
-            if let Some(condition) = self.outdated.pop() {
-                self.rewrite(condition);
-            } else if self.compared {
+            let Some(condition) = self.outdated.pop() else {
                 return;
-            } else {
-                self.compare_all();
-            }
+            };
+
+            self.rewrite(condition);
         }
     }
 
@@ -236,11 +245,18 @@ impl Graph {
         })
     }
 
-    pub(super) fn limits(&self) -> Option<Limits> {
-        self.terms.limits(
+    fn limits(&mut self) -> Option<Limits> {
+        let mut ranges = std::mem::take(&mut self.ranges);
+
+        let limits = self.terms.limits(
             self.comparisons()
                 .filter_map(|(id, comparison)| Some((comparison, self.truth[id]?))),
-        )
+            &mut ranges,
+        );
+
+        self.ranges = ranges;
+
+        limits
     }
 
     /// Decides comparisons from the known ones, and finds the arguments that equal each other.
@@ -264,12 +280,15 @@ impl Graph {
             .collect::<Vec<_>>();
 
         let mut equal = Vec::new();
+        let mut meeting = HashMap::<_, Vec<_>>::new();
 
-        for (index, (left, term)) in self.arguments.keys().iter().enumerate() {
-            for (right, other) in &self.arguments.keys()[..index] {
-                if left != right && limits.equal(term, other) {
-                    equal.push([left.clone(), right.clone()]);
-                }
+        for (value, term) in self.arguments.keys() {
+            let others = meeting.entry(limits.meeting_term(term)).or_default();
+
+            match others.iter().find(|(_, other)| limits.equal(term, other)) {
+                Some((other, _)) if value != other => equal.push([value.clone(), other.clone()]),
+                Some(_) => {}
+                None => others.push((value.clone(), term.clone())),
             }
         }
 

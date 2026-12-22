@@ -283,6 +283,11 @@ demand, not by a dataflow over every program point. An obligation slices its pat
 conditions, assertion edges, and the `ensures` of callees on the way. Contract clauses keep one normalized form, and
 the solver decides them with the language's fixed proof rules.
 
+What is known at one point mostly contains what is known at an earlier one. The solver therefore keeps its conclusions
+from one question to the next, separately for each group of facts that share values. It adds the facts that are new at a
+point and takes back the ones that no longer hold together with everything that followed from them, so the order in which
+points are asked changes the cost of an answer but never the answer.
+
 A type's requirements are both premises and obligations. A proof may assume them of any value that a condition mentions,
 as long as the body didn't make that value or change a part of it. A value that the body makes or changes owes them
 where the body next uses it whole or replaces it, and where the body is done with it while others can still reach it. A
