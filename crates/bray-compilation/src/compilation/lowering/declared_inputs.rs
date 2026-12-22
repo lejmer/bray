@@ -4,6 +4,8 @@ mod callable;
 mod equal_types;
 mod parts;
 mod stored;
+mod values;
 
-pub(super) use callable::{Callee, called_value};
+pub(super) use callable::Callee;
 pub(super) use stored::raw_pointer_target;
+pub(super) use values::called_value;

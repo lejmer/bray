@@ -677,6 +677,47 @@ fn an_iterator_is_independent_when_its_elements_borrow_nothing_from_it() {
     );
 }
 
+#[test]
+fn a_type_meets_a_refinement_only_with_the_clauses_that_a_restated_member_states() {
+    for (restated, stated, valid) in [
+        ("writes(self)", "writes(self)", true),
+        ("writes(self)", "writes()", true),
+        ("writes(self)", "writes(self, other)", false),
+        ("writes(self)", "", false),
+        ("borrows(other)", "borrows(other)", true),
+        ("borrows(other)", "borrows(self)", false),
+        ("borrows(other)", "", false),
+    ] {
+        let errors = source_errors(&format!(
+            r#"
+            module app;
+
+            struct Item {{ mut id: i32; }}
+            struct Stage {{ mut item: Item; }}
+
+            trait Step {{ mut func step(pos other: &mut Item) -> &Item; }}
+            trait NarrowStep = Step {{ mut func step(pos other: &mut Item) -> &Item {restated}; }}
+
+            impl Stage(Step)
+            {{
+                mut func step(pos other: &mut Item) -> &Item {stated} {{ panic("not called"); }}
+            }}
+
+            func narrow<S>() with(S: NarrowStep) {{}}
+            func calls() {{ narrow<Stage>(); }}
+        "#
+        ));
+
+        let expected: &[_] = if valid {
+            &[]
+        } else {
+            &[(DiagnosticKind::CheckingNoApplicableCandidate, "narrow<Stage>()".to_owned())]
+        };
+
+        assert_eq!(errors, expected, "{restated}, {stated}");
+    }
+}
+
 const ADAPTER: &str = r#"
     module app;
 

@@ -4,9 +4,9 @@ use std::collections::BTreeMap;
 
 use bray_binder::{BindingQueryContext, BindingQueryError, SymbolQueryProvider};
 use bray_symbols::{
-    AnySymbolId, CallableSignatureQuery, CallableSymbolId, CheckedConstraint, CheckedConstraintKind, ExactSymbolId,
-    ImplementationInstanceId, RefinedTraitApplicationQuery, SymbolOrdinal, SymbolQueryRequest, TraitApplicationId,
-    TraitCallableMemberSymbolId, TraitSymbolId,
+    AccessClauses, AnySymbolId, CallableSignatureQuery, CallableSymbolId, CheckedConstraint, CheckedConstraintKind,
+    ExactSymbolId, ImplementationInstanceId, RefinedTraitApplicationQuery, SymbolOrdinal, SymbolQueryRequest,
+    TraitApplicationId, TraitCallableMemberSymbolId, TraitSymbolId,
 };
 
 use super::Compilation;
@@ -311,17 +311,23 @@ impl Compilation {
             }
         }
 
-        // What an element or a result can borrow narrows from the trait member to the restated member.
-        if let Some(restated_borrows) = restated_signature.value().clauses().borrows() {
-            let covered = |declared: Option<&[bray_symbols::AccessPath]>| {
-                declared
-                    .or_else(|| member_signature.value().clauses().borrows())
-                    .unwrap_or_default()
-                    .iter()
-                    .all(|path| restated_borrows.iter().any(|restated| restated.covers(path)))
+        // What a result can borrow and what a call can change narrow from the trait member to the restated member.
+        for named in [AccessClauses::borrows, AccessClauses::writes] {
+            let Some(restated) = named(restated_signature.value().clauses()) else {
+                continue;
             };
 
-            let mut promised = covered(declaration_signature.value().clauses().borrows());
+            let covered = |declared: &AccessClauses| {
+                named(declared)
+                    .or_else(|| named(member_signature.value().clauses()))
+                    .is_some_and(|declared| {
+                        declared
+                            .iter()
+                            .all(|path| restated.iter().any(|restated| restated.covers(path)))
+                    })
+            };
+
+            let mut promised = covered(declaration_signature.value().clauses());
 
             for group in &holding {
                 if promised {
@@ -331,7 +337,7 @@ impl Compilation {
                 let clauses = crate::compilation::binder::guarded_access_clauses(&binding_context, declaration, *group)
                     .map_err(binding_query_error)?;
 
-                promised = covered(clauses.borrows());
+                promised = covered(&clauses);
             }
 
             if !promised {

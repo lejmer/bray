@@ -3,10 +3,10 @@ use std::collections::hash_map::Entry;
 use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
-use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
+use bray_bound_tree::BoundUnitKey;
 use bray_checker::body::{DeclaredInputs, InputBorrows, InputPart, StoredBorrows, WriteSet};
 use bray_diagnostics::DiagnosticResult;
-use bray_ir::{MirCallTarget, MirOperand, MirOperationKind, MirUnit};
+use bray_ir::{MirOperationKind, MirUnit};
 use bray_symbols::{
     AccessClauses, AccessPath, AccessPathRoot, AccessPathStep, AnySymbolId, BorrowKind, CallableSignatureQuery,
     CallableSignatureTemplate, CallableSymbolId, ReceiverMode, SymbolKind, SymbolOrdinal, SymbolQueryRequest, TypeData,
@@ -28,6 +28,8 @@ pub(in crate::compilation::lowering) enum Callee {
     Declared(CallableSymbolId),
     /// A declaration with the clauses that limit it at the call, because the guards of some `when(...)` groups hold there.
     Limited(CallableSymbolId, AccessClauses),
+    /// A lambda of the body.
+    Lambda(BoundUnitKey),
     /// The clauses in the type of a callable value.
     Value(TypeId),
 }
@@ -36,14 +38,14 @@ pub(in crate::compilation::lowering) enum Callee {
 pub(in crate::compilation::lowering) type CalleeInputs = HashMap<Callee, Arc<DeclaredInputs>>;
 
 /// The parts of a declaration or a callable type that say what a call can keep and change.
-struct CallTerms<'terms> {
-    inputs: ClauseInputs,
+pub(super) struct CallTerms<'terms> {
+    pub(super) inputs: ClauseInputs,
     /// The type of the result, or none when it has an invalid constant.
-    result: Option<TypeId>,
-    clauses: &'terms AccessClauses,
+    pub(super) result: Option<TypeId>,
+    pub(super) clauses: &'terms AccessClauses,
     /// Whether the value that the receiver borrows ends after the call. The result then keeps a borrow of it only when a
     /// clause says so.
-    ends_receiver: bool,
+    pub(super) ends_receiver: bool,
 }
 
 impl Compilation {
@@ -80,6 +82,7 @@ impl Compilation {
                     Callee::Limited(callable, clauses) => {
                         self.callable_inputs(*callable, Some(clauses), &mut places, &mut completions, cancellation)?
                     }
+                    Callee::Lambda(key) => self.lambda_inputs(key, &mut places, &mut completions, cancellation)?,
                     Callee::Value(ty) => self.value_inputs(*ty, cancellation)?,
                 };
 
@@ -88,75 +91,6 @@ impl Compilation {
         }
 
         Ok(declared)
-    }
-
-    /// Returns the callable values that a body calls and whose types have clauses, with those types.
-    pub(in crate::compilation::lowering) fn called_values(
-        &self,
-        mir: &MirUnit,
-    ) -> Result<HashMap<MirOperand, TypeId>, FactQueryError> {
-        let values = self.semantic_value_store()?;
-        let mut called_values = HashMap::new();
-
-        for operation in mir.operations() {
-            let Some(callee) = indirect_callee(operation.kind()) else {
-                continue;
-            };
-
-            let ty = mir.operand_type(callee).expect("a called value belongs to its body");
-
-            if let TypeData::Callable(callable) = values.type_data(ty)
-                && !callable.phase_behaviors().body().clauses().is_empty()
-            {
-                called_values.insert(callee.clone(), ty);
-            }
-        }
-
-        Ok(called_values)
-    }
-
-    /// Returns what the clauses of a body say about the borrows it gets, when it is the body of a lambda with clauses.
-    pub(in crate::compilation::lowering) fn lambda_inputs(
-        &self,
-        key: &BoundUnitKey,
-        cancellation: &CancellationToken,
-    ) -> Result<Option<DeclaredInputs>, FactQueryError> {
-        if key.kind() != BoundUnitKind::AnonymousCallable {
-            return Ok(None);
-        }
-
-        let ty = self.anonymous_callable_type(key, cancellation)?;
-
-        Ok(match self.semantic_value_store()?.type_data(ty) {
-            TypeData::Callable(callable) if !callable.phase_behaviors().body().clauses().is_empty() => {
-                Some(self.value_inputs(ty, cancellation)?)
-            }
-            _ => None,
-        })
-    }
-
-    /// Returns what the clauses in the type of a lambda or of a callable value say about the borrows that a call gets.
-    fn value_inputs(&self, ty: TypeId, cancellation: &CancellationToken) -> Result<DeclaredInputs, FactQueryError> {
-        let TypeData::Callable(callable) = self.semantic_value_store()?.type_data(ty) else {
-            panic!("a callable value has a callable type: {ty:?}");
-        };
-
-        let terms = CallTerms {
-            inputs: ClauseInputs::of_type(callable),
-            result: Some(callable.result()),
-            clauses: callable.phase_behaviors().body().clauses(),
-            ends_receiver: false,
-        };
-
-        // The declaration behind the value can know the types that type parameters stand for.
-        self.inputs_of_terms(
-            &terms,
-            &terms,
-            true,
-            &mut TypeContents::borrows(),
-            &mut TypeContents::completions(),
-            cancellation,
-        )
     }
 
     /// Returns what the declaration of a body says about the borrows it gets where the guards of some `when(...)` groups
@@ -217,7 +151,7 @@ impl Compilation {
     /// Returns what a callable says about the borrows it gets, from its `own` terms and from those of the declaration
     /// that its callers rely on. A callable value `is_opaque`, because the declaration behind it can know the types that
     /// type parameters stand for.
-    fn inputs_of_terms(
+    pub(super) fn inputs_of_terms(
         &self,
         own: &CallTerms<'_>,
         contract: &CallTerms<'_>,
@@ -567,22 +501,6 @@ impl Compilation {
         let fulfilled = fulfilled_callable(&self.binding_context(cancellation)?, fulfillment)?;
 
         Ok(fulfilled.map_or(callable, Into::into))
-    }
-}
-
-/// Returns the callee of an operation that calls one of the callable values whose types have clauses.
-pub(in crate::compilation::lowering) fn called_value(
-    called_values: &HashMap<MirOperand, TypeId>,
-    operation: &MirOperationKind,
-) -> Option<Callee> {
-    called_values.get(indirect_callee(operation)?).copied().map(Callee::Value)
-}
-
-/// Returns the callable value that an operation calls, when it calls one.
-fn indirect_callee(operation: &MirOperationKind) -> Option<&MirOperand> {
-    match called(operation)?.target() {
-        MirCallTarget::Indirect { callee, .. } => Some(callee),
-        _ => None,
     }
 }
 

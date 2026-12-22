@@ -105,6 +105,51 @@ fn a_lambda_returns_only_what_its_borrows_clause_names() {
 }
 
 #[test]
+fn a_type_parameter_is_no_place_for_a_lent_borrow_in_a_call_of_a_local_lambda() {
+    let source = |pick: &str, call: &str| {
+        format!(
+            r#"
+            func caller<T>(pos make: func(pos item: &Item) -> T) -> T
+            {{
+                let mut item: Item = {{ id = 1 }};
+                {pick}
+                let kept = {call}(&item, make);
+
+                item.id = 2;
+
+                return kept;
+            }}
+            "#
+        )
+    };
+
+    let own = "lambda(pos item: &Item, pos make: func(pos item: &Item) -> T) -> T { return make(&SHARED); }";
+    let shared = "static SHARED: Item = { id = 1 };";
+
+    assert_accepted(&format!("{shared}{}", source(&format!("let pick = {own};"), "pick")));
+    assert_accepted(&format!("{shared}{}", source("", &format!("({own})"))));
+
+    // The body can't tell what the value is after an assignment.
+    assert_rejected(
+        &format!("{shared}{}", source(&format!("let mut pick = {own}; pick = {own};"), "pick")),
+        DiagnosticKind::CheckingConflictingBorrow,
+    );
+}
+
+#[test]
+fn a_lambda_returns_no_lent_borrow_where_its_result_has_no_place_for_one() {
+    assert_rejected(
+        r#"
+        func caller<T>(pos make: func(pos item: &Item) -> T)
+        {
+            let pick = lambda(pos item: &Item, pos make: func(pos item: &Item) -> T) -> T { return make(item); };
+        }
+        "#,
+        DiagnosticKind::CheckingUndeclaredResultBorrow,
+    );
+}
+
+#[test]
 fn a_lambda_changes_only_what_its_writes_clause_names() {
     for (changed, valid) in [("left", true), ("right", false)] {
         let source = format!(
