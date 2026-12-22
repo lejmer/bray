@@ -275,6 +275,14 @@ fn validated_parts(
         });
     }
 
+    let is_empty = parts
+        .iter()
+        .all(|part| matches!(part, ValidatedPart::Text(text) if text.trim().is_empty()));
+
+    if is_empty {
+        return Err(DiagnosticMessageCatalogProblem::EmptyTranslation(DiagnosticName::of(&message)));
+    }
+
     if let Some(&argument) = arguments.iter().find(|name| !shown.contains(*name)) {
         return Err(DiagnosticMessageCatalogProblem::MissingArgument {
             message: DiagnosticName::of(&message),
@@ -576,6 +584,20 @@ mod tests {
             catalog_problem(&messages),
             DiagnosticMessageCatalogProblem::DuplicateMessage(name("severity.error"))
         );
+    }
+
+    #[test]
+    fn a_translation_must_show_something() {
+        for text in [json!([]), json!([""]), json!([" ", "\n"])] {
+            let mut messages = translated("de");
+
+            replace_text(&mut messages, CatalogMessage::Severity(SeverityKind::Error), text);
+
+            assert_eq!(
+                catalog_problem(&messages),
+                DiagnosticMessageCatalogProblem::EmptyTranslation(name("severity.error"))
+            );
+        }
     }
 
     #[test]

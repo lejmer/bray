@@ -26,6 +26,8 @@ pub enum DiagnosticMessageCatalogProblem {
     UnknownMessage(crate::DiagnosticSnippet),
     /// A catalog translates one message more than once.
     DuplicateMessage(crate::DiagnosticName),
+    /// A translation shows nothing.
+    EmptyTranslation(crate::DiagnosticName),
     /// A translation leaves out an argument that the message shows.
     MissingArgument {
         message: crate::DiagnosticName,

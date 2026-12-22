@@ -6,11 +6,8 @@ use bray_diagnostics::{
     DiagnosticBag, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
 };
 use bray_messages::DiagnosticRenderer;
-use bray_tooling::{
-    MessageCatalogSelection, OutputFormat, load_workspace_graph, write_diagnostic_groups, write_diagnostics,
-};
+use bray_tooling::{OutputFormat, load_workspace_graph, write_diagnostic_groups, write_diagnostics};
 
-use super::messages::select_messages;
 use super::product::{run_build, run_check, run_inspect, run_one};
 use super::standalone::{run_format, run_language_server};
 use super::test_run::{run_tests, test_filters};
@@ -135,7 +132,7 @@ pub fn run_tack_result(arguments: impl IntoIterator<Item = OsString>) -> TackRun
     run_tack_result_with_input(arguments, &NativeToolExecutor, io::empty())
 }
 
-pub(super) fn run_tack_result_with_input(
+pub(in crate::tack) fn run_tack_result_with_input(
     arguments: impl IntoIterator<Item = OsString>,
     executor: &dyn ToolExecutor,
     stdin: impl Read + Send + 'static,
@@ -172,10 +169,12 @@ fn run_tack_result_with_input_and_output(
         Err(error) => {
             let exit_code = error.exit_code();
             let output_format = error.output_format();
+            let renderer = error.renderer();
 
             let (diagnostics, stdout, stderr) = error.into_output();
 
-            return TackRunResult::with_output(exit_code, diagnostics, output_format, stdout, stderr);
+            return TackRunResult::with_output(exit_code, diagnostics, output_format, stdout, stderr)
+                .with_renderer(renderer);
         }
     };
 
@@ -191,15 +190,11 @@ fn execute_invocation(
 ) -> TackRunResult {
     let output_format = invocation.output_format();
 
-    let (messages, renderer) = match select_messages(&invocation) {
-        Ok(selected) => selected,
-        Err(diagnostics) => return failure(diagnostics, output_format),
-    };
+    let renderer = invocation.renderer();
 
     let progress = WorkflowProgress::new(interactive && output_format == OutputFormat::Text, invocation.verbose());
 
-    let mut result =
-        execute_invocation_with_progress(invocation, messages, executor, stdin, protocol_output, &progress);
+    let mut result = execute_invocation_with_progress(invocation, executor, stdin, protocol_output, &progress);
 
     if let Err(report_failure) = progress.write_to_result(&mut result) {
         result = failure(operation_diagnostics(report_failure), output_format);
@@ -210,12 +205,14 @@ fn execute_invocation(
 
 fn execute_invocation_with_progress(
     invocation: TackInvocation,
-    messages: MessageCatalogSelection,
     executor: &dyn ToolExecutor,
     mut stdin: Box<dyn Read + Send>,
     protocol_output: &mut dyn Write,
     progress: &WorkflowProgress,
 ) -> TackRunResult {
+    // The parts below do not include the message languages, which child tools need after the invocation is taken apart.
+    let messages = invocation.messages().clone();
+
     let (workspace_root, toolchain_root, source_authority, worker_count, output_format, profile, command) =
         invocation.into_parts();
 

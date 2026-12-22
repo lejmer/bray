@@ -1,29 +1,31 @@
 use std::path::Path;
 
 use bray_diagnostics::DiagnosticBag;
-use bray_messages::DiagnosticRenderer;
+use bray_messages::{DiagnosticLocale, DiagnosticRenderer};
 use bray_tooling::MessageCatalogSelection;
 
-use crate::tack::error::operation_diagnostics;
-use crate::tack::model::{TackCommandKind, TackInvocation};
-use crate::tack::toolchain::Toolchain;
+use super::error::operation_diagnostics;
+use super::model::TackCommandKind;
+use super::toolchain::Toolchain;
 
-/// Selects the message languages that `invocation` gives to the tools it starts, and the renderer for its own
+/// Selects the message languages that `command` gives to the tools it starts, and the renderer for its own
 /// diagnostics.
 ///
 /// The toolchain is not consulted without a requested locale. The language server is the exception, because its client
 /// can still request one. It also reports a broken bundle to that client itself, so only the other commands fail here.
 pub(super) fn select_messages(
-    invocation: &TackInvocation,
+    toolchain_root: Option<&Path>,
+    locales: Vec<DiagnosticLocale>,
+    command: TackCommandKind,
 ) -> Result<(MessageCatalogSelection, DiagnosticRenderer), DiagnosticBag> {
-    let serves_language = invocation.command_kind() == TackCommandKind::LanguageServer;
+    let serves_language = command == TackCommandKind::LanguageServer;
 
-    if invocation.locales().is_empty() && !serves_language {
+    if locales.is_empty() && !serves_language {
         return Ok((MessageCatalogSelection::default(), DiagnosticRenderer::english()));
     }
 
-    let toolchain = Toolchain::select(invocation.toolchain_root().map(Path::to_path_buf))?;
-    let messages = MessageCatalogSelection::new(toolchain.message_catalogs(), invocation.locales().to_vec());
+    let toolchain = Toolchain::select(toolchain_root.map(Path::to_path_buf))?;
+    let messages = MessageCatalogSelection::new(toolchain.message_catalogs(), locales);
 
     let renderer = match messages.renderer() {
         Err(problem) if !serves_language => return Err(operation_diagnostics(problem)),
@@ -46,7 +48,7 @@ mod tests {
     use bray_testing::assert_goal_state_diagnostic_kind;
     use tempfile::TempDir;
 
-    use super::super::invocation::run_tack_result_with_input;
+    use crate::tack::execute::run_tack_result_with_input;
     use crate::tack::result::TackRunResult;
     use crate::tack::tool::{ToolExecutionError, ToolExecutor, ToolOutput, ToolRequest};
     use crate::test_support::ProjectWorkspace;
@@ -135,6 +137,28 @@ mod tests {
         assert_eq!(result.exit_code(), ExitCode::FAILURE);
 
         assert!(result.renderer().render(diagnostic).message().starts_with("de "), "{result:#?}");
+    }
+
+    #[test]
+    fn option_failures_are_reported_in_the_requested_locale() {
+        let toolchain = ToolchainFixture::translated(&["de"]);
+
+        for arguments in [
+            ["--cpu-count", "0", "check"],
+            ["--profile", "summary", "lsp"],
+        ] {
+            let (result, requests) = toolchain.run(&[&["--locale", "de"], arguments.as_slice()].concat());
+
+            let diagnostic = bray_testing::single_diagnostic(result.diagnostics());
+
+            assert_eq!(result.exit_code(), ExitCode::FAILURE, "{arguments:?}");
+            assert_eq!(requests, Vec::<Vec<OsString>>::new(), "{arguments:?}");
+
+            assert!(
+                result.renderer().render(diagnostic).message().starts_with("de "),
+                "{arguments:?}: {result:#?}"
+            );
+        }
     }
 
     #[test]

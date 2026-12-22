@@ -35,6 +35,10 @@ pub(super) fn format_english_message_catalog_problem(
             "it translates message {} more than once",
             format_english_quoted_text(message.as_str())
         ),
+        Problem::EmptyTranslation(message) => format!(
+            "its translation of message {} is empty",
+            format_english_quoted_text(message.as_str())
+        ),
         Problem::MissingArgument { message, argument } => format!(
             "its translation of message {} leaves out argument {}",
             format_english_quoted_text(message.as_str()),

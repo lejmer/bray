@@ -18,9 +18,8 @@ const LOG_MESSAGE: &str = "window/logMessage";
 
 pub(super) struct ClientConfiguration {
     messages: MessageCatalogSelection,
-    /// Renders the diagnostics of queries.
-    pub(super) diagnostics: DiagnosticRenderer,
-    pub(super) renderer: LanguageServerMessageRenderer,
+    /// Renders the diagnostics of queries. Messages of the server itself are always English.
+    pub(super) renderer: DiagnosticRenderer,
     pub(super) multiline_semantic_tokens: bool,
     /// Whether the client lets the server register the project files it watches.
     pub(super) registers_watched_files: bool,
@@ -33,8 +32,7 @@ impl ClientConfiguration {
     pub(super) const fn new(messages: MessageCatalogSelection) -> Self {
         Self {
             messages,
-            diagnostics: DiagnosticRenderer::english(),
-            renderer: LanguageServerMessageRenderer::english(),
+            renderer: DiagnosticRenderer::english(),
             multiline_semantic_tokens: false,
             registers_watched_files: false,
         }
@@ -70,7 +68,7 @@ impl ClientConfiguration {
             None => messages,
         };
 
-        self.diagnostics = messages.renderer()?;
+        self.renderer = messages.renderer()?;
 
         Ok(())
     }
@@ -80,7 +78,6 @@ pub(super) fn log_invalid_notification(
     output: &mut dyn Write,
     notification: LanguageServerDocumentNotification,
     error: &serde_json::Error,
-    renderer: LanguageServerMessageRenderer,
 ) -> io::Result<()> {
     let problem = bray_diagnostics::DiagnosticDocumentParseKind::from(error.classify());
 
@@ -89,66 +86,52 @@ pub(super) fn log_invalid_notification(
         LOG_MESSAGE,
         json!({
             "type": 1,
-            "message": renderer.invalid_notification_params(notification, problem),
+            "message": LanguageServerMessageRenderer::english().invalid_notification_params(notification, problem),
         }),
     )
 }
 
 /// Shows a workspace error to the user and writes its structured cause to the client log.
-pub(super) fn publish_workspace_error(
-    output: &mut dyn Write,
-    error: &WorkspaceError,
-    renderer: LanguageServerMessageRenderer,
-) -> io::Result<()> {
-    show_error(output, error.message(), renderer)?;
+pub(super) fn publish_workspace_error(output: &mut dyn Write, error: &WorkspaceError) -> io::Result<()> {
+    show_error(output, error.message())?;
 
-    log_failure(output, error.message(), &error.data(), renderer)
+    log_failure(output, error.message(), &error.data())
 }
 
 /// Warns the user that diagnostics stay in English because the message bundle is broken.
 pub(super) fn warn_translations_unavailable(
     output: &mut dyn Write,
     failure: &DiagnosticProjectCommandFailure,
-    renderer: LanguageServerMessageRenderer,
 ) -> io::Result<()> {
     write_notification(
         output,
         SHOW_MESSAGE,
         json!({
             "type": 2,
-            "message": renderer.translations_unavailable(failure),
+            "message": LanguageServerMessageRenderer::english().translations_unavailable(failure),
         }),
     )
 }
 
 /// Writes a failure and its structured cause to the client log.
-pub(super) fn log_failure(
-    output: &mut dyn Write,
-    message: LanguageServerMessage,
-    cause: &Value,
-    renderer: LanguageServerMessageRenderer,
-) -> io::Result<()> {
+pub(super) fn log_failure(output: &mut dyn Write, message: LanguageServerMessage, cause: &Value) -> io::Result<()> {
     write_notification(
         output,
         LOG_MESSAGE,
         json!({
             "type": 1,
-            "message": renderer.failure_with_cause(message, &cause.to_string()),
+            "message": LanguageServerMessageRenderer::english().failure_with_cause(message, &cause.to_string()),
         }),
     )
 }
 
-pub(super) fn show_error(
-    output: &mut dyn Write,
-    message: LanguageServerMessage,
-    renderer: LanguageServerMessageRenderer,
-) -> io::Result<()> {
+pub(super) fn show_error(output: &mut dyn Write, message: LanguageServerMessage) -> io::Result<()> {
     write_notification(
         output,
         SHOW_MESSAGE,
         json!({
             "type": 1,
-            "message": renderer.render(message),
+            "message": LanguageServerMessageRenderer::english().render(message),
         }),
     )
 }
@@ -245,12 +228,8 @@ mod tests {
     fn workspace_errors_are_shown_and_logged_with_their_cause() {
         let mut output = Vec::new();
 
-        publish_workspace_error(
-            &mut output,
-            &WorkspaceError::DocumentNotFound,
-            bray_messages::LanguageServerMessageRenderer::english(),
-        )
-        .expect("in-memory messages are written");
+        publish_workspace_error(&mut output, &WorkspaceError::DocumentNotFound)
+            .expect("in-memory messages are written");
 
         let mut output = output.as_slice();
         let mut messages = Vec::new();
@@ -290,7 +269,6 @@ mod tests {
             &mut output,
             bray_messages::LanguageServerDocumentNotification::DidOpen,
             &error,
-            bray_messages::LanguageServerMessageRenderer::english(),
         )
         .expect("an in-memory log message is written");
 

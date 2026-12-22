@@ -3,10 +3,10 @@ use std::ffi::OsString;
 use bray_tooling::CommandLineText;
 use std::path::{Path, PathBuf};
 
-use bray_messages::DiagnosticLocale;
+use bray_messages::DiagnosticRenderer;
 use bray_standard_library::PackageSourceAuthority;
 use bray_test_protocol::{TestCapturePolicy, TestDuration, TestTimeoutPolicy};
-use bray_tooling::OutputFormat;
+use bray_tooling::{MessageCatalogSelection, OutputFormat};
 
 /// Stable category for one Bray Tack command.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -263,7 +263,8 @@ pub struct TackInvocation {
     source_authority: PackageSourceAuthority,
     worker_count: usize,
     output_format: OutputFormat,
-    locales: Vec<DiagnosticLocale>,
+    messages: MessageCatalogSelection,
+    renderer: DiagnosticRenderer,
     verbose: bool,
     profile: Option<TackProfileConfiguration>,
     command: TackCommand,
@@ -274,7 +275,7 @@ impl TackInvocation {
         clippy::too_many_arguments,
         reason = "invocation construction retains independent workspace, toolchain, execution, output, profiling, and command selections"
     )]
-    pub(crate) const fn new(
+    pub(crate) fn new(
         workspace_root: PathBuf,
         toolchain_root: Option<PathBuf>,
         source_authority: PackageSourceAuthority,
@@ -290,15 +291,18 @@ impl TackInvocation {
             source_authority,
             worker_count,
             output_format,
-            locales: Vec::new(),
+            messages: MessageCatalogSelection::default(),
+            renderer: DiagnosticRenderer::english(),
             verbose,
             profile,
             command,
         }
     }
 
-    pub(crate) fn with_locales(mut self, locales: Vec<DiagnosticLocale>) -> Self {
-        self.locales = locales;
+    /// Selects the message languages of child tools and the renderer for diagnostics of this command.
+    pub(crate) fn with_messages(mut self, messages: MessageCatalogSelection, renderer: DiagnosticRenderer) -> Self {
+        self.messages = messages;
+        self.renderer = renderer;
 
         self
     }
@@ -323,9 +327,14 @@ impl TackInvocation {
         self.output_format
     }
 
-    /// Returns the requested message locales, most preferred first.
-    pub fn locales(&self) -> &[DiagnosticLocale] {
-        &self.locales
+    /// Returns the message languages supplied to child tools.
+    pub const fn messages(&self) -> &MessageCatalogSelection {
+        &self.messages
+    }
+
+    /// Returns the renderer for diagnostics in text output.
+    pub const fn renderer(&self) -> DiagnosticRenderer {
+        self.renderer
     }
 
     /// Returns whether detailed workflow activity was requested.

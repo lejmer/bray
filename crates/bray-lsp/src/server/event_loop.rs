@@ -4,9 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use bray_compilation::{CancellationToken, WorkerBudget};
-use bray_messages::{
-    DiagnosticRenderer, LanguageServerDocumentNotification, LanguageServerMessage, LanguageServerMessageRenderer,
-};
+use bray_messages::{DiagnosticRenderer, LanguageServerDocumentNotification, LanguageServerMessage};
 use bray_project::ProjectGraph;
 use bray_standard_library::StandardLibraryRoot;
 use bray_target::TargetIdentity;
@@ -148,7 +146,7 @@ fn run_event_loop(
 
             active += 1;
 
-            spawn_task(task, sender.clone(), client.diagnostics, executor);
+            spawn_task(task, sender.clone(), client.renderer, executor);
         }
 
         if reader_closed && active == 0 && pending.is_empty() {
@@ -186,7 +184,7 @@ fn run_event_loop(
                     diagnostics.remove(&task.uri);
                 }
 
-                publish_completed(task, workspace, output, client.renderer)?;
+                publish_completed(task, workspace, output)?;
             }
             Event::ReaderClosed => reader_closed = true,
             Event::ReaderFailed(error) => return Err(error),
@@ -265,7 +263,6 @@ fn handle_message(
                                 "reason": "invalid_params",
                                 "cause": cause.to_string(),
                             }),
-                            client.renderer,
                         );
                     }
                 };
@@ -276,7 +273,7 @@ fn handle_message(
 
                 return match initialized {
                     Ok(()) => Ok(()),
-                    Err(failure) => warn_translations_unavailable(output, &failure, client.renderer),
+                    Err(failure) => warn_translations_unavailable(output, &failure),
                 };
             }
 
@@ -296,27 +293,13 @@ fn handle_message(
                             "reason": "invalid_params",
                             "cause": cause.to_string(),
                         }),
-                        client.renderer,
                     );
                 }
                 Err(RequestPreparationError::MethodNotFound) => {
-                    return write_error(
-                        output,
-                        id,
-                        METHOD_NOT_FOUND,
-                        LanguageServerMessage::MethodNotFound,
-                        client.renderer,
-                    );
+                    return write_error(output, id, METHOD_NOT_FOUND, LanguageServerMessage::MethodNotFound);
                 }
                 Err(RequestPreparationError::Workspace(error)) => {
-                    return write_error_with_data(
-                        output,
-                        id,
-                        INTERNAL_ERROR,
-                        error.message(),
-                        error.data(),
-                        client.renderer,
-                    );
+                    return write_error_with_data(output, id, INTERNAL_ERROR, error.message(), error.data());
                 }
             };
 
@@ -359,12 +342,7 @@ fn handle_message(
                 let params = match serde_json::from_value::<DidOpenParams>(params) {
                     Ok(params) => params,
                     Err(error) => {
-                        return log_invalid_notification(
-                            output,
-                            LanguageServerDocumentNotification::DidOpen,
-                            &error,
-                            client.renderer,
-                        );
+                        return log_invalid_notification(output, LanguageServerDocumentNotification::DidOpen, &error);
                     }
                 };
 
@@ -378,19 +356,14 @@ fn handle_message(
                     Ok(update) => {
                         queue_workspace_update(update, workspace, pending, requests, diagnostics, next_diagnostic_id);
                     }
-                    Err(error) => publish_workspace_error(output, &error, client.renderer)?,
+                    Err(error) => publish_workspace_error(output, &error)?,
                 }
             }
             "textDocument/didChange" => {
                 let params = match serde_json::from_value::<DidChangeParams>(params) {
                     Ok(params) => params,
                     Err(error) => {
-                        return log_invalid_notification(
-                            output,
-                            LanguageServerDocumentNotification::DidChange,
-                            &error,
-                            client.renderer,
-                        );
+                        return log_invalid_notification(output, LanguageServerDocumentNotification::DidChange, &error);
                     }
                 };
 
@@ -404,19 +377,14 @@ fn handle_message(
                     Ok(update) => {
                         queue_workspace_update(update, workspace, pending, requests, diagnostics, next_diagnostic_id);
                     }
-                    Err(error) => publish_workspace_error(output, &error, client.renderer)?,
+                    Err(error) => publish_workspace_error(output, &error)?,
                 }
             }
             "textDocument/didClose" => {
                 let params = match serde_json::from_value::<DidCloseParams>(params) {
                     Ok(params) => params,
                     Err(error) => {
-                        return log_invalid_notification(
-                            output,
-                            LanguageServerDocumentNotification::DidClose,
-                            &error,
-                            client.renderer,
-                        );
+                        return log_invalid_notification(output, LanguageServerDocumentNotification::DidClose, &error);
                     }
                 };
 
@@ -433,7 +401,7 @@ fn handle_message(
                             queue_diagnostics(document, pending, diagnostics, next_diagnostic_id);
                         }
                     }
-                    Err(error) => publish_workspace_error(output, &error, client.renderer)?,
+                    Err(error) => publish_workspace_error(output, &error)?,
                 }
 
                 write_notification(
@@ -453,7 +421,6 @@ fn handle_message(
                             output,
                             LanguageServerDocumentNotification::DidChangeWatchedFiles,
                             &error,
-                            client.renderer,
                         );
                     }
                 };
@@ -466,7 +433,7 @@ fn handle_message(
                             queue_diagnostics(document, pending, diagnostics, next_diagnostic_id);
                         }
                     }
-                    Err(error) => publish_workspace_error(output, &error, client.renderer)?,
+                    Err(error) => publish_workspace_error(output, &error)?,
                 }
             }
             _ => {}
@@ -477,15 +444,10 @@ fn handle_message(
     Ok(())
 }
 
-fn publish_completed(
-    task: CompletedTask,
-    workspace: &Workspace,
-    output: &mut dyn Write,
-    renderer: LanguageServerMessageRenderer,
-) -> io::Result<()> {
+fn publish_completed(task: CompletedTask, workspace: &Workspace, output: &mut dyn Write) -> io::Result<()> {
     // A panic is a compiler bug, so it is reported even when its result is cancelled or stale.
     if let Err(QueryError::Panicked(panic)) = &task.result {
-        log_failure(output, LanguageServerMessage::CompilerPanicked, &panic.data(), renderer)?;
+        log_failure(output, LanguageServerMessage::CompilerPanicked, &panic.data())?;
 
         return match task.id {
             Some(id) => write_error_with_data(
@@ -494,15 +456,14 @@ fn publish_completed(
                 INTERNAL_ERROR,
                 LanguageServerMessage::CompilerPanicked,
                 panic.data(),
-                renderer,
             ),
-            None => show_error(output, LanguageServerMessage::CompilerPanicked, renderer),
+            None => show_error(output, LanguageServerMessage::CompilerPanicked),
         };
     }
 
     if task.cancellation.is_cancelled() || matches!(task.result, Err(QueryError::Cancelled)) {
         if let Some(id) = task.id {
-            return write_error(output, id, REQUEST_CANCELLED, LanguageServerMessage::RequestCancelled, renderer);
+            return write_error(output, id, REQUEST_CANCELLED, LanguageServerMessage::RequestCancelled);
         }
 
         return Ok(());
@@ -510,7 +471,7 @@ fn publish_completed(
 
     if !workspace.is_current(&task.compilation_revision) {
         if let Some(id) = task.id {
-            return write_error(output, id, CONTENT_MODIFIED, LanguageServerMessage::ContentModified, renderer);
+            return write_error(output, id, CONTENT_MODIFIED, LanguageServerMessage::ContentModified);
         }
 
         return Ok(());
@@ -518,14 +479,9 @@ fn publish_completed(
 
     match (task.id, task.result) {
         (Some(id), Ok(result)) => write_result(output, id, result),
-        (Some(id), Err(error)) => write_error_with_data(
-            output,
-            id,
-            INTERNAL_ERROR,
-            LanguageServerMessage::QueryFailed,
-            error.data(),
-            renderer,
-        ),
+        (Some(id), Err(error)) => {
+            write_error_with_data(output, id, INTERNAL_ERROR, LanguageServerMessage::QueryFailed, error.data())
+        }
         (None, Ok(report)) => {
             let diagnostics = report.get("items").cloned().unwrap_or_else(|| json!([]));
 
@@ -539,7 +495,7 @@ fn publish_completed(
                 }),
             )
         }
-        (None, Err(error)) => log_failure(output, LanguageServerMessage::QueryFailed, &error.data(), renderer),
+        (None, Err(error)) => log_failure(output, LanguageServerMessage::QueryFailed, &error.data()),
     }
 }
 

@@ -35,8 +35,9 @@ Messages embed only the bounded form of a snippet. Structured output such as JSO
 `DiagnosticSnippet::structured_output_source`. Renderers use `bounded_snippet` to bound text they assemble from typed
 values.
 
-The `bray-messages` renderer tests reject listed compiler implementation terms in any locale. They also reject a vague
-predicate such as `invalid` or `missing` in a primary message that renders no argument naming the affected construct.
+The `bray-messages` renderer tests reject listed compiler implementation terms in the English messages. They also reject
+a vague predicate such as `invalid` or `missing` in a primary message that renders no argument naming the affected
+construct.
 
 ## Choose exact structure
 
@@ -81,7 +82,7 @@ and arguments in display order:
 ]
 ```
 
-A translation must show each argument of the English message at least once and no other argument. A locale request loads
+A translation must not be empty. It must show each argument of the English message at least once and no other argument. A locale request loads
 and validates every catalog in the bundle, so one incomplete translation makes the whole bundle invalid. A directory
 without a manifest has no installed locales.
 

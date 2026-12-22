@@ -8,6 +8,7 @@ mod identity;
 mod init;
 mod inspection;
 mod install;
+mod messages;
 mod model;
 mod output;
 mod profile;

@@ -30,6 +30,9 @@ pub(in crate::output::diagnostic::json) enum DiagnosticMessageCatalogProblemJson
     DuplicateMessage {
         message: String,
     },
+    EmptyTranslation {
+        message: String,
+    },
     MissingArgument {
         message: String,
         argument: &'static str,
@@ -64,6 +67,7 @@ impl DiagnosticMessageCatalogProblemJson {
                 message: message.structured_output_source().to_owned(),
             },
             Problem::DuplicateMessage(message) => Self::DuplicateMessage { message: message.as_str().to_owned() },
+            Problem::EmptyTranslation(message) => Self::EmptyTranslation { message: message.as_str().to_owned() },
             Problem::MissingArgument { message, argument } => Self::MissingArgument {
                 message: message.as_str().to_owned(),
                 argument: argument.as_str(),
