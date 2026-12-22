@@ -8,6 +8,7 @@ use super::super::promises::{compare, integer};
 use super::implied::or;
 use crate::body::dataflow::BodyLocation;
 use crate::body::terms::{BodyValueName, TermsAt};
+use crate::execution_guarantees::ExecutionCallee;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 impl BodyPremises<'_> {
@@ -29,8 +30,8 @@ impl BodyPremises<'_> {
     /// Returns what holds for the length of a slice or for an element of one, or `None` when a value is neither.
     pub(super) fn known_of_slice(&self, value: &ExecutionCondition) -> Option<Vec<ExecutionCondition>> {
         let known = match value.kind() {
-            ExecutionConditionKind::Call(callable, _, _, operands, _) => {
-                self.length.filter(|(length, _)| length == callable)?;
+            ExecutionConditionKind::Call(ExecutionCallee::Function(function), _, _, operands, _) => {
+                self.length.filter(|(length, _)| length == function)?;
 
                 let [sequence] = &operands[..] else {
                     return None;

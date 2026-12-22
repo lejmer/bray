@@ -67,6 +67,7 @@ pub use diagnostic::{
     declaration_path, diagnostic_borrow_kind, diagnostic_declaration_path, diagnostic_generic_argument,
     diagnostic_generic_parameter, diagnostic_type, diagnostic_type_within, is_default_storage,
 };
+pub(crate) use execution_guarantees::PlaceRoot;
 pub use execution_guarantees::{
     ExecutionClauseId, ExecutionCondition, ExecutionConditionKind, ExecutionDeclaration, ExecutionDomain,
     ExecutionObligation, ExecutionPlace, ExecutionProperty, ExecutionVerificationFailure, PredicateEntry, ValueName,
@@ -74,7 +75,6 @@ pub use execution_guarantees::{
     execution_condition_from_type_term, execution_condition_is_implied, execution_condition_term,
     predicate_conditions_with_inputs, remap_execution_condition_inputs,
 };
-pub(crate) use execution_guarantees::{PlaceRoot, substitute_execution_condition};
 pub use expression::{
     ExpressionCheckInput, NestedCallableEvidence, VariableOrder, VariableSource, VariableTypes,
     active_constraint_evidence, call_result, check_generic_arguments, declared_constraint_outcome,

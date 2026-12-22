@@ -10,7 +10,7 @@ use bray_symbols::{
 };
 use num_bigint::BigInt;
 
-use super::super::{ExecutionCondition, ExecutionConditionKind as K, ValueName};
+use super::super::{ExecutionCallee, ExecutionCondition, ExecutionConditionKind as K, ValueName};
 use super::range::{Range, operation_range};
 use crate::{CheckerQueryError, CheckerRequestContext};
 
@@ -550,7 +550,11 @@ impl ValueTypes {
     pub(crate) fn range(&self, value: &ExecutionCondition) -> Option<&Range> {
         match (value.computed_value().kind(), &self.sizes) {
             (K::Expression(id), _) if self.exact.contains(id) => None,
-            (K::Call(callable, ..), Some(sizes)) if sizes.length.as_ref() == Some(callable) => Some(&sizes.range),
+            (K::Call(ExecutionCallee::Function(function), ..), Some(sizes))
+                if sizes.length.as_ref() == Some(function) =>
+            {
+                Some(&sizes.range)
+            }
             _ => match self.scalar(value) {
                 Some(ScalarType::Integer(range)) => Some(range),
                 _ => None,

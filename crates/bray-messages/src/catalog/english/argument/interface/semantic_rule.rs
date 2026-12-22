@@ -25,6 +25,7 @@ pub(super) const fn format_english_interface_semantic_rule(rule: Rule) -> &'stat
         Rule::TermArgumentOutOfRange => "uses an execution condition argument past the inputs of the callable",
         Rule::TermVariantKind => "tests an execution condition variant through a symbol that is not a union variant",
         Rule::TermPredicateKind => "calls an execution condition predicate through a symbol that is not a predicate",
+        Rule::TermDefaultKind => "takes an omitted argument from a symbol that is not the default of a parameter",
         Rule::TermKindUnsupported => "uses a term kind that an execution condition cannot hold",
         Rule::TermCycle => "contains a cycle among execution condition terms",
         Rule::ProjectionFieldKind => "projects a product field through a symbol that is not a struct field",

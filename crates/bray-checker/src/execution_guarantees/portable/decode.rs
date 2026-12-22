@@ -12,7 +12,8 @@ use bray_symbols::{
 
 use crate::constant::operator::{binary_operator, unary_operator};
 use crate::execution_guarantees::{
-    ExecutionCallResult, ExecutionCondition, ExecutionConditionKind as K, ExecutionDescriptorKind, ValueName,
+    ExecutionCallResult, ExecutionCallee, ExecutionCondition, ExecutionConditionKind as K, ExecutionDescriptorKind,
+    ValueName,
 };
 
 /// Restores a portable condition using the supplied callable's semantic input identities.
@@ -442,6 +443,22 @@ fn decode_term(
             implementation_witnesses,
         } => ExecutionCondition::call(
             *values.callable_instance_data(*callable),
+            *implementation,
+            implementation_witnesses.iter().copied(),
+            arguments
+                .iter()
+                .map(|argument| decode_part(values, *argument, inputs, parts))
+                .collect::<Result<_, _>>()?,
+            None,
+        ),
+        ConstantTermData::DefaultValue {
+            provider,
+            substitution,
+            implementation,
+            implementation_witnesses,
+            arguments,
+        } => ExecutionCondition::call(
+            ExecutionCallee::Default(*provider, *substitution),
             *implementation,
             implementation_witnesses.iter().copied(),
             arguments

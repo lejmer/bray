@@ -298,6 +298,10 @@ points are asked changes the cost of an answer but never the answer.
 A condition names a slice by its sequence and its bounds, and the terms of a body name one the same way. A clause and a
 body that take the same slice then speak of the same value, whatever wrote the bounds.
 
+A condition names the `const` functions that it calls, and the default of an argument that it leaves out counts as such
+a call. It never contains what they compute. The proofs look that up where they need it, so binding a clause depends on
+no body and no other clause, and a default from another package works like one from the same package.
+
 A type's requirements are both premises and obligations. A proof may assume them of any value that a condition mentions,
 as long as the body didn't make that value or change a part of it. A value that the body makes or changes owes them
 where the body next uses it whole or replaces it, and where the body is done with it while others can still reach it. A

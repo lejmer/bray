@@ -4,7 +4,7 @@ use std::collections::{BTreeSet, HashSet};
 
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
-use bray_checker::body::ValueEnding;
+use bray_checker::body::{ConstantCallee, ValueEnding};
 use bray_checker::semantic_unit_context;
 use bray_ir::{
     MirAnonymousCallableReference, MirAsyncOperation, MirCallableSelection, MirEndAction, MirFrameInitializer,
@@ -12,9 +12,9 @@ use bray_ir::{
 };
 use bray_lowering::TypeFormPart;
 use bray_symbols::{
-    AnySymbolId, CallableInstanceData, CallableSymbolId, ExactSymbolId, GenericOwnerId, GenericSubstitutionId,
-    ImplementationInstanceId, ImplementationRequirementKey, ImplementationSelection, ImplementationSymbolId,
-    SelfTypeContext, TraitCallableMemberSymbolId, TypeData, TypeId,
+    AnySymbolId, CallableInstanceData, CallableSymbolId, DefaultValueProvider, ExactSymbolId, GenericOwnerId,
+    GenericSubstitutionId, ImplementationInstanceId, ImplementationRequirementKey, ImplementationSelection,
+    ImplementationSymbolId, SelfTypeContext, TraitCallableMemberSymbolId, TypeData, TypeId,
 };
 
 use super::super::super::Compilation;
@@ -178,15 +178,18 @@ impl Compilation {
                 MirHelperReference::TraitViewEntry(entry) => {
                     self.add_selection(entry.callable(), Inputs::Anything, reached, cancellation)?;
                 }
-                MirHelperReference::DefaultValue(provider) => {
-                    let default = self.declared_unit_key(provider.symbol(), BoundUnitKind::RuntimeDefault)?;
-
-                    if let Some(default) = default {
-                        reached.add_body(default, Inputs::Anything);
-                    }
-                }
+                MirHelperReference::DefaultValue(provider) => self.add_default(provider, reached)?,
                 _ => {}
             }
+        }
+
+        Ok(())
+    }
+
+    /// Adds the value that a call uses for an argument it omits.
+    fn add_default(&self, provider: DefaultValueProvider, reached: &mut Reached) -> Result<(), FactQueryError> {
+        if let Some(default) = self.declared_unit_key(provider.symbol(), BoundUnitKind::RuntimeDefault)? {
+            reached.add_body(default, Inputs::Anything);
         }
 
         Ok(())
@@ -218,8 +221,14 @@ impl Compilation {
         }
 
         for implemented in traits {
-            for callable in self.requirement_calls(implemented, cancellation)? {
-                self.add_callable(callable, &[], Inputs::Anything, reached, cancellation)?;
+            for callee in self.requirement_calls(implemented, cancellation)? {
+                match callee {
+                    ConstantCallee::Function(function, _) => {
+                        self.add_callable(function, &[], Inputs::Anything, reached, cancellation)?;
+                    }
+                    ConstantCallee::Default(provider, ..) => self.add_default(provider, reached)?,
+                    ConstantCallee::Constant(_) => {}
+                }
             }
         }
 

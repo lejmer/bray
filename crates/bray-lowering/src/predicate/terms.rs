@@ -172,6 +172,25 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
                 self.call(block, call)
             }
+            ConstantTermData::DefaultValue {
+                provider,
+                substitution,
+                implementation,
+                implementation_witnesses,
+                arguments,
+            } => {
+                let (block, values) = self.term_arguments(block, arguments, ty)?;
+
+                let call = self.context.predicate_default_call(
+                    *provider,
+                    *substitution,
+                    *implementation,
+                    implementation_witnesses,
+                    values,
+                )?;
+
+                self.call(block, call)
+            }
             ConstantTermData::RepeatedArray { .. } | ConstantTermData::Tuple(_) | ConstantTermData::Array(_) => {
                 self.aggregate_term(block, data, ty)
             }

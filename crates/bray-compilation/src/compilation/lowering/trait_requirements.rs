@@ -11,9 +11,9 @@ use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_checker::SemanticUnitContext;
 use bray_checker::body::{ConstantCallee, TypeRequirement, TypeRequirements, condition_callees};
 use bray_diagnostics::DiagnosticBag;
-use bray_ir::{MirOperationKind, MirUnit};
+use bray_ir::{MirCallTarget, MirOperationKind, MirUnit};
 use bray_symbols::{
-    AnySymbolId, CallableInstanceData, CheckedConstraintKind, ConstantTermId, PredicateDomain, SelfTypeContext,
+    AnySymbolId, CheckedConstraintKind, ConstantTermId, DefaultValueProvider, PredicateDomain, SelfTypeContext,
     TraitApplicationId, TraitSymbolId, TypeData, TypeId,
 };
 
@@ -113,21 +113,17 @@ impl Compilation {
         Ok(())
     }
 
-    /// Returns the functions that a trait's requirements of a value call.
+    /// Returns what a trait's requirements of a value call.
     pub(super) fn requirement_calls(
         &self,
         implemented: RequiringTrait,
         cancellation: &CancellationToken,
-    ) -> Result<Vec<CallableInstanceData>, FactQueryError> {
+    ) -> Result<BTreeSet<ConstantCallee>, FactQueryError> {
         let values = self.semantic_value_store()?;
-        let mut called = Vec::new();
+        let mut called = BTreeSet::new();
 
         for (condition, _) in self.required_by_trait(implemented, cancellation)? {
-            for callee in condition_callees(values, condition).map_err(FactQueryError::SemanticValueStore)? {
-                if let ConstantCallee::Function(function, _) = callee {
-                    called.push(function);
-                }
-            }
+            called.extend(condition_callees(values, condition).map_err(FactQueryError::SemanticValueStore)?);
         }
 
         Ok(called)
@@ -203,7 +199,8 @@ impl Compilation {
         Ok(around.iter().any(|symbol| own.contains(symbol)))
     }
 
-    /// Returns the functions that a trait's requirements call, with the default bodies of the trait that these call.
+    /// Returns the functions that a trait's requirements call, with the default bodies of the trait that these call and
+    /// the values that the calls use for omitted arguments.
     fn own_requirement_calls(
         &self,
         definition: TraitSymbolId,
@@ -219,22 +216,27 @@ impl Compilation {
             };
 
             for callee in condition_callees(values, condition).map_err(FactQueryError::SemanticValueStore)? {
-                if let ConstantCallee::Function(function, _) = callee {
-                    pending.push(function.definition().callable_symbol());
+                match callee {
+                    ConstantCallee::Function(function, _) => pending.push(function.definition().symbol()),
+                    ConstantCallee::Default(provider, ..) => pending.push(provider.symbol()),
+                    ConstantCallee::Constant(_) => {}
                 }
             }
         }
 
         let mut found = BTreeSet::new();
 
-        while let Some(callable) = pending.pop() {
-            let symbol = callable.into_any();
-
-            if !found.insert(symbol) || symbols.containing_symbol(symbol) != Some(definition.into()) {
+        while let Some(symbol) = pending.pop() {
+            if !found.insert(symbol) || !symbol_ancestry(symbols, symbol).contains(&definition.into()) {
                 continue;
             }
 
-            let Some(body) = self.declared_unit_key(symbol, BoundUnitKind::CallableBody)? else {
+            let kind = match DefaultValueProvider::try_from_symbol(symbol) {
+                Some(_) => BoundUnitKind::RuntimeDefault,
+                None => BoundUnitKind::CallableBody,
+            };
+
+            let Some(body) = self.declared_unit_key(symbol, kind)? else {
                 continue;
             };
 
@@ -246,9 +248,12 @@ impl Compilation {
                     return None;
                 };
 
-                let callee = call.callable_selection()?.reference().instance().definition().callable_symbol();
+                let callee = match call.target() {
+                    MirCallTarget::DefaultValue { provider, .. } => provider.symbol(),
+                    _ => call.callable_selection()?.reference().instance().definition().symbol(),
+                };
 
-                (symbols.containing_symbol(callee.into_any()) == Some(definition.into())).then_some(callee)
+                symbol_ancestry(symbols, callee).contains(&definition.into()).then_some(callee)
             }));
         }
 

@@ -3,6 +3,7 @@ use bray_diagnostics::{DiagnosticCondition as Condition, DiagnosticConditionProj
 use bray_symbols::{AnySymbolId, ConstantValueKind, SymbolName};
 
 use crate::diagnostic::declaration_path;
+use crate::execution_guarantees::ExecutionCallee;
 use crate::{CheckerQueryResult, CheckerRequestContext, ExecutionCondition, PlaceRoot, ValueName, ValueOrigin};
 
 type Outcome<C> = CheckerQueryResult<Condition, <C as CheckerRequestContext>::UpstreamError>;
@@ -110,13 +111,12 @@ fn condition<C: CheckerRequestContext + ?Sized>(
         crate::ExecutionConditionKind::Predicate(predicate, substitution, arguments) => {
             application(scope, predicate.into_any(), *substitution, arguments, budget)?
         }
-        crate::ExecutionConditionKind::Call(callable, _, _, arguments, _) => application(
-            scope,
-            callable.definition().symbol(),
-            callable.substitution(),
-            arguments,
-            budget,
-        )?,
+        crate::ExecutionConditionKind::Call(ExecutionCallee::Default(provider, _), ..) => {
+            default_value(scope, *provider)?
+        }
+        crate::ExecutionConditionKind::Call(callable, _, _, arguments, _) => {
+            application(scope, callable.symbol(), callable.substitution(), arguments, budget)?
+        }
         crate::ExecutionConditionKind::Operation(operation, operands) => {
             // An equality of floating-point numbers is shown as it was written.
             let (operation, operands) = match value.floating_equality_operands() {
@@ -196,13 +196,53 @@ fn application<C: CheckerRequestContext + ?Sized>(
 ) -> Outcome<C> {
     let types = crate::diagnostic::diagnostic_generic_arguments(scope.context(), substitution, budget)?;
 
+    // A call is shown as it was written, without the arguments that it omits.
+    let written = arguments
+        .iter()
+        .rposition(|argument| !is_omitted(argument))
+        .map_or(0, |last| last + 1);
+
+    let arguments = arguments[..written]
+        .iter()
+        .map(|argument| {
+            if is_omitted(argument) {
+                return Ok(Condition::Elided);
+            }
+
+            condition(scope, argument, budget)
+        })
+        .collect::<Result<_, _>>()?;
+
     Ok(Condition::Application {
         path: declaration_path(scope.context(), symbol)?,
         types,
-        arguments: arguments
-            .iter()
-            .map(|value| condition(scope, value, budget))
-            .collect::<Result<_, _>>()?,
+        arguments,
+    })
+}
+
+/// Whether a call uses a default value for an argument.
+fn is_omitted(argument: &ExecutionCondition) -> bool {
+    matches!(
+        argument.kind(),
+        crate::ExecutionConditionKind::Call(ExecutionCallee::Default(..), ..)
+    )
+}
+
+/// Describes a default value by the name of its parameter, as the conditions of the function use it.
+fn default_value<C: CheckerRequestContext + ?Sized>(
+    scope: &Scope<'_, C>,
+    provider: bray_symbols::DefaultValueProvider,
+) -> Outcome<C> {
+    let context = scope.context();
+
+    let name = match context.default_subject(provider)? {
+        Some(subject) => context.member_name(subject)?,
+        None => panic!("a default value belongs to a parameter: {provider:?}"),
+    };
+
+    Ok(match name {
+        Some(name) => Condition::Named(vec![bray_diagnostics::DiagnosticName::of(name)]),
+        None => Condition::Unknown,
     })
 }
 

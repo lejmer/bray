@@ -651,6 +651,20 @@ pub enum ConstantTermData<I: SemanticIds = SymbolIds> {
         /// The type of the value.
         ty: I::Ty,
     },
+    /// The value that a call uses for an argument it omits.
+    #[semantic(tag = 23)]
+    DefaultValue {
+        /// The declaration of the default.
+        provider: I::Symbol<crate::DefaultValueProvider>,
+        /// The generic arguments of the declaration that the default belongs to.
+        substitution: I::Substitution,
+        /// The implementation that a call to a trait's function selects.
+        implementation: Option<crate::CallImplementation<I>>,
+        /// Saved implementation choices in lookup priority order.
+        implementation_witnesses: Arc<[I::ImplementationInstance]>,
+        /// The receiver and the arguments before the omitted one, which the default can read.
+        arguments: Arc<[I::ConstantTerm]>,
+    },
 }
 
 impl From<crate::ConstantInstanceKey> for ConstantTermData {

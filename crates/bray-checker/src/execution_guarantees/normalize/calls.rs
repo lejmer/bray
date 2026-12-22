@@ -4,6 +4,7 @@ use bray_bound_tree::{BoundExpressionId, SemanticSelection};
 use bray_symbols::SemanticValueStore;
 
 use crate::ExecutionCondition;
+use crate::execution_guarantees::{ExecutionCallResult, ExecutionCallee};
 
 use super::expression::{Normalization, expression_condition};
 
@@ -198,6 +199,8 @@ pub(crate) fn array_length(
     })
 }
 
+/// Returns what a call passes, from the receiver on and then in declaration order. An omitted argument is named by its
+/// default and what the default can read, so what it evaluates to is looked up only where a proof needs it.
 fn call_argument_conditions<V, E>(
     call: &bray_bound_tree::SelectedCall,
     normalization: &Normalization<'_, V, E>,
@@ -206,7 +209,7 @@ where
     V: crate::execution_guarantees::ExecutionValues + ?Sized,
     E: Fn(BoundExpressionId) -> Option<ExecutionCondition>,
 {
-    let Normalization { values, current, .. } = *normalization;
+    use bray_bound_tree::{ConversionTarget, SelectedArgument};
 
     let mut arguments = Vec::new();
 
@@ -214,68 +217,37 @@ where
         arguments.push(expression_condition(normalization, receiver.expression()));
     }
 
-    let mut parameters = call
-        .arguments()
-        .iter()
-        .map(|argument| match argument {
-            bray_bound_tree::SelectedArgument::Explicit { expression, ordinal, conversion, .. }
-                if matches!(
-                    conversion.target(),
-                    bray_bound_tree::ConversionTarget::Identity
-                        | bray_bound_tree::ConversionTarget::CallableContract
-                        | bray_bound_tree::ConversionTarget::BuiltInScalar
-                        | bray_bound_tree::ConversionTarget::NullablePresent
-                ) =>
-            {
-                let condition = expression_condition(normalization, *expression);
+    let mut parameters = call.arguments().iter().collect::<Vec<_>>();
 
-                let condition = if *conversion.target() == bray_bound_tree::ConversionTarget::NullablePresent {
-                    condition.present()
-                } else {
-                    condition
-                };
+    parameters.sort_by_key(|argument| match argument {
+        SelectedArgument::Explicit { ordinal, .. } | SelectedArgument::Default { ordinal, .. } => *ordinal,
+    });
 
-                (*ordinal, condition)
-            }
-            bray_bound_tree::SelectedArgument::Explicit { ordinal, .. }
-            | bray_bound_tree::SelectedArgument::Default { ordinal, .. } => (*ordinal, ExecutionCondition::unknown()),
-        })
-        .collect::<Vec<_>>();
+    for argument in parameters {
+        let condition = match argument {
+            SelectedArgument::Explicit { expression, conversion, .. } => match conversion.target() {
+                ConversionTarget::Identity | ConversionTarget::CallableContract | ConversionTarget::BuiltInScalar => {
+                    expression_condition(normalization, *expression)
+                }
+                ConversionTarget::NullablePresent => expression_condition(normalization, *expression).present(),
+                _ => ExecutionCondition::unknown(),
+            },
+            SelectedArgument::Default { provider, ty, .. } => match call.resolution().declaration_source() {
+                Some(callable) => ExecutionCondition::call(
+                    ExecutionCallee::Default(
+                        bray_symbols::DefaultValueProvider::CallableParameter(*provider),
+                        callable.substitution(),
+                    ),
+                    call.implementation(),
+                    call.resolution().implementation_witnesses().iter().copied(),
+                    arguments.clone(),
+                    Some(ExecutionCallResult::new(normalization.values, *ty)),
+                ),
+                None => ExecutionCondition::unknown(),
+            },
+        };
 
-    parameters.sort_by_key(|(ordinal, _)| *ordinal);
-    arguments.extend(parameters.into_iter().map(|(_, value)| value));
-
-    for argument in call.arguments() {
-        if let bray_bound_tree::SelectedArgument::Default { provider, ordinal, .. } = argument {
-            let place = bray_bound_tree::BoundReferenceTarget::Surface((*provider).into()).into();
-
-            if let Some(meaning) = current.get_value(&place) {
-                let meaning = match call.resolution().declaration_source() {
-                    Some(callable) => crate::substitute_execution_condition(values, meaning, callable.substitution())
-                        .expect("checked default application belongs to this semantic store"),
-                    None => meaning.clone(), // Lexical anonymous input paths are already selected.
-                };
-
-                let inputs: std::collections::BTreeMap<_, _> = arguments
-                    .iter()
-                    .enumerate()
-                    .map(|(ordinal, value)| {
-                        (
-                            crate::ValueName::argument(bray_symbols::SymbolOrdinal::new(
-                                u32::try_from(ordinal).expect("argument ordinal fits"),
-                            )),
-                            value.clone(),
-                        )
-                    })
-                    .collect();
-
-                arguments[usize::try_from(*ordinal).expect("default ordinal fits")
-                    + usize::from(call.receiver().is_some())] = meaning.substitute(
-                    &|name| name.value_in(&inputs).unwrap_or_else(ExecutionCondition::unknown),
-                    &ExecutionCondition::unknown(),
-                );
-            }
-        }
+        arguments.push(condition);
     }
 
     arguments

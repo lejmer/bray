@@ -51,6 +51,11 @@ where
         Ok(self.intern_value(ty, kind))
     }
 
+    /// Returns the implementation choices that a call saved and those around it, in lookup priority order.
+    fn witnesses(&self, saved: &[ImplementationInstanceId]) -> Vec<ImplementationInstanceId> {
+        saved.iter().chain(self.implementation_witnesses).copied().collect()
+    }
+
     fn evaluate_invocation(
         &mut self,
         target: crate::ConstantCallTarget,
@@ -59,11 +64,7 @@ where
         arguments: &[ConstantTermId],
         recovery_type: TypeId,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
-        let witnesses = witnesses
-            .iter()
-            .chain(self.implementation_witnesses)
-            .copied()
-            .collect::<Vec<_>>();
+        let witnesses = self.witnesses(witnesses);
 
         let contract = self
             .resolver
@@ -92,25 +93,13 @@ where
             TemplateEvaluationFailure::Diagnostic(ConstantDiagnostic::limit(ConstantLimitKind::EvaluationSteps, 1, 0))
         })?;
 
-        let request = match target {
-            crate::ConstantCallTarget::Declaration(callable) => ConstantCallRequest::new(
-                crate::ConstantCallTarget::Declaration(callable),
-                implementation,
-                arguments,
-                contract.result(),
-                limits,
-            ),
-            target => {
-                assert!(
-                    implementation.is_none(),
-                    "predicate invocation has no selected callable implementation"
-                );
+        assert!(
+            implementation.is_none() || !matches!(target, crate::ConstantCallTarget::Predicate(_)),
+            "a predicate has no selected implementation"
+        );
 
-                ConstantCallRequest::new(target, None, arguments, contract.result(), limits)
-            }
-        };
-
-        let request = request.with_implementation_witnesses(witnesses);
+        let request = ConstantCallRequest::new(target, implementation, arguments, contract.result(), limits)
+            .with_implementation_witnesses(witnesses);
 
         self.resolve_call(&request, contract.result())
     }
@@ -379,11 +368,7 @@ where
             let mut selected = implementation.and_then(bray_symbols::CallImplementation::selected);
 
             if let Some(requirement) = implementation.and_then(bray_symbols::CallImplementation::required) {
-                let witnesses = implementation_witnesses
-                    .iter()
-                    .chain(evaluator.implementation_witnesses)
-                    .copied()
-                    .collect::<Vec<_>>();
+                let witnesses = evaluator.witnesses(implementation_witnesses);
 
                 let (function, witness) = evaluator.select_callable(callable, requirement, &witnesses)?;
 
@@ -393,6 +378,31 @@ where
 
             evaluator.evaluate_invocation(
                 crate::ConstantCallTarget::Declaration(callable),
+                selected,
+                implementation_witnesses,
+                arguments,
+                ty,
+            )
+        }
+        ConstantTermData::DefaultValue {
+            provider,
+            substitution,
+            implementation,
+            implementation_witnesses,
+            arguments,
+        } => {
+            let selected = match implementation {
+                Some(bray_symbols::CallImplementation::Selected(implementation)) => Some(*implementation),
+                Some(bray_symbols::CallImplementation::Required(requirement)) => {
+                    let witnesses = evaluator.witnesses(implementation_witnesses);
+
+                    Some(evaluator.select_implementation(*requirement, &witnesses)?)
+                }
+                None => None,
+            };
+
+            evaluator.evaluate_invocation(
+                crate::ConstantCallTarget::Default(*provider, *substitution),
                 selected,
                 implementation_witnesses,
                 arguments,

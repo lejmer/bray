@@ -48,6 +48,15 @@ pub trait PredicateLoweringContext: SyntheticLoweringContext {
         implementation_witnesses: &[bray_symbols::ImplementationInstanceId],
         inputs: Vec<MirOperand>,
     ) -> Result<(MirCall, Vec<TypeId>), Self::Error>;
+    /// Evaluates the value that a call uses for an argument it omits.
+    fn predicate_default_call(
+        &self,
+        provider: bray_symbols::DefaultValueProvider,
+        substitution: bray_symbols::GenericSubstitutionId,
+        implementation: Option<bray_symbols::CallImplementation>,
+        implementation_witnesses: &[bray_symbols::ImplementationInstanceId],
+        inputs: Vec<MirOperand>,
+    ) -> Result<(MirCall, Vec<TypeId>), Self::Error>;
     /// Resolves an indexed slice's already-checked nullable bound parameter type.
     fn predicate_index_bound_type(
         &self,

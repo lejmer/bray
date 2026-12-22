@@ -151,24 +151,7 @@ where
         if let Some(provider) = bray_symbols::DefaultValueProvider::try_from_symbol(symbol) {
             let implementation = match (implementation, requirement) {
                 (Some(witness), _) => Some(witness),
-                (None, Some(requirement)) => {
-                    let selection = self
-                        .context
-                        .implementation_selection(requirement, &witnesses)
-                        .map_err(|error| self.record_query_failure(error))?;
-
-                    self.diagnostics.extend(selection.diagnostics().iter().cloned());
-
-                    if self.diagnostics.has_errors() {
-                        return Err(TemplateEvaluationFailure::Diagnosed);
-                    }
-
-                    let bray_symbols::ImplementationSelection::Selected(witness) = selection.value() else {
-                        panic!("admitted default retains its concrete dispatch witness: {requirement:?}");
-                    };
-
-                    Some(*witness)
-                }
+                (None, Some(requirement)) => Some(self.select_implementation(requirement, &witnesses)?),
                 (None, None) => None,
             };
 
@@ -211,6 +194,30 @@ where
             .with_checked_caller(self.template().kind().is_body());
 
         self.resolve_call_outputs(&request, result_type, Some((owner, state_inputs.unwrap_or(&[]))))
+    }
+
+    /// Returns the implementation that a type and a trait select.
+    pub(in crate::constant::template::evaluation) fn select_implementation(
+        &mut self,
+        requirement: bray_symbols::ImplementationRequirementKey,
+        witnesses: &[bray_symbols::ImplementationInstanceId],
+    ) -> Result<bray_symbols::ImplementationInstanceId, TemplateEvaluationFailure> {
+        let selection = self
+            .context
+            .implementation_selection(requirement, witnesses)
+            .map_err(|error| self.record_query_failure(error))?;
+
+        self.diagnostics.extend(selection.diagnostics().iter().cloned());
+
+        if self.diagnostics.has_errors() {
+            return Err(TemplateEvaluationFailure::Diagnosed);
+        }
+
+        let bray_symbols::ImplementationSelection::Selected(witness) = selection.value() else {
+            panic!("an admitted call has an implementation: {requirement:?}");
+        };
+
+        Ok(*witness)
     }
 
     /// Returns the function of the implementation that a type and a trait select, with that implementation.
