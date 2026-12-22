@@ -154,6 +154,8 @@ pub enum DiagnosticNoteKind {
     ArrayGeneratorMustNotBreak,
     /// Copy a part of a packed value and borrow the copy.
     CopyPackedValueBeforeBorrow,
+    /// Take the earlier parameter of a default value by borrow, or let callers pass the argument.
+    TakeDefaultSourceByBorrow,
     /// Iterate over a range in an array generator.
     ArrayGeneratorNeedsCountedSource,
     /// Establish that the range of an array generator has as many elements as the array.
@@ -416,6 +418,7 @@ impl DiagnosticNoteKind {
             Self::ArrayGeneratorMustYieldOncePerElement => "array_generator_must_yield_once_per_element",
             Self::ArrayGeneratorMustNotBreak => "array_generator_must_not_break",
             Self::CopyPackedValueBeforeBorrow => "copy_packed_value_before_borrow",
+            Self::TakeDefaultSourceByBorrow => "take_default_source_by_borrow",
             Self::ArrayGeneratorNeedsCountedSource => "array_generator_needs_counted_source",
             Self::ArrayGeneratorSourceMustMatchLength => "array_generator_source_must_match_length",
             Self::CallbackStateRequirements => "callback_state_requirements",

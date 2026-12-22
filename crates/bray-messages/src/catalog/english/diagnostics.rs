@@ -2560,6 +2560,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ArrayGeneratorMustNotBreak
         | DiagnosticNoteKind::ArrayGeneratorNeedsCountedSource
         | DiagnosticNoteKind::CopyPackedValueBeforeBorrow
+        | DiagnosticNoteKind::TakeDefaultSourceByBorrow
         | DiagnosticNoteKind::ArrayGeneratorSourceMustMatchLength
         | DiagnosticNoteKind::CallbackStateRequirements
         | DiagnosticNoteKind::RefutablePatternRequiresConditionalContext
@@ -2835,6 +2836,11 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Text("cannot borrow this "),
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
             MessageTemplatePart::Text(", because its packed layout does not guarantee the alignment of the type"),
+        ]),
+        DiagnosticKind::CheckingDefaultChangesArgument => MessageTemplate::new(&[
+            MessageTemplatePart::Text("a default value can't change this argument of type "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+            MessageTemplatePart::Text(", or borrow it in a way that lets it change"),
         ]),
         DiagnosticKind::CheckingRefinementImplemented => MessageTemplate::new(&[MessageTemplatePart::Text(
             "a trait refinement can't be implemented",
@@ -3543,6 +3549,9 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::ArrayGeneratorSourceMustMatchLength => array_generator_note_template(kind),
         DiagnosticNoteKind::CopyPackedValueBeforeBorrow => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Copy the value to a local variable and borrow that variable. To change the original, assign the variable back afterwards.",
+        )]),
+        DiagnosticNoteKind::TakeDefaultSourceByBorrow => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "A default value runs before the function gets its arguments, so it can only read an argument that the function takes by value. Take the earlier parameter by borrow, with `&` or `&mut`, or remove the default and let callers pass this argument.",
         )]),
         DiagnosticNoteKind::CallbackStateRequirements => MessageTemplate::new(NOTE_CALLBACK_STATE_REQUIREMENTS),
         DiagnosticNoteKind::RefutablePatternRequiresConditionalContext => {

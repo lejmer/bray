@@ -279,6 +279,9 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::MisalignedPackedBorrow => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this borrows a part of a packed value",
         )]),
+        DiagnosticLabelKind::ArgumentChange => {
+            MessageTemplate::new(&[MessageTemplatePart::Text("the argument can change here")])
+        }
         DiagnosticLabelKind::IncompatibleExpressionType => MessageTemplate::new(INCOMPATIBLE_EXPRESSION_TYPE),
         DiagnosticLabelKind::DifferentValueType => MessageTemplate::new(DIFFERENT_VALUE_TYPE),
         DiagnosticLabelKind::SelectionFailure => MessageTemplate::new(SELECTION_FAILURE),
