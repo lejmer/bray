@@ -1,6 +1,7 @@
 use bray_diagnostics::DiagnosticBag;
-use bray_symbols::{CallableSignatureTemplate, CallableSymbolId, ReceiverParameterSignature, TypeId};
+use bray_symbols::{AnySymbolId, CallableSignatureTemplate, CallableSymbolId, ReceiverParameterSignature, TypeId};
 
+use super::super::borrows::TypeContents;
 use crate::compilation::Compilation;
 use crate::compilation::binder::ClauseInputs;
 use crate::compilation::checker::CompilationCheckerContext;
@@ -11,7 +12,7 @@ impl Compilation {
     /// Returns the types of a callable's inputs and of its result, or nothing for a result whose type has an error.
     ///
     /// A constraint such as `with(T == View)` says what a type parameter stands for, so its type is `View` here.
-    pub(super) fn declared_types(
+    pub(in crate::compilation::lowering) fn declared_types(
         &self,
         callable: CallableSymbolId,
         signature: &CallableSignatureTemplate,
@@ -57,5 +58,31 @@ impl Compilation {
         let result = result.map(|result| normalizer.normalize_type(result)).transpose()?;
 
         Ok((ClauseInputs::new(receiver, parameters), result))
+    }
+
+    /// Returns both sides of the constraints of a declaration, and of the declarations around it, that say what a type is
+    /// and name a callable type.
+    pub(in crate::compilation::lowering) fn equal_callable_types(
+        &self,
+        declaration: AnySymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<TypeId>, FactQueryError> {
+        let context = self.binding_context(cancellation)?;
+        let mut callables = TypeContents::callables();
+        let mut types = Vec::new();
+
+        for constraint in enclosing_generic_constraints(&context, declaration, &mut DiagnosticBag::new())? {
+            let Some((left, right)) = constraint.type_equality_requirement() else {
+                continue;
+            };
+
+            for ty in [left, right] {
+                if self.may_contain(ty, &mut callables)? {
+                    types.push(ty);
+                }
+            }
+        }
+
+        Ok(types)
     }
 }

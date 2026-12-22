@@ -1222,6 +1222,9 @@ impl DiagnosticKind {
                     ]
                 ),
             ),
+            Self::CheckingHiddenCallableStore => {
+                Self::quality_source(&[], note_components!(&[], [DiagnosticNoteKind::LimitCallableWrites]))
+            }
             Self::CheckingUnrestoredRawMove => Self::quality_source(
                 &[ActualType],
                 related_note_components!(

@@ -275,6 +275,9 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::ArgumentChange => {
             MessageTemplate::new(&[MessageTemplatePart::Text("the argument can change here")])
         }
+        DiagnosticLabelKind::HiddenCallableStore => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "generic code gets the function here",
+        )]),
         DiagnosticLabelKind::IncompatibleExpressionType => MessageTemplate::new(INCOMPATIBLE_EXPRESSION_TYPE),
         DiagnosticLabelKind::DifferentValueType => MessageTemplate::new(DIFFERENT_VALUE_TYPE),
         DiagnosticLabelKind::SelectionFailure => MessageTemplate::new(SELECTION_FAILURE),

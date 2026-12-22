@@ -80,6 +80,11 @@ impl Compilation {
         let mut completions = TypeContents::completions();
         let mut declared = HashMap::new();
 
+        let gets_unchecked_callables = match own {
+            Some(own) => self.gets_unchecked_callables(own, cancellation)?,
+            None => false,
+        };
+
         // A call that a static guard lets follow a trait refinement still selects the member that it calls.
         let callees = mir
             .operations()
@@ -96,7 +101,7 @@ impl Compilation {
             if let Entry::Vacant(entry) = declared.entry(callee) {
                 let limit = entry.key().clauses.as_ref();
 
-                let inputs = match &entry.key().source {
+                let mut inputs = match &entry.key().source {
                     CalleeSource::Declared(callable) => {
                         self.callable_inputs(*callable, limit, &mut places, &mut completions, cancellation)?
                     }
@@ -105,6 +110,11 @@ impl Compilation {
                     }
                     CalleeSource::Value(ty) => self.value_inputs(*ty, limit, cancellation)?,
                 };
+
+                // A callee can get such a callable from the body.
+                if gets_unchecked_callables {
+                    inputs.stores_behind.fill(true);
+                }
 
                 entry.insert(Arc::new(inputs));
             }
@@ -167,12 +177,7 @@ impl Compilation {
             ends_receiver,
         };
 
-        let stores_behind = self.stores_behind(stated_by, &contract.inputs, cancellation)?;
-
-        Ok(DeclaredInputs {
-            stores_behind,
-            ..self.inputs_of_terms(&own, &contract, false, places, completions, cancellation)?
-        })
+        self.inputs_of_terms(&own, &contract, false, places, completions, cancellation)
     }
 
     /// Returns what a callable says about the borrows it gets, from its `own` terms and from those of the declaration
@@ -381,7 +386,7 @@ impl Compilation {
             stored,
             leads_to_lent,
             leads_to_stored: leads_to_stored.into(),
-            stores_behind: vec![true; reach.len()].into(),
+            stores_behind: self.stores_behind(&contract.inputs, cancellation)?,
             completes_later,
             lists_borrows: contract.clauses.borrows().is_some() || own.clauses.borrows().is_some(),
             parts: parts.into(),
@@ -553,7 +558,7 @@ impl Compilation {
 
     /// Returns the callable whose declaration states what the callers of a callable rely on: the trait's member for a
     /// fulfillment, and otherwise the callable itself.
-    pub(super) fn contract_callable(
+    pub(in crate::compilation::lowering) fn contract_callable(
         &self,
         callable: CallableSymbolId,
         cancellation: &CancellationToken,
@@ -570,7 +575,7 @@ impl Compilation {
 
 /// Returns the position of the input that a clause entry starts from, where the position of the first parameter is
 /// `first`.
-pub(super) fn input_position(root: AccessPathRoot, first: u32) -> Option<u32> {
+pub(in crate::compilation::lowering) fn input_position(root: AccessPathRoot, first: u32) -> Option<u32> {
     match root {
         AccessPathRoot::Receiver => Some(0),
         AccessPathRoot::Parameter(position) => Some(first + position.raw()),
