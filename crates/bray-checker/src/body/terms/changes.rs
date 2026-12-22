@@ -230,8 +230,15 @@ impl TermsAt<'_> {
                     }
                 });
 
-                if let Some((place, stored)) = analysis.raw_write(self.state, operation) {
-                    add(place.storage(), place.projections(), contents(stored), Route::Direct);
+                match analysis.raw_write(self.state, operation) {
+                    Some((place, stored)) => {
+                        add(place.storage(), place.projections(), contents(stored), Route::Direct);
+                    }
+                    None => {
+                        for place in analysis.reach().addressed(id) {
+                            add(place.storage(), place.projections(), None, Route::Borrowed);
+                        }
+                    }
                 }
 
                 analysis.reach().changes_exposed(id)

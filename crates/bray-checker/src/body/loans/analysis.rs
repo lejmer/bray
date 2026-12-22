@@ -159,6 +159,32 @@ impl<'body> LoanAnalysis<'body> {
         held.own
     }
 
+    /// Returns the loans that code may reach through the references in an operand, without those of the operand itself.
+    pub(in crate::body) fn reached_through_operand(&self, state: &LoanState, operand: &MirOperand) -> DenseSet<LoanId> {
+        state.reached_through(self.loans, &self.operand_value(state, operand).flat())
+    }
+
+    /// Returns the loans that code may reach when it gets the value in a place.
+    pub(in crate::body) fn reached_from_place(
+        &self,
+        state: &LoanState,
+        storage: MirStorageId,
+        projections: &[MirProjection],
+    ) -> DenseSet<LoanId> {
+        if !self.loans.can_hold(storage, projections) {
+            return self.nothing().own;
+        }
+
+        let (storage, projections) = self.paths.named(storage, projections);
+
+        let held = self.copy(state, storage, &projections).flat();
+        let mut reached = state.reached_through(self.loans, &held);
+
+        reached.union_with(&held.own);
+
+        reached
+    }
+
     /// Returns the loans that an operation itself may store in storage of a caller or of the program.
     pub(in crate::body) fn stores_outside(
         &self,

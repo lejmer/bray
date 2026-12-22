@@ -4,7 +4,7 @@ use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_ir::{
     MirAsyncOperation, MirBlockId, MirCall, MirCallTarget, MirCleanupPhase, MirOperand, MirOperation, MirOperationId,
     MirOperationKind, MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorage, MirStorageId,
-    MirStorageKind, MirTerminatorKind, MirUnit, MirValueId,
+    MirStorageKind, MirTerminatorKind, MirUnit,
 };
 use bray_symbols::{
     AnySymbolId, BorrowKind, CallableConstness, CallablePhaseBehaviors, ExecutionProperty, SemanticValueStore,
@@ -12,11 +12,11 @@ use bray_symbols::{
 };
 
 use super::ends::{changes_at_end, made_futures};
-use super::exposed::{ExposedPlaces, pointed_into};
+use super::exposed::ExposedPlaces;
 use super::solved::BodyTerms;
 use super::written::{GivenLoans, WrittenLoan};
 use crate::ExecutionCondition;
-use crate::body::dataflow::{BodyLocation, solve_backward};
+use crate::body::dataflow::{BodyLocation, body_operation, solve_backward};
 use crate::body::dense::DenseSet;
 use crate::body::facts::BodyFacts;
 use crate::body::initialization::{InitializationAnalysis, InitializationStatus};
@@ -173,7 +173,6 @@ impl Reach {
 
         let stops = live_at_stops(unit, facts, loans);
         let inputs = MutableInputs::new(unit, facts, loans);
-        let mut pointers = Vec::new();
         let mut written = HashMap::new();
 
         for block in facts.order() {
@@ -184,8 +183,7 @@ impl Reach {
 
                 let given = match location {
                     BodyLocation::Operation(id) => {
-                        let changing = unit.operation(id).expect("a block lists operations of its body");
-                        let operation = changing.kind();
+                        let operation = body_operation(unit, id).kind();
                         let writes = others.get(&id);
 
                         settled = settled_receiver(unit, loans, operation);
@@ -229,16 +227,6 @@ impl Reach {
 
                             given
                         };
-
-                        if let Some(pointer) = handed_out_pointer(unit, loans, id) {
-                            let after = analysis.after(state, id, changing);
-                            let held = analysis.operand(&after, &MirOperand::Value(pointer));
-
-                            // Nothing may write through a pointer that comes from a shared borrow.
-                            for loan in after.writable(loans, &held, false) {
-                                pointers.push((id, pointed_into(unit, loans.loan(loan).place())));
-                            }
-                        }
 
                         let mut given = writes.map_or_else(|| GivenLoans::new(loans, false, false), given_to);
 
@@ -308,7 +296,7 @@ impl Reach {
         }
 
         Self {
-            exposed: ExposedPlaces::find(unit, facts, pointers),
+            exposed: ExposedPlaces::find(unit, facts, body, &exposing),
             written,
             others,
             exposing,
@@ -329,6 +317,11 @@ impl Reach {
     /// Returns the places that any other code may change at a location.
     pub(super) fn exposed(&self, location: BodyLocation) -> impl Iterator<Item = &MirPlace> {
         self.exposed.at(location)
+    }
+
+    /// Returns the places that a raw write or copy may change when terms can't tell which place its pointer addresses.
+    pub(super) fn addressed(&self, operation: MirOperationId) -> impl Iterator<Item = &MirPlace> {
+        self.exposed.addressed(operation)
     }
 
     /// Whether the other code that an operation runs may change the exposed places.
@@ -627,13 +620,6 @@ pub(in crate::body) fn is_constant_callable(values: &SemanticValueStore, ty: Typ
 /// Whether a callee promises to change nothing that its caller can reach.
 fn is_pure(behaviors: &CallablePhaseBehaviors) -> bool {
     behaviors.body().promises(ExecutionProperty::Pure)
-}
-
-/// Returns the result of an operation when it is a raw pointer. It may reach what its loans borrow.
-fn handed_out_pointer(unit: &MirUnit, loans: &Loans<'_>, operation: MirOperationId) -> Option<MirValueId> {
-    unit.operation(operation)
-        .and_then(MirOperation::result)
-        .filter(|result| unit.value(*result).is_some_and(|value| loans.is_raw_pointer(value.ty())))
 }
 
 /// Whether a memory operation changes nothing.
