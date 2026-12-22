@@ -201,9 +201,7 @@ fn validate_api_report(plan: &str, report: &NativeTestReport) -> Result<(), Buil
 /// test's standard error.
 fn cleanup_reports(identity: &str) -> usize {
     match identity {
-        // The file's finalizer can't close the protected handle either.
-        "std/api::bray.standard_library_tests.filesystem.failed_file_close_returns_the_error_and_consumes_the_file"
-        | "std/api::bray.standard_library_tests.sync.cancelled_changes_interrupt_a_mutex"
+        "std/api::bray.standard_library_tests.sync.cancelled_changes_interrupt_a_mutex"
         | "std/api::bray.standard_library_tests.sync.unfinished_changes_interrupt_a_reader_writer_lock_until_its_repair" => {
             1
         }

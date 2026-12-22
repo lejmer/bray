@@ -29,7 +29,7 @@ const OVERRIDES: &[PlatformServiceRole] = &[
     PlatformServiceRole::FileClose,
     PlatformServiceRole::FileRead,
     PlatformServiceRole::FileWrite,
-    PlatformServiceRole::FileFlush,
+    PlatformServiceRole::FileSync,
     PlatformServiceRole::FileSeek,
     PlatformServiceRole::FileMetadata,
     PlatformServiceRole::PathMetadata,

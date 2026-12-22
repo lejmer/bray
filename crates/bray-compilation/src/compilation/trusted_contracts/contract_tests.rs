@@ -39,6 +39,7 @@ mod protocol_marker;
 mod range_bounds;
 mod raw_memory;
 mod report_protocol;
+mod resource_owner;
 mod result;
 mod slice;
 mod standard_storage;

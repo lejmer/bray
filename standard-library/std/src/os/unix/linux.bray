@@ -132,7 +132,7 @@ trusted func mmap(
     return trusted std.os.linux.mmap(address, length, protection, flags, descriptor, offset);
 }
 
-trusted func flush(pos descriptor: i32) -> i32
+trusted func synchronize(pos descriptor: i32) -> i32
     uses(foreign_call)
 {
     return trusted std.os.linux.fsync(descriptor);

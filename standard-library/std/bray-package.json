@@ -79,8 +79,8 @@
           "declaration": "std.fs.platform_file_write"
         },
         {
-          "role": "platform.file.flush",
-          "declaration": "std.fs.platform_file_flush"
+          "role": "platform.file.sync",
+          "declaration": "std.fs.platform_file_sync"
         },
         {
           "role": "platform.file.seek",

@@ -99,7 +99,14 @@ trusted internal func write_bytes(pos bytes: &[u8])
 {
     let handle: u64 = core.atomic.load<u64, 0>(&OUTPUT_HANDLE);
 
-    match consume std.fs.write_all_file_handle(handle, bytes)
+    // Initialization stored the handle that this module owns and never closes.
+    let authorize = trusted lambda(pos handle: u64)
+        ensures(trusted std.fs.file_handle_live(handle = handle))
+        executes(pure, total) {};
+
+    authorize(handle);
+
+    match consume trusted std.fs.write_all_file_handle(handle, bytes)
     {
         case Ok(_) { return; }
         case Error(_) { internal fatal("performance observation output write failed\n"); }

@@ -108,9 +108,9 @@ macro_rules! platform_role_catalog {
                 PLATFORM_FILE_WRITE_SYMBOL = "bray_platform_file_write",
                 Filesystem, [U64, PointerU8, U64, PointerU64] -> Status, bootstrap: ()
             }
-            FileFlush {
-                "Flushes a borrowed file owner.", 0x0203, "platform.file.flush",
-                PLATFORM_FILE_FLUSH_SYMBOL = "bray_platform_file_flush",
+            FileSync {
+                "Writes the data of a borrowed file owner to the disk.", 0x0203, "platform.file.sync",
+                PLATFORM_FILE_SYNC_SYMBOL = "bray_platform_file_sync",
                 Filesystem, [U64] -> Status, bootstrap: ()
             }
             FileSeek {
@@ -119,9 +119,9 @@ macro_rules! platform_role_catalog {
                 Filesystem, [U64, U64, U32, PointerU64] -> Status, bootstrap: ()
             }
             FileClose {
-                "Closes an owned file. Disposition 0 permits retry; 1 is terminal and must consume provider ownership even on error. Other dispositions are invalid. The output is 1 when consumed and 0 when retained.", 0x0205, "platform.file.close",
+                "Consumes an owned file, also when it returns an error.", 0x0205, "platform.file.close",
                 PLATFORM_FILE_CLOSE_SYMBOL = "bray_platform_file_close",
-                Filesystem, [U64, U32, PointerU32] -> Status, bootstrap: ()
+                Filesystem, [U64] -> Status, bootstrap: ()
             }
             // Path-bearing entry points use distinct symbols for the extended path record,
             // so an archive built for the old by-value layout cannot satisfy these roles.

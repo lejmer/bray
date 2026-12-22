@@ -34,11 +34,9 @@ _Static_assert(sizeof(Options) == 16, "file options ABI layout");
 _Static_assert(sizeof(Metadata) == 32, "metadata ABI layout");
 _Static_assert(sizeof(Status) == 16, "status ABI layout");
 
-static unsigned file_close_attempts;
+static unsigned file_close_calls;
 static unsigned directory_close_attempts;
 static unsigned directory_phase;
-static unsigned file_abandon_attempts;
-static unsigned file_terminal_calls;
 static unsigned directory_abandon_attempts;
 static unsigned directory_terminal_calls;
 
@@ -79,75 +77,20 @@ Status bray_platform_file_open(Path path, Options options, uint64_t* opened)
         return (Status){0, 1, 0};
     }
 
-    if (path.address[0] == 'z')
-    {
-        file_abandon_attempts = 0;
-        file_terminal_calls = 0;
-    }
-
-    *opened = path.address[0] == 'c' ? 0x2222 : path.address[0] == 'z' ? 0x7777 : 0x1111;
-    file_close_attempts = 0;
+    *opened = path.address[0] == 'c' ? 0x2222 : 0x1111;
+    file_close_calls = 0;
 
     return success();
 }
 
-Status bray_platform_file_close(uint64_t handle, uint32_t disposition, uint32_t* released)
+Status bray_platform_file_close(uint64_t handle)
 {
-    if (!released)
+    if (handle != 0x1111 && handle != 0x2222)
         return invalid();
 
-    if (disposition > 1)
-    {
-        *released = 0;
+    file_close_calls++;
 
-        return invalid();
-    }
-
-    *released = 0;
-
-    if (handle == 0x7777)
-    {
-        if (disposition == 0)
-        {
-            file_abandon_attempts++;
-            *released = 0;
-
-            return (Status){6, 0, 0};
-        }
-
-        file_terminal_calls++;
-        *released = 1;
-
-        return (Status){6, 0, 0};
-    }
-
-    if (handle == 0x2222)
-    {
-        *released = 1;
-
-        return (Status){6, 0, 0};
-    }
-
-    if (handle != 0x1111)
-        return invalid();
-
-    if (disposition == 1)
-    {
-        *released = 1;
-
-        return success();
-    }
-
-    if (file_close_attempts++ == 0)
-    {
-        *released = 0;
-
-        return (Status){6, 0, 0};
-    }
-
-    *released = 1;
-
-    return success();
+    return handle == 0x1111 ? success() : (Status){6, 0, 0};
 }
 
 Status bray_platform_file_metadata(uint64_t handle, Metadata* output)
@@ -167,10 +110,7 @@ Status bray_platform_path_metadata(Path path, Metadata* output)
 
     if (path.address[0] == 'f')
     {
-        if (!file_abandon_attempts || file_terminal_calls != 1)
-            return invalid();
-
-        *output = (Metadata){0, 0, file_abandon_attempts, 0, 0, 0};
+        *output = (Metadata){0, 0, file_close_calls, 0, 0, 0};
 
         return success();
     }
@@ -216,7 +156,7 @@ Status bray_platform_file_write(uint64_t handle, const uint8_t* source, uint64_t
     return success();
 }
 
-Status bray_platform_file_flush(uint64_t handle)
+Status bray_platform_file_sync(uint64_t handle)
 {
     return handle == 0x1111 ? success() : invalid();
 }

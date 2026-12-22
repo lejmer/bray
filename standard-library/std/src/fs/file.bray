@@ -7,10 +7,17 @@ using std.path;
 using std.run;
 using internal std.platform;
 
+/// Evidence that the handle belongs to an open file that outlives the operation.
+trusted predicate file_handle_live(handle: u64);
+
 struct File
+    requires(File.complete(value = &self) || trusted File.owned(value = &self))
 {
-    internal mut handle: u64;
-    internal mut is_open: bool;
+    /// The open handle, or `none` when nothing is left to close.
+    internal mut handle: u64?;
+
+    /// Evidence that this file alone closes its handle.
+    trusted predicate owned(value: &File);
 
     construct open(pos path: &std.path.Path, options: OpenOptions) -> Result<Self, std.io.IoError>
     {
@@ -18,18 +25,10 @@ struct File
     }
 
     /// Whether this owner has no unresolved resource obligation.
-    predicate complete(value: &File) = !value.is_open;
-
-    /// Reports whether the resource obligation has been resolved, including after an error.
-    func is_complete() -> bool
-        executes(pure, total)
-        ensures(result == File.complete(value = &self))
-    {
-        return !self.is_open;
-    }
+    predicate complete(value: &File) = value.handle matches none;
 
     trusted finalize() -> Result<unit, std.io.IoError>
-        ensures(result matches Error(_) || File.complete(value = &self))
+        ensures(File.complete(value = &self))
         when(File.complete(value = &self))
         {
             executes(pure, total)
@@ -39,28 +38,18 @@ struct File
         return close_file(&mut self);
     }
 
+    // Releases the handle of a file whose finalizer didn't complete.
     trusted destruct()
     {
-        if self.is_open
+        if let Ok(handle) = open_handle(&self)
         {
-            let mut released: u32 = 0;
-
-            _ = trusted platform_file_close(
-                handle = self.handle,
-                disposition = CLOSE_TERMINAL,
-                released = std.memory.address_of_mut<u32>(&mut released)
-            );
+            _ = trusted platform_file_close(handle);
         }
     }
 
     func metadata() -> Result<FileMetadata, std.io.IoError>
     {
-        if !self.is_open
-        {
-            return Error(internal std.io.unavailable_stream_error());
-        }
-
-        return file_metadata(handle = self.handle);
+        return file_metadata(&self);
     }
 
     async func metadata_async() -> Result<FileMetadata, std.io.IoError>
@@ -78,9 +67,17 @@ struct File
         return write_file(&mut self, source);
     }
 
+    /// Hands written bytes to the operating system. A file has no buffer of its own, so nothing is left to hand over.
+    /// `sync` writes them to the disk.
     mut func flush() -> Result<unit, std.io.IoError>
     {
         return flush_file(&mut self);
+    }
+
+    /// Writes the data of this file to the disk and returns an error when that fails.
+    mut func sync() -> Result<unit, std.io.IoError>
+    {
+        return sync_file(&mut self);
     }
 
     mut func seek(offset: i64, origin: std.io.SeekOrigin) -> Result<u64, std.io.IoError>
@@ -110,9 +107,7 @@ struct File
 
     consume mut func close() -> Result<unit, std.io.IoError>
     {
-        try close_file(&mut self);
-
-        return Ok(unit);
+        return close_file(&mut self);
     }
 
     consume mut async func close_async() -> Result<unit, std.io.IoError>
@@ -132,6 +127,12 @@ trusted internal func acquire(pos path: &std.path.Path, options: OpenOptions) ->
         reserved = 0,
     };
 
+    // Admit the cleanup of the file before the platform hands over a handle.
+    let mut file: File =
+    {
+        handle = none
+    };
+
     let mut handle: u64 = 0;
 
     let status: std.platform.PlatformStatus = trusted platform_file_open(
@@ -142,27 +143,59 @@ trusted internal func acquire(pos path: &std.path.Path, options: OpenOptions) ->
 
     try checked_platform_status(status);
 
-    return Ok(
-        {
-            handle = handle,
-            is_open = true
-        }
-    );
+    adopt_file_handle(&mut file, handle = handle);
+
+    return Ok(file);
 }
 
-/// Opens one file as a scalar handle owned until `close_file_handle` or process termination.
-trusted func open_file_handle(pos path: &std.path.Path, options: OpenOptions) -> Result<u64, std.io.IoError>
+// The platform has just handed over this handle, so no other owner closes it.
+trusted internal func adopt_file_handle(pos file: &mut File, handle: u64)
+    requires(File.complete(value = &file.*))
+    ensures(trusted File.owned(value = &file.*))
 {
-    let mut owner: File = try acquire(path, options = options);
-    let handle: u64 = owner.handle;
+    file.handle = handle;
+}
 
-    owner.is_open = false;
+/// Opens one file as a scalar handle that its caller owns until process termination.
+trusted func open_file_handle(pos path: &std.path.Path, options: OpenOptions) -> Result<u64, std.io.IoError>
+    ensures(result matches Error(_) || trusted file_handle_live(handle = obtained_handle(&result)))
+{
+    let mut file: File = try acquire(path, options = options);
+    let handle: u64 = try open_handle(&file);
+
+    file.handle = none;
 
     return Ok(handle);
 }
 
-trusted internal func file_metadata(handle: u64) -> Result<FileMetadata, std.io.IoError>
+/// Names the handle of a successful result in a contract.
+const func obtained_handle(pos result: &Result<u64, std.io.IoError>) -> u64
+    requires(result matches Ok(_))
+    executes(pure, total)
 {
+    match result
+    {
+        case Ok(handle) { return handle; }
+        case Error(_) { panic("missing file handle"); }
+    }
+}
+
+trusted internal func open_handle(pos file: &File) -> Result<u64, std.io.IoError>
+    ensures(
+        result matches Error(_) || trusted file_handle_live(handle = obtained_handle(&result)),
+        result matches Ok(_) || File.complete(value = file),
+    )
+{
+    match file.handle
+    {
+        case ?handle { return Ok(handle); }
+        case none { return Error(internal std.io.unavailable_stream_error()); }
+    }
+}
+
+trusted internal func file_metadata(pos file: &File) -> Result<FileMetadata, std.io.IoError>
+{
+    let handle: u64 = try open_handle(file);
     let mut result_metadata: PlatformFileMetadata = empty_platform_metadata();
 
     let status: std.platform.PlatformStatus = trusted platform_file_metadata(
@@ -175,70 +208,29 @@ trusted internal func file_metadata(handle: u64) -> Result<FileMetadata, std.io.
     return decode_platform_metadata(result_metadata);
 }
 
+/// Closes the handle of a file. The file has no handle left afterwards, also when the platform returns an error.
 trusted internal func close_file(pos file: &mut File) -> Result<unit, std.io.IoError>
-    ensures(result matches Error(_) || File.complete(value = &file.*))
+    ensures(File.complete(value = &file.*))
     when(File.complete(value = &file.*))
     {
         executes(pure, total)
         ensures(result matches Ok(_))
     }
 {
-    if !file.is_open
+    if file.handle matches none
     {
         return Ok(unit);
     }
 
-    let mut released: u32 = 0;
-
-    let status: std.platform.PlatformStatus = trusted platform_file_close(
-        file.handle,
-        CLOSE_RETRYABLE,
-        std.memory.address_of_mut<u32>(&mut released),
-    );
-
-    if released == 1
+    let handle: u64 = match open_handle(&file.*)
     {
-        file.is_open = false;
-    }
+        case Ok(handle) { yield handle; }
+        case Error(_) { return Ok(unit); }
+    };
 
-    if released > 1 || status.category == 0 && released != 1
-    {
-        return Error(internal std.io.invalid_transfer_error());
-    }
+    file.handle = none;
 
-    try checked_platform_status(status);
-    file.is_open = false;
-
-    return Ok(unit);
-}
-
-/// Closes one owned scalar file handle and reports whether the provider released it.
-/// A false release flag leaves the handle owned by the caller, even after an error.
-/// A true release flag can accompany an error and means the handle must not be retried.
-/// Set terminal when abandoning the handle; the provider must consume it and the caller must not retry.
-trusted func close_file_handle(pos handle: u64, terminal: bool = false) -> (Result<unit, std.io.IoError>, bool)
-{
-    let mut released: u32 = 0;
-
-    let status: std.platform.PlatformStatus = trusted platform_file_close(
-        handle,
-        if terminal
-        {
-            yield CLOSE_TERMINAL;
-        }
-        else
-        {
-            yield CLOSE_RETRYABLE;
-        },
-        std.memory.address_of_mut<u32>(&mut released),
-    );
-
-    if released > 1 || status.category == 0 && released != 1
-    {
-        return (Error(internal std.io.invalid_transfer_error()), released == 1);
-    }
-
-    return (checked_platform_status(status), released == 1);
+    return checked_platform_status(trusted platform_file_close(handle));
 }
 
 impl FileReader = File(std.io.Reader)
@@ -272,11 +264,7 @@ impl FileSeeker = File(std.io.Seeker)
 
 trusted internal func read_file(pos file: &mut File, pos destination: &mut [u8]) -> Result<usize, std.io.IoError>
 {
-    if !file.is_open
-    {
-        return Error(internal std.io.unavailable_stream_error());
-    }
-
+    let handle: u64 = try open_handle(&file.*);
     let maximum: usize = destination.length();
     let destination_pointer: DataPointer<u8> = internal std.memory.slice_pointer_mut(destination, count = maximum);
     let mut transferred: u64 = 0;
@@ -285,7 +273,7 @@ trusted internal func read_file(pos file: &mut File, pos destination: &mut [u8])
     let status: std.platform.PlatformStatus = with _ = std.run.blocking()
     {
         yield trusted platform_file_read(
-            handle = file.handle,
+            handle = handle,
             destination = destination_pointer,
             length = maximum as u64,
             transferred = transferred_pointer,
@@ -302,15 +290,14 @@ trusted internal func read_file(pos file: &mut File, pos destination: &mut [u8])
 
 trusted internal func write_file(pos file: &mut File, pos source: &[u8]) -> Result<usize, std.io.IoError>
 {
-    if !file.is_open
-    {
-        return Error(internal std.io.unavailable_stream_error());
-    }
+    let handle: u64 = try open_handle(&file.*);
 
-    return write_file_handle(file.handle, source = source);
+    return trusted write_file_handle(handle, source = source);
 }
 
 trusted internal func write_file_handle(pos handle: u64, pos source: &[u8]) -> Result<usize, std.io.IoError>
+    requires(trusted file_handle_live(handle = handle))
+    ensures(trusted file_handle_live(handle = handle))
 {
     let maximum: usize = source.length();
     let source_pointer: DataPointer<u8> = internal std.memory.slice_pointer(source, count = maximum);
@@ -337,12 +324,13 @@ trusted internal func write_file_handle(pos handle: u64, pos source: &[u8]) -> R
 
 /// Writes an entire byte slice to a scalar file handle owned by a trusted runtime component.
 trusted func write_all_file_handle(pos handle: u64, pos source: &[u8]) -> Result<unit, std.io.IoError>
+    requires(trusted file_handle_live(handle = handle))
 {
     let mut written: usize = 0;
 
     while written < source.length()
     {
-        written += try write_file_handle(handle, &source[written..source.length()]);
+        written += try trusted write_file_handle(handle, &source[written..source.length()]);
     }
 
     return Ok(unit);
@@ -350,14 +338,18 @@ trusted func write_all_file_handle(pos handle: u64, pos source: &[u8]) -> Result
 
 trusted internal func flush_file(pos file: &mut File) -> Result<unit, std.io.IoError>
 {
-    if !file.is_open
-    {
-        return Error(internal std.io.unavailable_stream_error());
-    }
+    _ = try open_handle(&file.*);
+
+    return Ok(unit);
+}
+
+trusted internal func sync_file(pos file: &mut File) -> Result<unit, std.io.IoError>
+{
+    let handle: u64 = try open_handle(&file.*);
 
     let status: std.platform.PlatformStatus = with _ = std.run.blocking()
     {
-        yield platform_file_flush(handle = file.handle);
+        yield trusted platform_file_sync(handle);
     };
 
     return checked_platform_status(status);
@@ -369,16 +361,12 @@ trusted internal func seek_file(
     origin: std.io.SeekOrigin,
 ) -> Result<u64, std.io.IoError>
 {
-    if !file.is_open
-    {
-        return Error(internal std.io.unavailable_stream_error());
-    }
-
+    let handle: u64 = try open_handle(&file.*);
     let mut position: u64 = 0;
     let position_pointer: DataPointer<u64> = std.memory.address_of_mut(&mut position);
 
     let status: std.platform.PlatformStatus = trusted platform_file_seek(
-        handle = file.handle,
+        handle = handle,
         offset_bits = std.numeric.truncate_to<u64>(offset),
         origin = seek_origin_value(origin),
         position = position_pointer,
