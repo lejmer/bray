@@ -11,6 +11,20 @@ struct Counter
 {{
     mut value: usize;
     fixed: usize;
+
+    mut func add() -> usize
+    {{
+        self.value += 1;
+
+        return self.value;
+    }}
+
+    consume mut func with_value(pos value: usize) -> Counter
+    {{
+        self.value = value;
+
+        return self;
+    }}
 }}
 
 struct Holder
@@ -26,6 +40,17 @@ struct Reader
 struct Outer
 {{
     mut inner: Counter;
+}}
+
+union Choice
+{{
+    One(mut counter: Counter);
+    Neither;
+}}
+
+func make() -> Counter
+{{
+    return {{ value = 1, fixed = 2 }};
 }}
 
 static LOCKED: Counter =
@@ -73,8 +98,6 @@ fn one_shared_borrow_on_a_path_makes_the_whole_path_shared() {
 
 #[test]
 fn a_changing_method_needs_an_element_that_can_change() {
-    let counters = "impl Counter { mut func add() { self.value = 1; } }";
-
     for (function, is_allowed) in [
         ("func run(pos counters: &mut [Counter; 2]) { counters[0].add(); }", true),
         ("func run(pos counters: &mut [box Counter; 2]) { counters[0].add(); }", true),
@@ -84,17 +107,15 @@ fn a_changing_method_needs_an_element_that_can_change() {
             "func run(pos counters: &mut [Counter]) { if counters.length() > 0 { counters[0].add(); } }",
             true,
         ),
+        ("func run(pos counters: &mut [Counter; 2]) { counters[0..1][0].add(); }", true),
         ("func run(pos counters: &[Counter; 2]) { counters[0].add(); }", false),
         ("func run(counters: [Counter; 2]) { counters[0].add(); }", false),
         ("func run(pos counters: &mut [&Counter; 2]) { counters[0].add(); }", false),
+        ("func run(pos counters: &[Counter; 2]) { counters[0..1][0].add(); }", false),
     ] {
         let expected = (!is_allowed).then_some(DiagnosticKind::CheckingIncompatibleCandidate);
 
-        assert_eq!(
-            errors(&format!("{counters} {function}")),
-            Vec::from_iter(expected),
-            "{function}"
-        );
+        assert_eq!(errors(function), Vec::from_iter(expected), "{function}");
     }
 }
 
@@ -154,4 +175,37 @@ fn code_that_never_runs_needs_the_same_authority() {
         "{:?}",
         errors(source)
     );
+}
+
+#[test]
+fn a_mutable_method_changes_what_a_pattern_found_in_changeable_storage() {
+    for (parameter, valid) in [
+        ("mut pos choice: Choice", true),
+        ("pos choice: &mut Choice", true),
+        ("pos choice: Choice", false),
+        ("pos choice: &Choice", false),
+    ] {
+        for change in ["return counter.add();", "counter.value = 3;"] {
+            let expected = (!valid).then_some(DiagnosticKind::CheckingMissingMutationAuthority);
+
+            let source = format!(
+                "func run({parameter}) -> usize\n{{\n    if let .One(counter = counter) = choice\n    {{\n        {change}\n    }}\n\n    return 0;\n}}"
+            );
+
+            assert_eq!(errors(&source), expected.into_iter().collect::<Vec<_>>(), "{source}");
+        }
+    }
+}
+
+#[test]
+fn a_mutable_method_can_change_a_temporary_value() {
+    for (call, expected) in [
+        ("make().add()", None),
+        ("make().with_value(3).with_value(4).value", None),
+        ("LOCKED.add()", Some(DiagnosticKind::CheckingIncompatibleCandidate)),
+    ] {
+        let source = format!("func run() -> usize\n{{\n    return {call};\n}}");
+
+        assert_eq!(errors(&source), expected.into_iter().collect::<Vec<_>>(), "{source}");
+    }
 }
