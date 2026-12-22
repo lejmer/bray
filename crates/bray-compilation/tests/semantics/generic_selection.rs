@@ -606,3 +606,37 @@ fn a_constraint_on_a_type_built_from_a_parameter_gives_its_values_the_members_of
         "{errors:?}"
     );
 }
+
+#[test]
+fn a_generic_function_calls_itself_without_type_arguments() {
+    let compilation = compilation(
+        r#"
+            module app;
+
+            trait Shape<T> { func area(pos value: &T) -> usize; }
+
+            func repeat<T>(pos value: &T, pos count: usize) -> usize
+            {
+                if count == 0 { return 2; }
+
+                return repeat(value, count - 1);
+            }
+
+            func measure<T>(pos shape: &view Shape<T>, pos count: usize) -> usize
+            {
+                if count == 0 { return 2; }
+
+                return measure(shape, count - 1);
+            }
+
+            func caller(pos shape: &view Shape<i32>) -> usize
+            {
+                return measure(shape, 3);
+            }
+        "#,
+    );
+
+    let diagnostics = compilation.check_diagnostics();
+
+    assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
+}
