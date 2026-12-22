@@ -32,6 +32,13 @@ pub(super) fn leads_to_borrow(term: &ExecutionCondition) -> bool {
         }
 }
 
+/// Whether something on the way to a place is chosen at run time.
+fn is_chosen(projections: &[MirProjection]) -> bool {
+    projections
+        .iter()
+        .any(|projection| matches!(projection.kind(), MirProjectionKind::Index(_)))
+}
+
 impl<'body> TermAnalysis<'body> {
     /// Returns what a contract says of an input with a term: what the input holds, where each borrow, also one inside the
     /// input, stands for what the borrowed place holds in `state`.
@@ -138,12 +145,15 @@ impl<'body> TermAnalysis<'body> {
 
         let held = self.place(state, place).filter(|held| !held.is_unknown())?;
 
-        let is_chosen = projections
-            .iter()
-            .any(|projection| matches!(projection.kind(), MirProjectionKind::Index(_)));
+        // Only a borrow that something writes through needs a name for its place. What another one leads to stays.
+        let changes_place = is_chosen(&projections)
+            && !(self.body.loans)
+                .created_by(result)
+                .is_some_and(|loan| self.reach().keeps_indices(loan));
 
-        // A name for the place would change its meaning with each reference on the way to it, and with each index.
-        Some(if is_chosen || reference_depth(&projections) > 1 {
+        // A name for the place would change its meaning with each reference on the way to it, and with an index that gets
+        // another value.
+        Some(if changes_place || reference_depth(&projections) > 1 {
             held
         } else {
             body_value(BodyValueName::Reborrow(operation), ty)
@@ -271,6 +281,10 @@ impl<'body> TermAnalysis<'body> {
 
         let name = match borrow_name(&operand)? {
             BodyValueName::Borrow(path) => BodyValueName::Address(path),
+            // A pointer can stay in use after an index on the way to the place gets another value.
+            BodyValueName::Reborrow(operation) if is_chosen(self.borrowed_place(operation).projections()) => {
+                return None;
+            }
             BodyValueName::Reborrow(operation) => BodyValueName::ReborrowAddress(operation),
             _ => unreachable!("only a borrow names a place"),
         };

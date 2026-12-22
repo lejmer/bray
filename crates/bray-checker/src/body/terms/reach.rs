@@ -34,6 +34,8 @@ pub(super) struct Reach {
     exposed: ExposedPlaces,
     /// The loans that each location may write through, with the parts of the borrowed place that stay the same.
     written: HashMap<BodyLocation, Box<[WrittenLoan]>>,
+    /// The written loans of places at run-time indices that keep their values while the borrow is in use.
+    current: HashSet<LoanId>,
     /// What the other code that each operation runs may change, for those that may change something.
     others: HashMap<MirOperationId, WriteSet>,
     /// The operations that may change the exposed places.
@@ -297,11 +299,12 @@ impl Reach {
             });
         }
 
-        find_routes(unit, facts, body, &mut written);
+        let current = find_routes(unit, facts, body, &mut written);
 
         Self {
             exposed: ExposedPlaces::find(unit, facts, body, &exposing),
             written,
+            current,
             others,
             exposing,
             ambient,
@@ -346,6 +349,12 @@ impl Reach {
     /// Whether an operation releases memory that the value which it ends owns.
     pub(super) fn releases_owned(&self, operation: MirOperationId) -> bool {
         self.releasing.contains(&operation)
+    }
+
+    /// Whether something writes through a loan of a place at a run-time index, and that index keeps its value while the
+    /// borrow is in use.
+    pub(super) fn keeps_indices(&self, loan: LoanId) -> bool {
+        self.current.contains(&loan)
     }
 
     /// Returns the loans that a location may write through.

@@ -174,13 +174,13 @@ fn changes_reached(loans: &Loans<'_>, loan: LoanId) -> bool {
 }
 
 /// Marks the loans whose indices still have the values that they had when the body made the borrow, wherever something
-/// writes through it.
+/// writes through it. Returns those loans.
 pub(super) fn find_routes(
     unit: &MirUnit,
     facts: &BodyFacts,
     body: &BodyLoans<'_>,
     written: &mut HashMap<BodyLocation, Box<[WrittenLoan]>>,
-) {
+) -> HashSet<LoanId> {
     let loans = &body.loans;
 
     let chosen = written
@@ -191,7 +191,7 @@ pub(super) fn find_routes(
         .collect::<BTreeSet<_>>();
 
     if chosen.is_empty() {
-        return;
+        return HashSet::new();
     }
 
     let written_once = blocks_of_single_writes(unit, facts);
@@ -226,6 +226,8 @@ pub(super) fn find_routes(
             written.route = Route::Direct;
         }
     }
+
+    current
 }
 
 /// Returns the indices that chose the elements on the way to the place of a loan.
