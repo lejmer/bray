@@ -400,6 +400,9 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::RefinementImplemented => {
             MessageTemplate::new(&[MessageTemplatePart::Text("this names a trait refinement")])
         }
+        DiagnosticLabelKind::CopyContractImplemented => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "the parts of a type decide whether it can be copied",
+        )]),
         DiagnosticLabelKind::GrowingImplementationSearch => MessageTemplate::new(&[MessageTemplatePart::Text(
             "the `with(...)` clause of this implementation needs it again for a larger type",
         )]),

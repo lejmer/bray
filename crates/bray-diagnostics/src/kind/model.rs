@@ -372,6 +372,8 @@ define_diagnostic_kinds! {
     CheckingGrowingImplementationSearch,
     /// An implementation names a trait refinement, which nothing implements.
     CheckingRefinementImplemented,
+    /// An implementation names the contract of the types that can be copied. The language decides which types meet it.
+    CheckingCopyContractImplemented,
     /// A borrow of a packed field or payload component that isn't aligned for its type.
     CheckingMisalignedPackedBorrow,
     /// A default value changes an earlier by-value argument, or borrows it in a way that lets it change.
@@ -1001,6 +1003,7 @@ impl DiagnosticKind {
             Self::CheckingFoldCursorNotFinite => 7170,
             Self::CheckingGrowingImplementationSearch => 7171,
             Self::CheckingRefinementImplemented => 7172,
+            Self::CheckingCopyContractImplemented => 7193,
             Self::CheckingMisalignedPackedBorrow => 7173,
             Self::CheckingDefaultChangesArgument => 7192,
             Self::CheckingBorrowsEntryMutableThroughShared => 7174,
@@ -1414,6 +1417,7 @@ impl DiagnosticKind {
             Self::CheckingFoldCursorNotFinite => "checking_fold_cursor_not_finite",
             Self::CheckingGrowingImplementationSearch => "checking_growing_implementation_search",
             Self::CheckingRefinementImplemented => "checking_refinement_implemented",
+            Self::CheckingCopyContractImplemented => "checking_copy_contract_implemented",
             Self::CheckingMisalignedPackedBorrow => "checking_misaligned_packed_borrow",
             Self::CheckingDefaultChangesArgument => "checking_default_changes_argument",
             Self::CheckingBorrowsEntryMutableThroughShared => "checking_borrows_entry_mutable_through_shared",
