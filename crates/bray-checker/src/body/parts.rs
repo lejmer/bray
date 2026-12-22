@@ -54,6 +54,59 @@ pub(super) fn part_of(term: &ExecutionCondition, part: StorageProjection) -> Exe
     term.clone().project(part)
 }
 
+/// Returns the part of a value that another value is, whatever else has changed in either of them.
+pub(super) fn part_within(holder: &ExecutionCondition, value: &ExecutionCondition) -> Option<Vec<StorageProjection>> {
+    let (base, parts) = overlay(holder);
+
+    if base == overlay(value).0 {
+        return Some(Vec::new());
+    }
+
+    if let ExecutionConditionKind::Projection(part, whole) = value.kind()
+        && let Some(mut path) = part_within(holder, whole)
+    {
+        path.push(*part);
+
+        return Some(path);
+    }
+
+    let present = match base.kind() {
+        ExecutionConditionKind::Present(held) => Some((StorageProjection::NullableValue, held.as_ref())),
+        _ => None,
+    };
+
+    parts
+        .iter()
+        .map(|(part, held)| (*part, held))
+        .chain(present)
+        .find_map(|(part, held)| {
+            let mut path = part_within(held, value)?;
+
+            path.insert(0, part);
+
+            Some(path)
+        })
+        .or_else(|| part_within(replaced_value(holder)?, value))
+}
+
+/// Returns the value that replaced the value inside a nullable, when the term is the value inside such a nullable.
+fn replaced_value(term: &ExecutionCondition) -> Option<&ExecutionCondition> {
+    let ExecutionConditionKind::Projection(StorageProjection::NullableValue, owner) = term.kind() else {
+        return None;
+    };
+
+    overlay(owner)
+        .1
+        .iter()
+        .find(|(part, _)| *part == StorageProjection::NullableValue)
+        .map(|(_, held)| held)
+}
+
+/// Returns the part of a value that a path leads to.
+pub(super) fn follow(value: &ExecutionCondition, path: &[StorageProjection]) -> ExecutionCondition {
+    path.iter().fold(value.clone(), |value, part| part_of(&value, *part))
+}
+
 /// A step from a value to a part of it.
 #[derive(Clone, Debug)]
 pub(super) enum TermStep {
@@ -110,6 +163,11 @@ pub(super) fn with_step(
     };
 
     let replaced = with_step(&step.of(term), rest, replacement);
+
+    // The term of a nullable that holds a value is just that value.
+    if let (ExecutionConditionKind::Present(_), StorageProjection::NullableValue) = (term.kind(), part) {
+        return replaced.present();
+    }
 
     ExecutionCondition::constructed(term.clone(), Arc::new([(part, replaced)]))
 }

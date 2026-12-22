@@ -58,6 +58,15 @@ impl InitializationState {
         }
     }
 
+    /// Returns whether a path or some part of it may hold a value.
+    pub(super) fn may_hold(&self, paths: &MovePaths, path: MovePathId) -> bool {
+        let mut holds = false;
+
+        paths.for_each_in(path, |part| holds |= self.maybe_initialized.contains(part));
+
+        holds
+    }
+
     /// Returns whether a path's own value holds, apart from parts the body names separately.
     pub(super) fn own_state(&self, path: MovePathId) -> (bool, bool) {
         (self.maybe_initialized.contains(path), self.maybe_uninitialized.contains(path))

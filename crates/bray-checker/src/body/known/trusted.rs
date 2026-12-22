@@ -2,7 +2,6 @@
 
 mod carriers;
 mod check;
-mod cleanup;
 mod collect;
 mod completions;
 mod copies;

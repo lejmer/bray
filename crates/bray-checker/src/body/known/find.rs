@@ -1,12 +1,13 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use bray_ir::{MirBlock, MirBlockId, MirOperation, MirOperationId, MirTerminatorKind, MirUnit};
-use bray_symbols::{CallableInstanceData, ExecutionProperty, SemanticValueStore, SemanticValueStoreError};
+use bray_symbols::{CallableInstanceData, SemanticValueStore, SemanticValueStoreError, TypeId};
 
 use super::calls::CalleeBodies;
+use super::cleanup::CleanupCalls;
 use super::inputs::BodyInput;
 use super::merges::KeptFacts;
-use super::operations::{BlockPass, ContractCall, StartedCall};
+use super::operations::{BlockPass, StartedCall};
 use super::requirements::{DecidedValues, ImpliedFacts};
 use crate::ExecutionCondition;
 use crate::body::dataflow::BodyLocation;
@@ -36,7 +37,7 @@ pub(in crate::body) struct KnownFacts {
     pub(super) values: DecidedValues,
     /// The conditions that the body asked about and that the facts don't prove.
     pub(super) failed: Vec<ExecutionCondition>,
-    /// How many alternatives of the body's merges have a path condition.
+    /// How many path conditions the facts use.
     pub(super) paths: u32,
     /// The first path condition of each block where paths meet, when it has some. They are in the order of its edges.
     pub(super) first_paths: HashMap<MirBlockId, u32>,
@@ -93,9 +94,12 @@ pub(in crate::body) struct BodyPremises<'body> {
     /// The function that gives the length of a slice, and the type of its result.
     pub(in crate::body) length: Option<(CallableInstanceData, ExecutionCallResult)>,
     pub(in crate::body) trusted: TrustedTypes,
+    /// The types whose values hold no references, when a cleanup of the body promises something.
+    pub(in crate::body) reference_free: BTreeSet<TypeId>,
     /// What the conditions in the body's proofs say by naming calls to `const` functions.
     pub(in crate::body) callees: CalleeBodies<'body>,
     pub(in crate::body) implied: ImpliedFacts,
+    pub(in crate::body) cleanups: CleanupCalls,
     /// The operation that makes the frame which the body awaits, by the block where the body goes on after it.
     pub(in crate::body) awaited: HashMap<MirBlockId, MirOperationId>,
     /// The call whose task the body observes, by the block where the body goes on after it awaits the observation.
@@ -142,7 +146,7 @@ impl BodyPremises<'_> {
             postconditions: Vec::new(),
             values: DecidedValues::default(),
             failed: Vec::new(),
-            paths: 0,
+            paths: self.cleanups.count(),
             first_paths: HashMap::new(),
             frames: HashMap::new(),
         };
@@ -370,35 +374,24 @@ impl BodyPremises<'_> {
         self.facts.predecessors(next).iter().all(completes)
     }
 
-    /// Whether nothing right after a call tells if it completed, because it is part of a cleanup, which goes on after a
-    /// call that panics.
-    pub(super) fn awaits_cleanup(&self, operation: MirOperationId) -> bool {
-        let Some(call) = ContractCall::of(self.operation(operation)) else {
-            return false;
-        };
-
-        let block = self.facts.block(BodyLocation::Operation(operation));
-
-        call.is_cleanup()
-            && !call.behaviors.body().promises(ExecutionProperty::Total)
-            && self.checked_outcome(block, operation).is_none()
-    }
-
     /// Returns the check of an operation's outcome, when the terminator of its block makes one.
     pub(super) fn checked_outcome(&self, block: MirBlockId, operation: MirOperationId) -> Option<CheckedOutcome<'_>> {
-        let data = self.block(block);
-
-        (data.operations().last() == Some(&operation))
-            .then(|| data.terminator().kind())
-            .filter(|terminator| matches!(terminator, MirTerminatorKind::CheckCallOutcome { .. }))
-            .map(CheckedOutcome)
+        CheckedOutcome::of(self.block(block), operation)
     }
 }
 
 /// A terminator that checks how a call ended.
 pub(super) struct CheckedOutcome<'body>(&'body MirTerminatorKind);
 
-impl CheckedOutcome<'_> {
+impl<'body> CheckedOutcome<'body> {
+    /// Returns the check of an operation's outcome, when the terminator of its block makes one.
+    pub(super) fn of(block: &'body MirBlock, operation: MirOperationId) -> Option<Self> {
+        (block.operations().last() == Some(&operation))
+            .then(|| block.terminator().kind())
+            .filter(|terminator| matches!(terminator, MirTerminatorKind::CheckCallOutcome { .. }))
+            .map(Self)
+    }
+
     /// Returns the target of a completed call.
     fn completion(&self) -> MirBlockId {
         let MirTerminatorKind::CheckCallOutcome { completed, .. } = self.0 else {

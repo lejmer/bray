@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
 use bray_bound_tree::StorageProjection;
-use bray_ir::{MirBlockId, MirOperationId, MirStorageId};
+use bray_ir::{MirBlockId, MirOperationId};
 use bray_symbols::TypeId;
 
 use crate::ExecutionCondition;
@@ -82,8 +82,6 @@ pub(super) struct OwnedMemory {
 pub(super) struct Step {
     pub(super) changes: Vec<MemoryChange>,
     pub(super) completed: Vec<EvidenceId>,
-    /// Whether what the operation completes holds only once the cleanup around it has ended without a failure.
-    pub(super) awaits_cleanup: bool,
 }
 
 /// A trusted condition that has to hold at a point of the body.
@@ -198,9 +196,9 @@ pub(super) struct Standing {
     pub(super) evidence: BTreeMap<EvidenceId, Option<Rc<[ExecutionCondition]>>>,
     /// The memory that the body has handed to other code or stored in other memory.
     pub(super) shared: Origins,
-    /// The evidence that doesn't hold before the cleanup that establishes it has ended, with the storage of the state
-    /// that tells how it ended once an operation has named it.
-    pub(super) waiting: BTreeMap<EvidenceId, Option<MirStorageId>>,
+    /// The evidence that doesn't hold before the cleanup that establishes it has ended without a failure, with the call
+    /// that promises it.
+    pub(super) waiting: BTreeMap<EvidenceId, MirOperationId>,
 }
 
 impl Standing {

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use bray_bound_tree::StorageProjection;
-use bray_ir::MirBlockId;
+use bray_ir::{MirBlockId, MirStorageId};
 
 use super::analysis::TermState;
 use super::borrowing::leads_to_borrow;
@@ -93,12 +93,20 @@ impl NamedValue {
 }
 
 impl BodyTerms<'_> {
-    /// Returns the values that places hold at a point and that get their name there.
-    pub(in crate::body) fn named_values(&self, point: NamePoint) -> Vec<NamedValue> {
+    /// Returns the values that places hold at a point and that get their name there. Only a storage that `may_hold` a
+    /// value there counts, because the terms still know what a storage held whose value moved or ended.
+    pub(in crate::body) fn named_values(
+        &self,
+        point: NamePoint,
+        may_hold: impl Fn(MirStorageId) -> bool,
+    ) -> Vec<NamedValue> {
         let mut found = Vec::new();
 
         self.visit_point(point, |terms| {
-            for term in terms.state.storages.iter().chain(&terms.state.values).flatten() {
+            let storages = self.analysis.unit.storages_with_ids().zip(&terms.state.storages);
+            let held = storages.filter(|((id, _), _)| may_hold(*id)).map(|(_, term)| term);
+
+            for term in held.chain(&terms.state.values).flatten() {
                 point.collect(term, &mut found);
             }
         });

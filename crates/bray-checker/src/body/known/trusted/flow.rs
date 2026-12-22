@@ -3,7 +3,6 @@ use std::rc::Rc;
 
 use bray_ir::{MirBlockId, MirOperation, MirOperationId, MirOperationKind, MirSuccessor, MirTerminatorKind};
 
-use super::carriers::follow;
 use super::model::{Assumptions, Carrier, Claim, EvidenceId, HeldValue, Standing, TrustedConditions};
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis};
 use crate::body::dense::{DenseIndex, DenseSet};
@@ -11,7 +10,7 @@ use crate::body::facts::block_index;
 use crate::body::known::changes::{MemoryChange, MemoryChangeKind};
 use crate::body::known::find::CheckedOutcome;
 use crate::body::known::origins::{Extent, Origin, Origins, is_handed_over, is_known_outside, may_overlap};
-use crate::body::parts::overlay;
+use crate::body::parts::{follow, overlay};
 use crate::body::terms::BodyValueName;
 use crate::execution_guarantees::Dependence;
 use crate::{ExecutionCondition, ExecutionConditionKind};
@@ -169,8 +168,8 @@ impl EvidenceFlow<'_, '_> {
         for id in &step.completed {
             self.establish(standing, *id);
 
-            if step.awaits_cleanup {
-                standing.waiting.insert(*id, None);
+            if self.conditions.premises.cleanups.awaits(operation) {
+                standing.waiting.insert(*id, operation);
             }
         }
     }
@@ -183,7 +182,11 @@ impl EvidenceFlow<'_, '_> {
             self.complete(standing, call);
         }
 
-        self.complete_cleanup(standing, from, to);
+        if !standing.waiting.is_empty() {
+            let completed = self.conditions.premises.cleanups.completed(from, to);
+
+            standing.waiting.retain(|_, call| !completed.contains(call));
+        }
 
         let at_end = self.conditions.ended_at_end.get(&from);
         let at_start = self.conditions.ended_at_start.get(&to);
@@ -272,13 +275,12 @@ impl ForwardAnalysis for EvidenceFlow<'_, '_> {
         Some(standing)
     }
 
-    fn apply_operation(&self, state: &mut Self::State, id: MirOperationId, operation: &MirOperation) {
+    fn apply_operation(&self, state: &mut Self::State, id: MirOperationId, _: &MirOperation) {
         let Some(standing) = state else {
             return;
         };
 
         self.run(standing, id);
-        self.collect(standing, operation);
 
         if let Some(ended) = self.conditions.ended_after.get(&id) {
             self.end(standing, ended);
@@ -333,18 +335,18 @@ impl ForwardAnalysis for EvidenceFlow<'_, '_> {
         let Standing { evidence, waiting, .. } = incoming;
 
         for (id, incoming) in evidence {
-            let incoming_state = waiting.get(id);
+            let incoming_call = waiting.get(id);
 
             match standing.evidence.entry(*id) {
                 Entry::Vacant(entry) => {
                     entry.insert(incoming.clone());
-                    standing.waiting.extend(incoming_state.map(|state| (*id, *state)));
+                    standing.waiting.extend(incoming_call.map(|call| (*id, *call)));
 
                     changed = true;
                 }
                 Entry::Occupied(mut entry) => {
-                    // A carrier has one name after the paths have met, and evidence waits for one cleanup.
-                    let is_same = entry.get() == incoming && standing.waiting.get(id) == incoming_state;
+                    // A carrier has one name after the paths have met, and evidence waits for one call.
+                    let is_same = entry.get() == incoming && standing.waiting.get(id) == incoming_call;
 
                     if entry.get().is_some() && !is_same {
                         entry.insert(None);

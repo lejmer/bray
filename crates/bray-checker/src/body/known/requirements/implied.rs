@@ -3,16 +3,16 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use bray_bound_tree::{BoundOperator, StorageProjection};
-use bray_ir::{MirOperationKind, MirUnitKey, MirValueOrigin};
+use bray_ir::{MirOperationKind, MirStorageId, MirUnitKey, MirValueOrigin};
 use bray_symbols::{AnySymbolId, ConstantValueData, ConstantValueKind, SemanticValueStoreError, TypeData, TypeId};
 
 use super::super::find::{BodyPremises, Fact};
 use super::super::paths::not;
 use super::super::promises::{compare, integer};
 use crate::body::callees::visit_parts;
-use crate::body::dataflow::{BackwardResults, ForwardResults};
+use crate::body::dataflow::{BackwardResults, ForwardResults, solve_forward};
 use crate::body::dense::DenseIndex;
-use crate::body::initialization::{InitializationState, starts_initialized};
+use crate::body::initialization::{InitializationAnalysis, InitializationState, starts_initialized};
 use crate::body::liveness::LivenessState;
 use crate::body::parts::{ElementChoice, TermStep, part_of};
 use crate::body::terms::{BodyValueName, NamePoint, NamedValue, indices_by_location, value_name};
@@ -34,7 +34,7 @@ pub(in crate::body) struct ImpliedFacts {
     /// Where the references in the body's storage may still be used.
     pub(super) live: OnceCell<BackwardResults<LivenessState>>,
     /// Which storage of the body may hold a value, at the entry of each block.
-    pub(super) initialized: OnceCell<ForwardResults<InitializationState>>,
+    initialized: OnceCell<ForwardResults<InitializationState>>,
 }
 
 impl BodyPremises<'_> {
@@ -290,12 +290,37 @@ impl BodyPremises<'_> {
 
     /// Returns the values that places hold at a point and that get their name there.
     pub(super) fn named_at(&self, point: NamePoint) -> Rc<[NamedValue]> {
-        named_values(&self.implied.named, point, || self.terms.named_values(point))
+        named_values(&self.implied.named, point, || {
+            self.terms.named_values(point, |storage| self.may_hold_at(point, storage))
+        })
     }
 
     /// Returns the values that places hold at a point and that the terms of owners give their name there.
-    fn owned_at(&self, point: NamePoint) -> Rc<[NamedValue]> {
-        named_values(&self.implied.owned, point, || self.terms.of_owners().named_values(point))
+    pub(in crate::body::known) fn owned_at(&self, point: NamePoint) -> Rc<[NamedValue]> {
+        named_values(&self.implied.owned, point, || {
+            self.terms
+                .of_owners()
+                .named_values(point, |storage| self.may_hold_at(point, storage))
+        })
+    }
+
+    /// Whether a storage may hold a value where paths meet. Nothing uses a value again that ended on every path, so the
+    /// body neither proves nor assumes there what its type requires. Everywhere else, each storage counts.
+    fn may_hold_at(&self, point: NamePoint, storage: MirStorageId) -> bool {
+        let NamePoint::Meeting(block) = point else {
+            return true;
+        };
+
+        let paths = self.facts.move_paths();
+
+        self.initialized().entry(block).may_hold(paths, paths.root(storage))
+    }
+
+    /// Returns which storage of the body may hold a value.
+    pub(super) fn initialized(&self) -> &ForwardResults<InitializationState> {
+        self.implied
+            .initialized
+            .get_or_init(|| solve_forward(self.unit, self.facts, &InitializationAnalysis::new(self.unit, self.facts)))
     }
 
     /// Returns what a type with requirements requires of a value.

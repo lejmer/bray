@@ -12,7 +12,7 @@ use super::super::find::BodyPremises;
 use super::super::merges::replace;
 use super::changed::{ChangedValue, Seen, ValueTerms, Where};
 use crate::body::completion::completion_at;
-use crate::body::dataflow::{BodyLocation, solve_backward, solve_forward};
+use crate::body::dataflow::{BodyLocation, solve_backward};
 use crate::body::initialization::{InitializationAnalysis, InitializationStatus};
 use crate::body::liveness::LivenessAnalysis;
 use crate::body::terms::{BodyTerms, NamedValue, WrittenPlace};
@@ -446,15 +446,10 @@ impl BodyPremises<'_> {
     fn whole_values_at(&self, block: MirBlockId, location: BodyLocation) -> HashSet<MirStorageId> {
         let analysis = InitializationAnalysis::new(self.unit, self.facts);
 
-        let solved = self
-            .implied
-            .initialized
-            .get_or_init(|| solve_forward(self.unit, self.facts, &analysis));
-
         let paths = self.facts.move_paths();
         let mut held = HashSet::new();
 
-        solved.replay(&analysis, self.unit, block, |at, state| {
+        self.initialized().replay(&analysis, self.unit, block, |at, state| {
             if at != location {
                 return;
             }

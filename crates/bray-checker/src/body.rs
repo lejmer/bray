@@ -60,6 +60,7 @@ pub use emptied::{MovedTypes, UnrestoredMove, unrestored_moves};
 pub use escapes::{BorrowExit, BorrowLimit, EscapingBorrow, escaping_borrows};
 pub use facts::BodyFacts;
 pub use initialization::{InitializationAnalysis, InitializationState, InitializationStatus};
+pub use known::cleanups_promise;
 pub use liveness::{LivenessAnalysis, LivenessState};
 pub use loans::{
     BodyLoans, BorrowRules, DeclaredInputs, EndChanges, InputBorrows, InputPart, KeptParts, Loan, LoanAnalysis, LoanId,

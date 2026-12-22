@@ -19,7 +19,7 @@ use crate::body::completion::{Completion, completion_at};
 use crate::body::dataflow::BodyLocation;
 use crate::body::loans::is_behind_reference;
 use crate::body::obligations::{UnprovenPostcondition, UnprovenRequirement, needs_proof};
-use crate::body::parts::part_of;
+use crate::body::parts::{follow, part_of, part_within};
 use crate::body::suspension::ObservedTask;
 use crate::body::terms::{ArgumentTerm, TermsAt, calculates_exactly};
 use crate::execution_guarantees::{ExecutionCallResult, Facts, Range, decode_completion, decode_condition};
@@ -348,8 +348,7 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
     ) -> Result<(), SemanticValueStoreError> {
         let requirements = call.behaviors.invocation().predicate_requirements();
 
-        let promises = !self.premises.awaits_cleanup(operation)
-            && (call.constant().is_some() || !call.behaviors.body().predicate_guarantees().is_empty());
+        let promises = call.constant().is_some() || !call.behaviors.body().predicate_guarantees().is_empty();
 
         if requirements.is_empty() && !promises {
             return Ok(());
@@ -410,11 +409,22 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
         let call = ContractCall::of(operation);
         let mut completed = Vec::new();
 
+        let is_settled = self
+            .premises
+            .terms
+            .written(BodyLocation::Operation(started.operation))
+            .iter()
+            .any(|written| written.is_settled);
+
         for (_, condition) in call
             .iter()
             .flat_map(|call| conditions(call.behaviors.body().predicate_guarantees()))
         {
             let promised = decode_completion(self.premises.constants, condition, &after, &before)?;
+
+            if is_settled {
+                self.add_kept_parts(&promised, (&before[0], &after[0]), &mut completed);
+            }
 
             completed.extend(self.premises.held(&promised));
         }
@@ -434,7 +444,40 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
             completed.extend(callees.of_operation(started.operation, facts, &before, &after, None)?);
         }
 
-        Ok(completed)
+        Ok(completed
+            .into_iter()
+            .map(|fact| self.premises.cleanups.promised(started.operation, fact))
+            .collect())
+    }
+
+    /// Adds that the parts of a receiver that a condition names still are what they were before a call that leaves the
+    /// receiver as it is. What the references in it reach may have changed.
+    fn add_kept_parts(
+        &self,
+        condition: &ExecutionCondition,
+        receiver: (&ExecutionCondition, &ExecutionCondition),
+        into: &mut Vec<Fact>,
+    ) {
+        let (before, after) = receiver;
+
+        let kept = part_within(after, condition).filter(|path| {
+            let types = self.premises.groups.types();
+
+            types
+                .type_of(after)
+                .and_then(|ty| types.own_part(self.premises.constants.unborrowed_type(ty), path))
+                .is_some_and(|ty| self.premises.reference_free.contains(&ty))
+        });
+
+        if let Some(path) = kept {
+            into.push((ExecutionCondition::value_alias(condition.clone(), follow(before, &path)), true));
+
+            return;
+        }
+
+        for part in condition.children() {
+            self.add_kept_parts(part, receiver, into);
+        }
     }
 
     /// Returns that an operation's result is what it calculates, if that fits the type of the result.

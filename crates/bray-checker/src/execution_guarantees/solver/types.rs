@@ -518,6 +518,17 @@ impl ValueTypes {
         self.parts.get(&(owner, any_element(part))).copied()
     }
 
+    /// Returns the type of the part that a path leads to in a value, unless the path leads through a reference.
+    pub(crate) fn own_part(&self, owner: TypeId, path: &[StorageProjection]) -> Option<TypeId> {
+        path.iter().try_fold(owner, |owner, part| {
+            if self.is_reference(owner, *part) {
+                return None;
+            }
+
+            self.part(owner, *part)
+        })
+    }
+
     /// Returns the parts of a type that the body or its conditions select, with their types.
     pub(crate) fn parts_of(&self, owner: TypeId) -> impl Iterator<Item = (StorageProjection, TypeId)> {
         self.parts

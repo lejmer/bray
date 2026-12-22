@@ -18,7 +18,7 @@ use super::accesses::source;
 use super::callees::{KnownCallees, promised_facts};
 use super::dataflow::BodyLocation;
 use super::facts::BodyFacts;
-use super::known::{BodyInput, BodyPremises, CalleeBodies, ContractCall, ImpliedFacts, KnownFacts};
+use super::known::{BodyInput, BodyPremises, CalleeBodies, CleanupCalls, ContractCall, ImpliedFacts, KnownFacts};
 use super::promises::{Breach, BrokenPromise, ExecutionPromise};
 use super::recursion::{CallSizes, CalledWith, CursorProgress, InputChanges, InputSize, RecursiveCall, endless_call};
 use super::repeated::without_repeated_cleanups;
@@ -347,8 +347,10 @@ impl<'body> Obligations<'body> {
                 groups: FactGroups::new(Arc::clone(&values)),
                 length: types.length,
                 trusted: types.trusted,
+                reference_free: types.reference_free,
                 callees: CalleeBodies::new(constants, callees, values),
                 implied: ImpliedFacts::default(),
+                cleanups: CleanupCalls::new(unit, facts, constants),
                 awaited: crate::body::suspension::awaited_frames(unit),
                 observed: crate::body::suspension::observed_tasks(unit),
             },

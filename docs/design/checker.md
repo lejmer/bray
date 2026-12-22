@@ -307,6 +307,11 @@ does for the bytes of its allocation.
 A type's own finalizer and destructor may require only what follows from the type's requirements. The check of their declaration proves that once, so code that
 ends a value proves nothing for it, and generic code can end a value whose type it doesn't know.
 
+What a finalizer or destructor promises holds after the value ended. A cleanup goes on after a call that panics, so
+unless the call always completes, the promise holds only from the point where the cleanup is known to have had no
+failure. A value that ended on every path that leads to a point doesn't have to satisfy its type's requirements there,
+and nothing concludes anything from them.
+
 The check solves first and builds diagnostics after. Proving an obligation never formats text, and a failed obligation
 looks up the context its diagnostic needs only then.
 
