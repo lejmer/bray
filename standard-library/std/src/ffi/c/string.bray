@@ -92,7 +92,7 @@ struct OwnedNarrowString
             case Error(_) { return Error(StringError.Allocation); }
         };
 
-        match std.bytes.push(&mut storage, value = b"\0"[0])
+        match storage.push(b"\0"[0])
         {
             case Ok(_) {}
             case Error(_) { return Error(StringError.Allocation); }

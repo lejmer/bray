@@ -111,11 +111,7 @@ internal func allocate_fixed_buffer(capacity: usize) -> Result<std.bytes.Buffer,
         {
             let mut buffer: std.bytes.Buffer = buffer;
 
-            let resized: Result<unit, std.memory.MemoryLayoutError> = std.bytes.resize(
-                buffer = &mut buffer,
-                new_length = capacity,
-
-            );
+            let resized: Result<unit, std.memory.MemoryLayoutError> = buffer.resize(new_length = capacity);
 
             match consume resized
             {

@@ -41,11 +41,11 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
 
     while index < 64
     {
-        try std.bytes.push(&mut buffer, value = 65);
+        try buffer.push(65);
         index += 1;
     }
 
-    assert(std.bytes.length(&buffer) == 64);
+    assert(buffer.length() == 64);
     return Ok(unit);
 }
 "#,
@@ -77,11 +77,11 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
 
     while index < 4096
     {
-        try std.bytes.push(&mut buffer, value = 65);
+        try buffer.push(65);
         index += 1;
     }
 
-    assert(std.bytes.length(&buffer) == 4096);
+    assert(buffer.length() == 4096);
     return Ok(unit);
 }
 "#,

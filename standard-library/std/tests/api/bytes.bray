@@ -150,33 +150,33 @@ func byte_buffer_mutation() -> Result<unit, std.memory.MemoryLayoutError>
     let initial: bytes = b"AB";
     let mut buffer: std.bytes.Buffer = try std.bytes.Buffer.from_slice(&initial[..]);
 
-    assert(std.bytes.length(&empty) == 0);
-    assert(std.bytes.length(&buffer) == 2);
-    assert(std.bytes.capacity(&buffer) == 2);
+    assert(empty.length() == 0);
+    assert(buffer.length() == 2);
+    assert(buffer.capacity() == 2);
 
-    try std.bytes.push(&mut buffer, value = b"C"[0]);
-    try std.bytes.append(&mut buffer, b"D"[0], 2);
+    try buffer.push(b"C"[0]);
+    try buffer.append(b"D"[0], count = 2);
 
     let appended: bytes = b"EF";
 
-    try std.bytes.append(&mut buffer, bytes = &appended[..]);
+    try buffer.append(&appended[..]);
 
     let values: &[u8] = buffer.as_slice();
 
-    assert(std.bytes.length(&buffer) == 7);
-    assert(std.bytes.capacity(&buffer) >= 7);
+    assert(buffer.length() == 7);
+    assert(buffer.capacity() >= 7);
 
     let expected: bytes = b"ABCDDEF";
 
     assert(std.bytes.equals(values, &expected[..]));
 
-    let removed: u8? = std.bytes.pop(&mut buffer);
+    let removed: u8? = buffer.pop();
 
     let removed_value: u8 = std.testing.assert_present<u8>(removed);
 
     assert(removed_value == b"F"[0]);
 
-    try std.bytes.resize(&mut buffer, new_length = 8, fill = b"Z"[0]);
+    try buffer.resize(new_length = 8, fill = b"Z"[0]);
 
     let resized: &mut [u8] = buffer.as_slice_mut();
 
@@ -185,17 +185,17 @@ func byte_buffer_mutation() -> Result<unit, std.memory.MemoryLayoutError>
 
     resized[0] = b"a"[0];
 
-    std.bytes.truncate(&mut buffer, new_length = 1);
+    buffer.truncate(new_length = 1);
 
-    assert(std.bytes.length(&buffer) == 1);
+    assert(buffer.length() == 1);
     assert(buffer.as_slice()[0] == b"a"[0]);
 
-    std.bytes.clear(&mut buffer);
+    buffer.clear();
 
-    assert(std.bytes.length(&buffer) == 0);
+    assert(buffer.length() == 0);
     assert(buffer.as_slice().is_empty());
 
-    let exhausted: u8? = std.bytes.pop(&mut buffer);
+    let exhausted: u8? = buffer.pop();
 
     std.testing.assert_absent<u8>(exhausted);
 
@@ -220,27 +220,27 @@ func byte_buffer_growth_and_exact_reservation() -> Result<unit, std.memory.Memor
 {
     let mut buffer: std.bytes.Buffer = try std.bytes.Buffer(capacity = 0);
 
-    try std.bytes.push(&mut buffer, value = 1);
+    try buffer.push(1);
 
-    assert(std.bytes.capacity(&buffer) == 4);
+    assert(buffer.capacity() == 4);
 
-    try std.bytes.push(&mut buffer, value = 2);
-    try std.bytes.push(&mut buffer, value = 3);
-    try std.bytes.push(&mut buffer, value = 4);
+    try buffer.push(2);
+    try buffer.push(3);
+    try buffer.push(4);
 
-    assert(std.bytes.capacity(&buffer) == 4);
+    assert(buffer.capacity() == 4);
 
-    try std.bytes.push(&mut buffer, value = 5);
+    try buffer.push(5);
 
-    assert(std.bytes.capacity(&buffer) == 8);
+    assert(buffer.capacity() == 8);
 
-    try std.bytes.reserve_exact(&mut buffer, additional = 5);
+    try buffer.reserve_exact(additional = 5);
 
-    assert(std.bytes.capacity(&buffer) == 10);
+    assert(buffer.capacity() == 10);
 
-    try std.bytes.reserve_exact(&mut buffer, additional = 1);
+    try buffer.reserve_exact(additional = 1);
 
-    assert(std.bytes.capacity(&buffer) == 10);
+    assert(buffer.capacity() == 10);
 
     return Ok(unit);
 }
@@ -250,9 +250,9 @@ func byte_buffer_growth_reports_length_overflow() -> Result<unit, std.memory.Mem
 {
     let mut buffer: std.bytes.Buffer = try std.bytes.Buffer(capacity = 1);
 
-    try std.bytes.push(&mut buffer, value = 1);
+    try buffer.push(1);
 
-    let result: Result<unit, std.memory.MemoryLayoutError> = std.bytes.reserve(&mut buffer, additional = ~0);
+    let result: Result<unit, std.memory.MemoryLayoutError> = buffer.reserve(additional = ~0);
 
     assert(
         std.testing.assert_error<unit, std.memory.MemoryLayoutError>(result) matches
@@ -267,11 +267,11 @@ func full_byte_buffer_push_relocates_before_initializing_spare_storage() -> Resu
 {
     let mut buffer: std.bytes.Buffer = try std.bytes.Buffer(capacity = 24);
 
-    try std.bytes.resize(&mut buffer, new_length = 24, fill = 7);
-    try std.bytes.push(&mut buffer, value = 9);
+    try buffer.resize(new_length = 24, fill = 7);
+    try buffer.push(9);
 
-    assert(std.bytes.length(&buffer) == 25);
-    assert(std.bytes.capacity(&buffer) == 48);
+    assert(buffer.length() == 25);
+    assert(buffer.capacity() == 48);
 
     let values: &[u8] = buffer.as_slice();
 
