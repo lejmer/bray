@@ -116,6 +116,32 @@ impl InitializationState {
         self.gain_own(path, initialized);
     }
 
+    /// Gives the path for any element of each array around `path` its value back once every element has one. This needs
+    /// arrays that lose only elements the body names, because no other write says which element it puts back.
+    fn restore_elements(&mut self, paths: &MovePaths, path: MovePathId) {
+        let mut inner = path;
+
+        while let Some(around) = paths.parent(inner) {
+            inner = around;
+
+            let Some(elements) = paths.elements(around) else {
+                continue;
+            };
+
+            let is_whole = self.own_state(around) == (true, false)
+                && paths
+                    .children(around)
+                    .iter()
+                    .all(|part| *part == elements || self.status(paths, *part) == InitializationStatus::Initialized);
+
+            if !is_whole {
+                return;
+            }
+
+            self.replace(paths, elements, true);
+        }
+    }
+
     fn gain_own(&mut self, path: MovePathId, initialized: bool) {
         if initialized {
             self.maybe_initialized.insert(path);
@@ -169,8 +195,13 @@ impl<'body> InitializationAnalysis<'body> {
             }
         };
 
+        let mut written = None;
+
         let tracked = paths.reach(storage, projections, |path, reach| match reach {
-            PathReach::Exactly => state.replace(paths, path, initialized),
+            PathReach::Exactly => {
+                state.replace(paths, path, initialized);
+                written = initialized.then_some(path);
+            }
             PathReach::Maybe => state.gain(paths, path, initialized),
             PathReach::MaybeInside => state.gain_inside(paths, path, initialized),
         });
@@ -184,6 +215,12 @@ impl<'body> InitializationAnalysis<'body> {
                     .any(|projection| matches!(projection.kind(), MirProjectionKind::Slice { .. })),
             "moving out of a slice of {storage:?} has no value to move"
         );
+
+        if let Some(written) = written
+            && !paths.loses_any_element(paths.named(storage, projections).0)
+        {
+            state.restore_elements(paths, written);
+        }
     }
 }
 

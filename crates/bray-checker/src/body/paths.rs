@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use hashbrown::HashMap;
+use hashbrown::{HashMap, HashSet};
 
 use bray_ir::{
     MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId, MirUnit, MirUnitId, named_place,
@@ -80,6 +80,8 @@ pub struct MovePaths {
     roots: Box<[MovePathId]>,
     steps: HashMap<(MovePathId, PathStep), MovePathId>,
     addresses: HashMap<MirStorageId, MirPlace>,
+    /// The storages that lose elements which the body doesn't name, at a run-time index or counted from the end.
+    loses_any_element: HashSet<MirStorageId>,
 }
 
 impl MovePaths {
@@ -95,6 +97,7 @@ impl MovePaths {
                 .storages_with_ids()
                 .filter_map(|(id, storage)| storage.addresses().map(|addressed| (id, addressed.clone())))
                 .collect(),
+            loses_any_element: HashSet::new(),
         };
 
         let roots = unit.storages().iter().map(|storage| paths.push(None, storage.ty())).collect();
@@ -102,8 +105,8 @@ impl MovePaths {
         paths.roots = roots;
 
         for block in unit.blocks() {
-            let mut register = |storage: MirStorageId, projections: &[MirProjection], _: MirPlaceEffect| {
-                paths.register(storage, projections);
+            let mut register = |storage: MirStorageId, projections: &[MirProjection], effect: MirPlaceEffect| {
+                paths.register(storage, projections, effect);
             };
 
             for operation in block.operations() {
@@ -223,6 +226,11 @@ impl MovePaths {
     /// Returns the path for any element of an array path, when the body names its elements.
     pub fn elements(&self, path: MovePathId) -> Option<MovePathId> {
         self.steps.get(&(path, PathStep::Elements)).copied()
+    }
+
+    /// Returns whether a storage can lose an element that the body doesn't name.
+    pub(super) fn loses_any_element(&self, storage: MirStorageId) -> bool {
+        self.loses_any_element.contains(&storage)
     }
 
     /// Returns the path directly around a path, or `None` for a storage root.
@@ -418,7 +426,7 @@ impl MovePaths {
         child
     }
 
-    fn register(&mut self, storage: MirStorageId, projections: &[MirProjection]) {
+    fn register(&mut self, storage: MirStorageId, projections: &[MirProjection], effect: MirPlaceEffect) {
         let (storage, projections) = self.named(storage, projections);
 
         let projections = projections.into_owned();
@@ -428,6 +436,10 @@ impl MovePaths {
             let Some(step) = PathStep::of(projection.kind()) else {
                 break;
             };
+
+            if step == PathStep::Elements && matches!(effect, MirPlaceEffect::Move | MirPlaceEffect::End) {
+                self.loses_any_element.insert(storage);
+            }
 
             path = self.step_into(path, step, projection.result_type(), &mut Vec::new());
         }

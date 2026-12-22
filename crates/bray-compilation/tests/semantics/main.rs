@@ -71,6 +71,7 @@ mod lent_borrows;
 mod loop_results;
 mod memory_operations;
 mod mismatched_types;
+mod moved_values;
 mod nullable_and_union_patterns;
 mod old_values;
 mod omitted_arguments;
