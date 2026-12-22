@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::BoundSourceAnchor;
 use bray_ir::{
-    MirBlockId, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirSourceAnchor, MirStorageKind, MirSuccessor,
-    MirTerminatorKind, MirUnit,
+    MirBlockId, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirSourceAnchor, MirStorageKind,
+    MirSuccessor, MirTerminatorKind, MirUnit,
 };
 use bray_symbols::{ConstantTermId, SemanticValueStoreError, TypeId};
 
@@ -497,7 +497,8 @@ fn escaping_borrow(
         },
         stored: (exit == BorrowExit::Hidden).then(|| match location {
             BodyLocation::Operation(operation)
-                if let Some(MirOperationKind::Store { value, .. }) = unit.operation(operation).map(MirOperation::kind) =>
+                if let Some(MirOperationKind::Store { value, .. }) =
+                    unit.operation(operation).map(MirOperation::kind) =>
             {
                 unit.operand_type(value).expect("a stored value belongs to its body")
             }

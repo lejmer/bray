@@ -68,7 +68,9 @@ impl Compilation {
         }
 
         let (signature, contract) = self.signature_and_contract(callable, cancellation)?;
+
         let (own, _) = self.declared_types(callable, signature.value(), cancellation)?;
+
         let (stated, _) = self.declared_types(member, contract.value(), cancellation)?;
 
         let own = self.input_reach(&own, cancellation)?;
@@ -141,6 +143,7 @@ impl Compilation {
         let hidden = self.hidden_inputs(callable, cancellation)?;
 
         let (signature, _) = self.signature_and_contract(callable, cancellation)?;
+
         let (inputs, _) = self.declared_types(callable, signature.value(), cancellation)?;
 
         let mut places = TypeContents::stored_places();

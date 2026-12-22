@@ -473,10 +473,9 @@ impl Compilation {
             TypeData::TypeParameter(_)
             | TypeData::ContextualSelf(SelfTypeContext::Trait(_))
             | TypeData::TypeValuedMemberProjection { .. } => match known.content {
-                Content::SharedChange
-                | Content::OpenStorage
-                | Content::UnknownPart
-                | Content::UnknownPartOrPointer => true,
+                Content::SharedChange | Content::OpenStorage | Content::UnknownPart | Content::UnknownPartOrPointer => {
+                    true
+                }
                 Content::Borrow
                 | Content::Reference
                 | Content::MutableBorrow
@@ -546,10 +545,7 @@ impl Compilation {
             Content::OutsideCode | Content::BorrowingCallable | Content::Callable | Content::RawPointer => {
                 self.may_contain_within(target, visiting, known)?
             }
-            Content::StoredBorrow
-            | Content::StoredLentBorrow
-            | Content::ShownStore
-            | Content::ChangeablePlace => {
+            Content::StoredBorrow | Content::StoredLentBorrow | Content::ShownStore | Content::ChangeablePlace => {
                 let targets = known
                     .targets
                     .as_mut()

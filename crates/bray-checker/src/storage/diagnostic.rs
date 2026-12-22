@@ -123,7 +123,15 @@ pub fn escaping_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
 ) -> DiagnosticBag {
     let mut diagnostics = DiagnosticBag::new();
 
-    for EscapingBorrow { source, exit, limit, storage, input: position, stored } in escaping {
+    for EscapingBorrow {
+        source,
+        exit,
+        limit,
+        storage,
+        input: position,
+        stored,
+    } in escaping
+    {
         let id = DiagnosticId::from_index(diagnostics.len());
         let source = request.source(*source).span();
         let storage = position.and_then(&input).unwrap_or_else(|| request.source(*storage).span());

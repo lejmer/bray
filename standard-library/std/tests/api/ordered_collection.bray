@@ -281,31 +281,37 @@ trusted func ordered_ranges_hold_what_lies_within_their_bounds() -> Result<unit,
     let above: u64 = 40;
 
     try assert_even_range(std.collection.Bound.Unbounded, std.collection.Bound.Unbounded, first = 0, count = 10);
+
     try assert_even_range(
         std.collection.Bound.Included(&low),
         std.collection.Bound.Included(&high),
         first = 4,
         count = 3,
     );
+
     try assert_even_range(std.collection.Bound.Included(&high), std.collection.Bound.Unbounded, first = 10, count = 5);
+
     try assert_even_range(
         std.collection.Bound.Included(&middle),
         std.collection.Bound.Included(&middle),
         first = 8,
         count = 1,
     );
+
     try assert_even_range(
         std.collection.Bound.Included(&middle),
         std.collection.Bound.Excluded(&middle),
         first = 0,
         count = 0,
     );
+
     try assert_even_range(
         std.collection.Bound.Included(&high),
         std.collection.Bound.Included(&low),
         first = 0,
         count = 0,
     );
+
     try assert_even_range(std.collection.Bound.Included(&above), std.collection.Bound.Unbounded, first = 0, count = 0);
     try assert_even_range(std.collection.Bound.Unbounded, std.collection.Bound.Included(&above), first = 0, count = 10);
 
