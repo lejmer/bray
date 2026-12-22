@@ -1421,6 +1421,7 @@ mod tests {
                 properties: Arc::new([ExecutionProperty::Pure, ExecutionProperty::Total]),
                 postconditions: Arc::new([]),
             }]),
+            constraint_calls: None,
         });
 
         let types = CleanupTypes {

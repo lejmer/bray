@@ -307,6 +307,10 @@ pass over the call graph, which includes the calls that the ends of values make,
 to themselves. Only their bodies are read again, to compare the inputs of each call with the inputs that the caller got.
 The search for a measure then works on these comparisons alone.
 
+A generic body doesn't know which implementations its constraints get, so it can't tell whether the calls that it makes
+through them lead back to it. It only says how the inputs of those calls compare to its own, and its package exports that.
+A caller that provides an implementation combines it with what the caller itself passes on.
+
 A loop over a cursor relies on `FiniteIterator`. The cursor's implementation of that trait carries the termination
 proof, so the loop itself needs none.
 

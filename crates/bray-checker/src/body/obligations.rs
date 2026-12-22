@@ -1390,6 +1390,7 @@ mod tests {
                     properties: properties.into(),
                     postconditions: postconditions.iter().map(|term| (SymbolOrdinal::new(1), *term)).collect(),
                 }]),
+                constraint_calls: None,
             };
 
         let completes = |block, contract: &CallableExecutionContract, success| {
