@@ -46,6 +46,8 @@ pub(super) struct FinishedExpressionTypes {
     pub(super) conflicts: TypeConflicts,
     pub(super) unresolved: Vec<BoundExpressionId>,
     pub(super) callable_result_type: Option<TypeId>,
+    /// The types that lambdas have by themselves, which can differ from their results.
+    pub(super) lambda_types: BTreeMap<BoundExpressionId, TypeId>,
 }
 
 /// Mutable checker-local state shared with operation selection before publication.
@@ -157,6 +159,10 @@ where
                 previous.is_none_or(|previous| previous == policy),
                 "box policy for {expression:?} must not change during type inference"
             );
+        }
+
+        for &(lambda, ty) in input.lambda_types() {
+            self.inference.set_own_type(lambda, ty);
         }
 
         self.types
@@ -301,6 +307,11 @@ where
     ///
     /// The caller propagates the new types and asks again until the revision stays the same.
     pub(crate) fn apply_next_defaults(&mut self) -> SessionProgress<()> {
+        // A generic call reads its arguments from the parameter types of a lambda, and they can give a literal its type.
+        if self.apply_own_types() {
+            return SessionProgress::Complete(());
+        }
+
         let mut open_calls = BTreeSet::new();
         let mut defaults = BTreeSet::new();
 
@@ -343,12 +354,29 @@ where
         }
     }
 
-    pub(super) fn finish(self) -> FinishedExpressionTypes {
+    /// Gives each expression that still has no type its own type, and returns whether there was one.
+    fn apply_own_types(&mut self) -> bool {
+        let before = self.inference.revision();
+
+        for (expression, variable) in &self.variables {
+            if let Some(own) = self.inference.own_type(*expression)
+                && self.inference.evidence(*variable).is_none()
+            {
+                self.inference.add_evidence(*variable, own, *expression);
+            }
+        }
+
+        self.inference.revision() != before
+    }
+
+    pub(super) fn finish(mut self) -> FinishedExpressionTypes {
         let ordered_variables = self
             .expressions
             .iter()
             .filter_map(|expression| self.variables.get(expression).copied().map(|variable| (*expression, variable)))
             .collect::<Vec<_>>();
+
+        let lambda_types = self.inference.take_own_types();
 
         let (results, conflicts, unresolved) = self.inference.finish(&ordered_variables);
 
@@ -357,6 +385,7 @@ where
             conflicts,
             unresolved,
             callable_result_type: self.callable_result_type,
+            lambda_types,
         }
     }
 

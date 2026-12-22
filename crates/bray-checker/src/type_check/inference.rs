@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{BoundBlockId, BoundExpressionId, ExpressionTypeResult, ExpressionTypeStatus};
 use bray_symbols::TypeId;
@@ -104,6 +104,8 @@ pub(super) struct TypeInferenceContext {
     never_type: TypeId,
     implicit_compatibilities: BTreeSet<(TypeId, TypeId)>,
     place_conflicts: BTreeSet<PlaceConflict>,
+    /// Each is the type of an expression that can take another type from its context.
+    own_types: BTreeMap<BoundExpressionId, TypeId>,
     /// Each with the variable that needs one type, when that is not one of the values.
     value_conflicts: BTreeSet<(ValueConflict, Option<InferenceTypeId>)>,
     revision: u64,
@@ -117,6 +119,7 @@ impl TypeInferenceContext {
             never_type,
             implicit_compatibilities: BTreeSet::new(),
             place_conflicts: BTreeSet::new(),
+            own_types: BTreeMap::new(),
             value_conflicts: BTreeSet::new(),
             revision: 0,
         }
@@ -205,6 +208,30 @@ impl TypeInferenceContext {
         if self.nodes[index].evidence.map(|evidence| evidence.ty) != Some(ty) {
             self.nodes[index].evidence = Some(SourcedType { site: site.into(), ty });
             self.revision = self.revision.saturating_add(1);
+        }
+    }
+
+    /// Sets the type that an expression has unless its context expects another one that the expression can take.
+    pub(super) fn set_own_type(&mut self, expression: BoundExpressionId, ty: TypeId) {
+        self.own_types.insert(expression, ty);
+    }
+
+    pub(super) fn own_type(&self, expression: BoundExpressionId) -> Option<TypeId> {
+        self.own_types.get(&expression).copied()
+    }
+
+    pub(super) fn take_own_types(&mut self) -> BTreeMap<BoundExpressionId, TypeId> {
+        std::mem::take(&mut self.own_types)
+    }
+
+    /// Gives an expression the type that its context expects in place of its own type. The first such type stays, so
+    /// another expected type is a mismatch.
+    pub(super) fn replace_own_type(&mut self, id: InferenceTypeId, ty: TypeId, expression: BoundExpressionId) {
+        if self
+            .evidence(id)
+            .is_none_or(|current| self.own_type(expression) == Some(current))
+        {
+            self.replace_evidence(id, ty, expression);
         }
     }
 

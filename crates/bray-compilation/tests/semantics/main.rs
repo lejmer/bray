@@ -71,6 +71,7 @@ mod isolated_postconditions;
 mod isolated_requirements;
 mod iterator_elements;
 mod kept_across_await;
+mod lambda_types;
 mod lent_borrows;
 mod loop_results;
 mod memory_operations;

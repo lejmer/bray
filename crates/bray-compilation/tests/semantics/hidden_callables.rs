@@ -108,6 +108,8 @@ fn generic_code_can_get_a_function_whose_declaration_rules_the_store_out() {
         "let held = lambda(pos a: &mut Node, pos b: &mut Node) writes() {}
              as func(pos a: &mut Node, pos b: &mut Node) -> unit;
          ignore<&mut Node>(held);",
+        // A lambda keeps its promise when its place states less.
+        "ignore<&mut Node>(lambda(pos a: &mut Node, pos b: &mut Node) writes() {});",
         // Only one input leads to storage, and no other one brings a borrow.
         "visit<&mut Node>(&mut one, lambda(pos item: &mut Node) { item.value = 3; });",
         // The values that the borrows lead to hold no borrow.

@@ -10,6 +10,7 @@ use bray_declarations::SyntaxAnchor;
 use bray_symbols::{NamedTypeSymbolId, TypeData, TypeId};
 
 use crate::representation::representation_type;
+use crate::selection::callable_shapes_match;
 
 use super::ExpressionTypeExpectation;
 use super::dependencies::ExpressionTypeDependencies;
@@ -433,12 +434,14 @@ where
 
         let data = request.semantic_values().type_data(expectation.ty());
         let contextual_variant = is_contextual_variant(request, expectation.expression());
+        let own_type = inference.own_type(expectation.expression());
 
         if let TypeData::Nullable(contained) = data {
             inference.add_implicit_compatibility(expectation.ty(), *contained);
 
             let present = contextual_variant
                 || names_callable(expression)
+                || own_type.is_some()
                 || matches!(
                     expression,
                     BoundExpression::StructConstruction(_) | BoundExpression::BoxConstruction(_)
@@ -464,6 +467,11 @@ where
         // A function takes the type that its context expects. The check of the reference compares its signature with that.
         if contextual_variant || names_callable(expression) {
             inference.add_evidence(variable, expectation.ty(), expectation.expression());
+        }
+
+        // A lambda does too when only the contracts can differ. They are compared once all types are known.
+        if own_type.is_some_and(|own| callable_shapes_match(request.semantic_values(), own, expectation.ty())) {
+            inference.replace_own_type(variable, expectation.ty(), expectation.expression());
         }
 
         match (expression, data) {
