@@ -181,7 +181,7 @@ fn operation_parts(
             "anonymous_callable"
         }
         MirOperationKind::DeclaredCallable(callable) => {
-            callable_reference("callable", *callable, parts, context);
+            callable_reference("callable", callable.reference(), parts, context);
 
             "declared_callable"
         }

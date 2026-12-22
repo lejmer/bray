@@ -20,6 +20,7 @@ where
         &mut self,
         symbol: AnySymbolId,
         substitution: Option<GenericSubstitutionId>,
+        dispatch: Option<&bray_bound_tree::CheckedTemplateDispatch>,
         ty: TypeId,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
         if let AnySymbolId::UnionVariant(variant) = symbol {
@@ -29,7 +30,28 @@ where
         if let Some(definition) = CallableDefinitionId::try_new(symbol)
             && let Some(substitution) = substitution
         {
-            let callable = CallableInstanceData::new(definition, self.substitute_arguments(substitution));
+            let mut callable = CallableInstanceData::new(definition, self.substitute_arguments(substitution));
+
+            let mut implementation = match dispatch {
+                Some(bray_bound_tree::CheckedTemplateDispatch::Implementation(declaration, substitution)) => {
+                    Some(self.instantiate_implementation(*declaration, *substitution))
+                }
+                _ => None,
+            };
+
+            if let Some(requirement) = self.instantiate_dispatch_requirement(dispatch)? {
+                let witnesses = self.implementation_witnesses.to_vec();
+
+                let (selected, witness) = self.select_callable(callable, requirement, &witnesses)?;
+
+                callable = selected;
+                implementation = Some(witness);
+            }
+
+            // Only a body that the trait has needs the implementation. Any other function is one value, however a path
+            // selects it.
+            let implementation = implementation
+                .filter(|_| matches!(callable.definition().symbol(), AnySymbolId::TraitCallableMember(_)));
 
             let callable = self
                 .context
@@ -37,7 +59,9 @@ where
                 .intern_callable_instance(callable)
                 .expect("a checked callable value has valid generic arguments");
 
-            return Ok(self.intern_value(ty, ConstantValueKind::Callable(ConstantCallable::Declaration(callable))));
+            let value = ConstantCallable::Declaration { callable, implementation };
+
+            return Ok(self.intern_value(ty, ConstantValueKind::Callable(value)));
         }
 
         if CallableDefinitionId::try_new(symbol).is_some() || matches!(symbol, AnySymbolId::Static(_)) {
@@ -252,16 +276,19 @@ where
         let mut arguments = self.evaluate_arguments(arguments, ordinals)?;
         let memory = self.call_memory(owner, &[], memory, &mut arguments)?;
 
-        let target = match values.constant_value_data(callee).kind() {
-            ConstantValueKind::Callable(ConstantCallable::Declaration(callable)) => {
-                crate::ConstantCallTarget::Declaration(*values.callable_instance_data(*callable))
+        let (target, implementation) = match values.constant_value_data(callee).kind() {
+            ConstantValueKind::Callable(ConstantCallable::Declaration { callable, implementation }) => (
+                crate::ConstantCallTarget::Declaration(*values.callable_instance_data(*callable)),
+                *implementation,
+            ),
+            ConstantValueKind::Callable(ConstantCallable::Code(lambda)) => {
+                (crate::ConstantCallTarget::Code(*lambda), None)
             }
-            ConstantValueKind::Callable(ConstantCallable::Code(lambda)) => crate::ConstantCallTarget::Code(*lambda),
             ConstantValueKind::Error => return Ok(recovery_value(values, result_type)),
             kind => panic!("a checked callee has a callable value: {kind:?}"),
         };
 
-        let request = ConstantCallRequest::new(target, None, arguments, result_type, self.nested_limits()?)
+        let request = ConstantCallRequest::new(target, implementation, arguments, result_type, self.nested_limits()?)
             .with_implementation_witnesses(self.implementation_witnesses.iter().copied())
             .with_checked_caller(self.template().is_checked_body())
             .with_memory(memory);

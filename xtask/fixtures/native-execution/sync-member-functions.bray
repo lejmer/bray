@@ -1,0 +1,106 @@
+module sync_member_functions;
+
+struct Steps
+{
+    first: const func(pos value: i32) -> i32;
+    second: const func(pos value: i32) -> i32;
+}
+
+trait Stepper
+{
+    static const func step(pos value: i32) -> i32;
+
+    static const func amount() -> i32
+    {
+        return 7;
+    }
+
+    static const func skip(pos value: i32) -> i32
+    {
+        return value + 10;
+    }
+}
+
+struct Adder
+{
+    static func add_two(pos value: i32) -> i32
+    {
+        return value + 2;
+    }
+
+    static func pick<T>(pos first: T, pos second: T) -> T
+        with(T: Copyable)
+    {
+        return second;
+    }
+}
+
+impl AdderStepper = Adder(Stepper)
+{
+    static const func step(pos value: i32) -> i32
+    {
+        return value + 1;
+    }
+}
+
+struct Pair<T>
+{
+    first: T;
+    second: T;
+}
+
+impl PairStepper = Pair<T>(Stepper)
+{
+    static const func step(pos value: i32) -> i32
+    {
+        return value * 2;
+    }
+}
+
+const SKIP: const func(pos value: i32) -> i32 = Pair<i32>.skip;
+
+const STEP: const func(pos value: i32) -> i32 = Adder(Stepper).step;
+
+static STEPS: Steps =
+{
+    first = Pair<u8>.step,
+    second = Pair<u8>(Stepper).skip
+};
+
+func run(pos value: i32, pos change: func(pos value: i32) -> i32) -> i32
+{
+    return change(value);
+}
+
+func run_steps<T>(pos value: i32) -> i32
+    with(T: Stepper)
+{
+    const NEXT: const func(pos value: i32) -> i32 = T.skip;
+
+    let step: const func(pos value: i32) -> i32 = T.step;
+    let amount: const func() -> i32 = T(Stepper).amount;
+
+    return NEXT(step(value)) + amount();
+}
+
+func main() -> i32
+{
+    let pick: func(pos first: i32, pos second: i32) -> i32 = Adder.pick<i32>;
+
+    // 1 + 2, then plus 1, then plus 10, then plus 1.
+    let mut value = run(pick(5, 1), Adder.add_two);
+
+    value = STEP(value);
+    value = SKIP(value);
+    value = STEP(value);
+
+    // 15 times 2 plus 10.
+    value = STEPS.second(STEPS.first(value));
+
+    // 40 + 1 + 10 + 7, then times 2 plus 10 plus 7.
+    value = run_steps<Adder>(value);
+
+    value = run_steps<Pair<bool>>(value);
+
+    return value - 133;
+}

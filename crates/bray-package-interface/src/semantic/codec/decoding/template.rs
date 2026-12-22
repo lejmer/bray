@@ -1061,6 +1061,7 @@ mod tests {
                 InterfaceCheckedTemplateOperation::Declaration {
                     declaration: symbol_reference(surface, SymbolKind::Function),
                     substitution: None,
+                    dispatch: None,
                 }
             } else {
                 InterfaceCheckedTemplateOperation::Input(CheckedTemplateInputId::new(0))
@@ -1176,6 +1177,7 @@ mod tests {
                 InterfaceCheckedTemplateOperation::Declaration {
                     declaration: declaration.clone(),
                     substitution: None,
+                    dispatch: None,
                 },
                 InterfaceTypeId::new(0),
             ),

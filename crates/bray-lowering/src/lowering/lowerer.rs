@@ -476,8 +476,9 @@ mod tests {
         CheckedMemoryOperations, CheckedPatterns, CheckedSemanticSelections, ExpressionTypeEntry, ExpressionTypeResult,
         ExpressionTypeStatus, InlineAssemblyContract, MemoryAddressKind, MemoryCopyKind, MemoryLayoutQueryKind,
         MemoryOffsetUnit, MemoryOrder, MemoryReadKind, OperatorTarget, SelectedArgument, SelectedCall,
-        SelectedConversion, SelectedOperation, SelectedPropagation, SelectedPropagationBoundary, SemanticSelection,
-        SemanticSelectionEntry, StoragePlanBuilder, VolatileAddressSpace,
+        SelectedCallableReference, SelectedConversion, SelectedOperation, SelectedPropagation,
+        SelectedPropagationBoundary, SemanticSelection, SemanticSelectionEntry, StoragePlanBuilder,
+        VolatileAddressSpace,
     };
     use bray_ir::{MirBinaryOperator, MirCallArgument, MirOperationKind, MirTerminatorKind, MirUnitKind};
     use bray_symbols::testing::available_compiler_known_symbols;
@@ -992,8 +993,25 @@ mod tests {
         let types = uniform_expression_types(&unit, [reference, return_expression], result)
             .with_callable_result_type(callable_type);
 
-        let selections = CheckedSemanticSelections::try_new(&unit, &types, [])
-            .unwrap_or_else(|error| panic!("empty selections must validate: {error:?}"));
+        let owner = GenericOwnerId::try_new(function.into()).expect("a function is a generic owner");
+
+        let substitution = values
+            .intern_generic_substitution(
+                GenericSubstitutionData::try_new(owner, [], [])
+                    .expect("a function without parameters has no arguments"),
+            )
+            .expect("the substitution fits in the store");
+
+        let definition = CallableDefinitionId::try_new(function.into()).expect("a function is callable");
+
+        let selected = SemanticSelection::CallableReference(SelectedCallableReference::new(CallableInstanceData::new(
+            definition,
+            substitution,
+        )));
+
+        let selections =
+            CheckedSemanticSelections::try_new(&unit, &types, [SemanticSelectionEntry::new(reference, selected)])
+                .expect("the selection belongs to the name");
 
         let literals =
             CheckedLiteralValues::try_new(&unit, &types, &values, test_mir_target().machine().pointer_width_bits(), [])
@@ -1007,8 +1025,8 @@ mod tests {
         assert!(matches!(
             mir.operations()[0].kind(),
             MirOperationKind::DeclaredCallable(reference)
-                if reference.instance().definition().symbol() == function.into()
-                    && reference.abi() == CallableAbi::Bray
+                if reference.reference().instance().definition().symbol() == function.into()
+                    && reference.reference().abi() == CallableAbi::Bray
         ));
     }
 

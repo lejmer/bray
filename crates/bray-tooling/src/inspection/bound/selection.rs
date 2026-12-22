@@ -318,8 +318,8 @@ fn selection_target(
 ) -> Result<Option<InspectionSelectionTarget>, TypeInspectionError> {
     match selection {
         SemanticSelection::Reference(target) => reference_target(*target, locals, symbols).map(Some),
-        SemanticSelection::CallableReference(callable) => Ok(Some(InspectionSelectionTarget::Surface {
-            symbol: InspectionSymbolIdentity::from_symbol(symbols, callable.definition().symbol()),
+        SemanticSelection::CallableReference(reference) => Ok(Some(InspectionSelectionTarget::Surface {
+            symbol: InspectionSymbolIdentity::from_symbol(symbols, reference.callable().definition().symbol()),
         })),
         SemanticSelection::StaticReference(reference) => Ok(Some(InspectionSelectionTarget::Surface {
             symbol: InspectionSymbolIdentity::from_symbol(symbols, reference.template().declaration().into()),

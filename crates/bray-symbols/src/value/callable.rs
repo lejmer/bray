@@ -7,7 +7,12 @@ use crate::{AnySymbolId, SemanticIds, SymbolIds};
 pub enum ConstantCallable<I: SemanticIds = SymbolIds> {
     /// A declared function with its generic arguments.
     #[semantic(tag = 1)]
-    Declaration(I::CallableInstance),
+    Declaration {
+        /// The function with its generic arguments.
+        callable: I::CallableInstance,
+        /// The implementation that keeps the function's body from the trait.
+        implementation: Option<I::ImplementationInstance>,
+    },
     /// A lambda expression with the generic arguments of the declaration around it.
     #[semantic(tag = 2)]
     Code(ConstantCode<I>),

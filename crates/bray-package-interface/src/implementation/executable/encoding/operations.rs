@@ -9,7 +9,6 @@ use bray_ir::{
     MirAggregateKind, MirBinaryOperator, MirConstructionInput, MirHostOperation, MirNumericConversionKind,
     MirOperationKind, MirPanicCause, MirStoreKind, MirTextOperation, MirTextOperationKind, MirUnaryOperator,
 };
-use bray_symbols::SemanticValue;
 
 use super::super::support::{write_bool, write_count};
 use super::unit::{Encoder, EncodingPurpose, ExecutableTemplateEncodeContext, ExecutableTemplateEncodeError};
@@ -63,8 +62,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             }
             MirOperationKind::DeclaredCallable(callable) => {
                 self.wire.write_u32(19);
-                self.callable_instance(callable.instance())?;
-                callable.abi().visit(self)?;
+                self.callable_selection(callable)?;
             }
             MirOperationKind::Store { kind, destination, value } => {
                 self.wire.write_u32(1);

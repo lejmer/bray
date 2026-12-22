@@ -374,11 +374,15 @@ fn validate_operation_references(
         InterfaceCheckedTemplateOperation::Constant { term, .. } => {
             validate_index(Field::ConstantTerm, term.raw(), context.semantics.constant_terms.len())?;
         }
-        InterfaceCheckedTemplateOperation::Declaration { declaration, substitution } => {
+        InterfaceCheckedTemplateOperation::Declaration { declaration, substitution, dispatch } => {
             validate_reference(context, declaration)?;
 
             if let Some(substitution) = substitution {
                 validate_index(Field::Substitution, substitution.raw(), context.semantics.substitutions.len())?;
+            }
+
+            if let Some(dispatch) = dispatch {
+                validate_template_dispatch(context, dispatch)?;
             }
         }
         InterfaceCheckedTemplateOperation::Lambda(lambda) => {

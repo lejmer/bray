@@ -397,12 +397,6 @@ pub(super) fn add_operand_expectation<C>(
     );
 }
 
-fn names_callable(expression: &BoundExpression) -> bool {
-    matches!(expression, BoundExpression::Name(name)
-        if matches!(name.target(), BoundReferenceTarget::Surface(symbol)
-            if bray_symbols::CallableDefinitionId::try_new(symbol).is_some()))
-}
-
 pub(super) fn add_expectations<C>(
     request: CheckerUnitView<'_, C>,
     expectations: impl IntoIterator<Item = ExpressionTypeExpectation>,
@@ -435,12 +429,13 @@ where
         let data = request.semantic_values().type_data(expectation.ty());
         let contextual_variant = is_contextual_variant(request, expectation.expression());
         let own_type = inference.own_type(expectation.expression());
+        let is_function_name = inference.is_function_name(variable);
 
         if let TypeData::Nullable(contained) = data {
             inference.add_implicit_compatibility(expectation.ty(), *contained);
 
             let present = contextual_variant
-                || names_callable(expression)
+                || is_function_name
                 || own_type.is_some()
                 || matches!(
                     expression,
@@ -465,7 +460,7 @@ where
         inference.add_expectation(variable, expectation.expected());
 
         // A function takes the type that its context expects. The check of the reference compares its signature with that.
-        if contextual_variant || names_callable(expression) {
+        if contextual_variant || is_function_name {
             inference.add_evidence(variable, expectation.ty(), expectation.expression());
         }
 

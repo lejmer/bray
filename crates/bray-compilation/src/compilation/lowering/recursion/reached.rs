@@ -173,7 +173,7 @@ impl Compilation {
                     reached.add_body(lambda, Inputs::Anything);
                 }
                 MirHelperReference::DeclaredCallable(callable) => {
-                    self.add_callable(callable.instance(), &[], Inputs::Anything, reached, cancellation)?;
+                    self.add_selection(&callable, Inputs::Anything, reached, cancellation)?;
                 }
                 MirHelperReference::TypeForm(callable) | MirHelperReference::Conversion(callable) => {
                     self.add_callable(callable, &[], Inputs::Anything, reached, cancellation)?;
@@ -252,10 +252,15 @@ impl Compilation {
 
             if let ConstantValueKind::Callable(callable) = data.kind() {
                 match callable {
-                    ConstantCallable::Declaration(callable) => {
+                    ConstantCallable::Declaration { callable, implementation } => {
                         let callable = *values.callable_instance_data(*callable);
 
-                        self.add_callable(callable, &[], Inputs::Anything, reached, cancellation)?;
+                        match implementation {
+                            Some(witness) => {
+                                self.add_member(*witness, callable, &[], Inputs::Anything, reached, cancellation)?;
+                            }
+                            None => self.add_callable(callable, &[], Inputs::Anything, reached, cancellation)?,
+                        }
                     }
                     ConstantCallable::Code(code) => self.add_constant_code(code, reached),
                 }

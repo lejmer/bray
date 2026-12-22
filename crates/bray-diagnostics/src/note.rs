@@ -196,6 +196,10 @@ define_diagnostic_categories! {
     StoredBorrowRequiresOwnedInput,
     /// Recovery guidance for operations that require an asynchronous callable body.
     AsynchronousCallableRequired,
+    /// How to get a callable value that calls a method.
+    WrapMethodInLambda,
+    /// How to get a callable value from an overload.
+    NameOverloadedFunction,
     /// Recovery guidance for executable product entrypoint selection.
     ExecutableEntrypointRequired,
     /// Product-kind requirement for the entrypoint directive.
@@ -461,6 +465,8 @@ impl DiagnosticNoteKind {
             Self::ResultBorrowRequiresDeclaration => "result_borrow_requires_declaration",
             Self::StoredBorrowRequiresOwnedInput => "stored_borrow_requires_owned_input",
             Self::AsynchronousCallableRequired => "asynchronous_callable_required",
+            Self::WrapMethodInLambda => "wrap_method_in_lambda",
+            Self::NameOverloadedFunction => "name_overloaded_function",
             Self::ExecutableEntrypointRequired => "executable_entrypoint_required",
             Self::EntrypointDirectiveRequiresExecutableProduct => "entrypoint_directive_requires_executable_product",
             Self::ProductEntryRequirements => "product_entry_requirements",
