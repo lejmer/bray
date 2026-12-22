@@ -21,6 +21,8 @@ pub struct BodyTypes {
     /// The types of the values that the body and its conditions speak of.
     pub(super) described: BTreeSet<TypeId>,
     pub(super) trusted: TrustedTypes,
+    /// The types whose values hold no references. Only a body whose cleanups promise something needs them.
+    pub(super) reference_free: BTreeSet<TypeId>,
 }
 
 /// What the proofs of trusted conditions know about types.
@@ -164,7 +166,13 @@ impl BodyTypes {
             length,
             described,
             trusted: TrustedTypes::default(),
+            reference_free: BTreeSet::new(),
         })
+    }
+
+    /// Adds which types hold no references.
+    pub fn with_reference_free(self, reference_free: BTreeSet<TypeId>) -> Self {
+        Self { reference_free, ..self }
     }
 
     /// Adds what the proofs of trusted conditions know: which types lead to no raw memory, which types code can't

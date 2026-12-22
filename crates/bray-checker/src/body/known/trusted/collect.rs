@@ -9,7 +9,6 @@ use bray_symbols::{
     SemanticValueStoreError, TypeId,
 };
 
-use super::carriers::part_within;
 use super::guards::guarded;
 use super::model::{Carrier, Claim, Evidence, EvidenceId, Goal, HeldValues, OwnedMemory, TrustedConditions};
 use crate::body::accesses::source;
@@ -24,6 +23,7 @@ use crate::body::known::operations::{ContractCall, StartedCall, is_trusted};
 use crate::body::known::origins::{Extent, Origin, Origins};
 use crate::body::known::owners::CallInputs;
 use crate::body::obligations::UnprovenRequirement;
+use crate::body::parts::part_within;
 use crate::body::terms::{BodyTerms, TermsAt};
 use crate::execution_guarantees::{
     Dependence, Facts, OwnerInputs, Reach, TrustedArguments, decode_trusted, only_type_argument,
@@ -428,10 +428,11 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
 
         found.extend(self.add_required_evidence(required));
 
-        let step = self.steps.entry(BodyLocation::Operation(call.completion())).or_default();
-
-        step.completed.extend(found);
-        step.awaits_cleanup = premises.awaits_cleanup(call.operation);
+        self.steps
+            .entry(BodyLocation::Operation(call.completion()))
+            .or_default()
+            .completed
+            .extend(found);
 
         Ok(())
     }

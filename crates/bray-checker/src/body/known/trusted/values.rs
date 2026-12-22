@@ -138,7 +138,7 @@ impl TrustedConditions<'_, '_> {
 
             // Where paths meet, the terms of owners name the values, and each edge says what they contain.
             for target in premises.meeting_targets(*block) {
-                let named = owners.named_values(NamePoint::Meeting(target));
+                let named = premises.owned_at(NamePoint::Meeting(target));
                 let changed = premises.meeting_values(owners, &named, *block, target, Some(premises.terms));
 
                 points.extend(changed.into_iter().map(|value| (BodyLocation::Terminator(*block), value)));

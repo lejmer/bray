@@ -148,6 +148,7 @@ impl BodyPremises<'_> {
                 .into_iter()
                 .collect(),
             MirTerminatorKind::Switch { discriminant, cases, otherwise } => {
+                let completions = self.cleanups.completions(from, to);
                 let discriminant = self.terms.operand_at(at, discriminant);
 
                 let equals = |case: &MirSwitchCase| {
@@ -161,13 +162,14 @@ impl BodyPremises<'_> {
                 };
 
                 if otherwise.target() == to {
-                    cases.iter().map(|case| (equals(case), false)).collect()
+                    cases.iter().map(|case| (equals(case), false)).chain(completions).collect()
                 } else {
                     cases
                         .iter()
                         .find(|case| case.edge().target() == to)
                         .map(|case| (equals(case), true))
                         .into_iter()
+                        .chain(completions)
                         .collect()
                 }
             }

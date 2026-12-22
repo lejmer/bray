@@ -2,6 +2,7 @@
 
 mod calls;
 mod changes;
+mod cleanup;
 mod cursors;
 mod cycles;
 mod established;
@@ -20,6 +21,8 @@ mod sizes;
 mod trusted;
 
 pub(super) use calls::CalleeBodies;
+pub(super) use cleanup::CleanupCalls;
+pub use cleanup::cleanups_promise;
 pub(super) use established::Established;
 pub(super) use find::{BodyPremises, KnownFacts};
 pub(super) use inputs::BodyInput;

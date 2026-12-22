@@ -3,11 +3,12 @@
 use bray_bound_tree::BoundUnitKey;
 use bray_checker::body::{
     BodyOwnership, BodyTypes, ConstantCallee, KnownCallees, Obligations, calls_with_requirements,
-    calls_with_trusted_guarantees, calls_with_trusted_requirements, changed_types, evaluates_trusted,
+    calls_with_trusted_guarantees, calls_with_trusted_requirements, changed_types, cleanups_promise, evaluates_trusted,
     gets_trusted_evidence, limits_writes, transfers_values,
 };
 
 use super::super::Compilation;
+use super::borrows::TypeContents;
 use super::clauses::OwnClauses;
 use super::elaboration::BodyAnalysis;
 use super::ended::EndedTypes;
@@ -174,6 +175,14 @@ impl Compilation {
             }
 
             own_clauses.types = required;
+        };
+
+        let types = if cleanups_promise(mir) {
+            let reference_free = self.types_without(types.described(), TypeContents::references())?;
+
+            types.with_reference_free(reference_free)
+        } else {
+            types
         };
 
         let clauses = own_clauses.as_body_clauses(compile_time);

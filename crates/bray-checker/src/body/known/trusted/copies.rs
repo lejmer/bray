@@ -9,7 +9,6 @@ use bray_ir::{
 };
 use bray_symbols::TypeData;
 
-use super::carriers::part_within;
 use super::collect::with_trusted;
 use super::flow::EvidenceFlow;
 use super::model::{FoundEvidence, Standing, TrustedConditions};
@@ -17,7 +16,7 @@ use crate::body::accesses::source;
 use crate::body::dataflow::BodyLocation;
 use crate::body::dense::DenseIndex;
 use crate::body::obligations::{TransferredWitness, moves_a_part, returned_part};
-use crate::body::parts::{part_of, pattern_component};
+use crate::body::parts::{part_of, part_within, pattern_component};
 use crate::body::terms::{BodyTerms, BodyValueName};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 

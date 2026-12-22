@@ -73,7 +73,7 @@ impl Compilation {
     }
 
     /// Returns those of some types that can't contain what a search looks for.
-    fn types_without(
+    pub(super) fn types_without(
         &self,
         types: &BTreeSet<TypeId>,
         mut contents: TypeContents,

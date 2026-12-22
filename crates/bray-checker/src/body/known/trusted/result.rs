@@ -3,12 +3,12 @@ use std::collections::HashSet;
 use bray_bound_tree::StorageProjection;
 use bray_symbols::{ConstantTermId, SemanticValueStoreError, TypeId};
 
-use super::carriers::{follow, part_within};
 use super::completions::Completions;
 use super::model::TrustedConditions;
 use crate::body::callees::visit_parts;
 use crate::body::known::established::argument;
 use crate::body::known::find::{BodyPremises, KnownFacts};
+use crate::body::parts::{follow, part_within};
 use crate::execution_guarantees::{ConditionEncoder, ValueOrigin};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
