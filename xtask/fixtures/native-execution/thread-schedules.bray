@@ -151,7 +151,7 @@ internal async func mutex_holders_exclude_each_other()
 
     assert((await panicked.join()) matches Panicked(_));
 
-    let mut guard: std.sync.MutexGuard<u32> = counter.lock();
+    let guard: std.sync.MutexGuard<u32> = counter.lock();
 
     assert(guard.get() == 24);
 }
@@ -171,9 +171,9 @@ internal async func increment_mutex(pos counter: &std.sync.Mutex<u32>)
     {
         {
             let mut guard: std.sync.MutexGuard<u32> = counter.lock();
-            let value: &mut u32 = guard.get();
 
-            value.* += 1;
+            guard.get_mut().* += 1;
+            guard.keep();
         }
 
         remaining -= 1;

@@ -74,7 +74,8 @@ struct ConditionVariable
     }
 
     trusted func wait<T>(pos guard: MutexGuard<T>) -> MutexGuard<T>
-        ensures(trusted std.sync.mutex.acquired(&result.acquisition))
+        requires(MutexGuard<T>.settled(guard = &guard))
+        ensures(trusted std.sync.mutex.acquired(&result.acquisition), MutexGuard<T>.settled(guard = &result))
         uses(raw_memory, unchecked_alias)
     {
         let authorize = trusted lambda(pos pointer: DataPointer<SpinLock<std.sync.condition.Queue>>)
