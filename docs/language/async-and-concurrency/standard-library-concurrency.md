@@ -334,7 +334,7 @@ union ChannelError
 
 impl Sender<T>
 {
-    func duplicate() -> Sender<T>;
+    func duplicate() -> Sender<T> borrows(self);
     async func send(pos value: T) -> Result<unit, SendError<T>>;
     func try_send(pos value: T) -> Result<unit, TrySendError<T>>;
     consume func close();
