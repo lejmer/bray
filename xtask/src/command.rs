@@ -110,7 +110,7 @@ pub fn failure(operation: &str, output: &Output) -> String {
     format!("{operation} failed with status {}{details}", output.status)
 }
 
-const USAGE: &str = "usage: cargo xtask <compiler-known | composition | editor | format | package-interface | performance | pull-request | readiness | runtime-artifact | standard-library | style | test> ...";
+const USAGE: &str = "usage: cargo xtask <compiler-known | composition | editor | format | language-server | package-interface | performance | pull-request | readiness | runtime-artifact | standard-library | style | test> ...";
 
 /// Tasks that link the compiler run in the `xtask-compiler` executable.
 const COMPILER_TASKS: [&str; 7] = [
@@ -130,6 +130,7 @@ pub fn run() -> ExitCode {
     match arguments.next().as_deref() {
         Some("editor") => crate::editor::run(arguments),
         Some("format") => crate::source_format::run(arguments),
+        Some("language-server") => crate::language_server::run(arguments),
         Some("pull-request") => crate::pull_request::run(arguments),
         Some("style") => crate::style::run(arguments),
         Some("test") => crate::testing::run(arguments),
