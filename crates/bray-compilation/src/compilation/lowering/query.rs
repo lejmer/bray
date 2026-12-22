@@ -212,10 +212,11 @@ impl Compilation {
         ]);
 
         // A body with a syntax error has no errors of its own here, but also no complete tree to lower. The same goes for
-        // a body that uses a type with an error.
+        // a body that uses a type with an error, even if only its declaration names the type.
         if diagnostics.has_errors()
             || unit.result().value().tree().is_recovered()
             || storage.result().value().is_recovered()
+            || cleanup.result().value().is_recovered()
         {
             return Ok(Err(diagnostics));
         }
