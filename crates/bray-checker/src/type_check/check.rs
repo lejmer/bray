@@ -1,30 +1,24 @@
 use std::collections::BTreeSet;
 
+use crate::diagnostic::{diagnostic_id, expression_span};
+use crate::representation::type_representation;
+use crate::{CheckerOutcome, CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, CheckedExpressionTypes, ExpressionTypeEntry,
     SelectedIterationSource,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
-    DiagnosticNoteKind, DiagnosticType, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticType,
+    SeverityKind,
 };
 use bray_symbols::TypeId;
 
-use crate::diagnostic::{diagnostic_id, expression_category, expression_span};
-use crate::representation::type_representation;
-use crate::{CheckerOutcome, CheckerQueryError, CheckerRequestContext, CheckerUnitView};
-
 use super::array::{append_inferred_bytes_diagnostics, check_repeated_array_copyability};
 use super::cardinality::{array_generator_diagnostic, unproven_array_generators};
+use super::conflict::conflict_diagnostics;
 use super::session::ExpressionTypeSession;
-
-#[derive(Clone, Eq, Ord, PartialEq, PartialOrd)]
-struct DiagnosticConflict {
-    expression: BoundExpressionId,
-    expected: DiagnosticType,
-    actual: DiagnosticType,
-}
+use super::unresolved::add_unresolved_diagnostics;
 
 /// Checks the types of one unit without the selections that the full semantic check adds.
 #[cfg(test)]
@@ -61,74 +55,13 @@ where
     C: CheckerRequestContext + ?Sized,
 {
     let finished = session.finish();
-    let mut conflicts = Vec::with_capacity(finished.conflicts.len());
 
-    for conflict in finished.conflicts {
-        if deferred.contains(&conflict.expression) {
-            continue;
-        }
+    let mut diagnostics = match conflict_diagnostics(request, finished.conflicts, deferred) {
+        Ok(diagnostics) => diagnostics,
+        Err(error) => return CheckerOutcome::from_query_error(error),
+    };
 
-        let mut expected = match diagnostic_type(request, conflict.expected) {
-            Ok(expected) => expected,
-            Err(error) => return CheckerOutcome::from_query_error(error),
-        };
-
-        let mut actual = match diagnostic_type(request, conflict.actual) {
-            Ok(actual) => actual,
-            Err(error) => return CheckerOutcome::from_query_error(error),
-        };
-
-        if !conflict.is_directional && actual < expected {
-            std::mem::swap(&mut expected, &mut actual);
-        }
-
-        conflicts.push(DiagnosticConflict { expression: conflict.expression, expected, actual });
-    }
-
-    conflicts.sort_unstable();
-    conflicts.dedup();
-
-    let mut diagnostics = Vec::new();
-
-    for conflict in conflicts {
-        let span = expression_span(request, conflict.expression);
-
-        diagnostics.push(
-            Diagnostic::new(
-                diagnostic_id(diagnostics.len()),
-                DiagnosticKind::CheckingIncompatibleExpressionType,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::IncompatibleExpressionType, span))
-            .with_arg(DiagnosticArg::expected_type(conflict.expected))
-            .with_arg(DiagnosticArg::actual_type(conflict.actual)),
-        );
-    }
-
-    for expression in finished.unresolved {
-        let Some(bound_expression) = request.view().expression(expression) else {
-            panic!("expression {:?} must have a committed node and inference input", expression);
-        };
-
-        if deferred.contains(&expression) || is_compile_time_path_expression(bound_expression) {
-            continue;
-        }
-
-        let span = expression_span(request, expression);
-
-        diagnostics.push(
-            Diagnostic::new(
-                diagnostic_id(diagnostics.len()),
-                DiagnosticKind::CheckingCannotInferExpressionType,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnconstrainedExpression, span))
-            .with_arg(DiagnosticArg::expression_category(expression_category(bound_expression)))
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::TypeInferenceNeedsConstraint)),
-        );
-    }
+    add_unresolved_diagnostics(request, &finished.unresolved, deferred, &mut diagnostics);
 
     for (expression, result) in &finished.results {
         if result.is_recovered() {
@@ -221,14 +154,6 @@ where
     }
 
     CheckerOutcome::complete(checked_types, DiagnosticBag::from(diagnostics))
-}
-
-fn is_compile_time_path_expression(expression: &BoundExpression) -> bool {
-    let BoundExpression::Name(name) = expression else {
-        return false;
-    };
-
-    name.target().is_compile_time_qualifier()
 }
 
 pub(crate) fn diagnostic_type<C>(
@@ -392,7 +317,8 @@ mod tests {
 
         let finished = session.finish();
 
-        assert!(finished.conflicts.is_empty());
+        assert!(finished.conflicts.places.is_empty());
+        assert!(finished.conflicts.values.is_empty());
         assert!(finished.unresolved.is_empty());
     }
 
@@ -788,7 +714,7 @@ mod tests {
         assert_eq!(
             forward
                 .diagnostics()
-                .by_kind(DiagnosticKind::CheckingIncompatibleExpressionType)
+                .by_kind(DiagnosticKind::CheckingDifferentValueTypes)
                 .count(),
             1
         );

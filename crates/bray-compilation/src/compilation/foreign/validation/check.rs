@@ -1,7 +1,7 @@
 use bray_bound_tree::BoundSourceAnchor;
 use bray_checker::{TargetCallableAbiRequirement, TargetValidityRequest, TargetValidityRequirement};
 use bray_compiler_known::RepresentationRole;
-use bray_diagnostics::{DiagnosticArg, DiagnosticBag, DiagnosticType};
+use bray_diagnostics::{DiagnosticArg, DiagnosticBag};
 use bray_symbols::{
     CallableAbi, CallableExecution, CallableSignatureTemplate, CallableTrust, DeclaredLayoutMode, FunctionSymbolId,
     NamedTypeSymbolId, SemanticValueStore, StructSymbolId, TypeData, TypeExpressionTemplate, diagnostic_callable_abi,
@@ -133,10 +133,20 @@ pub(in crate::compilation::foreign) fn validate_callable_surface(
         ForeignQueryFailure::missing(ForeignQueryContext::Function(function), ForeignDataKind::FunctionBindingRecord)
     })?;
 
-    if !record.generic_type_parameters().is_empty() || !record.generic_const_parameters().is_empty() {
+    let generic_parameter = match (record.generic_type_parameters(), record.generic_const_parameters()) {
+        ([parameter, ..], _) => Some((*parameter).into()),
+        ([], [parameter, ..]) => Some((*parameter).into()),
+        ([], []) => None,
+    };
+
+    if let Some(parameter) = generic_parameter {
+        let context = compilation.checker_context(cancellation)?;
+
         diagnostics.add(
             source_diagnostic(anchor, bray_diagnostics::DiagnosticKind::CheckingForeignAbiTypeUnsupported)
-                .with_arg(DiagnosticArg::actual_type(DiagnosticType::TypeParameter))
+                .with_arg(DiagnosticArg::actual_type(bray_checker::diagnostic_generic_parameter(
+                    &context, parameter,
+                )?))
                 .with_arg(DiagnosticArg::callable_abi(diagnostic_callable_abi(abi))),
         );
     }

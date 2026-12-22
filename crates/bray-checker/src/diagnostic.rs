@@ -1,5 +1,5 @@
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundNodeOrigin, BoundPatternId, BoundStructuredExpressionKind,
+    BoundBlockId, BoundExpression, BoundExpressionId, BoundNodeOrigin, BoundPatternId, BoundStructuredExpressionKind,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
@@ -10,7 +10,8 @@ use bray_diagnostics::{
 use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, AvailableCompilerKnownSymbols, ExternalSymbolKey, ExternalSymbolKeyData, GenericArgument,
-    GenericSubstitutionId, NamedTypeSymbolId, SelfTypeContext, SymbolKey, SymbolKeyData, SymbolName, TypeData, TypeId,
+    GenericSubstitutionId, NamedTypeSymbolId, SelfTypeContext, SymbolKey, SymbolKeyData, SymbolName,
+    TraitApplicationId, TypeData, TypeId,
 };
 use bray_syntax::SyntaxKind;
 
@@ -83,20 +84,23 @@ pub fn diagnostic_type<C>(context: &C, ty: TypeId) -> Result<DiagnosticType, Che
 where
     C: CheckerRequestContext + ?Sized,
 {
-    diagnostic_type_at_depth(context, ty, 0)
+    diagnostic_type_within(context, ty, &mut { DiagnosticType::PART_LIMIT })
 }
 
-fn diagnostic_type_at_depth<C>(
+/// Describes a type in at most as many parts as `budget` has left.
+pub fn diagnostic_type_within<C>(
     context: &C,
     ty: TypeId,
-    depth: usize,
+    budget: &mut usize,
 ) -> Result<DiagnosticType, CheckerQueryError<C::UpstreamError>>
 where
     C: CheckerRequestContext + ?Sized,
 {
-    if depth >= DiagnosticType::NESTING_LIMIT {
-        return Ok(DiagnosticType::Unknown);
-    }
+    let Some(remaining) = budget.checked_sub(1) else {
+        return Ok(DiagnosticType::Elided);
+    };
+
+    *budget = remaining;
 
     let data = context.semantic_values().type_data(ty);
 
@@ -108,27 +112,59 @@ where
         TypeData::Named { definition, substitution } => {
             match diagnostic_named_representation(context.available_compiler_known_symbols(), *definition) {
                 Some(diagnostic) => diagnostic,
-                None => diagnostic_named_application(context, *definition, *substitution, depth + 1)?,
+                None => diagnostic_application(context, definition.into_any(), *substitution, budget)?
+                    .map_or(DiagnosticType::Unknown, DiagnosticType::Named),
             }
         }
-        TypeData::TypeParameter(_) => DiagnosticType::TypeParameter,
+        TypeData::TypeParameter(parameter) => diagnostic_generic_parameter(context, (*parameter).into())?,
         TypeData::ContextualSelf(_) => DiagnosticType::ContextualSelf,
-        TypeData::TypeValuedMemberProjection { .. } => DiagnosticType::TypeValuedMember,
-        TypeData::Tuple(elements) => {
-            let count = u64::try_from(elements.len()).unwrap_or(u64::MAX);
+        TypeData::TypeValuedMemberProjection { subject, application, member } => {
+            let subject = Box::new(diagnostic_type_within(context, *subject, budget)?);
+            let application = diagnostic_trait_application(context, *application, budget)?;
+            let member = available_diagnostic_value(context.member_name((*member).into()))?.flatten();
 
-            DiagnosticType::Tuple(count)
+            match application.zip(member) {
+                Some((application, member)) => DiagnosticType::TypeValuedMember {
+                    subject,
+                    application,
+                    member: DiagnosticName::of(member),
+                },
+                None => DiagnosticType::Unknown,
+            }
         }
-        TypeData::Array { .. } | TypeData::FlexibleArray(_) => DiagnosticType::Array,
-        TypeData::Slice(_) => DiagnosticType::Slice,
-        TypeData::Generator(_) => DiagnosticType::Generator,
-        TypeData::Nullable(_) => DiagnosticType::Nullable,
+        TypeData::Tuple(elements) => DiagnosticType::Tuple(
+            elements
+                .iter()
+                .map(|element| diagnostic_type_within(context, *element, budget))
+                .collect::<Result<_, _>>()?,
+        ),
+        TypeData::Array { element, length } => DiagnosticType::Array {
+            element: Box::new(diagnostic_type_within(context, *element, budget)?),
+            length: Box::new(crate::portable_condition::constant_value(context, *length, budget)?),
+        },
+        TypeData::FlexibleArray(element) => {
+            DiagnosticType::FlexibleArray(Box::new(diagnostic_type_within(context, *element, budget)?))
+        }
+        TypeData::Slice(element) => DiagnosticType::Slice(Box::new(diagnostic_type_within(context, *element, budget)?)),
+        TypeData::Generator(element) => {
+            DiagnosticType::Generator(Box::new(diagnostic_type_within(context, *element, budget)?))
+        }
+        TypeData::Nullable(value) => {
+            DiagnosticType::Nullable(Box::new(diagnostic_type_within(context, *value, budget)?))
+        }
         TypeData::Borrow { kind, target } => DiagnosticType::Borrow {
             kind: diagnostic_borrow_kind(*kind),
-            target: Box::new(diagnostic_type_at_depth(context, *target, depth + 1)?),
+            target: Box::new(diagnostic_type_within(context, *target, budget)?),
         },
-        TypeData::TraitView(_) => DiagnosticType::TraitView,
-        TypeData::OwnedIndirection { .. } => DiagnosticType::OwnedIndirection,
+        TypeData::TraitView(application) => diagnostic_trait_application(context, *application, budget)?
+            .map_or(DiagnosticType::Unknown, DiagnosticType::TraitView),
+        TypeData::OwnedIndirection { storage, target } => DiagnosticType::OwnedIndirection {
+            storage: match is_default_storage(context, *storage) {
+                true => None,
+                false => Some(Box::new(diagnostic_type_within(context, *storage, budget)?)),
+            },
+            target: Box::new(diagnostic_type_within(context, *target, budget)?),
+        },
         TypeData::Callable(callable) => DiagnosticType::Callable {
             parameters: callable
                 .parameters()
@@ -138,12 +174,12 @@ where
                         parameter.name(),
                         parameter.position(),
                         parameter.mode(),
-                        diagnostic_type_at_depth(context, parameter.ty(), depth + 1)?,
+                        diagnostic_type_within(context, parameter.ty(), budget)?,
                     ))
                 })
                 .collect::<Result<_, CheckerQueryError<C::UpstreamError>>>()?,
             variadic: callable.is_variadic(),
-            result: Box::new(diagnostic_type_at_depth(context, callable.result(), depth + 1)?),
+            result: Box::new(diagnostic_type_within(context, callable.result(), budget)?),
             constness: bray_symbols::diagnostic_callable_constness(callable.constness()),
             execution: bray_symbols::diagnostic_callable_execution(callable.execution()),
             trust: bray_symbols::diagnostic_callable_trust(callable.trust()),
@@ -185,6 +221,17 @@ pub(crate) fn expression_snippet<C: CheckerRequestContext + ?Sized>(
     request.source(expression.origin().source_anchor()).snippet()
 }
 
+pub(crate) fn block_span<C>(request: CheckerUnitView<'_, C>, block: BoundBlockId) -> SourceSpan
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let Some(block) = request.view().block(block) else {
+        panic!("block {block:?} must belong to the checked unit");
+    };
+
+    source_span(request, block.origin())
+}
+
 pub(crate) fn pattern_span<C>(request: CheckerUnitView<'_, C>, pattern: BoundPatternId) -> SourceSpan
 where
     C: CheckerRequestContext + ?Sized,
@@ -207,47 +254,134 @@ where
     request.source(origin.source_anchor()).span()
 }
 
-fn diagnostic_named_application<C>(
+/// Describes a generic parameter by its name.
+pub fn diagnostic_generic_parameter<C>(
     context: &C,
-    definition: NamedTypeSymbolId,
-    substitution: GenericSubstitutionId,
-    depth: usize,
+    parameter: AnySymbolId,
 ) -> Result<DiagnosticType, CheckerQueryError<C::UpstreamError>>
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(name) = available_diagnostic_value(context.member_name(definition.into_any()))? else {
-        return Ok(DiagnosticType::Unknown);
+    Ok(available_diagnostic_value(context.member_name(parameter))?
+        .flatten()
+        .map_or(DiagnosticType::Unknown, |name| {
+            DiagnosticType::TypeParameter(DiagnosticName::of(name))
+        }))
+}
+
+/// Whether a box type leaves this storage out, because it is the default one.
+pub fn is_default_storage<C>(context: &C, storage: TypeId) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let TypeData::Named {
+        definition: NamedTypeSymbolId::Struct(definition), ..
+    } = *context.semantic_values().type_data(storage)
+    else {
+        return false;
+    };
+
+    context.available_compiler_known_symbols().provider().heap_storage_policy() == Some(definition)
+}
+
+fn diagnostic_trait_application<C>(
+    context: &C,
+    application: TraitApplicationId,
+    budget: &mut usize,
+) -> Result<Option<DiagnosticNamedType>, CheckerQueryError<C::UpstreamError>>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let application = context.semantic_values().trait_application_data(application);
+
+    diagnostic_application(context, application.definition().into(), application.substitution(), budget)
+}
+
+fn diagnostic_application<C>(
+    context: &C,
+    definition: AnySymbolId,
+    substitution: GenericSubstitutionId,
+    budget: &mut usize,
+) -> Result<Option<DiagnosticNamedType>, CheckerQueryError<C::UpstreamError>>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let Some(path) = diagnostic_declaration_path(context, definition)? else {
+        return Ok(None);
+    };
+
+    let arguments = diagnostic_generic_arguments(context, substitution, budget)?;
+
+    Ok(Some(DiagnosticNamedType::new(path, arguments)))
+}
+
+pub(crate) fn diagnostic_generic_arguments<C>(
+    context: &C,
+    substitution: GenericSubstitutionId,
+    budget: &mut usize,
+) -> Result<Vec<DiagnosticTypeArgument>, CheckerQueryError<C::UpstreamError>>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    context
+        .semantic_values()
+        .generic_substitution_data(substitution)
+        .bindings()
+        .iter()
+        .map(|binding| diagnostic_generic_argument(context, binding.argument(), budget))
+        .collect()
+}
+
+/// Describes a generic argument in at most as many parts as `budget` has left.
+pub fn diagnostic_generic_argument<C>(
+    context: &C,
+    argument: GenericArgument,
+    budget: &mut usize,
+) -> Result<DiagnosticTypeArgument, CheckerQueryError<C::UpstreamError>>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    match argument {
+        GenericArgument::Type(ty) => diagnostic_type_within(context, ty, budget).map(DiagnosticTypeArgument::Type),
+        GenericArgument::Constant(term) => {
+            crate::portable_condition::constant_value(context, term, budget).map(DiagnosticTypeArgument::Constant)
+        }
+    }
+}
+
+/// Returns the path that names a type or a trait, when the declaration has a name to show.
+pub fn diagnostic_declaration_path<C>(
+    context: &C,
+    definition: AnySymbolId,
+) -> Result<Option<Vec<DiagnosticName>>, CheckerQueryError<C::UpstreamError>>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let Some(name) = available_diagnostic_value(context.member_name(definition))? else {
+        return Ok(None);
     };
 
     // A hidden compiler-owned type, such as the cursor of a consuming loop, has no ordinary member name.
     let Some(name) = name.or_else(|| {
+        let definition = match definition {
+            AnySymbolId::Struct(definition) => NamedTypeSymbolId::Struct(definition),
+            AnySymbolId::Union(definition) => NamedTypeSymbolId::Union(definition),
+            _ => return None,
+        };
+
         context
             .available_compiler_known_symbols()
             .provider()
             .internal_type_name(definition)
     }) else {
-        return Ok(DiagnosticType::Unknown);
+        return Ok(None);
     };
 
-    let Some(Some(key)) = available_diagnostic_value(context.symbol_key(definition.into_any()))? else {
-        return Ok(DiagnosticType::Unknown);
+    let Some(Some(key)) = available_diagnostic_value(context.symbol_key(definition))? else {
+        return Ok(None);
     };
 
-    let substitution = context.semantic_values().generic_substitution_data(substitution);
-
-    let path = diagnostic_symbol_path(key, name);
-
-    let arguments = substitution
-        .bindings()
-        .iter()
-        .map(|binding| match binding.argument() {
-            GenericArgument::Type(ty) => diagnostic_type_at_depth(context, ty, depth).map(DiagnosticTypeArgument::Type),
-            GenericArgument::Constant(_) => Ok(DiagnosticTypeArgument::Constant),
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-
-    Ok(DiagnosticType::Named(DiagnosticNamedType::new(path, arguments)))
+    Ok(Some(diagnostic_symbol_path(key, name)))
 }
 
 /// The path that names a declaration in a message. Constructors and lifecycle members are named after their type.

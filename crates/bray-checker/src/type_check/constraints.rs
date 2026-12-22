@@ -14,7 +14,7 @@ use crate::representation::representation_type;
 use super::ExpressionTypeExpectation;
 use super::array::inferred_byte_array_type;
 use super::dependencies::ExpressionTypeDependencies;
-use super::inference::{InferenceTypeId, TypeInferenceContext};
+use super::inference::{ExpectedType, InferenceTypeId, TypeInferenceContext};
 use super::literal::contextual_numeric_kind;
 use super::region::{ExpressionTypeRegions, ResultRegionKind};
 
@@ -85,7 +85,13 @@ pub(super) fn add_semantic_context_constraints<C>(
         (
             SemanticUnitContext::PredicateDefinition(_) | SemanticUnitContext::TargetGate(_),
             CheckerUnitRoot::Expression(expression),
-        ) => add_operand_expectation(request, Some(expression), Some(boolean), variables, inference),
+        ) => add_operand_expectation(
+            request,
+            Some(expression),
+            Some(ExpectedType::of_place(boolean)),
+            variables,
+            inference,
+        ),
         (
             SemanticUnitContext::Constraint(_) | SemanticUnitContext::ContractClause(_),
             CheckerUnitRoot::ExpressionSequence(block),
@@ -101,7 +107,13 @@ pub(super) fn add_semantic_context_constraints<C>(
                 .filter_map(|item| item.expression())
                 .filter(|expression| !request.is_contract_assertion(*expression))
             {
-                add_operand_expectation(request, Some(expression), Some(boolean), variables, inference);
+                add_operand_expectation(
+                    request,
+                    Some(expression),
+                    Some(ExpectedType::of_place(boolean)),
+                    variables,
+                    inference,
+                );
             }
         }
         (
@@ -169,15 +181,21 @@ where
             }
             BoundExpression::Block(block) => {
                 if let Some(block_variable) = block_variables.get(&block.block()).copied() {
-                    inference.unify(variable, block_variable, expression_id);
+                    inference.unify(variable, block_variable);
                 }
             }
             BoundExpression::Match(expression) => {
                 for arm in expression.arms() {
-                    add_operand_expectation(request, arm.guard(), Some(types.boolean), variables, inference);
+                    add_operand_expectation(
+                        request,
+                        arm.guard(),
+                        Some(ExpectedType::of_place(types.boolean)),
+                        variables,
+                        inference,
+                    );
 
                     if let Some(block_variable) = block_variables.get(&arm.body()).copied() {
-                        inference.unify(variable, block_variable, expression_id);
+                        inference.unify(variable, block_variable);
                     }
                 }
             }
@@ -185,7 +203,7 @@ where
                 if let Some(else_block) = expression.else_body()
                     && let Some(block_variable) = block_variables.get(&else_block).copied()
                 {
-                    inference.unify(variable, block_variable, expression_id);
+                    inference.unify(variable, block_variable);
                 } else if !valued_loops.contains(&expression.origin().source_anchor().syntax()) {
                     inference.add_evidence(variable, types.unit, expression_id);
                 }
@@ -194,12 +212,18 @@ where
                 if structured.kind() == BoundStructuredExpressionKind::Conditional =>
             {
                 for condition in structured.operands() {
-                    add_operand_expectation(request, Some(*condition), Some(types.boolean), variables, inference);
+                    add_operand_expectation(
+                        request,
+                        Some(*condition),
+                        Some(ExpectedType::of_place(types.boolean)),
+                        variables,
+                        inference,
+                    );
                 }
 
                 for block in structured.blocks() {
                     if let Some(block_variable) = block_variables.get(block).copied() {
-                        inference.unify(variable, block_variable, expression_id);
+                        inference.unify(variable, block_variable);
                     }
                 }
 
@@ -213,7 +237,7 @@ where
                 add_operand_expectation(
                     request,
                     structured.operands().first().copied(),
-                    Some(types.boolean),
+                    Some(ExpectedType::of_place(types.boolean)),
                     variables,
                     inference,
                 );
@@ -221,7 +245,7 @@ where
                 if let Some(else_block) = structured.blocks().get(1)
                     && let Some(block_variable) = block_variables.get(else_block).copied()
                 {
-                    inference.unify(variable, block_variable, expression_id);
+                    inference.unify(variable, block_variable);
                 } else if !valued_loops.contains(&structured.origin().source_anchor().syntax()) {
                     inference.add_evidence(variable, types.unit, expression_id);
                 }
@@ -234,7 +258,7 @@ where
                     && let Some(block) = structured.blocks().first()
                     && let Some(block_variable) = block_variables.get(block).copied()
                 {
-                    inference.unify(variable, block_variable, expression_id);
+                    inference.unify(variable, block_variable);
                 }
             }
             BoundExpression::Structured(structured)
@@ -243,7 +267,7 @@ where
                 if let Some(operand) = structured.operands().first()
                     && let Some(operand) = variables.get(operand).copied()
                 {
-                    inference.unify(variable, operand, expression_id);
+                    inference.unify(variable, operand);
                 }
             }
             BoundExpression::Structured(structured)
@@ -264,7 +288,7 @@ where
                 add_operand_expectation(
                     request,
                     structured.operands().first().copied(),
-                    Some(types.boolean),
+                    Some(ExpectedType::of_place(types.boolean)),
                     variables,
                     inference,
                 );
@@ -285,13 +309,19 @@ where
                     types.string
                 };
 
-                add_operand_expectation(request, message, Some(message_type), variables, inference);
+                add_operand_expectation(
+                    request,
+                    message,
+                    Some(ExpectedType::of_place(message_type)),
+                    variables,
+                    inference,
+                );
             }
             BoundExpression::Structured(structured) if structured.kind() == BoundStructuredExpressionKind::Panic => {
                 add_operand_expectation(
                     request,
                     structured.operands().first().copied(),
-                    Some(types.string),
+                    Some(ExpectedType::of_place(types.string)),
                     variables,
                     inference,
                 );
@@ -344,7 +374,7 @@ where
 pub(super) fn add_operand_expectation<C>(
     request: CheckerUnitView<'_, C>,
     expression: Option<BoundExpressionId>,
-    expected: Option<TypeId>,
+    expected: Option<ExpectedType>,
     variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
     inference: &mut TypeInferenceContext,
 ) where
@@ -356,7 +386,7 @@ pub(super) fn add_operand_expectation<C>(
 
     add_expectations(
         request,
-        [ExpressionTypeExpectation::new(expression, expected)],
+        [ExpressionTypeExpectation::expecting(expression, expected)],
         variables,
         inference,
     );
@@ -465,13 +495,16 @@ where
                 || contextual_numeric_kind(request, expectation.expression()).is_some();
 
             if present {
-                pending.push(ExpressionTypeExpectation::new(expectation.expression(), *contained));
+                pending.push(ExpressionTypeExpectation::expecting(
+                    expectation.expression(),
+                    expectation.expected().part(*contained),
+                ));
 
                 continue;
             }
         }
 
-        inference.add_expectation(variable, expectation.ty(), expectation.expression());
+        inference.add_expectation(variable, expectation.expected());
 
         // A function takes the type that its context expects. The check of the reference compares its signature with that.
         if contextual_variant || names_callable(expression) {
@@ -484,7 +517,7 @@ where
                     && borrow.borrow_kind() == Some(*kind)
                     && matches!(request.semantic_values().type_data(*target), TypeData::TraitView(_)) =>
             {
-                inference.replace_evidence(variable, expectation.ty());
+                inference.replace_evidence(variable, expectation.ty(), expectation.expression());
             }
             (
                 BoundExpression::StructConstruction(construction),
@@ -507,7 +540,9 @@ where
                         .iter()
                         .copied()
                         .zip(expected_elements.iter().copied())
-                        .map(|(expression, ty)| ExpressionTypeExpectation::new(expression, ty)),
+                        .map(|(expression, ty)| {
+                            ExpressionTypeExpectation::expecting(expression, expectation.expected().part(ty))
+                        }),
                 );
             }
             (BoundExpression::Structured(structured), TypeData::Array { element, .. })
@@ -523,15 +558,21 @@ where
 
                     let usize = representation_type(request, RepresentationRole::ScalarUsize);
 
-                    pending.push(ExpressionTypeExpectation::new(*value, *element));
+                    pending.push(ExpressionTypeExpectation::expecting(
+                        *value,
+                        expectation.expected().part(*element),
+                    ));
+
                     pending.push(ExpressionTypeExpectation::new(*count, usize));
                 } else {
+                    let element = expectation.expected().part(*element);
+
                     pending.extend(
                         structured
                             .operands()
                             .iter()
                             .copied()
-                            .map(|expression| ExpressionTypeExpectation::new(expression, *element)),
+                            .map(|expression| ExpressionTypeExpectation::expecting(expression, element)),
                     );
                 }
             }
@@ -543,7 +584,7 @@ where
                         .operands()
                         .first()
                         .copied()
-                        .map(|expression| ExpressionTypeExpectation::new(expression, expectation.ty())),
+                        .map(|expression| ExpressionTypeExpectation::expecting(expression, expectation.expected())),
                 );
             }
             _ => {}

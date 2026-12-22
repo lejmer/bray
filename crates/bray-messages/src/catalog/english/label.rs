@@ -93,6 +93,9 @@ const INVALID_RANGE_ELEMENT_TYPE: &[MessageTemplatePart] = &[MessageTemplatePart
 const INCOMPATIBLE_EXPRESSION_TYPE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this expression has the incompatible type",
 )];
+const DIFFERENT_VALUE_TYPE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this value has a different type than the first one",
+)];
 const SELECTION_FAILURE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("selection fails here")];
 const TRAIT_FULFILLMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text("trait fulfillment checked here")];
 
@@ -267,6 +270,7 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
             "this borrows a part of a packed value",
         )]),
         DiagnosticLabelKind::IncompatibleExpressionType => MessageTemplate::new(INCOMPATIBLE_EXPRESSION_TYPE),
+        DiagnosticLabelKind::DifferentValueType => MessageTemplate::new(DIFFERENT_VALUE_TYPE),
         DiagnosticLabelKind::SelectionFailure => MessageTemplate::new(SELECTION_FAILURE),
         DiagnosticLabelKind::TraitFulfillment => MessageTemplate::new(TRAIT_FULFILLMENT),
         DiagnosticLabelKind::IgnoredExpressionResult => MessageTemplate::new(&[MessageTemplatePart::Text(

@@ -31,6 +31,11 @@ impl DiagnosticArg {
     pub const fn actual_type(ty: DiagnosticType) -> Self {
         Self::new(DiagnosticArgName::ActualType, DiagnosticArgValue::Type(ty))
     }
+
+    /// Creates an argument for the type of the first of several values that need one type.
+    pub const fn first_value_type(ty: DiagnosticType) -> Self {
+        Self::new(DiagnosticArgName::FirstValueType, DiagnosticArgValue::Type(ty))
+    }
 }
 
 /// One source-visible named type retained by structured diagnostics.
@@ -68,8 +73,8 @@ impl DiagnosticNamedType {
 pub enum DiagnosticTypeArgument {
     /// A semantic type argument.
     Type(DiagnosticType),
-    /// A constant argument whose exact value is not available to diagnostics.
-    Constant,
+    /// A constant argument.
+    Constant(crate::DiagnosticCondition),
 }
 
 /// Locale-neutral semantic type categories used by structured diagnostics.
@@ -131,22 +136,38 @@ pub enum DiagnosticType {
     Named(DiagnosticNamedType),
     /// A type whose source-visible identity is unavailable.
     Unknown,
+    /// A part that is left out because the whole type is too large to show.
+    Elided,
     /// A generic type parameter.
-    TypeParameter,
+    TypeParameter(crate::DiagnosticName),
     /// The contextual `Self` type.
     ContextualSelf,
-    /// A type-valued member projection.
-    TypeValuedMember,
-    /// A tuple with the supplied element count.
-    Tuple(u64),
+    /// A type that the implementation of a trait names.
+    TypeValuedMember {
+        /// The type that implements the trait.
+        subject: Box<Self>,
+        /// The trait with its generic arguments.
+        application: DiagnosticNamedType,
+        /// The member that names the type.
+        member: crate::DiagnosticName,
+    },
+    /// A tuple with its element types in order.
+    Tuple(Vec<Self>),
     /// A fixed-size array.
-    Array,
+    Array {
+        /// The type of each element.
+        element: Box<Self>,
+        /// The number of elements.
+        length: Box<crate::DiagnosticCondition>,
+    },
+    /// An array whose length its type does not say.
+    FlexibleArray(Box<Self>),
     /// A dynamically sized slice.
-    Slice,
+    Slice(Box<Self>),
     /// A lazy homogeneous generator.
-    Generator,
+    Generator(Box<Self>),
     /// A nullable type.
-    Nullable,
+    Nullable(Box<Self>),
     /// A borrowed type.
     Borrow {
         /// Shared or mutable access to the target.
@@ -155,9 +176,14 @@ pub enum DiagnosticType {
         target: Box<Self>,
     },
     /// A dynamically dispatched trait view.
-    TraitView,
+    TraitView(DiagnosticNamedType),
     /// An owned indirection type.
-    OwnedIndirection,
+    OwnedIndirection {
+        /// The storage, unless it is the default one.
+        storage: Option<Box<Self>>,
+        /// The type of the value inside.
+        target: Box<Self>,
+    },
     /// A callable type.
     Callable {
         /// Parameters in declaration order.
@@ -178,6 +204,7 @@ pub enum DiagnosticType {
 }
 
 impl DiagnosticType {
-    /// Maximum nested type expansion retained by diagnostic converters.
-    pub const NESTING_LIMIT: usize = 256;
+    /// The most parts that diagnostic converters describe of one type. Two uses of one part can double a type at each
+    /// level, so the depth alone does not bound its size.
+    pub const PART_LIMIT: usize = 256;
 }

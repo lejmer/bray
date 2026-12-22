@@ -1,8 +1,6 @@
 use bray_bound_tree::{BoundReferenceTarget, StorageProjection};
-use bray_diagnostics::{
-    DiagnosticCondition as Condition, DiagnosticConditionProjection as Projection, DiagnosticTypeArgument,
-};
-use bray_symbols::{AnySymbolId, ConstantValueKind, GenericArgument};
+use bray_diagnostics::{DiagnosticCondition as Condition, DiagnosticConditionProjection as Projection};
+use bray_symbols::{AnySymbolId, ConstantValueKind};
 
 use crate::diagnostic::declaration_path;
 use crate::{CheckerQueryResult, CheckerRequestContext, ExecutionCondition, PlaceRoot, ValueName, ValueOrigin};
@@ -163,18 +161,7 @@ fn application<C: CheckerRequestContext + ?Sized>(
     arguments: &[ExecutionCondition],
     budget: &mut usize,
 ) -> Outcome<C> {
-    let selected = scope.context().semantic_values().generic_substitution_data(substitution);
-
-    let types = selected
-        .bindings()
-        .iter()
-        .map(|binding| match binding.argument() {
-            GenericArgument::Type(ty) => {
-                crate::diagnostic::diagnostic_type(scope.context(), ty).map(DiagnosticTypeArgument::Type)
-            }
-            GenericArgument::Constant(_) => Ok(DiagnosticTypeArgument::Constant),
-        })
-        .collect::<Result<_, _>>()?;
+    let types = crate::diagnostic::diagnostic_generic_arguments(scope.context(), substitution, budget)?;
 
     Ok(Condition::Application {
         path: declaration_path(scope.context(), symbol)?,
@@ -271,6 +258,15 @@ fn projection_value<C: CheckerRequestContext + ?Sized>(
         StorageProjection::NullableValue => Projection::NullableValue,
         _ => unreachable!("a value's component has a name of its own: {value:?}"),
     })
+}
+
+/// Describes a constant that a type contains, in at most as many parts as `budget` has left.
+pub(crate) fn constant_value<C: CheckerRequestContext + ?Sized>(
+    context: &C,
+    term: bray_symbols::ConstantTermId,
+    budget: &mut usize,
+) -> Outcome<C> {
+    term_value(&Scope { context, arguments: &[] }, term, budget)
 }
 
 fn term_value<C: CheckerRequestContext + ?Sized>(

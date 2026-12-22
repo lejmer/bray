@@ -3,7 +3,7 @@ use std::{num::NonZeroU16, sync::Arc};
 use bray_base::{Cancellation, shared_slice};
 use bray_compiler_known::{IntegerRepresentation, RepresentationRole};
 use bray_declarations::SyntaxAnchor;
-use bray_diagnostics::DiagnosticResult;
+use bray_diagnostics::{DiagnosticResult, DiagnosticType};
 use bray_source::SourceSpan;
 use bray_symbols::{
     AvailableCompilerKnownSymbols, DeclarationExpressionTemplate, DirectiveSurface, GenericParameterSymbolId,
@@ -311,6 +311,9 @@ pub trait TypeRepresentationContext: Sync {
 
     /// Returns compiler-known identities available for the selected target.
     fn available_compiler_known_symbols(&self) -> &AvailableCompilerKnownSymbols;
+
+    /// Describes a type for a diagnostic.
+    fn diagnostic_type(&self, ty: TypeId) -> CheckerQueryResult<DiagnosticType, Self::UpstreamError>;
 
     /// Returns one named type definition and its dependency diagnostics.
     fn type_definition(

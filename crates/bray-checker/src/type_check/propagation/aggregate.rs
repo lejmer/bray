@@ -7,7 +7,7 @@ use bray_symbols::{GenericArgument, TypeData, TypeId};
 use super::super::array::array_length;
 use super::super::constraints::add_operand_expectation;
 use super::super::dependencies::ExpressionTypeDependencies;
-use super::super::inference::{InferenceTypeId, TypeInferenceContext};
+use super::super::inference::{ExpectationOrigin, ExpectedType, InferenceTypeId, SourcedType, TypeInferenceContext};
 use super::super::region::{ExpressionTypeRegions, ResultRegionKind};
 use crate::representation::{representation_type, representation_union_type, type_representation};
 use crate::{CheckerRequestContext, CheckerUnitView};
@@ -32,6 +32,8 @@ pub(super) fn infer_tuple<C>(
         return;
     };
 
+    let elements = elements.into_iter().map(|element| element.ty);
+
     let ty = request.semantic_values().intern_type(TypeData::tuple(elements)).unwrap_or_else(|error| {
         panic!(
             "The canonical semantic value store rejected a construction or lookup operation. in infer_tuple: {error:?}"
@@ -55,13 +57,13 @@ pub(super) fn infer_array<C>(
         return;
     };
 
-    let expected = contextual_container_element(request, variable, inference, array_element);
-
-    if let Some((_, element)) = expected {
+    if let Some((_, element)) = contextual_container_element(request, variable, inference, array_element) {
         for &operand in operands {
             add_operand_expectation(request, Some(operand), Some(element), variables, inference);
         }
     }
+
+    expect_type_of_known_element(request, operands, variables, types, inference);
 
     let Some(elements) = aggregate_elements(operands, variables, inference) else {
         return;
@@ -73,17 +75,23 @@ pub(super) fn infer_array<C>(
         return;
     };
 
-    let Some((&element, remaining)) = elements.split_first() else {
+    // An element that never has a value does not decide the type of the others.
+    let Some(&first) = elements.iter().find(|element| element.ty != types.never).or(elements.first()) else {
         return;
     };
 
-    for &operand in operands.iter().skip(1) {
-        add_operand_expectation(request, Some(operand), Some(element), variables, inference);
-    }
+    if let Some(&different) = elements
+        .iter()
+        .find(|element| element.ty != first.ty && element.ty != types.never)
+    {
+        inference.add_value_conflict(first, different);
 
-    if remaining.iter().any(|candidate| *candidate != element) {
+        add_recovered_aggregate(expression_id, variables, types, inference);
+
         return;
     }
+
+    let element = first.ty;
 
     let length = array_length(request, operands.len());
 
@@ -94,6 +102,45 @@ pub(super) fn infer_array<C>(
     });
 
     add_aggregate_evidence(expression_id, ty, operands, variables, inference);
+}
+
+/// Expects the type of the first element that has one of the elements that have none yet, such as literals.
+fn expect_type_of_known_element<C>(
+    request: CheckerUnitView<'_, C>,
+    operands: &[BoundExpressionId],
+    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    types: &ExpressionTypeDependencies,
+    inference: &mut TypeInferenceContext,
+) where
+    C: CheckerRequestContext + ?Sized,
+{
+    let mut evidence = |operand| {
+        let variable = variables.get(&operand).copied()?;
+
+        inference.sourced_evidence(variable)
+    };
+
+    let Some(known) = operands
+        .iter()
+        .find_map(|&operand| evidence(operand).filter(|known| known.ty != types.never && known.ty != types.error))
+    else {
+        return;
+    };
+
+    let open = operands
+        .iter()
+        .copied()
+        .filter(|&operand| evidence(operand).is_none())
+        .collect::<Vec<_>>();
+
+    let expected = ExpectedType {
+        ty: known.ty,
+        origin: ExpectationOrigin::Value(known.site),
+    };
+
+    for operand in open {
+        add_operand_expectation(request, Some(operand), Some(expected), variables, inference);
+    }
 }
 
 pub(super) fn infer_repeated_array<C>(
@@ -120,7 +167,7 @@ pub(super) fn infer_repeated_array<C>(
     let mut is_recovered = length == Some(None);
 
     if let Some(variable) = variables.get(count).copied() {
-        inference.add_expectation(variable, usize, *count);
+        inference.add_expectation(variable, ExpectedType::of_place(usize));
         is_recovered |= inference.is_recovered(variable);
     }
 
@@ -138,7 +185,7 @@ pub(super) fn infer_repeated_array<C>(
     let Some(Some(length)) = length else {
         // Cooperating constant checking supplies the count after operation selection.
         if let Some((ty, _)) = expected {
-            add_aggregate_evidence(expression_id, ty, operands, variables, inference);
+            add_aggregate_evidence(expression_id, ty.ty, operands, variables, inference);
         }
 
         return;
@@ -158,7 +205,7 @@ pub(super) fn infer_repeated_array<C>(
             return;
         };
 
-        element
+        element.ty
     } else {
         element
     };
@@ -176,6 +223,7 @@ pub(super) fn infer_range<C>(
     expression_id: BoundExpressionId,
     operands: &[BoundExpressionId],
     variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    types: &ExpressionTypeDependencies,
     inference: &mut TypeInferenceContext,
 ) where
     C: CheckerRequestContext + ?Sized,
@@ -196,20 +244,22 @@ pub(super) fn infer_range<C>(
         let Some(element) = request.available_compiler_known_symbols().unary_representation_argument(
             request.semantic_values(),
             RepresentationRole::Range,
-            range,
+            range.ty,
         ) else {
             return;
         };
 
+        let element = range.part(element);
+
         if let Some(start) = variables.get(start).copied() {
-            inference.add_expectation(start, element, expression_id);
+            inference.add_expectation(start, element);
         }
 
         if let Some(end) = variables.get(end).copied() {
-            inference.add_expectation(end, element, expression_id);
+            inference.add_expectation(end, element);
         }
 
-        inference.add_evidence(variable, range, expression_id);
+        inference.add_evidence(variable, range.ty, expression_id);
 
         return;
     }
@@ -222,11 +272,17 @@ pub(super) fn infer_range<C>(
         return;
     };
 
-    inference.unify(start_variable, end_variable, expression_id);
+    inference.unify(start_variable, end_variable);
 
-    let Some(element) = inference.evidence(start_variable).or_else(|| inference.evidence(end_variable)) else {
+    let Some(element) = inference.evidence(start_variable) else {
         return;
     };
+
+    if inference.is_recovered(start_variable) {
+        add_recovered_aggregate(expression_id, variables, types, inference);
+
+        return;
+    }
 
     let Some(range) = request
         .available_compiler_known_symbols()
@@ -240,10 +296,6 @@ pub(super) fn infer_range<C>(
     };
 
     inference.add_evidence(variable, range, expression_id);
-
-    if inference.is_recovered(start_variable) || inference.is_recovered(end_variable) {
-        inference.mark_recovered(variable);
-    }
 }
 
 pub(super) fn infer_general_generator<C>(
@@ -266,8 +318,8 @@ pub(super) fn infer_general_generator<C>(
         return;
     };
 
-    if let Some((_, element)) = contextual_container_element(request, variable, inference, generator_element) {
-        inference.add_expectation(result_variable, element, expression_id);
+    if let Some((_, element)) = expected_container_element(request, variable, inference, generator_element) {
+        inference.add_expectation(result_variable, element);
     }
 
     let Some(element) = inference.evidence(result_variable) else {
@@ -316,7 +368,7 @@ pub(super) fn infer_catch<C>(
     let expected = expected_result_success(request, variable, inference);
 
     if let Some(expected) = expected {
-        inference.add_expectation(success, expected, expression_id);
+        inference.add_expectation(success, expected);
     }
 
     let Some(success_type) = inference.evidence(success) else {
@@ -325,7 +377,7 @@ pub(super) fn infer_catch<C>(
 
     // A diverging operand satisfies the expected success type at the catch merge.
     let success_type = match expected {
-        Some(expected) if success_type == types.never => expected,
+        Some(expected) if success_type == types.never => expected.ty,
         _ => success_type,
     };
 
@@ -341,17 +393,20 @@ pub(super) fn expected_result_success<C>(
     request: CheckerUnitView<'_, C>,
     variable: InferenceTypeId,
     inference: &mut TypeInferenceContext,
-) -> Option<TypeId>
+) -> Option<ExpectedType>
 where
     C: CheckerRequestContext + ?Sized,
 {
     let is_result = |ty| type_representation(request, ty) == Some(RepresentationRole::Result);
 
-    let expected = inference
-        .unique_matching_expectation(variable, is_result)
-        .or_else(|| inference.evidence(variable).filter(|ty| is_result(*ty)))?;
+    let expected = inference.unique_matching_expectation(variable, is_result).or_else(|| {
+        inference
+            .evidence(variable)
+            .filter(|ty| is_result(*ty))
+            .map(ExpectedType::of_place)
+    })?;
 
-    let data = request.semantic_values().type_data(expected);
+    let data = request.semantic_values().type_data(expected.ty);
 
     let TypeData::Named { substitution, .. } = data else {
         return None;
@@ -360,7 +415,7 @@ where
     let substitution = request.semantic_values().generic_substitution_data(*substitution);
 
     match substitution.bindings().first().map(|binding| binding.argument()) {
-        Some(GenericArgument::Type(success)) => Some(success),
+        Some(GenericArgument::Type(success)) => Some(expected.part(success)),
         Some(GenericArgument::Constant(_)) | None => None,
     }
 }
@@ -383,8 +438,8 @@ pub(super) fn infer_array_generator<C>(
     };
 
     if let Some((ty, element)) = contextual_container_element(request, variable, inference, array_element) {
-        inference.add_expectation(result_variable, element, expression_id);
-        inference.add_evidence(variable, ty, expression_id);
+        inference.add_expectation(result_variable, element);
+        inference.add_evidence(variable, ty.ty, expression_id);
 
         return;
     }
@@ -413,23 +468,30 @@ pub(super) fn contextual_container_element<C>(
     variable: InferenceTypeId,
     inference: &mut TypeInferenceContext,
     element: fn(&TypeData) -> Option<TypeId>,
-) -> Option<(TypeId, TypeId)>
+) -> Option<(ExpectedType, ExpectedType)>
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let expected = inference.unique_matching_expectation(variable, |ty| {
-        let data = request.semantic_values().type_data(ty);
+    expected_container_element(request, variable, inference, element).or_else(|| {
+        let container = ExpectedType::of_place(inference.evidence(variable)?);
 
-        element(data).is_some()
-    });
+        element(request.semantic_values().type_data(container.ty)).map(|element| (container, container.part(element)))
+    })
+}
 
-    let expected = expected.or_else(|| inference.evidence(variable));
+fn expected_container_element<C>(
+    request: CheckerUnitView<'_, C>,
+    variable: InferenceTypeId,
+    inference: &mut TypeInferenceContext,
+    element: fn(&TypeData) -> Option<TypeId>,
+) -> Option<(ExpectedType, ExpectedType)>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let element = |ty| element(request.semantic_values().type_data(ty));
+    let container = inference.unique_matching_expectation(variable, |ty| element(ty).is_some())?;
 
-    let expected = expected?;
-
-    let data = request.semantic_values().type_data(expected);
-
-    element(data).map(|element| (expected, element))
+    element(container.ty).map(|element| (container, container.part(element)))
 }
 
 const fn generator_element(data: &TypeData) -> Option<TypeId> {
@@ -503,14 +565,14 @@ fn aggregate_elements(
             return Some(AggregateElements::Recovered);
         }
 
-        elements.push(inference.evidence(variable)?);
+        elements.push(inference.sourced_evidence(variable)?);
     }
 
     Some(AggregateElements::Known(elements))
 }
 
 enum AggregateElements {
-    Known(Vec<TypeId>),
+    Known(Vec<SourcedType>),
     Recovered,
 }
 
@@ -546,7 +608,7 @@ fn add_aggregate_evidence(
             .is_none_or(|operand| inference.is_recovered(operand))
     });
 
-    inference.add_evidence(variable, ty, expression_id);
+    inference.derive_evidence(variable, ty, expression_id);
 
     if recovered {
         inference.mark_recovered(variable);

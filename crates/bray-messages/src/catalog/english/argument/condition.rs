@@ -1,6 +1,6 @@
 use bray_diagnostics::{
     DiagnosticCondition, DiagnosticConditionProjection, DiagnosticConstantOperation, DiagnosticContractObligation,
-    DiagnosticContractObligationKind, DiagnosticName, DiagnosticTypeArgument, bounded_snippet,
+    DiagnosticContractObligationKind, DiagnosticName, bounded_snippet,
 };
 
 pub(super) fn format_witness_transfer(failure: &bray_diagnostics::DiagnosticWitnessTransfer) -> String {
@@ -53,23 +53,10 @@ pub(crate) fn format_condition(condition: &DiagnosticCondition) -> String {
         DiagnosticCondition::Result => "result".to_owned(),
         DiagnosticCondition::Argument(ordinal) => format!("argument {}", u64::from(*ordinal) + 1),
         DiagnosticCondition::Application { path, types, arguments } => {
-            let mut name = format_path(path);
-
-            if !types.is_empty() {
-                let types = types
-                    .iter()
-                    .map(|argument| match argument {
-                        DiagnosticTypeArgument::Type(ty) => super::source::format_english_type(ty),
-                        DiagnosticTypeArgument::Constant => "...".to_owned(),
-                    })
-                    .collect::<Vec<_>>()
-                    .join(", ");
-
-                name.push_str(&format!("<{types}>"));
-            }
-
             format!(
-                "{name}({})",
+                "{}{}({})",
+                format_path(path),
+                super::source::format_english_type_arguments(types),
                 arguments.iter().map(format_condition).collect::<Vec<_>>().join(", ")
             )
         }

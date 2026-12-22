@@ -17,7 +17,7 @@ use super::constraints::{
     block_expectations,
 };
 use super::dependencies::ExpressionTypeDependencies;
-use super::inference::{InferenceTypeId, TypeConflict, TypeInferenceContext};
+use super::inference::{InferenceTypeId, SourcedType, TypeConflicts, TypeInferenceContext};
 use super::literal::{adapt_contextual_literals, apply_defaults};
 use super::propagation::propagate_dynamic_constraints;
 use super::region::{ExpressionTypeRegions, initialize_expression_type_regions};
@@ -43,7 +43,7 @@ impl<T> SessionProgress<T> {
 
 pub(super) struct FinishedExpressionTypes {
     pub(super) results: Vec<(BoundExpressionId, ExpressionTypeResult)>,
-    pub(super) conflicts: Vec<TypeConflict>,
+    pub(super) conflicts: TypeConflicts,
     pub(super) unresolved: Vec<BoundExpressionId>,
     pub(super) inferred_byte_initializers: Vec<BoundExpressionId>,
     pub(super) callable_result_type: Option<TypeId>,
@@ -210,7 +210,7 @@ where
             panic!("expression {:?} must have a committed node and inference input", expression);
         };
 
-        self.inference.replace_evidence(variable, ty);
+        self.inference.replace_evidence(variable, ty, expression);
     }
 
     fn apply_evidence(&mut self, evidence: ExpressionTypeEvidence) {
@@ -246,7 +246,9 @@ where
     ) -> Option<TypeId> {
         let variable = self.variables.get(&expression).copied()?;
 
-        self.inference.unique_matching_expectation(variable, is_match)
+        self.inference
+            .unique_matching_expectation(variable, is_match)
+            .map(|expected| expected.ty)
     }
 
     pub(crate) fn preview(&mut self) -> CheckedExpressionTypes {
@@ -365,8 +367,9 @@ where
                         continue;
                     };
 
-                    self.inference
-                        .add_directional_conflict(expression, result_type, self.types.unit);
+                    let unit = SourcedType { site: expression.into(), ty: self.types.unit };
+
+                    self.inference.add_place_conflict(unit, result_type);
 
                     self.inference.mark_recovered(variable);
                 }

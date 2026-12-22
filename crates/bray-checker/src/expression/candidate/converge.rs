@@ -10,7 +10,7 @@ use bray_diagnostics::{
 use bray_symbols::{CallableSignatureQuery, GenericConstraintsQuery, GenericTypeConstraintsQuery, TypeData};
 
 use super::super::built_in_operator::{self};
-use crate::type_check::{ExpressionTypeSession, SessionProgress};
+use crate::type_check::{ExpressionTypeSession, SessionProgress, has_reported_part};
 use crate::{
     CallableCandidate, CallableSelectionRequest, CandidateSelection, CheckerOutcome, CheckerQueryError,
     CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView,
@@ -196,6 +196,8 @@ where
 pub(in crate::expression) fn final_selections<C>(
     request: CheckerUnitView<'_, C>,
     types: &bray_bound_tree::CheckedExpressionTypes,
+    type_diagnostics: &mut DiagnosticBag,
+    name_diagnostics: &DiagnosticBag,
     prepared: &PreparedExpressions,
 ) -> crate::CheckerQueryResult<Option<(Vec<SemanticSelectionEntry>, DiagnosticBag)>, C::UpstreamError>
 where
@@ -233,13 +235,28 @@ where
             CheckerOutcome::Complete(result) => {
                 let (selection, selection_diagnostics) = result.into_parts();
 
-                match materialized.rejection_hint {
-                    Some(rejection) => {
-                        for diagnostic in selection_diagnostics {
+                let is_argument_reported = has_reported_argument(
+                    request,
+                    types,
+                    || type_diagnostics.errors().chain(name_diagnostics.errors()),
+                    prepared_call,
+                );
+
+                for diagnostic in selection_diagnostics {
+                    let is_rejected = diagnostic.kind() == DiagnosticKind::CheckingNoApplicableCandidate;
+
+                    match materialized.rejection_hint {
+                        Some(rejection) => {
+                            if is_rejected {
+                                remove_missing_argument_types(request, type_diagnostics, prepared_call);
+                            }
+
                             diagnostics.add(explained(request, diagnostic, rejection)?);
                         }
+                        // Nothing says which types the call needs while an argument has none.
+                        None if is_rejected && is_argument_reported => {}
+                        None => diagnostics.add(diagnostic),
                     }
-                    None => diagnostics.add_range(selection_diagnostics),
                 }
 
                 if let CandidateSelection::Selected(selection) = selection {
@@ -259,6 +276,70 @@ where
     entries.extend(built_in_operator::selections(request, types, prepared.built_in_operators()));
 
     Ok(Some((entries, diagnostics)))
+}
+
+/// Removes the errors about arguments without a type from a call that was rejected for another reason. The call would
+/// have given those arguments their types.
+fn remove_missing_argument_types<C>(
+    request: CheckerUnitView<'_, C>,
+    type_diagnostics: &mut DiagnosticBag,
+    prepared: &PreparedCall,
+) where
+    C: CheckerRequestContext + ?Sized,
+{
+    let arguments = call_arguments(request, prepared)
+        .map(|argument| Some(crate::diagnostic::expression_span(request, argument)))
+        .collect::<Vec<_>>();
+
+    let is_missing_type = |diagnostic: &Diagnostic| {
+        diagnostic.kind() == DiagnosticKind::CheckingCannotInferExpressionType
+            && arguments.contains(&diagnostic.primary_span())
+    };
+
+    if type_diagnostics.iter().any(is_missing_type) {
+        *type_diagnostics = std::mem::take(type_diagnostics)
+            .into_iter()
+            .filter(|diagnostic| !is_missing_type(diagnostic))
+            .collect();
+    }
+}
+
+fn call_arguments<'unit, C>(
+    request: CheckerUnitView<'unit, C>,
+    prepared: &PreparedCall,
+) -> impl Iterator<Item = bray_bound_tree::BoundExpressionId> + 'unit
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let arguments = match request.view().expression(prepared.expression) {
+        Some(BoundExpression::Call(call)) => call.arguments(),
+        _ => &[],
+    };
+
+    arguments.iter().map(bray_bound_tree::BoundArgument::expression)
+}
+
+/// Whether an argument of a call has no type because of an error that is already reported.
+fn has_reported_argument<'diagnostics, C, Errors>(
+    request: CheckerUnitView<'_, C>,
+    types: &bray_bound_tree::CheckedExpressionTypes,
+    errors: impl Fn() -> Errors,
+    prepared: &PreparedCall,
+) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+    Errors: Iterator<Item = &'diagnostics Diagnostic>,
+{
+    call_arguments(request, prepared).any(|argument| {
+        let bound = request.view().expression(argument);
+
+        // Name binding reports what it could not bind. A name that could be a variant is reported when no type is
+        // found that has the variant.
+        bound.is_some_and(BoundExpression::is_recovered)
+            || types.expression(argument).is_none_or(|result| result.is_recovered())
+                && (matches!(bound, Some(BoundExpression::UnqualifiedVariant(_)))
+                    || has_reported_part(request, argument, errors()))
+    })
 }
 
 /// Explains a call that found no candidate because the constraints of a candidate were disproven. A type condition

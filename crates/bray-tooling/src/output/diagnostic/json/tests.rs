@@ -943,6 +943,62 @@ fn json_output_preserves_bounded_pattern_missing_cases() {
 }
 
 #[test]
+fn json_output_preserves_the_parts_of_types() {
+    let expected = DiagnosticType::OwnedIndirection {
+        storage: None,
+        target: Box::new(DiagnosticType::TraitView(DiagnosticNamedType::new(
+            [bray_testing::diagnostic_name("Sink")],
+            [DiagnosticTypeArgument::Constant(
+                bray_diagnostics::DiagnosticCondition::Unknown,
+            )],
+        ))),
+    };
+
+    let actual = DiagnosticType::Tuple(vec![
+        DiagnosticType::TypeParameter(bray_testing::diagnostic_name("T")),
+        DiagnosticType::Array {
+            element: Box::new(DiagnosticType::U8),
+            length: Box::new(bray_diagnostics::DiagnosticCondition::Unknown),
+        },
+    ]);
+
+    let diagnostics = DiagnosticBag::from(vec![
+        Diagnostic::new(
+            DiagnosticId::new(0),
+            DiagnosticKind::CheckingIncompatibleExpressionType,
+            SeverityKind::Error,
+        )
+        .with_arg(DiagnosticArg::expected_type(expected))
+        .with_arg(DiagnosticArg::actual_type(actual)),
+    ]);
+
+    let mut output = Vec::new();
+
+    write_json_diagnostics(&diagnostics, None, &mut output)
+        .unwrap_or_else(|error| panic!("JSON diagnostics should write: {error:?}"));
+
+    let output: serde_json::Value =
+        serde_json::from_slice(&output).unwrap_or_else(|error| panic!("JSON diagnostics should parse: {error:?}"));
+
+    let arguments = &output["diagnostics"][0]["args"];
+    let expected = &arguments[0]["value"]["value"];
+
+    assert_eq!(expected["kind"], "owned_indirection");
+    assert!(expected["storage"].is_null());
+    assert_eq!(expected["target"]["kind"], "trait_view");
+    assert_eq!(expected["target"]["path"][0], "Sink");
+    assert_eq!(expected["target"]["arguments"][0]["kind"], "constant");
+
+    let actual = &arguments[1]["value"]["value"];
+
+    assert_eq!(actual["kind"], "tuple");
+    assert_eq!(actual["elements"][0]["name"], "T");
+    assert_eq!(actual["elements"][1]["kind"], "array");
+    assert_eq!(actual["elements"][1]["target"]["kind"], "u8");
+    assert!(actual["elements"][1]["length"].is_object());
+}
+
+#[test]
 fn json_output_preserves_propagation_and_array_cardinality_causes() {
     let diagnostics = DiagnosticBag::from(vec![
         Diagnostic::new(
@@ -952,7 +1008,7 @@ fn json_output_preserves_propagation_and_array_cardinality_causes() {
         )
         .with_arg(DiagnosticArg::propagation_problem(
             DiagnosticPropagationProblem::NullableBoundaryUnavailable {
-                operand: DiagnosticType::Nullable,
+                operand: DiagnosticType::Nullable(Box::new(DiagnosticType::U8)),
                 available_boundaries: vec![DiagnosticType::I32].into_boxed_slice(),
             },
         )),

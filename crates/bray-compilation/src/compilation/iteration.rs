@@ -1001,10 +1001,7 @@ mod tests {
             "}\n",
         ));
 
-        assert_goal_state_diagnostic_kind(
-            mismatched.check_diagnostics(),
-            DiagnosticKind::CheckingIncompatibleExpressionType,
-        );
+        assert_goal_state_diagnostic_kind(mismatched.check_diagnostics(), DiagnosticKind::CheckingDifferentValueTypes);
 
         let invalid_type = compilation(concat!(
             "module app;\n",

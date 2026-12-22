@@ -6,8 +6,11 @@ use bray_source::{SourceInputKind, SourceLocation, SourceOrigin, SourceSpan};
 use std::fmt::{Display, Write as _};
 use std::path::Path;
 
+/// Separates the element type of an array type from its length, as in source.
+const ARRAY_LENGTH_SEPARATOR: char = ';';
+
 pub(super) fn format_english_type(ty: &bray_diagnostics::DiagnosticType) -> String {
-    use bray_diagnostics::{DiagnosticType, DiagnosticTypeArgument};
+    use bray_diagnostics::DiagnosticType;
 
     match ty {
         DiagnosticType::Error => "error type".to_owned(),
@@ -36,41 +39,52 @@ pub(super) fn format_english_type(ty: &bray_diagnostics::DiagnosticType) -> Stri
         DiagnosticType::C64 => "c64".to_owned(),
         DiagnosticType::C128 => "c128".to_owned(),
         DiagnosticType::C256 => "c256".to_owned(),
-        DiagnosticType::Named(named) => {
-            let path = join_text(named.path(), ".");
-
-            if named.arguments().is_empty() {
-                return path;
-            }
-
-            let arguments = named
-                .arguments()
-                .iter()
-                .map(|argument| match argument {
-                    DiagnosticTypeArgument::Type(ty) => format_english_type(ty),
-                    DiagnosticTypeArgument::Constant => String::from("<const>"),
-                })
-                .collect::<Vec<_>>()
-                .join(", ");
-
-            format!("{path}<{arguments}>")
-        }
+        DiagnosticType::Named(named) => format_named(named),
         DiagnosticType::Unknown => "unknown type".to_owned(),
-        DiagnosticType::TypeParameter => "type parameter".to_owned(),
+        DiagnosticType::Elided => "...".to_owned(),
+        DiagnosticType::TypeParameter(name) => name.to_string(),
         DiagnosticType::ContextualSelf => "Self".to_owned(),
-        DiagnosticType::TypeValuedMember => "type-valued member".to_owned(),
-        DiagnosticType::Tuple(1) => "tuple type with 1 element".to_owned(),
-        DiagnosticType::Tuple(count) => format!("tuple type with {count} elements"),
-        DiagnosticType::Array => "array type".to_owned(),
-        DiagnosticType::Slice => "slice type".to_owned(),
-        DiagnosticType::Generator => "generator type".to_owned(),
-        DiagnosticType::Nullable => "nullable type".to_owned(),
+        DiagnosticType::TypeValuedMember { subject, application, member } => {
+            format!("{}({}).{member}", format_postfix_operand(subject), format_named(application))
+        }
+        DiagnosticType::Tuple(elements) => match elements.as_slice() {
+            [element] => format!("({},)", format_english_type(element)),
+            elements => {
+                let elements = elements.iter().map(format_english_type).collect::<Vec<_>>();
+
+                format!("({})", elements.join(", "))
+            }
+        },
+        DiagnosticType::Array { element, length } => {
+            format!(
+                "[{}{ARRAY_LENGTH_SEPARATOR} {}]",
+                format_english_type(element),
+                super::condition::format_condition(length)
+            )
+        }
+        DiagnosticType::FlexibleArray(element) => {
+            format!("[{}{ARRAY_LENGTH_SEPARATOR} ..]", format_english_type(element))
+        }
+        DiagnosticType::Slice(element) => format!("[{}]", format_english_type(element)),
+        DiagnosticType::Generator(element) => format!("generator of {}", format_english_type(element)),
+        DiagnosticType::Nullable(value) => format!("{}?", format_postfix_operand(value)),
         DiagnosticType::Borrow { kind, target } => match kind {
             bray_diagnostics::DiagnosticBorrowKind::Shared => format!("&{}", format_english_type(target)),
             bray_diagnostics::DiagnosticBorrowKind::Mutable => format!("&mut {}", format_english_type(target)),
         },
-        DiagnosticType::TraitView => "trait view type".to_owned(),
-        DiagnosticType::OwnedIndirection => "owned indirection type".to_owned(),
+        DiagnosticType::TraitView(application) => format!("view {}", format_named(application)),
+        DiagnosticType::OwnedIndirection { storage: Some(storage), target } => {
+            format!("box[{}] {}", format_english_type(storage), format_english_type(target))
+        }
+        DiagnosticType::OwnedIndirection { storage: None, target } => {
+            let target = format_english_type(target);
+
+            // Source reads a bracket right after `box` as the storage.
+            match target.starts_with('[') {
+                true => format!("box ({target})"),
+                false => format!("box {target}"),
+            }
+        }
         DiagnosticType::Callable {
             parameters,
             variadic,
@@ -80,6 +94,50 @@ pub(super) fn format_english_type(ty: &bray_diagnostics::DiagnosticType) -> Stri
             trust,
             abi,
         } => format_english_callable_type(parameters, *variadic, result, *constness, *execution, *trust, *abi),
+    }
+}
+
+fn format_named(named: &bray_diagnostics::DiagnosticNamedType) -> String {
+    format!(
+        "{}{}",
+        join_text(named.path(), "."),
+        format_english_type_arguments(named.arguments())
+    )
+}
+
+/// Formats generic arguments with their angle brackets, or nothing when there are none.
+pub(super) fn format_english_type_arguments(arguments: &[bray_diagnostics::DiagnosticTypeArgument]) -> String {
+    use bray_diagnostics::DiagnosticTypeArgument;
+
+    if arguments.is_empty() {
+        return String::new();
+    }
+
+    let arguments = arguments
+        .iter()
+        .map(|argument| match argument {
+            DiagnosticTypeArgument::Type(ty) => format_english_type(ty),
+            DiagnosticTypeArgument::Constant(value) => super::condition::format_condition(value),
+        })
+        .collect::<Vec<_>>();
+
+    format!("<{}>", arguments.join(", "))
+}
+
+/// Formats a type that a suffix such as `?` follows. The suffix would belong to the last part of a type that starts
+/// with a keyword or `&`, so parentheses group such a type.
+fn format_postfix_operand(ty: &bray_diagnostics::DiagnosticType) -> String {
+    use bray_diagnostics::DiagnosticType;
+
+    let text = format_english_type(ty);
+
+    match ty {
+        DiagnosticType::Borrow { .. }
+        | DiagnosticType::TraitView(_)
+        | DiagnosticType::OwnedIndirection { .. }
+        | DiagnosticType::Generator(_)
+        | DiagnosticType::Callable { .. } => format!("({text})"),
+        _ => text,
     }
 }
 

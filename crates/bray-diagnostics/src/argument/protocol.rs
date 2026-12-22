@@ -68,6 +68,8 @@ pub enum DiagnosticArgName {
     ActualTargetValue,
     /// Semantic type found by checking.
     ActualType,
+    /// Type of the first of several values that need one type.
+    FirstValueType,
     /// Byte that participates in the diagnostic.
     Byte,
     /// Number of bytes that participate in the diagnostic.
@@ -333,6 +335,7 @@ impl DiagnosticArgName {
             Self::ActualTargetIdentity => "actual_target_identity",
             Self::ActualTargetValue => "actual_target_value",
             Self::ActualType => "actual_type",
+            Self::FirstValueType => "first_value_type",
             Self::Byte => "byte",
             Self::ByteCount => "byte_count",
             Self::Character => "character",

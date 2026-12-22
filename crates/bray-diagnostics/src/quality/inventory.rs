@@ -107,8 +107,8 @@ impl DiagnosticKind {
             ExpectedCount, ExpectedNameKind, ExpectedPackageIdentity, ExpectedProductIdentity, ExpectedRevision,
             ExpectedRuntimeAbi, ExpectedSyntaxKind, ExpectedTargetIdentity, ExpectedTargetPredicateValueKind,
             ExpectedTargetTriple, ExpectedTargetValue, ExpectedType, ExpressionCategory, ExternalToolExit,
-            ExternalToolFailureKind, ExternalToolOperation, FilePath, ImplementationOverloadProblem, InputIndex,
-            InterfaceLimit, InterfaceRecordIndex, InterfaceSemanticProblem, InterfaceSymbolGraphProblem,
+            ExternalToolFailureKind, ExternalToolOperation, FilePath, FirstValueType, ImplementationOverloadProblem,
+            InputIndex, InterfaceLimit, InterfaceRecordIndex, InterfaceSemanticProblem, InterfaceSymbolGraphProblem,
             InterfaceSymbolIdentity, InterfaceValidationFailure, IoErrorKind, LayoutProblem,
             LinkOptimizationReportProblem, LinkRequirement, LinkerDriverIdentity, MaximumAlignment, MaximumCount,
             MemoryOperation, NativeLinkDirectiveProblem, NativeProductFailureKind, NativeSymbolDirectiveProblem,
@@ -708,6 +708,10 @@ impl DiagnosticKind {
             Self::CheckingIncompatibleExpressionType => {
                 Self::quality_source(&[ExpectedType, ActualType], primary_components!(&[ExpectedType, ActualType]))
             }
+            Self::CheckingDifferentValueTypes => Self::quality_source(
+                &[FirstValueType, ActualType],
+                related_components!(&[FirstValueType, ActualType], DiagnosticRelatedLocationKind::FirstValue),
+            ),
             Self::CheckingCapacityExceeded => {
                 Self::quality_source(&[EmissionFailure], primary_components!(&[EmissionFailure]))
             }

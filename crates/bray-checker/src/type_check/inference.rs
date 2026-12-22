@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use bray_bound_tree::{BoundExpressionId, ExpressionTypeResult, ExpressionTypeStatus};
+use bray_bound_tree::{BoundBlockId, BoundExpressionId, ExpressionTypeResult, ExpressionTypeStatus};
 use bray_symbols::TypeId;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -12,26 +12,90 @@ impl InferenceTypeId {
     }
 }
 
-#[derive(Clone, Copy)]
-struct TypeExpectation {
-    expression: BoundExpressionId,
-    ty: TypeId,
+/// The source that gives a value its type.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub(super) enum TypeSite {
+    /// The end of a block that gives no value itself, so its value is `unit`.
+    BlockEnd(BoundBlockId),
+    /// An expression.
+    Expression(BoundExpressionId),
+}
+
+impl From<BoundExpressionId> for TypeSite {
+    fn from(expression: BoundExpressionId) -> Self {
+        Self::Expression(expression)
+    }
+}
+
+/// A type together with the source that gives it.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(super) struct SourcedType {
+    pub(super) site: TypeSite,
+    pub(super) ty: TypeId,
+}
+
+/// Where an expected type comes from, which decides what a mismatch is about.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub(super) enum ExpectationOrigin {
+    /// The place that the value goes to.
+    Place,
+    /// Another value that needs the same type.
+    Value(TypeSite),
+    /// The expression around the value, whose own type then shows a mismatch.
+    Enclosing,
+}
+
+/// An expected type and where it comes from.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub(super) struct ExpectedType {
+    pub(super) ty: TypeId,
+    pub(super) origin: ExpectationOrigin,
+}
+
+impl ExpectedType {
+    /// Creates the type that a place expects.
+    pub(super) const fn of_place(ty: TypeId) -> Self {
+        Self { ty, origin: ExpectationOrigin::Place }
+    }
+
+    /// Returns what the same origin expects of a part of the value.
+    pub(super) const fn part(self, ty: TypeId) -> Self {
+        Self { ty, origin: self.origin }
+    }
 }
 
 struct InferenceNode {
     parent: InferenceTypeId,
     rank: u8,
-    evidence: Option<TypeId>,
-    expectations: Vec<TypeExpectation>,
+    evidence: Option<SourcedType>,
+    expectations: Vec<ExpectedType>,
     is_recovered: bool,
 }
 
+/// A value whose type differs from the type of the place that it goes to.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(super) struct TypeConflict {
-    pub(super) expression: BoundExpressionId,
+pub(super) struct PlaceConflict {
+    pub(super) value: SourcedType,
     pub(super) expected: TypeId,
-    pub(super) actual: TypeId,
-    pub(super) is_directional: bool,
+}
+
+/// Two values with different types where one type is needed.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(super) struct ValueConflict {
+    pub(super) first: SourcedType,
+    pub(super) second: SourcedType,
+}
+
+impl ValueConflict {
+    fn new(left: SourcedType, right: SourcedType) -> Self {
+        Self { first: left.min(right), second: left.max(right) }
+    }
+}
+
+/// The mismatches that a unit reports.
+pub(super) struct TypeConflicts {
+    pub(super) places: Vec<PlaceConflict>,
+    pub(super) values: Vec<ValueConflict>,
 }
 
 pub(super) struct TypeInferenceContext {
@@ -39,7 +103,9 @@ pub(super) struct TypeInferenceContext {
     error_type: TypeId,
     never_type: TypeId,
     implicit_compatibilities: BTreeSet<(TypeId, TypeId)>,
-    conflicts: Vec<TypeConflict>,
+    place_conflicts: BTreeSet<PlaceConflict>,
+    /// Each with the variable that needs one type, when that is not one of the values.
+    value_conflicts: BTreeSet<(ValueConflict, Option<InferenceTypeId>)>,
     revision: u64,
 }
 
@@ -50,7 +116,8 @@ impl TypeInferenceContext {
             error_type,
             never_type,
             implicit_compatibilities: BTreeSet::new(),
-            conflicts: Vec::new(),
+            place_conflicts: BTreeSet::new(),
+            value_conflicts: BTreeSet::new(),
             revision: 0,
         }
     }
@@ -72,8 +139,10 @@ impl TypeInferenceContext {
         Some(id)
     }
 
-    pub(super) fn add_evidence(&mut self, id: InferenceTypeId, ty: TypeId, expression: BoundExpressionId) {
+    /// Adds the type that `site` gives a variable.
+    pub(super) fn add_evidence(&mut self, id: InferenceTypeId, ty: TypeId, site: impl Into<TypeSite>) {
         let root = self.find(id);
+        let incoming = SourcedType { site: site.into(), ty };
 
         let Some(index) = root.to_index() else {
             return;
@@ -83,13 +152,13 @@ impl TypeInferenceContext {
 
         match current {
             None => {
-                self.nodes[index].evidence = Some(ty);
+                self.nodes[index].evidence = Some(incoming);
                 self.revision = self.revision.saturating_add(1);
             }
             Some(current) => {
-                let (merged, recovered) = self.merge_evidence(current, ty, expression);
+                let (merged, recovered) = self.merge_evidence(root, current, incoming);
 
-                if merged != current || recovered && !self.nodes[index].is_recovered {
+                if merged.ty != current.ty || recovered && !self.nodes[index].is_recovered {
                     self.revision = self.revision.saturating_add(1);
                 }
 
@@ -99,34 +168,42 @@ impl TypeInferenceContext {
         }
     }
 
-    pub(super) fn add_expectation(&mut self, id: InferenceTypeId, ty: TypeId, expression: BoundExpressionId) {
+    /// Adds the type that an expression has because of its parts. It replaces the type that the expression had before one
+    /// of its parts got another type.
+    pub(super) fn derive_evidence(&mut self, id: InferenceTypeId, ty: TypeId, expression: BoundExpressionId) {
+        let is_derived_again = self
+            .sourced_evidence(id)
+            .is_some_and(|current| current.site == TypeSite::Expression(expression));
+
+        if !is_derived_again {
+            self.add_evidence(id, ty, expression);
+        } else if !self.is_recovered(id) {
+            self.replace_evidence(id, ty, expression);
+        }
+    }
+
+    pub(super) fn add_expectation(&mut self, id: InferenceTypeId, expected: ExpectedType) {
         let root = self.find(id);
 
         let Some(index) = root.to_index() else {
             return;
         };
 
-        let expectation = TypeExpectation { expression, ty };
-
-        if !self.nodes[index]
-            .expectations
-            .iter()
-            .any(|current| current.expression == expression && current.ty == ty)
-        {
-            self.nodes[index].expectations.push(expectation);
+        if !self.nodes[index].expectations.contains(&expected) {
+            self.nodes[index].expectations.push(expected);
             self.revision = self.revision.saturating_add(1);
         }
     }
 
-    pub(super) fn replace_evidence(&mut self, id: InferenceTypeId, ty: TypeId) {
+    pub(super) fn replace_evidence(&mut self, id: InferenceTypeId, ty: TypeId, site: impl Into<TypeSite>) {
         let root = self.find(id);
 
         let Some(index) = root.to_index() else {
             return;
         };
 
-        if self.nodes[index].evidence != Some(ty) {
-            self.nodes[index].evidence = Some(ty);
+        if self.nodes[index].evidence.map(|evidence| evidence.ty) != Some(ty) {
+            self.nodes[index].evidence = Some(SourcedType { site: site.into(), ty });
             self.revision = self.revision.saturating_add(1);
         }
     }
@@ -135,7 +212,7 @@ impl TypeInferenceContext {
         self.implicit_compatibilities.insert((expected, actual));
     }
 
-    pub(super) fn unify(&mut self, left: InferenceTypeId, right: InferenceTypeId, expression: BoundExpressionId) {
+    pub(super) fn unify(&mut self, left: InferenceTypeId, right: InferenceTypeId) {
         let mut left = self.find(left);
         let mut right = self.find(right);
 
@@ -179,46 +256,60 @@ impl TypeInferenceContext {
         self.nodes[left_index].is_recovered |= right_recovered;
 
         if let Some(evidence) = right_evidence {
-            self.add_evidence(left, evidence, expression);
+            self.add_evidence(left, evidence.ty, evidence.site);
         }
     }
 
     pub(super) fn evidence(&mut self, id: InferenceTypeId) -> Option<TypeId> {
+        self.sourced_evidence(id).map(|evidence| evidence.ty)
+    }
+
+    /// Returns the type of a variable with the source that gives it.
+    pub(super) fn sourced_evidence(&mut self, id: InferenceTypeId) -> Option<SourcedType> {
         let root = self.find(id);
         let index = root.to_index()?;
 
         self.nodes.get(index)?.evidence
     }
 
+    /// Returns the one matching type that is expected of a variable. What a place expects decides before what other
+    /// values need.
     pub(super) fn unique_matching_expectation(
         &mut self,
         id: InferenceTypeId,
         mut is_match: impl FnMut(TypeId) -> bool,
-    ) -> Option<TypeId> {
+    ) -> Option<ExpectedType> {
         let root = self.find(id);
 
         let index = root.to_index()?;
 
         let node = self.nodes.get(index)?;
 
-        let mut selected = None;
+        let mut selected: Option<ExpectedType> = None;
 
-        for expectation in &node.expectations {
+        for &expectation in &node.expectations {
             if !is_match(expectation.ty) {
                 continue;
             }
 
+            let is_place = expectation.origin == ExpectationOrigin::Place;
+
             match selected {
-                Some(current) if current != expectation.ty => return None,
+                None => selected = Some(expectation),
+                Some(current) if (current.origin == ExpectationOrigin::Place) != is_place => {
+                    if is_place {
+                        selected = Some(expectation);
+                    }
+                }
+                Some(current) if current.ty != expectation.ty => return None,
                 Some(_) => {}
-                None => selected = Some(expectation.ty),
             }
         }
 
         selected
     }
 
-    pub(super) fn unique_expectation(&mut self, id: InferenceTypeId) -> Option<TypeId> {
+    pub(super) fn unique_expectation(&mut self, id: InferenceTypeId) -> Option<ExpectedType> {
         self.unique_matching_expectation(id, |_| true)
     }
 
@@ -226,7 +317,7 @@ impl TypeInferenceContext {
         let root = self.find(id);
         let index = root.to_index()?;
         let node = self.nodes.get(index)?;
-        let ty = node.evidence?;
+        let ty = node.evidence?.ty;
 
         let status = if node.is_recovered || ty == self.error_type {
             ExpressionTypeStatus::Recovered
@@ -264,9 +355,14 @@ impl TypeInferenceContext {
         }
     }
 
-    pub(super) fn add_directional_conflict(&mut self, expression: BoundExpressionId, expected: TypeId, actual: TypeId) {
-        self.conflicts
-            .push(TypeConflict { expression, expected, actual, is_directional: true });
+    /// Reports that a value does not have the type of the place that it goes to.
+    pub(super) fn add_place_conflict(&mut self, value: SourcedType, expected: TypeId) {
+        self.place_conflicts.insert(PlaceConflict { value, expected });
+    }
+
+    /// Reports that two values do not have the one type that they need.
+    pub(super) fn add_value_conflict(&mut self, left: SourcedType, right: SourcedType) {
+        self.value_conflicts.insert((ValueConflict::new(left, right), None));
     }
 
     pub(super) fn check_expectations(&mut self, expressions: &[(BoundExpressionId, InferenceTypeId)]) {
@@ -289,7 +385,7 @@ impl TypeInferenceContext {
                 continue;
             };
 
-            if self.nodes[index].is_recovered || actual == self.error_type {
+            if self.nodes[index].is_recovered || actual.ty == self.error_type {
                 self.nodes[index].is_recovered = true;
                 continue;
             }
@@ -297,16 +393,19 @@ impl TypeInferenceContext {
             let expectations = std::mem::take(&mut self.nodes[index].expectations);
 
             for expectation in &expectations {
-                if self.compatibility(expectation.ty, actual) == TypeCompatibility::Incompatible {
-                    self.conflicts.push(TypeConflict {
-                        expression: expectation.expression,
-                        expected: expectation.ty,
-                        actual,
-                        is_directional: true,
-                    });
-
-                    self.mark_recovered(root);
+                if self.compatibility(expectation.ty, actual.ty) != TypeCompatibility::Incompatible {
+                    continue;
                 }
+
+                match expectation.origin {
+                    ExpectationOrigin::Place => self.add_place_conflict(actual, expectation.ty),
+                    ExpectationOrigin::Value(site) => {
+                        self.add_value_conflict(SourcedType { site, ty: expectation.ty }, actual);
+                    }
+                    ExpectationOrigin::Enclosing => continue,
+                }
+
+                self.mark_recovered(root);
             }
 
             self.nodes[index].expectations = expectations;
@@ -318,13 +417,12 @@ impl TypeInferenceContext {
         expressions: &[(BoundExpressionId, InferenceTypeId)],
     ) -> (
         Vec<(BoundExpressionId, ExpressionTypeResult)>,
-        Vec<TypeConflict>,
+        TypeConflicts,
         Vec<BoundExpressionId>,
     ) {
         self.check_expectations(expressions);
 
-        self.conflicts.sort_unstable();
-        self.conflicts.dedup();
+        let conflicts = self.reported_conflicts();
 
         let mut unresolved = Vec::new();
         let mut unresolved_roots = vec![false; self.nodes.len()];
@@ -353,7 +451,9 @@ impl TypeInferenceContext {
                 let index = root.to_index();
                 let node = index.and_then(|index| self.nodes.get(index));
 
-                let ty = node.and_then(|node| node.evidence).unwrap_or(self.error_type);
+                let ty = node
+                    .and_then(|node| node.evidence)
+                    .map_or(self.error_type, |evidence| evidence.ty);
 
                 let recovered = node.is_none_or(|node| node.is_recovered || node.evidence.is_none());
 
@@ -367,7 +467,55 @@ impl TypeInferenceContext {
             })
             .collect();
 
-        (results, self.conflicts, unresolved)
+        (results, conflicts, unresolved)
+    }
+
+    /// Selects the mismatches to report. When a place decides which type the values need, each value that differs from it
+    /// is a mismatch with that place. A value that one error names is not part of another.
+    fn reported_conflicts(&mut self) -> TypeConflicts {
+        let mut remaining = Vec::new();
+
+        for (conflict, variable) in std::mem::take(&mut self.value_conflicts) {
+            let expected = variable
+                .and_then(|variable| self.unique_expectation(variable))
+                .filter(|expected| expected.origin == ExpectationOrigin::Place);
+
+            let mut is_explained = false;
+
+            for value in [conflict.first, conflict.second] {
+                if let Some(expected) = expected
+                    && self.compatibility(expected.ty, value.ty) == TypeCompatibility::Incompatible
+                {
+                    self.add_place_conflict(value, expected.ty);
+
+                    is_explained = true;
+                }
+            }
+
+            if !is_explained {
+                remaining.push(conflict);
+            }
+        }
+
+        let mut named = self
+            .place_conflicts
+            .iter()
+            .map(|conflict| conflict.value.site)
+            .collect::<BTreeSet<_>>();
+
+        remaining.retain(|conflict| {
+            let sites = [conflict.first.site, conflict.second.site];
+            let is_new = sites.iter().all(|site| !named.contains(site));
+
+            named.extend(sites);
+
+            is_new
+        });
+
+        TypeConflicts {
+            places: std::mem::take(&mut self.place_conflicts).into_iter().collect(),
+            values: remaining,
+        }
     }
 
     fn find(&mut self, id: InferenceTypeId) -> InferenceTypeId {
@@ -392,27 +540,34 @@ impl TypeInferenceContext {
         root
     }
 
-    fn merge_evidence(&mut self, current: TypeId, incoming: TypeId, expression: BoundExpressionId) -> (TypeId, bool) {
-        if current == incoming || incoming == self.never_type {
+    fn merge_evidence(
+        &mut self,
+        root: InferenceTypeId,
+        current: SourcedType,
+        incoming: SourcedType,
+    ) -> (SourcedType, bool) {
+        if current.ty == incoming.ty {
+            return (current.min(incoming), false);
+        }
+
+        if incoming.ty == self.never_type {
             return (current, false);
         }
 
-        if current == self.never_type {
+        if current.ty == self.never_type {
             return (incoming, false);
         }
 
-        if current == self.error_type || incoming == self.error_type {
-            return (self.error_type, true);
+        if current.ty != self.error_type && incoming.ty != self.error_type {
+            self.value_conflicts.insert((ValueConflict::new(current, incoming), Some(root)));
         }
 
-        self.conflicts.push(TypeConflict {
-            expression,
-            expected: current,
-            actual: incoming,
-            is_directional: false,
-        });
+        (SourcedType { ty: self.error_type, ..current }, true)
+    }
 
-        (self.error_type, true)
+    /// Whether a value of type `actual` can go where `expected` is expected.
+    pub(super) fn accepts(&self, expected: TypeId, actual: TypeId) -> bool {
+        self.compatibility(expected, actual) != TypeCompatibility::Incompatible
     }
 
     fn compatibility(&self, expected: TypeId, actual: TypeId) -> TypeCompatibility {

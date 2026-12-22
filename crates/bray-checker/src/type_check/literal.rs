@@ -167,7 +167,7 @@ where
         let expected = inference.unique_matching_expectation(variable, |ty| numeric_kind(request, ty) == Some(kind));
 
         if let Some(expected) = expected {
-            inference.add_evidence(variable, expected, expression);
+            inference.add_evidence(variable, expected.ty, expression);
         }
     }
 
@@ -196,7 +196,9 @@ where
 
         let expected = match evidence {
             Some(evidence) => Some(evidence),
-            None => inference.unique_matching_expectation(result, |ty| complex_component_type(request, ty).is_some()),
+            None => inference
+                .unique_matching_expectation(result, |ty| complex_component_type(request, ty).is_some())
+                .map(|expected| expected.ty),
         };
 
         let Some(expected) = expected else {

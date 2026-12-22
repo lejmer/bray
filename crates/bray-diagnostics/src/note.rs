@@ -104,6 +104,8 @@ pub enum DiagnosticNoteKind {
     SelfRequiresEnclosingType,
     /// Type-inference recovery guidance.
     TypeInferenceNeedsConstraint,
+    /// A block without a value of its own has the value `unit`.
+    BlockEndGivesUnit,
     /// Explicit acknowledgement of an intentionally unused expression result.
     ExplicitDiscardAcknowledgesResult,
     /// Compile-time expression recovery guidance.
@@ -372,6 +374,7 @@ impl DiagnosticNoteKind {
             Self::GenericApplicationRequiresDeclaredName => "generic_application_requires_declared_name",
             Self::SelfRequiresEnclosingType => "self_requires_enclosing_type",
             Self::TypeInferenceNeedsConstraint => "type_inference_needs_constraint",
+            Self::BlockEndGivesUnit => "block_end_gives_unit",
             Self::ExplicitDiscardAcknowledgesResult => "explicit_discard_acknowledges_result",
             Self::ConstantExpressionMustBeEvaluable => "constant_expression_must_be_evaluable",
             Self::ConstantReadsOnlyConstants => "constant_reads_only_constants",

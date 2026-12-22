@@ -321,6 +321,15 @@ impl TypeRepresentationContext for CompilationTypeRepresentationContext<'_> {
         self.available_compiler_known_symbols
     }
 
+    fn diagnostic_type(&self, ty: bray_symbols::TypeId) -> CheckerQueryResult<bray_diagnostics::DiagnosticType> {
+        let context = self
+            .compilation
+            .checker_context(self.cancellation)
+            .map_err(checker_query_error)?;
+
+        bray_checker::diagnostic_type(&context, ty)
+    }
+
     fn type_definition(
         &self,
         subject: NamedTypeSymbolId,
