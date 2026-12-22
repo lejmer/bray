@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::iter::successors;
 
 use bray_bound_tree::{BoundSourceAnchor, StorageAccessId};
 use bray_ir::{
@@ -15,6 +16,7 @@ use super::loans::{BodyLoans, LoanId, LoanOrigin};
 use super::moves::{Move, missing_values};
 use super::obligations::Obligations;
 use super::paths::MovePaths;
+use super::reached::replaced_owners;
 
 /// Which parts of a body's storage hold a value and who holds each borrow, at every point of the body, and where the
 /// body uses a place against a borrow of it.
@@ -138,7 +140,10 @@ pub fn rejected_accesses(
     let mut borrowed = BTreeMap::<_, (MirPlaceEffect, Vec<Option<BoundSourceAnchor>>, bool)>::new();
 
     for conflict in &conflicts.accesses {
-        if let Some(access) = planned_access(unit, conflict.location, conflict.storage, &conflict.projections) {
+        let access = planned_access(unit, conflict.location, conflict.storage, &conflict.projections)
+            .or_else(|| access_through(unit, conflict.storage).filter(|_| conflict.projections.is_empty()));
+
+        if let Some(access) = access {
             let (borrow, overlap) = match loans.loan(conflict.loan).origin() {
                 LoanOrigin::Borrow(borrow) => (
                     source(unit, BodyLocation::Operation(borrow)),
@@ -167,6 +172,16 @@ pub fn rejected_accesses(
 
             borrows.push(borrow);
             *unknown_elements &= overlap == Overlap::UnknownElements;
+        }
+    }
+
+    for replaced in replaced_owners(unit, facts, loans) {
+        if let Some(access) = planned_access(unit, replaced.location, replaced.storage, &replaced.projections) {
+            let (_, borrows, unknown_elements) =
+                borrowed.entry(access).or_insert_with(|| (replaced.effect, Vec::new(), true));
+
+            borrows.push(source(unit, BodyLocation::Operation(replaced.made)));
+            *unknown_elements &= replaced.unknown_elements;
         }
     }
 
@@ -308,6 +323,26 @@ pub(super) fn planned_access(
     });
 
     planned
+}
+
+/// Returns the planned access of the place that a pointer of lowering leads to.
+fn access_through(unit: &MirUnit, pointer: MirStorageId) -> Option<StorageAccessId> {
+    let addressed = |storage| unit.storage(storage).expect("a storage belongs to its body").addresses();
+    let mut access = None;
+
+    addressed(pointer)?;
+
+    for location in unit.blocks_with_ids().flat_map(|(block, _)| locations(unit, block)) {
+        for_each_planned_place(unit, location, |place, _| {
+            let mut storages = successors(Some(place.storage()), |storage| Some(addressed(*storage)?.storage()));
+
+            if storages.any(|storage| storage == pointer) {
+                access = access.or(place.access());
+            }
+        });
+    }
+
+    access
 }
 
 /// Visits the places that the program itself can name at a location: the operands, what an operation borrows and where
