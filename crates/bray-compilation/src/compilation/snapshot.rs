@@ -230,10 +230,6 @@ fn reuse_mapped_cells(
     }
 
     // Cache maps and runtime keys own stable identities across snapshot lifetimes.
-    reuse!(target_validity, |key| {
-        CompilationFactKey::TargetValidity(Arc::new(key.clone()))
-    });
-
     reuse!(module_contribution_gates, |key| {
         CompilationFactKey::ModuleContributionGate(*key)
     });

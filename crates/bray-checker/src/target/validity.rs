@@ -168,7 +168,7 @@ impl TargetLayoutRequirement {
 }
 
 /// One target requirement established after semantic selection.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum TargetValidityRequirement {
     /// Availability of one selected compiler-known representation.
     Representation(RepresentationRole),
@@ -179,7 +179,7 @@ pub enum TargetValidityRequirement {
 }
 
 /// A source-correlated post-selection target-validity request.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TargetValidityRequest {
     source: BoundSourceAnchor,
     requirement: TargetValidityRequirement,
