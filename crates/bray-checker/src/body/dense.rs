@@ -48,6 +48,11 @@ impl<I: DenseIndex> DenseSet<I> {
         self.words[word] &= !bit;
     }
 
+    /// Returns whether the set has no members.
+    pub fn is_empty(&self) -> bool {
+        self.words.iter().all(|word| *word == 0)
+    }
+
     /// Removes every member.
     pub fn clear(&mut self) {
         self.words.fill(0);

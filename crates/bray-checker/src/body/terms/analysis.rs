@@ -623,8 +623,11 @@ impl ForwardAnalysis for TermAnalysis<'_> {
             self.rename_borrowed(state, location);
         }
 
-        if let Some((place, stored)) = raw_write {
-            self.write_behind(state, location, place.storage(), place.projections(), Some(&stored));
+        match raw_write {
+            Some((place, stored)) => {
+                self.write_behind(state, location, place.storage(), place.projections(), Some(&stored));
+            }
+            None => self.rename_places(state, location, self.reach().addressed(id)),
         }
 
         if let (Some(value), Some(term)) = (operation.result(), result) {

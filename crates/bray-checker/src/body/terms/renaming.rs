@@ -1,5 +1,5 @@
 use bray_bound_tree::StorageProjection;
-use bray_ir::{MirProjection, MirProjectionKind, MirStorageId};
+use bray_ir::{MirPlace, MirProjection, MirProjectionKind, MirStorageId};
 use bray_symbols::TypeData;
 
 use super::analysis::{Reading, TermAnalysis, TermState};
@@ -85,8 +85,17 @@ impl TermAnalysis<'_> {
     /// Renames what other code may have changed at a location.
     pub(super) fn rename_reached(&self, state: &mut TermState, location: BodyLocation) {
         self.rename_borrowed(state, location);
+        self.rename_places(state, location, self.reach().exposed(location));
+    }
 
-        for place in self.reach().exposed(location) {
+    /// Gives places that a location may change without naming them new names.
+    pub(super) fn rename_places<'place>(
+        &self,
+        state: &mut TermState,
+        location: BodyLocation,
+        places: impl Iterator<Item = &'place MirPlace>,
+    ) {
+        for place in places {
             if place.projections().is_empty() {
                 self.store(state, location, self.facts.move_paths().root(place.storage()), None);
             } else {

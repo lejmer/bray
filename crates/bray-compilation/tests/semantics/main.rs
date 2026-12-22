@@ -72,6 +72,7 @@ mod proof_constants;
 mod raw_memory_refinements;
 mod raw_places;
 mod raw_pointer_storage;
+mod raw_pointers;
 mod real_power;
 mod reborrowing;
 mod recursion;

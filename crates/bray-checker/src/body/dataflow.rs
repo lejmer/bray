@@ -333,11 +333,11 @@ fn reachable_position(facts: &BodyFacts, block: MirBlockId) -> usize {
         .unwrap_or_else(|| panic!("{block:?} is adjacent to a reachable block, so it is reachable"))
 }
 
-fn body_block(unit: &MirUnit, block: MirBlockId) -> &MirBlock {
+pub(in crate::body) fn body_block(unit: &MirUnit, block: MirBlockId) -> &MirBlock {
     unit.block(block).unwrap_or_else(|| panic!("{block:?} belongs to its body"))
 }
 
-fn body_operation(unit: &MirUnit, operation: MirOperationId) -> &MirOperation {
+pub(in crate::body) fn body_operation(unit: &MirUnit, operation: MirOperationId) -> &MirOperation {
     unit.operation(operation)
         .unwrap_or_else(|| panic!("MIR block lists missing operation {operation:?}"))
 }
