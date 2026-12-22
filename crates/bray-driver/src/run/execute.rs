@@ -189,6 +189,12 @@ fn run_request(arguments: impl IntoIterator<Item = OsString>, input: impl io::Re
 
 /// Runs the Bray compiler driver and returns its structured outcome.
 pub fn run_result(arguments: impl IntoIterator<Item = OsString>) -> DriverRunResult {
+    let arguments = arguments.into_iter().collect::<Vec<_>>();
+
+    bray_compilation::with_large_stack(|| run_command(arguments))
+}
+
+fn run_command(arguments: Vec<OsString>) -> DriverRunResult {
     let invocation = match DriverInvocation::try_from_arguments(arguments) {
         Ok(invocation) => invocation,
         Err(error) => return invalid_invocation(error),

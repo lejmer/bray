@@ -27,6 +27,7 @@ pub(crate) use error::{
 pub use key::ImportedSemanticRecordKey;
 pub use priority::QueryPriority;
 pub use runtime::{FactRuntimeError, FactRuntimeErrorKind};
+pub use stack::with_large_stack;
 
 pub(crate) use batch::{BatchCompletionError, BatchWork};
 pub(crate) use cache::FactCell;

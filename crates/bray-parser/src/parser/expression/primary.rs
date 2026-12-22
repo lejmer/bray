@@ -5,6 +5,7 @@ use bray_syntax::{
 };
 
 use crate::diagnostic;
+use crate::parser::delimiter::DelimiterDepth;
 use crate::parser::state::Parser;
 
 use super::grammar::{
@@ -492,18 +493,42 @@ impl Parser {
         self.primary_to_expression(primary)
     }
 
+    /// Keeps an expression and skips the rest of its chain, because the tree would be too deep.
+    pub(in crate::parser::expression) fn recover_expression_chain_limit(
+        &mut self,
+        expression: ExpressionSyntax,
+        at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
+    ) -> ExpressionSyntax {
+        let start = expression.full_range().start();
+        let mut builder = ExpressionSyntax::builder(self.syntax_source(), start);
+        let mut depth = DelimiterDepth::default();
+
+        builder.push_expression(expression);
+
+        self.recover_until_predicate(&mut builder, |parser| {
+            let kind = parser.peek().kind();
+            let is_end = depth.is_at_root() && (at_primary_hard_boundary(kind) || at_boundary(parser));
+
+            depth.observe_grouping(kind);
+
+            is_end
+        });
+
+        builder.build()
+    }
+
     pub(in crate::parser) fn parse_access_expression(
         &mut self,
         at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
     ) -> AccessExpressionSyntax {
-        if !self.try_enter_syntax_nesting() {
+        let Some(outer) = self.try_enter_syntax_nesting() else {
             let start = self.peek().full_range().start();
             let mut builder = AccessExpressionSyntax::builder(self.syntax_source(), start);
 
             self.recover_until_predicate(&mut builder, |parser| parser.at_primary_tail_boundary(at_boundary));
 
             return builder.build();
-        }
+        };
 
         let start = self.peek().full_range().start();
         let mut builder = AccessExpressionSyntax::builder(self.syntax_source(), start);
@@ -541,7 +566,7 @@ impl Parser {
 
         let expression = builder.build();
 
-        self.leave_syntax_nesting();
+        self.leave_syntax_nesting(outer);
 
         expression
     }
@@ -570,6 +595,11 @@ impl Parser {
                     builder.push_element_index_operation(self.parse_element_index_operation(at_boundary));
                 }
                 _ => break,
+            }
+
+            if !self.try_wrap_syntax() {
+                self.recover_until_predicate(builder, |parser| parser.at_primary_tail_boundary(at_boundary));
+                break;
             }
         }
     }

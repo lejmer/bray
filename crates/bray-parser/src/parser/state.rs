@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticNoteKind};
 use bray_source::{SourceSnapshot, TextSize};
 use bray_syntax::{SyntaxKind, SyntaxToken};
@@ -6,16 +8,50 @@ use crate::cursor::{ParserCursor, ParserCursorCheckpoint};
 use crate::diagnostic;
 use crate::lexer::LexerTokenSource;
 
+/// How deep the parser recurses.
 pub(super) const MAX_SYNTAX_NESTING_DEPTH: usize = 128;
+
+/// How many expressions lie inside each other in one syntax tree. A chain such as `a + b + c` adds one for each
+/// operator without recursion of the parser. Everything that follows a tree recursively relies on this limit.
+pub(super) const MAX_SYNTAX_TREE_DEPTH: usize = 1024;
 
 pub(super) struct Parser {
     snapshot: SourceSnapshot,
     cursor: ParserCursor,
     syntax_nesting_depth: usize,
+    /// How deep the finished syntax inside the current level goes.
+    syntax_tree_depth: usize,
     syntax_nesting_limit_reported: bool,
+    /// Whether the nesting limit had a part in what the parser has read since this was last cleared.
+    met_syntax_nesting_limit: bool,
+    generic_lists: GenericLists,
     /// Where an expression ended because it would chain operators such as `<` that can't be chained.
     chained_operator: Option<TextSize>,
 }
+
+/// Where the parser stops looking for each later `<`.
+const GENERIC_LIST_SCAN_END: [SyntaxKind; 4] = [
+    SyntaxKind::SemicolonToken,
+    SyntaxKind::OpenBraceToken,
+    SyntaxKind::CloseBraceToken,
+    SyntaxKind::EndOfFileToken,
+];
+
+/// What the parser has decided about each `<` in an expression, by position. Reading the arguments that would follow a
+/// `<` decides the same about every later one, so without this the work would double with each of them.
+#[derive(Default)]
+struct GenericLists(HashMap<TextSize, GenericList>);
+
+struct GenericList {
+    /// The token after the list, if `<` starts one.
+    follower: Option<SyntaxKind>,
+    /// The nesting from which the decision applies. With less nesting, the parser could read further.
+    least_depth: usize,
+}
+
+/// How deep the finished syntax around a level of nested syntax goes.
+#[must_use]
+pub(super) struct OuterNesting(usize);
 
 impl Parser {
     pub(super) fn new(snapshot: SourceSnapshot) -> Self {
@@ -26,7 +62,10 @@ impl Parser {
             snapshot,
             cursor: ParserCursor::new(token_source),
             syntax_nesting_depth: 0,
+            syntax_tree_depth: 0,
             syntax_nesting_limit_reported: false,
+            met_syntax_nesting_limit: false,
+            generic_lists: GenericLists::default(),
             chained_operator: None,
         }
     }
@@ -51,50 +90,149 @@ impl Parser {
     pub(super) fn scan_ahead(&mut self, scan: impl FnOnce(&mut Parser) -> bool) -> bool {
         let checkpoint = self.cursor.checkpoint();
 
-        let mut fork = self.fork_from_checkpoint(&checkpoint);
+        self.scan_from(&checkpoint, scan)
+    }
+
+    /// Runs a lookahead decision on a parser that starts further ahead.
+    fn scan_from(&mut self, checkpoint: &ParserCursorCheckpoint, scan: impl FnOnce(&mut Self) -> bool) -> bool {
+        let mut fork = self.fork_from_checkpoint(checkpoint);
 
         let decision = scan(&mut fork);
 
+        self.generic_lists = fork.generic_lists;
+        self.met_syntax_nesting_limit |= fork.met_syntax_nesting_limit;
         self.cursor.absorb_lexical_diagnostics_from(&fork.cursor);
 
         decision
     }
 
-    fn fork_from_checkpoint(&self, checkpoint: &ParserCursorCheckpoint) -> Self {
+    fn fork_from_checkpoint(&mut self, checkpoint: &ParserCursorCheckpoint) -> Self {
         Self {
             // Forked parsers share immutable source text with the main parser.
             snapshot: self.snapshot.clone(),
             cursor: checkpoint.fork(),
             syntax_nesting_depth: self.syntax_nesting_depth,
+            syntax_tree_depth: self.syntax_tree_depth,
             syntax_nesting_limit_reported: self.syntax_nesting_limit_reported,
+            met_syntax_nesting_limit: false,
+            generic_lists: std::mem::take(&mut self.generic_lists),
             chained_operator: self.chained_operator,
         }
     }
 
-    pub(super) fn try_enter_syntax_nesting(&mut self) -> bool {
+    /// Enters a level of nested syntax, unless it would be too deep. Leaving it takes what this returns.
+    pub(super) fn try_enter_syntax_nesting(&mut self) -> Option<OuterNesting> {
         if self.syntax_nesting_depth >= MAX_SYNTAX_NESTING_DEPTH {
-            if !self.syntax_nesting_limit_reported {
-                let actual = self.peek();
-                let source = self.syntax_source();
+            self.report_syntax_nesting_limit(MAX_SYNTAX_NESTING_DEPTH);
 
-                self.record_syntax_diagnostic(diagnostic::nesting_limit_exceeded(
-                    &source,
-                    &actual,
-                    MAX_SYNTAX_NESTING_DEPTH,
-                ));
-
-                self.syntax_nesting_limit_reported = true;
-            }
-
-            return false;
+            return None;
         }
 
         self.syntax_nesting_depth += 1;
 
+        Some(OuterNesting(std::mem::take(&mut self.syntax_tree_depth)))
+    }
+
+    /// Puts another expression around what the current level has so far, unless the tree would be too deep.
+    pub(super) fn try_wrap_syntax(&mut self) -> bool {
+        if self.syntax_tree_depth >= MAX_SYNTAX_TREE_DEPTH {
+            self.report_syntax_nesting_limit(MAX_SYNTAX_TREE_DEPTH);
+
+            return false;
+        }
+
+        self.syntax_tree_depth += 1;
+
         true
     }
 
-    pub(super) fn leave_syntax_nesting(&mut self) {
+    /// Decides whether the `<` at the cursor starts a generic argument list, unless that is known. It decides about the
+    /// later ones in the same statement first, from the last one on, so that no attempt has to decide about another one.
+    pub(super) fn decide_generic_list(
+        &mut self,
+        decide: impl Fn(&mut Self) -> Option<SyntaxKind>,
+    ) -> Option<SyntaxKind> {
+        if let Some(known) = self.known_generic_list() {
+            return known;
+        }
+
+        let mut later = Vec::new();
+
+        self.scan_ahead(|scan| {
+            scan.consume();
+
+            while !scan.at_any(&GENERIC_LIST_SCAN_END) {
+                if scan.at(SyntaxKind::LessToken) {
+                    later.push(scan.cursor.checkpoint());
+                }
+
+                scan.consume();
+            }
+
+            false
+        });
+
+        for checkpoint in later.iter().rev() {
+            self.scan_from(checkpoint, |scan| {
+                scan.known_generic_list()
+                    .unwrap_or_else(|| scan.add_generic_list(&decide))
+                    .is_some()
+            });
+        }
+
+        self.add_generic_list(decide)
+    }
+
+    /// Returns what is known about the `<` at the cursor.
+    fn known_generic_list(&mut self) -> Option<Option<SyntaxKind>> {
+        let start = self.peek().range().start();
+        let known = self.generic_lists.0.get(&start)?;
+
+        if self.syntax_nesting_depth < known.least_depth {
+            return None;
+        }
+
+        self.met_syntax_nesting_limit |= known.least_depth > 0;
+
+        Some(known.follower)
+    }
+
+    fn add_generic_list(&mut self, decide: impl FnOnce(&mut Self) -> Option<SyntaxKind>) -> Option<SyntaxKind> {
+        let start = self.peek().range().start();
+        let depth = self.syntax_nesting_depth;
+        let met_before = std::mem::take(&mut self.met_syntax_nesting_limit);
+        let follower = decide(self);
+
+        let least_depth = if self.met_syntax_nesting_limit {
+            depth
+        } else {
+            0
+        };
+
+        self.met_syntax_nesting_limit |= met_before;
+        self.generic_lists.0.insert(start, GenericList { follower, least_depth });
+
+        follower
+    }
+
+    fn report_syntax_nesting_limit(&mut self, limit: usize) {
+        self.met_syntax_nesting_limit = true;
+
+        if self.syntax_nesting_limit_reported {
+            return;
+        }
+
+        let actual = self.peek();
+        let source = self.syntax_source();
+
+        self.record_syntax_diagnostic(diagnostic::nesting_limit_exceeded(&source, &actual, limit));
+
+        self.syntax_nesting_limit_reported = true;
+    }
+
+    pub(super) fn leave_syntax_nesting(&mut self, OuterNesting(outer): OuterNesting) {
+        self.syntax_tree_depth = outer.max(self.syntax_tree_depth + 1);
+
         self.syntax_nesting_depth = self
             .syntax_nesting_depth
             .checked_sub(1)
