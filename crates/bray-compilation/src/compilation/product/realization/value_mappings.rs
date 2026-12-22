@@ -4,7 +4,7 @@ use bray_codegen::{
     CodegenCallableMapping, CodegenConstantMapping, CodegenConstantTermMapping, CodegenInstance, CodegenTarget,
     CodegenTerminatorMapping, CodegenUnit, child_constants, demanded_callable_instances, demanded_constants,
 };
-use bray_symbols::{ConstantTermData, ConstantValueKind};
+use bray_symbols::ConstantValueKind;
 
 use super::super::super::{CodegenPreparationError, Compilation};
 use super::super::specialization::{ConcreteCodegenCallee, ConcreteCodegenInstance, ConcreteCodegenReachability};
@@ -57,16 +57,8 @@ impl Compilation {
         let demands = demanded_constants([instance.mir()]);
         let mut pending = demands.values().iter().copied().collect::<Vec<_>>();
 
-        for template_term in instance.mir().referenced_constant_terms() {
-            let term = self.substitute_codegen_constant_term(template_term, Some(realization), cancellation)?;
-
-            let data = values.constant_term_data(term);
-
-            let ConstantTermData::Value(value) = data else {
-                panic!("checked native OpenConstantTerm contract failed: {:?}", term);
-            };
-
-            pending.push(*value);
+        for (term, ty) in instance.mir().referenced_constant_terms() {
+            pending.push(self.codegen_constant(term, ty, realization, cancellation)?);
         }
 
         let mut visited = std::collections::BTreeSet::new();
@@ -138,7 +130,6 @@ impl Compilation {
         reachability: &ConcreteCodegenReachability,
         cancellation: &CancellationToken,
     ) -> Result<(Vec<CodegenConstantTermMapping>, Vec<CodegenTerminatorMapping>), CodegenPreparationError> {
-        let values = self.semantic_value_store()?;
         let mut terms = Vec::new();
         let mut resolved = BTreeMap::new();
 
@@ -150,18 +141,11 @@ impl Compilation {
                 )
             })?;
 
-            for template_term in instance.mir().referenced_constant_terms() {
-                let term = self.substitute_codegen_constant_term(template_term, Some(realization), cancellation)?;
+            for (term, ty) in instance.mir().referenced_constant_terms() {
+                let value = self.codegen_constant(term, ty, realization, cancellation)?;
 
-                let data = values.constant_term_data(term);
-
-                let ConstantTermData::Value(value) = data else {
-                    panic!("checked native OpenConstantTerm contract failed: {:?}", term);
-                };
-
-                resolved.insert((instance.key().clone(), template_term), *value);
-
-                terms.push(CodegenConstantTermMapping::new(instance.key().clone(), template_term, *value));
+                resolved.insert((instance.key().clone(), term), value);
+                terms.push(CodegenConstantTermMapping::new(instance.key().clone(), term, value));
             }
         }
 

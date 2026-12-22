@@ -6,9 +6,7 @@ use bray_ir::{
     reconstruct_with_edits,
 };
 use bray_mir_construction::MirConstructionCapability;
-use bray_symbols::{
-    BorrowKind, ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind, SemanticValueStore,
-};
+use bray_symbols::{BorrowKind, ConstantTermId, ConstantValueId, ConstantValueKind, SemanticValueStore};
 
 use super::super::ConcreteMirContext;
 
@@ -45,19 +43,10 @@ pub fn simplify_concrete_mir<C: ConcreteMirContext>(
     instance: &C::Instance,
     unit: &MirUnit,
 ) -> Result<MirUnit, C::Error> {
-    let values = context.semantic_values();
     let mut terms = BTreeMap::new();
 
-    for term in unit.referenced_constant_terms() {
-        let resolved = context.concrete_constant_term(instance, term)?;
-
-        let data = values.constant_term_data(resolved);
-
-        let ConstantTermData::Value(value) = data else {
-            panic!("checked native OpenConstantTerm contract failed: {:?}", resolved);
-        };
-
-        terms.insert(term, *value);
+    for (term, ty) in unit.referenced_constant_terms() {
+        terms.insert(term, context.concrete_constant(instance, term, ty)?);
     }
 
     let mut analysis = ScalarAnalysis::new(context, instance, unit, terms);
@@ -340,16 +329,18 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
         Ok(local)
     }
 
+    fn constant(&self, term: ConstantTermId) -> ConstantValueId {
+        *self
+            .terms
+            .get(&term)
+            .expect("concrete MIR term must resolve before scalar analysis")
+    }
+
     pub(super) fn operand(&self, operand: &MirOperand, local: &BTreeMap<MirStorageId, Scalar>) -> Scalar {
         match operand {
             MirOperand::Value(value) => self.states[slot(value.slot())],
             MirOperand::Constant { value, .. } => Scalar::Constant(*value),
-            MirOperand::ConstantTerm { term, .. } => Scalar::Constant(
-                *self
-                    .terms
-                    .get(term)
-                    .expect("concrete MIR term must resolve before scalar analysis"),
-            ),
+            MirOperand::ConstantTerm { term, .. } => Scalar::Constant(self.constant(*term)),
             MirOperand::Immediate { value: MirImmediateValue::Boolean(value), .. } => Scalar::Boolean(*value),
             MirOperand::Immediate { value: MirImmediateValue::NullableAbsent, .. } => Scalar::NullableAbsent,
             MirOperand::Copy(place) if place.projections().is_empty() => match local.get(&place.storage()).copied() {
@@ -477,17 +468,7 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
                         .nullable_present(self.nullable_operand(subject, local))
                         .map(|present| !present),
                     MirPatternPredicate::Literal(value) => self.equals_constant(state, *value),
-                    MirPatternPredicate::Constant(term) => {
-                        let term = self.context.concrete_constant_term(self.instance, *term)?;
-
-                        let data = self.values.constant_term_data(term);
-
-                        let bray_symbols::ConstantTermData::Value(value) = data else {
-                            panic!("checked native OpenConstantTerm contract failed: {:?}", term);
-                        };
-
-                        self.equals_constant(state, *value)
-                    }
+                    MirPatternPredicate::Constant(term) => self.equals_constant(state, self.constant(*term)),
                     _ => None,
                 };
 

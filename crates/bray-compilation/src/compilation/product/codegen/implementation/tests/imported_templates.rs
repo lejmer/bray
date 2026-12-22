@@ -1,17 +1,18 @@
 use super::support::artifacts::assert_source_emits_valid_native_units;
-use super::support::compilation::{product_codegen_reachability, test_product_identity};
+use super::support::compilation::{product_codegen_reachability, selected_codegen_target, test_product_identity};
 use super::support::dependencies::{
     GenericDependencyFixture, generic_consumer_for_target_with_source, generic_dependency_from_fixture,
 };
 use super::support::mappings::realize_codegen_mappings;
 use crate::compilation::CodegenPreparationError;
 use crate::compilation::product::codegen::NativeProductPlanningError;
-use crate::{CancellationToken, DependencyInterfaceInput, ImportedSemanticRecordKey, SelectedTarget};
-use bray_codegen::{CodegenGenericArgument, CodegenOptions, CodegenSpecialization};
+use crate::compilation::product::specialization::ConcreteCodegenReachability;
+use crate::{CancellationToken, Compilation, DependencyInterfaceInput, ImportedSemanticRecordKey, SelectedTarget};
+use bray_codegen::{CodegenGenericArgument, CodegenOptions, CodegenSpecialization, OptimizationLevel};
 use bray_ir::{MirOperationKind, MirUnitKey};
 use bray_package_interface::{ImportedSemanticRecord, InterfaceSemanticRecordKind};
 use bray_runtime_interface::PlatformServiceRole;
-use bray_symbols::ProductIdentity;
+use bray_symbols::{ConstantValueKind, IntegerConstant, IntegerSign, ProductIdentity};
 use bray_target::NativeTarget;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -587,6 +588,118 @@ fn imported_generic_body_without_an_implementation_template_is_diagnosed() {
         1
     );
 }
+
+#[test]
+#[ignore = "tier:native"]
+fn a_constant_that_fails_in_an_imported_generic_body_is_an_error_when_the_product_is_built() {
+    let compilation = generic_consumer_for_target_with_source(
+        generic_dependency_from_fixture(true, false, GENERIC_CONSTANT_DEPENDENCY),
+        SelectedTarget::baseline(),
+        FAILING_CONSTANT_CONSUMER_SOURCE,
+    );
+
+    let error = match generic_constant_reachability(&compilation) {
+        Ok(_) => panic!("a constant without a value stops code generation"),
+        Err(error) => error,
+    };
+
+    let NativeProductPlanningError::Codegen(CodegenPreparationError::Diagnostics(diagnostics)) = error else {
+        panic!("a constant without a value keeps its diagnostics: {error:?}");
+    };
+
+    assert_eq!(
+        diagnostics.iter().map(|diagnostic| diagnostic.kind()).collect::<Vec<_>>(),
+        [bray_diagnostics::DiagnosticKind::CheckingConstantDivisionByZero]
+    );
+}
+
+#[test]
+#[ignore = "tier:native"]
+fn a_constant_in_an_imported_generic_body_has_its_value_for_the_given_arguments() {
+    let compilation = generic_consumer_for_target_with_source(
+        generic_dependency_from_fixture(true, false, GENERIC_CONSTANT_DEPENDENCY),
+        SelectedTarget::baseline(),
+        CONSTANT_CONSUMER_SOURCE,
+    );
+
+    let reachability = generic_constant_reachability(&compilation)
+        .unwrap_or_else(|error| panic!("a constant with a value is generated: {error:?}"));
+
+    let values = compilation
+        .semantic_value_store()
+        .unwrap_or_else(|error| panic!("semantic values must be available: {error:?}"));
+
+    let constants = realize_codegen_mappings(&compilation, &reachability)
+        .iter()
+        .flat_map(|mappings| mappings.constant_terms().to_vec())
+        .map(|constant| values.constant_value_data(constant.value()).kind().clone())
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        constants,
+        [ConstantValueKind::Integer(IntegerConstant::new(
+            IntegerSign::NonNegative,
+            [4]
+        ))]
+    );
+}
+
+fn generic_constant_reachability(
+    compilation: &Compilation,
+) -> Result<ConcreteCodegenReachability, NativeProductPlanningError> {
+    let cancellation = CancellationToken::new();
+    let target = selected_codegen_target(compilation);
+
+    let semantic = compilation
+        .product_semantics()
+        .unwrap_or_else(|error| panic!("consumer product plan must resolve: {error:?}"));
+
+    let roots = compilation
+        .product_root_instances(semantic.value(), None, &target, &cancellation)
+        .unwrap_or_else(|error| panic!("consumer roots must resolve: {error:?}"));
+
+    let options = CodegenOptions::default().with_optimization(OptimizationLevel::Basic);
+
+    compilation.codegen_reachability(roots, None, &target, options, false, &cancellation)
+}
+
+const CONSTANT_CONSUMER_SOURCE: &str = concat!(
+    "module application;\n",
+    "\n",
+    "using example.dependency.templates.part;\n",
+    "\n",
+    "func main()\n",
+    "{\n",
+    "    let value: u32 = example.dependency.templates.part<2>();\n",
+    "}\n",
+);
+
+const FAILING_CONSTANT_CONSUMER_SOURCE: &str = concat!(
+    "module application;\n",
+    "\n",
+    "using example.dependency.templates.part;\n",
+    "\n",
+    "func main()\n",
+    "{\n",
+    "    let value: u32 = example.dependency.templates.part<0>();\n",
+    "}\n",
+);
+
+const GENERIC_CONSTANT_DEPENDENCY: GenericDependencyFixture = GenericDependencyFixture {
+    source: concat!(
+        "module templates;\n",
+        "\n",
+        "func part<const N: u32>() -> u32\n",
+        "{\n",
+        "    const PART: u32 = 8 / N;\n",
+        "\n",
+        "    return PART;\n",
+        "}\n",
+    ),
+    runtime_frames: &[],
+    executable_templates: 1,
+    platform_service: None,
+};
 
 const GENERIC_CONSUMER_SOURCE: &str = concat!(
     "module application;\n",

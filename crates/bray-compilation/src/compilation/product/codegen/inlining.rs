@@ -10,7 +10,9 @@ use bray_codegen::{
 use bray_compiler_known::{IntegerRepresentation, RepresentationRole};
 use bray_ir::{MirCall, MirCallableReference, MirOperationId, MirUnit, MirUnitId, MirUnitKey};
 use bray_lowering::{ConcreteMirContext, InlineSignature, InlineSitePolicy, InliningContext};
-use bray_symbols::{ConstantTermId, ConstantValueKind, IntegerConstant, NamedTypeSymbolId, SemanticValueStore, TypeId};
+use bray_symbols::{
+    ConstantTermId, ConstantValueId, ConstantValueKind, IntegerConstant, NamedTypeSymbolId, SemanticValueStore, TypeId,
+};
 
 use super::super::super::{CodegenPreparationError, Compilation};
 use super::super::specialization::{ConcreteCodegenCallee, ConcreteCodegenInstance};
@@ -120,13 +122,13 @@ impl ConcreteMirContext for ConcreteMirQueries<'_> {
             .substitute_codegen_type(ty, instance.substitution(), self.cancellation)?)
     }
 
-    fn concrete_constant_term(
+    fn concrete_constant(
         &self,
         instance: &Self::Instance,
         term: ConstantTermId,
-    ) -> Result<ConstantTermId, Self::Error> {
-        self.compilation
-            .substitute_codegen_constant_term(term, Some(instance), self.cancellation)
+        ty: TypeId,
+    ) -> Result<ConstantValueId, Self::Error> {
+        self.compilation.codegen_constant(term, ty, instance, self.cancellation)
     }
 }
 

@@ -1,11 +1,12 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{CheckedMemoryOperationKind, ConversionTarget, SelectedConversion};
 use bray_symbols::{ConstantTermId, TypeId};
 
 use crate::{
     MirAsyncOperation, MirCall, MirCallTarget, MirCleanupEdge, MirEdge, MirFrameInitializer, MirHostOperation,
-    MirOperand, MirOperationKind, MirPanicCause, MirPlace, MirProjectionKind, MirTerminatorKind, MirUnit,
+    MirOperand, MirOperationKind, MirPanicCause, MirPatternPredicate, MirPlace, MirProjectionKind, MirTerminatorKind,
+    MirUnit,
 };
 
 impl MirUnit {
@@ -39,14 +40,14 @@ impl MirUnit {
         types
     }
 
-    /// Returns every closed constant term retained directly by this MIR unit.
-    pub fn referenced_constant_terms(&self) -> BTreeSet<ConstantTermId> {
-        let mut terms = BTreeSet::new();
+    /// Returns every closed constant term retained directly by this MIR unit, with the type of its value.
+    pub fn referenced_constant_terms(&self) -> BTreeMap<ConstantTermId, TypeId> {
+        let mut terms = BTreeMap::new();
 
         for operation in self.operations() {
             operation.kind().for_each_operand(|operand| {
-                if let MirOperand::ConstantTerm { term, .. } = operand {
-                    terms.insert(*term);
+                if let MirOperand::ConstantTerm { term, ty } = operand {
+                    terms.insert(*term, *ty);
                 }
             });
         }
@@ -55,16 +56,16 @@ impl MirUnit {
             let mut terminator = block.terminator().kind().clone();
 
             terminator.for_each_input(|operand| {
-                if let MirOperand::ConstantTerm { term, .. } = operand {
-                    terms.insert(*term);
+                if let MirOperand::ConstantTerm { term, ty } = operand {
+                    terms.insert(*term, *ty);
                 }
             });
 
             let _ = terminator.try_for_each_edge_mut::<()>(|edge| {
                 for argument in edge.arguments() {
                     argument.for_each_operand(|operand| {
-                        if let MirOperand::ConstantTerm { term, .. } = operand {
-                            terms.insert(*term);
+                        if let MirOperand::ConstantTerm { term, ty } = operand {
+                            terms.insert(*term, *ty);
                         }
                     });
                 }
@@ -72,8 +73,15 @@ impl MirUnit {
                 Ok(())
             });
 
-            if let Some(term) = block.terminator().kind().pattern_constant_term() {
-                terms.insert(term);
+            if let MirTerminatorKind::PatternBranch {
+                subject,
+                predicate: MirPatternPredicate::Constant(term),
+                ..
+            } = block.terminator().kind()
+            {
+                let ty = self.operand_type(subject).expect("a tested value belongs to its body");
+
+                terms.entry(*term).or_insert(ty);
             }
         }
 

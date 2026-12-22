@@ -3,8 +3,8 @@ use std::sync::Arc;
 use bray_binder::SymbolQueryProvider;
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
-    GenericConstraintObligationKey, GenericConstraintSatisfactionQuery, GenericDeclarationTemplateQuery, ProofOutcome,
-    SymbolQueryRequest,
+    ConstantTermData, GenericArgument, GenericConstraintObligationKey, GenericConstraintSatisfactionQuery,
+    GenericDeclarationTemplateQuery, ProofOutcome, SymbolQueryRequest,
 };
 
 use super::super::Compilation;
@@ -31,6 +31,7 @@ impl Compilation {
         Arc<DiagnosticResult<<GenericConstraintSatisfactionQuery as bray_symbols::SemanticQueryContract>::Value>>,
         FactQueryError,
     > {
+        let key = self.valued_constraint_obligation(key, cancellation)?;
         let cell = self.state.generic_constraint_satisfaction.cell(key)?;
 
         let result = cell.get_or_compute(
@@ -41,6 +42,37 @@ impl Compilation {
         )?;
 
         Ok(Arc::clone(result))
+    }
+
+    /// Gives the constant arguments of an obligation their values, which decide its constraints.
+    fn valued_constraint_obligation(
+        &self,
+        key: GenericConstraintObligationKey,
+        cancellation: &CancellationToken,
+    ) -> Result<GenericConstraintObligationKey, FactQueryError> {
+        let values = self.semantic_value_store()?;
+
+        let has_unevaluated_constant =
+            values
+                .generic_substitution_data(key.substitution())
+                .bindings()
+                .iter()
+                .any(|binding| {
+                    matches!(binding.argument(), GenericArgument::Constant(term)
+                    if !matches!(values.constant_term_data(term), ConstantTermData::Value(_))
+                        && values.constant_term_is_closed(term))
+                });
+
+        if !has_unevaluated_constant {
+            return Ok(key);
+        }
+
+        // An argument without a value has its own error where it is written.
+        let substitution = bray_checker::TypeNormalizer::new(&self.checker_context(cancellation)?, None)
+            .normalize_substitution(key.substitution())
+            .map_err(FactQueryError::from)?;
+
+        Ok(GenericConstraintObligationKey::new(key.owner(), substitution))
     }
 
     fn compute_generic_constraint_satisfaction(

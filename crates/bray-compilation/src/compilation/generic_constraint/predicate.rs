@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use bray_bound_tree::BoundUnitKey;
 use bray_checker::semantic_unit_context;
 use bray_checker::{
     ConstantChecker, ConstantEvaluationInput, ConstantEvaluator, DefaultConstantChecker, DefaultConstantEvaluator,
@@ -89,6 +90,11 @@ impl Compilation {
             })
         };
 
+        // A clause that can fail has an error where it is written, whatever its arguments are.
+        if evaluated.diagnostics().has_errors() && self.has_failing_clause(&key, cancellation)? {
+            return Ok(DiagnosticResult::new(ProofOutcome::Recovered, diagnostics));
+        }
+
         let diagnostics = DiagnosticBag::merged_all([
             &diagnostics,
             &reference_diagnostics,
@@ -109,6 +115,15 @@ impl Compilation {
         };
 
         Ok(DiagnosticResult::new(outcome, diagnostics))
+    }
+
+    /// Whether the check of a `with(...)` clause itself finds an error.
+    fn has_failing_clause(&self, key: &BoundUnitKey, cancellation: &CancellationToken) -> Result<bool, FactQueryError> {
+        match self.lowered_unit_with_cancellation(key.clone(), cancellation) {
+            Ok(lowered) => Ok(lowered.diagnostics().has_errors()),
+            Err(FactQueryError::Cycle(_)) => Ok(false),
+            Err(error) => Err(error),
+        }
     }
 
     /// Decides an imported predicate constraint whose generic arguments are still partly open. It holds or fails when its

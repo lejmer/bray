@@ -4,8 +4,8 @@ use bray_bound_tree::BoundOperator;
 use bray_compiler_known::{IntegerRepresentation, RepresentationRole};
 use bray_ir::{MirCall, MirCallableReference, MirCapacityError, MirOperationId, MirUnit, MirUnitKey};
 use bray_symbols::{
-    CallableAbi, ConstantTermId, ConstantValueKind, IntegerConstant, NamedTypeSymbolId, SemanticValueStore,
-    SemanticValueStoreError, TypeId,
+    CallableAbi, ConstantTermId, ConstantValueId, ConstantValueKind, IntegerConstant, NamedTypeSymbolId,
+    SemanticValueStore, SemanticValueStoreError, TypeId,
 };
 
 /// Demanded semantic inputs for rewriting the MIR of concrete specializations.
@@ -57,12 +57,13 @@ pub trait ConcreteMirContext {
     /// Applies an instance's generic substitution to a template type.
     fn substituted_type(&self, instance: &Self::Instance, ty: TypeId) -> Result<TypeId, Self::Error>;
 
-    /// Resolves a template constant term to its closed term in an instance.
-    fn concrete_constant_term(
+    /// Returns the value that a template constant term of a template type has in an instance.
+    fn concrete_constant(
         &self,
         instance: &Self::Instance,
         term: ConstantTermId,
-    ) -> Result<ConstantTermId, Self::Error>;
+        ty: TypeId,
+    ) -> Result<ConstantValueId, Self::Error>;
 }
 
 /// Demanded specialization inputs for inlining direct calls into concrete MIR.

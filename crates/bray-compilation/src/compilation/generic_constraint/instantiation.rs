@@ -15,12 +15,13 @@ use bray_symbols::{
     DeclaredStorageShape, GenericArgument, GenericConstraintObligationKey, GenericConstraintTemplate,
     GenericConstraintsQuery, GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionId,
     ImplementationCoherenceQuery, ImplementationSubjectQuery, ImplementationSymbolId, ImplementedTraitApplicationQuery,
-    InherentTypeMemberSymbolId, InherentTypeMemberValueQuery, NamedTypeSymbolId, ProofOutcome, StaticDeclaredTypeQuery,
-    SymbolQueryContract, SymbolQueryRequest, TraitApplicationId, TraitConstantFulfillmentDeclaredTypeQuery,
-    TraitConstantMemberDeclaredTypeQuery, TraitTypeFulfillmentValueQuery, TypeData, TypeExpressionTemplate,
-    TypeExpressionTemplatePart, TypeId,
+    InherentTypeMemberSymbolId, InherentTypeMemberValueQuery, NamedTypeSymbolId, ProofOutcome, SemanticValueStore,
+    StaticDeclaredTypeQuery, SymbolQueryContract, SymbolQueryRequest, TraitApplicationId,
+    TraitConstantFulfillmentDeclaredTypeQuery, TraitConstantMemberDeclaredTypeQuery, TraitTypeFulfillmentValueQuery,
+    TypeData, TypeExpressionTemplate, TypeExpressionTemplatePart, TypeId,
 };
 
+use super::failed_constants::FailedConstantSearch;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::compilation::operation::inapplicable_member_diagnostic;
 use crate::compilation::state::Compilation;
@@ -35,57 +36,16 @@ impl Compilation {
         semantics: &CheckedExpressionSemantics,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticBag, FactQueryError> {
-        let mut written = BTreeMap::new();
-
-        for (_, block) in bound.tree().blocks() {
-            for item in block.items() {
-                match item {
-                    BoundBlockItem::LocalBinding(binding) => {
-                        if let Some(reference) = binding.declared_type() {
-                            written.insert(DeclaredValueTypeTerm::Pattern(binding.pattern()), reference.syntax());
-                        }
-                    }
-                    BoundBlockItem::LocalConstant(constant) => {
-                        if let Some(symbol) = constant.symbol() {
-                            written.insert(
-                                DeclaredValueTypeTerm::Value(BoundReferenceTarget::Local(symbol.into())),
-                                constant.declared_type().syntax(),
-                            );
-                        }
-                    }
-                    BoundBlockItem::Expression(_) => {}
-                }
-            }
-        }
-
         let mut diagnostics = DiagnosticBag::new();
 
         for (expression, node) in bound.tree().expressions() {
-            match node {
-                BoundExpression::BoxConstruction(construction) => {
-                    if let Some(policy) = construction.policy() {
-                        written.insert(DeclaredValueTypeTerm::BoxStoragePolicy(expression), policy.syntax());
-                    }
-                }
-                BoundExpression::Conversion(conversion) => {
-                    written.insert(DeclaredValueTypeTerm::Expression(expression), conversion.target_syntax());
-                }
-                BoundExpression::Structured(structured) if structured.kind() == BoundStructuredExpressionKind::With => {
-                    for pattern in structured.patterns() {
-                        written.insert(
-                            DeclaredValueTypeTerm::Pattern(*pattern),
-                            structured.origin().source_anchor().syntax(),
-                        );
-                    }
-                }
-                _ => {
-                    let types = self.applied_expression_types(bound, semantics, expression, node, cancellation)?;
-                    let span = span_of(node.origin().source_anchor().syntax());
+            let types = self.applied_expression_types(bound, semantics, expression, node, cancellation)?;
+            let span = span_of(node.origin().source_anchor().syntax());
 
-                    self.report_type_applications(types, span, cancellation, &mut diagnostics)?;
-                }
-            }
+            self.report_type_applications(types, span, cancellation, &mut diagnostics)?;
         }
+
+        let written = written_types(bound, declared);
 
         if written.is_empty() {
             return Ok(diagnostics);
@@ -96,12 +56,8 @@ impl Compilation {
             .symbol_for_key(bound.key().declared_owner())
             .expect("a checked unit retains its declaration");
 
-        for evidence in declared.evidence() {
-            let Some(syntax) = written.get(&evidence.term()) else {
-                continue;
-            };
-
-            self.report_written_type(owner, evidence.template(), span_of(*syntax), cancellation, &mut diagnostics)?;
+        for (template, span) in written {
+            self.report_written_type(owner, template, span, cancellation, &mut diagnostics)?;
         }
 
         Ok(diagnostics)
@@ -109,7 +65,7 @@ impl Compilation {
 
     /// Returns the types that an expression applies to arguments: the type it constructs or names, and the type
     /// arguments and the result of a call to a generic function.
-    fn applied_expression_types(
+    pub(super) fn applied_expression_types(
         &self,
         bound: &BoundUnit,
         semantics: &CheckedExpressionSemantics,
@@ -191,27 +147,22 @@ impl Compilation {
         let representation = self.declared_type_representation_with_cancellation(definition, cancellation)?;
         let symbols = self.symbol_graph()?;
 
-        let members: Vec<_> = match representation.value().storage() {
-            DeclaredStorageShape::Structure(members) => members
-                .iter()
-                .map(|member| (member.field().map(AnySymbolId::from), member.ty()))
-                .collect(),
-            DeclaredStorageShape::Union(variants) => variants
-                .iter()
-                .flat_map(|variant| variant.members())
-                .map(|member| (member.field().map(AnySymbolId::from), member.ty()))
-                .collect(),
-        };
-
         let mut diagnostics = DiagnosticBag::new();
 
-        for (field, template) in members {
+        for (field, template) in storage_members(representation.value().storage()) {
             let Some(anchor) = field.and_then(|field| symbols.declaration_syntax_anchor(field)) else {
                 continue;
             };
 
             self.report_constant_values(template.constant_expressions(), cancellation, &mut diagnostics)?;
-            self.report_written_type(definition.into_any(), template, span_of(anchor), cancellation, &mut diagnostics)?;
+
+            self.report_declared_type(
+                definition.into_any(),
+                template,
+                span_of(anchor),
+                cancellation,
+                &mut diagnostics,
+            )?;
         }
 
         Ok(diagnostics)
@@ -274,7 +225,7 @@ impl Compilation {
 
         self.report_constant_values(template.value().constant_expressions(), cancellation, &mut diagnostics)?;
 
-        self.report_written_type(
+        self.report_declared_type(
             request.symbol(),
             template.value(),
             span_of(anchor),
@@ -334,7 +285,8 @@ impl Compilation {
             types.push(self.applied_trait(application)?);
         }
 
-        self.report_type_applications(types, span, cancellation, &mut diagnostics)?;
+        self.report_type_applications(types.iter().copied(), span, cancellation, &mut diagnostics)?;
+        FailedConstantSearch::new(self, cancellation)?.report_types(types, span, &mut diagnostics)?;
 
         Ok(diagnostics)
     }
@@ -387,7 +339,10 @@ impl Compilation {
             }
         }
 
-        self.report_type_applications(types, span_of(anchor), cancellation, &mut diagnostics)?;
+        let span = span_of(anchor);
+
+        self.report_type_applications(types.iter().copied(), span, cancellation, &mut diagnostics)?;
+        FailedConstantSearch::new(self, cancellation)?.report_types(types, span, &mut diagnostics)?;
 
         Ok(diagnostics)
     }
@@ -436,15 +391,34 @@ impl Compilation {
 
         for (parameter, ty) in template.parameters().iter().zip(&parameters) {
             if let Some(span) = anchor((*parameter).into()) {
-                self.report_written_type(callable.into_any(), ty, span, cancellation, &mut diagnostics)?;
+                self.report_declared_type(callable.into_any(), ty, span, cancellation, &mut diagnostics)?;
             }
         }
 
         if let Some(span) = anchor(callable.into_any()) {
-            self.report_written_type(callable.into_any(), template.result(), span, cancellation, &mut diagnostics)?;
+            self.report_declared_type(callable.into_any(), template.result(), span, cancellation, &mut diagnostics)?;
         }
 
         Ok(diagnostics)
+    }
+
+    /// Reports the parts of a type written in `declaration` that its arguments don't allow, and the constant expressions
+    /// that fail for them.
+    fn report_declared_type(
+        &self,
+        declaration: AnySymbolId,
+        template: &TypeExpressionTemplate,
+        span: SourceSpan,
+        cancellation: &CancellationToken,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<(), FactQueryError> {
+        self.report_written_type(declaration, template, span, cancellation, diagnostics)?;
+
+        let ty = self.resolve_declared_type(template, cancellation)?;
+
+        FailedConstantSearch::new(self, cancellation)?.report_types(ty, span, diagnostics)?;
+
+        Ok(())
     }
 
     /// Reports the parts of a type written in `declaration` that its arguments don't allow.
@@ -531,6 +505,15 @@ impl Compilation {
         Ok(())
     }
 
+    /// Returns a written type with the values of its constant arguments.
+    pub(super) fn applied_type(&self, ty: TypeId, cancellation: &CancellationToken) -> Result<TypeId, FactQueryError> {
+        // An argument without a value has its own error where it is written.
+        let mut reported = DiagnosticBag::new();
+
+        bray_checker::normalize_type_valued_members(&self.checker_context(cancellation)?, ty, &mut reported)
+            .map_err(FactQueryError::from)
+    }
+
     /// Reports each concrete application of a generic type or trait inside some types whose `with(...)` clauses don't
     /// hold. An open application is checked where it becomes concrete.
     fn report_type_applications(
@@ -540,10 +523,23 @@ impl Compilation {
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<(), FactQueryError> {
+        let values = self.semantic_value_store()?;
         let mut failed = Vec::new();
 
-        for ty in types {
-            self.failed_type_applications(ty, cancellation, &mut failed)?;
+        // The declaration that `Self` stands for checks its own conditions, so only what is written counts here.
+        for ty in types.into_iter().flat_map(|ty| type_applications(values, ty)) {
+            let Some(application) = concrete_application(values, self.applied_type(ty, cancellation)?) else {
+                continue;
+            };
+
+            let outcome = self.generic_constraint_satisfaction_with_cancellation(
+                GenericConstraintObligationKey::new(application.owner, application.substitution),
+                cancellation,
+            )?;
+
+            if *outcome.value() == ProofOutcome::Disproven && !failed.contains(&application.ty) {
+                failed.push(application.ty);
+            }
         }
 
         if failed.is_empty() {
@@ -570,77 +566,165 @@ impl Compilation {
 
         Ok(())
     }
+}
 
-    fn failed_type_applications(
-        &self,
-        ty: TypeId,
-        cancellation: &CancellationToken,
-        failed: &mut Vec<TypeId>,
-    ) -> Result<(), FactQueryError> {
-        let values = self.semantic_value_store()?;
+/// A type or trait applied to generic arguments that depend on no generic parameter.
+pub(super) struct ConcreteApplication {
+    pub(super) ty: TypeId,
+    pub(super) owner: GenericOwnerId,
+    pub(super) substitution: GenericSubstitutionId,
+}
 
-        let (definition, substitution) = match values.type_data(ty) {
-            TypeData::Named { definition, substitution } => (definition.into_any(), *substitution),
-            TypeData::TraitView(application) => {
-                let application = values.trait_application_data(*application);
+/// Returns a type as an application of its declaration, when its arguments depend on no generic parameter.
+pub(super) fn concrete_application(values: &SemanticValueStore, ty: TypeId) -> Option<ConcreteApplication> {
+    let (definition, substitution) = applied_declaration(values, ty)?;
 
-                (AnySymbolId::from(application.definition()), application.substitution())
-            }
-            TypeData::Borrow { target: part, .. }
-            | TypeData::Array { element: part, .. }
-            | TypeData::FlexibleArray(part)
-            | TypeData::Slice(part)
-            | TypeData::Nullable(part)
-            | TypeData::OwnedIndirection { target: part, .. } => {
-                return self.failed_type_applications(*part, cancellation, failed);
-            }
-            TypeData::Tuple(elements) => {
-                for element in elements.iter().copied() {
-                    self.failed_type_applications(element, cancellation, failed)?;
-                }
+    values.substitution_is_concrete(substitution).then(|| ConcreteApplication {
+        ty,
+        owner: GenericOwnerId::try_new(definition).expect("a named type or trait owns its constraints"),
+        substitution,
+    })
+}
 
-                return Ok(());
-            }
-            TypeData::Callable(callable) => {
-                for parameter in callable.parameters() {
-                    self.failed_type_applications(parameter.ty(), cancellation, failed)?;
-                }
+fn applied_declaration(values: &SemanticValueStore, ty: TypeId) -> Option<(AnySymbolId, GenericSubstitutionId)> {
+    match values.type_data(ty) {
+        TypeData::Named { definition, substitution } => Some((definition.into_any(), *substitution)),
+        TypeData::TraitView(application) => {
+            let application = values.trait_application_data(*application);
 
-                return self.failed_type_applications(callable.result(), cancellation, failed);
-            }
-            TypeData::Error
-            | TypeData::ExactInteger { .. }
-            | TypeData::Generator(_)
-            | TypeData::ContextualSelf(_)
-            | TypeData::TypeParameter(_)
-            | TypeData::TypeValuedMemberProjection { .. } => return Ok(()),
-        };
-
-        for binding in values.generic_substitution_data(substitution).bindings() {
-            if let GenericArgument::Type(argument) = binding.argument() {
-                self.failed_type_applications(argument, cancellation, failed)?;
-            }
+            Some((AnySymbolId::from(application.definition()), application.substitution()))
         }
-
-        if !values.substitution_is_concrete(substitution) {
-            return Ok(());
-        }
-
-        let owner = GenericOwnerId::try_new(definition).expect("a named type or trait owns its constraints");
-
-        let outcome = self.generic_constraint_satisfaction_with_cancellation(
-            GenericConstraintObligationKey::new(owner, substitution),
-            cancellation,
-        )?;
-
-        if *outcome.value() == ProofOutcome::Disproven && !failed.contains(&ty) {
-            failed.push(ty);
-        }
-
-        Ok(())
+        _ => None,
     }
 }
 
-fn span_of(anchor: SyntaxAnchor) -> SourceSpan {
+/// Returns the named types and trait views inside a type, the innermost ones first.
+pub(super) fn type_applications(values: &SemanticValueStore, ty: TypeId) -> Vec<TypeId> {
+    let mut applications = Vec::new();
+
+    add_type_applications(values, ty, &mut applications);
+
+    applications
+}
+
+fn add_type_applications(values: &SemanticValueStore, ty: TypeId, applications: &mut Vec<TypeId>) {
+    match values.type_data(ty) {
+        TypeData::Named { .. } | TypeData::TraitView(_) => {
+            let (_, substitution) = applied_declaration(values, ty).expect("the type applies a declaration");
+
+            for binding in values.generic_substitution_data(substitution).bindings() {
+                if let GenericArgument::Type(argument) = binding.argument() {
+                    add_type_applications(values, argument, applications);
+                }
+            }
+
+            applications.push(ty);
+        }
+        TypeData::Borrow { target: part, .. }
+        | TypeData::Array { element: part, .. }
+        | TypeData::FlexibleArray(part)
+        | TypeData::Slice(part)
+        | TypeData::Nullable(part)
+        | TypeData::OwnedIndirection { target: part, .. } => {
+            add_type_applications(values, *part, applications);
+        }
+        TypeData::Tuple(elements) => {
+            for element in elements.iter() {
+                add_type_applications(values, *element, applications);
+            }
+        }
+        TypeData::Callable(callable) => {
+            for parameter in callable.parameters() {
+                add_type_applications(values, parameter.ty(), applications);
+            }
+
+            add_type_applications(values, callable.result(), applications);
+        }
+        TypeData::Error
+        | TypeData::ExactInteger { .. }
+        | TypeData::Generator(_)
+        | TypeData::ContextualSelf(_)
+        | TypeData::TypeParameter(_)
+        | TypeData::TypeValuedMemberProjection { .. } => {}
+    }
+}
+
+/// Returns the fields of a struct or of the variants of a union, with their types.
+pub(super) fn storage_members(storage: &DeclaredStorageShape) -> Vec<(Option<AnySymbolId>, &TypeExpressionTemplate)> {
+    match storage {
+        DeclaredStorageShape::Structure(members) => members
+            .iter()
+            .map(|member| (member.field().map(AnySymbolId::from), member.ty()))
+            .collect(),
+        DeclaredStorageShape::Union(variants) => variants
+            .iter()
+            .flat_map(|variant| variant.members())
+            .map(|member| (member.field().map(AnySymbolId::from), member.ty()))
+            .collect(),
+    }
+}
+
+/// Returns the types that a body writes for its own declarations and conversions, with their places.
+pub(super) fn written_types<'unit>(
+    bound: &BoundUnit,
+    declared: &'unit DeclaredValueTypeTemplates,
+) -> Vec<(&'unit TypeExpressionTemplate, SourceSpan)> {
+    let mut written = BTreeMap::new();
+
+    for (_, block) in bound.tree().blocks() {
+        for item in block.items() {
+            match item {
+                BoundBlockItem::LocalBinding(binding) => {
+                    if let Some(reference) = binding.declared_type() {
+                        written.insert(DeclaredValueTypeTerm::Pattern(binding.pattern()), reference.syntax());
+                    }
+                }
+                BoundBlockItem::LocalConstant(constant) => {
+                    if let Some(symbol) = constant.symbol() {
+                        written.insert(
+                            DeclaredValueTypeTerm::Value(BoundReferenceTarget::Local(symbol.into())),
+                            constant.declared_type().syntax(),
+                        );
+                    }
+                }
+                BoundBlockItem::Expression(_) => {}
+            }
+        }
+    }
+
+    for (expression, node) in bound.tree().expressions() {
+        match node {
+            BoundExpression::BoxConstruction(construction) => {
+                if let Some(policy) = construction.policy() {
+                    written.insert(DeclaredValueTypeTerm::BoxStoragePolicy(expression), policy.syntax());
+                }
+            }
+            BoundExpression::Conversion(conversion) => {
+                written.insert(DeclaredValueTypeTerm::Expression(expression), conversion.target_syntax());
+            }
+            BoundExpression::Structured(structured) if structured.kind() == BoundStructuredExpressionKind::With => {
+                for pattern in structured.patterns() {
+                    written.insert(
+                        DeclaredValueTypeTerm::Pattern(*pattern),
+                        structured.origin().source_anchor().syntax(),
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
+
+    declared
+        .evidence()
+        .iter()
+        .filter_map(|evidence| {
+            let syntax = written.get(&evidence.term())?;
+
+            Some((evidence.template(), span_of(*syntax)))
+        })
+        .collect()
+}
+
+pub(super) fn span_of(anchor: SyntaxAnchor) -> SourceSpan {
     SourceSpan::new(anchor.source_id(), anchor.range())
 }

@@ -62,6 +62,8 @@ pub enum DiagnosticRelatedLocationKind {
     Suspension,
     /// The implementation of `FiniteIterator` that promises that a cursor ends.
     FiniteIteratorPromise,
+    /// The constant expression of a generic declaration that has no value for the generic arguments of the reported use.
+    ConstantWithoutValue,
     /// The expression that moved storage before the reported use.
     MoveOrigin,
     /// The place that needs a value that moved out through a raw pointer.
@@ -96,6 +98,7 @@ impl DiagnosticRelatedLocationKind {
             Self::LentInput => "lent_input",
             Self::Suspension => "suspension",
             Self::FiniteIteratorPromise => "finite_iterator_promise",
+            Self::ConstantWithoutValue => "constant_without_value",
             Self::MoveOrigin => "move_origin",
             Self::MovedValueNeeded => "moved_value_needed",
             Self::TrustedEvidenceEnd => "trusted_evidence_end",

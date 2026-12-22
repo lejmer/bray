@@ -152,7 +152,7 @@ impl Compilation {
 }
 
 /// Returns the unit that holds the initializer of a constant visible in `unit`.
-fn block_constant_key(unit: &BoundUnit, constant: LocalConstantSymbolId) -> BoundUnitKey {
+pub(in crate::compilation) fn block_constant_key(unit: &BoundUnit, constant: LocalConstantSymbolId) -> BoundUnitKey {
     let declaration = unit
         .local_symbols()
         .syntax_anchor(constant.into())
