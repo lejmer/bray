@@ -112,10 +112,6 @@ where
             }
         }
 
-        if expected == actual {
-            return true;
-        }
-
         let actual_data = self.request.semantic_values().type_data(actual);
 
         match (expected_data, actual_data) {
@@ -174,7 +170,16 @@ where
 
                 self.infer_type(expected.result(), actual.result())
             }
-            _ => false,
+            (TypeData::TraitView(expected), TypeData::TraitView(actual)) => {
+                let expected = self.request.semantic_values().trait_application_data(*expected);
+                let actual = self.request.semantic_values().trait_application_data(*actual);
+
+                expected.definition() == actual.definition()
+                    && self.infer_substitution(expected.substitution(), actual.substitution())
+            }
+            // A type that is equal to the expected one can still name an inferable parameter: a generic callable calls
+            // itself with its own parameters.
+            _ => expected == actual,
         }
     }
 

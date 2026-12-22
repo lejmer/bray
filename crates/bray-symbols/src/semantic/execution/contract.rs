@@ -133,9 +133,32 @@ pub enum CallableExecutionTarget<I: SemanticIds = SymbolIds> {
 pub struct CallableExecutionContract<I: SemanticIds = SymbolIds> {
     /// Declared input domains, including their completion predicates.
     pub domains: Arc<[CallableExecutionDomain<I>]>,
+    /// What the declaration promises only for some generic arguments.
+    pub conditional: Arc<[ConditionalExecutionContract<I>]>,
     /// The calls that the body makes through its constraints, when the export knows them. Without them, the body can call
     /// every member with anything.
     pub constraint_calls: Option<Arc<[ConstraintCall<I>]>>,
+}
+
+/// A static condition that a type implements a trait application.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct TraitCondition<I: SemanticIds = SymbolIds> {
+    /// The type that must implement the trait application.
+    pub subject: I::Ty,
+    /// The trait application that it must implement.
+    pub application: I::TraitApplication,
+}
+
+/// What a callable's declaration promises in a `when(...)` group with a static guard, for the generic arguments that meet
+/// the guard.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct ConditionalExecutionContract<I: SemanticIds = SymbolIds> {
+    /// The types that must implement a trait, for each static guard on the way to the group.
+    pub conditions: Arc<[TraitCondition<I>]>,
+    /// The completion predicates that hold there besides the callable's own.
+    pub postconditions: Arc<[crate::CallableContractClause<I>]>,
+    /// The input domains of the group. The entry of each leaves out the requirements of the callable.
+    pub domains: Arc<[CallableExecutionDomain<I>]>,
 }
 
 /// A member of a trait that generic code calls because one of its constraints requires the trait. A caller that gives the
@@ -179,6 +202,10 @@ impl SizeChange {
 
 impl<I: SemanticIds> Default for CallableExecutionContract<I> {
     fn default() -> Self {
-        Self { domains: Arc::from([]), constraint_calls: None }
+        Self {
+            domains: Arc::from([]),
+            conditional: Arc::from([]),
+            constraint_calls: None,
+        }
     }
 }

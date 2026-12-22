@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundReferenceTarget, BoundUnitKey, BoundUnitKind};
@@ -7,12 +8,16 @@ use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AccessClauses, AnySymbolId, CallableConstness, CallableContractsQuery, CallableDefinitionId,
-    CallableExecutionContract, CallableExecutionDomain, CallableInstanceData, CallableSignatureQuery, CallableSymbolId,
-    ConstantBinaryOperation, ConstantTermData, ConstantTermId, SymbolOrdinal, SymbolQueryRequest, TypeData,
+    AccessClauses, AnySymbolId, CallableConstness, CallableContractClause, CallableContractsQuery,
+    CallableDefinitionId, CallableExecutionContract, CallableExecutionDomain, CallableInstanceData,
+    CallableSignatureQuery, CallableSymbolId, ConditionalExecutionContract, ConstantBinaryOperation, ConstantTermData,
+    ConstantTermId, SymbolOrdinal, SymbolOrigin, SymbolQueryRequest, TraitCondition, TypeData,
 };
 
-use crate::compilation::binder::{binding_query_error, guarded_access_clauses, type_group_clauses};
+use crate::compilation::binder::{
+    binding_query_error, guarded_access_clauses, static_group_predicate_clauses, static_guard_groups,
+    type_group_clauses,
+};
 use crate::compilation::{
     Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
 };
@@ -38,11 +43,8 @@ impl Compilation {
 
         let mut contract = match self.execution_contract_owner(symbol)? {
             Some(owner) => {
-                let mut domains = self.declared_domains(symbol, &owner, cancellation)?.into_parts().0;
-
-                domains.extend(self.holding_guarded_static_domains(callable, &owner, cancellation)?);
-
-                let contract = CallableExecutionContract { domains: domains.into(), constraint_calls: None };
+                let domains = self.declared_domains(symbol, &owner, cancellation)?.into_parts().0;
+                let contract = CallableExecutionContract { domains: domains.into(), ..Default::default() };
 
                 self.semantic_value_store()?
                     .substitute_value(&contract, callable.substitution())
@@ -65,7 +67,30 @@ impl Compilation {
             domains.push(CallableExecutionDomain { properties: kept.into(), ..domain.clone() });
         }
 
+        // The signature of the instance carries what the groups with static guards promise without a runtime guard, and
+        // all of their `ensures` clauses.
+        for held in self.holding_contracts(callable, cancellation)? {
+            for domain in held.domains.iter() {
+                if domain.entry.is_empty() || domain.properties.is_empty() {
+                    continue;
+                }
+
+                let domain = CallableExecutionDomain {
+                    ordinal: contract_ordinal(symbol, domains.len())?,
+                    postconditions: Arc::from([]),
+                    ..domain.clone()
+                };
+
+                domains.push(
+                    self.semantic_value_store()?
+                        .substitute_value(&domain, callable.substitution())
+                        .map_err(FactQueryError::SemanticValueStore)?,
+                );
+            }
+        }
+
         contract.domains = domains.into();
+        contract.conditional = Arc::from([]);
 
         Ok(contract)
     }
@@ -89,13 +114,21 @@ impl Compilation {
 
             diagnostics.add_range(domain_diagnostics);
 
-            if !domains.is_empty() {
-                let calls = CallableSymbolId::try_from_any(symbol)
+            let callable = CallableSymbolId::try_from_any(symbol);
+
+            let conditional = match callable {
+                Some(callable) => self.exported_conditional_contracts(callable, cancellation)?,
+                None => Arc::from([]),
+            };
+
+            if !domains.is_empty() || !conditional.is_empty() {
+                let calls = callable
                     .map(|callable| self.constraint_calls(callable, cancellation))
                     .transpose()?;
 
                 let contract = CallableExecutionContract {
                     domains: domains.into(),
+                    conditional,
                     constraint_calls: calls.flatten().map(Into::into),
                 };
 
@@ -106,56 +139,151 @@ impl Compilation {
         Ok(DiagnosticResult::new(contracts, diagnostics))
     }
 
-    /// Returns the entry domains of the `when(...)` groups of a declaration whose static guards hold for an instance and
-    /// that runtime guards limit, with their properties. The signature of the instance carries the properties of those
-    /// that no runtime guard limits, and the `ensures` clauses of all of them.
-    fn holding_guarded_static_domains(
+    /// Returns what a declaration that a package exports promises under static guards. Another package can't rely on an
+    /// assertion there: only the body evaluates it, for the types of its own package.
+    fn exported_conditional_contracts(
         &self,
-        callable: CallableInstanceData,
-        owner: &BoundUnitKey,
+        callable: CallableSymbolId,
         cancellation: &CancellationToken,
-    ) -> Result<Vec<CallableExecutionDomain>, FactQueryError> {
-        let binding_context = self.binding_context(cancellation)?;
-        let symbol = callable.definition().symbol();
+    ) -> Result<Arc<[ConditionalExecutionContract]>, FactQueryError> {
+        let contracts = self.conditional_contracts(callable, cancellation)?;
 
-        let Some((declaration, groups)) = self.holding_static_groups(&binding_context, callable)? else {
-            return Ok(Vec::new());
+        let is_proven = |clause: &&CallableContractClause| {
+            clause.predicate().is_some_and(|predicate| predicate.assertion().is_none())
         };
 
+        Ok(contracts
+            .iter()
+            .map(|contract| ConditionalExecutionContract {
+                postconditions: contract.postconditions.iter().filter(is_proven).cloned().collect(),
+                ..contract.clone()
+            })
+            .collect())
+    }
+
+    /// Returns what a callable's declaration promises in each `when(...)` group with a static guard. A built-in declaration
+    /// has none here: its guards are decided where its promises are.
+    pub(in crate::compilation) fn conditional_contracts(
+        &self,
+        callable: CallableSymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<Arc<[ConditionalExecutionContract]>, FactQueryError> {
+        let symbol = callable.into_any();
+        let context = self.binding_context(cancellation)?;
+        let origin = self.symbol_graph()?.symbol_origin(symbol);
+
+        if origin == Some(SymbolOrigin::CompilerKnown) {
+            return Ok(Arc::from([]));
+        }
+
+        if origin != Some(SymbolOrigin::Source) {
+            let contract = context
+                .resolve_symbol_query(SymbolQueryRequest::<CallableContractsQuery>::new(callable))
+                .map_err(binding_query_error)?;
+
+            return Ok(Arc::clone(&contract.value().execution_contract().conditional));
+        }
+
+        let Some(owner) = self.execution_contract_owner(symbol)? else {
+            return Ok(Arc::from([]));
+        };
+
+        let declaration = self.execution_declaration(owner.source().syntax())?;
+        let static_domains = declaration.value().static_domains();
+
+        if static_domains.is_empty() {
+            return Ok(Arc::from([]));
+        }
+
         let inputs = self.execution_callable_inputs(symbol, cancellation)?;
-        let mut domains = Vec::new();
+        let mut contracts = Vec::new();
 
-        for (index, domain) in declaration.static_domains().iter().enumerate() {
-            let holds = domain.static_guards.last().is_some_and(|group| groups.contains(group));
+        for chain in static_guard_groups(&context, callable).map_err(binding_query_error)? {
+            let (group, ..) = *chain.last().expect("a group with a static guard is on its own way");
 
-            if !holds || domain.guards.is_empty() || domain.properties.is_empty() && domain.access_clause.is_none() {
-                continue;
-            }
+            let mut domains = Vec::new();
 
-            let anchors = declaration
-                .requirements()
+            for domain in static_domains
                 .iter()
-                .chain(&domain.guards)
-                .copied()
-                .collect::<Vec<_>>();
+                .filter(|domain| domain.static_guards.last() == Some(&group) && domain.states_something())
+            {
+                let conditions = self.domain_conditions(
+                    &owner,
+                    &inputs,
+                    &domain.guards,
+                    &domain.postconditions,
+                    &|_| true,
+                    cancellation,
+                )?;
 
-            // The check of the declaration reports what is wrong with the guards.
-            let conditions = self.domain_conditions(owner, &inputs, &anchors, &[], &|_| true, cancellation)?;
+                // The check of the declaration reports what is wrong with the conditions.
+                if conditions.diagnostics().has_errors() {
+                    continue;
+                }
 
-            if conditions.diagnostics().has_errors() {
-                continue;
+                let conditions = conditions.into_parts().0;
+
+                let postconditions = conditions
+                    .postconditions
+                    .into_values()
+                    .enumerate()
+                    .map(|(index, term)| Ok((contract_ordinal(symbol, index)?, term)))
+                    .collect::<Result<_, FactQueryError>>()?;
+
+                domains.push(CallableExecutionDomain {
+                    ordinal: contract_ordinal(symbol, domains.len())?,
+                    entry: conditions.entry.into(),
+                    properties: domain.properties.iter().map(|property| property.property).collect(),
+                    postconditions,
+                    clauses: self.domain_access_clauses(symbol, domain, cancellation)?,
+                });
             }
 
-            domains.push(CallableExecutionDomain {
-                ordinal: contract_ordinal(symbol, declaration.domains().len() + index)?,
-                entry: conditions.into_parts().0.entry.into(),
-                properties: domain.properties.iter().map(|property| property.property).collect(),
-                postconditions: std::sync::Arc::from([]),
-                clauses: self.domain_access_clauses(symbol, domain, cancellation)?,
+            let postconditions =
+                static_group_predicate_clauses(&context, callable, group).map_err(binding_query_error)?;
+
+            contracts.push(ConditionalExecutionContract {
+                conditions: chain
+                    .iter()
+                    .map(|&(_, subject, application)| TraitCondition { subject, application })
+                    .collect(),
+                postconditions: postconditions.into_parts().0.into(),
+                domains: domains.into(),
             });
         }
 
-        Ok(domains)
+        Ok(contracts.into())
+    }
+
+    /// Returns what a callable's declaration promises in the `when(...)` groups whose static guards hold for an instance,
+    /// in terms of the generic parameters of the declaration.
+    pub(in crate::compilation) fn holding_contracts(
+        &self,
+        callable: CallableInstanceData,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<ConditionalExecutionContract>, FactQueryError> {
+        let contracts = self.conditional_contracts(callable.definition().callable_symbol(), cancellation)?;
+        let mut holding = Vec::new();
+
+        for contract in contracts.iter() {
+            let mut holds = true;
+
+            for condition in contract.conditions.iter() {
+                holds = holds
+                    && self.resolved_trait_condition_holds(
+                        condition.subject,
+                        condition.application,
+                        callable.substitution(),
+                        cancellation,
+                    )?;
+            }
+
+            if holds {
+                holding.push(contract.clone());
+            }
+        }
+
+        Ok(holding)
     }
 
     /// Returns the entry domains that a declaration states, without the ones whose conditions have no term. Those
@@ -193,7 +321,7 @@ impl Compilation {
             }
 
             // A domain without properties, postconditions or clauses promises nothing.
-            if properties.is_empty() && domain.postconditions.is_empty() && domain.access_clause.is_none() {
+            if properties.is_empty() && !domain.states_something() {
                 continue;
             }
 
@@ -246,15 +374,13 @@ impl Compilation {
         domain: &ExecutionDomain,
         cancellation: &CancellationToken,
     ) -> Result<AccessClauses, FactQueryError> {
-        let (Some(_), Some(group), Some(callable)) = (
-            domain.access_clause,
-            domain.guards.last(),
-            CallableSymbolId::try_from_any(symbol),
-        ) else {
+        let (Some(_), Some(group), Some(callable)) =
+            (domain.access_clause, domain.group(), CallableSymbolId::try_from_any(symbol))
+        else {
             return Ok(AccessClauses::default());
         };
 
-        guarded_access_clauses(&self.binding_context(cancellation)?, callable, *group)
+        guarded_access_clauses(&self.binding_context(cancellation)?, callable, group)
             .map(AccessClauses::without_isolated)
             .map_err(binding_query_error)
     }

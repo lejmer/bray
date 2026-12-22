@@ -79,8 +79,25 @@ pub struct ExecutionDomain {
     pub properties: Vec<DeclaredExecutionProperty>,
     /// Normal-completion predicates in this group.
     pub postconditions: Vec<bray_declarations::SyntaxAnchor>,
-    /// The first `borrows(...)` or `writes(...)` clause of the group, when a runtime guard limits it.
+    /// The first `borrows(...)` or `writes(...)` clause of the group. The declaration states its unconditional ones.
     pub access_clause: Option<SourceSpan>,
+}
+
+impl ExecutionDomain {
+    /// Returns the innermost `when(...)` group of the domain, or nothing for what holds on every call.
+    pub fn group(&self) -> Option<bray_declarations::SyntaxAnchor> {
+        self.guards
+            .last()
+            .into_iter()
+            .chain(self.static_guards.last())
+            .copied()
+            .min_by_key(|group| group.range().len())
+    }
+
+    /// Whether the domain promises something to a caller.
+    pub fn states_something(&self) -> bool {
+        !self.properties.is_empty() || !self.postconditions.is_empty() || self.access_clause.is_some()
+    }
 }
 
 /// The exact declared promise required by a proof node.

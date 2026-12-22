@@ -3,7 +3,8 @@ use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_checker::{resolve_callable_signature_template, resolve_type_expression_template};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    CallableInstanceData, CallableSignatureQuery, ImplementationSubjectQuery, SymbolQueryRequest, TypeData, TypeId,
+    CallableInstanceData, CallableSignature, CallableSignatureQuery, ImplementationSubjectQuery, SymbolQueryRequest,
+    TypeData, TypeId,
 };
 
 use crate::compilation::Compilation;
@@ -152,7 +153,7 @@ impl Compilation {
         binding_context: &CompilationBindingContext<'_>,
         instance: CallableInstanceData,
         diagnostics: &mut DiagnosticBag,
-    ) -> Result<Option<bray_symbols::CallableSignature>, FactQueryError> {
+    ) -> Result<Option<CallableSignature>, FactQueryError> {
         let Some(signature) = self.resolve_callable_signature_types(
             binding_context,
             instance,
@@ -163,6 +164,18 @@ impl Compilation {
             return Ok(None);
         };
 
+        self.with_declared_promises(binding_context, signature, instance, diagnostics)
+            .map(Some)
+    }
+
+    /// Adds what the declaration of an instance requires and promises for its generic arguments to its signature.
+    pub(in crate::compilation) fn with_declared_promises(
+        &self,
+        binding_context: &CompilationBindingContext<'_>,
+        signature: CallableSignature,
+        instance: CallableInstanceData,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<CallableSignature, FactQueryError> {
         let callable = instance.definition().callable_symbol();
 
         let predicates = binding_context
@@ -175,12 +188,22 @@ impl Compilation {
 
         let values = binding_context.semantic_values();
 
-        let (guarded, properties) = self.holding_static_promises(binding_context, instance)?;
+        // A `when(...)` group whose static guards hold promises its `ensures` clauses, and the properties that no runtime
+        // guard limits.
+        let holding = self.holding_contracts(instance, binding_context.cancellation())?;
 
-        let mut signature = if guarded.is_empty() {
+        let properties = holding
+            .iter()
+            .flat_map(|contract| contract.domains.iter())
+            .filter(|domain| domain.entry.is_empty())
+            .flat_map(|domain| domain.properties.iter().copied())
+            .collect::<Vec<_>>();
+
+        let mut signature = if holding.iter().all(|contract| contract.postconditions.is_empty()) {
             signature.with_predicate_contracts(values, predicates.value(), instance.substitution())
         } else {
-            let clauses = predicates.value().iter().cloned().chain(guarded).collect::<Vec<_>>();
+            let guarded = holding.iter().flat_map(|contract| contract.postconditions.iter());
+            let clauses = predicates.value().iter().chain(guarded).cloned().collect::<Vec<_>>();
 
             signature.with_predicate_contracts(values, &clauses, instance.substitution())
         }
@@ -204,94 +227,7 @@ impl Compilation {
             &super::checker::CompilationCheckerContext::new(*binding_context),
             signature,
         )
-        .map(Some)
         .map_err(FactQueryError::from)
-    }
-
-    /// Returns the promises of the `when(...)` groups of a declaration whose static guards hold for an instance: the
-    /// group's `ensures` clauses, and the properties of its `executes` clauses that no runtime guard limits.
-    fn holding_static_promises(
-        &self,
-        binding_context: &CompilationBindingContext<'_>,
-        instance: CallableInstanceData,
-    ) -> Result<(Vec<bray_symbols::CallableContractClause>, Vec<bray_symbols::ExecutionProperty>), FactQueryError> {
-        let mut clauses = Vec::new();
-        let mut properties = Vec::new();
-
-        let Some((declared, groups)) = self.holding_static_groups(binding_context, instance)? else {
-            return Ok((clauses, properties));
-        };
-
-        let callable = instance.definition().callable_symbol();
-
-        for group in groups {
-            // The check of the declaration reports what is wrong with the group's clauses.
-            let guarded = crate::compilation::binder::static_group_predicate_clauses(binding_context, callable, group)
-                .map_err(binding_query_error)?;
-
-            clauses.extend(guarded.into_parts().0);
-
-            properties.extend(
-                declared
-                    .static_domains()
-                    .iter()
-                    .filter(|domain| domain.guards.is_empty() && domain.static_guards.last() == Some(&group))
-                    .flat_map(|domain| domain.properties.iter().map(|property| property.property)),
-            );
-        }
-
-        Ok((clauses, properties))
-    }
-
-    /// Returns the execution declaration of a callable in source with `when(...)` groups that have static guards, and
-    /// the groups whose static guards, with those of the groups around them, hold for an instance.
-    pub(in crate::compilation) fn holding_static_groups(
-        &self,
-        binding_context: &CompilationBindingContext<'_>,
-        instance: CallableInstanceData,
-    ) -> Result<Option<(bray_checker::ExecutionDeclaration, Vec<bray_declarations::SyntaxAnchor>)>, FactQueryError>
-    {
-        let symbol = instance.definition().symbol();
-
-        // The guards of a built-in declaration are decided where its promises are.
-        if self.symbol_graph()?.symbol_origin(symbol) != Some(bray_symbols::SymbolOrigin::Source) {
-            return Ok(None);
-        }
-
-        let Some(owner) = self.execution_contract_owner(symbol)? else {
-            return Ok(None);
-        };
-
-        let declared = self.execution_declaration(owner.source().syntax())?;
-
-        if declared.value().static_domains().is_empty() {
-            return Ok(None);
-        }
-
-        let mut groups = Vec::new();
-
-        for chain in
-            crate::compilation::binder::static_guard_groups(binding_context, instance.definition().callable_symbol())
-                .map_err(binding_query_error)?
-        {
-            let mut holds = true;
-
-            for &(_, subject, application) in &chain {
-                holds = holds
-                    && self.resolved_trait_condition_holds(
-                        subject,
-                        application,
-                        instance.substitution(),
-                        binding_context.cancellation(),
-                    )?;
-            }
-
-            if holds {
-                groups.push(chain.last().expect("a guarded group is on its own way").0);
-            }
-        }
-
-        Ok(Some((declared.into_parts().0, groups)))
     }
 
     pub(in crate::compilation) fn resolve_callable_signature_types(
@@ -300,7 +236,7 @@ impl Compilation {
         instance: CallableInstanceData,
         checker: &super::checker::CompilationCheckerContext<'_>,
         diagnostics: &mut DiagnosticBag,
-    ) -> Result<Option<bray_symbols::CallableSignature>, FactQueryError> {
+    ) -> Result<Option<CallableSignature>, FactQueryError> {
         let result = binding_context
             .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(
                 instance.definition().callable_symbol(),

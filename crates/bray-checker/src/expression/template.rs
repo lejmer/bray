@@ -247,7 +247,7 @@ where
         return Ok(None);
     };
 
-    let mut signature = match resolve_signature(request, template.signature(), substitution, diagnostics)? {
+    let signature = match resolve_signature(request, template.signature(), substitution, diagnostics)? {
         TemplateResolution::Resolved(signature) => signature,
         TemplateResolution::Unsupported => return Ok(Some(TemplateResolution::Unsupported)),
     };
@@ -273,21 +273,11 @@ where
         })
     };
 
-    {
-        let owner = bray_symbols::CallableSymbolId::try_from_any(template.definition().symbol())
-            .expect("declaration candidate must be callable");
-
-        let predicates = request.context().callable_predicate_contracts(owner)?;
-
-        diagnostics.add_range(predicates.diagnostics().iter().cloned());
-
-        signature = signature
-            .with_predicate_contracts(values, predicates.value(), callable_substitution).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in resolve_declaration_candidate_with_arguments: {error:?}"));
-
-        signature = crate::normalize_numeric_requirements(request.context(), signature)?;
-    }
-
     let instance = CallableInstanceData::new(template.definition(), callable_substitution);
+
+    let (signature, promise_diagnostics) = request.context().with_declared_promises(signature, instance)?.into_parts();
+
+    diagnostics.add_range(promise_diagnostics);
 
     let result = call_result(request, callable_type, signature.result());
 

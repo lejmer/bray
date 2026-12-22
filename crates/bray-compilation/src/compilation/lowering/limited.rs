@@ -12,7 +12,10 @@ use bray_diagnostics::DiagnosticBag;
 use bray_ir::{MirOperationKind, MirUnit};
 use bray_lowering::EndCalls;
 use bray_source::SourceSpan;
-use bray_symbols::{AccessClauses, CallableSignatureQuery, CallableSymbolId, ConstantTermId, SymbolQueryRequest};
+use bray_symbols::{
+    AccessClauses, CallableExecutionDomain, CallableSignatureQuery, CallableSymbolId, ConditionalExecutionContract,
+    ConstantTermId, SymbolQueryRequest,
+};
 
 use super::super::Compilation;
 use super::borrows::{called, declared_callee};
@@ -47,6 +50,7 @@ impl<'a> BodyScope<'a> {
 type GuardedClauses = (Arc<[ConstantTermId]>, AccessClauses);
 
 /// What a declaration lets a call keep and change when some conditions hold as the call starts.
+#[derive(Clone)]
 pub(super) struct EntryLimit {
     pub(super) entry: Arc<[ConstantTermId]>,
     pub(super) clauses: AccessClauses,
@@ -60,6 +64,13 @@ pub(super) fn call_limit(operation: &MirOperationKind) -> Option<&AccessClauses>
     let clauses = called(operation)?.phase_behaviors()?.body().clauses();
 
     (!clauses.is_empty()).then_some(clauses)
+}
+
+/// Returns the domains of the groups with static guards that limit what a call can keep or change.
+pub(super) fn limiting_domains(
+    contract: &ConditionalExecutionContract,
+) -> impl Iterator<Item = &CallableExecutionDomain> {
+    contract.domains.iter().filter(|domain| !domain.clauses.is_empty())
 }
 
 impl Compilation {
@@ -99,15 +110,20 @@ impl Compilation {
                 continue;
             }
 
-            let limits = self.stated_access_domains(callable, cancellation)?;
+            let mut limits = self.stated_access_domains(callable, cancellation)?;
+            let conditional = self.conditional_contracts(callable, cancellation)?;
 
-            if limits.is_empty() {
+            if limits.is_empty() && conditional.iter().all(|contract| limiting_domains(contract).next().is_none()) {
                 continue;
             }
 
             let Some(callee) = self.called_declaration(&mir, call, cancellation)? else {
                 continue;
             };
+
+            for held in self.holding_contracts(callee.instance, cancellation)? {
+                limits.extend(limiting_domains(&held).cloned());
+            }
 
             for limit in limits {
                 let values = self.semantic_value_store()?;
@@ -281,7 +297,7 @@ impl Compilation {
             return Ok(Vec::new());
         }
 
-        let mut limits = Vec::new();
+        let mut limits = guard.map_or_else(Vec::new, |guard| guard.inherited.clone());
 
         let inside = declaration
             .value()
@@ -292,7 +308,8 @@ impl Compilation {
         let outside = declaration.value().domains().iter().filter(|_| guard.is_none());
 
         for domain in outside.chain(inside) {
-            let Some(source) = domain.access_clause else {
+            // The check of the body for each static guard covers what no runtime guard limits.
+            let (Some(source), false) = (domain.access_clause, domain.guards.is_empty()) else {
                 continue;
             };
 

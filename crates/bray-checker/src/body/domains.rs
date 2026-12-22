@@ -248,7 +248,7 @@ mod tests {
                     postconditions: postconditions.iter().map(|term| (SymbolOrdinal::new(1), *term)).collect(),
                     clauses: AccessClauses::default(),
                 }]),
-                constraint_calls: None,
+                ..Default::default()
             };
 
         let completes = |block, contract: &CallableExecutionContract, success| {

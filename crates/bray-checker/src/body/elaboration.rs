@@ -1445,7 +1445,7 @@ mod tests {
                 postconditions: Arc::new([]),
                 clauses: bray_symbols::AccessClauses::default(),
             }]),
-            constraint_calls: None,
+            ..Default::default()
         });
 
         let types = CleanupTypes {

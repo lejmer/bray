@@ -58,13 +58,15 @@ pub fn declared_execution_properties(declaration: SyntaxNodeView<'_>) -> Diagnos
                 {
                     reject_access_path_clause(node, &mut diagnostics);
                 }
-                SyntaxKind::BorrowsClause | SyntaxKind::WritesClause if !domain.guards.is_empty() => {
+                SyntaxKind::BorrowsClause | SyntaxKind::WritesClause
+                    if !domain.guards.is_empty() || !domain.static_guards.is_empty() =>
+                {
                     domain
                         .access_clause
                         .get_or_insert(SourceSpan::new(node.source().source_id(), node.range()));
                 }
-                // The signature or the callable type, or a check of the body for each static guard, states these clauses.
-                SyntaxKind::WritesClause if domain.static_guards.is_empty() => {
+                // The signature or the callable type states these clauses.
+                SyntaxKind::WritesClause => {
                     result
                         .write_set
                         .get_or_insert(SourceSpan::new(node.source().source_id(), node.range()));

@@ -244,7 +244,9 @@ impl<I: SemanticIds> CallableContractRecord<I> {
 
     /// Whether execution validation must check this contract against its signature.
     pub(crate) fn has_execution_semantics(&self) -> bool {
-        !self.contract.execution_contract().domains.is_empty() || self.contract.phase_behaviors().promises_execution()
+        !self.contract.execution_contract().domains.is_empty()
+            || !self.contract.execution_contract().conditional.is_empty()
+            || self.contract.phase_behaviors().promises_execution()
     }
 }
 

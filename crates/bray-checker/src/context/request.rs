@@ -172,18 +172,13 @@ pub trait CheckerRequestContext: Sync {
         implementation: bray_symbols::ImplementationSymbolId,
     ) -> CheckerQueryResult<DiagnosticResult<TypeId>, Self::UpstreamError>;
 
-    /// Returns predicate contracts checked independently of callable body effects.
-    fn callable_predicate_contracts(
+    /// Adds what the declaration of an instance requires and promises for its generic arguments to its signature.
+    fn with_declared_promises(
         &self,
-        _callable: bray_symbols::CallableSymbolId,
-    ) -> CheckerQueryResult<
-        bray_diagnostics::DiagnosticResult<std::sync::Arc<[bray_symbols::CallableContractClause]>>,
-        Self::UpstreamError,
-    > {
-        Ok(bray_diagnostics::DiagnosticResult::new(
-            std::sync::Arc::new([]),
-            bray_diagnostics::DiagnosticBag::new(),
-        ))
+        signature: bray_symbols::CallableSignature,
+        _instance: bray_symbols::CallableInstanceData,
+    ) -> CheckerQueryResult<DiagnosticResult<bray_symbols::CallableSignature>, Self::UpstreamError> {
+        Ok(DiagnosticResult::without_diagnostics(signature))
     }
 
     /// Resolves an abstract method using captured witnesses before the active context.

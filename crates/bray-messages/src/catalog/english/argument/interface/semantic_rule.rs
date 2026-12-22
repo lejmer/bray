@@ -37,6 +37,9 @@ pub(super) const fn format_english_interface_semantic_rule(rule: Rule) -> &'stat
         Rule::PromiseWithoutDomain => {
             "promises something that no execution domain with the same entry conditions provides"
         }
+        Rule::ConditionalClauseRole => {
+            "states a clause under a static guard that says nothing about how a call completes"
+        }
     }
 }
 
