@@ -1,5 +1,5 @@
 use bray_bound_tree::StorageProjection;
-use bray_ir::{MirPlace, MirProjection, MirProjectionKind, MirStorageId};
+use bray_ir::{MirOperationId, MirPlace, MirProjection, MirProjectionKind, MirStorageId};
 use bray_symbols::TypeData;
 
 use super::analysis::{Reading, TermAnalysis, TermState};
@@ -7,7 +7,7 @@ use super::borrowing::leads_to_borrow;
 use super::names::{BodyValueName, borrow_name};
 use super::written::WrittenLoan;
 use crate::body::dataflow::BodyLocation;
-use crate::body::loans::is_behind_reference;
+use crate::body::loans::{LoanOrigin, is_behind_reference};
 use crate::body::parts::component;
 use crate::body::paths::MovePathId;
 use crate::execution_guarantees::parts::{TermStep, part_of, with_elements, with_part, with_step};
@@ -31,6 +31,8 @@ struct Referent {
     exact: bool,
     /// How many projections come after the last one that terms can name.
     rest: usize,
+    /// The borrow operations of the body that lead from the reference to the root.
+    borrows: Vec<MirOperationId>,
 }
 
 /// What a write leaves in a place.
@@ -86,7 +88,7 @@ fn with_borrows(term: ExecutionCondition, other: &ExecutionCondition) -> Executi
 impl TermAnalysis<'_> {
     /// Renames what other code may have changed at a location.
     pub(super) fn rename_reached(&self, state: &mut TermState, location: BodyLocation) {
-        self.rename_borrowed(state, location);
+        self.rename_borrowed(state, location, &[]);
         self.rename_places(state, location, self.reach().exposed(location));
     }
 
@@ -119,8 +121,8 @@ impl TermAnalysis<'_> {
     ) {
         let written = Written { stored, route: Route::Direct, ..Written::default() };
 
-        if !self.rename_place(state, location, storage, projections, written) {
-            self.rename_borrowed(state, location);
+        if let Some(followed) = self.rename_place(state, location, storage, projections, written) {
+            self.rename_borrowed(state, location, &followed);
         }
     }
 
@@ -150,11 +152,19 @@ impl TermAnalysis<'_> {
     /// Renames each place that the loans written through at a location borrow. A condition can call only `const` functions,
     /// and those can't read atomic or guarded storage, so a write through a shared borrow changes no contents that terms
     /// name. It can still end what a trusted requirement says about their owner.
-    pub(super) fn rename_borrowed(&self, state: &mut TermState, location: BodyLocation) {
+    ///
+    /// The places of the `followed` borrows already have what the write leaves there.
+    pub(super) fn rename_borrowed(&self, state: &mut TermState, location: BodyLocation, followed: &[MirOperationId]) {
         for written in self.reach().written(location) {
             let WrittenLoan { kept, is_settled, is_shared, changed, route, .. } = written;
 
             if *is_shared && self.reading == Reading::Contents {
+                continue;
+            }
+
+            let origin = self.body.loans.loan(written.loan).origin();
+
+            if matches!(origin, LoanOrigin::Borrow(borrow) if followed.contains(&borrow)) {
                 continue;
             }
 
@@ -176,8 +186,10 @@ impl TermAnalysis<'_> {
         }
     }
 
-    /// Gives a place what a write leaves there, or else a new name, and returns whether nothing else names it. Where
-    /// terms can't name the place, the whole storage on the way to it gets the new name.
+    /// Gives a place what a write leaves there, or else a new name. Where terms can't name the place, the whole storage
+    /// on the way to it gets the new name.
+    ///
+    /// Returns `None` when nothing else names the place, and otherwise the borrows of the body that terms followed there.
     fn rename_place(
         &self,
         state: &mut TermState,
@@ -185,11 +197,11 @@ impl TermAnalysis<'_> {
         storage: MirStorageId,
         projections: &[MirProjection],
         written: Written<'_>,
-    ) -> bool {
+    ) -> Option<Vec<MirOperationId>> {
         // Terms say nothing about what a raw pointer addresses, so a write there changes none. The trusted code that
         // made a borrow of it established that it doesn't overlap storage that terms name.
         if self.behind_raw_pointer(projections) {
-            return true;
+            return None;
         }
 
         let Some(referent) = self.referent(state, storage, projections, written.route) else {
@@ -201,7 +213,7 @@ impl TermAnalysis<'_> {
                 self.store(state, location, root, None);
             }
 
-            return false;
+            return Some(Vec::new());
         };
 
         let root = referent.root;
@@ -268,7 +280,7 @@ impl TermAnalysis<'_> {
 
         self.replace(state, root, &referent.whole, whole);
 
-        referent.followed
+        (!referent.followed).then_some(referent.borrows)
     }
 
     /// Returns where the terms say what a place holds, when they can name it.
@@ -300,6 +312,7 @@ impl TermAnalysis<'_> {
                 followed: true,
                 exact: rest == 0,
                 rest,
+                borrows: Vec::new(),
             });
         };
 
@@ -326,7 +339,11 @@ impl TermAnalysis<'_> {
                 let place = self.borrowed_place(operation);
                 let projections = [place.projections(), &behind[1..]].concat();
 
-                return self.referent(state, place.storage(), &projections, route);
+                let mut referent = self.referent(state, place.storage(), &projections, route)?;
+
+                referent.borrows.push(operation);
+
+                return Some(referent);
             }
             Some(BodyValueName::Borrow(borrowed)) => Some(borrowed),
             // Only what the body tracks has a name for what an unknown reference in it reaches.
@@ -368,6 +385,7 @@ impl TermAnalysis<'_> {
             followed: borrowed.is_some() && !is_behind_reference(&behind[1..]),
             exact,
             rest: behind.len() - reachable.len(),
+            borrows: Vec::new(),
         })
     }
 

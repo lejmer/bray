@@ -227,8 +227,8 @@ impl BodyPremises<'_> {
     }
 
     /// Returns how the integers that change in each loop compare to what they are on the entry into it, and to each other
-    /// given their distance there. A loop that only counts up, for example, keeps that the count is at
-    /// least what it started with.
+    /// given their distance there. A loop that only counts up, for example, keeps that the count is at least what it
+    /// started with. It also keeps what it established for each element that it visited.
     ///
     /// Only the integers that a goal speaks of matter, and those that the conditions of the loop test.
     fn integer_bounds(
@@ -259,6 +259,11 @@ impl BodyPremises<'_> {
                 let wanted = self.changing_integers(values, goals, &results);
                 let tested = self.changing_integers(values, &conditions, &results);
 
+                bounds
+                    .entry(merge.block)
+                    .or_default()
+                    .extend(self.visited_elements(values, goals, &conditions, &tested));
+
                 for (name, value) in wanted.iter().chain(&tested) {
                     let operators = [BoundOperator::LessEqual, BoundOperator::GreaterEqual];
                     let of_entry = operators.map(|operator| compare(operator, name.clone(), value.clone()));
@@ -277,6 +282,43 @@ impl BodyPremises<'_> {
         }
 
         bounds
+    }
+
+    /// Returns what the goals and the tests of a loop say about each element that the loop has visited, for the integers
+    /// that the loop tests.
+    fn visited_elements(
+        &self,
+        values: &MetValues,
+        goals: &[ExecutionCondition],
+        tests: &[ExecutionCondition],
+        counters: &BTreeMap<ExecutionCondition, ExecutionCondition>,
+    ) -> Vec<ExecutionCondition> {
+        let ranges = goals
+            .iter()
+            .flat_map(ExecutionCondition::ranges)
+            .map(|range| at_merge(range, values))
+            .collect::<BTreeSet<_>>();
+
+        let mut visited = Vec::new();
+
+        for (counter, first) in counters {
+            let Some(ty) = self.groups.types().type_of(counter) else {
+                continue;
+            };
+
+            visited.extend(ranges.iter().flat_map(|range| range.visited(counter, first)));
+
+            visited.extend(
+                tests
+                    .iter()
+                    .flat_map(|test| [test.clone(), not(test.clone())])
+                    .filter_map(|test| test.for_visited(counter, first, ty)),
+            );
+        }
+
+        visited.retain(|condition| !condition.contains_unknown());
+
+        visited
     }
 
     /// Returns the integers that some conditions speak of among the values that an edge brings into a loop and their

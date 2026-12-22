@@ -650,7 +650,7 @@ impl ForwardAnalysis for TermAnalysis<'_> {
         if self.reach().changes_exposed(id) {
             self.rename_reached(state, location);
         } else if !self.reach().other_code(id).is_nothing() {
-            self.rename_borrowed(state, location);
+            self.rename_borrowed(state, location, &[]);
         }
 
         match raw_write {

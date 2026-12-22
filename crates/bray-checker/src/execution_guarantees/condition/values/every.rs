@@ -235,6 +235,58 @@ impl ExecutionCondition {
         })
     }
 
+    /// Returns the conditions about each integer of a range that this one consists of.
+    pub(crate) fn ranges(&self) -> Vec<&Self> {
+        let mut ranges = Vec::new();
+        let mut pending = vec![self];
+
+        while let Some(condition) = pending.pop() {
+            if matches!(condition.kind(), K::Every { .. }) {
+                ranges.push(condition);
+            } else {
+                pending.extend(condition.children());
+            }
+        }
+
+        ranges
+    }
+
+    /// Returns what a condition about each integer of a range says about those that a loop has visited, or hasn't visited
+    /// yet, when the loop starts with `first` and `counter` is the next integer.
+    pub(crate) fn visited(&self, counter: &Self, first: &Self) -> Vec<Self> {
+        let K::Every { position, start, end, condition } = self.kind() else {
+            return Vec::new();
+        };
+
+        let (counter, minus) = (IndexSum::of(counter), BigInt::from(-1));
+
+        // The loop can count from another integer than the condition, such as from the second element on.
+        let counted = |bound: &Self| {
+            let distance = counter.clone().plus(&IndexSum::of(first), &minus);
+
+            [counter.clone(), distance.plus(&IndexSum::of(bound), &1.into())]
+        };
+
+        let bound = |sum: &IndexSum| sum.index(position.ty);
+        let every = |start, end| Self::every_position(*position, start, end, condition.as_ref().clone());
+
+        let before = counted(start).map(|counter| every(start.as_ref().clone(), bound(&counter)));
+        let after = counted(end).map(|counter| every(bound(&counter), end.as_ref().clone()));
+
+        before.into_iter().chain(after).collect()
+    }
+
+    /// Returns that this condition about elements at `counter` holds for each integer from `first` up to `counter`, when
+    /// it is about such an element.
+    pub(crate) fn for_visited(&self, counter: &Self, first: &Self, ty: TypeId) -> Option<Self> {
+        let is_about_element = self.observations().any(|value| match value.kind() {
+            K::Element(_, index) => index.observations().any(|part| part == counter),
+            _ => false,
+        });
+
+        is_about_element.then(|| Self::every(counter, ty, first.clone(), counter.clone(), self))
+    }
+
     /// Returns whether the condition holds for each integer between two literals, when nothing else decides it.
     fn constant_for_each(&self, position: ConditionPosition, start: &Self, end: &Self) -> Option<bool> {
         /// More steps than this would take too long for a term that many proofs can build.

@@ -263,3 +263,100 @@ fn a_type_can_require_a_condition_of_every_element() {
         bray_testing::assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), expected, &source);
     }
 }
+
+#[test]
+fn a_loop_over_positions_establishes_a_condition_of_every_element() {
+    let source = r#"
+module app;
+
+predicate all_zero(values: &[u8]) = all({ each value in values.* { yield value.* == 0; } });
+
+predicate sorted(values: &[i32]) = all({ each index in 1..values.length() { yield values[index - 1] <= values[index]; } });
+
+func clear(pos values: &mut [u8]) ensures(all_zero(&values.*)) {
+    for index in 0..values.length() { values[index] = 0; }
+}
+
+func is_zero(pos values: &[u8]) -> bool ensures(!result || all_zero(values)) {
+    for index in 0..values.length() { if values[index] != 0 { return false; } }
+    return true;
+}
+
+func is_sorted(pos values: &[i32]) -> bool ensures(!result || sorted(values)) {
+    for index in 1..values.length() { if values[index - 1] > values[index] { return false; } }
+    return true;
+}
+
+func take(pos values: &[i32]) requires(sorted(values)) {}
+
+func check(pos values: &[i32]) {
+    if all({ each index in 1..values.length() { yield values[index - 1] <= values[index]; } }) { take(values); }
+}
+"#;
+
+    assert_eq!(super::support::fixtures::source_errors(source).len(), 0, "{source}");
+}
+
+#[test]
+fn a_loop_that_leaves_an_element_out_does_not_establish_the_condition() {
+    let source = r#"
+module app;
+
+predicate all_zero(values: &[u8]) = all({ each value in values.* { yield value.* == 0; } });
+
+func skips(pos values: &mut [u8]) ensures(all_zero(&values.*)) {
+    for index in 1..values.length() { values[index] = 0; }
+}
+
+func stops(pos values: &mut [u8]) ensures(all_zero(&values.*)) {
+    for index in 0..values.length() { if index == 7 { break; } values[index] = 0; }
+}
+
+func undoes(pos values: &mut [u8]) ensures(all_zero(&values.*)) {
+    for index in 0..values.length() { values[index] = 0; values[0] = 1; }
+}
+"#;
+
+    assert_eq!(super::support::fixtures::source_errors(source).len(), 3, "{source}");
+}
+
+#[test]
+fn a_loop_over_elements_establishes_a_condition_of_every_element() {
+    let source = r#"
+module app;
+
+predicate all_zero(values: &[u8]) = all({ each value in values.* { yield value.* == 0; } });
+
+func by_element(pos values: &mut [u8]) ensures(all_zero(&values.*)) {
+    for value in mut values.* { value.* = 0; }
+}
+"#;
+
+    assert_eq!(super::support::fixtures::source_errors(source).len(), 0, "{source}");
+}
+
+#[test]
+fn a_write_through_a_local_borrow_reaches_the_borrowed_place() {
+    let source = r#"
+module app;
+
+func named(pos values: &mut [u8], pos at: usize) requires(at < values.length()) ensures(values[at] == 0) {
+    let value = &mut values[at];
+    value.* = 0;
+}
+
+func named_rest(pos values: &mut [u8], pos at: usize) requires(at < values.length()) ensures(values[at] == 0) {
+    let rest = &mut values.*;
+    rest[at] = 0;
+}
+
+struct Pair { mut first: i32; mut second: i32; }
+
+func field(pos pair: &mut Pair) ensures(pair.first == 0) {
+    let first = &mut pair.first;
+    first.* = 0;
+}
+"#;
+
+    assert_eq!(super::support::fixtures::source_errors(source).len(), 0, "{source}");
+}
