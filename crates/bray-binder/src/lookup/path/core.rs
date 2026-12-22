@@ -459,19 +459,44 @@ where
         self.bind_classified_path(context, path, DiagnosticNameKind::CallableOverload, classify_callable_overload)
     }
 
+    /// Looks up a name in the scopes around it. The predicates of a trait have their own names in its members and in
+    /// those of its implementations.
+    fn lookup_ordinary_name(
+        &self,
+        context: PathBindingContext,
+        name: &str,
+    ) -> BindingQueryResult<NameLookupResult<ResolvedName>, C::UpstreamError> {
+        let symbols = self.binding_context().symbols();
+
+        let found = lookup_unqualified_name(self.unit(), symbols, context.scope, context.module, name, context.access);
+
+        let key = self.unit().key();
+
+        let can_be_predicate = match found {
+            MemberLookupResult::Found(ResolvedName::Surface(_)) => key.kind().states_conditions(),
+            MemberLookupResult::NotFound => true,
+            _ => false,
+        };
+
+        let owner = symbols.symbol_for_key(key.declared_owner()).filter(|_| can_be_predicate);
+
+        let predicate = match owner {
+            Some(owner) => self.binding_context().own_trait_predicate(owner, name)?,
+            None => None,
+        };
+
+        Ok(match predicate {
+            Some((predicate, _)) => MemberLookupResult::Found(ResolvedName::Surface(predicate.into())),
+            None => found,
+        })
+    }
+
     fn lookup_reference_name(
         &self,
         context: PathBindingContext,
         reference: &NameReference,
     ) -> BindingQueryResult<NameLookupResult<ResolvedName>, C::UpstreamError> {
-        let ordinary = lookup_unqualified_name(
-            self.unit(),
-            self.binding_context().symbols(),
-            context.scope,
-            context.module,
-            reference.text(),
-            context.access,
-        );
+        let ordinary = self.lookup_ordinary_name(context, reference.text())?;
 
         let module_prefix = source_module_prefix(
             self.binding_context().symbols(),
@@ -540,14 +565,7 @@ where
             None => None,
         };
 
-        let ordinary = lookup_unqualified_name(
-            self.unit(),
-            self.binding_context().symbols(),
-            context.scope,
-            context.module,
-            first.text(),
-            context.access,
-        );
+        let ordinary = self.lookup_ordinary_name(context, first.text())?;
 
         bind_path_with_ordinary(
             self.binding_context().symbols(),

@@ -19,6 +19,7 @@ pub(in crate::semantic::validation) fn validate_owned_parameter(
         SymbolKind::TraitTypeMember => (Rule::TraitTypeMemberKind, Rule::TraitMemberOwner),
         SymbolKind::TraitConstantMember => (Rule::TraitConstantMemberKind, Rule::TraitMemberOwner),
         SymbolKind::TraitCallableMember => (Rule::TraitCallableMemberKind, Rule::TraitMemberOwner),
+        SymbolKind::TraitPredicateMember => (Rule::TraitPredicateMemberKind, Rule::TraitMemberOwner),
         kind => panic!("owned parameter validation has no rule for {kind:?} members"),
     };
 

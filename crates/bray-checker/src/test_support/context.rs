@@ -144,6 +144,14 @@ impl CheckerRequestContext for TestCheckerContext {
         Ok(None)
     }
 
+    fn implemented_predicate(
+        &self,
+        _predicate: bray_symbols::PredicateInstanceData,
+        _implementation: bray_symbols::ImplementationInstanceId,
+    ) -> crate::CheckerQueryResult<Option<bray_symbols::PredicateInstanceData>, Self::UpstreamError> {
+        Ok(None)
+    }
+
     type UpstreamError = std::convert::Infallible;
 
     fn semantic_values(&self) -> &SemanticValueStore {

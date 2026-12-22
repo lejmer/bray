@@ -373,15 +373,12 @@ impl<'a> ConditionEncoder<'a> {
 
                 call
             }
-            K::Predicate(predicate, substitution, arguments) => {
+            K::Predicate(predicate, arguments) => {
                 let Some(arguments) = self.encode_all(arguments)? else {
                     return Ok(None);
                 };
 
-                ConstantTermData::PredicateCall {
-                    predicate: bray_symbols::PredicateInstanceData::new(*predicate, *substitution),
-                    arguments: arguments.into(),
-                }
+                ConstantTermData::PredicateCall { predicate: *predicate, arguments: arguments.into() }
             }
             K::Projection(field, value) => {
                 let Some(value) = self.encode(value)? else {

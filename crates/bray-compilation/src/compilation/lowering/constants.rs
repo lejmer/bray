@@ -1,6 +1,6 @@
 //! What the body check knows about constants that depend on generic parameters.
 
-use bray_checker::body::{CalledBody, constant_facts};
+use bray_checker::body::{CalledBody, value_facts};
 use bray_checker::{ConstantReferenceResolution, TypeNormalizer};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
@@ -46,7 +46,7 @@ impl Compilation {
 
         let facts = match self.constant_value(&named, cancellation)? {
             Some(value) => {
-                constant_facts(self.semantic_value_store()?, value).map_err(FactQueryError::SemanticValueStore)?
+                value_facts(self.semantic_value_store()?, value, 0).map_err(FactQueryError::SemanticValueStore)?
             }
             None => CallFacts::new([], 0, false),
         };

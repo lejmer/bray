@@ -4,7 +4,7 @@ use bray_diagnostics::{
 };
 use serde::Serialize;
 
-use super::value::DiagnosticTypeArgumentJson;
+use super::value::{DiagnosticTypeArgumentJson, DiagnosticTypeJson};
 
 #[derive(Serialize)]
 pub(super) struct WitnessTransferJson {
@@ -100,6 +100,8 @@ pub(super) enum ConditionJson {
     Result,
     Argument(u32),
     Application {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        subject: Option<DiagnosticTypeJson>,
         path: Vec<String>,
         types: Vec<DiagnosticTypeArgumentJson>,
         arguments: Vec<Self>,
@@ -135,7 +137,8 @@ impl ConditionJson {
             Condition::Boolean(value) => Self::Boolean(*value),
             Condition::Result => Self::Result,
             Condition::Argument(value) => Self::Argument(*value),
-            Condition::Application { path, types, arguments } => Self::Application {
+            Condition::Application { subject, path, types, arguments } => Self::Application {
+                subject: subject.as_ref().map(DiagnosticTypeJson::from_type),
                 path: path.iter().map(String::from).collect(),
                 types: types.iter().map(DiagnosticTypeArgumentJson::from_argument).collect(),
                 arguments: arguments.iter().map(Self::from_condition).collect(),
@@ -218,6 +221,7 @@ mod tests {
                 kind,
                 carrier: Condition::Source(bray_testing::diagnostic_snippet(&source)),
                 guarantee: Condition::Application {
+                    subject: None,
                     path: vec![
                         bray_testing::diagnostic_name("app"),
                         bray_testing::diagnostic_name("live"),
@@ -240,6 +244,7 @@ mod tests {
     #[test]
     fn json_preserves_contract_boundaries_and_nested_actual_arguments() {
         let actual = Condition::Application {
+            subject: None,
             path: vec![
                 bray_testing::diagnostic_name("api"),
                 bray_testing::diagnostic_name("live"),

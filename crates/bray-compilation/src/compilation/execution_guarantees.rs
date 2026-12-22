@@ -14,6 +14,8 @@ mod projection;
 mod query;
 mod scan;
 
+pub(in crate::compilation) use condition::selected_predicates;
+
 pub(in crate::compilation) use anonymous::local_unit_inputs;
 pub(in crate::compilation) use conformance::ContractComparison;
 pub(in crate::compilation) use failure::{guarantee_diagnostic, hinted_guarantee_diagnostic};

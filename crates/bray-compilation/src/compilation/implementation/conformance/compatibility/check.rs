@@ -304,8 +304,6 @@ fn predicate_is_compatible(
     fulfillment: PredicateDefinitionSymbolId,
     diagnostics: &mut DiagnosticBag,
 ) -> Result<Option<TraitFulfillmentMismatch>, FactQueryError> {
-    let symbols = context.symbols;
-    let imported = context.imported;
     let binding_context = context.binding_context;
     let fulfillment_context = fulfillment_self_context(binding_context, fulfillment.into_any())?;
 
@@ -343,35 +341,11 @@ fn predicate_is_compatible(
         .zip(fulfillment_signature.value().parameters())
         .enumerate()
     {
-        let requirement_name = symbols
-            .member_name(requirement.parameter().into())
-            .or_else(|| imported.and_then(|symbols| symbols.member_name(requirement.parameter().into())))
-            .ok_or_else(|| {
-                crate::compilation::SemanticQueryFailure::contract(
-                    crate::compilation::SemanticQueryContext::Symbol(requirement.parameter().into()),
-                    crate::compilation::SemanticQueryViolation::Missing(
-                        crate::compilation::SemanticDataKind::MemberName,
-                    ),
-                )
-            })?;
-
-        let fulfillment_name = symbols
-            .member_name(fulfillment.parameter().into())
-            .or_else(|| imported.and_then(|symbols| symbols.member_name(fulfillment.parameter().into())))
-            .ok_or_else(|| {
-                crate::compilation::SemanticQueryFailure::contract(
-                    crate::compilation::SemanticQueryContext::Symbol(fulfillment.parameter().into()),
-                    crate::compilation::SemanticQueryViolation::Missing(
-                        crate::compilation::SemanticDataKind::MemberName,
-                    ),
-                )
-            })?;
-
-        if requirement_name != fulfillment_name {
+        if requirement.name() != fulfillment.name() {
             return Ok(Some(TraitFulfillmentMismatch::PredicateParameterName {
                 ordinal,
-                required: bray_diagnostics::DiagnosticName::of(requirement_name),
-                provided: bray_diagnostics::DiagnosticName::of(fulfillment_name),
+                required: bray_diagnostics::DiagnosticName::of(requirement.name()),
+                provided: bray_diagnostics::DiagnosticName::of(fulfillment.name()),
             }));
         }
 

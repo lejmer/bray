@@ -226,27 +226,21 @@ pub(super) fn runtime_source_contract_matches(
         _ => condition,
     };
 
-    let bray_checker::ExecutionConditionKind::Predicate(
-        bray_symbols::PredicateDefinitionSymbolId::Predicate(predicate),
-        substitution,
-        arguments,
-    ) = condition.kind()
-    else {
+    let bray_checker::ExecutionConditionKind::Predicate(predicate, arguments) = condition.kind() else {
         return Ok(false);
     };
 
     if !arguments.is_empty()
         || !compilation
             .semantic_value_store()?
-            .generic_substitution_data(*substitution)
+            .generic_substitution_data(predicate.substitution())
             .bindings()
             .is_empty()
     {
         return Ok(false);
     }
 
-    let definition =
-        compilation.predicate_definition(bray_symbols::PredicateDefinitionSymbolId::Predicate(*predicate))?;
+    let definition = compilation.predicate_definition(predicate.definition())?;
 
     // The explicit runtime binding establishes this entry's opaque authority.
     // Source spelling and visibility cannot select a role or prove the condition.

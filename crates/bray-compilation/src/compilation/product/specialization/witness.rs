@@ -89,7 +89,7 @@ impl Compilation {
         Ok(forwarded)
     }
 
-    pub(super) fn concrete_codegen_implementation_constraint_witnesses(
+    pub(in crate::compilation::product) fn concrete_codegen_implementation_constraint_witnesses(
         &self,
         implementation: ImplementationInstanceId,
         cancellation: &CancellationToken,

@@ -533,11 +533,14 @@ fn initialize_expression_variables<C>(
 
 fn intrinsic_expression_type(expression: &BoundExpression) -> Option<TypeId> {
     match expression {
+        // The declared types of the unit say what `Self` stands for in the type of a parameter.
         BoundExpression::Name(name)
             if matches!(
                 name.target(),
                 bray_bound_tree::BoundReferenceTarget::Surface(
-                    bray_symbols::AnySymbolId::ReceiverParameter(_) | bray_symbols::AnySymbolId::CallableParameter(_)
+                    bray_symbols::AnySymbolId::ReceiverParameter(_)
+                        | bray_symbols::AnySymbolId::CallableParameter(_)
+                        | bray_symbols::AnySymbolId::PredicateParameter(_)
                 )
             ) =>
         {

@@ -70,6 +70,16 @@ impl InterfaceSemantics {
                         surface,
                     )?;
                 }
+                crate::InterfaceConstantTerm::PredicateCall { predicate, .. } => {
+                    if let Some((_, application)) = predicate.requirement() {
+                        self.validate_trait_member_reference(
+                            application,
+                            &predicate.definition(),
+                            SymbolKind::TraitPredicateMember,
+                            surface,
+                        )?;
+                    }
+                }
                 _ => {}
             }
         }
@@ -543,7 +553,7 @@ mod tests {
         InterfaceGenericSubstitutionId, InterfaceProductIdentity, InterfaceSemantics, InterfaceSymbolReference,
         InterfaceTraitApplication, InterfaceTraitApplicationId, InterfaceType, InterfaceTypeId,
     };
-    use bray_symbols::{CallImplementation, PackageIdentity, SymbolKind};
+    use bray_symbols::{CallImplementation, PackageIdentity, PredicateInstanceData, SymbolKind};
 
     use super::{Rule, Subject, broken_declaration_rule};
 
@@ -559,6 +569,7 @@ mod tests {
             (SymbolKind::TraitConstantMember, Rule::TraitConstantMemberKind),
             (SymbolKind::TraitTypeMember, Rule::TraitTypeMemberKind),
             (SymbolKind::TraitCallableMember, Rule::TraitCallableMemberKind),
+            (SymbolKind::TraitPredicateMember, Rule::TraitPredicateMemberKind),
         ];
 
         let members = kinds.map(|(kind, _)| crate::test_support::named_key(first.clone(), kind, "member"));
@@ -605,6 +616,11 @@ mod tests {
                 SymbolKind::TraitConstantMember => terms.push(InterfaceConstantTerm::TraitConstant {
                     requirement: (InterfaceTypeId::new(0), application),
                     member,
+                }),
+                SymbolKind::TraitPredicateMember => terms.push(InterfaceConstantTerm::PredicateCall {
+                    predicate: PredicateInstanceData::new(member, InterfaceGenericSubstitutionId::new(0))
+                        .with_requirement(Some((InterfaceTypeId::new(0), application))),
+                    arguments: [].into(),
                 }),
                 _ => {
                     callables.push(InterfaceCallableInstance::new(member, InterfaceGenericSubstitutionId::new(0)));

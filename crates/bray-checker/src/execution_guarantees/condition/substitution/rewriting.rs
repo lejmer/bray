@@ -37,9 +37,8 @@ impl ExecutionCondition {
         let rewritten = match self.kind() {
             // Immutable epoch origins and admitted entry facts are substitution boundaries.
             K::Entry { captured: true, .. } => self.clone(),
-            K::Predicate(predicate, substitution, operands) => Self::predicate(
+            K::Predicate(predicate, operands) => Self::predicate(
                 *predicate,
-                *substitution,
                 operands
                     .iter()
                     .map(|operand| operand.substitute_values(replace, memo).argument_value(operand.is_reference()))
@@ -211,8 +210,8 @@ impl EqualityRewrite<'_> {
                 |child| {
                     // Ordinary Boolean equalities cannot rename the predicate that owns trusted authority.
                     match child.kind() {
-                        K::Predicate(predicate, substitution, operands) => {
-                            ExecutionCondition::predicate(*predicate, *substitution, rewrite_all(operands))
+                        K::Predicate(predicate, operands) => {
+                            ExecutionCondition::predicate(*predicate, rewrite_all(operands))
                         }
                         _ => child.clone(),
                     }
@@ -262,9 +261,7 @@ impl EqualityRewrite<'_> {
                 Some(&value),
             ),
             K::Operation(operator, operands) => ExecutionCondition::operation(*operator, rewrite_all(operands)),
-            K::Predicate(predicate, substitution, operands) => {
-                ExecutionCondition::predicate(*predicate, *substitution, rewrite_all(operands))
-            }
+            K::Predicate(predicate, operands) => ExecutionCondition::predicate(*predicate, rewrite_all(operands)),
             K::Call(callable, implementation, witnesses, operands, returned) => ExecutionCondition::call(
                 *callable,
                 *implementation,

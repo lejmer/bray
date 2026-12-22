@@ -196,6 +196,14 @@ pub trait CheckerRequestContext: Sync {
         Self::UpstreamError,
     >;
 
+    /// Returns the predicate that says what a trait's predicate means for the type of an implementation: the one of the
+    /// implementation, or the trait's own where the trait defines it.
+    fn implemented_predicate(
+        &self,
+        predicate: bray_symbols::PredicateInstanceData,
+        implementation: bray_symbols::ImplementationInstanceId,
+    ) -> CheckerQueryResult<Option<bray_symbols::PredicateInstanceData>, Self::UpstreamError>;
+
     /// Returns the compilation-wide symbol graph.
     fn symbols(&self) -> &SymbolGraph;
 

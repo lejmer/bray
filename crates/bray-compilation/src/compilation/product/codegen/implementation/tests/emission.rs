@@ -424,16 +424,15 @@ trusted func select(pos terminate_now: bool) -> u64
     );
 }
 
-#[test]
-#[ignore = "tier:native"]
-fn imported_execution_guarantees_emit_native_units() {
+/// Checks that a library emits native units when it instantiates the generic functions of another package.
+fn assert_consumer_emits_native_units(provider: &'static str, executable_templates: usize, consumer: &str) {
     let dependency = generic_dependency_from_fixture(
         true,
         false,
         GenericDependencyFixture {
-            source: "module templates; func helper<T>() -> bool executes(pure, total) when(true) { ensures(result) } { return true; } func certified<T>() -> bool executes(pure, total) when(true) { ensures(result) } { return helper<T>(); }",
+            source: provider,
             runtime_frames: &[],
-            executable_templates: 2,
+            executable_templates,
             platform_service: None,
         },
     );
@@ -450,10 +449,14 @@ fn imported_execution_guarantees_emit_native_units() {
     let target = SelectedTarget::baseline();
 
     let request = CompilationRequest::with_options(
-            crate::test_support::package_identity(),
-            vec![crate::test_support::source_input("module app; using example.dependency.templates.certified; func root() -> bool executes(pure, total) when(true) { ensures(result) } { return example.dependency.templates.certified<bool>(); }", 0)],
-            CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, target.clone()),
-        ).with_dependency_interfaces([dependency, crate::test_support::runtime_standard_library_dependency(&target)]);
+        crate::test_support::package_identity(),
+        vec![crate::test_support::source_input(consumer, 0)],
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, target.clone()),
+    )
+    .with_dependency_interfaces([
+        dependency,
+        crate::test_support::runtime_standard_library_dependency(&target),
+    ]);
 
     let compilation = crate::Compilation::load_with_codegen(request, codegen)
         .expect("fixture compilation must load for code generation");
@@ -470,6 +473,61 @@ fn imported_execution_guarantees_emit_native_units() {
 
     assert!(!artifacts.is_empty());
     assert!(artifacts.iter().all(|artifact| !artifact.is_empty()));
+}
+
+#[test]
+#[ignore = "tier:native"]
+fn imported_execution_guarantees_emit_native_units() {
+    assert_consumer_emits_native_units(
+        "module templates; func helper<T>() -> bool executes(pure, total) when(true) { ensures(result) } { return true; } func certified<T>() -> bool executes(pure, total) when(true) { ensures(result) } { return helper<T>(); }",
+        2,
+        "module app; using example.dependency.templates.certified; func root() -> bool executes(pure, total) when(true) { ensures(result) } { return example.dependency.templates.certified<bool>(); }",
+    );
+}
+
+#[test]
+#[ignore = "tier:native"]
+fn imported_contract_assertions_check_the_predicates_of_the_consumer() {
+    assert_consumer_emits_native_units(
+        r#"
+            module templates;
+
+            trait Limit
+            {
+                predicate fits(value: u32);
+                predicate small(value: &Self);
+                predicate both(value: &Self) = small(value) && fits(3);
+            }
+
+            func check<T>(pos value: &T, pos count: u32)
+                with(T: Limit)
+                requires(assert(T(Limit).fits(count)), assert(T(Limit).both(value)))
+            {
+            }
+
+            func pass<T>(pos value: &T, pos count: u32) with(T: Limit) { check(value, count); }
+        "#,
+        2,
+        r#"
+            module app;
+
+            using example.dependency.templates;
+
+            struct Small { size: u32; }
+
+            impl SmallLimit = Small(example.dependency.templates.Limit)
+            {
+                predicate fits(value: u32) = value < 1234;
+                predicate small(value: &Self) = value.size < 2345;
+            }
+
+            func caller(pos value: &Small, pos count: u32)
+            {
+                example.dependency.templates.pass(value, count);
+                example.dependency.templates.check(value, count);
+            }
+        "#,
+    );
 }
 
 #[test]
@@ -1074,5 +1132,53 @@ fn contract_assertions_call_methods_of_generic_types() {
         let ir = library_ir(&source, bray_codegen::OptimizationLevel::None);
 
         assert!(ir.contains("define "), "{check}: {ir}");
+    }
+}
+
+#[test]
+#[ignore = "tier:native"]
+fn contract_assertions_check_the_predicates_of_the_selected_implementation() {
+    let source = r#"
+        module app;
+
+        trait Limit
+        {
+            predicate fits(value: u32);
+            predicate small(value: &Self);
+            predicate both(value: &Self) = small(value) && fits(3);
+        }
+
+        struct Small { size: u32; }
+
+        impl SmallLimit = Small(Limit)
+        {
+            predicate fits(value: u32) = value < 1234;
+            predicate small(value: &Self) = value.size < 2345;
+        }
+
+        struct Wrap<T> { item: T; }
+
+        impl WrapLimit = Wrap<T>(Limit)
+            with(T: Limit)
+        {
+            predicate fits(value: u32) = T(Limit).fits(value) && value > 3456;
+            predicate small(value: &Self) = T(Limit).small(&value.item);
+        }
+
+        func check<T>(pos value: &T, pos count: u32)
+            with(T: Limit)
+            requires(assert(T(Limit).fits(count)), assert(T(Limit).both(value)))
+        {
+        }
+
+        func pass<T>(pos value: &T, pos count: u32) with(T: Limit) { check(value, count); }
+
+        func caller(pos value: &Wrap<Small>, pos count: u32) { pass(value, count); }
+    "#;
+
+    let ir = library_ir(source, bray_codegen::OptimizationLevel::None);
+
+    for limit in ["1234", "2345", "3456"] {
+        assert!(ir.contains(limit), "{limit}: {ir}");
     }
 }

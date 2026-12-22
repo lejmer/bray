@@ -42,10 +42,17 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     1 => {
                         let definition = self.symbol_as(bray_symbols::PredicateDefinitionSymbolId::try_from_any)?;
 
-                        bray_ir::MirPredicateReference::Predicate(bray_symbols::PredicateInstanceData::new(
-                            definition,
-                            self.substitution()?,
-                        ))
+                        let predicate = bray_symbols::PredicateInstanceData::new(definition, self.substitution()?);
+
+                        let field = ExecutableTemplateField::CallTraitDispatch;
+
+                        let requirement = match read_u32(&mut self.reader, field)? {
+                            0 => None,
+                            1 => Some(self.implementation_requirement()?),
+                            other => return Err(unknown_tag(field, other)),
+                        };
+
+                        bray_ir::MirPredicateReference::Predicate(predicate.with_requirement(requirement))
                     }
                     2 => {
                         let term = self.constant_term()?;

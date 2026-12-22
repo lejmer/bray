@@ -89,12 +89,23 @@ impl<I: SemanticIds> CallableInstanceData<I> {
 pub struct PredicateInstanceData<I: SemanticIds = SymbolIds> {
     definition: I::Symbol<PredicateDefinitionSymbolId>,
     substitution: I::Substitution,
+    requirement: Option<I::ImplementationRequirement>,
 }
 
 impl<I: SemanticIds> PredicateInstanceData<I> {
     /// Creates one predicate instance from its definition and ordered substitution.
     pub const fn new(definition: I::Symbol<PredicateDefinitionSymbolId>, substitution: I::Substitution) -> Self {
-        Self { definition, substitution }
+        Self { definition, substitution, requirement: None }
+    }
+
+    /// Names a trait's predicate on a type. The type and the trait select the implementation that says what it means.
+    pub fn with_requirement(self, requirement: Option<I::ImplementationRequirement>) -> Self {
+        Self { requirement, ..self }
+    }
+
+    /// Returns the type and the trait that a trait's predicate is named on.
+    pub fn requirement(&self) -> Option<I::ImplementationRequirement> {
+        self.requirement.clone()
     }
 
     /// Returns the exact predicate definition.

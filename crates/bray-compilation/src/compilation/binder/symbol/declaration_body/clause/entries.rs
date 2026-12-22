@@ -272,13 +272,20 @@ fn unmarked_trusted_predicates(
             continue;
         }
 
-        // The span reaches from the predicate's name to the end of its arguments.
+        // The span reaches from the predicate's name, with the type that it is named on, to the end of its arguments.
         let call = node(expression)?;
 
-        let start = match unit.view().expression(expression) {
-            Some(BoundExpression::Call(call)) => node(call.callee())?.range().start(),
-            _ => call.range().start(),
-        };
+        let mut first = expression;
+
+        if let Some(BoundExpression::Call(call)) = unit.view().expression(first) {
+            first = call.callee();
+        }
+
+        if let Some(BoundExpression::TraitQualifiedMember(member)) = unit.view().expression(first) {
+            first = member.receiver();
+        }
+
+        let start = node(first)?.range().start();
 
         let span = bray_source::SourceSpan::new(
             call.source().source_id(),

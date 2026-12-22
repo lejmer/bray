@@ -590,10 +590,21 @@ impl Compilation {
             MirPredicateReference::Predicate(instance) => {
                 let definition = self.predicate_definition_with_cancellation(instance.definition(), cancellation)?;
 
+                let is_trusted = match definition.value() {
+                    // A trait's predicate on a type keeps its name, and a proof finds out what it means there.
+                    _ if instance.requirement().is_some() => {
+                        self.declares_trusted_predicate(instance.definition(), cancellation)?
+                    }
+                    PredicateDefinitionState::OpaqueTrusted => true,
+                    _ => false,
+                };
+
                 let definition = match definition.value() {
-                    PredicateDefinitionState::Defined(definition) => definition,
+                    PredicateDefinitionState::Defined(definition) if instance.requirement().is_none() => definition,
                     // A call of a trusted predicate stands for the trusted condition, which only trust establishes.
-                    PredicateDefinitionState::OpaqueTrusted => {
+                    PredicateDefinitionState::OpaqueTrusted
+                    | PredicateDefinitionState::Defined(_)
+                    | PredicateDefinitionState::Required => {
                         let store = self.semantic_value_store()?;
 
                         let intern =
@@ -609,17 +620,21 @@ impl Compilation {
 
                         let call = intern(ConstantTermData::predicate_call(*instance, inputs))?;
 
-                        let condition = intern(ConstantTermData::Unary {
-                            operation: ConstantUnaryOperation::PredicateTrust,
-                            operand: call,
-                        })?;
+                        let condition = if is_trusted {
+                            intern(ConstantTermData::Unary {
+                                operation: ConstantUnaryOperation::PredicateTrust,
+                                operand: call,
+                            })?
+                        } else {
+                            call
+                        };
 
                         return Ok(Some(PredicateCondition {
                             condition,
                             inputs: (0..arguments).map(Some).collect(),
                         }));
                     }
-                    _ => return Ok(None),
+                    PredicateDefinitionState::Error => return Ok(None),
                 };
 
                 let Some(condition) = definition.condition() else {

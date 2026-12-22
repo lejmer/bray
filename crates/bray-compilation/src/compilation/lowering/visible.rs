@@ -3,11 +3,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_checker::body::{
     BodyClauses, BodyTypes, CalledBody, ConstantCallee, ContainedParts, KnownCallees, Obligations, Postcondition,
     TypeRequirements, ViewedTypes, called_constants, declared_facts, gets_trusted_evidence, inputs_in_result,
-    selection_facts,
+    selection_facts, value_facts,
 };
 use bray_checker::{CheckerRequestContext, ConstantCallTarget, TypeNormalizer};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
@@ -16,7 +17,8 @@ use bray_lowering::{EndCalls, LoweredUnit};
 use bray_symbols::{
     AnySymbolId, CallFacts, CallImplementation, CallableContractClauseKind, CallableDefinitionId, CallableInstanceData,
     CallableSymbolId, CheckedConstraintKind, ConstantTermId, ImplementationRequirementKey, PredicateDefinitionSymbolId,
-    SelfTypeContext, StaticStorageDuration, StaticSymbolId, SymbolKind, TargetInput, TargetInputs,
+    PredicateInstanceData, PredicateSignatureTemplateQuery, SelfTypeContext, StaticStorageDuration, StaticSymbolId,
+    SymbolKind, SymbolQueryRequest, TargetInput, TargetInputs,
 };
 use bray_target::TargetPropertyKind;
 
@@ -264,7 +266,9 @@ impl Compilation {
                     ViewedTypes::default(),
                     None,
                     |callee| match callee {
-                        ConstantCallee::Function(..) | ConstantCallee::Default(..) => Ok(None),
+                        ConstantCallee::Function(..) | ConstantCallee::Default(..) | ConstantCallee::Predicate(_) => {
+                            Ok(None)
+                        }
                         ConstantCallee::Constant(constant) => self.declared_constant(*constant, cancellation).map(Some),
                     },
                 )?;
@@ -496,7 +500,36 @@ impl Compilation {
                     }))
             }
             ConstantCallee::Constant(constant) => self.named_constant(*constant, &constraints, cancellation).map(Some),
+            ConstantCallee::Predicate(predicate) => self.named_predicate(*predicate, &constraints, cancellation),
         })
+    }
+
+    /// Returns the condition that a trait's predicate on a type stands for, or `None` when the type doesn't tell yet.
+    /// `constraints` hold in the body that the proof is about.
+    pub(in crate::compilation) fn named_predicate(
+        &self,
+        predicate: PredicateInstanceData,
+        constraints: &[CheckedConstraintKind],
+        cancellation: &CancellationToken,
+    ) -> Result<Option<CalledBody>, FactQueryError> {
+        let Some((definition, condition)) = self.predicate_meaning(predicate, constraints, cancellation)? else {
+            return Ok(None);
+        };
+
+        let signature = self
+            .binding_context(cancellation)?
+            .resolve_symbol_query(SymbolQueryRequest::<PredicateSignatureTemplateQuery>::new(definition))
+            .map_err(binding_query_error)?;
+
+        let facts = value_facts(self.semantic_value_store()?, condition, signature.value().parameters().len())
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        Ok(Some(CalledBody {
+            body: definition.into_any(),
+            constant_type: None,
+            facts,
+            is_selection: false,
+        }))
     }
 
     /// Returns what a call says about the body behind it, for the generic arguments and the implementation of the call.

@@ -52,13 +52,19 @@ pub(crate) fn format_condition(condition: &DiagnosticCondition) -> String {
         DiagnosticCondition::Unit => "()".to_owned(),
         DiagnosticCondition::Result => "result".to_owned(),
         DiagnosticCondition::Argument(ordinal) => format!("argument {}", u64::from(*ordinal) + 1),
-        DiagnosticCondition::Application { path, types, arguments } => {
-            format!(
-                "{}{}({})",
-                format_path(path),
-                super::source::format_english_type_arguments(types),
-                arguments.iter().map(format_condition).collect::<Vec<_>>().join(", ")
-            )
+        DiagnosticCondition::Application { subject, path, types, arguments } => {
+            let types = super::source::format_english_type_arguments(types);
+            let arguments = arguments.iter().map(format_condition).collect::<Vec<_>>().join(", ");
+
+            match (subject, path.split_last()) {
+                // A predicate on a type is shown as `T(Limit).fits`, with the arguments of the trait.
+                (Some(subject), Some((member, path))) => format!(
+                    "{}({}{types}).{member}({arguments})",
+                    super::source::format_postfix_operand(subject),
+                    format_path(path)
+                ),
+                _ => format!("{}{types}({arguments})", format_path(path)),
+            }
         }
         DiagnosticCondition::Operation { operation, operands } => {
             let operands = operands.iter().map(format_condition).collect::<Vec<_>>();
@@ -189,7 +195,10 @@ pub(super) fn format_proof_failure(cause: bray_diagnostics::DiagnosticExecutionP
 #[cfg(test)]
 mod tests {
     use super::format_condition;
-    use bray_diagnostics::{DiagnosticCondition, DiagnosticConditionProjection, DiagnosticConstantOperation};
+    use bray_diagnostics::{
+        DiagnosticBorrowKind, DiagnosticCondition, DiagnosticConditionProjection, DiagnosticConstantOperation,
+        DiagnosticType, DiagnosticTypeArgument,
+    };
 
     #[test]
     fn components_keep_their_source_access_forms() {
@@ -233,11 +242,33 @@ mod tests {
     }
 
     #[test]
+    fn a_predicate_on_a_type_is_shown_with_its_type() {
+        let named = |name| DiagnosticType::TypeParameter(crate::test_support::name(name));
+
+        let condition = |subject| DiagnosticCondition::Application {
+            subject: Some(subject),
+            path: ["app", "Limit", "fits"].map(crate::test_support::name).to_vec(),
+            types: vec![DiagnosticTypeArgument::Type(DiagnosticType::U32)],
+            arguments: vec![DiagnosticCondition::Boolean(true)],
+        };
+
+        assert_eq!(format_condition(&condition(named("T"))), "T(app.Limit<u32>).fits(true)");
+
+        let borrow = DiagnosticType::Borrow {
+            kind: DiagnosticBorrowKind::Shared,
+            target: Box::new(named("T")),
+        };
+
+        assert_eq!(format_condition(&condition(borrow)), "(&T)(app.Limit<u32>).fits(true)");
+    }
+
+    #[test]
     fn source_operands_are_shortened_without_limiting_the_condition() {
         let inline = "lambda(pos value: u32) -> u32\n{\n    return value;\n}";
         let long = "λ".repeat(100);
 
         let condition = DiagnosticCondition::Application {
+            subject: None,
             path: vec![crate::test_support::name("requires_each_operand")],
             types: Vec::new(),
             arguments: vec![

@@ -213,22 +213,22 @@ impl TrustedConditions<'_, '_> {
             return None;
         };
 
-        let ExecutionConditionKind::Predicate(predicate, substitution, arguments) = claimed.kind() else {
+        let ExecutionConditionKind::Predicate(predicate, arguments) = claimed.kind() else {
             return None;
         };
 
-        let known = self.premises.groups.types().memory_predicate(*predicate)?;
+        let known = self.premises.groups.types().memory_predicate(predicate.definition())?;
 
         let (claim, span) = match (known.reach, arguments.as_ref()) {
-            (Reach::Counted, [_, count]) => (*predicate, Span::Count(count)),
+            (Reach::Counted, [_, count]) => (predicate.definition(), Span::Count(count)),
             (Reach::One { counted: Some(counted) }, [_]) => (counted, Span::One),
-            (Reach::Strided, [_]) => (*predicate, Span::Every),
+            (Reach::Strided, [_]) => (predicate.definition(), Span::Every),
             _ => return None,
         };
 
         Some(Reached {
             claim,
-            substitution: *substitution,
+            substitution: predicate.substitution(),
             pointer: arguments.first()?,
             span,
         })

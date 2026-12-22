@@ -266,7 +266,7 @@ fn predicate_condition(
             .expect("checked predicate terms belong to this semantic value store");
     }
 
-    let condition = ExecutionCondition::predicate(predicate.definition(), predicate.substitution(), arguments);
+    let condition = ExecutionCondition::predicate(predicate, arguments);
 
     if declared.is_some_and(|declared| declared.domain() == bray_symbols::PredicateDomain::Trusted) {
         ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(condition)))

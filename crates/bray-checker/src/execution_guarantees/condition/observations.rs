@@ -202,7 +202,7 @@ impl ExecutionCondition {
             match condition.kind() {
                 crate::ExecutionConditionKind::Input(name) => inputs.push(name),
                 crate::ExecutionConditionKind::Operation(_, operands)
-                | crate::ExecutionConditionKind::Predicate(_, _, operands)
+                | crate::ExecutionConditionKind::Predicate(_, operands)
                 | crate::ExecutionConditionKind::Call(_, _, _, operands, _) => pending.extend(operands.iter()),
                 crate::ExecutionConditionKind::Tagged(_, value)
                 | crate::ExecutionConditionKind::VariantTest(_, value)
@@ -265,7 +265,7 @@ impl ExecutionCondition {
                 pending.extend([sequence.as_ref(), index.as_ref(), element.as_ref()]);
             }
             crate::ExecutionConditionKind::Operation(_, operands)
-            | crate::ExecutionConditionKind::Predicate(_, _, operands)
+            | crate::ExecutionConditionKind::Predicate(_, operands)
             | crate::ExecutionConditionKind::Call(_, _, _, operands, _) => {
                 pending.extend(operands.iter());
             }
@@ -379,7 +379,7 @@ impl ExecutionCondition {
                 crate::ExecutionConditionKind::Borrowed(value) => pending.push((value, true)),
                 crate::ExecutionConditionKind::Entry { condition, captured: false } => pending.push((condition, true)),
                 crate::ExecutionConditionKind::Operation(_, operands)
-                | crate::ExecutionConditionKind::Predicate(_, _, operands)
+                | crate::ExecutionConditionKind::Predicate(_, operands)
                 | crate::ExecutionConditionKind::Call(_, _, _, operands, _) => {
                     pending.extend(operands.iter().map(|value| (value, live)))
                 }

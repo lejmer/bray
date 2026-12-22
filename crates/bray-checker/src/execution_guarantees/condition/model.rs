@@ -125,11 +125,7 @@ pub enum ExecutionConditionKind {
     /// A selected built-in operation on other known values.
     Operation(BoundOperator, ExecutionOperands),
     /// A checked predicate application, compared by declaration and selected arguments.
-    Predicate(
-        bray_symbols::PredicateDefinitionSymbolId,
-        bray_symbols::GenericSubstitutionId,
-        ExecutionOperands,
-    ),
+    Predicate(bray_symbols::PredicateInstanceData, ExecutionOperands),
     /// A checked deterministic callable application with stable declaration and argument identity.
     Call(
         ExecutionCallee,
@@ -401,7 +397,7 @@ impl ExecutionCondition {
     }
     pub(crate) fn contains_trusted(&self) -> bool {
         if let ExecutionConditionKind::Operation(_, operands)
-        | ExecutionConditionKind::Predicate(_, _, operands)
+        | ExecutionConditionKind::Predicate(_, operands)
         | ExecutionConditionKind::Call(_, _, _, operands, _) = self.kind()
         {
             return operands.contains_trusted();
@@ -434,7 +430,7 @@ impl ExecutionCondition {
             }
             ExecutionConditionKind::Trusted(_) => true,
             ExecutionConditionKind::Operation(_, operands)
-            | ExecutionConditionKind::Predicate(_, _, operands)
+            | ExecutionConditionKind::Predicate(_, operands)
             | ExecutionConditionKind::Call(_, _, _, operands, _) => operands.contains_trusted(),
             ExecutionConditionKind::Tagged(_, value)
             | ExecutionConditionKind::VariantTest(_, value)

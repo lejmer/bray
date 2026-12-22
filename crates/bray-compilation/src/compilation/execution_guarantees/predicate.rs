@@ -17,24 +17,36 @@ impl Compilation {
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<Option<Diagnostic>, FactQueryError> {
-        let mut seen = std::collections::BTreeSet::from([owner]);
+        let values = self.semantic_value_store()?;
+        let own = self.own_predicate_body(owner, cancellation)?;
+        let mut seen = std::collections::BTreeSet::from([own]);
         let mut order = Vec::new();
-        let mut active = vec![(owner, self.used_predicates(owner, cancellation)?.into_iter())];
+        let mut active = vec![(own, self.predicates_named_by(own, cancellation)?.into_iter())];
 
-        while let Some((predicate, used)) = active.last_mut() {
+        while let Some((body, used)) = active.last_mut() {
             if let Some(next) = used.next() {
-                if next == owner {
-                    return self.recursive_condition_diagnostic(key, cancellation).map(Some);
+                // The type that a predicate is named on can still depend on generic arguments.
+                let Some(next) = self.predicate_body(next, &[], cancellation)? else {
+                    continue;
+                };
+
+                if let Some(start) = active.iter().position(|(earlier, _)| next.repeats(earlier, values)) {
+                    // A circle that this predicate isn't in is reported where its own predicates are.
+                    if active[start..].iter().any(|(body, _)| body.predicate.definition() == owner) {
+                        return self.recursive_condition_diagnostic(key, cancellation).map(Some);
+                    }
+
+                    continue;
                 }
 
                 if seen.insert(next) {
-                    active.push((next, self.used_predicates(next, cancellation)?.into_iter()));
+                    active.push((next, self.predicates_named_by(next, cancellation)?.into_iter()));
                 }
 
                 continue;
             }
 
-            order.push(*predicate);
+            order.push(body.predicate.definition());
             active.pop();
         }
 
@@ -46,23 +58,6 @@ impl Compilation {
         }
 
         Ok(None)
-    }
-
-    fn used_predicates(
-        &self,
-        predicate: PredicateDefinitionSymbolId,
-        cancellation: &CancellationToken,
-    ) -> Result<std::collections::BTreeSet<PredicateDefinitionSymbolId>, FactQueryError> {
-        let Some(key) = self.predicate_definition_key(predicate)? else {
-            return Ok(Default::default());
-        };
-
-        let semantics = self.expression_semantics_with_cancellation(key, cancellation)?;
-
-        Ok(super::condition::selected_predicates(semantics.result().value())
-            .into_iter()
-            .map(|predicate| predicate.definition())
-            .collect())
     }
 
     pub(in crate::compilation) fn recursive_condition_diagnostic(

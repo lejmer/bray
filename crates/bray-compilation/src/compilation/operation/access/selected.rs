@@ -521,6 +521,33 @@ impl Compilation {
             );
         }
 
+        if let AnySymbolId::TraitPredicateMember(predicate) = trait_member {
+            if !unit
+                .view()
+                .is_compile_time_qualifier(member_receiver, Some(semantics.selections()))
+            {
+                diagnostics.add(super::super::query::member_selection_diagnostic(
+                    unit,
+                    expression,
+                    name,
+                    DiagnosticKind::CheckingNoApplicableCandidate,
+                ));
+
+                return Ok(None);
+            }
+
+            let subject = bray_checker::normalize_type_valued_members(
+                &CompilationCheckerContext::new(*binding_context),
+                receiver_type,
+                diagnostics,
+            )
+            .map_err(FactQueryError::from)?;
+
+            let requirement = bray_symbols::ImplementationRequirementKey::new(subject, application);
+
+            return self.resolve_trait_predicate_operation(site, requirement, predicate, name, diagnostics);
+        }
+
         if let AnySymbolId::TraitTypeMember(type_member) = trait_member {
             if !unit
                 .view()

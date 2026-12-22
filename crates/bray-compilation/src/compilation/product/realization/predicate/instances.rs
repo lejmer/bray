@@ -1,4 +1,5 @@
 use super::super::super::specialization::ConcreteCodegenInstance;
+use super::super::contextual_self::codegen_instance_contextual_self;
 use super::super::support::invocation_signature;
 use super::super::synthetic::CompilationSyntheticLoweringContext;
 use crate::compilation::{CodegenPreparationError, Compilation};
@@ -6,7 +7,7 @@ use crate::fact::{CancellationToken, FactQueryError};
 use bray_base::StableDigestHasher;
 use bray_codegen::{CodegenCallableSignature, CodegenParameterMapping, CodegenResultMapping, CodegenTarget};
 use bray_ir::{MirPredicateReference, MirUnit, MirUnitId, MirUnitKey};
-use bray_symbols::{BorrowKind, CallableAbi, CallableExecution, TypeData};
+use bray_symbols::{BorrowKind, CallableAbi, CallableExecution, PredicateDefinitionSymbolId, TypeData};
 use std::hash::{Hash, Hasher};
 
 impl Compilation {
@@ -62,14 +63,44 @@ impl Compilation {
             MirPredicateReference::Predicate(predicate) => {
                 let values = self.semantic_value_store()?;
 
-                let substitution = match owner.substitution() {
-                    Some(parent) => values
-                        .substitute_generic_substitution(predicate.substitution(), parent)
-                        .map_err(FactQueryError::SemanticValueStore)?,
-                    None => predicate.substitution(),
-                };
+                let mut predicate = *predicate;
 
-                let substitution = self.realize_codegen_substitution(substitution)?;
+                if let Some(parent) = owner.substitution() {
+                    predicate = values
+                        .substitute_value(&predicate, parent)
+                        .map_err(FactQueryError::SemanticValueStore)?;
+                }
+
+                let mut implementation = None;
+
+                if let Some(requirement) = predicate.requirement() {
+                    let binding_context = self.binding_context(cancellation)?;
+
+                    let requirement = match codegen_instance_contextual_self(&binding_context, owner)? {
+                        Some((context, subject)) => {
+                            predicate = values
+                                .substitute_contextual_self_in_value(&predicate, context, subject)
+                                .map_err(FactQueryError::SemanticValueStore)?;
+
+                            predicate.requirement().expect("substitution keeps the requirement")
+                        }
+                        None => requirement,
+                    };
+
+                    let witness = self.concrete_codegen_requirement_witness(
+                        owner.implementation_witnesses().iter().copied(),
+                        requirement,
+                        cancellation,
+                    )?;
+
+                    predicate = self
+                        .implemented_predicate(predicate, witness, cancellation)?
+                        .expect("a checked implementation has the predicates of its trait");
+
+                    implementation = Some(witness);
+                }
+
+                let substitution = self.realize_codegen_substitution(predicate.substitution())?;
                 let declaration = values.generic_substitution_data(substitution).owner();
 
                 let requirements =
@@ -86,7 +117,21 @@ impl Compilation {
                     })
                     .collect::<Result<Vec<_>, _>>()?;
 
-                let witnesses = self.concrete_codegen_witnesses(witnesses, cancellation)?;
+                let constraints = match implementation {
+                    Some(implementation) => {
+                        self.concrete_codegen_implementation_constraint_witnesses(implementation, cancellation)?
+                    }
+                    None => Vec::new(),
+                };
+
+                // The body of a trait's own predicate speaks of the type that the implementation is for.
+                let contextual_self_witness = implementation
+                    .filter(|_| matches!(predicate.definition(), PredicateDefinitionSymbolId::TraitMember(_)));
+
+                let witnesses = self.concrete_codegen_witnesses(
+                    witnesses.into_iter().chain(constraints).chain(contextual_self_witness),
+                    cancellation,
+                )?;
 
                 let reference = MirPredicateReference::Predicate(bray_symbols::PredicateInstanceData::new(
                     predicate.definition(),
@@ -101,7 +146,7 @@ impl Compilation {
                     substitution,
                     specialization,
                     &witnesses,
-                    None,
+                    contextual_self_witness,
                     owner.key().target().clone(),
                 ));
             }

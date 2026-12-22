@@ -88,11 +88,11 @@ fn applies(
         return false;
     };
 
-    let ExecutionConditionKind::Predicate(claimed, _, arguments) = claimed.kind() else {
+    let ExecutionConditionKind::Predicate(claimed, arguments) = claimed.kind() else {
         return false;
     };
 
-    *claimed == predicate
+    claimed.definition() == predicate
         && arguments.len() == terms.len()
         && arguments.iter().zip(terms).all(|(argument, term)| names(argument, term))
 }

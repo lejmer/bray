@@ -453,9 +453,7 @@ fn predicates_of<'a>(conditions: impl IntoIterator<Item = &'a ExecutionCondition
         .into_iter()
         .flat_map(ExecutionCondition::children)
         .filter_map(|claimed| match claimed.kind() {
-            ExecutionConditionKind::Predicate(predicate, substitution, _) => {
-                Some(PredicateInstanceData::new(*predicate, *substitution))
-            }
+            ExecutionConditionKind::Predicate(predicate, _) => Some(*predicate),
             _ => None,
         })
         .collect()

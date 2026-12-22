@@ -660,6 +660,7 @@ fn offset_condition<C: CheckerRequestContext + ?Sized>(
         .expect("a raw place access has raw memory, which declares the pointer offset");
 
     Ok(DiagnosticCondition::Application {
+        subject: None,
         path: crate::diagnostic::declaration_path(request.context(), offset.into())?,
         types: Vec::new(),
         arguments: vec![pointer, value_condition(request, index)?],

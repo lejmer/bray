@@ -1,4 +1,4 @@
-use crate::{DiagnosticConstantOperation, DiagnosticTypeArgument};
+use crate::{DiagnosticConstantOperation, DiagnosticType, DiagnosticTypeArgument};
 
 /// The value operation that cannot preserve a trusted carrier's guarantee.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -63,6 +63,8 @@ pub enum DiagnosticCondition {
     Argument(u32),
     /// A predicate or deterministic function application.
     Application {
+        /// The type that a trait's predicate is named on. The path is then the one of the trait's member.
+        subject: Option<DiagnosticType>,
         /// Qualified declaration path.
         path: Vec<crate::DiagnosticName>,
         /// Selected generic arguments.

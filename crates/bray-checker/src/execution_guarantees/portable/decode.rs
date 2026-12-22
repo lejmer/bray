@@ -346,7 +346,7 @@ fn decode_term(
         {
             let arguments = owners.decode_arguments(trusted, values, *predicate, arguments, inputs, parts)?;
 
-            let claimed = ExecutionCondition::predicate(predicate.definition(), predicate.substitution(), arguments);
+            let claimed = ExecutionCondition::predicate(*predicate, arguments);
 
             ExecutionCondition::new(K::Trusted(Arc::new(claimed)))
         }
@@ -468,8 +468,7 @@ fn decode_term(
             None,
         ),
         ConstantTermData::PredicateCall { predicate, arguments } => ExecutionCondition::predicate(
-            predicate.definition(),
-            predicate.substitution(),
+            *predicate,
             arguments
                 .iter()
                 .map(|argument| decode_part(values, *argument, inputs, parts))

@@ -57,6 +57,8 @@ pub(super) fn dependency_progress<T, Upstream>(
 }
 
 fn member_candidate_templates(member: &bray_bound_tree::MemberTarget) -> Vec<CallableCandidateTemplate> {
+    let predicate = member.predicate_template().cloned().map(CallableCandidateTemplate::Predicate);
+
     member
         .callable_templates()
         .iter()
@@ -69,6 +71,7 @@ fn member_candidate_templates(member: &bray_bound_tree::MemberTarget) -> Vec<Cal
                 ),
             )
         })
+        .chain(predicate)
         .collect()
 }
 

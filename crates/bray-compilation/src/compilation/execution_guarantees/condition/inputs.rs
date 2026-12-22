@@ -37,6 +37,19 @@ impl Compilation {
         let mut meanings = std::collections::BTreeMap::new();
 
         for predicate in selected_predicates(semantics) {
+            // A trait's predicate on a type keeps its name, and a proof finds out what it means there.
+            if predicate.requirement().is_some() {
+                let domain = if self.declares_trusted_predicate(predicate.definition(), cancellation)? {
+                    bray_symbols::PredicateDomain::Trusted
+                } else {
+                    bray_symbols::PredicateDomain::Value
+                };
+
+                meanings.insert(predicate, bray_checker::PredicateConditionInput::new(None, domain));
+
+                continue;
+            }
+
             let definition = self.predicate_definition_with_cancellation(predicate.definition(), cancellation)?;
 
             diagnostics.add_range(definition.diagnostics().iter().cloned());

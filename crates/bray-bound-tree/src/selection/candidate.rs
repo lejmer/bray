@@ -7,7 +7,8 @@ use crate::{
 use bray_base::shared_slice;
 use bray_symbols::{
     CallableContractTemplate, CallableDefinitionId, CallableSignatureTemplate, GenericArgumentTemplate,
-    GenericDeclarationTemplate, PredicateDefinitionSymbolId, PredicateSignatureTemplate, SymbolKey,
+    GenericDeclarationTemplate, ImplementationRequirementKey, PredicateDefinitionSymbolId, PredicateSignatureTemplate,
+    SymbolKey,
 };
 
 /// Why an exact semantic candidate request has no candidate surface.
@@ -129,6 +130,7 @@ struct PredicateCandidateTemplateData {
     signature: PredicateSignatureTemplate,
     generic: GenericDeclarationTemplate,
     generic_arguments: Arc<[GenericArgumentTemplate]>,
+    requirement: Option<ImplementationRequirementKey>,
     state: CallableCandidateTemplateState,
 }
 
@@ -149,9 +151,29 @@ impl PredicateCandidateTemplate {
                 signature,
                 generic,
                 generic_arguments: shared_slice(generic_arguments),
+                requirement: None,
                 state,
             }),
         }
+    }
+
+    /// Names a trait's predicate on a type.
+    pub fn with_requirement(mut self, requirement: ImplementationRequirementKey) -> Self {
+        Arc::make_mut(&mut self.data).requirement = Some(requirement);
+
+        self
+    }
+
+    /// Replaces the participation state known before applicability checking.
+    pub fn with_state(mut self, state: CallableCandidateTemplateState) -> Self {
+        Arc::make_mut(&mut self.data).state = state;
+
+        self
+    }
+
+    /// Returns the type and the trait that a trait's predicate is named on.
+    pub fn requirement(&self) -> Option<ImplementationRequirementKey> {
+        self.data.requirement
     }
 
     /// Returns the candidate's stable semantic key.

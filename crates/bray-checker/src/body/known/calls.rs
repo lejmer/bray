@@ -1,14 +1,14 @@
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
 use bray_ir::{MirOperation, MirOperationId, MirStorageId};
-use bray_symbols::{CallFacts, SemanticValueStore, SemanticValueStoreError};
+use bray_symbols::{CallFacts, PredicateInstanceData, SemanticValueStore, SemanticValueStoreError};
 
 use super::find::Fact;
 use super::operations::ContractCall;
-use crate::body::callees::{ConstantCallee, KnownCallees, visit_calls};
+use crate::body::callees::{CalledBody, ConstantCallee, KnownCallees, ViewedTypes, visit_calls};
 use crate::execution_guarantees::{OwnerInputs, ValueTypes, decode_body_facts};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
@@ -28,6 +28,48 @@ pub(in crate::body) struct CalleeBodies<'body> {
     operations: RefCell<HashMap<MirOperationId, u32>>,
     /// How many calls have a number. It tells apart what happens inside them.
     numbered: Cell<u32>,
+}
+
+/// Returns what holds because conditions name traits' predicates on types. `find` says what a predicate means.
+pub fn predicate_facts<E: From<SemanticValueStoreError>>(
+    constants: &SemanticValueStore,
+    conditions: &[ExecutionCondition],
+    mut find: impl FnMut(PredicateInstanceData) -> Result<Option<CalledBody>, E>,
+) -> Result<Vec<ExecutionCondition>, E> {
+    let mut called = BTreeSet::new();
+
+    for condition in conditions {
+        visit_calls(constants, condition, &mut |_, callee| {
+            if matches!(callee, ConstantCallee::Predicate(_)) {
+                called.insert(callee);
+            }
+        });
+    }
+
+    if called.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let callees = KnownCallees::collect(
+        constants,
+        called,
+        BTreeMap::new(),
+        BTreeMap::new(),
+        ViewedTypes::default(),
+        None,
+        |callee| match callee {
+            ConstantCallee::Predicate(predicate) => find(*predicate),
+            _ => Ok(None),
+        },
+    )?;
+
+    let bodies = CalleeBodies::new(constants, &callees, Arc::default());
+
+    Ok(conditions
+        .iter()
+        .flat_map(|condition| bodies.named_by(condition).to_vec())
+        .map(|(fact, _)| fact)
+        .collect())
 }
 
 impl<'body> CalleeBodies<'body> {
@@ -116,9 +158,11 @@ impl<'body> CalleeBodies<'body> {
         }
 
         let arguments = match call.kind() {
-            ExecutionConditionKind::Call(_, _, _, arguments, _) => &arguments[..],
+            ExecutionConditionKind::Call(_, _, _, arguments, _) | ExecutionConditionKind::Predicate(_, arguments) => {
+                &arguments[..]
+            }
             ExecutionConditionKind::Input(_) => &[],
-            _ => panic!("{call:?} is neither a call to a `const` function nor a constant"),
+            _ => panic!("{call:?} is neither a call to a `const` function nor a trait's predicate nor a constant"),
         };
 
         // A condition can't name what the arguments lead to after a call that changes it.

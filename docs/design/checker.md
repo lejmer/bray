@@ -302,6 +302,11 @@ A condition names the `const` functions that it calls, and the default of an arg
 a call. It never contains what they compute. The proofs look that up where they need it, so binding a clause depends on
 no body and no other clause, and a default from another package works like one from the same package.
 
+A condition that names a trait's predicate on a type keeps that name, with the type and the trait. Once the type tells
+which implementation is selected, the body of that implementation's predicate is known as well. A generic proof has only
+the name. What the predicate means is looked up where a proof needs it, so no clause waits for another clause, and a
+predicate whose meaning leads back to itself is an error of its declaration.
+
 A type's requirements are both premises and obligations. A proof may assume them of any value that a condition mentions,
 as long as the body didn't make that value or change a part of it. A value that the body makes or changes owes them
 where the body next uses it whole or replaces it, and where the body is done with it while others can still reach it. A

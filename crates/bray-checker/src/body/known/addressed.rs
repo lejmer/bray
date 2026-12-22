@@ -102,11 +102,11 @@ impl BodyPremises<'_> {
             return None;
         };
 
-        let ExecutionConditionKind::Predicate(predicate, _, arguments) = claimed.kind() else {
+        let ExecutionConditionKind::Predicate(predicate, arguments) = claimed.kind() else {
             return None;
         };
 
-        let known = self.groups.types().memory_predicate(*predicate)?;
+        let known = self.groups.types().memory_predicate(predicate.definition())?;
 
         (known.dependence == Dependence::Contents)
             .then(|| arguments.first())

@@ -37,7 +37,7 @@ impl Compilation {
 
                 let parameters = predicate_template_inputs(self, signature.value(), Vec::new())?
                     .into_iter()
-                    .map(|input| Ok(values.substitute_type(input.ty, predicate.substitution())?))
+                    .map(|input| self.predicate_type(input.ty, predicate))
                     .collect::<Result<_, FactQueryError>>()?;
 
                 Ok((predicate, parameters))
