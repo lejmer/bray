@@ -410,15 +410,18 @@ mod tests {
             ("", true),
             ("value.ready = false;", false),
             ("while more() { value.ready = false; value.ready = true; }", true),
+            ("while more() { value.ready = false; value.ready = true; work(); }", true),
             ("while more() { value.ready = false; }", false),
             // The end of the whole value would still run the finalizer of the part.
             ("let held: Value? = { ready = true };", false),
             ("let held: Holder = { value = { ready = true } };", false),
+            ("let held: Value? = none;", false),
         ] {
             let source = format!(
                 r#"
                 module app;
                 extern func more() -> bool;
+                extern func work();
                 struct Value
                 {{
                     mut ready: bool;
