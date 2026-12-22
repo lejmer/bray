@@ -1,10 +1,12 @@
 use crate::compilation::binder::BindingQueryResult;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_binder::{
     BindingError, BindingQueryContext, BindingQueryError, ImportedPathRoot, InherentTypeMemberLookup, NameAccess,
     SymbolQueryProvider, bind_owner_surface_path, bind_surface_path_with_member_lookup,
 };
+use bray_checker::ImplementationHookResolution;
 use bray_declarations::DeclarationTable;
 use bray_diagnostics::DiagnosticResult;
 use bray_source::SourceSpan;
@@ -54,6 +56,18 @@ impl<'compilation> CompilationBindingContext<'compilation> {
 
     pub(in crate::compilation) const fn compilation(&self) -> &'compilation Compilation {
         self.compilation
+    }
+
+    /// Returns the implementation hooks of the declarations in this context's symbol graph.
+    ///
+    /// `recognize` runs once for each graph, because the hooks depend only on the graph and the selected target.
+    pub(in crate::compilation) fn source_implementation_hooks(
+        &self,
+        recognize: impl FnOnce(&SymbolGraph) -> BTreeMap<AnySymbolId, ImplementationHookResolution>,
+    ) -> &'compilation BTreeMap<AnySymbolId, ImplementationHookResolution> {
+        self.symbol_semantics
+            .source_implementation_hooks
+            .get_or_init(|| recognize(self.symbols))
     }
 
     pub(in crate::compilation) fn bind_surface_path(
