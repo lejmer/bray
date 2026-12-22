@@ -1,25 +1,39 @@
 use std::collections::BTreeMap;
 
-use bray_binder::BindingQueryContext;
 use bray_bound_tree::{
-    BoundAssignmentExpression, BoundAssignmentOperator, BoundExpressionId, BoundReferenceTarget, CheckedTemplateNodeId,
-    CheckedTemplateOperation, OperatorTarget, SelectedOperation, SemanticSelection, StorageBinding,
-    StorageBindingTarget, StorageIdentityId,
+    BoundAssignmentExpression, BoundAssignmentOperator, BoundExpressionId, CheckedTemplateNodeId,
+    CheckedTemplateOperation, OperatorTarget, SelectedOperation, SemanticSelection, StorageIdentityId,
 };
-use bray_symbols::{BorrowKind, TypeData, TypeId};
+use bray_symbols::TypeId;
 
 use super::build::SourceTemplateBuilder;
+use super::place::Location;
 use crate::fact::FactQueryError;
 
+/// What has a value that changes while the code runs.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(super) enum StateOwner {
+    /// All variables that a mutable borrow can name.
+    Memory,
+    /// One variable that no mutable borrow names.
+    Variable(StorageIdentityId),
+}
+
+impl From<StorageIdentityId> for StateOwner {
+    fn from(root: StorageIdentityId) -> Self {
+        Self::Variable(root)
+    }
+}
+
 pub(super) enum StateChange {
-    Introduced(StorageIdentityId),
-    Assigned(StorageIdentityId, CheckedTemplateNodeId),
+    Introduced(StateOwner),
+    Assigned(StateOwner, CheckedTemplateNodeId),
 }
 
 #[derive(Default)]
 pub(super) struct StateUpdates {
-    pub(super) outer: BTreeMap<StorageIdentityId, CheckedTemplateNodeId>,
-    pub(super) local: BTreeMap<StorageIdentityId, CheckedTemplateNodeId>,
+    pub(super) outer: BTreeMap<StateOwner, CheckedTemplateNodeId>,
+    pub(super) local: BTreeMap<StateOwner, CheckedTemplateNodeId>,
 }
 
 impl SourceTemplateBuilder<'_, '_, '_> {
@@ -31,121 +45,6 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         self.temporaries.push(bray_bound_tree::CheckedTemplateTemporary::new(value, ty));
 
         self.push_node(CheckedTemplateOperation::Temporary(id), ty)
-    }
-
-    pub(super) fn prepare_state_path(
-        &mut self,
-        path: &bray_bound_tree::StoragePath,
-    ) -> Result<(CheckedTemplateNodeId, CheckedTemplateNodeId), FactQueryError> {
-        self.state_root(path.root)?;
-
-        for projection in path.projections.iter() {
-            if let bray_bound_tree::StorageProjection::Element(index) = projection {
-                self.expression(*index)?;
-            }
-        }
-
-        // Selectors may themselves update a sibling. Read the current root after their evaluation.
-        let base = self.state_values[&path.root];
-        let component = self.project_path(base, &path.projections)?;
-
-        Ok((base, component))
-    }
-
-    pub(super) fn reference_value(
-        &mut self,
-        target: BoundReferenceTarget,
-    ) -> Result<Option<CheckedTemplateNodeId>, FactQueryError> {
-        let binding =
-            StorageBindingTarget::from_reference_target(target).and_then(|target| self.storage.binding(target));
-
-        let path = match binding {
-            Some(StorageBinding::Access(access)) => self.access_path(access),
-            _ => self.borrowed_paths.get(&target).cloned(),
-        };
-
-        if let Some(path) = path
-            && let Some(root) = self.current_state(path.root)
-        {
-            return self.project_path(root, &path.projections).map(Some);
-        }
-
-        let current = match binding {
-            Some(StorageBinding::Identity(root)) => self.current_state(root),
-            _ => None,
-        };
-
-        Ok(current.or_else(|| self.bindings.get(&target).copied()))
-    }
-
-    /// Returns a node without a value. It stands for a change of storage that this template does not hold.
-    pub(super) fn unheld_change(
-        &mut self,
-        operand: CheckedTemplateNodeId,
-    ) -> Result<CheckedTemplateNodeId, FactQueryError> {
-        let target = self.nodes[usize::try_from(operand.raw()).expect("checked place fits host")].ty();
-        let values = self.context.semantic_values();
-
-        let ty = match values.type_data(target) {
-            TypeData::Borrow { kind: BorrowKind::Mutable, .. } => target,
-            _ => values.intern_type(TypeData::Borrow { kind: BorrowKind::Mutable, target })?,
-        };
-
-        Ok(self.push_node(CheckedTemplateOperation::Borrow { kind: BorrowKind::Mutable, operand }, ty))
-    }
-
-    pub(super) fn state_root(&mut self, root: StorageIdentityId) -> Result<CheckedTemplateNodeId, FactQueryError> {
-        if let Some(value) = self.current_state(root) {
-            if matches!(
-                self.nodes[usize::try_from(value.raw()).expect("checked state fits host")].operation(),
-                CheckedTemplateOperation::Input(_)
-            ) {
-                let value = self.materialize(value);
-
-                self.state_values.insert(root, value);
-
-                return Ok(value);
-            }
-
-            return Ok(value);
-        }
-
-        let reference = self
-            .storage
-            .binding_targets(StorageBinding::Identity(root))
-            .find_map(StorageBindingTarget::reference_target);
-
-        let value = if let Some(reference) = reference {
-            if let Some(value) = self.bindings.get(&reference) {
-                *value
-            } else {
-                let input = *self
-                    .input_ids
-                    .get(&reference)
-                    .expect("checked value state retains its formal input");
-
-                let ty = self.inputs[usize::try_from(input.raw()).expect("checked input fits host")].ty();
-
-                self.push_node(CheckedTemplateOperation::Input(input), ty)
-            }
-        } else {
-            match self.storage.identity(root).expect("checked state root exists") {
-                bray_bound_tree::StorageIdentity::Temporary(expression)
-                | bray_bound_tree::StorageIdentity::Evaluated(expression)
-                | bray_bound_tree::StorageIdentity::Result(bray_bound_tree::AnyBoundNodeId::Expression(expression)) => {
-                    self.place_expression(expression)?
-                }
-                identity => {
-                    panic!("state value is established at its ownership birth: {identity:?}")
-                }
-            }
-        };
-
-        let value = self.materialize(value);
-
-        self.introduce_state(root, value);
-
-        Ok(value)
     }
 
     pub(super) fn projected_type(
@@ -165,25 +64,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             .expect("checked inline state projection retains its component type"))
     }
 
-    pub(super) fn project_path(
-        &mut self,
-        mut value: CheckedTemplateNodeId,
-        projections: &[bray_bound_tree::StorageProjection],
-    ) -> Result<CheckedTemplateNodeId, FactQueryError> {
-        for projection in projections {
-            let ty = self.nodes[usize::try_from(value.raw()).expect("checked owner fits host")].ty();
+    pub(super) fn introduce_state(&mut self, root: impl Into<StateOwner>, value: CheckedTemplateNodeId) {
+        let root = root.into();
 
-            let ty = self.projected_type(ty, *projection)?;
-
-            let operation = self.value_projection(value, *projection)?;
-
-            value = self.push_node(operation, ty);
-        }
-
-        Ok(value)
-    }
-
-    pub(super) fn introduce_state(&mut self, root: StorageIdentityId, value: CheckedTemplateNodeId) {
         assert!(
             self.state_values.insert(root, value).is_none(),
             "source owner has one state birth"
@@ -192,7 +75,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         self.state_changes.push(StateChange::Introduced(root));
     }
 
-    pub(super) fn retained_updates(&self, checkpoint: usize) -> BTreeMap<StorageIdentityId, CheckedTemplateNodeId> {
+    pub(super) fn retained_updates(&self, checkpoint: usize) -> BTreeMap<StateOwner, CheckedTemplateNodeId> {
         let introduced = self.state_changes[checkpoint..]
             .iter()
             .filter_map(|change| match change {
@@ -211,7 +94,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
     }
 
     /// Returns the states that the owners changed since `checkpoint` had there.
-    pub(super) fn states_at(&self, checkpoint: usize) -> BTreeMap<StorageIdentityId, CheckedTemplateNodeId> {
+    pub(super) fn states_at(&self, checkpoint: usize) -> BTreeMap<StateOwner, CheckedTemplateNodeId> {
         let mut introduced = std::collections::BTreeSet::new();
         let mut states = BTreeMap::new();
 
@@ -230,7 +113,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         states
     }
 
-    pub(super) fn assign_state(&mut self, target: StorageIdentityId, value: CheckedTemplateNodeId) {
+    pub(super) fn assign_state(&mut self, target: impl Into<StateOwner>, value: CheckedTemplateNodeId) {
+        let target = target.into();
+
         let previous = self
             .state_values
             .insert(target, value)
@@ -273,8 +158,8 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         when_true: CheckedTemplateNodeId,
         when_false: CheckedTemplateNodeId,
         ty: TypeId,
-        true_updates: BTreeMap<StorageIdentityId, CheckedTemplateNodeId>,
-        false_updates: BTreeMap<StorageIdentityId, CheckedTemplateNodeId>,
+        true_updates: BTreeMap<StateOwner, CheckedTemplateNodeId>,
+        false_updates: BTreeMap<StateOwner, CheckedTemplateNodeId>,
     ) -> CheckedTemplateNodeId {
         let roots = true_updates
             .keys()
@@ -333,7 +218,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         operation
     }
 
-    fn commit_state(&mut self, root: StorageIdentityId, value: CheckedTemplateNodeId) {
+    fn commit_state(&mut self, root: StateOwner, value: CheckedTemplateNodeId) {
         if self.state_values.contains_key(&root) {
             self.assign_state(root, value);
         } else {
@@ -351,63 +236,80 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             panic!("checked assignment has its destination and source");
         };
 
-        let Some(path) = self.assignment_path(expression)? else {
-            let destination = self.place_expression(*destination)?;
-            let before = self.unheld_change(destination)?;
-            let value = self.unit_node(ty);
+        // The destination, with its indices, is found before the source is evaluated.
+        let destination = self.location(*destination)?;
+        let target = self.location_type(&destination);
 
-            return Ok(CheckedTemplateOperation::Sequence { before, value });
+        let changed = match destination {
+            Location::Variable { root, parts } => {
+                let base = self
+                    .current_state(root)
+                    .expect("a variable has a value where the code names it");
+
+                let component = self.part_of(base, &parts);
+                let previous = self.snapshot(component);
+                let value = self.assigned_value(expression, assignment, *source, |_| previous)?;
+                let value = self.converted(value, target)?;
+
+                // The source can change another part of the same variable.
+                let subject = self
+                    .current_state(root)
+                    .expect("a variable has a value where the code names it");
+
+                let changed = self.push_node(
+                    CheckedTemplateOperation::Update { subject, base, component, value },
+                    self.node_type(subject),
+                );
+
+                self.assign_state(root, changed);
+
+                changed
+            }
+            Location::Place(place) => {
+                let value = self.assigned_value(expression, assignment, *source, |builder| builder.load(place))?;
+                let value = self.converted(value, target)?;
+
+                self.store(place, value)
+            }
+            Location::Value(value) => self.unheld_place(value)?,
         };
 
-        let target = path.root;
+        let value = self.unit_node(ty);
 
-        // Capture the actual destination, including indices, before evaluating the RHS.
-        let (base, component) = self.prepare_state_path(&path)?;
+        Ok(CheckedTemplateOperation::Sequence { before: changed, value })
+    }
 
-        let previous = self.snapshot(component);
-        let source = self.expression(*source)?;
+    /// Builds the value that an assignment stores. `previous` reads the value that a compound assignment starts from.
+    fn assigned_value(
+        &mut self,
+        expression: BoundExpressionId,
+        assignment: &BoundAssignmentExpression,
+        source: BoundExpressionId,
+        previous: impl FnOnce(&mut Self) -> CheckedTemplateNodeId,
+    ) -> Result<CheckedTemplateNodeId, FactQueryError> {
+        if assignment.operator() == BoundAssignmentOperator::Assign {
+            return self.expression(source);
+        }
 
-        let value = if assignment.operator() == BoundAssignmentOperator::Assign {
-            source
-        } else {
-            let Some(SemanticSelection::Operation(SelectedOperation::CompoundAssignment(selected))) =
-                self.selections.expression(expression)
-            else {
-                panic!("checked compound assignment retains its exact operator");
-            };
+        let left = previous(self);
+        let right = self.operand(source)?;
 
-            let OperatorTarget::BuiltIn(operator) = selected.target() else {
-                panic!("admitted compound assignment retains its scalar operator");
-            };
-
-            self.push_node(
-                CheckedTemplateOperation::MachineBinary {
-                    operation: super::build::binary_operator(operator)
-                        .expect("admitted compound assignment has a binary operation"),
-                    left: previous,
-                    right: source,
-                },
-                selected.value_type(),
-            )
+        let Some(SemanticSelection::Operation(SelectedOperation::CompoundAssignment(selected))) =
+            self.selections.expression(expression)
+        else {
+            panic!("checked compound assignment retains its exact operator");
         };
 
-        let target_type = self.nodes[usize::try_from(previous.raw()).expect("checked assignment node fits host")].ty();
+        let OperatorTarget::BuiltIn(operator) = selected.target() else {
+            panic!("admitted compound assignment retains its scalar operator");
+        };
 
-        let value = self.push_node(CheckedTemplateOperation::Convert { value, target: target_type }, target_type);
+        let operation =
+            super::build::binary_operator(operator).expect("admitted compound assignment has a binary operation");
 
-        let current = self.state_values[&target];
-
-        let root_type = self.nodes[usize::try_from(current.raw()).expect("current root fits host")].ty();
-
-        let value = self.push_node(
-            CheckedTemplateOperation::Update { subject: current, base, component, value },
-            root_type,
-        );
-
-        self.assign_state(target, value);
-
-        let unit = self.unit_node(ty);
-
-        Ok(CheckedTemplateOperation::Sequence { before: value, value: unit })
+        Ok(self.push_node(
+            CheckedTemplateOperation::MachineBinary { operation, left, right },
+            selected.value_type(),
+        ))
     }
 }

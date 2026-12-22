@@ -48,6 +48,11 @@ impl CheckedTemplateKind {
         }
     }
 
+    /// Returns whether constant evaluation runs the code of this template, rather than only observing values with it.
+    pub const fn runs_code(self) -> bool {
+        self.is_body() || matches!(self, Self::ConstantDefinition)
+    }
+
     /// Returns whether this template computes the value of a constant or of a static.
     pub const fn is_initializer(self) -> bool {
         matches!(
@@ -108,25 +113,12 @@ pub enum CheckedTemplateInputKind<I: SemanticIds = SymbolIds> {
 pub struct CheckedTemplateInput<I: SemanticIds = SymbolIds> {
     kind: CheckedTemplateInputKind<I>,
     ty: I::Ty,
-    state_output: Option<CheckedTemplateNodeId>,
 }
 
 impl<I: SemanticIds> CheckedTemplateInput<I> {
     /// Creates an explicit typed template input.
     pub const fn new(kind: CheckedTemplateInputKind<I>, ty: I::Ty) -> Self {
-        Self { kind, ty, state_output: None }
-    }
-
-    /// Retains the final value of a formal mutable referent interpreted as a value snapshot.
-    pub const fn with_state_output(mut self, output: Option<CheckedTemplateNodeId>) -> Self {
-        self.state_output = output;
-
-        self
-    }
-
-    /// Returns the final value of this mutable input frame, when present.
-    pub const fn state_output(&self) -> Option<CheckedTemplateNodeId> {
-        self.state_output
+        Self { kind, ty }
     }
 
     /// Returns the input's stable semantic role.
@@ -371,6 +363,7 @@ pub struct CheckedTemplate<I: SemanticIds = SymbolIds> {
     nodes: Arc<[CheckedTemplateNode<I>]>,
     temporaries: Arc<[CheckedTemplateTemporary<I>]>,
     result: CheckedTemplateNodeId,
+    memory: Option<CheckedTemplateNodeId>,
     behavior: CheckedTemplateBehavior<I>,
 }
 
@@ -391,8 +384,28 @@ impl<I: SemanticIds> CheckedTemplate<I> {
             nodes: shared_slice(nodes),
             temporaries: shared_slice(temporaries),
             result,
+            memory: None,
             behavior,
         }
+    }
+
+    /// Retains the memory after the code of this template ran.
+    pub const fn with_memory(mut self, memory: Option<CheckedTemplateNodeId>) -> Self {
+        self.memory = memory;
+
+        self
+    }
+
+    /// Returns whether the code of this template has variables in memory or uses the memory of its caller.
+    pub fn uses_memory(&self) -> bool {
+        self.nodes()
+            .iter()
+            .any(|node| matches!(node.operation(), CheckedTemplateOperation::Memory { .. }))
+    }
+
+    /// Returns the memory after the code of this template ran, when the code changes memory.
+    pub const fn memory(&self) -> Option<CheckedTemplateNodeId> {
+        self.memory
     }
 
     /// Returns the declaration-owned semantic category.

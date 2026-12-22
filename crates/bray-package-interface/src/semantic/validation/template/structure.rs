@@ -19,7 +19,9 @@ use super::super::checked_index;
 use super::super::declaration::validate_predicate_templates;
 use super::super::lookup::declaration_subject;
 use super::super::surface::with_context;
-use super::typing::{compact_index, node_type, type_at, type_representation, unborrowed_type, validate_operation_type};
+use super::typing::{
+    compact_index, is_unit, node_type, type_at, type_representation, unborrowed_type, validate_operation_type,
+};
 use crate::semantic::codec::broken_template_rule as broken;
 use bray_diagnostics::DiagnosticInterfaceSemanticSubject as Subject;
 use bray_diagnostics::DiagnosticInterfaceTemplateRule as Rule;
@@ -161,25 +163,6 @@ fn validate_template(
 
         validate_index(Field::Type, input.ty().raw(), semantics.types.len())?;
 
-        if let Some(output) = input.state_output() {
-            let rule = if template.kind() != bray_bound_tree::CheckedTemplateKind::ConstantCallableBody {
-                Some(Rule::StateOutputOutsideConstantBody)
-            } else if !matches!(
-                input.kind(),
-                InterfaceCheckedTemplateInputKind::Receiver | InterfaceCheckedTemplateInputKind::Parameter(_)
-            ) {
-                Some(Rule::StateOutputInputKind)
-            } else if node_type(template, output) != Some(input.ty()) {
-                Some(Rule::StateOutputType)
-            } else {
-                None
-            };
-
-            if let Some(rule) = rule {
-                return Err(broken(rule, None));
-            }
-        }
-
         match input.kind() {
             InterfaceCheckedTemplateInputKind::GenericType(parameter) => {
                 validate_symbol(parameter, symbol_count, dependency_count)?;
@@ -283,18 +266,26 @@ fn validate_template(
 
     let result = checked_index(Field::TemplateNode, template.result().raw(), template.nodes().len())?;
 
+    let memory = template
+        .memory()
+        .map(|memory| checked_index(Field::TemplateNode, memory.raw(), template.nodes().len()))
+        .transpose()?;
+
+    if memory.is_some_and(|memory| !is_unit(semantics, template.nodes()[memory].ty())) {
+        return Err(broken(Rule::MemoryType, None));
+    }
+
+    if memory.is_some() && !template.kind().runs_code() {
+        return Err(broken(Rule::MemoryOutsideCode, None));
+    }
+
     if let Some(unbound) = &unbound {
         if !unbound[result].is_empty() {
             return Err(broken(Rule::ResultUnbound, None));
         }
 
-        if template
-            .inputs()
-            .iter()
-            .filter_map(|input| input.state_output())
-            .any(|output| !unbound[usize::try_from(output.raw()).expect("validated state output fits host")].is_empty())
-        {
-            return Err(broken(Rule::StateOutputUnbound, None));
+        if memory.is_some_and(|memory| !unbound[memory].is_empty()) {
+            return Err(broken(Rule::MemoryUnbound, None));
         }
     }
 
@@ -350,6 +341,14 @@ fn validate_operation_references(
         InterfaceCheckedTemplateOperation::Input(input) => {
             checked_index(Field::TemplateInput, input.raw(), context.template.inputs().len())?;
         }
+        InterfaceCheckedTemplateOperation::Memory { .. }
+        | InterfaceCheckedTemplateOperation::Cell { .. }
+        | InterfaceCheckedTemplateOperation::Load { .. }
+        | InterfaceCheckedTemplateOperation::Store { .. } => {
+            if !context.template.kind().runs_code() {
+                return Err(broken(Rule::MemoryOutsideCode, None));
+            }
+        }
         InterfaceCheckedTemplateOperation::Unreachable => {}
         InterfaceCheckedTemplateOperation::Constant { term, .. } => {
             validate_index(Field::ConstantTerm, term.raw(), context.semantics.constant_terms.len())?;
@@ -369,6 +368,7 @@ fn validate_operation_references(
             arguments,
             ordinals,
             state_inputs,
+            memory: _,
         } => {
             let mut ordered = ordinals.to_vec();
 

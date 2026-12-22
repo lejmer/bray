@@ -19,13 +19,8 @@ pub(super) const fn format_english_interface_template_rule(rule: Rule) -> &'stat
             "lists template execution requirements out of strictly increasing order"
         }
         Rule::InputKindDuplicate => "gives two template inputs the same kind",
-        Rule::StateOutputOutsideConstantBody => {
-            "gives a template input a state output outside a constant callable body"
-        }
-        Rule::StateOutputInputKind => {
-            "gives a state output to a template input that is neither the receiver nor a parameter"
-        }
-        Rule::StateOutputType => "gives a template input a state output whose node type differs from the input type",
+        Rule::MemoryOutsideCode => "gives memory to a template that runs no code",
+        Rule::MemoryType => "uses a node of another type than the unit type as memory",
         Rule::GenericTypeInputKind => {
             "names a generic type input through a symbol that is not a generic type parameter"
         }
@@ -34,8 +29,8 @@ pub(super) const fn format_english_interface_template_rule(rule: Rule) -> &'stat
         }
         Rule::TemporaryInitializerType => "initializes a template temporary with a node of another type",
         Rule::ResultUnbound => "makes the template result depend on a binding node outside the construct that binds it",
-        Rule::StateOutputUnbound => {
-            "makes a template state output depend on a binding node outside the construct that binds it"
+        Rule::MemoryUnbound => {
+            "makes the final memory of a template depend on a binding node outside the construct that binds it"
         }
         Rule::UnsignedWidthType => "gives an unsigned value width to a node whose type has no integer representation",
         Rule::CallOrdinalCount => "gives a call a different number of argument ordinals than arguments",

@@ -138,10 +138,23 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                         .as_ref()
                         .expect("checked default construction retains its template");
 
-                    let copies = self.apply_template(template, &[], Some(substitution))?;
+                    let value = if template.uses_memory() && !self.kind.runs_code() {
+                        let result = template.nodes()
+                            [usize::try_from(template.result().raw()).expect("checked template result fits host")]
+                        .ty();
 
-                    let value =
-                        copies[usize::try_from(template.result().raw()).expect("checked template result fits host")];
+                        let result = self.context.semantic_values().substitute_type(result, substitution)?;
+
+                        // Only a template that runs code has the memory that the code of the default needs.
+                        self.push_node(
+                            CheckedTemplateOperation::call((*provider).symbol(), substitution, [], None),
+                            result,
+                        )
+                    } else {
+                        let copies = self.apply_template(template, &[], Some(substitution))?;
+
+                        copies[usize::try_from(template.result().raw()).expect("checked template result fits host")]
+                    };
 
                     (*input, value, *ordinal)
                 }
@@ -165,7 +178,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
 
                 let (witness, witness_substitution) = self.implementation_reference(witness);
 
-                Ok(CheckedTemplateOperation::ordered_call(
+                let call = CheckedTemplateOperation::ordered_call(
                     callable,
                     substitution,
                     arguments,
@@ -174,7 +187,9 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                         witness,
                         witness_substitution,
                     )),
-                ))
+                );
+
+                self.called(call, construction.result_type())
             }
         }
     }
@@ -240,7 +255,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
 
         let operation = unary_operator(operator).ok_or_else(|| incomplete("unsupported_unary_operator"))?;
 
-        let operand = self.expression(*operand)?;
+        let operand = self.operand(*operand)?;
 
         Ok(if self.unit.key().kind().uses_machine_arithmetic() {
             CheckedTemplateOperation::MachineUnary { operation, operand }
@@ -258,7 +273,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
             return Err(incomplete("invalid_binary_operand_count"));
         };
 
-        let left = self.expression(*left)?;
+        let left = self.operand(*left)?;
         let path = self.path;
 
         if matches!(operator, BoundOperator::LogicalAnd | BoundOperator::LogicalOr) {
@@ -267,7 +282,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
 
         let checkpoint = self.state_changes.len();
         let evaluation = self.evaluation;
-        let mut right = self.expression(*right)?;
+        let mut right = self.operand(*right)?;
 
         if matches!(
             operator,

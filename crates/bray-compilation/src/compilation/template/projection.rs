@@ -1,39 +1,39 @@
 use bray_binder::BindingQueryContext;
-use bray_bound_tree::{BoundExpressionId, CheckedTemplateNodeId, CheckedTemplateOperation, StorageProjection};
-use bray_symbols::{ConstantBinaryOperation, ConstantTermData, ConstantValueData, ConstantValueKind, TypeId};
+use bray_bound_tree::{CheckedTemplateNodeId, CheckedTemplateOperation, StorageProjection};
+use bray_symbols::{
+    AnySymbolId, ConstantBinaryOperation, ConstantTermData, ConstantValueData, ConstantValueKind, SymbolOrdinal, TypeId,
+};
 
 use super::build::SourceTemplateBuilder;
 use crate::fact::FactQueryError;
 
-impl SourceTemplateBuilder<'_, '_, '_> {
-    /// Names the target of the borrow that `receiver` holds. The target of a box goes through its storage policy, which
-    /// a template can't reach, as for a box pattern.
-    pub(super) fn target_selection(
-        &mut self,
-        receiver: BoundExpressionId,
-    ) -> Result<CheckedTemplateOperation, FactQueryError> {
-        let ty = self
-            .types
-            .expression(receiver)
-            .expect("a target selection has a checked receiver type")
-            .ty();
+/// One step from a value or a place to a part of it.
+#[derive(Clone, Copy)]
+pub(super) enum Part {
+    Member(AnySymbolId),
+    TupleElement(SymbolOrdinal),
+    NullableValue,
+    Element(CheckedTemplateNodeId),
+    Elements {
+        lower: Option<CheckedTemplateNodeId>,
+        upper: Option<CheckedTemplateNodeId>,
+    },
+}
 
-        match self.context.semantic_values().type_data(ty) {
-            bray_symbols::TypeData::Borrow { target, .. } => {
-                let subject = self.place_expression(receiver)?;
-                let held = self.nodes[usize::try_from(subject.raw()).expect("checked place fits host")].ty();
-
-                // A mutable borrow of storage that this template holds is already read as that storage.
-                Ok(if held == *target {
-                    CheckedTemplateOperation::Sequence { before: subject, value: subject }
-                } else {
-                    CheckedTemplateOperation::Target { subject }
-                })
-            }
-            _ => Err(super::build::incomplete("unsupported const target of a box")),
+impl Part {
+    /// Selects this part of `subject`.
+    pub(super) const fn of(self, subject: CheckedTemplateNodeId) -> CheckedTemplateOperation {
+        match self {
+            Self::Member(member) => CheckedTemplateOperation::Project { subject, member },
+            Self::TupleElement(index) => CheckedTemplateOperation::TupleElement { subject, index },
+            Self::NullableValue => CheckedTemplateOperation::NullableValue { subject },
+            Self::Element(index) => CheckedTemplateOperation::Index { call: None, subject, index },
+            Self::Elements { lower, upper } => CheckedTemplateOperation::Slice { call: None, subject, lower, upper },
         }
     }
+}
 
+impl SourceTemplateBuilder<'_, '_, '_> {
     pub(super) fn integer_node(&mut self, ty: TypeId, value: u64) -> Result<CheckedTemplateNodeId, FactQueryError> {
         let value = self.context.semantic_values().intern_constant_value(ConstantValueData::new(
             ty,
@@ -48,25 +48,18 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         Ok(self.push_node(CheckedTemplateOperation::Constant { term, usage: Default::default() }, ty))
     }
 
-    pub(super) fn value_projection(
+    /// Returns the part of a value of type `owner` that a planned access selects.
+    pub(super) fn storage_part(
         &mut self,
-        subject: CheckedTemplateNodeId,
+        owner: TypeId,
         projection: StorageProjection,
-    ) -> Result<CheckedTemplateOperation, FactQueryError> {
+    ) -> Result<Part, FactQueryError> {
         Ok(match projection {
-            StorageProjection::ProductField(field) => {
-                CheckedTemplateOperation::Project { subject, member: field.into() }
-            }
-            StorageProjection::ActiveUnionPayloadField { field, .. } => {
-                CheckedTemplateOperation::Project { subject, member: field.into() }
-            }
-            StorageProjection::TupleElement(index) => CheckedTemplateOperation::TupleElement { subject, index },
-            StorageProjection::NullableValue => CheckedTemplateOperation::NullableValue { subject },
-            StorageProjection::Element(index) => CheckedTemplateOperation::Index {
-                call: None,
-                subject,
-                index: self.expression(index)?,
-            },
+            StorageProjection::ProductField(field) => Part::Member(field.into()),
+            StorageProjection::ActiveUnionPayloadField { field, .. } => Part::Member(field.into()),
+            StorageProjection::TupleElement(index) => Part::TupleElement(index),
+            StorageProjection::NullableValue => Part::NullableValue,
+            StorageProjection::Element(index) => Part::Element(self.operand(index)?),
             projection @ (StorageProjection::ElementFromStart(index) | StorageProjection::ElementFromEnd(index)) => {
                 let ty = self
                     .context
@@ -76,10 +69,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 let mut index = self.integer_node(ty, u64::from(index.raw()))?;
 
                 if matches!(projection, StorageProjection::ElementFromEnd(_)) {
-                    let source_type =
-                        self.nodes[usize::try_from(subject.raw()).expect("checked subject fits host")].ty();
-
-                    let source_type = self.context.semantic_values().unborrowed_type(source_type);
+                    let source_type = self.context.semantic_values().unborrowed_type(owner);
                     let data = self.context.semantic_values().type_data(source_type);
 
                     let bray_symbols::TypeData::Array { length, .. } = data else {
@@ -112,7 +102,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                     );
                 }
 
-                CheckedTemplateOperation::Index { call: None, subject, index }
+                Part::Element(index)
             }
             StorageProjection::OwnedTarget
             | StorageProjection::AnyElement

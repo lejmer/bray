@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 
-use bray_bound_tree::{CheckedTemplateNodeId, CheckedTemplateOperation, StorageIdentityId};
+use bray_bound_tree::{CheckedTemplateNodeId, CheckedTemplateOperation};
 
 use super::super::build::SourceTemplateBuilder;
+use super::super::state::StateOwner;
 
 pub(in crate::compilation::template) struct LoopBinding {
     pub(in crate::compilation::template) original: CheckedTemplateNodeId,
@@ -13,7 +14,7 @@ pub(in crate::compilation::template) struct LoopBinding {
 pub(in crate::compilation::template) struct LoopScope {
     pub(in crate::compilation::template) start: CheckedTemplateNodeId,
     pub(in crate::compilation::template) checkpoint: usize,
-    pub(in crate::compilation::template) bindings: BTreeMap<StorageIdentityId, LoopBinding>,
+    pub(in crate::compilation::template) bindings: BTreeMap<StateOwner, LoopBinding>,
 }
 
 impl LoopScope {
@@ -25,8 +26,9 @@ impl LoopScope {
 impl SourceTemplateBuilder<'_, '_, '_> {
     pub(in crate::compilation::template) fn current_state(
         &mut self,
-        root: StorageIdentityId,
+        root: impl Into<StateOwner>,
     ) -> Option<CheckedTemplateNodeId> {
+        let root = root.into();
         let original = *self.state_values.get(&root)?;
 
         // Capture this before creating any outer binder. A first use inside a nested

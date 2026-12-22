@@ -24,6 +24,8 @@ where
         &'evaluation [bray_symbols::ImplementationInstanceId],
     pub(in crate::constant::template::evaluation) contextual_self: Option<(bray_symbols::SelfTypeContext, TypeId)>,
     pub(in crate::constant::template::evaluation) arguments: &'evaluation [ConstantValueId],
+    /// The variables of the callers, when an argument has a place in them.
+    pub(in crate::constant::template::evaluation) memory: Option<ConstantValueId>,
     pub(in crate::constant::template::evaluation) resolver:
         &'evaluation dyn ConstantTemplateResolver<UpstreamError = C::UpstreamError>,
     pub(in crate::constant::template::evaluation) limits: ConstantEvaluationLimits,
@@ -60,6 +62,7 @@ where
             implementation_witnesses: &[],
             contextual_self: None,
             arguments: &[],
+            memory: None,
             resolver,
             limits,
             budget,
@@ -211,6 +214,13 @@ where
 
         if data.ty() != result_type {
             panic!("constant template result must have type {result_type:?}, actual: {data:?}");
+        }
+
+        // The variables of this evaluation end with it, unless a caller has them.
+        if self.memory.is_none() && crate::constant::memory::contains_place(self.context.semantic_values(), value) {
+            return Err(TemplateEvaluationFailure::invalid_expression(
+                bray_diagnostics::DiagnosticExpressionCategory::Borrow,
+            ));
         }
 
         Ok(value)
@@ -371,11 +381,13 @@ where
                 arguments,
                 ordinals,
                 state_inputs,
+                memory,
                 dispatch,
                 implementation_witnesses,
             } => self.evaluate_call(
                 owner,
                 state_inputs.as_deref(),
+                *memory,
                 *callable,
                 *substitution,
                 arguments,
@@ -419,17 +431,6 @@ where
             CheckedTemplateOperation::VariantTest { subject, variant } => {
                 self.evaluate_variant_test(*subject, *variant, ty)
             }
-            CheckedTemplateOperation::NullableValue { subject } => {
-                let subject = self.evaluate_node(*subject)?;
-                let subject = self.observed_value(subject)?;
-
-                let ConstantValueKind::NullablePresent(value) = subject.kind() else {
-                    panic!("checked nullable projection observes a present value");
-                };
-
-                Ok(*value)
-            }
-            CheckedTemplateOperation::TupleElement { subject, index } => self.evaluate_tuple_element(*subject, *index),
             CheckedTemplateOperation::Target { subject } => {
                 let subject = self.evaluate_node(*subject)?;
 
@@ -442,11 +443,6 @@ where
                     value => panic!("a checked target selection evaluates a borrow, found {value:?}"),
                 }
             }
-            CheckedTemplateOperation::Project { subject, member } => {
-                let subject = self.evaluate_node(*subject)?;
-
-                self.evaluate_projection(subject, *member, ty)
-            }
             CheckedTemplateOperation::Index { call: Some(_), .. }
             | CheckedTemplateOperation::Slice { call: Some(_), .. } => {
                 // Custom indexing reaches borrowed runtime storage, which cannot be a constant value.
@@ -454,20 +450,14 @@ where
                     bray_diagnostics::DiagnosticExpressionCategory::Indexing,
                 ))
             }
-            CheckedTemplateOperation::Index { subject, index, call: None } => {
+            operation @ (CheckedTemplateOperation::Project { subject, .. }
+            | CheckedTemplateOperation::TupleElement { subject, .. }
+            | CheckedTemplateOperation::NullableValue { subject }
+            | CheckedTemplateOperation::Index { subject, call: None, .. }) => {
                 let subject = self.evaluate_node(*subject)?;
-                let index = self.evaluate_index_bound(*index)?;
-                let subject = self.observed_value(subject)?;
+                let step = self.part_step(operation)?;
 
-                let ConstantValueKind::Array(elements) = subject.kind() else {
-                    panic!("constant index operation must receive an array, actual: {subject:?}");
-                };
-
-                elements.get(index).copied().ok_or_else(|| {
-                    TemplateEvaluationFailure::invalid_expression(
-                        bray_diagnostics::DiagnosticExpressionCategory::Indexing,
-                    )
-                })
+                self.evaluate_part(subject, step, ty)
             }
             CheckedTemplateOperation::Slice { subject, lower, upper, call: None } => {
                 self.evaluate_slice(*subject, *lower, *upper, ty)
@@ -523,6 +513,19 @@ where
 
                 self.evaluate_node(temporary.initializer())
             }
+            CheckedTemplateOperation::Memory { cells } => Ok(self.initial_memory(*cells)),
+            CheckedTemplateOperation::Cell { cell } => {
+                let first = self.caller_memory().variables().len();
+                let cell = usize::try_from(*cell).expect("the number of a variable fits the host");
+
+                Ok(crate::constant::memory::variable_place(
+                    self.context.semantic_values(),
+                    ty,
+                    first + cell,
+                ))
+            }
+            CheckedTemplateOperation::Load { memory, place } => self.evaluate_load(*memory, *place, ty),
+            CheckedTemplateOperation::Store { memory, place, value } => self.evaluate_store(*memory, *place, *value),
         }
     }
 

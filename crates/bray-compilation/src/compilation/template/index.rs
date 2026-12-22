@@ -1,9 +1,35 @@
 use super::build::{SourceTemplateBuilder, incomplete};
 use crate::fact::FactQueryError;
-use bray_bound_tree::CheckedTemplateOperation;
 use bray_bound_tree::{BoundExpressionId, BoundStructuredExpressionKind, SelectedOperation, SemanticSelection};
+use bray_bound_tree::{CheckedTemplateNodeId, CheckedTemplateOperation};
 
 impl SourceTemplateBuilder<'_, '_, '_> {
+    /// Returns whether an index expression calls the function of an implementation.
+    pub(super) fn is_custom_index(&self, id: BoundExpressionId) -> bool {
+        matches!(
+            self.selections.expression(id),
+            Some(SemanticSelection::Operation(SelectedOperation::Index {
+                target: bray_bound_tree::IndexTarget::Custom { .. }
+                    | bray_bound_tree::IndexTarget::TraitConstraint { .. },
+                ..
+            }))
+        )
+    }
+
+    /// Builds the bounds of a slice expression that the source writes.
+    pub(super) fn slice_bounds(
+        &mut self,
+        expression: &bray_bound_tree::BoundStructuredExpression,
+    ) -> Result<(Option<CheckedTemplateNodeId>, Option<CheckedTemplateNodeId>), FactQueryError> {
+        let bounds = expression.slice_bounds().ok_or_else(|| incomplete("missing_slice_bounds"))?;
+
+        Ok((
+            bounds.lower().map(|bound| self.operand(bound)).transpose()?,
+            bounds.upper().map(|bound| self.operand(bound)).transpose()?,
+        ))
+    }
+
+    /// Builds an index expression that calls the function of an implementation.
     pub(super) fn index(
         &mut self,
         id: BoundExpressionId,
@@ -40,7 +66,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                     dispatch: bray_bound_tree::CheckedTemplateDispatch::Requirement(*requirement),
                 }))
             }
-            _ => None,
+            _ => panic!("an index expression without a call names storage"),
         };
 
         match expression.kind() {
@@ -60,14 +86,11 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                     return Err(incomplete("invalid_slice_operand_count"));
                 };
 
-                let bounds = expression.slice_bounds().ok_or_else(|| incomplete("missing_slice_bounds"))?;
+                let subject = self.place_expression(*subject)?;
 
-                Ok(CheckedTemplateOperation::Slice {
-                    call,
-                    subject: self.place_expression(*subject)?,
-                    lower: bounds.lower().map(|bound| self.expression(bound)).transpose()?,
-                    upper: bounds.upper().map(|bound| self.expression(bound)).transpose()?,
-                })
+                let (lower, upper) = self.slice_bounds(expression)?;
+
+                Ok(CheckedTemplateOperation::Slice { call, subject, lower, upper })
             }
             _ => Err(incomplete("invalid_index_expression_kind")),
         }

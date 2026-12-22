@@ -15,8 +15,9 @@ pub use application::{
     TraitApplicationData,
 };
 pub use constant::{
-    ConstantBinaryOperation, ConstantProjection, ConstantProjectionKind, ConstantTermData, ConstantUnaryOperation,
-    ConstantValueData, ConstantValueKind, IntegerConstant, IntegerSign, RealConstantBits, TargetSizedIntegerType,
+    ConstantBinaryOperation, ConstantPlaceStep, ConstantProjection, ConstantProjectionKind, ConstantTermData,
+    ConstantUnaryOperation, ConstantValueData, ConstantValueKind, IntegerConstant, IntegerSign, RealConstantBits,
+    TargetSizedIntegerType,
 };
 pub use error::{SemanticValueStoreCreateError, SemanticValueStoreError};
 pub use id::{

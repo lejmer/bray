@@ -86,7 +86,7 @@ scope Ambient at ambient {
         owner SequenceMutableCursorIteratorImplementation;
         implementation SequenceNext;
 
-        surface { mut func next() -> (&mut T)? borrows(&mut self) executes(confined, total) {} }
+        surface { const mut func next() -> (&mut T)? borrows(&mut self) executes(confined, total) {} }
     }
 
     declaration SequenceMutableCursorFiniteImplementation {
@@ -173,7 +173,7 @@ scope Ambient at ambient {
         owner ArrayMutableIterableImplementation;
         implementation SequenceIterate;
 
-        surface { consume func iterate() -> SequenceMutableCursor<T> executes(pure, total) {} }
+        surface { const consume func iterate() -> SequenceMutableCursor<T> executes(pure, total) {} }
     }
 
     declaration ArrayMoveIterableImplementation {
@@ -242,6 +242,6 @@ scope Ambient at ambient {
         owner SliceMutableIterableImplementation;
         implementation SequenceIterate;
 
-        surface { consume func iterate() -> SequenceMutableCursor<T> executes(pure, total) {} }
+        surface { const consume func iterate() -> SequenceMutableCursor<T> executes(pure, total) {} }
     }
 }

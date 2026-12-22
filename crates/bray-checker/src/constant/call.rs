@@ -13,34 +13,32 @@ use super::{ConstantEvaluationLimits, ConstantEvaluationUsage, ConstantReference
 pub struct EvaluatedConstantCall {
     value: ConstantValueId,
     usage: ConstantEvaluationUsage,
-    states: Option<Arc<[(u32, ConstantValueId)]>>,
+    memory: Option<ConstantValueId>,
 }
 
 impl EvaluatedConstantCall {
     /// Creates a completed call result with its transitive work usage.
     pub const fn new(value: ConstantValueId, usage: ConstantEvaluationUsage) -> Self {
-        Self { value, usage, states: None }
+        Self { value, usage, memory: None }
     }
 
-    /// Retains the final values of mutable formal referents without creating a source aggregate.
-    pub fn with_states(mut self, states: impl IntoIterator<Item = (u32, ConstantValueId)>) -> Self {
-        let states = states.into_iter().collect::<Vec<_>>();
-
-        self.states = (!states.is_empty()).then(|| states.into());
+    /// Retains the values that the variables of the callers have after the call.
+    pub const fn with_memory(mut self, memory: Option<ConstantValueId>) -> Self {
+        self.memory = memory;
 
         self
     }
 
-    /// Replaces the result, keeping the work usage and the final values of mutable formal referents.
-    pub fn with_value(mut self, value: ConstantValueId) -> Self {
+    /// Replaces the result, keeping the work usage and the variables of the callers.
+    pub const fn with_value(mut self, value: ConstantValueId) -> Self {
         self.value = value;
 
         self
     }
 
-    /// Returns committed mutable formal values in receiver-first ordinal order.
-    pub fn states(&self) -> &[(u32, ConstantValueId)] {
-        self.states.as_deref().unwrap_or(&[])
+    /// Returns the variables of the callers after the call, or nothing when the call can't change them.
+    pub const fn memory(&self) -> Option<ConstantValueId> {
+        self.memory
     }
 
     /// Returns the closed call result.
@@ -128,6 +126,7 @@ pub struct ConstantCallRequest {
     selected_implementation: Option<ImplementationInstanceId>,
     implementation_witnesses: Arc<[ImplementationInstanceId]>,
     arguments: Arc<[ConstantValueId]>,
+    memory: Option<ConstantValueId>,
     result_type: TypeId,
     limits: ConstantEvaluationLimits,
     observation: bool,
@@ -148,6 +147,7 @@ impl ConstantCallRequest {
             selected_implementation,
             implementation_witnesses: shared_slice(selected_implementation),
             arguments: shared_slice(arguments),
+            memory: None,
             result_type,
             limits,
             observation: false,
@@ -166,6 +166,18 @@ impl ConstantCallRequest {
     /// Whether the call stands in a body that the flow checker checks.
     pub const fn has_checked_caller(&self) -> bool {
         self.checked_caller
+    }
+
+    /// Gives the call the variables of its callers, because an argument has a place in them.
+    pub const fn with_memory(mut self, memory: Option<ConstantValueId>) -> Self {
+        self.memory = memory;
+
+        self
+    }
+
+    /// Returns the variables of the callers, when an argument has a place in them.
+    pub const fn memory(&self) -> Option<ConstantValueId> {
+        self.memory
     }
 
     /// Selects the checked internal observation domain instead of the source const surface.

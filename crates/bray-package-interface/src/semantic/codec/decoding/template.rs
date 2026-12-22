@@ -403,6 +403,142 @@ mod tests {
     }
 
     #[test]
+    fn template_validation_rejects_invalid_uses_of_memory() {
+        let (surface, semantics) = operation_fixture();
+
+        let template = first_template(&semantics);
+
+        let memory = template
+            .nodes()
+            .iter()
+            .position(|node| matches!(node.operation(), InterfaceCheckedTemplateOperation::Memory { .. }))
+            .expect("the fixture uses memory");
+
+        let node = |index: usize| {
+            CheckedTemplateNodeId::new(
+                u32::try_from(index).expect("fixture value must fit the requested representation"),
+            )
+        };
+
+        let (value, place, stored) = (node(0), node(memory + 1), node(memory + 2));
+
+        let boolean = InterfaceTypeId::new(0);
+        let unit = InterfaceTypeId::new(6);
+
+        for (operation, ty, rule) in [
+            (
+                InterfaceCheckedTemplateOperation::Memory { cells: 1 },
+                boolean,
+                Rule::MemoryType,
+            ),
+            (
+                InterfaceCheckedTemplateOperation::Cell { cell: 0 },
+                boolean,
+                Rule::ProjectedValueType,
+            ),
+            (
+                InterfaceCheckedTemplateOperation::Load { memory: value, place },
+                boolean,
+                Rule::MemoryType,
+            ),
+            (
+                InterfaceCheckedTemplateOperation::Load { memory: stored, place: value },
+                boolean,
+                Rule::ProjectedValueType,
+            ),
+            (
+                InterfaceCheckedTemplateOperation::Store { memory: stored, place, value },
+                boolean,
+                Rule::MemoryType,
+            ),
+            (
+                InterfaceCheckedTemplateOperation::Store { memory: stored, place, value: place },
+                unit,
+                Rule::ProjectedValueType,
+            ),
+        ] {
+            let nodes = template
+                .nodes()
+                .iter()
+                .cloned()
+                .chain([InterfaceCheckedTemplateNode::new(operation, ty)]);
+
+            let invalid = InterfaceCheckedTemplate::from_checked_parts(
+                template.kind(),
+                template.inputs().iter().cloned(),
+                nodes,
+                template.temporaries().iter().copied(),
+                template.result(),
+                template.behavior().clone(),
+            );
+
+            let semantics = with_first_template(&semantics, invalid);
+
+            assert_eq!(
+                encode_semantics(&semantics, &surface, InterfaceValidationLimits::default()),
+                Err(template_rule(rule, None))
+            );
+        }
+
+        let semantics = with_first_template(&semantics, template.clone().with_memory(Some(value)));
+
+        assert_eq!(
+            encode_semantics(&semantics, &surface, InterfaceValidationLimits::default()),
+            Err(template_rule(Rule::MemoryType, None))
+        );
+    }
+
+    #[test]
+    fn template_validation_rejects_memory_in_a_template_that_runs_no_code() {
+        let (surface, semantics) = template_fixture();
+
+        let behavior = InterfaceCheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), []);
+
+        let predicate = semantics
+            .declaration_templates()
+            .iter()
+            .position(|template| template.kind() == CheckedTemplateKind::GenericConstraint)
+            .expect("the fixture has a generic constraint");
+
+        let mut declarations = semantics.declaration_templates().to_vec();
+
+        let invalid = InterfaceCheckedTemplate::from_checked_parts(
+            CheckedTemplateKind::GenericConstraint,
+            [],
+            [InterfaceCheckedTemplateNode::new(
+                InterfaceCheckedTemplateOperation::Memory { cells: 0 },
+                InterfaceTypeId::new(0),
+            )],
+            [],
+            CheckedTemplateNodeId::new(0),
+            behavior,
+        );
+
+        declarations[predicate] = InterfaceDeclarationTemplate::new(
+            declarations[predicate].owner().clone(),
+            declarations[predicate].ordinal(),
+            invalid,
+        );
+
+        let result = encode_semantics(
+            &semantics.clone().with_templates(declarations),
+            &surface,
+            InterfaceValidationLimits::default(),
+        );
+
+        let InterfaceValidationError::Malformed { cause: expected, .. } =
+            crate::semantic::codec::broken_template_rule(Rule::MemoryOutsideCode, None)
+        else {
+            panic!("a broken template rule is a malformed cause");
+        };
+
+        assert!(
+            matches!(&result, Err(InterfaceValidationError::Malformed { cause, .. }) if *cause == expected),
+            "{result:?}"
+        );
+    }
+
+    #[test]
     fn template_validation_rejects_invalid_tuple_projections() {
         let (surface, semantics) = operation_fixture();
 
@@ -1221,6 +1357,28 @@ mod tests {
             InterfaceTypeId::new(2),
         ));
 
+        let memory = CheckedTemplateNodeId::new(
+            u32::try_from(nodes.len()).expect("fixture value must fit the requested representation"),
+        );
+
+        let [place, stored] = [1, 2].map(|offset| CheckedTemplateNodeId::new(memory.raw() + offset));
+
+        for (operation, ty) in [
+            (InterfaceCheckedTemplateOperation::Memory { cells: 1 }, 6),
+            (InterfaceCheckedTemplateOperation::Cell { cell: 0 }, 4),
+            (
+                InterfaceCheckedTemplateOperation::Store {
+                    memory,
+                    place,
+                    value: CheckedTemplateNodeId::new(0),
+                },
+                6,
+            ),
+            (InterfaceCheckedTemplateOperation::Load { memory: stored, place }, 0),
+        ] {
+            nodes.push(InterfaceCheckedTemplateNode::new(operation, InterfaceTypeId::new(ty)));
+        }
+
         let behavior = InterfaceCheckedTemplateBehavior::new(
             CheckedTemplateExecution::new([CheckedTemplateExecutionRequirement::new(symbol_reference(
                 surface,
@@ -1242,7 +1400,8 @@ mod tests {
             )],
             CheckedTemplateNodeId::new(14),
             behavior,
-        );
+        )
+        .with_memory(Some(stored));
 
         let types = [
             InterfaceType::Named {
@@ -1263,6 +1422,7 @@ mod tests {
                 target: InterfaceTypeId::new(0),
             },
             InterfaceType::Slice(InterfaceTypeId::new(0)),
+            InterfaceType::Tuple([].into()),
         ];
 
         InterfaceSemantics::new()

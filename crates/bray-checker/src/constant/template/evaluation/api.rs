@@ -57,8 +57,9 @@ where
     evaluator.selected_implementation = request.selected_implementation();
     evaluator.implementation_witnesses = request.implementation_witnesses();
     evaluator.arguments = request.arguments();
+    evaluator.memory = request.memory();
 
-    let mut states = Vec::new();
+    let mut memory = None;
 
     let evaluated = (|| {
         if let Some(witness) = request.selected_implementation() {
@@ -105,7 +106,7 @@ where
                 .try_charge_usage(value.usage())
                 .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
-            states.extend_from_slice(value.states());
+            memory = value.memory();
 
             return Ok(Some(value.value()));
         }
@@ -135,24 +136,12 @@ where
     );
 
     let evaluated = evaluated.and_then(|value| {
-        if request.is_observation() && !evaluator.diagnostics.has_errors() {
-            let mut ordinal = 0;
-
-            for input in template.into_iter().flat_map(|template| template.inputs()) {
-                if !matches!(
-                    input.kind(),
-                    bray_bound_tree::CheckedTemplateInputKind::Receiver
-                        | bray_bound_tree::CheckedTemplateInputKind::Parameter(_)
-                ) {
-                    continue;
-                }
-
-                if let Some(output) = input.state_output() {
-                    states.push((ordinal, evaluator.evaluate_node(output)?));
-                }
-
-                ordinal += 1;
-            }
+        if memory.is_none()
+            && request.memory().is_some()
+            && let Some(last) = template.and_then(CheckedTemplate::memory)
+            && !evaluator.diagnostics.has_errors()
+        {
+            memory = Some(evaluator.evaluate_final_memory(last)?);
         }
 
         Ok(value)
@@ -160,7 +149,7 @@ where
 
     match evaluated {
         Ok(value) => CheckerOutcome::complete(
-            value.map(|value| EvaluatedConstantCall::new(value, evaluator.budget.usage(limits)).with_states(states)),
+            value.map(|value| EvaluatedConstantCall::new(value, evaluator.budget.usage(limits)).with_memory(memory)),
             evaluator.diagnostics,
         ),
         Err(TemplateEvaluationFailure::Diagnosed) => CheckerOutcome::complete(

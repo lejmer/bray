@@ -117,7 +117,17 @@ where
             bray_compiler_known::RepresentationRole::ScalarBool,
         );
 
-        let arguments = constant_arguments(values, self.arguments);
+        // A requirement observes the values that mutable borrows lead to.
+        let observed = match self.memory {
+            Some(_) => {
+                let memory = self.caller_memory();
+
+                self.arguments.iter().map(|argument| memory.observed(*argument)).collect()
+            }
+            None => self.arguments.to_vec(),
+        };
+
+        let arguments = constant_arguments(values, &observed);
 
         for (index, requirement) in requirements.iter().enumerate() {
             let established = if requirement.domain() == bray_symbols::PredicateDomain::Value {
@@ -149,7 +159,7 @@ where
                 evaluator.selected_implementation = self.selected_implementation;
                 evaluator.implementation_witnesses = self.implementation_witnesses;
                 evaluator.contextual_self = self.contextual_self;
-                evaluator.arguments = self.arguments;
+                evaluator.arguments = &observed;
 
                 let result = evaluator.evaluate_generic_inputs().and_then(|()| {
                     evaluator.evaluate_result(bray_bound_tree::CheckedTemplateKind::CallableContract, boolean)

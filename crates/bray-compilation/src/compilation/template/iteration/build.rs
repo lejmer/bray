@@ -7,6 +7,7 @@ use bray_symbols::{TypeData, TypeId};
 
 use super::super::build::{SourceTemplateBuilder, index};
 use super::super::control::{ExitTarget, TemplatePath};
+use super::super::state::StateOwner;
 use super::state::LoopScope;
 use crate::fact::FactQueryError;
 
@@ -194,7 +195,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
             for ((target, _), part) in targets.iter().zip(&parts) {
                 elements.push(if *target == exit.target {
-                    self.converted(exit.value, *part)
+                    self.converted(exit.value, *part)?
                 } else {
                     self.nullable_absence_node(*part)?
                 });
@@ -202,7 +203,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
             let value = self.push_node(CheckedTemplateOperation::tuple(elements), left);
 
-            exit.value = self.converted(value, result_type);
+            exit.value = self.converted(value, result_type)?;
         }
 
         let fallback = if matches!(self.path, TemplatePath::Unreachable) {
@@ -267,7 +268,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
             let value = self.push_node(CheckedTemplateOperation::NullableValue { subject: part }, *ty);
 
-            self.record_exit(*target, value);
+            self.record_exit(*target, value)?;
             self.path = self.refine_path(remaining, condition, false)?;
         }
 
@@ -281,7 +282,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         body: CheckedTemplateLoopBody,
         completed: CheckedTemplateNodeId,
         result_type: TypeId,
-        condition_updates: &std::collections::BTreeMap<bray_bound_tree::StorageIdentityId, CheckedTemplateNodeId>,
+        condition_updates: &std::collections::BTreeMap<StateOwner, CheckedTemplateNodeId>,
     ) -> CheckedTemplateNodeId {
         let scope = self.loops.pop().expect("loop retains its lexical binder scope");
 

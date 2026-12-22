@@ -1,11 +1,13 @@
 use bray_bound_tree::{CheckedTemplateNodeId, CheckedTemplateOperation};
-use bray_symbols::{AnySymbolId, ConstantValueId, ConstantValueKind};
+use bray_symbols::{AnySymbolId, ConstantPlaceStep, ConstantValueId, ConstantValueKind, TypeId};
 
 use super::evaluator::TemplateEvaluator;
 use super::support::{TemplateEvaluationFailure, template_index};
 use crate::CheckerRequestContext;
+use crate::constant::memory::{self, ConstantMemory};
 
 impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
+    /// Returns the value of `subject` with another value for one inline component of it.
     pub(super) fn replace_component(
         &mut self,
         subject: ConstantValueId,
@@ -17,175 +19,217 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
         let mut next = component;
 
         while next != base {
-            path.push(next);
+            let operation = self.template().nodes()[template_index(next.raw())].operation();
 
-            next = self.template().nodes()[template_index(next.raw())]
-                .operation()
+            path.push(self.part_step(operation)?);
+
+            next = operation
                 .inline_projection_subject()
                 .expect("checked update retains its inline base");
         }
 
         path.reverse();
 
-        self.replace_path(subject, &path, replacement)
+        let mut copied = 0;
+        let value = memory::replaced(self.context.semantic_values(), subject, &path, replacement, &mut copied);
+
+        self.charge_elements(copied)?;
+
+        Ok(value)
     }
 
-    fn replace_path(
+    /// Returns the step from the subject of an inline projection to its result.
+    pub(super) fn part_step(
+        &mut self,
+        operation: &CheckedTemplateOperation,
+    ) -> Result<ConstantPlaceStep, TemplateEvaluationFailure> {
+        Ok(match operation {
+            CheckedTemplateOperation::Project { member: AnySymbolId::StructField(field), .. } => {
+                ConstantPlaceStep::StructField(*field)
+            }
+            CheckedTemplateOperation::Project { member: AnySymbolId::UnionPayloadField(field), .. } => {
+                ConstantPlaceStep::UnionPayloadField(*field)
+            }
+            CheckedTemplateOperation::TupleElement { index, .. } => ConstantPlaceStep::TupleElement(*index),
+            CheckedTemplateOperation::NullableValue { .. } => ConstantPlaceStep::NullableValue,
+            CheckedTemplateOperation::Index { index, call: None, .. } => {
+                ConstantPlaceStep::Element(position(self.evaluate_index_bound(*index)?))
+            }
+            operation => panic!("only an inline projection selects a part of a value, not {operation:?}"),
+        })
+    }
+
+    /// Returns a part of a value, or the place of the part when `subject` is a place.
+    pub(super) fn evaluate_part(
         &mut self,
         subject: ConstantValueId,
-        path: &[CheckedTemplateNodeId],
-        replacement: ConstantValueId,
+        step: ConstantPlaceStep,
+        ty: TypeId,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
-        let Some((component, remaining)) = path.split_first() else {
-            return Ok(replacement);
-        };
+        let values = self.context.semantic_values();
 
-        let operation = self.template().nodes()[template_index(component.raw())].operation().clone();
+        let outside =
+            || TemplateEvaluationFailure::invalid_expression(bray_diagnostics::DiagnosticExpressionCategory::Indexing);
 
-        let parent = operation
-            .inline_projection_subject()
-            .expect("checked update contains only inline projections");
+        if let ConstantValueKind::Place { .. } = values.constant_value_data(subject).kind() {
+            return memory::part_place(values, subject, step, ty).ok_or_else(outside);
+        }
 
-        // Walk each component once. Destination indices retain their earlier snapshots.
-        let child = self.current_component(subject, parent, *component)?;
-        let replacement = self.replace_path(child, remaining, replacement)?;
         let data = self.observed_value(subject)?;
 
-        let elements = match data.kind() {
-            ConstantValueKind::Product(fields) => fields.len(),
-            ConstantValueKind::Union { fields, .. } => fields.len(),
-            ConstantValueKind::Tuple(elements) | ConstantValueKind::Array(elements) => elements.len(),
-            ConstantValueKind::NullablePresent(_) => 1,
-            _ => unreachable!("checked inline update has aggregate storage"),
-        };
+        if let (ConstantValueKind::Array(elements), ConstantPlaceStep::Element(index)) = (data.kind(), step)
+            && index >= position(elements.len())
+        {
+            return Err(outside());
+        }
 
-        self.budget
-            .try_charge_elements(elements)
-            .map_err(TemplateEvaluationFailure::Diagnostic)?;
+        let part = memory::part(values, values.observed_constant_value(subject), step);
 
-        let kind = match (operation, data.kind()) {
-            (CheckedTemplateOperation::Project { member, .. }, ConstantValueKind::Product(fields)) => {
-                let AnySymbolId::StructField(field) = member else {
-                    panic!("checked product update retains its field");
-                };
-
-                ConstantValueKind::Product(
-                    fields
-                        .iter()
-                        .map(|entry| {
-                            (
-                                entry.0,
-                                if entry.0 == field {
-                                    replacement
-                                } else {
-                                    entry.1
-                                },
-                            )
-                        })
-                        .collect(),
-                )
-            }
-            (CheckedTemplateOperation::Project { member, .. }, ConstantValueKind::Union { variant, fields }) => {
-                let AnySymbolId::UnionPayloadField(field) = member else {
-                    panic!("checked union update retains its payload field");
-                };
-
-                ConstantValueKind::Union {
-                    variant: *variant,
-                    fields: fields
-                        .iter()
-                        .map(|entry| {
-                            (
-                                entry.0,
-                                if entry.0 == field {
-                                    replacement
-                                } else {
-                                    entry.1
-                                },
-                            )
-                        })
-                        .collect(),
-                }
-            }
-            (CheckedTemplateOperation::TupleElement { index, .. }, ConstantValueKind::Tuple(elements)) => {
-                let mut elements = elements.to_vec();
-
-                elements[index.to_index().expect("checked tuple index fits host")] = replacement;
-
-                ConstantValueKind::Tuple(elements.into())
-            }
-            (CheckedTemplateOperation::NullableValue { .. }, ConstantValueKind::NullablePresent(_)) => {
-                ConstantValueKind::NullablePresent(replacement)
-            }
-            (CheckedTemplateOperation::Index { index, call: None, .. }, ConstantValueKind::Array(elements)) => {
-                let index = self.evaluate_index_bound(index)?;
-                let mut elements = elements.to_vec();
-
-                elements[index] = replacement;
-
-                ConstantValueKind::Array(elements.into())
-            }
-            _ => panic!("checked update matches its inline component type"),
-        };
-
-        Ok(self.intern_value(data.ty(), kind))
+        Ok(self.selected_value(part, ty))
     }
 
-    fn current_component(
+    /// Returns consecutive elements of an array or a slice, or their place when `subject` is a place.
+    pub(super) fn evaluate_slice(
         &mut self,
-        subject: ConstantValueId,
-        base: CheckedTemplateNodeId,
-        component: CheckedTemplateNodeId,
+        subject: CheckedTemplateNodeId,
+        lower: Option<CheckedTemplateNodeId>,
+        upper: Option<CheckedTemplateNodeId>,
+        ty: TypeId,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
-        if component == base {
-            return Ok(subject);
+        let subject = self.evaluate_node(subject)?;
+        let lower = lower.map(|bound| self.evaluate_index_bound(bound)).transpose()?;
+        let upper = upper.map(|bound| self.evaluate_index_bound(bound)).transpose()?;
+        let values = self.context.semantic_values();
+
+        let outside =
+            || TemplateEvaluationFailure::invalid_expression(bray_diagnostics::DiagnosticExpressionCategory::Indexing);
+
+        if let ConstantValueKind::Place { .. } = values.constant_value_data(subject).kind() {
+            let start = lower.map_or(0, position);
+            let end = upper.map_or_else(|| memory::place_length(values, subject), position);
+            let count = end.checked_sub(start).ok_or_else(outside)?;
+
+            return memory::part_place(values, subject, ConstantPlaceStep::Elements { start, count }, ty)
+                .ok_or_else(outside);
         }
 
-        let node = &self.template().nodes()[template_index(component.raw())];
-        let ty = node.ty();
-        let operation = node.operation().clone();
+        let subject = self.observed_value(subject)?;
 
-        let parent = operation
-            .inline_projection_subject()
-            .expect("checked update retains an inline parent");
+        let ConstantValueKind::Array(elements) = subject.kind() else {
+            panic!("constant slice must receive an array, actual: {subject:?}");
+        };
 
-        let value = self.current_component(subject, base, parent)?;
+        let elements = crate::constant::array::slice_elements(elements, lower, upper).ok_or_else(outside)?;
 
-        match operation {
-            CheckedTemplateOperation::Project { member, .. } => {
-                let ty = self.instantiate_type(ty)?;
+        self.charge_elements(elements.len())?;
 
-                self.evaluate_projection(value, member, ty)
-            }
-            CheckedTemplateOperation::TupleElement { index, .. } => {
-                let data = self.observed_value(value)?;
+        let values = self.context.semantic_values();
 
-                let ConstantValueKind::Tuple(elements) = data.kind() else {
-                    panic!("checked inline tuple parent has tuple storage");
-                };
+        let slice = memory::mutable_target(values, ty).unwrap_or(ty);
+        let slice = self.intern_value(slice, ConstantValueKind::array(elements.iter().copied()));
 
-                Ok(elements[index.to_index().expect("checked tuple index fits host")])
-            }
-            CheckedTemplateOperation::NullableValue { .. } => {
-                let data = self.observed_value(value)?;
+        Ok(self.selected_value(slice, ty))
+    }
 
-                let ConstantValueKind::NullablePresent(value) = data.kind() else {
-                    panic!("checked inline nullable parent is present");
-                };
+    /// Returns a selected part as a value of type `ty`. A template that observes a mutable borrow gets a borrow of the
+    /// value that the part has.
+    fn selected_value(&self, part: ConstantValueId, ty: TypeId) -> ConstantValueId {
+        let values = self.context.semantic_values();
+        let part_type = values.constant_value_data(part).ty();
 
-                Ok(*value)
-            }
-            CheckedTemplateOperation::Index { index, call: None, .. } => {
-                let index = self.evaluate_index_bound(index)?;
-                let data = self.observed_value(value)?;
+        if part_type == ty {
+            return part;
+        }
 
-                let ConstantValueKind::Array(elements) = data.kind() else {
-                    panic!("checked inline array parent has array storage");
-                };
+        assert_eq!(
+            memory::mutable_target(values, ty),
+            Some(part_type),
+            "a projection gives a value of its own type"
+        );
 
-                Ok(elements[index])
-            }
-            _ => unreachable!("checked inline parent has a supported projection"),
+        self.intern_value(ty, ConstantValueKind::Borrowed(part))
+    }
+
+    /// Returns the memory at the start of the template: the variables of the callers, then `cells` new ones.
+    pub(super) fn initial_memory(&self, cells: u32) -> ConstantValueId {
+        let count = usize::try_from(cells).expect("the number of variables of a template fits the host");
+
+        self.caller_memory().with_new_variables(count).id()
+    }
+
+    /// Returns the variables of the callers.
+    pub(super) fn caller_memory(&self) -> ConstantMemory<'_> {
+        let values = self.context.semantic_values();
+
+        self.memory
+            .map_or_else(|| ConstantMemory::of(values, []), |memory| ConstantMemory::new(values, memory))
+    }
+
+    /// Returns the variables of the callers after the code of the template ran.
+    pub(super) fn evaluate_final_memory(
+        &mut self,
+        memory: CheckedTemplateNodeId,
+    ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
+        let memory = self.evaluate_node(memory)?;
+        let count = self.caller_memory().variables().len();
+
+        Ok(ConstantMemory::new(self.context.semantic_values(), memory)
+            .truncated(count)
+            .id())
+    }
+
+    /// Reads the value at a place.
+    pub(super) fn evaluate_load(
+        &mut self,
+        memory: CheckedTemplateNodeId,
+        place: CheckedTemplateNodeId,
+        ty: TypeId,
+    ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
+        let place = self.evaluate_node(place)?;
+        let memory = self.evaluate_node(memory)?;
+        let values = self.context.semantic_values();
+
+        match values.constant_value_data(place).kind() {
+            ConstantValueKind::Place { .. } => Ok(ConstantMemory::new(values, memory).load(place, ty)),
+            ConstantValueKind::Borrowed(value) => Ok(*value),
+            _ => Err(TemplateEvaluationFailure::invalid_expression(
+                bray_diagnostics::DiagnosticExpressionCategory::MemberAccess,
+            )),
         }
     }
+
+    /// Returns the memory after the value at a place is replaced.
+    pub(super) fn evaluate_store(
+        &mut self,
+        memory: CheckedTemplateNodeId,
+        place: CheckedTemplateNodeId,
+        value: CheckedTemplateNodeId,
+    ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
+        let place = self.evaluate_node(place)?;
+        let value = self.evaluate_node(value)?;
+        let memory = self.evaluate_node(memory)?;
+        let values = self.context.semantic_values();
+
+        if !matches!(values.constant_value_data(place).kind(), ConstantValueKind::Place { .. }) {
+            return Err(TemplateEvaluationFailure::invalid_expression(
+                bray_diagnostics::DiagnosticExpressionCategory::Assignment,
+            ));
+        }
+
+        let (memory, copied) = ConstantMemory::new(values, memory).store(place, value);
+
+        self.charge_elements(copied)?;
+
+        Ok(memory.id())
+    }
+
+    pub(super) fn charge_elements(&mut self, count: usize) -> Result<(), TemplateEvaluationFailure> {
+        self.budget
+            .try_charge_elements(count)
+            .map_err(TemplateEvaluationFailure::Diagnostic)
+    }
+}
+
+fn position(index: usize) -> u64 {
+    u64::try_from(index).expect("the index of an element fits u64")
 }

@@ -17,6 +17,7 @@ pub fn evaluate_constant_intrinsic<C>(
     callable: CallableInstanceData,
     hook: ImplementationHook,
     arguments: &[ConstantValueId],
+    memory: Option<ConstantValueId>,
     result_type: TypeId,
     limits: ConstantEvaluationLimits,
 ) -> CheckerOutcome<Option<EvaluatedConstantCall>, C::UpstreamError>
@@ -48,9 +49,9 @@ where
 
     let evaluated = match (hook, arguments) {
         (ImplementationHook::SequenceNext | ImplementationHook::ArrayMoveNext, [cursor]) => {
-            sequence::next(context, hook, *cursor, result_type).map(|step| {
-                step.map(|[element, cursor]| {
-                    EvaluatedConstantCall::new(element, budget.usage(limits)).with_states([(0, cursor)])
+            sequence::next(context, hook, *cursor, memory, result_type).map(|step| {
+                step.map(|(element, memory)| {
+                    EvaluatedConstantCall::new(element, budget.usage(limits)).with_memory(Some(memory))
                 })
             })
         }

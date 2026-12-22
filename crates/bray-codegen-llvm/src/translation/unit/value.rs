@@ -246,7 +246,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let ty = mapping.representation();
 
         match mapping.data().kind() {
-            ConstantValueKind::Error | ConstantValueKind::Borrowed(_) | ConstantValueKind::StaticAddress(_) => {
+            ConstantValueKind::Error
+            | ConstantValueKind::Borrowed(_)
+            | ConstantValueKind::Place { .. }
+            | ConstantValueKind::StaticAddress(_) => {
                 panic!("checked MIR value translation violated an established compiler contract")
             }
             ConstantValueKind::Boolean(value) => {

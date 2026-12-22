@@ -1,8 +1,9 @@
-use super::super::support::{TemplateEvaluationFailure, constant_definition, recovery_value};
+use super::super::support::{TemplateEvaluationFailure, constant_definition, recovery_value, template_index};
 use crate::CheckerRequestContext;
 use crate::constant::ConstantReferenceResolution;
 use crate::constant::call::{ConstantCallRequest, ConstantCallResolution};
 use crate::constant::diagnostic::{ConstantDiagnostic, ConstantLimitKind};
+use crate::constant::memory::{self, ConstantMemory};
 use bray_bound_tree::CheckedTemplateNodeId;
 use bray_symbols::{
     AnySymbolId, CallableDefinitionId, CallableInstanceData, ConstantInstanceKey, ConstantValueId, ConstantValueKind,
@@ -84,6 +85,7 @@ where
         &mut self,
         owner: CheckedTemplateNodeId,
         state_inputs: Option<&[u32]>,
+        memory: Option<CheckedTemplateNodeId>,
         symbol: AnySymbolId,
         substitution: GenericSubstitutionId,
         arguments: &[CheckedTemplateNodeId],
@@ -97,7 +99,8 @@ where
 
         ordered.sort_by_key(|(ordinal, _)| *ordinal);
 
-        let arguments = ordered.into_iter().map(|(_, value)| value).collect::<Vec<_>>();
+        let mut arguments = ordered.into_iter().map(|(_, value)| value).collect::<Vec<_>>();
+        let memory = self.call_memory(owner, state_inputs.unwrap_or(&[]), memory, &mut arguments)?;
 
         let substitution = self.substitute_arguments(substitution);
 
@@ -130,6 +133,16 @@ where
 
         let requirement = self.instantiate_dispatch_requirement(dispatch)?;
 
+        // Predicates and default values observe the values that mutable borrows lead to.
+        let observed = |arguments: Vec<ConstantValueId>| match memory {
+            Some(memory) => {
+                let memory = ConstantMemory::new(self.context.semantic_values(), memory);
+
+                arguments.into_iter().map(|argument| memory.observed(argument)).collect()
+            }
+            None => arguments,
+        };
+
         if let Some(predicate) = bray_symbols::PredicateDefinitionSymbolId::try_from_any(symbol) {
             assert!(
                 implementation.is_none() && requirement.is_none(),
@@ -139,7 +152,7 @@ where
             let request = ConstantCallRequest::new(
                 crate::ConstantCallTarget::Predicate(bray_symbols::PredicateInstanceData::new(predicate, substitution)),
                 None,
-                arguments,
+                observed(arguments),
                 result_type,
                 limits,
             )
@@ -158,7 +171,7 @@ where
             let request = ConstantCallRequest::new(
                 crate::ConstantCallTarget::Default(provider, substitution),
                 implementation,
-                arguments,
+                observed(arguments),
                 result_type,
                 limits,
             )
@@ -191,9 +204,80 @@ where
         let request = request
             .with_implementation_witnesses(witnesses)
             .with_observation(state_inputs.is_some())
-            .with_checked_caller(self.template().is_checked_body());
+            .with_checked_caller(self.template().is_checked_body())
+            .with_memory(memory);
 
-        self.resolve_call_outputs(&request, result_type, Some((owner, state_inputs.unwrap_or(&[]))))
+        let (value, after) = self.resolve_call_with_memory(&request, result_type)?;
+
+        let Some(after) = after else {
+            return Ok(value);
+        };
+
+        let Some(inputs) = state_inputs.filter(|inputs| !inputs.is_empty()) else {
+            self.outputs.insert(owner, vec![Some(after)]);
+
+            return Ok(value);
+        };
+
+        let memory = ConstantMemory::new(self.context.semantic_values(), after);
+        let value = memory.observed(value);
+
+        let states = self
+            .outputs
+            .get_mut(&owner)
+            .expect("a call has a state for each of its arguments");
+
+        for (input, state) in inputs.iter().zip(memory.variables()) {
+            states[template_index(*input)] = Some(*state);
+        }
+
+        Ok(value)
+    }
+
+    /// Returns the variables that a call can change through its arguments, and records their values as the outputs of
+    /// the call, in case it changes nothing.
+    ///
+    /// A template that only observes values has no variables. The inputs that such a call changes get their own.
+    fn call_memory(
+        &mut self,
+        owner: CheckedTemplateNodeId,
+        state_inputs: &[u32],
+        memory: Option<CheckedTemplateNodeId>,
+        arguments: &mut [ConstantValueId],
+    ) -> Result<Option<ConstantValueId>, TemplateEvaluationFailure> {
+        if let Some(memory) = memory {
+            let memory = self.evaluate_node(memory)?;
+            let values = self.context.semantic_values();
+
+            self.outputs.insert(owner, vec![Some(memory)]);
+
+            return Ok(arguments
+                .iter()
+                .any(|argument| memory::contains_place(values, *argument))
+                .then_some(memory));
+        }
+
+        if state_inputs.is_empty() {
+            return Ok(None);
+        }
+
+        let values = self.context.semantic_values();
+        let mut states = vec![None; arguments.len()];
+        let mut variables = Vec::with_capacity(state_inputs.len());
+
+        for (cell, input) in state_inputs.iter().enumerate() {
+            let input = template_index(*input);
+            let value = values.observed_constant_value(arguments[input]);
+            let ty = memory::mutable_borrow_of(values, values.constant_value_data(value).ty());
+
+            states[input] = Some(value);
+            variables.push(value);
+            arguments[input] = memory::variable_place(values, ty, cell);
+        }
+
+        self.outputs.insert(owner, states);
+
+        Ok(Some(ConstantMemory::of(values, variables).id()))
     }
 
     /// Returns the implementation that a type and a trait select.
@@ -283,15 +367,15 @@ where
         request: &ConstantCallRequest,
         result_type: TypeId,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
-        self.resolve_call_outputs(request, result_type, None)
+        self.resolve_call_with_memory(request, result_type).map(|(value, _)| value)
     }
 
-    pub(super) fn resolve_call_outputs(
+    /// Evaluates a call. Also returns the variables of the callers after it, unless it can't change them.
+    fn resolve_call_with_memory(
         &mut self,
         request: &ConstantCallRequest,
         result_type: TypeId,
-        outputs: Option<(CheckedTemplateNodeId, &[u32])>,
-    ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
+    ) -> Result<(ConstantValueId, Option<ConstantValueId>), TemplateEvaluationFailure> {
         let resolution = self
             .resolver
             .resolve(request)
@@ -310,24 +394,7 @@ where
                     return Err(TemplateEvaluationFailure::Diagnosed);
                 }
 
-                if let Some((owner, ordinals)) = outputs {
-                    let mut states = vec![None; request.arguments().len()];
-
-                    for ordinal in ordinals {
-                        states[usize::try_from(*ordinal).expect("checked state ordinal fits host")] = Some(
-                            result
-                                .value()
-                                .states()
-                                .iter()
-                                .find_map(|(input, state)| (input == ordinal).then_some(*state))
-                                .expect("checked call retains every mutable formal result"),
-                        );
-                    }
-
-                    self.outputs.insert(owner, states);
-                }
-
-                Ok(result.value().value())
+                Ok((result.value().value(), result.value().memory()))
             }
             ConstantCallResolution::Cycle => Err(TemplateEvaluationFailure::Diagnostic(ConstantDiagnostic::Cycle {
                 definition: None,
@@ -336,7 +403,7 @@ where
                 if diagnostics.has_errors() {
                     self.diagnostics = self.diagnostics.merged(&diagnostics);
 
-                    return Ok(recovery_value(self.context.semantic_values(), result_type));
+                    return Ok((recovery_value(self.context.semantic_values(), result_type), None));
                 }
 
                 // A valid const callable can receive a static address whose contents are

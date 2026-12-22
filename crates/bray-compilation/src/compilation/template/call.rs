@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use super::build::{SourceTemplateBuilder, incomplete, index};
 use crate::fact::FactQueryError;
 use bray_binder::BindingQueryContext;
@@ -13,15 +11,6 @@ use bray_bound_tree::{
 struct CallInputs {
     arguments: Vec<CheckedTemplateNodeId>,
     ordinals: Vec<u32>,
-    states: Vec<InputState>,
-}
-
-/// The storage of this template that a mutable input reaches.
-struct InputState {
-    ordinal: u32,
-    path: bray_bound_tree::StoragePath,
-    base: CheckedTemplateNodeId,
-    component: CheckedTemplateNodeId,
 }
 
 impl SourceTemplateBuilder<'_, '_, '_> {
@@ -40,12 +29,11 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         expression: BoundExpressionId,
         call: &bray_bound_tree::SelectedCall,
     ) -> Result<CheckedTemplateOperation, FactQueryError> {
-        if self.runs_code()
+        if self.kind.runs_code()
             && call.implementation_hook() == Some(bray_compiler_known::ImplementationHook::RangeNext)
             && let Some(receiver) = call.receiver()
-            && let Some(cursor) = self.borrowed_path(receiver.expression())?
         {
-            return self.advance_range(expression, &cursor);
+            return self.advance_range(expression, receiver);
         }
 
         if matches!(
@@ -57,7 +45,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         ) {
             let receiver = call.receiver().expect("selected range iteration retains its receiver");
 
-            let value = self.expression(receiver.expression())?;
+            let value = self.operand(receiver.expression())?;
 
             let target = self
                 .types
@@ -88,8 +76,6 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             }
         };
 
-        let in_body = self.runs_code();
-
         let dispatch = if let Some(requirement) = call.resolution().trait_dispatch() {
             Some(bray_bound_tree::CheckedTemplateDispatch::Requirement(requirement))
         } else if let Some(witness) = call.dispatch_implementation() {
@@ -107,7 +93,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             .map(|witness| self.implementation_reference(*witness))
             .collect::<Vec<_>>();
 
-        let mut inputs = self.call_inputs(call, in_body)?;
+        let mut inputs = self.call_inputs(call)?;
         let offset = u32::from(call.receiver().is_some());
 
         for argument in call.arguments() {
@@ -133,96 +119,51 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
             let provider = (*provider).into();
 
-            let value = self.push_node(
+            let default =
                 CheckedTemplateOperation::ordered_call(provider, substitution, preceding, 0..count, dispatch.clone())
-                    .with_implementation_witnesses(witnesses.iter().cloned()),
-                *ty,
-            );
+                    .with_implementation_witnesses(witnesses.iter().cloned());
+
+            let default = self.called(default, *ty)?;
+            let value = self.push_node(default, *ty);
 
             inputs.arguments.push(value);
             inputs.ordinals.push(count);
         }
 
-        self.observe_input_states(&mut inputs)?;
+        let CallInputs { arguments, ordinals } = inputs;
 
-        let CallInputs { arguments, ordinals, states } = inputs;
-
-        let operation =
+        let mut operation =
             CheckedTemplateOperation::ordered_call(declaration, substitution, arguments, ordinals, dispatch)
                 .with_implementation_witnesses(witnesses);
 
-        // A call to a `const` function that changes none of its inputs has only its result.
-        if !in_body || states.is_empty() && call.constness() == bray_symbols::CallableConstness::Constant {
-            return Ok(operation);
+        // Code can call a function that isn't declared `const` when its body turns out to have a constant value.
+        if self.kind.runs_code() && call.constness() != bray_symbols::CallableConstness::Constant {
+            operation = operation.with_state_inputs([]);
         }
 
-        let operation = operation.with_state_inputs(states.iter().map(|state| state.ordinal));
-
-        let result_type = self
+        let result = self
             .types
             .expression(expression)
             .expect("checked call retains its result type")
             .ty();
 
-        let call = self.push_node(operation, result_type);
-
-        for state in states {
-            let ty = self.nodes[usize::try_from(state.component.raw()).expect("component fits host")].ty();
-
-            let value = self.push_node(
-                CheckedTemplateOperation::StateAfter { operation: call, ordinal: state.ordinal },
-                ty,
-            );
-
-            self.commit_input_state(&state, value);
-        }
-
-        Ok(CheckedTemplateOperation::Sequence { before: call, value: call })
+        self.called(operation, result)
     }
 
     /// Builds the receiver and the arguments that the source writes, in their order.
-    fn call_inputs(
-        &mut self,
-        call: &bray_bound_tree::SelectedCall,
-        in_body: bool,
-    ) -> Result<CallInputs, FactQueryError> {
-        let mut paths = if in_body {
-            self.mutable_input_paths(call)?
-        } else {
-            BTreeMap::new()
-        };
-
+    fn call_inputs(&mut self, call: &bray_bound_tree::SelectedCall) -> Result<CallInputs, FactQueryError> {
         let mut inputs = CallInputs::default();
         let offset = u32::from(call.receiver().is_some());
 
         if let Some(receiver) = call.receiver() {
-            let value = if let Some(path) = paths.remove(&0) {
-                self.input_state(&mut inputs, 0, path)?
-            } else {
-                let operand = self.expression(receiver.expression())?;
-
-                match receiver.mode() {
-                    bray_symbols::ReceiverMode::Shared | bray_symbols::ReceiverMode::Mutable => {
-                        let kind = if receiver.mode() == bray_symbols::ReceiverMode::Shared {
-                            bray_symbols::BorrowKind::Shared
-                        } else {
-                            bray_symbols::BorrowKind::Mutable
-                        };
-
-                        let ty = receiver.input_type(self.context.semantic_values())?;
-
-                        self.push_node(CheckedTemplateOperation::Borrow { kind, operand }, ty)
-                    }
-                    bray_symbols::ReceiverMode::Consuming | bray_symbols::ReceiverMode::ConsumingMutable => operand,
-                }
-            };
+            let value = self.receiver_input(receiver)?;
 
             inputs.arguments.push(value);
             inputs.ordinals.push(0);
         }
 
         for argument in call.arguments() {
-            let SelectedArgument::Explicit { expression, conversion, ordinal, reborrow, .. } = argument else {
+            let SelectedArgument::Explicit { expression, conversion, ordinal, .. } = argument else {
                 continue;
             };
 
@@ -230,17 +171,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 .checked_add(offset)
                 .expect("checked callable ordinal includes its receiver");
 
-            let value = if let Some(path) = paths.remove(&ordinal) {
-                self.input_state(&mut inputs, ordinal, path)?
-            } else {
-                let value = self.converted_expression(*expression, conversion)?;
-
-                if in_body && *reborrow == Some(bray_symbols::BorrowKind::Mutable) {
-                    self.unheld_change(value)?
-                } else {
-                    value
-                }
-            };
+            let value = self.converted_expression(*expression, conversion)?;
 
             inputs.arguments.push(value);
             inputs.ordinals.push(ordinal);
@@ -249,57 +180,37 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         Ok(inputs)
     }
 
-    /// Selects the storage that a mutable input reaches and returns its value.
-    fn input_state(
+    fn receiver_input(
         &mut self,
-        inputs: &mut CallInputs,
-        ordinal: u32,
-        path: bray_bound_tree::StoragePath,
+        receiver: &bray_bound_tree::SelectedReceiver,
     ) -> Result<CheckedTemplateNodeId, FactQueryError> {
-        let (base, component) = self.prepare_state_path(&path)?;
+        use bray_symbols::{BorrowKind, ReceiverMode, TypeData};
 
-        inputs.states.push(InputState { ordinal, path, base, component });
+        let kind = match receiver.mode() {
+            ReceiverMode::Shared => BorrowKind::Shared,
+            ReceiverMode::Mutable => BorrowKind::Mutable,
+            ReceiverMode::Consuming | ReceiverMode::ConsumingMutable => return self.expression(receiver.expression()),
+        };
 
-        Ok(component)
-    }
+        let ty = receiver.input_type(self.context.semantic_values())?;
 
-    /// Gives each mutable input the value that its storage has after every argument is evaluated.
-    fn observe_input_states(&mut self, inputs: &mut CallInputs) -> Result<(), FactQueryError> {
-        for state in &inputs.states {
-            let root = self.state_values[&state.path.root];
-            let value = self.project_path(root, &state.path.projections)?;
+        let TypeData::Borrow { target, .. } = *self.context.semantic_values().type_data(ty) else {
+            panic!("a method borrows its receiver");
+        };
 
-            let index = inputs
-                .ordinals
-                .iter()
-                .position(|ordinal| *ordinal == state.ordinal)
-                .expect("mutable formal retains its source input");
-
-            inputs.arguments[index] = value;
+        if kind == BorrowKind::Mutable && self.kind.runs_code() {
+            return self.mutable_place(receiver.expression(), target);
         }
 
-        Ok(())
-    }
+        let operand = self.expression(receiver.expression())?;
+        let operand = self.reached_value(operand, target)?;
 
-    /// Gives the storage of a mutable input the value that the call left in it.
-    fn commit_input_state(&mut self, state: &InputState, value: CheckedTemplateNodeId) {
-        let subject = self.state_values[&state.path.root];
-        let ty = self.nodes[usize::try_from(subject.raw()).expect("owner fits host")].ty();
-
-        let updated = self.push_node(
-            CheckedTemplateOperation::Update {
-                subject,
-                base: state.base,
-                component: state.component,
-                value,
-            },
-            ty,
-        );
-
-        self.assign_state(state.path.root, updated);
+        Ok(self.push_node(CheckedTemplateOperation::Borrow { kind, operand }, ty))
     }
 
     /// Copies `template` into this template over `arguments`. It returns the copy of each node of `template`.
+    ///
+    /// The variables that the code of `template` has in memory become variables of this template.
     pub(super) fn apply_template(
         &mut self,
         template: &bray_bound_tree::CheckedTemplate,
@@ -307,6 +218,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         substitution: Option<bray_symbols::GenericSubstitutionId>,
     ) -> Result<Vec<CheckedTemplateNodeId>, FactQueryError> {
         let mut nodes = Vec::with_capacity(template.nodes().len());
+        let first_cell = self.cells;
         let mut temporaries = vec![None; template.temporaries().len()];
 
         for node in template.nodes() {
@@ -363,6 +275,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                         )
                     }
                 }
+            } else if let CheckedTemplateOperation::Memory { cells } = node.operation() {
+                self.cells += cells;
+
+                self.memory()
             } else {
                 let values = self.context.semantic_values();
 
@@ -376,6 +292,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 operation.map_node_references(|node| {
                     nodes[usize::try_from(node.raw()).expect("checked node index fits host")]
                 });
+
+                if let CheckedTemplateOperation::Cell { cell } = &mut operation {
+                    *cell += first_cell;
+                }
 
                 let ty = substitution
                     .map(|substitution| values.substitute_type(node.ty(), substitution))
@@ -435,6 +355,12 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             nodes.push(result);
         }
 
+        if let Some(memory) = template.memory() {
+            let memory = nodes[usize::try_from(memory.raw()).expect("checked node index fits host")];
+
+            self.assign_state(super::state::StateOwner::Memory, memory);
+        }
+
         Ok(nodes)
     }
 
@@ -479,6 +405,11 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             return Ok(CheckedTemplateOperation::Unreachable);
         };
 
+        // Only a template that runs code has the memory that the code of the callable needs.
+        if body.uses_memory() && !self.kind.runs_code() {
+            return Ok(self.callable_value(expression));
+        }
+
         if call
             .arguments()
             .iter()
@@ -487,11 +418,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             return Err(incomplete("anonymous const default lacks its checked provider"));
         }
 
-        let in_body = self.runs_code();
-        let mut inputs = self.call_inputs(call, in_body)?;
-
-        self.observe_input_states(&mut inputs)?;
-
+        let inputs = self.call_inputs(call)?;
         let mut arguments = vec![None; inputs.arguments.len()];
 
         for (value, ordinal) in inputs.arguments.into_iter().zip(inputs.ordinals) {
@@ -499,26 +426,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         }
 
         let copies = self.apply_template(body, &arguments, None)?;
-        let copy = |node: CheckedTemplateNodeId| copies[usize::try_from(node.raw()).expect("checked node fits host")];
-        let result = copy(body.result());
-
-        for state in &inputs.states {
-            let kind =
-                bray_bound_tree::CheckedTemplateInputKind::Parameter(bray_symbols::SymbolOrdinal::new(state.ordinal));
-
-            let output = body
-                .inputs()
-                .iter()
-                .find(|input| *input.kind() == kind)
-                .and_then(bray_bound_tree::CheckedTemplateInput::state_output)
-                .expect("a mutable input of an anonymous callable has its final state");
-
-            let ty = self.nodes[usize::try_from(state.component.raw()).expect("component fits host")].ty();
-
-            let value = self.push_node(CheckedTemplateOperation::Sequence { before: result, value: copy(output) }, ty);
-
-            self.commit_input_state(state, value);
-        }
+        let result = copies[usize::try_from(body.result().raw()).expect("checked node fits host")];
 
         let target = self
             .types
@@ -527,41 +435,6 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             .ty();
 
         Ok(CheckedTemplateOperation::Convert { value: result, target })
-    }
-
-    /// Returns the storage that each mutable input of `call` reaches, by the number of the input.
-    ///
-    /// It leaves out the inputs that reach storage which this template does not hold.
-    fn mutable_input_paths(
-        &self,
-        call: &bray_bound_tree::SelectedCall,
-    ) -> Result<BTreeMap<u32, bray_bound_tree::StoragePath>, FactQueryError> {
-        let offset = u32::from(call.receiver().is_some());
-
-        let receiver = call
-            .receiver()
-            .filter(|receiver| receiver.mode() == bray_symbols::ReceiverMode::Mutable)
-            .map(|receiver| (0, receiver.expression()));
-
-        let arguments = call.arguments().iter().filter_map(|argument| match argument {
-            SelectedArgument::Explicit {
-                expression,
-                ordinal,
-                reborrow: Some(bray_symbols::BorrowKind::Mutable),
-                ..
-            } => Some((ordinal + offset, *expression)),
-            _ => None,
-        });
-
-        receiver
-            .into_iter()
-            .chain(arguments)
-            .filter_map(|(ordinal, expression)| {
-                self.borrowed_path(expression)
-                    .map(|path| path.map(|path| (ordinal, path)))
-                    .transpose()
-            })
-            .collect()
     }
 }
 
@@ -608,12 +481,12 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
         let mut arguments = operands
             .iter()
-            .map(|operand| self.expression(*operand))
+            .map(|operand| self.operand(*operand))
             .collect::<Result<Vec<_>, _>>()?;
 
         // A right operand that the implementation compares as a nullable value becomes present first.
         if let Some(present) = target.present_right_operand() {
-            arguments[1] = self.converted(arguments[1], present);
+            arguments[1] = self.converted(arguments[1], present)?;
         }
 
         let call = CheckedTemplateOperation::call(callable, substitution, arguments, Some(dispatch));
@@ -621,7 +494,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         let relation = operator.ordering_test((), ()).is_some();
 
         if !relation && operator != BoundOperator::NotEqual {
-            return Ok(call);
+            return self.called(call, result_type);
         }
 
         let ordering = relation.then(|| {
@@ -633,6 +506,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         });
 
         let Some(ordering) = ordering else {
+            let call = self.called(call, result_type)?;
             let call_id = self.push_node(call, result_type);
 
             return Ok(CheckedTemplateOperation::Unary {
@@ -649,6 +523,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
         let call_type = values.intern_type(bray_symbols::TypeData::Nullable(ordering_type))?;
 
+        let call = self.called(call, call_type)?;
         let call_id = self.push_node(call, call_type);
 
         let present = self.nullable_test(call_id, call_type, true)?;
