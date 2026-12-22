@@ -561,10 +561,8 @@ is attached to it. When the owner is being cancelled, the thread panic is [repor
 
 The entry callable is non-capturing, so everything that enters the thread is visible in `State`.
 
-The `Thread<T>` owner is also the structured scope for dependencies transferred into its child. A borrow passed as
-explicit state remains active through that owner, which prevents conflicting source access and prevents the owner from
-outliving the borrowed storage. Joining, cancelling, or lifecycle-resolving the owner releases those dependencies only
-after the native thread has terminated.
+`start` takes only state that holds no borrow, because a `Thread<T>` owner can outlive the scope that created it. A
+thread that borrows from its creator uses `run`, which waits until the thread has terminated.
 
 The end of a `Thread<T>` waits for the thread and then ends its result. A `Thread<T>` is
 [disposable](../contracts-and-trust/static-constraints.md#type-conditions) when `T` is. Otherwise, source must consume

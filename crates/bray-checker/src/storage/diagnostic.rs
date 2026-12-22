@@ -113,15 +113,25 @@ pub fn rejected_access_diagnostics<C: CheckerRequestContext + ?Sized>(
 
 /// Creates the errors for the borrows that a body lets last longer than they may.
 ///
-/// `input` returns the source of the input at a position, when the body belongs to a declaration.
+/// `input` returns the source of the input at a position, when the body belongs to a declaration. `is_unknown` says whether
+/// a value of a type holds borrows only where the body doesn't know its type.
 pub fn escaping_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     escaping: &[EscapingBorrow],
     input: impl Fn(u32) -> Option<SourceSpan>,
+    is_unknown: impl Fn(bray_symbols::TypeId) -> bool,
 ) -> DiagnosticBag {
     let mut diagnostics = DiagnosticBag::new();
 
-    for EscapingBorrow { source, exit, limit, storage, input: position } in escaping {
+    for EscapingBorrow {
+        source,
+        exit,
+        limit,
+        storage,
+        input: position,
+        stored,
+    } in escaping
+    {
         let id = DiagnosticId::from_index(diagnostics.len());
         let source = request.source(*source).span();
         let storage = position.and_then(&input).unwrap_or_else(|| request.source(*storage).span());
@@ -134,6 +144,14 @@ pub fn escaping_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
             (_, BorrowExit::Circle) => {
                 (DiagnosticKind::CheckingCircularBorrow, DiagnosticNoteKind::StoreBorrowElsewhere)
             }
+            (_, BorrowExit::Hidden) if stored.is_some_and(&is_unknown) => (
+                DiagnosticKind::CheckingHiddenBorrowStore,
+                DiagnosticNoteKind::StateSelfContainedOrOwnStorage,
+            ),
+            (_, BorrowExit::Hidden) => (
+                DiagnosticKind::CheckingHiddenBorrowStore,
+                DiagnosticNoteKind::StoreCopyOrOwnStorage,
+            ),
             (BorrowLimit::Storage, _) | (_, BorrowExit::Scope) => {
                 diagnostics.add(escaping_storage_dependency_diagnostic(id, source, storage));
 
@@ -150,7 +168,7 @@ pub fn escaping_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
         };
 
         let (label, related) = match exit {
-            BorrowExit::Circle => (
+            BorrowExit::Circle | BorrowExit::Hidden => (
                 DiagnosticLabelKind::StoredBorrow,
                 DiagnosticRelatedLocationKind::DependencyStorageOrigin,
             ),
@@ -377,6 +395,35 @@ pub fn argument_change_diagnostics<C: CheckerRequestContext + ?Sized>(
     }
 
     Ok(diagnostics)
+}
+
+/// Reports where a body hands generic code a function that may store a borrow where that code can't see it.
+pub fn hidden_callable_store_diagnostics<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    sources: &[&bray_ir::MirSourceAnchor],
+) -> DiagnosticBag {
+    let mut diagnostics = DiagnosticBag::new();
+
+    for source in sources {
+        let bray_ir::MirSourceAnchor::Source(source) = source else {
+            panic!("only source hands over a function, not {source:?}");
+        };
+
+        let span = request.source(source.source_anchor()).span();
+
+        diagnostics.add(
+            Diagnostic::new(
+                DiagnosticId::from_index(diagnostics.len()),
+                DiagnosticKind::CheckingHiddenCallableStore,
+                SeverityKind::Error,
+            )
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::HiddenCallableStore, span))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::LimitCallableWrites)),
+        );
+    }
+
+    diagnostics
 }
 
 /// A borrow of a part of a packed value whose place isn't aligned for its type.

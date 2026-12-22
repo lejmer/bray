@@ -84,7 +84,7 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<MirUnit, FactQueryError> {
         let mut domains = Vec::new();
-        let called_values = self.called_values(&mir)?;
+        let called_values = self.called_values(&mir);
 
         for (id, operation) in mir.operations_with_ids() {
             let Some(call) = called(operation.kind()) else {
@@ -273,9 +273,12 @@ impl Compilation {
             let symbols = self.symbol_graph()?;
 
             return self.check_unit(key, cancellation, |request| {
-                Ok(escaping_borrow_diagnostics(request, &escaping, |position| {
-                    own.and_then(|own| self.input_span(symbols, own, position))
-                }))
+                Ok(escaping_borrow_diagnostics(
+                    request,
+                    &escaping,
+                    |position| own.and_then(|own| self.input_span(symbols, own, position)),
+                    |_| false,
+                ))
             });
         }
 

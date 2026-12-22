@@ -28,7 +28,7 @@ pub(super) fn shared_catalog_syntax() -> Arc<bray_syntax::GeneratedSyntax> {
     // rust-style: allow(global-mutable-state, reason = "the generated catalog never changes, so all compilations share its syntax")
     static SYNTAX: OnceLock<Arc<bray_syntax::GeneratedSyntax>> = OnceLock::new();
 
-    Arc::clone(SYNTAX.get_or_init(|| Arc::new(shared_catalog().declaration_syntax())))
+    Arc::clone(SYNTAX.get_or_init(|| Arc::new(CompilerKnownSymbolProvider::declaration_syntax())))
 }
 
 impl Compilation {

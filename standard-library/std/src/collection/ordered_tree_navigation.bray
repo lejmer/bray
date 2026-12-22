@@ -204,52 +204,46 @@ internal func ordered_tree_predecessor<Item>(pos tree: &OrderedTree<Item>, index
     return none;
 }
 
-internal func ordered_bound_start<Item, Key>(pos tree: &OrderedTree<Item>, pos bound: Bound<Key>) -> usize?
+/// Returns the node of the first item within the bounds, and the node of the first item after them.
+internal func ordered_range<Item, Key>(
+    pos tree: &OrderedTree<Item>,
+    pos start: Bound<Key>,
+    pos end: Bound<Key>,
+) -> (usize?, usize?)
     with(Item: OrderedTreeItem<Key>)
 {
-    return match bound
+    let first: usize? = match start
     {
         case Bound.Unbounded { yield ordered_tree_minimum<Item>(tree, tree.root); }
         case Bound.Included(value) { yield ordered_tree_bound<Item, Key>(tree, value, inclusive = true); }
         case Bound.Excluded(value) { yield ordered_tree_bound<Item, Key>(tree, value, inclusive = false); }
     };
-}
 
-internal func ordered_bound_end<Key>(pos bound: Bound<Key>) -> ((&Key)?, bool)
-{
-    let mut upper: (&Key)? = none;
-
-    return match bound
+    let (key, inclusive) = match end
     {
-        case Bound.Unbounded { yield (upper, false); }
-        case Bound.Included(value)
-        {
-            upper = value;
-
-            yield (upper, true);
-        }
-        case Bound.Excluded(value)
-        {
-            upper = value;
-
-            yield (upper, false);
-        }
-    };
-}
-
-internal func ordered_key_within_end<Key>(pos key: &Key, pos end: (&Key)?, inclusive: bool) -> bool
-    with(Key: Comparable<Key>)
-{
-    let upper: &Key = match end
-    {
-        case ?upper { yield upper; }
-        case none { return true; }
+        case Bound.Unbounded { return (first, none); }
+        case Bound.Included(value) { yield (value, true); }
+        case Bound.Excluded(value) { yield (value, false); }
     };
 
-    return match key.compare(upper)
+    let index: usize = match first
     {
-        case ?Ordering.Less { yield true; }
-        case ?Ordering.Equal { yield inclusive; }
-        case ?Ordering.Greater | none { yield false; }
+        case ?index { yield index; }
+        case none { return (none, none); }
     };
+
+    // The start can lie after the end.
+    let is_within: bool = match ordered_tree_item<Item>(tree, index = index).compare_key(key)
+    {
+        case Ordering.Less { yield true; }
+        case Ordering.Equal { yield inclusive; }
+        case Ordering.Greater { yield false; }
+    };
+
+    if !is_within
+    {
+        return (none, none);
+    }
+
+    return (first, ordered_tree_bound<Item, Key>(tree, key, inclusive = !inclusive));
 }

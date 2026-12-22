@@ -227,7 +227,6 @@ For example, this standalone helper writes and flushes a message:
 
 ```bray
 using std.io.StandardOutputWriter;
-using std.string;
 
 func write_message(pos text: string) -> Result<unit, std.io.IoError>
 {

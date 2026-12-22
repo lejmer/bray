@@ -1154,6 +1154,14 @@ const CHECKING_CIRCULAR_BORROW: &[MessageTemplatePart] = &[MessageTemplatePart::
     "this stores a borrow in storage that the same borrow reaches",
 )];
 
+const CHECKING_HIDDEN_BORROW_STORE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this stores a borrow behind another borrow that generic code can't see",
+)];
+
+const CHECKING_HIDDEN_CALLABLE_STORE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this function may store a borrow behind another borrow that generic code can't see",
+)];
+
 const CHECKING_UNRESTORED_RAW_MOVE: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("this may move a value of type "),
     MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
@@ -2044,6 +2052,24 @@ const NOTE_STORE_BORROW_ELSEWHERE: &[MessageTemplatePart] = &[MessageTemplatePar
     "store a copy of the value instead, or keep the borrow in storage that it doesn't lead to",
 )];
 
+const NOTE_STATE_SELF_CONTAINED_OR_OWN_STORAGE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "add a `self_contained` condition for the type of the value to `with(...)` if it never holds a borrow, or let the \
+     implementing type own the storage",
+)];
+
+const NOTE_STORE_COPY_OR_OWN_STORAGE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "store an owned copy of the value instead, or let the implementing type own the storage",
+)];
+
+const NOTE_LIMIT_CALLABLE_WRITES: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "add `writes()` to the function if it changes nothing, or list only what it changes, or call it from code that knows \
+     the types",
+)];
+
+const NOTE_CONVERT_CALLABLE_CONTRACT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "the function promises more than the expected type states, convert it with `as` and the expected type",
+)];
+
 const NOTE_WRITE_MOVED_VALUE_BACK: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "write a value back through the same pointer before the storage is used and before anything that can fail, or let the called function ensure `trusted core.memory.initialized_as` for its pointer",
 )];
@@ -2588,6 +2614,10 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ResultBorrowRequiresDeclaration
         | DiagnosticNoteKind::StoredBorrowRequiresOwnedInput
         | DiagnosticNoteKind::StoreBorrowElsewhere
+        | DiagnosticNoteKind::StateSelfContainedOrOwnStorage
+        | DiagnosticNoteKind::StoreCopyOrOwnStorage
+        | DiagnosticNoteKind::LimitCallableWrites
+        | DiagnosticNoteKind::ConvertCallableContract
         | DiagnosticNoteKind::WriteMovedValueBack
         | DiagnosticNoteKind::KeepIsolatedStorageUnreached
         | DiagnosticNoteKind::PassIsolatedStorage
@@ -2959,6 +2989,8 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingUndeclaredResultBorrow => MessageTemplate::new(CHECKING_UNDECLARED_RESULT_BORROW),
         DiagnosticKind::CheckingStoredLentBorrow => MessageTemplate::new(CHECKING_STORED_LENT_BORROW),
         DiagnosticKind::CheckingCircularBorrow => MessageTemplate::new(CHECKING_CIRCULAR_BORROW),
+        DiagnosticKind::CheckingHiddenBorrowStore => MessageTemplate::new(CHECKING_HIDDEN_BORROW_STORE),
+        DiagnosticKind::CheckingHiddenCallableStore => MessageTemplate::new(CHECKING_HIDDEN_CALLABLE_STORE),
         DiagnosticKind::CheckingUnrestoredRawMove => MessageTemplate::new(CHECKING_UNRESTORED_RAW_MOVE),
         DiagnosticKind::CheckingMissingTrustBoundary => MessageTemplate::new(CHECKING_MISSING_TRUST_BOUNDARY),
         DiagnosticKind::CheckingRedundantTrustBoundary => MessageTemplate::new(CHECKING_REDUNDANT_TRUST_BOUNDARY),
@@ -3528,6 +3560,10 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::ResultBorrowRequiresDeclaration
         | DiagnosticNoteKind::StoredBorrowRequiresOwnedInput
         | DiagnosticNoteKind::StoreBorrowElsewhere
+        | DiagnosticNoteKind::StateSelfContainedOrOwnStorage
+        | DiagnosticNoteKind::StoreCopyOrOwnStorage
+        | DiagnosticNoteKind::LimitCallableWrites
+        | DiagnosticNoteKind::ConvertCallableContract
         | DiagnosticNoteKind::WriteMovedValueBack
         | DiagnosticNoteKind::KeepIsolatedStorageUnreached
         | DiagnosticNoteKind::PassIsolatedStorage => dependency_note_template(kind),
@@ -3859,6 +3895,12 @@ const fn dependency_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             MessageTemplate::new(NOTE_STORED_BORROW_REQUIRES_OWNED_INPUT)
         }
         DiagnosticNoteKind::StoreBorrowElsewhere => MessageTemplate::new(NOTE_STORE_BORROW_ELSEWHERE),
+        DiagnosticNoteKind::StateSelfContainedOrOwnStorage => {
+            MessageTemplate::new(NOTE_STATE_SELF_CONTAINED_OR_OWN_STORAGE)
+        }
+        DiagnosticNoteKind::StoreCopyOrOwnStorage => MessageTemplate::new(NOTE_STORE_COPY_OR_OWN_STORAGE),
+        DiagnosticNoteKind::LimitCallableWrites => MessageTemplate::new(NOTE_LIMIT_CALLABLE_WRITES),
+        DiagnosticNoteKind::ConvertCallableContract => MessageTemplate::new(NOTE_CONVERT_CALLABLE_CONTRACT),
         DiagnosticNoteKind::WriteMovedValueBack => MessageTemplate::new(NOTE_WRITE_MOVED_VALUE_BACK),
         DiagnosticNoteKind::PassIsolatedStorage => MessageTemplate::new(NOTE_PASS_ISOLATED_STORAGE),
         DiagnosticNoteKind::KeepIsolatedStorageUnreached => MessageTemplate::new(NOTE_KEEP_ISOLATED_STORAGE_UNREACHED),

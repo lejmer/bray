@@ -105,7 +105,9 @@ impl Compilation {
 
         let lent = self.default_argument_change_errors(&unchecked, key, cancellation)?;
 
-        let other_errors = guarded.merged(&misaligned).merged(&lent);
+        let handed_over = self.hidden_callable_store_errors(&unchecked, key, cancellation)?;
+
+        let other_errors = guarded.merged(&misaligned).merged(&lent).merged(&handed_over);
 
         let Elaboration { checks, cleanup, reads_pointer_width, requiring } = match checked {
             Ok(_) if other_errors.has_errors() => return Ok(Err(other_errors)),
@@ -148,21 +150,14 @@ impl Compilation {
         let constants = self.semantic_value_store()?;
         let own = self.body_callable(key)?;
 
-        let called_values = self.called_values(&mir)?;
+        let called_values = self.called_values(&mir);
 
         let callee = |operation: &MirOperationKind| {
             let source = StaticGuardScope::callee(scope.guard, operation)
                 .map(CalleeSource::Declared)
                 .or_else(|| called_value(&called_values, operation))?;
 
-            let clauses = call_limit(operation).cloned();
-
-            // A value whose type states nothing for this call can keep and change everything.
-            if clauses.is_none() && matches!(source, CalleeSource::Value(_)) {
-                return None;
-            }
-
-            Some(Callee { source, clauses })
+            Some(Callee { source, clauses: call_limit(operation).cloned() })
         };
 
         let declared = self.declared_callees(&mir, own, &callee, cancellation)?;
@@ -205,6 +200,11 @@ impl Compilation {
         let ends = self.end_changes(&mir, calls, isolated, key, cancellation)?;
         let thread_bound = self.thread_bound_statics(&mir, key)?;
 
+        let hidden_inputs = match own {
+            Some(own) => self.hidden_inputs(own, cancellation)?,
+            None => Vec::new(),
+        };
+
         let rules = BorrowRules {
             carries_borrows: &|ty| types.any.known(ty),
             carries_references: &|ty| types.references.known(ty),
@@ -217,6 +217,8 @@ impl Compilation {
             stores_named: &|ty| types.stored_named.known(ty),
             stores_known: &|ty| types.stored_known.known(ty),
             holds_several: &|ty| types.several.contains(&ty),
+            stores_deeper: &|ty| types.deeper.known(ty),
+            hidden_inputs: &hidden_inputs,
             guards_borrows: &|ty| types.guarded.known(ty),
             changes_shared: &|ty| types.shared.known(ty),
             raw_pointer_target: &|ty| raw_pointer_target(self, constants, ty),
@@ -329,12 +331,16 @@ impl Compilation {
 
         if !escaping.is_empty() {
             let symbols = self.symbol_graph()?;
+            let unknown = self.unknown_stored_values(own, &escaping, cancellation)?;
 
             return self
                 .check_unit(key, cancellation, |request| {
-                    Ok(escaping_borrow_diagnostics(request, &escaping, |position| {
-                        own.and_then(|own| self.input_span(symbols, own, position))
-                    }))
+                    Ok(escaping_borrow_diagnostics(
+                        request,
+                        &escaping,
+                        |position| own.and_then(|own| self.input_span(symbols, own, position)),
+                        |ty| unknown.contains(&ty),
+                    ))
                 })
                 .map(Err);
         }

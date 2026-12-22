@@ -221,9 +221,7 @@ struct OrderedMap<Key, Value>
     func range(pos start: Bound<Key>, pos end: Bound<Key>) -> OrderedMapRangeCursor<Key, Value>
         with(Key: TotalOrder<Key>)
     {
-        let first: usize? = ordered_bound_start<OrderedMapItem<Key, Value>, Key>(&self.tree, start);
-
-        let (upper, inclusive) = ordered_bound_end<Key>(end);
+        let (first, past) = ordered_range<OrderedMapItem<Key, Value>, Key>(&self.tree, start, end);
 
         let left: usize = self.length();
 
@@ -232,8 +230,7 @@ struct OrderedMap<Key, Value>
             map = &self,
             left = left,
             current = first,
-            upper = upper,
-            upper_inclusive = inclusive,
+            past = past,
         };
     }
 
@@ -461,13 +458,11 @@ struct OrderedMapRangeCursor<Key, Value>
 {
     internal map: &OrderedMap<Key, Value>;
     internal mut current: usize?;
-    internal upper: (&Key)?;
-    internal upper_inclusive: bool;
+    internal past: usize?;
     internal mut left: usize;
 }
 
 impl OrderedMapRangeCursorIterator = OrderedMapRangeCursor<Key, Value>(Iterator)
-    with(Key: TotalOrder<Key>)
 {
     type Element = OrderedMapReference<Key, Value>;
 
@@ -483,23 +478,15 @@ impl OrderedMapRangeCursorIterator = OrderedMapRangeCursor<Key, Value>(Iterator)
 
         let index: usize = self.current?;
 
-        let item: &OrderedMapItem<Key, Value> = ordered_tree_item<OrderedMapItem<Key, Value>>(
-            &self.map.tree,
-            index = index,
-        );
+        self.current = ordered_tree_successor<OrderedMapItem<Key, Value>>(&self.map.tree, index = index);
 
-        if !ordered_key_within_end<Key>(&item.key, self.upper, inclusive = self.upper_inclusive)
+        if self.current == self.past
         {
             self.current = none;
-
-            return none;
         }
-
-        self.current = ordered_tree_successor<OrderedMapItem<Key, Value>>(&self.map.tree, index = index);
 
         return ordered_map_reference_at<Key, Value>(self.map, index = index);
     }
 }
 
-impl OrderedMapRangeCursorFinite = OrderedMapRangeCursor<Key, Value>(FiniteIterator)
-    with(Key: TotalOrder<Key>) {}
+impl OrderedMapRangeCursorFinite = OrderedMapRangeCursor<Key, Value>(FiniteIterator) {}

@@ -389,6 +389,10 @@ define_diagnostic_categories! {
     /// A call may let a callable reach storage that the callable requires to be isolated.
     CheckingIsolationNotProven,
     CheckingCircularBorrow,
+    /// A body stores a borrow behind a borrow that generic callers can't see.
+    CheckingHiddenBorrowStore,
+    /// A function that generic code gets may store a borrow behind a borrow that the code can't see.
+    CheckingHiddenCallableStore,
     /// A value moves out through a raw pointer, and its storage is needed again without one.
     CheckingUnrestoredRawMove,
     /// An operation that needs a trust boundary is outside every trust boundary.
@@ -1014,6 +1018,8 @@ impl DiagnosticKind {
             Self::CheckingBrokenIsolation => 7176,
             Self::CheckingIsolationNotProven => 7191,
             Self::CheckingCircularBorrow => 7179,
+            Self::CheckingHiddenBorrowStore => 7194,
+            Self::CheckingHiddenCallableStore => 7196,
             Self::CheckingUnrestoredRawMove => 7185,
             Self::CheckingMissingTrustBoundary => 7180,
             Self::CheckingRedundantTrustBoundary => 7181,
@@ -1428,6 +1434,8 @@ impl DiagnosticKind {
             Self::CheckingBrokenIsolation => "checking_broken_isolation",
             Self::CheckingIsolationNotProven => "checking_isolation_not_proven",
             Self::CheckingCircularBorrow => "checking_circular_borrow",
+            Self::CheckingHiddenBorrowStore => "checking_hidden_borrow_store",
+            Self::CheckingHiddenCallableStore => "checking_hidden_callable_store",
             Self::CheckingUnrestoredRawMove => "checking_unrestored_raw_move",
             Self::CheckingMissingTrustBoundary => "checking_missing_trust_boundary",
             Self::CheckingRedundantTrustBoundary => "checking_redundant_trust_boundary",
