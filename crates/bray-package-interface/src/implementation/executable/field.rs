@@ -91,6 +91,7 @@ define_executable_template_fields! {
     CleanupRetention => "Cleanup frame-retention presence.";
     CallTarget => "Call target category.";
     CallCleanup => "Call cleanup flag.";
+    CallPresentCompletion => "Whether the future of a call takes the present part of an optional result.";
     CallTraitDispatch => "Call trait-dispatch presence.";
     CallConversion => "Call built-in conversion target.";
     CallableDispatch => "Callable selection dispatch presence.";
@@ -116,6 +117,7 @@ define_executable_template_fields! {
     FrameStateEntry => "Entry block of a frame state.";
     FrameStateCount => "Number of frame states.";
     FrameCompletionState => "Frame completion state.";
+    FrameOptionalResult => "Whether a frame has an optional result.";
     FrameCaptureCleanup => "Frame capture-cleanup states.";
     FrameCompletionCleanup => "Frame completion-cleanup flag.";
     FrameInitializer => "Frame initializer category.";

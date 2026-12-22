@@ -20,6 +20,11 @@ pub(super) fn async_operation(
             match initializer {
                 MirFrameInitializer::Callable(call) => {
                     parts.attribute("initializer", "callable");
+
+                    if call.takes_present_completion() {
+                        parts.attribute("takes_present_completion", true);
+                    }
+
                     call_parts(call, parts, context)?;
                 }
                 MirFrameInitializer::TaskObservation { task, result, request_cancellation, .. } => {
