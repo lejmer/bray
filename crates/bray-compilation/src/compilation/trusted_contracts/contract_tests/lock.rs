@@ -74,10 +74,10 @@ fn production_spin_lock_nullable_acquisition_retains_storage() {
 #[test]
 #[ignore = "tier:proof"]
 fn production_rw_lock_requires_distinct_acquisition_authority() {
-    for (kind, method) in [("Read", "read"), ("Write", "write")] {
+    for (kind, method, state) in [("Read", "read", ""), ("Write", "write", ", changing = false")] {
         for (guard, nullable, valid) in [
             (
-                "{ lock = &lock, acquisition = internal std.sync.rw_lock.Marker {} }".to_owned(),
+                format!("{{ lock = &lock, acquisition = internal std.sync.rw_lock.Marker {{}}{state} }}"),
                 false,
                 false,
             ),
@@ -316,7 +316,10 @@ fn production_guard_reacquisition_retains_original_lock_dependency() {
         trusted module app;
         using internal std.sync;
         func production_probe<T>(pos guard: std.sync.MutexGuard<T>) -> std.sync.MutexGuard<T>
-            requires(trusted std.sync.mutex.acquired(&guard.acquisition))
+            requires(
+                trusted std.sync.mutex.acquired(&guard.acquisition),
+                std.sync.MutexGuard<T>.settled(guard = &guard),
+            )
             ensures(trusted std.sync.mutex.acquired(&result.acquisition))
         {
             let mutex = guard.owner();

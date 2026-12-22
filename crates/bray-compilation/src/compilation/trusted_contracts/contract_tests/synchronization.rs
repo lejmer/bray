@@ -7,7 +7,7 @@ use bray_diagnostics::DiagnosticKind;
 fn production_mutex_requires_acquisition_authority() {
     for (body, valid) in [
         (
-            "let mut guard: std.sync.MutexGuard<u32> = { mutex = &lock, acquisition = internal std.sync.mutex.Marker {} }; let value = guard.get();",
+            "let mut guard: std.sync.MutexGuard<u32> = { mutex = &lock, acquisition = internal std.sync.mutex.Marker {}, changing = false }; let value = guard.get();",
             false,
         ),
         ("let mut guard = lock.lock(); let value = guard.get();", true),
