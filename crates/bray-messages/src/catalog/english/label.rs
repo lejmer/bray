@@ -1,4 +1,4 @@
-use bray_diagnostics::{DiagnosticArgName, DiagnosticLabelKind, DiagnosticLabelStyle};
+use bray_diagnostics::{DiagnosticArgName, DiagnosticLabelKind};
 
 use crate::catalog::{MessageTemplate, MessageTemplatePart};
 
@@ -213,13 +213,6 @@ const INVALID_TRUSTED_CAPABILITY_REQUIREMENT: &[MessageTemplatePart] = &[Message
 
 const CONFLICTING_MODULE_DECLARATION: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("conflicting module declaration")];
-
-pub(crate) const fn style(style: DiagnosticLabelStyle) -> &'static str {
-    match style {
-        DiagnosticLabelStyle::Primary => "primary source",
-        DiagnosticLabelStyle::Secondary => "secondary source",
-    }
-}
 
 pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
     match kind {

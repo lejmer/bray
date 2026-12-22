@@ -27,6 +27,13 @@ pub(crate) fn failure_with_cause(message: LanguageServerMessage, structured_caus
     format!("{} Cause: {structured_cause}", self::message(message))
 }
 
+pub(crate) fn translations_unavailable(failure: &bray_diagnostics::DiagnosticProjectCommandFailure) -> String {
+    format!(
+        "Messages are shown in English: {}.",
+        super::argument::format_english_project_command_failure(failure)
+    )
+}
+
 pub(crate) fn invalid_notification_params(
     notification: crate::LanguageServerDocumentNotification,
     problem: bray_diagnostics::DiagnosticDocumentParseKind,

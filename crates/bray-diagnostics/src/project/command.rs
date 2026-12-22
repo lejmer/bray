@@ -78,6 +78,8 @@ pub enum DiagnosticProjectSelectionProblem {
     TargetRequired,
     /// A test name filter is empty or otherwise violates the selection grammar.
     InvalidTestFilter(crate::DiagnosticSnippet),
+    /// A requested message locale is not a BCP 47 language tag.
+    InvalidLocale(crate::DiagnosticSnippet),
 }
 
 /// Exact identity category that made a retained native product stale or incompatible.
@@ -154,6 +156,8 @@ pub enum DiagnosticProjectOperation {
     ReusableBuildIdentity,
     ToolchainRoot,
     ToolchainExecutable,
+    /// Loading of an installed bundle of translated messages.
+    MessageCatalogs,
     GitClone,
     GitCloneStatus,
     ProjectProcess,
@@ -622,6 +626,13 @@ pub enum DiagnosticProjectCommandFailure {
         /// Exact rejected profile contract.
         problem: DiagnosticProfileValidationProblem,
     },
+    /// An installed bundle of translated messages violates its contract.
+    MessageCatalog {
+        /// Exact manifest or catalog file.
+        path: PathBuf,
+        /// Exact violated contract.
+        problem: super::DiagnosticMessageCatalogProblem,
+    },
     /// A selected test has no published host executable.
     MissingTestHostLocation(crate::DiagnosticName),
     /// A finite command count exceeded its compact representation.
@@ -681,6 +692,7 @@ impl DiagnosticProjectOperation {
             Self::ReusableBuildIdentity => "reusable_build_identity",
             Self::ToolchainRoot => "toolchain_root",
             Self::ToolchainExecutable => "toolchain_executable",
+            Self::MessageCatalogs => "message_catalogs",
             Self::GitClone => "git_clone",
             Self::GitCloneStatus => "git_clone_status",
             Self::ProjectProcess => "project_process",

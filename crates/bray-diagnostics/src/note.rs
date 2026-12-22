@@ -1,4 +1,5 @@
 use crate::argument::DiagnosticArg;
+use crate::category::define_diagnostic_categories;
 
 /// Structured note attached to a diagnostic.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -31,9 +32,9 @@ impl DiagnosticNote {
     }
 }
 
-/// Stable category for a diagnostic note.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum DiagnosticNoteKind {
+define_diagnostic_categories! {
+    /// Stable category for a diagnostic note.
+    DiagnosticNoteKind;
     /// Location reported by a structured-document parser.
     DocumentFailureLocation,
     /// Recover an expired or cleaned retained product.

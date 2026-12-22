@@ -1,6 +1,7 @@
 use std::process::ExitCode;
 
 use bray_diagnostics::DiagnosticBag;
+use bray_messages::DiagnosticRenderer;
 use bray_tooling::OutputFormat;
 
 /// Structured result from running Bray Tack.
@@ -9,6 +10,7 @@ pub struct TackRunResult {
     exit_code: ExitCode,
     diagnostics: DiagnosticBag,
     output_format: OutputFormat,
+    renderer: DiagnosticRenderer,
     stdout: String,
     stderr: String,
 }
@@ -19,6 +21,7 @@ impl TackRunResult {
             exit_code,
             diagnostics,
             output_format,
+            renderer: DiagnosticRenderer::english(),
             stdout: String::new(),
             stderr: String::new(),
         }
@@ -35,9 +38,20 @@ impl TackRunResult {
             exit_code,
             diagnostics,
             output_format,
+            renderer: DiagnosticRenderer::english(),
             stdout,
             stderr,
         }
+    }
+
+    pub(crate) const fn with_renderer(mut self, renderer: DiagnosticRenderer) -> Self {
+        self.renderer = renderer;
+
+        self
+    }
+
+    pub(crate) const fn renderer(&self) -> DiagnosticRenderer {
+        self.renderer
     }
 
     pub(crate) fn prepend_stdout(&mut self, output: String) {

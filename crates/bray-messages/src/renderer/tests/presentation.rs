@@ -74,8 +74,6 @@ fn renderer_formats_terminal_output_headings() {
 
     assert_eq!(renderer.render_severity(SeverityKind::Error), "error");
 
-    assert_eq!(renderer.render_label_style(DiagnosticLabelStyle::Secondary), "secondary source");
-
     assert_eq!(renderer.render_note_heading(RenderedDiagnosticNoteKind::Note), "note");
 
     assert_eq!(renderer.render_note_heading(RenderedDiagnosticNoteKind::Help), "help");

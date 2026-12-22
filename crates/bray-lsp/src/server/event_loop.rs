@@ -4,16 +4,19 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use bray_compilation::{CancellationToken, WorkerBudget};
-use bray_messages::{LanguageServerDocumentNotification, LanguageServerMessage, LanguageServerMessageRenderer};
+use bray_messages::{
+    DiagnosticRenderer, LanguageServerDocumentNotification, LanguageServerMessage, LanguageServerMessageRenderer,
+};
 use bray_project::ProjectGraph;
 use bray_standard_library::StandardLibraryRoot;
 use bray_target::TargetIdentity;
+use bray_tooling::MessageCatalogSelection;
 use crossbeam_channel::Sender;
 use serde_json::{Value, json};
 
 use super::client::{
-    ClientConfiguration, client_configuration, initialize_result, log_failure, log_invalid_notification,
-    publish_workspace_error, register_watched_files, show_error,
+    ClientConfiguration, initialize_result, log_failure, log_invalid_notification, publish_workspace_error,
+    register_watched_files, show_error, warn_translations_unavailable,
 };
 use super::requests::{PendingTask, RequestPreparationError, diagnostic_task, prepare_request, request_key};
 use crate::model::{
@@ -30,7 +33,7 @@ use crate::workspace::{CompilationRevision, DocumentSnapshot, Workspace, Workspa
 const PUBLISH_DIAGNOSTICS: &str = "textDocument/publishDiagnostics";
 
 /// Answers one query against one document snapshot. Tests replace it to inject failures.
-type QueryExecutor = fn(&DocumentSnapshot, Query, &CancellationToken) -> Result<Value, QueryError>;
+type QueryExecutor = fn(&DocumentSnapshot, Query, DiagnosticRenderer, &CancellationToken) -> Result<Value, QueryError>;
 
 /// Bray language server for one validated project graph.
 pub struct LanguageServer {
@@ -39,6 +42,7 @@ pub struct LanguageServer {
     target: TargetIdentity,
     standard_library: Option<StandardLibraryRoot>,
     worker_budget: WorkerBudget,
+    messages: MessageCatalogSelection,
 }
 
 impl LanguageServer {
@@ -46,12 +50,15 @@ impl LanguageServer {
     ///
     /// `workspace_root` must be absolute, because every source path and document URI is formed beneath it. Products
     /// that consume the standard library compile against the `standard_library` bundle, as `bray check` does.
+    ///
+    /// `messages` selects the language of diagnostics. The locale of the client follows its requested locales.
     pub fn new(
         workspace_root: impl Into<PathBuf>,
         graph: Arc<ProjectGraph>,
         target: TargetIdentity,
         standard_library: Option<StandardLibraryRoot>,
         worker_budget: WorkerBudget,
+        messages: MessageCatalogSelection,
     ) -> Self {
         let workspace_root = workspace_root.into();
 
@@ -66,6 +73,7 @@ impl LanguageServer {
             target,
             standard_library,
             worker_budget,
+            messages,
         }
     }
 
@@ -79,7 +87,7 @@ impl LanguageServer {
             self.worker_budget,
         );
 
-        run_event_loop(input, output, &mut workspace, self.worker_budget.get(), execute)
+        run_event_loop(input, output, &mut workspace, self.worker_budget.get(), self.messages, execute)
     }
 }
 
@@ -117,6 +125,7 @@ fn run_event_loop(
     output: &mut dyn Write,
     workspace: &mut Workspace,
     worker_count: usize,
+    messages: MessageCatalogSelection,
     executor: QueryExecutor,
 ) -> io::Result<()> {
     let (sender, receiver) = crossbeam_channel::unbounded();
@@ -129,7 +138,7 @@ fn run_event_loop(
     let mut active = 0_usize;
     let mut reader_closed = false;
     let mut next_diagnostic_id = 0_u64;
-    let mut client = ClientConfiguration::default();
+    let mut client = ClientConfiguration::new(messages);
 
     loop {
         while active < worker_count {
@@ -139,7 +148,7 @@ fn run_event_loop(
 
             active += 1;
 
-            spawn_task(task, sender.clone(), executor);
+            spawn_task(task, sender.clone(), client.diagnostics, executor);
         }
 
         if reader_closed && active == 0 && pending.is_empty() {
@@ -207,9 +216,9 @@ fn spawn_reader(mut input: Box<dyn Read + Send>, sender: Sender<Event>) {
     });
 }
 
-fn spawn_task(task: PendingTask, sender: Sender<Event>, executor: QueryExecutor) {
+fn spawn_task(task: PendingTask, sender: Sender<Event>, renderer: DiagnosticRenderer, executor: QueryExecutor) {
     std::thread::spawn(move || {
-        let result = contain(|| executor(&task.document, task.query, &task.cancellation))
+        let result = contain(|| executor(&task.document, task.query, renderer, &task.cancellation))
             .unwrap_or_else(|panic| Err(QueryError::Panicked(panic)));
 
         let completed = CompletedTask {
@@ -261,9 +270,14 @@ fn handle_message(
                     }
                 };
 
-                *client = client_configuration(&params);
+                let initialized = client.initialize(&params);
 
-                return write_result(output, id, initialize_result());
+                write_result(output, id, initialize_result())?;
+
+                return match initialized {
+                    Ok(()) => Ok(()),
+                    Err(failure) => warn_translations_unavailable(output, &failure, client.renderer),
+                };
             }
 
             if method == "shutdown" {
@@ -627,7 +641,9 @@ mod tests {
     use std::time::Duration;
 
     use bray_compilation::{CancellationToken, WorkerBudget};
+    use bray_messages::DiagnosticRenderer;
     use bray_project::load_project_graph;
+    use bray_tooling::MessageCatalogSelection;
     use serde_json::{Value, json};
 
     use super::{
@@ -692,6 +708,7 @@ mod tests {
             target,
             None,
             WorkerBudget::new(2).unwrap_or_else(|error| panic!("test worker budget should form: {error:?}")),
+            MessageCatalogSelection::default(),
         );
 
         let responses = std::thread::scope(|scope| {
@@ -824,8 +841,15 @@ mod tests {
         std::thread::spawn(move || {
             let mut output = Vec::new();
 
-            let result = LanguageServer::new(root, Arc::new(graph), target, None, WorkerBudget::serial())
-                .run(Box::new(reader), &mut output);
+            let result = LanguageServer::new(
+                root,
+                Arc::new(graph),
+                target,
+                None,
+                WorkerBudget::serial(),
+                MessageCatalogSelection::default(),
+            )
+            .run(Box::new(reader), &mut output);
 
             let _ = sender.send(result);
         });
@@ -851,11 +875,12 @@ mod tests {
         fn panic_on_hover(
             document: &DocumentSnapshot,
             query: Query,
+            renderer: DiagnosticRenderer,
             cancellation: &CancellationToken,
         ) -> Result<Value, QueryError> {
             assert!(!matches!(query, Query::Hover(_)), "injected hover panic");
 
-            execute(document, query, cancellation)
+            execute(document, query, renderer, cancellation)
         }
 
         let fixture = ProjectFixture::new();
@@ -893,8 +918,15 @@ mod tests {
         let mut workspace = Workspace::new(fixture.path(), Arc::new(graph), target, None, WorkerBudget::serial());
         let mut output = Vec::new();
 
-        run_event_loop(Box::new(Cursor::new(input)), &mut output, &mut workspace, 1, panic_on_hover)
-            .expect("the server serves until its input closes");
+        run_event_loop(
+            Box::new(Cursor::new(input)),
+            &mut output,
+            &mut workspace,
+            1,
+            MessageCatalogSelection::default(),
+            panic_on_hover,
+        )
+        .expect("the server serves until its input closes");
 
         let mut output = output.as_slice();
         let mut responses = BTreeMap::new();
@@ -994,8 +1026,15 @@ mod tests {
 
         let mut output = Vec::new();
 
-        run_event_loop(Box::new(Cursor::new(input)), &mut output, &mut workspace, 1, execute)
-            .expect("the server serves until its input closes");
+        run_event_loop(
+            Box::new(Cursor::new(input)),
+            &mut output,
+            &mut workspace,
+            1,
+            MessageCatalogSelection::default(),
+            execute,
+        )
+        .expect("the server serves until its input closes");
 
         let mut output = output.as_slice();
         let mut registrations = Vec::new();

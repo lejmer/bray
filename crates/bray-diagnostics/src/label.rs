@@ -1,6 +1,7 @@
 use bray_source::SourceSpan;
 
 use crate::argument::DiagnosticArg;
+use crate::category::define_diagnostic_categories;
 
 /// Source label attached to a diagnostic.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -55,9 +56,9 @@ impl DiagnosticLabel {
     }
 }
 
-/// Stable category for a diagnostic source label.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum DiagnosticLabelKind {
+define_diagnostic_categories! {
+    /// Stable category for a diagnostic source label.
+    DiagnosticLabelKind;
     /// The checked condition cannot be encoded for an imported consumer.
     ContractConditionNotPortable,
     /// A declared contract which has not been certified.

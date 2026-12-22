@@ -4,12 +4,12 @@ use bray_diagnostics::{
     DiagnosticSourceInputOrigin, DiagnosticSuggestionKind, SeverityKind,
 };
 
+use crate::RenderedDiagnosticNoteKind;
 use crate::catalog::{
-    MessageCatalog, MessageTemplate, MessageTemplatePart, forbidden_internal_term, forbidden_ordinary_diagnostic_term,
+    CatalogMessage, MessageTemplate, MessageTemplatePart, forbidden_internal_term, forbidden_ordinary_diagnostic_term,
     vague_predicate,
 };
 use crate::renderer::DiagnosticRenderer;
-use crate::{DiagnosticLocale, RenderedDiagnosticNoteKind};
 
 /// Arguments that identify the construct a vague predicate such as `invalid` applies to.
 ///
@@ -53,17 +53,11 @@ fn primary_templates_render_every_required_contract_argument() {
 
 #[test]
 fn renderer_renders_every_diagnostic_kind() {
-    for &locale in DiagnosticLocale::ALL {
-        render_every_diagnostic_kind(DiagnosticRenderer::new(locale));
-    }
-}
+    let renderer = DiagnosticRenderer::english();
 
-// A diagnostic renders only with the arguments its templates name, so this checks the templates' own text.
-fn render_every_diagnostic_kind(renderer: DiagnosticRenderer) {
-    let catalog = MessageCatalog::new(renderer.locale());
-
+    // A diagnostic renders only with the arguments its templates name, so this checks the templates' own text.
     for &kind in DiagnosticKind::ALL {
-        let template = catalog.diagnostic_template(kind);
+        let template = CatalogMessage::Diagnostic(kind).english();
 
         assert!(!template.parts().is_empty(), "{kind:?}");
 
@@ -82,19 +76,21 @@ fn render_every_diagnostic_kind(renderer: DiagnosticRenderer) {
             ("primary", message),
             (
                 "label",
-                template_text(catalog.label_template(DiagnosticLabelKind::InvalidCharacter)),
+                template_text(CatalogMessage::Label(DiagnosticLabelKind::InvalidCharacter).english()),
             ),
             (
                 "note",
-                template_text(catalog.note_template(DiagnosticNoteKind::SourceFileMustBeReadable)),
+                template_text(CatalogMessage::Note(DiagnosticNoteKind::SourceFileMustBeReadable).english()),
             ),
             (
                 "related location",
-                template_text(catalog.related_location_template(DiagnosticRelatedLocationKind::FirstDeclaration)),
+                template_text(
+                    CatalogMessage::RelatedLocation(DiagnosticRelatedLocationKind::FirstDeclaration).english(),
+                ),
             ),
             (
                 "suggestion",
-                template_text(catalog.suggestion_template(DiagnosticSuggestionKind::FormatSource)),
+                template_text(CatalogMessage::Suggestion(DiagnosticSuggestionKind::FormatSource).english()),
             ),
         ];
 
@@ -106,10 +102,8 @@ fn render_every_diagnostic_kind(renderer: DiagnosticRenderer) {
             };
 
             assert_eq!(
-                forbidden,
-                None,
-                "{:?} {kind:?} {component} exposes compiler implementation language: {message:?}",
-                renderer.locale(),
+                forbidden, None,
+                "{kind:?} {component} exposes compiler implementation language: {message:?}",
             );
         }
     }

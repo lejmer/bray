@@ -56,6 +56,45 @@ Use `DiagnosticNote` when information beyond the primary message materially impr
 constraint, or tells the user what to do next. Do not add generic notes that merely restate the error. Reuse a note kind
 only when its guidance is accurate for every diagnostic that emits it.
 
+## Translations
+
+`bray-messages` compiles the English messages into every tool. Translations come from a message catalog bundle, which
+is a directory with a manifest and one catalog for each locale. An installed toolchain keeps its bundle in
+`share/bray/messages`.
+
+The manifest `bundle.json` lists the installed locales by canonical BCP 47 tag. English is built in, so a bundle cannot
+list `en`:
+
+```json
+{"format": 1, "message_set": 1234567890, "locales": ["de", "pt-BR"]}
+```
+
+The catalog `messages-<tag>.json` translates every message. Each entry names one message by its key and lists its text
+and arguments in display order:
+
+```json
+[
+    {
+        "message": "diagnostic.binding_unresolved_name",
+        "text": [{"argument": "referenced_name"}, " konnte nicht aufgelöst werden"]
+    }
+]
+```
+
+A translation must show each argument of the English message at least once and no other argument. A locale request loads
+and validates every catalog in the bundle, so one incomplete translation makes the whole bundle invalid. A directory
+without a manifest has no installed locales.
+
+`message_set` identifies the messages that the bundle translates. The revision covers every message key and the
+arguments of each message. It changes when you add, remove, or rename a message or change its arguments, and every
+installed translation must then be updated. A change to English wording alone does not change it.
+
+Translations cover diagnostics, including their labels, notes, and suggestions. Phrases that describe an argument,
+progress, reports, command help, and the language server's own notifications are always English.
+
+Tests that need a translation can install one with `write_translated_bundle` from the `test-support` feature of
+`bray-messages`.
+
 ## Suggestions and edits
 
 Use `DiagnosticSuggestion::try_edits` for corrections with source edits. Applicable suggestions require a nonempty

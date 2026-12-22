@@ -1,4 +1,5 @@
 mod invocation;
+mod messages;
 mod product;
 mod standalone;
 mod test_run;

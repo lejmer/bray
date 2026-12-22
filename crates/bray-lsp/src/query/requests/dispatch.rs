@@ -6,6 +6,7 @@ use super::signature::signature_help;
 use crate::model::{CodeActionContext, CompletionItem, Position, Range};
 use crate::workspace::DocumentSnapshot;
 use bray_compilation::CancellationToken;
+use bray_messages::DiagnosticRenderer;
 
 pub(crate) enum Query {
     CodeActions {
@@ -31,16 +32,17 @@ pub(crate) enum Query {
 pub(crate) fn execute(
     document: &DocumentSnapshot,
     query: Query,
+    renderer: DiagnosticRenderer,
     cancellation: &CancellationToken,
 ) -> Result<serde_json::Value, QueryError> {
     let result = match query {
         Query::CodeActions { range, context } => {
-            serde_json::to_value(code_actions(document, range, &context, cancellation)?)
+            serde_json::to_value(code_actions(document, range, &context, renderer, cancellation)?)
         }
         Query::Completion(position) => serde_json::to_value(completion(document, position, cancellation)?),
         Query::CompletionResolve(item) => serde_json::to_value(resolve_completion(document, *item)),
         Query::Definition(position) => serde_json::to_value(definition(document, position, cancellation)?),
-        Query::Diagnostics => serde_json::to_value(diagnostics(document, cancellation)?),
+        Query::Diagnostics => serde_json::to_value(diagnostics(document, renderer, cancellation)?),
         Query::DocumentSymbols => serde_json::to_value(document_symbols(document, cancellation)?),
         Query::Hover(position) => serde_json::to_value(hover(document, position, cancellation)?),
         Query::References { position, include_declaration } => {
@@ -62,7 +64,8 @@ mod tests {
         let document = document("module app; func main() { 1; }");
         let cancellation = bray_compilation::CancellationToken::new();
 
-        let report = diagnostics(&document, &cancellation).expect("fixture `diagnostics` call must succeed");
+        let report = diagnostics(&document, DiagnosticRenderer::english(), &cancellation)
+            .expect("fixture `diagnostics` call must succeed");
 
         let warning = report
             .items
@@ -83,6 +86,7 @@ mod tests {
                 }],
                 only: Some(vec!["quickfix".to_owned()]),
             },
+            DiagnosticRenderer::english(),
             &cancellation,
         )
         .expect("fixture `super::code_actions` call must succeed");
@@ -94,7 +98,7 @@ mod tests {
         let fixed = self::document("module app; func main() { _ = 1; }");
 
         assert!(
-            diagnostics(&fixed, &cancellation)
+            diagnostics(&fixed, DiagnosticRenderer::english(), &cancellation)
                 .expect("fixture `diagnostics` call must succeed")
                 .items
                 .is_empty()
@@ -107,6 +111,7 @@ mod tests {
     }
 
     use bray_compilation::{Compilation, CompilationOptions, CompilationRequest, WorkerBudget};
+    use bray_messages::DiagnosticRenderer;
     use bray_source::{SourceId, SourceIdentity, SourceInput, SourceVersion};
     use bray_standard_library::PackageSourceAuthority;
     use bray_symbols::{PackageIdentity, ProductIdentity, ProductKind};
@@ -553,7 +558,7 @@ mod tests {
         let document = document("module app\n");
         let cancellation = bray_compilation::CancellationToken::new();
 
-        let diagnostics = diagnostics(&document, &cancellation)
+        let diagnostics = diagnostics(&document, DiagnosticRenderer::english(), &cancellation)
             .unwrap_or_else(|error| panic!("diagnostics should complete: {error:?}"));
 
         assert!(
@@ -619,7 +624,7 @@ mod tests {
     fn assert_served_diagnostics_match_check(document: &DocumentSnapshot) -> usize {
         let cancellation = bray_compilation::CancellationToken::new();
 
-        let published = diagnostics(document, &cancellation)
+        let published = diagnostics(document, DiagnosticRenderer::english(), &cancellation)
             .unwrap_or_else(|error| panic!("diagnostics should complete: {error:?}"));
 
         let source = document
@@ -667,7 +672,7 @@ mod tests {
 
         let cancellation = bray_compilation::CancellationToken::new();
 
-        let report = diagnostics(&document, &cancellation)
+        let report = diagnostics(&document, DiagnosticRenderer::english(), &cancellation)
             .unwrap_or_else(|error| panic!("diagnostics should complete: {error:?}"));
 
         assert!(

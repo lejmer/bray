@@ -43,6 +43,7 @@ impl<'project> ProjectCompiler<'project> {
             .arg(self.worker_count.to_string())
             .arg("--format")
             .arg(self.output_format.as_str())
+            .args(self.messages.arguments())
             .arg("--package")
             .arg(product.identity().package().as_str())
             .arg("--source-package")

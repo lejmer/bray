@@ -1,9 +1,12 @@
 use std::io::{self, Write};
 
+use bray_diagnostics::DiagnosticProjectCommandFailure;
 use bray_messages::{
-    DiagnosticLocale, LanguageServerDocumentNotification, LanguageServerMessage, LanguageServerMessageRenderer,
+    DiagnosticLocale, DiagnosticRenderer, LanguageServerDocumentNotification, LanguageServerMessage,
+    LanguageServerMessageRenderer,
 };
 use bray_project::{PACKAGE_MANIFEST_FILE_NAME, WORKSPACE_MANIFEST_FILE_NAME};
+use bray_tooling::MessageCatalogSelection;
 use serde_json::{Value, json};
 
 use crate::model::InitializeParams;
@@ -13,21 +16,63 @@ use crate::workspace::WorkspaceError;
 const SHOW_MESSAGE: &str = "window/showMessage";
 const LOG_MESSAGE: &str = "window/logMessage";
 
-#[derive(Clone, Copy)]
 pub(super) struct ClientConfiguration {
+    messages: MessageCatalogSelection,
+    /// Renders the diagnostics of queries.
+    pub(super) diagnostics: DiagnosticRenderer,
     pub(super) renderer: LanguageServerMessageRenderer,
     pub(super) multiline_semantic_tokens: bool,
     /// Whether the client lets the server register the project files it watches.
     pub(super) registers_watched_files: bool,
 }
 
-impl Default for ClientConfiguration {
-    fn default() -> Self {
+impl ClientConfiguration {
+    /// Creates the configuration that applies until the client initializes the server.
+    ///
+    /// `messages` holds the locales that the server was started with.
+    pub(super) const fn new(messages: MessageCatalogSelection) -> Self {
         Self {
+            messages,
+            diagnostics: DiagnosticRenderer::english(),
             renderer: LanguageServerMessageRenderer::english(),
             multiline_semantic_tokens: false,
             registers_watched_files: false,
         }
+    }
+
+    /// Applies the capabilities and the locale of the client.
+    ///
+    /// The client's locale follows the locales that the server was started with. One that is not a BCP 47 tag names no
+    /// language, so it has no effect.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the message bundle is broken. Diagnostics then stay in English and the server can continue.
+    pub(super) fn initialize(&mut self, params: &InitializeParams) -> Result<(), DiagnosticProjectCommandFailure> {
+        self.multiline_semantic_tokens = params
+            .capabilities
+            .text_document
+            .as_ref()
+            .and_then(|capabilities| capabilities.semantic_tokens)
+            .is_some_and(|capabilities| capabilities.multiline_token_support);
+
+        self.registers_watched_files = params
+            .capabilities
+            .workspace
+            .and_then(|capabilities| capabilities.did_change_watched_files)
+            .is_some_and(|capabilities| capabilities.dynamic_registration);
+
+        // The clone keeps the locales that the server was started with apart from this client's locale.
+        let messages = self.messages.clone();
+
+        let messages = match params.locale.as_deref().and_then(DiagnosticLocale::try_new) {
+            Some(locale) => messages.with_locale(locale),
+            None => messages,
+        };
+
+        self.diagnostics = messages.renderer()?;
+
+        Ok(())
     }
 }
 
@@ -60,6 +105,22 @@ pub(super) fn publish_workspace_error(
     log_failure(output, error.message(), &error.data(), renderer)
 }
 
+/// Warns the user that diagnostics stay in English because the message bundle is broken.
+pub(super) fn warn_translations_unavailable(
+    output: &mut dyn Write,
+    failure: &DiagnosticProjectCommandFailure,
+    renderer: LanguageServerMessageRenderer,
+) -> io::Result<()> {
+    write_notification(
+        output,
+        SHOW_MESSAGE,
+        json!({
+            "type": 2,
+            "message": renderer.translations_unavailable(failure),
+        }),
+    )
+}
+
 /// Writes a failure and its structured cause to the client log.
 pub(super) fn log_failure(
     output: &mut dyn Write,
@@ -90,31 +151,6 @@ pub(super) fn show_error(
             "message": renderer.render(message),
         }),
     )
-}
-
-pub(super) fn client_configuration(params: &InitializeParams) -> ClientConfiguration {
-    let locale = match params.locale.as_deref() {
-        Some(_) | None => DiagnosticLocale::English,
-    };
-
-    let multiline_semantic_tokens = params
-        .capabilities
-        .text_document
-        .as_ref()
-        .and_then(|capabilities| capabilities.semantic_tokens)
-        .is_some_and(|capabilities| capabilities.multiline_token_support);
-
-    let registers_watched_files = params
-        .capabilities
-        .workspace
-        .and_then(|capabilities| capabilities.did_change_watched_files)
-        .is_some_and(|capabilities| capabilities.dynamic_registration);
-
-    ClientConfiguration {
-        renderer: LanguageServerMessageRenderer::new(locale),
-        multiline_semantic_tokens,
-        registers_watched_files,
-    }
 }
 
 /// Asks the client to report changes to project manifests and Bray sources.

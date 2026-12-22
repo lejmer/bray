@@ -3,6 +3,7 @@ use std::ffi::OsString;
 use bray_tooling::CommandLineText;
 use std::path::{Path, PathBuf};
 
+use bray_messages::DiagnosticLocale;
 use bray_standard_library::PackageSourceAuthority;
 use bray_test_protocol::{TestCapturePolicy, TestDuration, TestTimeoutPolicy};
 use bray_tooling::OutputFormat;
@@ -262,6 +263,7 @@ pub struct TackInvocation {
     source_authority: PackageSourceAuthority,
     worker_count: usize,
     output_format: OutputFormat,
+    locales: Vec<DiagnosticLocale>,
     verbose: bool,
     profile: Option<TackProfileConfiguration>,
     command: TackCommand,
@@ -288,10 +290,17 @@ impl TackInvocation {
             source_authority,
             worker_count,
             output_format,
+            locales: Vec::new(),
             verbose,
             profile,
             command,
         }
+    }
+
+    pub(crate) fn with_locales(mut self, locales: Vec<DiagnosticLocale>) -> Self {
+        self.locales = locales;
+
+        self
     }
 
     /// Returns the exact workspace root selected by this invocation.
@@ -312,6 +321,11 @@ impl TackInvocation {
     /// Returns the selected output format.
     pub const fn output_format(&self) -> OutputFormat {
         self.output_format
+    }
+
+    /// Returns the requested message locales, most preferred first.
+    pub fn locales(&self) -> &[DiagnosticLocale] {
+        &self.locales
     }
 
     /// Returns whether detailed workflow activity was requested.

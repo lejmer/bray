@@ -12,8 +12,8 @@ use bray_diagnostics::{
 };
 use bray_source::TextSize;
 
+use crate::RenderedDiagnosticNoteKind;
 use crate::renderer::DiagnosticRenderer;
-use crate::{DiagnosticLocale, RenderedDiagnosticNoteKind};
 
 #[test]
 fn layout_overflow_identifies_the_source_type_and_target() {
@@ -106,7 +106,7 @@ fn endless_types_are_named_with_a_way_out() {
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::EndlessType, span))
         .with_note(DiagnosticNote::new(DiagnosticNoteKind::ContainSameOrSmallerTypes));
 
-    let rendered = DiagnosticRenderer::new(DiagnosticLocale::English).render(&diagnostic);
+    let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
     assert_eq!(
         rendered.message(),
@@ -143,7 +143,7 @@ fn inapplicable_members_are_named_with_their_type() {
     .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InapplicableMember, span))
     .with_note(DiagnosticNote::new(DiagnosticNoteKind::MeetMemberImplementation));
 
-    let rendered = DiagnosticRenderer::new(DiagnosticLocale::English).render(&diagnostic);
+    let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
     assert_eq!(rendered.message(), "member 'Cursor' isn't available for unit");
     assert_eq!(rendered.primary_span(), diagnostic.primary_span());
@@ -652,7 +652,7 @@ fn renderer_formats_typed_arguments_for_utf8_diagnostics() {
         .with_arg(DiagnosticArg::text_offset(TextSize::new(4)))
         .with_note(DiagnosticNote::new(DiagnosticNoteKind::SourceMustBeUtf8));
 
-    let rendered = DiagnosticRenderer::new(DiagnosticLocale::English).render(&diagnostic);
+    let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
     assert_eq!(
         rendered.message(),

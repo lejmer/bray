@@ -2,9 +2,8 @@
 
 // rust-style: allow(module-too-large, reason = "diagnostic kinds and their exhaustive stable mappings form one cohesive protocol inventory")
 
+use crate::category::define_diagnostic_categories;
 use crate::code::DiagnosticCode;
-
-use super::definition::define_diagnostic_kinds;
 
 const REQUEST_PRODUCT_EMISSION_KEY: &str = "request_unsupported_product_emission";
 const DECLARATION_VISIBILITY_KEY: &str = "declaration_conflicting_module_visibility";
@@ -12,7 +11,11 @@ const INTERFACE_CONSTANT_BODY_KEY: &str = "interface_constant_callable_body_unav
 const INTERFACE_EXECUTABLE_TEMPLATE_KEY: &str = "interface_executable_template_unavailable";
 const CHECKING_PROPAGATION_BOUNDARY_KEY: &str = "checking_no_compatible_propagation_boundary";
 
-define_diagnostic_kinds! {
+define_diagnostic_categories! {
+    /// Locale-neutral category for a compiler diagnostic.
+    ///
+    /// Variants are grouped by owning phase.
+    DiagnosticKind;
     /// A requested source file could not be read.
     SourceFileReadFailed,
     /// Source input contains bytes that are not valid UTF-8.

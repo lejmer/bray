@@ -56,13 +56,18 @@ Invariant failures are not a source recovery mechanism.
 
 ## Localization and presentation
 
-The message layer owns wording, argument order, plurals, lists, quotations, and locale-specific grammar. The intended
-catalog distribution is a validated bundle identified by schema and message-set revision. Each installed locale supplies
-the registered messages with their typed argument signatures. Adding a locale changes catalog data, not compiler phases.
+The message layer owns wording, argument order, plurals, lists, quotations, and locale-specific grammar. Translations
+are distributed as one bundle identified by format and message-set revision. Each installed locale supplies every
+registered message with its typed arguments. A bundle is validated as a whole before any of its translations is used.
+Adding a locale changes catalog data, not compiler phases.
 
 Rendering receives explicit ordered locale preferences using BCP 47 identities. Negotiation considers installed exact
-and less-specific language identities, with an installed English catalog as the deterministic fallback. Host locale is
-not an implicit compiler input. A missing fallback message or mismatched signature is a distribution invariant failure.
+and less-specific language identities. English is part of the tools rather than the bundle, so it is the deterministic
+fallback even when no bundle is installed or the bundle is broken. Host locale is not an implicit compiler input.
+
+A broken bundle is a distribution failure. Commands report it and stop, because the requested presentation is not
+available. The language server warns its client and continues in English, because an editor session is worth more than
+its language.
 
 Command and editor adapters own filtering, warning promotion, output format, display limits, color, and locale
 selection. Text, JSON, and editor output are projections of the same structured records, not separate diagnostic
