@@ -2,12 +2,13 @@ use std::sync::Arc;
 
 use bray_base::shared_slice;
 use bray_symbols::{
-    AnySymbolId, BorrowKind, ConstantBinaryOperation, ConstantUnaryOperation, SemanticIds, SemanticValue, SymbolIds,
+    AnySymbolId, BorrowKind, ConstantBinaryOperation, ConstantCode, ConstantUnaryOperation, SemanticIds, SemanticValue,
+    SymbolIds,
 };
 
 use super::{
-    CheckedTemplateConstantUsage, CheckedTemplateDispatch, CheckedTemplateInputId, CheckedTemplateNodeId,
-    CheckedTemplateShortCircuitKind, CheckedTemplateTemporaryId,
+    CheckedTemplateConstantUsage, CheckedTemplateDispatch, CheckedTemplateInputId, CheckedTemplateLoopBody,
+    CheckedTemplateNodeId, CheckedTemplateShortCircuitKind, CheckedTemplateTemporaryId,
 };
 
 /// The checked callable and access capability selected for custom indexing.
@@ -21,33 +22,6 @@ pub struct CheckedTemplateIndexCall<I: SemanticIds = SymbolIds> {
     pub borrow_kind: BorrowKind,
     /// The exact checked witness source.
     pub dispatch: CheckedTemplateDispatch<I>,
-}
-
-/// The completion protocol of one checked loop kernel.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
-pub enum CheckedTemplateLoopBody {
-    /// A normal body completes this iteration and repeats the condition.
-    #[semantic(tag = 1)]
-    Repeat(CheckedTemplateNodeId),
-    /// A nullable body result finishes the loop when present and otherwise repeats.
-    #[semantic(tag = 2)]
-    Return(CheckedTemplateNodeId),
-}
-
-impl CheckedTemplateLoopBody {
-    /// Returns the body expression retaining its completion protocol.
-    pub const fn node(self) -> CheckedTemplateNodeId {
-        match self {
-            Self::Repeat(node) | Self::Return(node) => node,
-        }
-    }
-
-    fn map(self, map: &mut impl FnMut(CheckedTemplateNodeId) -> CheckedTemplateNodeId) -> Self {
-        match self {
-            Self::Repeat(node) => Self::Repeat(map(node)),
-            Self::Return(node) => Self::Return(map(node)),
-        }
-    }
 }
 
 /// The closed normalized operation vocabulary of a checked template.
@@ -193,6 +167,21 @@ pub enum CheckedTemplateOperation<I: SemanticIds = SymbolIds> {
         implementation_witnesses: Arc<[(I::Symbol<AnySymbolId>, I::Substitution)]>,
         /// The exact selected witness source when dispatch requires one.
         dispatch: Option<CheckedTemplateDispatch<I>>,
+    },
+    /// Creates the value of a lambda expression.
+    #[semantic(tag = 38)]
+    Lambda(ConstantCode<I>),
+    /// Calls the function that a callable value stands for.
+    #[semantic(tag = 39)]
+    CallValue {
+        /// The callable value, evaluated before the arguments.
+        callee: CheckedTemplateNodeId,
+        /// Arguments in source evaluation order.
+        arguments: Arc<[CheckedTemplateNodeId]>,
+        /// Parameter ordinal for each evaluated argument.
+        ordinals: Arc<[u32]>,
+        /// The memory that the call can change. The memory after the call is its only state output.
+        memory: Option<CheckedTemplateNodeId>,
     },
     /// Reads an operation's committed owner value after normal completion.
     #[semantic(tag = 29)]
@@ -483,7 +472,9 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
         ordinal: u32,
     ) -> Option<(Option<CheckedTemplateNodeId>, Option<CheckedTemplateNodeId>)> {
         match self {
-            Self::Call { memory: Some(memory), .. } => (ordinal == 0).then_some((Some(*memory), None)),
+            Self::Call { memory: Some(memory), .. } | Self::CallValue { memory: Some(memory), .. } => {
+                (ordinal == 0).then_some((Some(*memory), None))
+            }
             Self::Call { .. } => self.state_argument(ordinal).map(|value| (Some(value), None)),
             Self::Conditional { state_outputs, .. } => state_outputs.get(usize::try_from(ordinal).ok()?).copied(),
             Self::Loop { next, outputs, .. } => {
@@ -508,7 +499,7 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
 
     /// Lets the call read and change the caller's memory.
     pub fn with_memory(mut self, memory: Option<CheckedTemplateNodeId>) -> Self {
-        let Self::Call { memory: current, .. } = &mut self else {
+        let (Self::Call { memory: current, .. } | Self::CallValue { memory: current, .. }) = &mut self else {
             panic!("only a call reads and changes the memory of its caller");
         };
 
@@ -539,6 +530,13 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
     pub fn map_node_references(&mut self, mut map: impl FnMut(CheckedTemplateNodeId) -> CheckedTemplateNodeId) {
         match self {
             Self::Call { arguments, memory, .. } => {
+                for argument in Arc::make_mut(arguments).iter_mut().chain(memory) {
+                    *argument = map(*argument);
+                }
+            }
+            Self::CallValue { callee, arguments, memory, .. } => {
+                *callee = map(*callee);
+
                 for argument in Arc::make_mut(arguments).iter_mut().chain(memory) {
                     *argument = map(*argument);
                 }
@@ -645,6 +643,7 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
             | Self::Input(_)
             | Self::Constant { .. }
             | Self::Declaration { .. }
+            | Self::Lambda(_)
             | Self::Memory { .. }
             | Self::Cell { .. }
             | Self::Temporary(_) => {}
@@ -658,6 +657,13 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
     ) -> Result<(), E> {
         match self {
             Self::Call { arguments, memory, .. } => {
+                for argument in arguments.iter().chain(memory) {
+                    visit(*argument)?;
+                }
+            }
+            Self::CallValue { callee, arguments, memory, .. } => {
+                visit(*callee)?;
+
                 for argument in arguments.iter().chain(memory) {
                     visit(*argument)?;
                 }
@@ -763,6 +769,7 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
             | Self::Input(_)
             | Self::Constant { .. }
             | Self::Declaration { .. }
+            | Self::Lambda(_)
             | Self::Memory { .. }
             | Self::Cell { .. }
             | Self::Temporary(_) => {}

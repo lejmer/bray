@@ -6,8 +6,8 @@ use crate::constant::diagnostic::{ConstantDiagnostic, ConstantLimitKind};
 use crate::constant::memory::{self, ConstantMemory};
 use bray_bound_tree::CheckedTemplateNodeId;
 use bray_symbols::{
-    AnySymbolId, CallableDefinitionId, CallableInstanceData, ConstantInstanceKey, ConstantValueId, ConstantValueKind,
-    GenericSubstitutionId, ImplementationInstanceData, ImplementationSymbolId, TypeId,
+    AnySymbolId, CallableDefinitionId, CallableInstanceData, ConstantCallable, ConstantInstanceKey, ConstantValueId,
+    ConstantValueKind, GenericSubstitutionId, ImplementationInstanceData, ImplementationSymbolId, TypeId,
 };
 
 use super::control::TemplateEvaluator;
@@ -19,10 +19,25 @@ where
     pub(super) fn evaluate_declaration(
         &mut self,
         symbol: AnySymbolId,
+        substitution: Option<GenericSubstitutionId>,
         ty: TypeId,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
         if let AnySymbolId::UnionVariant(variant) = symbol {
             return Ok(self.intern_value(ty, ConstantValueKind::union(variant, [])));
+        }
+
+        if let Some(definition) = CallableDefinitionId::try_new(symbol)
+            && let Some(substitution) = substitution
+        {
+            let callable = CallableInstanceData::new(definition, self.substitute_arguments(substitution));
+
+            let callable = self
+                .context
+                .semantic_values()
+                .intern_callable_instance(callable)
+                .expect("a checked callable value has valid generic arguments");
+
+            return Ok(self.intern_value(ty, ConstantValueKind::Callable(ConstantCallable::Declaration(callable))));
         }
 
         if CallableDefinitionId::try_new(symbol).is_some() || matches!(symbol, AnySymbolId::Static(_)) {
@@ -94,12 +109,7 @@ where
         saved_witnesses: &[(AnySymbolId, GenericSubstitutionId)],
         result_type: TypeId,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
-        let evaluated = self.evaluate_nodes(arguments)?;
-        let mut ordered = ordinals.iter().copied().zip(evaluated).collect::<Vec<_>>();
-
-        ordered.sort_by_key(|(ordinal, _)| *ordinal);
-
-        let mut arguments = ordered.into_iter().map(|(_, value)| value).collect::<Vec<_>>();
+        let mut arguments = self.evaluate_arguments(arguments, ordinals)?;
         let memory = self.call_memory(owner, state_inputs.unwrap_or(&[]), memory, &mut arguments)?;
 
         let substitution = self.substitute_arguments(substitution);
@@ -121,16 +131,7 @@ where
             .chain(self.implementation_witnesses.iter().copied())
             .collect::<Vec<_>>();
 
-        let limits = self.budget.remaining_limits(self.limits);
-
-        let Some(limits) = limits.nested_call() else {
-            return Err(TemplateEvaluationFailure::Diagnostic(ConstantDiagnostic::limit(
-                ConstantLimitKind::EvaluationSteps,
-                1,
-                0,
-            )));
-        };
-
+        let limits = self.nested_limits()?;
         let requirement = self.instantiate_dispatch_requirement(dispatch)?;
 
         // Predicates and default values observe the values that mutable borrows lead to.
@@ -234,6 +235,64 @@ where
         }
 
         Ok(value)
+    }
+
+    /// Calls the function that a callable value stands for.
+    pub(super) fn evaluate_value_call(
+        &mut self,
+        owner: CheckedTemplateNodeId,
+        callee: CheckedTemplateNodeId,
+        arguments: &[CheckedTemplateNodeId],
+        ordinals: &[u32],
+        memory: Option<CheckedTemplateNodeId>,
+        result_type: TypeId,
+    ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
+        let values = self.context.semantic_values();
+        let callee = self.evaluate_node(callee)?;
+        let mut arguments = self.evaluate_arguments(arguments, ordinals)?;
+        let memory = self.call_memory(owner, &[], memory, &mut arguments)?;
+
+        let target = match values.constant_value_data(callee).kind() {
+            ConstantValueKind::Callable(ConstantCallable::Declaration(callable)) => {
+                crate::ConstantCallTarget::Declaration(*values.callable_instance_data(*callable))
+            }
+            ConstantValueKind::Callable(ConstantCallable::Code(lambda)) => crate::ConstantCallTarget::Code(*lambda),
+            ConstantValueKind::Error => return Ok(recovery_value(values, result_type)),
+            kind => panic!("a checked callee has a callable value: {kind:?}"),
+        };
+
+        let request = ConstantCallRequest::new(target, None, arguments, result_type, self.nested_limits()?)
+            .with_implementation_witnesses(self.implementation_witnesses.iter().copied())
+            .with_checked_caller(self.template().is_checked_body())
+            .with_memory(memory);
+
+        let (value, after) = self.resolve_call_with_memory(&request, result_type)?;
+
+        if let Some(after) = after {
+            self.outputs.insert(owner, vec![Some(after)]);
+        }
+
+        Ok(value)
+    }
+
+    /// Returns the arguments of a call in the order of the parameters.
+    fn evaluate_arguments(
+        &mut self,
+        arguments: &[CheckedTemplateNodeId],
+        ordinals: &[u32],
+    ) -> Result<Vec<ConstantValueId>, TemplateEvaluationFailure> {
+        let evaluated = self.evaluate_nodes(arguments)?;
+        let mut ordered = ordinals.iter().copied().zip(evaluated).collect::<Vec<_>>();
+
+        ordered.sort_by_key(|(ordinal, _)| *ordinal);
+
+        Ok(ordered.into_iter().map(|(_, value)| value).collect())
+    }
+
+    fn nested_limits(&self) -> Result<crate::ConstantEvaluationLimits, TemplateEvaluationFailure> {
+        self.budget.remaining_limits(self.limits).nested_call().ok_or_else(|| {
+            TemplateEvaluationFailure::Diagnostic(ConstantDiagnostic::limit(ConstantLimitKind::EvaluationSteps, 1, 0))
+        })
     }
 
     /// Returns the variables that a call can change through its arguments, and records their values as the outputs of

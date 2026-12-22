@@ -186,15 +186,16 @@ pub use surface_kind::catalog_declaration_symbol_kind;
 pub use value::{
     BorrowKind, CallImplementation, CallableAbi, CallableConstness, CallableDefinitionId, CallableExecution,
     CallableInstanceData, CallableInstanceId, CallableParameterData, CallableParameterMode, CallableParameterName,
-    CallablePosition, CallableTrust, CallableTypeData, ConstantBinaryOperation, ConstantPlaceStep, ConstantProjection,
-    ConstantProjectionKind, ConstantTermData, ConstantTermId, ConstantUnaryOperation, ConstantValueData,
-    ConstantValueId, ConstantValueKind, GenericArgument, GenericArgumentKind, GenericBinding, GenericOwnerId,
-    GenericSubstitutionData, GenericSubstitutionId, GenericSubstitutionShapeError, IdMap, ImplementationInstanceData,
-    ImplementationInstanceId, IntegerConstant, IntegerSign, NumericTruncation, PredicateInstanceData, RealConstantBits,
-    SelfTypeContext, SemanticDecoder, SemanticFamily, SemanticId, SemanticIds, SemanticReference, SemanticValue,
-    SemanticValueKind, SemanticValueStore, SemanticValueStoreCreateError, SemanticValueStoreError,
-    SemanticValueStoreId, SemanticVisitor, StaticReferenceId, SymbolIds, TargetSizedIntegerType, TraitApplicationData,
-    TraitApplicationId, TypeData, TypeId, TypeWalk, UncheckedIds, integer_policy_representation,
+    CallablePosition, CallableTrust, CallableTypeData, ConstantBinaryOperation, ConstantCallable, ConstantCode,
+    ConstantPlaceStep, ConstantProjection, ConstantProjectionKind, ConstantTermData, ConstantTermId,
+    ConstantUnaryOperation, ConstantValueData, ConstantValueId, ConstantValueKind, GenericArgument,
+    GenericArgumentKind, GenericBinding, GenericOwnerId, GenericSubstitutionData, GenericSubstitutionId,
+    GenericSubstitutionShapeError, IdMap, ImplementationInstanceData, ImplementationInstanceId, IntegerConstant,
+    IntegerSign, NumericTruncation, PredicateInstanceData, RealConstantBits, SelfTypeContext, SemanticDecoder,
+    SemanticFamily, SemanticId, SemanticIds, SemanticReference, SemanticValue, SemanticValueKind, SemanticValueStore,
+    SemanticValueStoreCreateError, SemanticValueStoreError, SemanticValueStoreId, SemanticVisitor, StaticReferenceId,
+    SymbolIds, TargetSizedIntegerType, TraitApplicationData, TraitApplicationId, TypeData, TypeId, TypeWalk,
+    UncheckedIds, integer_policy_representation,
 };
 pub use version::PackageVersion;
 

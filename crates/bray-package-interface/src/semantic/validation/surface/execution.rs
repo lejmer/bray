@@ -219,7 +219,8 @@ impl InterfaceSemantics {
                 | InterfaceConstantTerm::Every { .. }
                 | InterfaceConstantTerm::Position { .. }
                 | InterfaceConstantTerm::DefinitionApplication { .. }
-                | InterfaceConstantTerm::TraitConstant { .. } => {}
+                | InterfaceConstantTerm::TraitConstant { .. }
+                | InterfaceConstantTerm::Code(_) => {}
                 InterfaceConstantTerm::Parameter(parameter) => {
                     if validate_symbol_kind(parameter, surface)? != bray_symbols::SymbolKind::GenericConstParameter {
                         return Err(broken_rule(Rule::TermParameterKind, declaration_subject(parameter)));

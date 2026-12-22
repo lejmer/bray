@@ -144,6 +144,122 @@ fn an_imported_constant_function_changes_what_its_caller_owns() {
 }
 
 #[test]
+fn an_imported_constant_can_stand_for_a_callable() {
+    let provider = compilation(
+        "
+        module api;
+        const func add(pos value: usize) -> usize { return value + 1; }
+        const func pick<T>(pos other: &T) -> const func(pos value: T) -> T with(T: Copyable)
+        {
+            return const lambda(pos value: T) -> T { return value; };
+        }
+        const func changed(
+            pos value: usize,
+            pos change: const func(pos value: usize) -> usize = const lambda(pos value: usize) -> usize { return value * 2; }
+        ) -> usize
+        {
+            return change(value);
+        }
+        const ADD: const func(pos value: usize) -> usize = add;
+        const TRIPLE: const func(pos value: usize) -> usize = const lambda(pos value: usize) -> usize { return value * 3; };
+        const LESSEN: const func(pos value: usize) -> usize requires(value > 0) =
+            const lambda(pos value: usize) -> usize requires(value > 0) { return value - 1; };
+    ",
+    );
+
+    assert!(provider.check_diagnostics().is_empty(), "{:?}", provider.check_diagnostics());
+
+    let dependency = implementation_dependency(export(&provider));
+
+    for (value, expected) in [
+        ("example.package.api.ADD(5)", 0),
+        ("example.package.api.TRIPLE(2)", 0),
+        ("example.package.api.LESSEN(7)", 0),
+        ("example.package.api.pick<usize>(&1)(6)", 0),
+        ("example.package.api.changed(3)", 0),
+        ("example.package.api.LESSEN(0)", 1),
+    ] {
+        let consumer = crate::test_support::compilation_with_dependencies(
+            &format!(
+                "module app;
+                using example.package.api;
+                const func six() -> usize {{ return {value}; }}
+                func main() -> i32 {{ let bytes: [u8; six()] = [0; 6]; return 0; }}"
+            ),
+            [dependency.clone()],
+        );
+
+        assert_eq!(
+            consumer.check_diagnostics().len(),
+            expected,
+            "{value}: {:?}",
+            consumer.check_diagnostics()
+        );
+    }
+}
+
+#[test]
+fn imported_constant_code_runs_with_the_arguments_of_its_user() {
+    let provider = compilation(
+        "
+        module api;
+        struct Buffer<const N: usize>
+        {
+            items: [u8; { let mut total: usize = 0; for index in total..N { total += index; } yield total; }];
+        }
+        const func build<const N: usize>() -> usize
+        {
+            const TOTAL: usize = { let mut total: usize = 0; for index in total..N { total += index; } yield total; };
+            const ADD: const func(pos value: usize) -> usize = const lambda(pos value: usize) -> usize { return value + N; };
+            return ADD(TOTAL);
+        }
+        trait Size
+        {
+            const SIZE: usize;
+            static const func doubled() -> usize
+            {
+                const TOTAL: usize = { let mut total: usize = 0; for index in total..SIZE { total += 1; } yield total; };
+                const ADD: const func(pos value: usize) -> usize =
+                    const lambda(pos value: usize) -> usize { return value + SIZE; };
+                return ADD(TOTAL);
+            }
+        }
+    ",
+    );
+
+    assert!(provider.check_diagnostics().is_empty(), "{:?}", provider.check_diagnostics());
+
+    let dependency = implementation_dependency(export(&provider));
+
+    for (main, expected) in [
+        ("let bytes: [u8; example.package.api.build<4>()] = [0; 10];", 0),
+        ("let bytes: [u8; example.package.api.build<4>()] = [0; 9];", 1),
+        ("let buffer: example.package.api.Buffer<4> = { items = [0; 6] };", 0),
+        ("let buffer: example.package.api.Buffer<4> = { items = [0; 5] };", 1),
+        ("let bytes: [u8; Low.doubled()] = [0; 6];", 0),
+        ("let bytes: [u8; Low.doubled()] = [0; 7];", 1),
+    ] {
+        let consumer = crate::test_support::compilation_with_dependencies(
+            &format!(
+                "module app;
+                using example.package.api;
+                struct Low {{}}
+                impl LowSize = Low(example.package.api.Size) {{ const SIZE: usize = 3; }}
+                func main() -> i32 {{ {main} return 0; }}"
+            ),
+            [dependency.clone()],
+        );
+
+        assert_eq!(
+            consumer.check_diagnostics().len(),
+            expected,
+            "{main}: {:?}",
+            consumer.check_diagnostics()
+        );
+    }
+}
+
+#[test]
 fn an_exported_body_can_declare_constants() {
     let provider = compilation(
         r#"
@@ -225,7 +341,7 @@ fn public_constant_callables_round_trip_as_implementation_bodies() {
         .unwrap_or_else(|| panic!("constant callable must be exported"));
 
     let body = implementation
-        .constant_callable_body(owner, bundle.surface())
+        .constant_callable_body(owner, bray_package_interface::InterfaceConstantCode::Body, bundle.surface())
         .unwrap_or_else(|error| panic!("constant body must decode: {error:?}"))
         .unwrap_or_else(|| panic!("constant body must be present"));
 

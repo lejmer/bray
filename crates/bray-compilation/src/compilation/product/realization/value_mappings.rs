@@ -54,30 +54,11 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<bool, CodegenPreparationError> {
         let values = self.semantic_value_store()?;
-        let demands = demanded_constants([instance.mir()]);
-        let mut pending = demands.values().iter().copied().collect::<Vec<_>>();
 
-        for (term, ty) in instance.mir().referenced_constant_terms() {
-            pending.push(self.codegen_constant(term, ty, realization, cancellation)?);
-        }
-
-        let mut visited = std::collections::BTreeSet::new();
-
-        while let Some(value) = pending.pop() {
-            if !visited.insert(value) {
-                continue;
-            }
-
-            let data = values.constant_value_data(value);
-
-            if matches!(data.kind(), ConstantValueKind::String(_)) {
-                return Ok(true);
-            }
-
-            pending.extend(child_constants(data.kind()));
-        }
-
-        Ok(false)
+        Ok(self
+            .codegen_constant_values(realization, instance.mir(), None, cancellation)?
+            .into_iter()
+            .any(|value| matches!(values.constant_value_data(value).kind(), ConstantValueKind::String(_))))
     }
 
     pub(super) fn codegen_constants(

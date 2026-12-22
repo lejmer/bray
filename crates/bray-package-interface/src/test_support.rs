@@ -633,7 +633,7 @@ pub fn constant_callable_body(bundle: &PackageInterfaceExportBundle) -> crate::I
         template.behavior().clone(),
     );
 
-    crate::InterfaceConstantCallableBody::new(owner, template)
+    crate::InterfaceConstantCallableBody::new(owner, crate::InterfaceConstantCode::Body, template)
 }
 
 fn local_by_key(surface: &PackageInterfaceSurface, key: &ExternalSymbolKey) -> InterfaceSymbolReference {

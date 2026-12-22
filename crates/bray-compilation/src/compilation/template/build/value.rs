@@ -238,6 +238,10 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
 
         let substitution = match self.selections.expression(expression) {
             Some(SemanticSelection::StaticReference(instance)) => Some(instance.substitution()),
+            Some(SemanticSelection::CallableReference(callable)) => Some(callable.substitution()),
+            _ if bray_symbols::CallableDefinitionId::try_new(symbol).is_some() => Some(
+                crate::compilation::substitution::empty_substitution(self.context.semantic_values(), symbol)?,
+            ),
             _ => None,
         };
 

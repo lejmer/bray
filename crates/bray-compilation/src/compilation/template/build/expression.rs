@@ -1,10 +1,10 @@
 use crate::fact::FactQueryError;
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, CheckedTemplateInput, CheckedTemplateKind,
-    CheckedTemplateNode, CheckedTemplateNodeId, CheckedTemplateOperation, SelectedOperation, SemanticSelection,
+    BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, CheckedTemplateInput, CheckedTemplateNode,
+    CheckedTemplateNodeId, CheckedTemplateOperation, SelectedOperation, SemanticSelection,
 };
-use bray_symbols::{ConstantBinaryOperation, TypeData, TypeId};
+use bray_symbols::{ConstantBinaryOperation, TypeId};
 
 use super::context::{SourceTemplateBuilder, incomplete, index};
 use crate::compilation::template::control::TemplatePath;
@@ -188,14 +188,6 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
             && let Some(term) = target.constant_reference()
         {
             return Ok(CheckedTemplateOperation::Constant { term, usage: Default::default() });
-        }
-
-        if matches!(
-            self.kind,
-            CheckedTemplateKind::ConstantCallableBody | CheckedTemplateKind::ConstantDefinition
-        ) && matches!(self.context.semantic_values().type_data(ty), TypeData::Callable(_))
-        {
-            return Ok(self.callable_value(expression_id));
         }
 
         match expression {
@@ -382,6 +374,15 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                 }
                 _ => Err(incomplete("invalid_member_access_selection")),
             },
+            BoundExpression::AnonymousCallable(lambda) if self.kind.runs_code() => {
+                let lambda = self
+                    .context
+                    .compilation()
+                    .constant_code(lambda.unit(), self.context.cancellation())?;
+
+                Ok(CheckedTemplateOperation::Lambda(lambda))
+            }
+            BoundExpression::AnonymousCallable(_) => Ok(self.callable_value(expression_id)),
             _ => Err(incomplete("unsupported_template_expression")),
         }
     }

@@ -1,5 +1,6 @@
 mod abi;
 mod aggregate;
+mod callable_constants;
 mod cancellation;
 mod contextual_self;
 mod debug;

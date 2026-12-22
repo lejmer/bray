@@ -6,17 +6,27 @@ use bray_checker::{
     ConstantReferenceResolution, ConstantTemplateResolver, EvaluatedConstantCall, evaluate_constant_call,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_symbols::{CallableConstness, CallableSignatureQuery, SymbolQueryRequest};
+use bray_package_interface::InterfaceConstantCode;
+use bray_symbols::{CallableConstness, CallableSignatureQuery, SymbolQueryRequest, TypeData};
 
 use super::super::Compilation;
 use super::super::binder::binding_query_error;
 use super::super::checker::{checker_query_error, checker_result};
 use super::super::template::template_result;
 
-use crate::fact::{CancellationToken, CompilationFactKey, ConstantCallQueryKey, FactQueryError};
+use super::code::imported_code;
+use crate::fact::{
+    CancellationToken, CompilationFactKey, ConstantCallQueryKey, FactQueryError, ImportedConstantCodeAddress,
+};
 
 type CheckerQueryError = bray_checker::CheckerQueryError<FactQueryError>;
 type CheckerQueryResult<T> = bray_checker::CheckerQueryResult<T, FactQueryError>;
+
+/// The code that a constant call runs, with the span that its evaluation diagnostics fall back to.
+type CodeTemplate = (
+    DiagnosticResult<Option<bray_bound_tree::CheckedTemplate>>,
+    Option<bray_source::SourceSpan>,
+);
 
 pub(in crate::compilation) struct CompilationConstantCallResolver<'compilation> {
     compilation: &'compilation Compilation,
@@ -102,26 +112,7 @@ impl ConstantCallResolver for CompilationConstantCallResolver<'_> {
     fn resolve(&self, request: &ConstantCallRequest) -> CheckerQueryResult<ConstantCallResolution> {
         let values = self.compilation.semantic_value_store().map_err(checker_call_query_error)?;
 
-        let selected = match request.target() {
-            bray_checker::ConstantCallTarget::Anonymous(key, None) => {
-                let symbols = self.compilation.symbol_graph().map_err(checker_call_query_error)?;
-
-                let owner = symbols
-                    .symbol_for_key(key.declared_owner())
-                    .expect("anonymous body retains its enclosing declaration");
-
-                let parameters = crate::compilation::binder::visible_generic_parameters(symbols, owner);
-
-                crate::compilation::substitution::identity_substitution(
-                    values,
-                    bray_symbols::GenericOwnerId::try_new(owner)
-                        .expect("anonymous lexical owner has a generic context"),
-                    &parameters,
-                )
-                .map_err(checker_call_query_error)?
-            }
-            _ => request.target().substitution(),
-        };
+        let selected = request.target().substitution();
 
         let selected = self
             .substitution
@@ -140,16 +131,29 @@ impl ConstantCallResolver for CompilationConstantCallResolver<'_> {
 
                 bray_checker::ConstantCallTarget::Declaration(callable)
             }
-            bray_checker::ConstantCallTarget::Anonymous(key, _) => {
-                if !self
-                    .compilation
-                    .unit_requires_constant_evaluation(key, self.cancellation)
-                    .map_err(checker_call_query_error)?
-                {
+            bray_checker::ConstantCallTarget::Code(code) => {
+                let instantiate = |ty| {
+                    self.substitution
+                        .map_or(Ok(ty), |parent| values.substitute_type(ty, parent))
+                        .map_err(|error| checker_call_query_error(error.into()))
+                };
+
+                let ty = instantiate(code.ty)?;
+
+                let TypeData::Callable(callable) = values.type_data(ty) else {
+                    panic!("code has a callable type: {code:?}");
+                };
+
+                if callable.constness() != CallableConstness::Constant {
                     return Ok(ConstantCallResolution::Ineligible(DiagnosticBag::new()));
                 }
 
-                bray_checker::ConstantCallTarget::Anonymous(key.clone(), Some(selected))
+                bray_checker::ConstantCallTarget::Code(bray_symbols::ConstantCode {
+                    ty,
+                    substitution: selected,
+                    subject: code.subject.map(instantiate).transpose()?,
+                    ..*code
+                })
             }
             bray_checker::ConstantCallTarget::Default(provider, _) => {
                 bray_checker::ConstantCallTarget::Default(*provider, selected)
@@ -583,13 +587,7 @@ impl Compilation {
         &self,
         target: &bray_checker::ConstantCallTarget,
         cancellation: &CancellationToken,
-    ) -> Result<
-        (
-            DiagnosticResult<Option<bray_bound_tree::CheckedTemplate>>,
-            Option<bray_source::SourceSpan>,
-        ),
-        FactQueryError,
-    > {
+    ) -> Result<CodeTemplate, FactQueryError> {
         let binding = self.binding_context(cancellation)?;
 
         let template = match target {
@@ -628,19 +626,16 @@ impl Compilation {
                     return Ok((DiagnosticResult::new(None, signature.diagnostics().clone()), span));
                 }
 
-                let body = self.imported_constant_callable_body_with_cancellation(address, cancellation)?;
-
-                let span = self
-                    .dependency_interface_input(address.interface())
-                    .and_then(crate::request::DependencyInterfaceInput::dependency_span);
-
-                let body = body.as_ref().clone().map(|body| body.map(|body| body.as_ref().clone()));
-
-                return Ok((body, span));
+                return self.imported_constant_code(ImportedConstantCodeAddress::body(address), cancellation);
             }
-            bray_checker::ConstantCallTarget::Anonymous(key, _) => {
-                template_result(self.constant_body_template(key.clone(), cancellation)?.result())
-            }
+            bray_checker::ConstantCallTarget::Code(code) => match self.constant_code_unit(code) {
+                Some(unit) => template_result(self.constant_body_template(unit, cancellation)?.result()),
+                None => {
+                    let address = imported_code(&binding, code, InterfaceConstantCode::Nested(code.ordinal))?;
+
+                    return self.imported_constant_code(address, cancellation);
+                }
+            },
             bray_checker::ConstantCallTarget::Default(provider, _) => {
                 self.checked_default_template(*provider, cancellation)?
             }
@@ -650,6 +645,21 @@ impl Compilation {
         };
 
         Ok((template, None))
+    }
+
+    /// Returns some constant code of another package, with the span that its evaluation diagnostics fall back to.
+    pub(in crate::compilation) fn imported_constant_code(
+        &self,
+        address: ImportedConstantCodeAddress,
+        cancellation: &CancellationToken,
+    ) -> Result<CodeTemplate, FactQueryError> {
+        let code = self.imported_constant_callable_body_with_cancellation(address, cancellation)?;
+
+        let span = self
+            .dependency_interface_input(address.declaration.interface())
+            .and_then(crate::request::DependencyInterfaceInput::dependency_span);
+
+        Ok((code.as_ref().clone().map(|code| code.map(|code| code.as_ref().clone())), span))
     }
 
     fn compiler_known_constant_call(

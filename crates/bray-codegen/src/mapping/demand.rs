@@ -60,6 +60,7 @@ pub fn child_constants(kind: &ConstantValueKind) -> impl Iterator<Item = Constan
         | ConstantValueKind::Complex { .. }
         | ConstantValueKind::String(_)
         | ConstantValueKind::StaticAddress(_)
+        | ConstantValueKind::Callable(_)
         | ConstantValueKind::Unit
         | ConstantValueKind::NullableAbsent => Vec::new(),
     };

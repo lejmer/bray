@@ -431,6 +431,10 @@ where
             return Ok(self.intern_value(target, kind));
         }
 
+        if let ConstantValueKind::Callable(callable) = data.kind() {
+            return Ok(self.intern_value(target, ConstantValueKind::Callable(callable.clone())));
+        }
+
         let Some(representation) = type_representation_for_context(self.context, target) else {
             panic!("checked constant conversion must have a scalar target representation, target: {target:?}");
         };

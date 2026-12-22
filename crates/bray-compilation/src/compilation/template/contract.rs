@@ -4,6 +4,7 @@ use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{BoundUnitKey, CheckedTemplate, CheckedTemplateInputKind, CheckedTemplateKind};
 use bray_checker::{ConstantCallTarget, ConstantContractEntry};
 use bray_diagnostics::{DiagnosticBag, DiagnosticName, DiagnosticResult};
+use bray_package_interface::InterfaceConstantCode;
 use bray_source::SourceSpan;
 use bray_symbols::{
     CallableContractTemplate, CallableContractTemplateQuery, CallableDefinitionId, CallableSignatureQuery,
@@ -14,6 +15,7 @@ use super::{SourceTemplateInput, callable_template_inputs, generic_template_inpu
 use crate::compilation::{
     Compilation,
     binder::{binding_query_error, imported_declaration_template_at},
+    constant::imported_code,
 };
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -264,7 +266,19 @@ impl Compilation {
 
                 self.declared_predicate_template(callable.definition(), clause.ordinal(), cancellation)
             }
-            ConstantCallTarget::Anonymous(owner, _) => {
+            ConstantCallTarget::Code(lambda) => {
+                let Some(owner) = &self.constant_code_unit(lambda) else {
+                    let code = InterfaceConstantCode::NestedRequirement {
+                        code: lambda.ordinal,
+                        index: u32::try_from(index)
+                            .expect("a lambda expression has fewer conditions than source bytes"),
+                    };
+
+                    let address = imported_code(&binding, lambda, code)?;
+
+                    return Ok(self.imported_constant_code(address, cancellation)?.0);
+                };
+
                 let syntax = self.execution_declaration_node(owner.source().syntax())?;
 
                 let (clause, expression) = crate::compilation::binder::callable_requirement_source(syntax, index);

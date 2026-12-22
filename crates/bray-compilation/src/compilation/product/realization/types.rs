@@ -392,14 +392,6 @@ impl Compilation {
             term
         };
 
-        if !matches!(
-            values.constant_term_data(term),
-            bray_symbols::ConstantTermData::DefinitionApplication { .. }
-                | bray_symbols::ConstantTermData::TraitConstant { .. }
-        ) {
-            return self.realize_codegen_constant_argument(term);
-        }
-
         let binding_context = self.binding_context(cancellation)?;
 
         let contextual_self = instance
@@ -414,7 +406,28 @@ impl Compilation {
             None => term,
         };
 
+        if !matches!(
+            values.constant_term_data(term),
+            bray_symbols::ConstantTermData::DefinitionApplication { .. }
+                | bray_symbols::ConstantTermData::TraitConstant { .. }
+                | bray_symbols::ConstantTermData::Code(_)
+        ) {
+            return self.realize_codegen_constant_argument(term);
+        }
+
         let data = values.constant_term_data(term);
+
+        if let bray_symbols::ConstantTermData::Code(code) = data {
+            let bray_symbols::TypeData::Callable(callable) = values.type_data(code.ty) else {
+                panic!("code has a callable type: {code:?}");
+            };
+
+            let value = self.evaluated_codegen_term(term, callable.result(), instance, cancellation)?;
+
+            return values
+                .intern_constant_term(bray_symbols::ConstantTermData::Value(value))
+                .map_err(|error| FactQueryError::SemanticValueStore(error).into());
+        }
 
         let mut hint = instance.and_then(ConcreteCodegenInstance::contextual_self_witness);
 
@@ -466,12 +479,23 @@ impl Compilation {
             return Ok(*value);
         }
 
+        self.evaluated_codegen_term(term, ty, Some(instance), cancellation)
+    }
+
+    /// Returns the value of a term after the arguments of one instance replaced the generic parameters in it.
+    fn evaluated_codegen_term(
+        &self,
+        term: bray_symbols::ConstantTermId,
+        ty: TypeId,
+        instance: Option<&ConcreteCodegenInstance>,
+        cancellation: &CancellationToken,
+    ) -> Result<bray_symbols::ConstantValueId, CodegenPreparationError> {
         let binding_context = self.binding_context(cancellation)?;
 
         // The check of a program reports a constant in its own source, so only an imported body can still have one that
         // fails. Its source belongs to the dependency.
-        let span = match instance.key().template() {
-            MirUnitKey::ImportedExecutable(key) => binding_context
+        let span = match instance.map(|instance| instance.key().template()) {
+            Some(MirUnitKey::ImportedExecutable(key)) => binding_context
                 .imported_semantic_address(key.owner())
                 .map_err(binding_query_error)?
                 .and_then(|address| self.dependency_interface_input(address.interface()))
@@ -479,16 +503,9 @@ impl Compilation {
             _ => None,
         };
 
-        let term = match codegen_instance_contextual_self(&binding_context, instance)? {
-            Some((context, subject)) => values
-                .substitute_contextual_self_in_constant_term(term, context, subject)
-                .map_err(FactQueryError::SemanticValueStore)?,
-            None => term,
-        };
-
-        let ty = self.concrete_codegen_type(ty, instance.substitution(), Some(instance), cancellation)?;
-
-        let witnesses = instance.implementation_witnesses();
+        let substitution = instance.and_then(ConcreteCodegenInstance::substitution);
+        let ty = self.concrete_codegen_type(ty, substitution, instance, cancellation)?;
+        let witnesses = instance.map_or(&[][..], ConcreteCodegenInstance::implementation_witnesses);
 
         let context =
             CompilationCheckerContext::new(binding_context).with_implementation_witnesses(witnesses.iter().copied());

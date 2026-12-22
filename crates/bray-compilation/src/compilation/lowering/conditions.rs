@@ -11,8 +11,9 @@ use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticBag;
 use bray_lowering::CompileTimeUnit;
 use bray_symbols::{
-    CallableSymbolId, CheckedConstraintKind, ConstantTermId, GenericConstraintTemplate, GenericConstraintsQuery,
-    GenericDeclarationTemplateQuery, GenericOwnerId, PredicateDomain, SymbolQueryRequest, TypeId,
+    CallableSymbolId, CheckedConstraintKind, ConstantTermData, ConstantTermId, GenericConstraintTemplate,
+    GenericConstraintsQuery, GenericDeclarationTemplateQuery, GenericOwnerId, PredicateDomain, SymbolQueryRequest,
+    TypeId,
 };
 use bray_syntax::SyntaxKind;
 
@@ -106,7 +107,16 @@ impl Compilation {
 
         let term = self.symbolic_constant_term_with_cancellation(key.clone(), cancellation)?;
 
-        Ok(term.result().value().is_none() && !term.result().diagnostics().has_errors())
+        // Code that waits for generic arguments is a term too, but only names what runs.
+        let runs_code = match term.result().value() {
+            Some(term) => matches!(
+                self.semantic_value_store()?.constant_term_data(*term),
+                ConstantTermData::Code(_)
+            ),
+            None => true,
+        };
+
+        Ok(runs_code && !term.result().diagnostics().has_errors())
     }
 
     /// Whether a condition does more than read its inputs and compare numbers, so the body check could reject it.

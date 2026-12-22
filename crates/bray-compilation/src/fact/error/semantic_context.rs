@@ -372,8 +372,8 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
         }
         Fact::ImportedConstantCallableBody(address) => {
             fields.extend([
-                count_field("imported_interface", u64::from(address.interface().raw())),
-                count_field("interface_symbol", u64::from(address.symbol().raw())),
+                count_field("imported_interface", u64::from(address.declaration.interface().raw())),
+                count_field("interface_symbol", u64::from(address.declaration.symbol().raw())),
             ]);
 
             "imported_constant_callable_body"

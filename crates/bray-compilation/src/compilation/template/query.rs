@@ -86,7 +86,11 @@ impl Compilation {
         let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
 
         diagnostics.add_range(storage.result().diagnostics().clone());
-        self.add_constant_lambda_errors(bound.result().value(), &mut diagnostics, cancellation)?;
+
+        // Code that runs calls a lambda through the lambda's own template, which has these errors.
+        if !kind.runs_code() {
+            self.add_constant_lambda_errors(bound.result().value(), &mut diagnostics, cancellation)?;
+        }
 
         if diagnostics.has_errors() {
             return Ok(DiagnosticResult::new(None, diagnostics));

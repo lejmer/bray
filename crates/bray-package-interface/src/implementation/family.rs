@@ -2,7 +2,8 @@ use bray_symbols::InterfaceSymbolId;
 
 use super::model::InterfaceExecutableTemplate;
 
-/// Returns the first owner whose canonically sorted templates do not form one complete family.
+/// Returns the first owner whose canonically sorted templates do not form one complete family. A family can have no
+/// root: the initializer of a constant only runs in the compiler, and the lambda expressions in it at run time too.
 pub(crate) fn invalid_executable_template_family(
     templates: &[InterfaceExecutableTemplate],
 ) -> Option<InterfaceSymbolId> {
@@ -14,13 +15,7 @@ pub(crate) fn invalid_executable_template_family(
         let start = index;
 
         while templates.get(index).is_some_and(|template| template.owner() == owner) {
-            let template = &templates[index];
-
-            let Ok(expected) = u32::try_from(index - start) else {
-                return Some(owner);
-            };
-
-            if template.identity().raw() != expected || template.family_size() != family_size {
+            if templates[index].family_size() != family_size {
                 return Some(owner);
             }
 

@@ -24,8 +24,8 @@ pub use identity::{
     PackageImplementationTargetPropertyValue,
 };
 pub use model::{
-    InterfaceConstantCallableBody, InterfaceExecutableTemplate, InterfaceNativeBinding, InterfaceNativeBoundary,
-    InterfaceNativeBoundaryKind, PackageImplementationArtifactBuildError,
+    InterfaceConstantCallableBody, InterfaceConstantCode, InterfaceExecutableTemplate, InterfaceNativeBinding,
+    InterfaceNativeBoundary, InterfaceNativeBoundaryKind, PackageImplementationArtifactBuildError,
 };
 pub use specialization::{
     CURRENT_MIR_SCHEMA_REVISION, ImplementationExternalSymbolIdentity, ImplementationMirSchemaRevision,

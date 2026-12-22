@@ -256,7 +256,8 @@ impl Compilation {
 
         witnesses.extend(self.concrete_codegen_forwarded_constraint_witnesses(
             owner,
-            &callable,
+            callable.definition().symbol(),
+            callable.substitution(),
             &witnesses,
             cancellation,
         )?);
@@ -438,7 +439,13 @@ impl Compilation {
 
         let callable = self.normalize_codegen_callable_arguments(callable, owner, cancellation)?;
 
-        let witnesses = self.concrete_codegen_forwarded_constraint_witnesses(owner, &callable, &[], cancellation)?;
+        let witnesses = self.concrete_codegen_forwarded_constraint_witnesses(
+            owner,
+            callable.definition().symbol(),
+            callable.substitution(),
+            &[],
+            cancellation,
+        )?;
 
         self.concrete_codegen_callable(callable, witnesses, target, cancellation)
     }

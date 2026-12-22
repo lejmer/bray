@@ -81,38 +81,18 @@ impl Compilation {
                     ))
                 }
             }
-            ConstantCallTarget::Anonymous(key, Some(substitution)) => {
-                let declared = self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
+            ConstantCallTarget::Code(code) => {
+                let ty = normalizer.normalize_type(code.ty)?;
 
-                diagnostics.add_range(declared.result().diagnostics().iter().cloned());
+                let TypeData::Callable(callable) = values.type_data(ty) else {
+                    panic!("code has a callable type: {code:?}");
+                };
 
-                if diagnostics.has_errors() {
-                    None
-                } else {
-                    let template = declared
-                        .result()
-                        .value()
-                        .callable_type()
-                        .expect("anonymous body retains its checked callable type");
-
-                    let ty = super::super::template::resolved_input_type(self, template)?;
-                    let ty = values.substitute_type(ty, *substitution)?;
-                    let ty = normalizer.normalize_type(ty)?;
-                    let data = values.type_data(ty);
-
-                    let TypeData::Callable(callable) = data else {
-                        panic!("anonymous constant target retains a callable type");
-                    };
-
-                    Some(ConstantCallContract::new(
-                        callable.parameters().iter().map(|parameter| parameter.ty()),
-                        callable.result(),
-                        callable.phase_behaviors().invocation().predicate_requirements().iter().copied(),
-                    ))
-                }
-            }
-            ConstantCallTarget::Anonymous(_, None) => {
-                panic!("constant contract projection requires the selected anonymous generic context")
+                Some(ConstantCallContract::new(
+                    callable.parameters().iter().map(|parameter| parameter.ty()),
+                    callable.result(),
+                    callable.phase_behaviors().invocation().predicate_requirements().iter().copied(),
+                ))
             }
             ConstantCallTarget::Default(provider, substitution) => {
                 let checked = self.checked_default_template(*provider, cancellation)?;
@@ -242,20 +222,24 @@ impl Compilation {
         witness: Option<bray_symbols::ImplementationInstanceId>,
         cancellation: &CancellationToken,
     ) -> Result<Option<(bray_symbols::SelfTypeContext, bray_symbols::TypeId)>, FactQueryError> {
+        if let ConstantCallTarget::Code(code) = target {
+            let context = self
+                .binding_context(cancellation)?
+                .symbols()
+                .enclosing_self_type_context(code.owner);
+
+            return Ok(context.zip(code.subject));
+        }
+
         let Some(witness) = witness else {
             return Ok(None);
         };
-
-        let context = self.checker_context(cancellation)?;
 
         let symbol = match target {
             ConstantCallTarget::Declaration(callable) => callable.definition().symbol(),
             ConstantCallTarget::Default(provider, _) => provider.symbol(),
             ConstantCallTarget::Predicate(predicate) => predicate.definition().into_any(),
-            ConstantCallTarget::Anonymous(unit, _) => context
-                .symbols()
-                .symbol_for_key(unit.declared_owner())
-                .expect("anonymous invocation retains its lexical owner"),
+            ConstantCallTarget::Code(_) => unreachable!("code knows its own `Self`"),
         };
 
         self.implementation_self_context(symbol, witness, cancellation)
@@ -334,28 +318,34 @@ impl Compilation {
                     contract_argument_names(receiver, &parameters),
                 ))
             }
-            ConstantCallTarget::Anonymous(key, _) => {
-                let declaration = self.execution_declaration(key, cancellation)?;
+            ConstantCallTarget::Code(lambda) => {
+                let origin = match self.constant_code_unit(lambda) {
+                    Some(unit) => {
+                        let declaration = self.execution_declaration(&unit, cancellation)?;
 
-                let anchor = *declaration
-                    .value()
-                    .requirements()
-                    .get(index)
-                    .expect("anonymous requirement retains its source clause");
+                        let anchor = *declaration
+                            .value()
+                            .requirements()
+                            .get(index)
+                            .expect("a requirement of a lambda expression has a clause");
+
+                        Some(span(anchor))
+                    }
+                    None => None,
+                };
 
                 let values = self.semantic_value_store()?;
-                let ty = self.anonymous_callable_type(key, cancellation)?;
 
-                let TypeData::Callable(callable) = values.type_data(ty) else {
-                    panic!("anonymous callable {key:?} has a callable type");
+                let TypeData::Callable(callable) = values.type_data(lambda.ty) else {
+                    panic!("a lambda expression has a callable type: {lambda:?}");
                 };
 
                 let predicate = callable.phase_behaviors().invocation().predicate_requirements()[index];
 
                 Ok(contract_entry(
-                    Some(span(anchor)),
+                    origin,
                     predicate,
-                    contract_argument_names(false, &parameter_names(values, ty)),
+                    contract_argument_names(false, &parameter_names(values, lambda.ty)),
                 ))
             }
             ConstantCallTarget::Default(_, _) | ConstantCallTarget::Predicate(_) => {

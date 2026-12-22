@@ -121,6 +121,7 @@ pub(super) fn nonmaterializable_value_tree<C: CheckerRequestContext + ?Sized>(
             | ConstantValueKind::Complex { .. }
             | ConstantValueKind::String(_)
             | ConstantValueKind::StaticAddress(_)
+            | ConstantValueKind::Callable(_)
             | ConstantValueKind::Unit
             | ConstantValueKind::NullableAbsent => {}
         }
