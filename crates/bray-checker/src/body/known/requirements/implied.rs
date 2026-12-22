@@ -254,18 +254,18 @@ impl BodyPremises<'_> {
                 continue;
             };
 
-            for (from, met) in owners.met_values(block) {
-                let Some((term, held)) = met.into_iter().find(|(term, _)| value_name(term) == Some(name)) else {
+            for (from, met) in &*owners.met_values(block) {
+                let Some((term, held)) = met.iter().find(|(term, _)| value_name(term) == Some(name)) else {
                     continue;
                 };
 
-                let contents = self.terms.entered(from, block, std::slice::from_ref(&term));
+                let contents = self.terms.entered(*from, block, std::slice::from_ref(term));
 
                 if held.is_unknown() || contents.iter().any(|(_, contents)| self.relies_on(contents)) {
                     continue;
                 }
 
-                match value_name(&held) {
+                match value_name(held) {
                     Some(next @ (BodyValueName::Written(..) | BodyValueName::Joined(..))) => {
                         pending.extend(seen.insert(next).then_some(next));
                     }

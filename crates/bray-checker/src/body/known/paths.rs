@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use bray_bound_tree::BoundOperator;
 use bray_ir::{MirBlockId, MirOperand, MirPatternPredicate, MirPlace, MirStorageId, MirSwitchCase, MirTerminatorKind};
 use bray_symbols::{ConstantTermData, ConstantTermId, SemanticValueStoreError};
@@ -8,15 +10,12 @@ use super::find::{BlockFacts, BodyPremises, Fact};
 use super::inputs::BodyInput;
 use crate::body::dataflow::BodyLocation;
 use crate::body::facts::block_index;
-use crate::body::terms::{absent, constant_term};
+use crate::body::terms::{MetEdge, absent, constant_term};
 use crate::execution_guarantees::{decode_completion, decode_condition};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// What each name that paths meet with at a block stands for on one edge into it.
 pub(super) type MetValues = [(ExecutionCondition, ExecutionCondition)];
-
-/// The block that an edge leaves, and what the names at its target stand for on it.
-pub(super) type MetEdge = (MirBlockId, Vec<(ExecutionCondition, ExecutionCondition)>);
 
 /// A condition that held when a body started.
 pub(super) struct EntryClause {
@@ -188,7 +187,7 @@ impl BodyPremises<'_> {
 
     /// Returns the edges into a block where paths meet, with what each name that they meet with stands for on them, or
     /// `None` when a path comes in without an edge.
-    pub(super) fn met_edges(&self, block: MirBlockId) -> Option<Vec<MetEdge>> {
+    pub(super) fn met_edges(&self, block: MirBlockId) -> Option<Rc<[MetEdge]>> {
         let edges = self.terms.met_values(block);
 
         // The frame can also be abandoned for a block while it is suspended, and no terminator has that edge.

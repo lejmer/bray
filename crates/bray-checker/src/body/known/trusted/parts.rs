@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use bray_symbols::{PredicateDefinitionSymbolId, SemanticValueStoreError};
 
 use super::kept::body_name;
@@ -14,32 +16,30 @@ impl BodyPremises<'_> {
     pub(in crate::body) fn vouches(
         &self,
         known: &KnownFacts,
+        vouched: &[ExecutionCondition],
         location: BodyLocation,
         predicate: PredicateDefinitionSymbolId,
         places: &[&bray_ir::MirPlace],
     ) -> Result<bool, SemanticValueStoreError> {
         let owners = self.terms.of_owners();
-        let mut conditions = TrustedConditions::find(self, known, &owners)?;
 
         let values = places
             .iter()
             .map(|place| owners.at(location, |terms| terms.place(place)))
             .collect::<Vec<_>>();
 
-        let mut candidates = Vec::new();
-
-        for evidence in &conditions.evidence {
-            visit_parts(&evidence.condition, &mut |part| {
-                if applies(part, predicate, &values) && !candidates.contains(part) {
-                    candidates.push(part.clone());
-                }
-            });
-        }
+        // Most values have no evidence at all, which takes no proof.
+        let candidates = vouched
+            .iter()
+            .filter(|part| applies(part, predicate, &values))
+            .cloned()
+            .collect::<Vec<_>>();
 
         if candidates.is_empty() {
             return Ok(false);
         }
 
+        let mut conditions = TrustedConditions::find(self, known, &owners)?;
         let first = conditions.goals.len();
 
         conditions.goals.extend(candidates.into_iter().map(|condition| Goal {
@@ -54,6 +54,26 @@ impl BodyPremises<'_> {
         let (_, _, unproven) = conditions.prove_goals();
 
         Ok((first..conditions.goals.len()).any(|goal| !unproven.contains(&goal)))
+    }
+
+    /// Returns each trusted predicate that evidence applies to values, anywhere in the body.
+    pub(in crate::body) fn vouched(
+        &self,
+        known: &KnownFacts,
+    ) -> Result<Vec<ExecutionCondition>, SemanticValueStoreError> {
+        let owners = self.terms.of_owners();
+        let mut vouched = Vec::new();
+        let mut seen = HashSet::new();
+
+        for evidence in &TrustedConditions::find(self, known, &owners)?.evidence {
+            visit_parts(&evidence.condition, &mut |part| {
+                if matches!(part.kind(), ExecutionConditionKind::Trusted(_)) && seen.insert(part.clone()) {
+                    vouched.push(part.clone());
+                }
+            });
+        }
+
+        Ok(vouched)
     }
 }
 

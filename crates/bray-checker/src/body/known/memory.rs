@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::hash::Hash;
+use std::rc::Rc;
 
 use bray_bound_tree::{CheckedMemoryOperationKind, StorageProjection};
 use bray_ir::{
@@ -12,11 +13,10 @@ use super::find::BodyPremises;
 use super::lent::lent_operands;
 use super::operations::ContractCall;
 use super::origins::{Origin, Origins};
-use super::paths::MetEdge;
 use crate::body::dataflow::BodyLocation;
 use crate::body::loans::is_behind_reference;
 use crate::body::paths::MovePathId;
-use crate::body::terms::{BodyTerms, BodyValueName, TermsAt, created_parts};
+use crate::body::terms::{BodyTerms, BodyValueName, MetEdge, TermsAt, created_parts};
 use crate::body::writes::{WriteSet, changed_operands};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
@@ -30,7 +30,7 @@ pub(super) struct MemoryOrigins<'find, 'body> {
     /// The origins of what each location may leave in the places that it writes.
     written: HashMap<BodyLocation, Origins>,
     /// What the names that paths meet with stand for on each of the paths, by the block where they meet.
-    merges: HashMap<MirBlockId, Vec<MetEdge>>,
+    merges: HashMap<MirBlockId, Rc<[MetEdge]>>,
     /// Whether the search has seen every name that it can follow.
     has_seen_names: bool,
 }
@@ -66,7 +66,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
 
     /// Returns what the names that paths meet with at a block stand for on each of the paths.
     pub(super) fn merge(&self, block: MirBlockId) -> Option<&[MetEdge]> {
-        self.merges.get(&block).map(Vec::as_slice)
+        self.merges.get(&block).map(|edges| &**edges)
     }
 
     /// Adds the origins of every name in the body, and returns whether some are new.

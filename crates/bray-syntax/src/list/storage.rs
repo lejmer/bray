@@ -25,7 +25,7 @@ impl SyntaxList {
     }
 
     pub(crate) fn is_recovered(&self) -> bool {
-        self.node.contains_recovery(self.start)
+        self.node.contains_recovery()
     }
 
     pub(crate) const fn source(&self) -> &SourceSnapshot {

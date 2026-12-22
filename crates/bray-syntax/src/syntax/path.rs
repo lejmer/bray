@@ -4,7 +4,7 @@ use bray_source::{SourceSnapshot, TextRange, TextSize};
 
 use crate::builder::{GreenNodeBuilder, RequiredSyntaxSlot, require_token_kind};
 use crate::green::GreenNode;
-use crate::node::{GreenSourceSyntaxNode, GreenSyntaxNode, contains_recovery};
+use crate::node::{GreenSourceSyntaxNode, GreenSyntaxNode};
 use crate::{SyntaxKind, SyntaxNode, SyntaxToken};
 
 /// Dotted identifier path syntax node.
@@ -54,7 +54,7 @@ impl PathSyntax {
 
     /// Returns whether this path contains parser recovery.
     pub fn is_recovered(&self) -> bool {
-        contains_recovery(&self.node, self.start)
+        self.node.contains_recovery()
     }
 
     /// Returns identifier tokens in source order.

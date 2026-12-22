@@ -12,6 +12,23 @@ impl Range {
     pub(crate) fn new(minimum: BigInt, maximum: BigInt) -> Self {
         Self { minimum: Some(minimum), maximum: Some(maximum) }
     }
+
+    /// The range of the sums of two integers from these ranges.
+    pub(super) fn plus(&self, other: &Self) -> Self {
+        let sum = |left: &Option<BigInt>, right: &Option<BigInt>| Some(left.as_ref()? + right.as_ref()?);
+
+        Self {
+            minimum: sum(&self.minimum, &other.minimum),
+            maximum: sum(&self.maximum, &other.maximum),
+        }
+    }
+
+    pub(super) fn negated(&self) -> Self {
+        Self {
+            minimum: self.maximum.as_ref().map(|end| -end),
+            maximum: self.minimum.as_ref().map(|end| -end),
+        }
+    }
 }
 
 /// A missing end is above or below every integer.

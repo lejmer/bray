@@ -21,6 +21,8 @@ pub(crate) struct GreenNode {
 struct GreenNodeData {
     kind: SyntaxKind,
     full_width: TextSize,
+    /// Whether the children contain missing tokens or skipped syntax. Each anchor of a node asks for it.
+    contains_recovery: bool,
     children: Box<[GreenElement]>,
 }
 
@@ -32,8 +34,13 @@ impl GreenNode {
         let children = children.into_iter().collect::<Vec<_>>().into_boxed_slice();
         let full_width = full_width_for_children(&children);
 
+        let contains_recovery = children.iter().any(|child| match child {
+            GreenElement::Token(token) => token.presence.is_missing(),
+            GreenElement::Node(node) => node.kind() == SyntaxKind::SkippedSyntax || node.contains_recovery(),
+        });
+
         Self {
-            data: Arc::new(GreenNodeData { kind, full_width, children }),
+            data: Arc::new(GreenNodeData { kind, full_width, contains_recovery, children }),
         }
     }
 
@@ -117,8 +124,8 @@ impl GreenNode {
     }
 
     /// Returns whether this node contains missing tokens or skipped syntax.
-    pub(crate) fn contains_recovery(&self, start: TextSize) -> bool {
-        self.syntax_tokens(start).any(|token| token.is_missing()) || self.skipped_syntax_nodes(start).next().is_some()
+    pub(crate) fn contains_recovery(&self) -> bool {
+        self.data.contains_recovery
     }
 
     /// Returns direct child nodes with `kind` and their source starts.
