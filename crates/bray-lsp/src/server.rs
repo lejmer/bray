@@ -1,4 +1,5 @@
 mod client;
+mod documents;
 mod event_loop;
 mod requests;
 mod session;

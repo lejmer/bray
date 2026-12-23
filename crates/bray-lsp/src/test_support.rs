@@ -9,7 +9,6 @@ use bray_symbols::{PackageIdentity, ProductIdentity, ProductKind};
 use bray_target::TargetIdentity;
 use tempfile::TempDir;
 
-use crate::model::ContentChange;
 use crate::workspace::{CompilationRevision, DocumentSnapshot, Workspace, WorkspaceChange};
 
 pub(crate) struct ProjectFixture {
@@ -142,17 +141,17 @@ impl ProjectFixture {
 pub(crate) fn open_change(uri: &str, text: &str) -> WorkspaceChange {
     WorkspaceChange::Opened {
         uri: uri.to_owned(),
-        version: 1,
-        text: text.to_owned(),
+        version: SourceVersion::new(1),
+        text: Arc::from(text),
     }
 }
 
-/// The change that replaces the whole text of a document.
-pub(crate) fn replace_change(uri: &str, version: i64, text: &str) -> WorkspaceChange {
+/// The change that gives an open document a new text.
+pub(crate) fn edit_change(uri: &str, version: u64, text: &str) -> WorkspaceChange {
     WorkspaceChange::Edited {
         uri: uri.to_owned(),
-        version,
-        edits: vec![ContentChange { range: None, text: text.to_owned() }],
+        version: SourceVersion::new(version),
+        text: Arc::from(text),
     }
 }
 

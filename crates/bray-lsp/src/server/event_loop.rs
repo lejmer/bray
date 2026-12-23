@@ -106,12 +106,13 @@ pub(super) enum Event {
     ReaderFailed(io::Error),
 }
 
-/// The result of one query, without the snapshot that it was computed from.
+/// The result of one query and the snapshot that it was computed from.
 pub(super) struct CompletedTask {
     pub(super) task: u64,
     pub(super) id: Option<Value>,
-    pub(super) uri: String,
-    pub(super) revision: u64,
+    pub(super) document: DocumentSnapshot,
+    /// Whether the query was for completion.
+    pub(super) completion: bool,
     pub(super) result: Result<Value, QueryError>,
 }
 
@@ -202,14 +203,16 @@ fn spawn_reader(mut input: Box<dyn Read + Send>, sender: Sender<Event>) {
 
 fn spawn_task(task: PendingTask, renderer: DiagnosticRenderer, sender: Sender<Event>, executor: QueryExecutor) {
     std::thread::spawn(move || {
+        let completion = matches!(task.query, Query::Completion(_));
+
         let result = contain(|| executor(&task.document, task.query, renderer, &task.cancellation))
             .unwrap_or_else(|panic| Err(QueryError::Panicked(panic)));
 
         let completed = CompletedTask {
             task: task.task,
             id: task.id,
-            uri: task.document.uri,
-            revision: task.document.revision,
+            document: task.document,
+            completion,
             result,
         };
 
@@ -220,7 +223,7 @@ fn spawn_task(task: PendingTask, renderer: DiagnosticRenderer, sender: Sender<Ev
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
-    use std::io::{self, BufReader, Cursor, Read, Write};
+    use std::io::{self, BufReader, Cursor, PipeReader, PipeWriter, Read, Write};
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Condvar, Mutex};
     use std::time::Duration;
@@ -235,7 +238,7 @@ mod tests {
     use crate::protocol::{CONTENT_MODIFIED, INTERNAL_ERROR, REQUEST_CANCELLED, read_message};
     use crate::query::{Query, QueryError, execute};
     use crate::test_support::ProjectFixture;
-    use crate::workspace::{DocumentSnapshot, Workspace};
+    use crate::workspace::{DocumentSnapshot, Workspace, WorkspaceChange};
 
     const HOLD_LIMIT: Duration = Duration::from_secs(10);
 
@@ -625,6 +628,68 @@ mod tests {
         assert_eq!(response["error"]["code"], CONTENT_MODIFIED, "{response}");
     }
 
+    #[test]
+    fn completion_while_typing_comes_from_the_last_checked_text() {
+        let labels = |response: &Value| {
+            response["result"]["items"]
+                .as_array()
+                .unwrap_or_else(|| panic!("completion should list its items: {response}"))
+                .iter()
+                .map(|item| item["label"].clone())
+                .collect::<Vec<_>>()
+        };
+
+        with_held_updates(is_edit, |uri, client| {
+            client.send(&[open(
+                uri,
+                "module app;\n\nfunc main(count: i32)\n{\n    \n}\n",
+            )]);
+
+            assert_eq!(client.receive()["method"], "textDocument/publishDiagnostics");
+
+            client.send(&[
+                edit(uri, 2, "module app;\n\nfunc main(count: i32)\n{\n    c\n}\n"),
+                request(1, "textDocument/completion", position_params(uri, 4, 5)),
+            ]);
+
+            let response = client.receive();
+
+            assert_eq!(response["result"]["isIncomplete"], true, "{response}");
+            assert!(labels(&response).contains(&json!("count")), "{response}");
+        });
+    }
+
+    #[test]
+    fn completion_waits_for_the_update_after_an_edit_outside_the_word() {
+        with_held_updates(is_edit, |uri, client| {
+            client.send(&[open(
+                uri,
+                "module app;\n\nfunc main(count: i32)\n{\n    \n}\n",
+            )]);
+
+            assert_eq!(client.receive()["method"], "textDocument/publishDiagnostics");
+
+            client.send(&[
+                edit(uri, 2, "module app;\n\nfunc main(total: i32)\n{\n    t\n}\n"),
+                request(1, "textDocument/completion", position_params(uri, 4, 5)),
+                request(2, "bray/unknown", Value::Null),
+            ]);
+
+            assert_eq!(client.receive()["id"], 2, "completion should wait");
+
+            client.release_updates();
+
+            let response = client.receive_answer(1);
+
+            assert!(
+                response["result"]
+                    .as_array()
+                    .is_some_and(|items| items.iter().any(|item| item["label"] == "total")),
+                "{response}"
+            );
+        });
+    }
+
     struct BlockingAfterInput {
         input: Cursor<Vec<u8>>,
         gate: Arc<(Mutex<bool>, Condvar)>,
@@ -653,20 +718,25 @@ mod tests {
         }
     }
 
-    /// Returns the answer to a hover request after `message`, while the update that opens the document runs.
+    /// Sends a request for a document that is being opened and then `message`. Returns the answer to the request, which
+    /// must arrive before the document is open.
     fn answer_during_an_update(message: impl FnOnce(&str) -> Value) -> Value {
-        let (release, released) = crossbeam_channel::bounded::<()>(0);
+        let mut answer = Value::Null;
 
-        let work = Work {
-            execute: Arc::new(execute),
-            update: Box::new(move |workspace, changes| {
-                wait_for_release(&released);
+        with_held_updates(
+            |_| true,
+            |uri, client| {
+                client.send(&[
+                    open(uri, "module app;\n"),
+                    request(1, "textDocument/hover", position_params(uri, 0, 8)),
+                    message(uri),
+                ]);
 
-                workspace.apply(changes)
-            }),
-        };
+                answer = client.receive_answer(1);
+            },
+        );
 
-        first_answer(work, release, message)
+        answer
     }
 
     /// Returns the answer to a hover request after `message`, while its query runs and does not stop.
@@ -685,30 +755,64 @@ mod tests {
             execute(document, query, renderer, cancellation)
         });
 
-        first_answer(work, release, |uri| {
+        let mut answer = Value::Null;
+
+        with_server(work, release, |uri, client| {
+            client.send(&[
+                open(uri, "module app;\n"),
+                request(1, "textDocument/hover", position_params(uri, 0, 8)),
+            ]);
+
             started.recv_timeout(HOLD_LIMIT).expect("the server starts the query");
 
-            message(uri)
-        })
+            client.send(&[message(uri)]);
+
+            answer = client.receive_answer(1);
+        });
+
+        answer
     }
 
-    /// Opens a document, sends a hover request for it and then `message`, and returns the answer to the request.
-    ///
-    /// The client drops `release` when it has that message.
-    fn first_answer(work: Work, release: Sender<()>, message: impl FnOnce(&str) -> Value) -> Value {
+    fn is_edit(changes: &[WorkspaceChange]) -> bool {
+        changes.iter().any(|change| matches!(change, WorkspaceChange::Edited { .. }))
+    }
+
+    /// Runs a server for `talk` that holds back each update for which `holds` returns `true`, until the client releases
+    /// the updates.
+    fn with_held_updates(
+        holds: impl Fn(&[WorkspaceChange]) -> bool + Send + 'static,
+        talk: impl FnOnce(&str, &mut TestClient),
+    ) {
+        let (release, released) = crossbeam_channel::bounded::<()>(0);
+
+        let work = Work {
+            execute: Arc::new(execute),
+            update: Box::new(move |workspace, changes| {
+                if holds(&changes) {
+                    wait_for_release(&released);
+                }
+
+                workspace.apply(changes)
+            }),
+        };
+
+        with_server(work, release, talk);
+    }
+
+    /// Runs a server for `talk`. The client drops `release` at the latest when `talk` ends.
+    fn with_server(work: Work, release: Sender<()>, talk: impl FnOnce(&str, &mut TestClient)) {
         let fixture = ProjectFixture::new();
-        let uri = fixture.uri();
         let workspace = fixture.workspace();
 
         std::thread::scope(|scope| {
-            let (input, mut client) = std::io::pipe().expect("fixture opens its request pipe");
+            let (input, requests) = std::io::pipe().expect("fixture opens its request pipe");
 
-            let (output, mut server_output) = std::io::pipe().expect("fixture opens its response pipe");
+            let (responses, mut output) = std::io::pipe().expect("fixture opens its response pipe");
 
             let running = scope.spawn(move || {
                 run_event_loop(
                     Box::new(input),
-                    &mut server_output,
+                    &mut output,
                     workspace,
                     1,
                     MessageCatalogSelection::default(),
@@ -716,41 +820,22 @@ mod tests {
                 )
             });
 
-            let mut send = |messages: Vec<Value>| {
-                client.write_all(&framed(messages)).expect("client sends its messages");
+            let mut client = TestClient {
+                requests,
+                responses: BufReader::new(responses),
+                release: Some(release),
             };
 
-            send(vec![
-                open(&uri, fixture.source_text),
-                request(1, "textDocument/hover", position_params(&uri, 9, 23)),
-            ]);
+            talk(&fixture.uri(), &mut client);
 
-            send(vec![message(&uri)]);
-
-            // The server can publish the diagnostics of the document first. The pipe stays open until it has stopped.
-            let mut output = BufReader::new(output);
-
-            let response = loop {
-                let message = read_message(&mut output)
-                    .expect("server message must parse")
-                    .expect("server must reply before the transport closes");
-
-                if message["id"] == 1 {
-                    break message;
-                }
-            };
-
-            drop(release);
-
-            send(vec![notification("exit", Value::Null)]);
+            client.release_updates();
+            client.send(&[notification("exit", Value::Null)]);
 
             running
                 .join()
                 .expect("server thread returns")
                 .expect("server completes the protocol");
-
-            response
-        })
+        });
     }
 
     /// Holds a worker until the client drops its sender.
@@ -758,6 +843,40 @@ mod tests {
     /// A server that answers only after the held work still ends, and the test sees its late answer.
     fn wait_for_release(released: &Receiver<()>) {
         let _ = released.recv_timeout(HOLD_LIMIT);
+    }
+
+    struct TestClient {
+        requests: PipeWriter,
+        responses: BufReader<PipeReader>,
+        release: Option<Sender<()>>,
+    }
+
+    impl TestClient {
+        fn send(&mut self, messages: &[Value]) {
+            self.requests
+                .write_all(&framed(messages.iter().cloned()))
+                .expect("client sends its messages");
+        }
+
+        fn receive(&mut self) -> Value {
+            read_message(&mut self.responses)
+                .expect("server message must parse")
+                .expect("server must reply before the transport closes")
+        }
+
+        fn receive_answer(&mut self, id: u32) -> Value {
+            loop {
+                let message = self.receive();
+
+                if message["id"] == id {
+                    return message;
+                }
+            }
+        }
+
+        fn release_updates(&mut self) {
+            self.release = None;
+        }
     }
 
     fn work(
@@ -779,7 +898,7 @@ mod tests {
         )
     }
 
-    fn edit(uri: &str, version: i64, text: &str) -> Value {
+    fn edit(uri: &str, version: u64, text: &str) -> Value {
         notification(
             "textDocument/didChange",
             json!({ "textDocument": { "uri": uri, "version": version }, "contentChanges": [{ "text": text }] }),
