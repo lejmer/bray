@@ -734,7 +734,7 @@ fn aggregate_static_initializers_export_for_source_independent_consumers() {
 pub(super) fn static_initializer_evaluation(
     consumer: &Compilation,
     function: &str,
-) -> bray_diagnostics::DiagnosticResult<bray_checker::EvaluatedConstantCall> {
+) -> bray_diagnostics::DiagnosticResult<Option<bray_checker::EvaluatedConstantCall>> {
     let semantics = consumer
         .expression_semantics_with_cancellation(
             source_function_body_key(consumer, function),
@@ -787,7 +787,7 @@ fn static_initializer_value(consumer: &Compilation, function: &str) -> ConstantV
 
     assert!(evaluated.diagnostics().is_empty(), "{:#?}", evaluated.diagnostics());
 
-    evaluated.value().value()
+    evaluated.value().as_ref().expect("a static without errors has a value").value()
 }
 
 fn collect_integer_constants(compilation: &Compilation, value: ConstantValueId, integers: &mut Vec<u64>) {
@@ -1842,9 +1842,7 @@ fn source_and_imported_statics_can_hold_a_function() {
     let consumer = crate::test_support::compilation_with_dependencies(consumer_source, [dependency]);
 
     for checked in [&provider, &consumer] {
-        let evaluated = static_initializer_evaluation(checked, "observe");
-
-        assert!(evaluated.diagnostics().is_empty(), "{:?}", evaluated.diagnostics());
+        static_initializer_value(checked, "observe");
     }
 }
 

@@ -60,6 +60,7 @@ impl Compilation {
         Ok(evaluated.diagnostics().clone())
     }
 
+    /// Returns the value of a static. An initializer that needs code with an error has none, and that code has the report.
     pub(in crate::compilation) fn evaluate_static_initializer(
         &self,
         declaration: StaticSymbolId,
@@ -68,7 +69,7 @@ impl Compilation {
         result_type: bray_symbols::TypeId,
         limits: ConstantEvaluationLimits,
         cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<EvaluatedConstantCall>, FactQueryError> {
+    ) -> Result<DiagnosticResult<Option<EvaluatedConstantCall>>, FactQueryError> {
         let binding = self.binding_context(cancellation)?;
 
         let kind = match duration {
@@ -121,47 +122,28 @@ impl Compilation {
             (template, span)
         };
 
-        let mut diagnostics = template.diagnostics().clone();
-        let mut value = None;
+        let (template, mut diagnostics) = template.into_parts();
 
-        if !diagnostics.has_errors() {
-            let template = template
-                .value()
-                .as_ref()
-                .expect("ordinary static initialization retains its checked initializer template");
-
-            let context = self.checker_context(cancellation)?;
-
-            let resolver = CompilationConstantTemplateResolver::new(self, cancellation);
-
-            let evaluated = checker_result(evaluate_static_initializer_template(
-                &context,
-                template,
-                kind,
-                substitution,
-                result_type,
-                &resolver,
-                span.map_or_else(TemplateSource::default, |span| TemplateSource::new(span, &sources)),
-                limits,
-            ))?;
-
-            diagnostics.add_range(evaluated.diagnostics().iter().cloned());
-            value = evaluated.into_parts().0;
-        }
-
-        let value = match value {
-            Some(value) => value,
-            None => {
-                assert!(
-                    diagnostics.has_errors(),
-                    "static initialization without a value retains its source failure"
-                );
-
-                let value = self.semantic_value_store()?.intern_error_constant_value(result_type)?;
-
-                EvaluatedConstantCall::new(value, Default::default())
-            }
+        let Some(template) = template.filter(|_| !diagnostics.has_errors()) else {
+            return Ok(DiagnosticResult::new(None, diagnostics));
         };
+
+        let context = self.checker_context(cancellation)?;
+        let resolver = CompilationConstantTemplateResolver::new(self, cancellation);
+
+        let (value, errors) = checker_result(evaluate_static_initializer_template(
+            &context,
+            &template,
+            kind,
+            substitution,
+            result_type,
+            &resolver,
+            span.map_or_else(TemplateSource::default, |span| TemplateSource::new(span, &sources)),
+            limits,
+        ))?
+        .into_parts();
+
+        diagnostics.add_range(errors);
 
         Ok(DiagnosticResult::new(value, diagnostics))
     }

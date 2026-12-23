@@ -504,8 +504,14 @@ impl Compilation {
             return Err(CodegenPreparationError::Diagnostics(evaluated.diagnostics().clone()));
         }
 
+        let initial_value = evaluated
+            .value()
+            .as_ref()
+            .expect("only a program without errors is built, so its statics have values")
+            .value();
+
         let (relocations, outgoing_calls) =
-            self.codegen_static_initial_value(&initializer, evaluated.value().value(), target, cancellation)?;
+            self.codegen_static_initial_value(&initializer, initial_value, target, cancellation)?;
 
         assert!(
             outgoing_calls
@@ -518,7 +524,7 @@ impl Compilation {
             key,
             symbol,
             initializer,
-            initial_value: evaluated.value().value(),
+            initial_value,
             relocations,
             outgoing_calls,
             finalize,
