@@ -1,6 +1,7 @@
 //! Borrows that lead outside the program.
 
 use bray_diagnostics::{DiagnosticKind, DiagnosticNoteKind};
+use bray_testing::assert_goal_state_diagnostic_kind;
 
 use crate::support::fixtures::source_errors;
 use crate::test_support::compilation;
@@ -136,26 +137,32 @@ fn a_trait_member_and_a_function_type_name_external_storage() {
 
 #[test]
 fn the_help_says_how_to_keep_the_borrow_valid() {
-    for (function, expected) in [
+    for (function, kind, expected) in [
         (
             "func pass() -> &mut Holder { return named(); }",
+            DiagnosticKind::CheckingUnnamedExternalInResult,
             DiagnosticNoteKind::NameExternalInBorrows,
         ),
         (
             "func keep(pos deep: &mut Deep) { deep.holder = named(); }",
+            DiagnosticKind::CheckingStoredExternalBorrow,
             DiagnosticNoteKind::ReturnExternalBorrow,
         ),
         (
             "func keep(pos item: &u32) { named().item = item; }",
+            DiagnosticKind::CheckingInputBorrowStoredOutside,
             DiagnosticNoteKind::StoreValueWithoutBorrows,
         ),
     ] {
         let application = compilation(&format!("{DECLARATIONS}{function}"));
 
-        let notes = application
-            .check_diagnostics()
+        let diagnostics = application.check_diagnostics();
+
+        assert_goal_state_diagnostic_kind(diagnostics, kind);
+
+        let notes = diagnostics
             .iter()
-            .filter(|diagnostic| diagnostic.kind() != DiagnosticKind::CheckingUnavailableNativeLinkInput)
+            .filter(|diagnostic| diagnostic.kind() == kind)
             .flat_map(|diagnostic| diagnostic.notes())
             .map(|note| note.kind())
             .collect::<Vec<_>>();
