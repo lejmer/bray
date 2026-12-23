@@ -24,9 +24,33 @@ const STANDARD_BUFFER_FIXTURES: &[&str] = &[
 const STANDARD_ROOT_SOURCE: &str = "standard-library/std/src/std.bray";
 const STANDARD_BYTES_ROOT_SOURCE: &str = "standard-library/std/src/bytes.bray";
 const STANDARD_BYTES_SOURCE: &str = "standard-library/std/src/bytes/buffer.bray";
+const STANDARD_CHARACTER_SOURCE: &str = "standard-library/std/src/character.bray";
 const STANDARD_NUMERIC_LIMITS_SOURCE: &str = "standard-library/std/src/numeric/limits.bray";
+const STANDARD_FORMAT_ROOT_SOURCE: &str = "standard-library/std/src/format.bray";
+const STANDARD_FORMAT_OPTIONS_SOURCE: &str = "standard-library/std/src/format/options.bray";
+const STANDARD_FORMAT_ARGUMENT_SOURCE: &str = "standard-library/std/src/format/argument.bray";
+const STANDARD_FORMAT_SINK_SOURCE: &str = "standard-library/std/src/format/sink.bray";
+const STANDARD_FORMAT_INTEGER_WIDTH_SOURCE: &str = "standard-library/std/src/format/integer_width.bray";
+const STANDARD_FORMAT_RENDERING_SOURCE: &str = "standard-library/std/src/format/rendering.bray";
 const STANDARD_FORMAT_FIXTURE: &str = "xtask/fixtures/native-execution/standard-format.bray";
+const STANDARD_PLATFORM_FIXTURE: &str = "xtask/fixtures/native-execution/standard-platform.bray";
 const STANDARD_STRING_SOURCE: &str = "standard-library/std/src/string.bray";
+const STANDARD_FORMAT_FIXTURES: &[&str] = &[
+    STANDARD_ROOT_SOURCE,
+    STANDARD_MEMORY_SOURCE,
+    STANDARD_BYTES_ROOT_SOURCE,
+    STANDARD_BYTES_SOURCE,
+    STANDARD_STRING_SOURCE,
+    STANDARD_CHARACTER_SOURCE,
+    STANDARD_NUMERIC_LIMITS_SOURCE,
+    STANDARD_FORMAT_ROOT_SOURCE,
+    STANDARD_FORMAT_OPTIONS_SOURCE,
+    STANDARD_FORMAT_ARGUMENT_SOURCE,
+    STANDARD_FORMAT_SINK_SOURCE,
+    STANDARD_FORMAT_INTEGER_WIDTH_SOURCE,
+    STANDARD_FORMAT_RENDERING_SOURCE,
+    STANDARD_FORMAT_FIXTURE,
+];
 const STANDARD_MEMORY_RUNTIME_SOURCES: &[&str] = &[
     "standard-library/std/src/runtime.bray",
     "standard-library/std/src/runtime/memory.bray",
@@ -61,14 +85,11 @@ pub(super) fn audit_standard_buffer(native: NativeAuditTarget<'_>) -> Result<(),
 }
 
 pub(super) fn audit_standard_format(native: NativeAuditTarget<'_>) -> Result<(), String> {
-    super::repeatable::audit_repeatable_fixture(
-        native,
-        "bray-native-standard-format-",
-        STANDARD_FORMAT_FIXTURE,
-        0,
-        "standard formatting",
-        &[],
-    )
+    let output = BuiltFixture::build_standard_library("bray-native-standard-format-", native.target, |output| {
+        build_standard_library_fixtures(native, output, STANDARD_FORMAT_FIXTURES)
+    })?;
+
+    execute_product(output.executable(), 0, "executing standard formatting fixture")
 }
 
 pub(super) fn build_standard_library_fixtures(
@@ -154,17 +175,13 @@ pub(super) fn standard_library_compilation(
 const fn runtime_platform_sources(target: NativeTarget) -> &'static [&'static str] {
     if matches!(target, NativeTarget::X86_64WindowsMsvc | NativeTarget::Aarch64WindowsMsvc) {
         &[
-            "standard-library/std/src/platform.bray",
-            "standard-library/std/src/platform/representation.bray",
-            "standard-library/std/src/platform/status.bray",
+            STANDARD_PLATFORM_FIXTURE,
             "standard-library/std/src/platform/heap.bray",
             "standard-library/std/src/platform/heap/windows.bray",
         ]
     } else {
         &[
-            "standard-library/std/src/platform.bray",
-            "standard-library/std/src/platform/representation.bray",
-            "standard-library/std/src/platform/status.bray",
+            STANDARD_PLATFORM_FIXTURE,
             "standard-library/std/src/platform/heap.bray",
             "standard-library/std/src/platform/heap/unix.bray",
         ]

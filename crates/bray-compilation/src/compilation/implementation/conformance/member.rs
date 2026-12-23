@@ -345,8 +345,8 @@ pub(super) fn type_fulfillment_bindings(
     Ok(bindings)
 }
 
-/// Returns every other form of a constant that an implementation has for its trait, with the constant as the trait names
-/// it. A constant that needs the generic arguments of the implementation has no value to compare yet.
+/// Returns every other form of a constant that an implementation has for its trait, with the declaration that gives the
+/// constant its value there. A constant that needs the generic arguments of the implementation has no value to compare yet.
 pub(super) fn constant_names(
     context: &CompilationBindingContext<'_>,
     implementation: ImplementationSymbolId,
@@ -381,18 +381,20 @@ pub(super) fn constant_names(
             .intern_constant_term(ConstantTermData::TraitConstant { requirement: implemented, member: *member })
             .map_err(FactQueryError::SemanticValueStore)?;
 
-        // A name inside the implementation leads straight to the constant, without the implementation.
-        for selected_implementation in [None, instance.selected_implementation()] {
-            let form = values
+        let form = |selected_implementation| {
+            values
                 .intern_constant_term(ConstantTermData::DefinitionApplication {
                     definition: instance.definition(),
                     substitution: instance.substitution(),
                     selected_implementation,
                 })
-                .map_err(FactQueryError::SemanticValueStore)?;
+                .map_err(FactQueryError::SemanticValueStore)
+        };
 
-            names.insert(form, name);
-        }
+        let declaration = form(instance.selected_implementation())?;
+
+        // A name inside the implementation leads straight to the constant, without the implementation.
+        names.extend([(name, declaration), (form(None)?, declaration)]);
     }
 
     Ok(names)
