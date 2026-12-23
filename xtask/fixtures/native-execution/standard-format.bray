@@ -1,5 +1,13 @@
-module std.format;
+module standard_format;
 
+using std.format;
+using std.format.BooleanFormat;
+using std.format.ByteSinkFormatting;
+using std.format.CharacterFormat;
+using std.format.I32Format;
+using std.format.StringFormat;
+using std.format.U8Format;
+using std.format.U32Format;
 using std.memory;
 
 func matches_text_at(pos bytes: &[u8], pos expected: &string, offset: usize) -> bool
@@ -32,7 +40,7 @@ func matches_text_at(pos bytes: &[u8], pos expected: &string, offset: usize) -> 
 
 func main() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut sink: ByteSink = try ByteSink(capacity = 81);
+    let mut sink: std.format.ByteSink = try std.format.ByteSink(capacity = 81);
     let separator: string = "|";
     let greeting: string = "Hello, world!";
     let truth: bool = true;
@@ -48,136 +56,142 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
     let character: char = '\u{3bb}';
     let escaped_character: char = '\n';
 
-    try Argument<string>(&greeting).write_to<ByteSink>(&mut sink);
-    try Argument<string>(&separator).write_to<ByteSink>(&mut sink);
+    try std.format.Argument<string>(&greeting).write_to<std.format.ByteSink>(&mut sink);
+    try std.format.Argument<string>(&separator).write_to<std.format.ByteSink>(&mut sink);
 
-    let centered: Options = Options(
-        radix = Decimal,
+    let centered: std.format.Options = std.format.Options(
+        radix = std.format.Radix.Decimal,
         precision = 0,
         width = 7,
-        alignment = Center,
-        sign = NegativeOnly,
-        escaping = Raw,
+        alignment = std.format.Alignment.Center,
+        sign = std.format.Sign.NegativeOnly,
+        escaping = std.format.Escaping.Raw,
     );
 
-    try Argument<bool>(&truth, options = centered).write_to<ByteSink>(&mut sink);
-    try Argument<string>(&separator).write_to<ByteSink>(&mut sink);
-    try Argument<i32>(&decimal).write_to<ByteSink>(&mut sink);
-    try Argument<string>(&separator).write_to<ByteSink>(&mut sink);
+    try std.format.Argument<bool>(&truth, options = centered).write_to<std.format.ByteSink>(&mut sink);
+    try std.format.Argument<string>(&separator).write_to<std.format.ByteSink>(&mut sink);
+    try std.format.Argument<i32>(&decimal).write_to<std.format.ByteSink>(&mut sink);
+    try std.format.Argument<string>(&separator).write_to<std.format.ByteSink>(&mut sink);
 
-    let binary_options: Options = Options(
-        radix = Binary,
+    let binary_options: std.format.Options = std.format.Options(
+        radix = std.format.Radix.Binary,
         precision = 0,
         width = 0,
-        alignment = Right,
-        sign = NegativeOnly,
-        escaping = Raw,
+        alignment = std.format.Alignment.Right,
+        sign = std.format.Sign.NegativeOnly,
+        escaping = std.format.Escaping.Raw,
     );
 
-    try Argument<u8>(&binary, options = binary_options).write_to<ByteSink>(&mut sink);
-    try Argument<string>(&separator).write_to<ByteSink>(&mut sink);
+    try std.format.Argument<u8>(&binary, options = binary_options).write_to<std.format.ByteSink>(&mut sink);
+    try std.format.Argument<string>(&separator).write_to<std.format.ByteSink>(&mut sink);
 
-    let octal_options: Options = Options(
-        radix = Octal,
+    let octal_options: std.format.Options = std.format.Options(
+        radix = std.format.Radix.Octal,
         precision = 0,
         width = 0,
-        alignment = Right,
-        sign = NegativeOnly,
-        escaping = Raw,
+        alignment = std.format.Alignment.Right,
+        sign = std.format.Sign.NegativeOnly,
+        escaping = std.format.Escaping.Raw,
     );
 
-    try Argument<u8>(&octal, options = octal_options).write_to<ByteSink>(&mut sink);
-    try Argument<string>(&separator).write_to<ByteSink>(&mut sink);
+    try std.format.Argument<u8>(&octal, options = octal_options).write_to<std.format.ByteSink>(&mut sink);
+    try std.format.Argument<string>(&separator).write_to<std.format.ByteSink>(&mut sink);
 
-    let lowercase_options: Options = Options(
-        radix = HexadecimalLowercase,
+    let lowercase_options: std.format.Options = std.format.Options(
+        radix = std.format.Radix.HexadecimalLowercase,
         precision = 0,
         width = 0,
-        alignment = Right,
-        sign = NegativeOnly,
-        escaping = Raw,
+        alignment = std.format.Alignment.Right,
+        sign = std.format.Sign.NegativeOnly,
+        escaping = std.format.Escaping.Raw,
     );
 
-    try Argument<u8>(&hexadecimal_lowercase, options = lowercase_options).write_to<ByteSink>(&mut sink);
+    try std.format.Argument<u8>(&hexadecimal_lowercase, options = lowercase_options).write_to<std.format.ByteSink>(
+        &mut sink
+    );
 
-    try Argument<string>(&separator).write_to<ByteSink>(&mut sink);
+    try std.format.Argument<string>(&separator).write_to<std.format.ByteSink>(&mut sink);
 
-    let uppercase_options: Options = Options(
-        radix = HexadecimalUppercase,
+    let uppercase_options: std.format.Options = std.format.Options(
+        radix = std.format.Radix.HexadecimalUppercase,
         precision = 4,
         width = 7,
-        alignment = Right,
-        sign = Always,
-        escaping = Raw,
+        alignment = std.format.Alignment.Right,
+        sign = std.format.Sign.Always,
+        escaping = std.format.Escaping.Raw,
     );
 
-    try Argument<u32>(&hexadecimal_uppercase, options = uppercase_options).write_to<ByteSink>(&mut sink);
+    try std.format.Argument<u32>(&hexadecimal_uppercase, options = uppercase_options).write_to<std.format.ByteSink>(
+        &mut sink
+    );
 
-    try Argument<string>(&separator).write_to<ByteSink>(&mut sink);
+    try std.format.Argument<string>(&separator).write_to<std.format.ByteSink>(&mut sink);
 
-    let negative_options: Options = Options(
-        radix = Binary,
+    let negative_options: std.format.Options = std.format.Options(
+        radix = std.format.Radix.Binary,
         precision = 8,
         width = 12,
-        alignment = Left,
-        sign = NegativeOnly,
-        escaping = Raw,
+        alignment = std.format.Alignment.Left,
+        sign = std.format.Sign.NegativeOnly,
+        escaping = std.format.Escaping.Raw,
     );
 
-    try Argument<i32>(&negative, options = negative_options).write_to<ByteSink>(&mut sink);
+    try std.format.Argument<i32>(&negative, options = negative_options).write_to<std.format.ByteSink>(&mut sink);
 
-    try Argument<string>(&separator).write_to<ByteSink>(&mut sink);
+    try std.format.Argument<string>(&separator).write_to<std.format.ByteSink>(&mut sink);
 
-    let spaced_options: Options = Options(
-        radix = Decimal,
+    let spaced_options: std.format.Options = std.format.Options(
+        radix = std.format.Radix.Decimal,
         precision = 0,
         width = 0,
-        alignment = Right,
-        sign = Space,
-        escaping = Raw,
+        alignment = std.format.Alignment.Right,
+        sign = std.format.Sign.Space,
+        escaping = std.format.Escaping.Raw,
     );
 
-    try Argument<u8>(&spaced, options = spaced_options).write_to<ByteSink>(&mut sink);
-    try Argument<string>(&separator).write_to<ByteSink>(&mut sink);
+    try std.format.Argument<u8>(&spaced, options = spaced_options).write_to<std.format.ByteSink>(&mut sink);
+    try std.format.Argument<string>(&separator).write_to<std.format.ByteSink>(&mut sink);
 
-    let aligned_options: Options = Options(
-        radix = Decimal,
+    let aligned_options: std.format.Options = std.format.Options(
+        radix = std.format.Radix.Decimal,
         precision = 0,
         width = 5,
-        alignment = Left,
-        sign = NegativeOnly,
-        escaping = Raw,
+        alignment = std.format.Alignment.Left,
+        sign = std.format.Sign.NegativeOnly,
+        escaping = std.format.Escaping.Raw,
     );
 
-    try Argument<string>(&aligned, options = aligned_options).write_to<ByteSink>(&mut sink);
+    try std.format.Argument<string>(&aligned, options = aligned_options).write_to<std.format.ByteSink>(&mut sink);
 
-    try Argument<string>(&separator).write_to<ByteSink>(&mut sink);
+    try std.format.Argument<string>(&separator).write_to<std.format.ByteSink>(&mut sink);
 
-    let escaped_text_options: Options = Options(
-        radix = Decimal,
+    let escaped_text_options: std.format.Options = std.format.Options(
+        radix = std.format.Radix.Decimal,
         precision = 0,
         width = 0,
-        alignment = Right,
-        sign = NegativeOnly,
-        escaping = Quoted,
+        alignment = std.format.Alignment.Right,
+        sign = std.format.Sign.NegativeOnly,
+        escaping = std.format.Escaping.Quoted,
     );
 
-    try Argument<string>(&escaped, options = escaped_text_options).write_to<ByteSink>(&mut sink);
+    try std.format.Argument<string>(&escaped, options = escaped_text_options).write_to<std.format.ByteSink>(&mut sink);
 
-    try Argument<string>(&separator).write_to<ByteSink>(&mut sink);
-    try Argument<char>(&character).write_to<ByteSink>(&mut sink);
-    try Argument<string>(&separator).write_to<ByteSink>(&mut sink);
+    try std.format.Argument<string>(&separator).write_to<std.format.ByteSink>(&mut sink);
+    try std.format.Argument<char>(&character).write_to<std.format.ByteSink>(&mut sink);
+    try std.format.Argument<string>(&separator).write_to<std.format.ByteSink>(&mut sink);
 
-    let escaped_character_options: Options = Options(
-        radix = Decimal,
+    let escaped_character_options: std.format.Options = std.format.Options(
+        radix = std.format.Radix.Decimal,
         precision = 0,
         width = 0,
-        alignment = Right,
-        sign = NegativeOnly,
-        escaping = Quoted,
+        alignment = std.format.Alignment.Right,
+        sign = std.format.Sign.NegativeOnly,
+        escaping = std.format.Escaping.Quoted,
     );
 
-    try Argument<char>(&escaped_character, options = escaped_character_options).write_to<ByteSink>(&mut sink);
+    try std.format.Argument<char>(&escaped_character, options = escaped_character_options).write_to<
+        std.format.ByteSink
+    >(&mut sink);
 
     let formatted: &[u8] = sink.as_bytes();
 
