@@ -19,8 +19,7 @@ trusted internal func worker_context(pos scope: &bray.runtime.bootstrap.worker.S
     )
     ensures(
         trusted bray.runtime.bootstrap.worker.scope_live(owner = &scope.marker),
-        trusted context_owned(owner = &result),
-        result.allocation matches none
+        trusted context_owned(owner = &result)
     )
 {
     let value = scope;
@@ -31,7 +30,6 @@ trusted internal func worker_context(pos scope: &bray.runtime.bootstrap.worker.S
 
     return
     {
-        allocation = none,
         binding = internal std.memory.store_without_cleanup<(Binding?)>(installed),
         attachment = internal std.memory.store_without_cleanup<(bray.runtime.bootstrap.host.attachment.Owner?)>(none),
         previous = internal std.memory.store_without_cleanup<(bray.runtime.bootstrap.host.ExecutionOwner?)>(none),
@@ -102,30 +100,25 @@ trusted internal func create_worker_context(
         }
     };
 
-    let allocation = match consume bray.runtime.bootstrap.heap.try_allocation(
-        std.memory.stride_of<Context>(),
-        align = std.memory.align_of<Context>()
-    )
-    {
-        case ?allocated { yield allocated; }
-        case none
-        {
-            trusted finish_native_provider_option(provider);
+    let memory = bray.runtime.bootstrap.heap.value_memory<Context>();
 
-            return
-            {
-                stage = 6,
-                category = 1,
-                native_code = 0
-            };
-        }
-    };
+    if std.memory.is_null<Context>(memory.address)
+    {
+        trusted finish_native_provider_option(provider);
+
+        return
+        {
+            stage = 6,
+            category = 1,
+            native_code = 0
+        };
+    }
 
     // Publish the complete binding with its context. The context's existing
     // retirement path also owns rollback if native installation fails.
     let value = trusted worker_context(scope, trusted pin_binding(trusted pin(owner)));
 
-    let execution = trusted initialize_context(allocation, value);
+    let execution = trusted initialize_context(memory, value);
     let bound = bray.runtime.bootstrap.host.execution_context(execution.resource.address);
 
     match consume bound

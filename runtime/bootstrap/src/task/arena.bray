@@ -22,7 +22,6 @@ internal struct ArenaReference
 
 internal struct Arena
 {
-    allocation: std.memory.RawAllocation;
     references: core.atomic.Atomic<usize>;
     identity: u64;
     entries: Uninit<Entries>;
@@ -59,16 +58,14 @@ trusted internal func create_arena() -> ArenaReference?
         active = true
     }
     {
-        let allocation = match consume bray.runtime.bootstrap.heap.try_allocation(
-            std.memory.stride_of<Arena>(),
-            align = std.memory.align_of<Arena>()
-        )
-        {
-            case ?backing { yield backing; }
-            case none { return none; }
-        };
+        let memory = bray.runtime.bootstrap.heap.value_memory<Arena>();
 
-        let retained_arena = trusted initialize_arena(allocation, identity);
+        if std.memory.is_null<Arena>(memory.address)
+        {
+            return none;
+        }
+
+        let retained_arena = trusted initialize_arena(memory, identity);
 
         arena_admission.active = false;
 
@@ -97,36 +94,20 @@ internal struct ArenaAdmission
     }
 }
 
-trusted internal func initialize_arena(pos allocation: std.memory.RawAllocation, pos identity: u64) -> ArenaReference
+trusted internal func initialize_arena(pos memory: core.memory.OwnedPointer<Arena>, pos identity: u64) -> ArenaReference
     requires(
         identity != 0,
-        allocation.bytes == std.memory.stride_of<Arena>(),
-        allocation.align == std.memory.align_of<Arena>(),
-        trusted core.memory.valid_write<u8>(pointer = allocation.pointer.address, count = allocation.bytes)
+        trusted core.memory.valid_write<Arena>(pointer = memory.address, count = 1),
+        trusted core.memory.aligned_for<Arena>(pointer = memory.address)
     )
     ensures(trusted arena_retained(owner = &result))
-    uses(raw_memory, unchecked_init, layout_reinterpret)
+    uses(raw_memory, unchecked_init)
 {
-    let pointer = trusted std.memory.reinterpret<Arena, u8>(allocation.pointer.address);
-
-    let permit = trusted lambda(pos allocation: &std.memory.RawAllocation, pos pointer: DataPointer<Arena>)
-        requires(
-            allocation.bytes == std.memory.stride_of<Arena>(),
-            allocation.align == std.memory.align_of<Arena>(),
-            trusted core.memory.valid_write<u8>(pointer = allocation.pointer.address, count = allocation.bytes)
-        )
-        ensures(
-            trusted core.memory.valid_write<Arena>(pointer = pointer, count = 1),
-            trusted core.memory.aligned_for<Arena>(pointer = pointer)
-        )
-        executes(pure, total) {};
-
-    trusted permit(&allocation, pointer);
+    let pointer = memory.address;
 
     trusted std.memory.write<Arena>(
         pointer,
         {
-            allocation = allocation,
             references = core.atomic.initialize<usize>(1),
             identity = identity,
             entries = internal std.memory.store_without_cleanup<Entries>(
@@ -310,6 +291,8 @@ trusted internal func release_arena(pos owner: ArenaReference)
         return;
     }
 
+    let pointer = owner.pointer.address;
+
     // Keep the domain acquisition until the arena's physical cleanup has finished.
     with arena_admission = ArenaAdmission
     {
@@ -338,6 +321,8 @@ trusted internal func release_arena(pos owner: ArenaReference)
                 trusted core.target.abort();
             }
         }
+
+        bray.runtime.bootstrap.heap.free_value_memory<Arena>(pointer);
     }
 }
 

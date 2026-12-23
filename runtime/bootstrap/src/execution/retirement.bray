@@ -172,14 +172,10 @@ trusted internal func retire_driver(pos owner: bray.runtime.bootstrap.host.Execu
     };
 
     let retired = trusted std.memory.read<Context>(pointer);
-
-    if retired.allocation matches none
-    {
-        trusted core.target.abort();
-    }
-
     let status = trusted retire_driver_resources(attachment, previous, identity);
     _ = retired;
+
+    bray.runtime.bootstrap.heap.free_value_memory<Context>(pointer);
 
     return status;
 }
