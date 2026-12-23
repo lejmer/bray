@@ -5,6 +5,8 @@ use bray_ir::{
     MirUnit, MirValueId,
 };
 
+use super::returned::value_uses;
+
 /// Reports that their producers write straight into the storage that first receives
 /// them, so the intermediate report storage or block parameter is never materialized.
 #[derive(Default)]
@@ -153,39 +155,20 @@ fn forward_parameters(
     is_report: &impl Fn(bray_symbols::TypeId) -> bool,
     forwarded: &mut ForwardedReports,
 ) {
-    let mut uses = BTreeMap::<MirValueId, usize>::new();
+    let uses = value_uses(unit);
 
     // Storages read or written by terminators whose edges enter each block.
     let mut entering = BTreeMap::<MirBlockId, BTreeSet<MirStorageId>>::new();
 
-    let mut count = |operand: &MirOperand| {
-        if let MirOperand::Value(value) = operand {
-            *uses.entry(*value).or_default() += 1;
-        }
-    };
-
     for block in unit.blocks() {
-        for operation in block.operations() {
-            unit.operation(*operation)
-                .expect("MIR block retains its operations")
-                .kind()
-                .for_each_operand(&mut count);
-        }
-
         let terminator = block.terminator().kind();
         let mut storages = BTreeSet::new();
-
-        terminator.for_each_input(&mut count);
 
         bray_ir::for_each_terminator_storage(terminator, |storage| {
             storages.insert(storage);
         });
 
         terminator.for_each_edge(|edge| {
-            for argument in edge.arguments() {
-                argument.for_each_operand(&mut count);
-            }
-
             entering.entry(edge.target()).or_default().extend(storages.iter().copied());
         });
     }
@@ -314,32 +297,7 @@ fn carried_destination(
 }
 
 fn forward_constructions(unit: &MirUnit, forwarded: &mut ForwardedReports) {
-    let mut uses = BTreeMap::<MirValueId, usize>::new();
-
-    let mut count = |operand: &MirOperand| {
-        if let MirOperand::Value(value) = operand {
-            *uses.entry(*value).or_default() += 1;
-        }
-    };
-
-    for block in unit.blocks() {
-        for operation in block.operations() {
-            unit.operation(*operation)
-                .expect("MIR block retains its operations")
-                .kind()
-                .for_each_operand(&mut count);
-        }
-
-        let terminator = block.terminator().kind();
-
-        terminator.for_each_input(&mut count);
-
-        terminator.for_each_edge(|edge| {
-            for argument in edge.arguments() {
-                argument.for_each_operand(&mut count);
-            }
-        });
-    }
+    let uses = value_uses(unit);
 
     for (id, block) in unit.blocks_with_ids() {
         let operations = block.operations();
@@ -364,7 +322,7 @@ fn forward_constructions(unit: &MirUnit, forwarded: &mut ForwardedReports) {
             // The block's direct panic to the caller holds every use of the report.
             let direct = match terminator {
                 MirTerminatorKind::Panic { report, .. } => {
-                    report == &value && super::super::edge::direct_panic(unit, terminator)
+                    report == &value && super::super::propagation::direct_panic(unit, terminator)
                 }
                 MirTerminatorKind::PropagatePanic { report, .. } => report == &value,
                 _ => false,

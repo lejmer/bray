@@ -156,6 +156,10 @@ impl<'context> UnitTranslator<'context, '_, '_, '_> {
                     self.builder
                         .build_struct_gep(outcome_type, outcome, 2, &format!("storage.{}", id.slot())),
                 )?
+            } else if self.returned_results.contains_storage(id)
+                && let Some(result) = self.result_storage(storage.ty())
+            {
+                result
             } else {
                 llvm(self.builder.build_alloca(ty, &format!("storage.{}", id.slot())))?
             };

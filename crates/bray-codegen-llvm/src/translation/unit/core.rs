@@ -182,6 +182,9 @@ pub(crate) struct UnitTranslator<'context, 'module, 'request, 'types> {
     pub(super) checked_call_operations: BTreeSet<MirOperationId>,
     pub(super) forwarded_reports: super::forwarding::ForwardedReports,
     pub(super) resident_report: Option<super::forwarding::ResidentReport>,
+    pub(super) returned_results: super::forwarding::ReturnedResults,
+    /// The storage that the next call writes its result into instead of a temporary.
+    pub(super) call_result: Option<PointerValue<'context>>,
     pub(super) local_call_outcome: Option<PointerValue<'context>>,
     pub(super) local_outcome_aliases: BTreeSet<MirStorageId>,
     pub(super) unobservable_shields: BTreeSet<bray_ir::MirOperationId>,
@@ -242,6 +245,33 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 .resident_report
                 .as_ref()
                 .is_some_and(|resident| resident.storage() == place.storage())
+    }
+
+    /// Returns where the caller receives the result, when a returned part with this type can rest there.
+    pub(super) fn result_storage(&self, ty: bray_symbols::TypeId) -> Option<PointerValue<'context>> {
+        let bray_codegen::CodegenResultMapping::Indirect { pointee, .. } = self.signature.result() else {
+            return None;
+        };
+
+        // Another calling convention can have other rules for the storage of its result.
+        (self.signature.abi() == bray_symbols::CallableAbi::Bray
+            && self.equivalent_codegen_layout(ty, *pointee).is_some())
+        .then(|| {
+            self.function
+                .get_first_param()
+                .and_then(super::support::pointer_value)
+                .expect("an indirect result has its storage parameter")
+        })
+    }
+
+    /// Returns the storage of the result when this value rests there.
+    pub(super) fn returned_value_storage(&self, value: MirValueId) -> Option<PointerValue<'context>> {
+        let ty = self.unit.value(value).expect("a returned value has its checked type").ty();
+
+        self.returned_results
+            .contains_value(value)
+            .then(|| self.result_storage(ty))
+            .flatten()
     }
 
     pub(super) fn type_mapping(&self, ty: bray_symbols::TypeId) -> Option<&'request CodegenTypeMapping> {
@@ -371,6 +401,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             checked_call_operations,
             forwarded_reports,
             resident_report,
+            returned_results: super::forwarding::returned_results(unit),
+            call_result: None,
             local_call_outcome: None,
             local_outcome_aliases,
             unobservable_shields,
@@ -462,6 +494,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             checked_call_operations,
             forwarded_reports: super::forwarding::ForwardedReports::default(),
             resident_report: None,
+            returned_results: super::forwarding::ReturnedResults::default(),
+            call_result: None,
             local_call_outcome: None,
             local_outcome_aliases: BTreeSet::new(),
             unobservable_shields: BTreeSet::new(),

@@ -502,6 +502,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         }
 
         if let Some(layout) = self.equivalent_codegen_layout(source, target) {
+            if self.types.is_address_value(source)? && self.types.is_address_value(target)? {
+                return Ok(value);
+            }
+
             let storage = self.aligned_alloca(source, layout.alignment().get(), "convert.representation")?;
 
             self.store_value(storage, value, source)?;
@@ -544,7 +548,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         }
     }
 
-    fn equivalent_codegen_layout(
+    pub(super) fn equivalent_codegen_layout(
         &self,
         source: bray_symbols::TypeId,
         target: bray_symbols::TypeId,
