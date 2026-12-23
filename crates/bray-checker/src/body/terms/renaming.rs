@@ -1,15 +1,15 @@
 use bray_bound_tree::StorageProjection;
-use bray_ir::{MirPlace, MirProjection, MirProjectionKind, MirStorageId};
+use bray_ir::{MirOperation, MirPlace, MirProjection, MirProjectionKind, MirStorageId};
 use bray_symbols::{TypeData, TypeId};
 use num_bigint::BigInt;
 
 use super::analysis::{Reading, TermAnalysis, TermState};
 use super::borrowing::leads_to_borrow;
-use super::names::{BodyValueName, borrow_name};
+use super::names::{BodyValueName, borrow_name, slot};
 use super::written::WrittenLoan;
 use crate::body::dataflow::BodyLocation;
 use crate::body::known::integer;
-use crate::body::loans::{LoanOrigin, is_behind_reference};
+use crate::body::loans::{LoanId, LoanOrigin, is_behind_reference};
 use crate::body::parts::component;
 use crate::body::paths::MovePathId;
 use crate::execution_guarantees::parts::{TermStep, part_of, with_elements, with_part, with_step};
@@ -35,7 +35,7 @@ struct Referent {
     ty: TypeId,
     /// How many projections come after the last one that terms can name.
     rest: usize,
-    /// The borrows with a name that lead from the reference to the root.
+    /// The borrows with a name that lead from the reference to the place.
     borrows: Vec<BodyValueName>,
 }
 
@@ -102,7 +102,7 @@ fn with_borrows(term: ExecutionCondition, other: &ExecutionCondition) -> Executi
 impl TermAnalysis<'_> {
     /// Renames what other code may have changed at a location.
     pub(super) fn rename_reached(&self, state: &mut TermState, location: BodyLocation) {
-        self.rename_borrowed(state, location, &[]);
+        self.rename_borrowed(state, location, Vec::new());
         self.rename_places(state, location, self.reach().exposed(location));
     }
 
@@ -117,7 +117,9 @@ impl TermAnalysis<'_> {
             if place.projections().is_empty() {
                 self.store(state, location, self.facts.move_paths().root(place.storage()), None);
             } else {
-                self.rename_place(state, location, place.storage(), place.projections(), Written::default());
+                let written = Written::default();
+
+                self.rename_place(state, location, place.storage(), place.projections(), written, &mut Vec::new());
             }
         }
     }
@@ -134,9 +136,10 @@ impl TermAnalysis<'_> {
         stored: Option<&ExecutionCondition>,
     ) {
         let written = Written { stored, route: Route::Direct, ..Written::default() };
+        let mut followed = Vec::new();
 
-        if let Some(followed) = self.rename_place(state, location, storage, projections, written) {
-            self.rename_borrowed(state, location, &followed);
+        if !self.rename_place(state, location, storage, projections, written, &mut followed) {
+            self.rename_borrowed(state, location, followed);
         }
     }
 
@@ -157,7 +160,7 @@ impl TermAnalysis<'_> {
         if is_named {
             let written = Written { stored, route: Route::Direct, ..Written::default() };
 
-            self.rename_place(state, location, storage, projections, written);
+            self.rename_place(state, location, storage, projections, written, &mut Vec::new());
         }
 
         is_named
@@ -167,26 +170,27 @@ impl TermAnalysis<'_> {
     /// and those can't read atomic or guarded storage, so a write through a shared borrow changes no contents that terms
     /// name. It can still end what a trusted requirement says about their owner.
     ///
-    /// The places of the `followed` borrows already have what the write leaves there.
-    pub(super) fn rename_borrowed(&self, state: &mut TermState, location: BodyLocation, followed: &[BodyValueName]) {
-        for written in self.reach().written(location) {
-            let WrittenLoan { kept, is_settled, is_shared, changed, route, .. } = written;
+    /// The `followed` borrows led to places that already have what the write leaves there, and nothing else in the places
+    /// of these borrows changes. The same goes for a borrow of a value that the code only gets something inside of.
+    pub(super) fn rename_borrowed(
+        &self,
+        state: &mut TermState,
+        location: BodyLocation,
+        mut followed: Vec<BodyValueName>,
+    ) {
+        let known = followed.len();
+        let (around, given): (Vec<_>, Vec<_>) = self.reach().written(location).iter().partition(|loan| loan.is_inside);
+
+        for written in given.into_iter().chain(around) {
+            let WrittenLoan { loan, kept, is_settled, is_shared, is_inside, changed, route, .. } = written;
 
             if *is_shared && self.reading == Reading::Contents {
                 continue;
             }
 
-            let loan = self.body.loans.loan(written.loan);
+            let known = if *is_inside { followed.len() } else { known };
 
-            let name = match loan.origin() {
-                LoanOrigin::Borrow(borrow) => Some(BodyValueName::Reborrow(borrow)),
-                LoanOrigin::Lent(_) => {
-                    Some(BodyValueName::MovedInput(self.facts.move_paths().root(loan.place().storage())))
-                }
-                _ => None,
-            };
-
-            if name.is_some_and(|name| followed.contains(&name)) {
+            if self.is_followed(state, *loan, &followed[..known]) {
                 continue;
             }
 
@@ -204,14 +208,38 @@ impl TermAnalysis<'_> {
                     route: *route,
                     ..Written::default()
                 },
+                &mut followed,
             );
         }
     }
 
+    /// Whether a loan is of one of the `followed` borrows, or of a place around the place of one.
+    fn is_followed(&self, state: &TermState, loan: LoanId, followed: &[BodyValueName]) -> bool {
+        let paths = self.facts.move_paths();
+        let loan = self.body.loans.loan(loan);
+
+        let operation = match loan.origin() {
+            LoanOrigin::Borrow(operation) => operation,
+            LoanOrigin::Lent(_) => {
+                return followed.contains(&BodyValueName::MovedInput(paths.root(loan.place().storage())));
+            }
+            _ => return false,
+        };
+
+        let result = self.unit.operation(operation).and_then(MirOperation::result);
+        let name = result.and_then(|result| borrow_name(state.values[slot(result.slot())].as_ref()?));
+
+        followed.iter().any(|followed| match (*followed, name) {
+            (BodyValueName::Borrow(path), Some(BodyValueName::Borrow(around))) => {
+                std::iter::successors(Some(path), |path| paths.parent(*path)).any(|path| path == around)
+            }
+            (followed, _) => followed == BodyValueName::Reborrow(operation),
+        })
+    }
+
     /// Gives a place what a write leaves there, or else a new name. Where terms can't name the place, the whole storage
-    /// on the way to it gets the new name.
-    ///
-    /// Returns `None` when nothing else names the place, and otherwise the borrows of the body that terms followed there.
+    /// on the way to it gets the new name. Adds the borrows of the body that terms followed there to `followed`, and
+    /// returns whether nothing else names the place.
     fn rename_place(
         &self,
         state: &mut TermState,
@@ -219,11 +247,12 @@ impl TermAnalysis<'_> {
         storage: MirStorageId,
         projections: &[MirProjection],
         written: Written<'_>,
-    ) -> Option<Vec<BodyValueName>> {
+        followed: &mut Vec<BodyValueName>,
+    ) -> bool {
         // Terms say nothing about what a raw pointer addresses, so a write there changes none. The trusted code that
         // made a borrow of it established that it doesn't overlap storage that terms name.
         if self.behind_raw_pointer(projections) {
-            return None;
+            return true;
         }
 
         let Some(referent) = self.referent(state, storage, projections, written.route.outdated()) else {
@@ -235,10 +264,12 @@ impl TermAnalysis<'_> {
                 self.store(state, location, root, None);
             }
 
-            return Some(Vec::new());
+            return false;
         };
 
         let root = referent.root;
+
+        followed.extend(&referent.borrows);
 
         // The changed part is what it would be in a new value of the whole, which tells apart the parts that one
         // location changes. A union keeps its active variant, because a value can't hold a borrow of a whole that it
@@ -299,7 +330,7 @@ impl TermAnalysis<'_> {
 
         self.replace(state, root, &referent.whole, whole);
 
-        (!referent.followed).then_some(referent.borrows)
+        referent.followed
     }
 
     /// Returns where the terms say what a place holds, when they can name it. The indices in the last `outdated`
@@ -406,7 +437,7 @@ impl TermAnalysis<'_> {
             exact: !slice && count == behind.len(),
             ty: last.result_type(),
             rest: behind.len() - count,
-            borrows: Vec::new(),
+            borrows: borrowed.map(BodyValueName::Borrow).into_iter().collect(),
         })
     }
 

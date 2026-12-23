@@ -1,9 +1,10 @@
+use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use bray_bound_tree::StorageProjection;
 use bray_checker::body::{KeptParts, SharedChanges};
-use bray_ir::{MirOperationKind, MirProjection, MirProjectionKind, MirUnit};
+use bray_ir::{MirOperationKind, MirProjection, MirProjectionKind, MirStorageKind, MirUnit};
 use bray_symbols::{BorrowKind, DeclaredStorageShape, TypeData, TypeId};
 
 use super::super::Compilation;
@@ -13,7 +14,7 @@ use super::borrows::TypeContents;
 use crate::compilation::binder::binding_query_error;
 use crate::fact::{CancellationToken, FactQueryError};
 
-/// The immutable fields of the structs that a body lends out mutably.
+/// What stays in the values that a body lends out mutably: the immutable fields of the structs.
 ///
 /// Such a field changes only together with the whole struct. Code that gets a mutable borrow of something inside the
 /// struct, or of something that the struct leads to, leaves it as it is.
@@ -21,20 +22,21 @@ use crate::fact::{CancellationToken, FactQueryError};
 /// Behind a shared borrow, only atomic and guarded storage can change, so only the fields that hold it change.
 #[derive(Default)]
 pub(super) struct KeptFields {
-    structs: HashMap<TypeId, LentStruct>,
+    lent: HashMap<TypeId, LentValue>,
     shared: HashMap<TypeId, SharedChanges>,
 }
 
-struct LentStruct {
+struct LentValue {
     kept: KeptParts,
-    /// Which values let the code that gets them replace the whole struct.
+    /// Which values let the code that gets them replace the whole value.
     replacing: TypeContents,
 }
 
 impl KeptFields {
-    /// Returns what stays in a struct when code that gets a value of another type writes to the struct.
+    /// Returns what stays in a value when code that gets a value of another type writes to it. `None` when that code may
+    /// replace the whole value.
     pub(super) fn kept(&self, whole: TypeId, given: TypeId) -> Option<KeptParts> {
-        self.structs
+        self.lent
             .get(&whole)
             .filter(|lent| !lent.replacing.known(given))
             .map(|lent| lent.kept.clone())
@@ -55,37 +57,43 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<KeptFields, FactQueryError> {
         let shared = self.shared_changes(types, cancellation)?;
-        let mut structs = HashMap::new();
-        let mut seen = BTreeSet::new();
+        let mut lent = HashMap::new();
 
-        for operation in mir.operations() {
-            if let MirOperationKind::Borrow { kind: BorrowKind::Mutable, place } = operation.kind()
-                && seen.insert(place.ty())
-                && let Some(kept) = self.immutable_fields(place.ty(), cancellation)?
-            {
-                structs.insert(
-                    place.ty(),
-                    LentStruct {
-                        kept,
-                        replacing: TypeContents::whole(place.ty(), types.unknown_takes_borrows),
-                    },
-                );
+        let values = self.semantic_value_store()?;
+
+        // The body gets some of the borrows from its caller.
+        let inputs = mir.storages().iter().filter_map(|storage| match (storage.kind(), values.type_data(storage.ty())) {
+            (MirStorageKind::Parameter(_), TypeData::Borrow { kind: BorrowKind::Mutable, target }) => Some(*target),
+            _ => None,
+        });
+
+        let borrowed = mir.operations().iter().filter_map(|operation| match operation.kind() {
+            MirOperationKind::Borrow { kind: BorrowKind::Mutable, place } => Some(place.ty()),
+            _ => None,
+        });
+
+        for ty in inputs.chain(borrowed) {
+            if let Entry::Vacant(entry) = lent.entry(ty) {
+                entry.insert(LentValue {
+                    kept: self.immutable_fields(ty, cancellation)?,
+                    replacing: TypeContents::whole(ty, types.unknown_takes_borrows),
+                });
             }
         }
 
-        if structs.is_empty() {
-            return Ok(KeptFields { structs, shared });
+        if lent.is_empty() {
+            return Ok(KeptFields { lent, shared });
         }
 
         let written_through = written_through(mir);
 
-        for lent in structs.values_mut() {
+        for lent in lent.values_mut() {
             for ty in types.any.containing().chain(written_through.iter().copied()) {
                 self.may_contain(ty, &mut lent.replacing)?;
             }
         }
 
-        Ok(KeptFields { structs, shared })
+        Ok(KeptFields { lent, shared })
     }
 
     /// Returns, for each struct that code can change through a shared borrow, the paths to the parts that hold atomic or
@@ -163,20 +171,22 @@ impl Compilation {
     }
 
     /// Returns the immutable fields of a struct, without those that lead to something that can change, or the whole
-    /// struct when they are all of its fields. `None` when there are none.
+    /// struct when they are all of its fields. Another type has no such fields.
     fn immutable_fields(
         &self,
         ty: TypeId,
         cancellation: &CancellationToken,
-    ) -> Result<Option<KeptParts>, FactQueryError> {
+    ) -> Result<KeptParts, FactQueryError> {
+        let nothing = KeptParts::Fields(Arc::default());
+
         let TypeData::Named { definition, substitution } = *self.semantic_value_store()?.type_data(ty) else {
-            return Ok(None);
+            return Ok(nothing);
         };
 
         let declared = self.declared_type_representation_with_cancellation(definition, cancellation)?;
 
         let DeclaredStorageShape::Structure(members) = declared.value().storage() else {
-            return Ok(None);
+            return Ok(nothing);
         };
 
         let context = self.binding_context(cancellation)?;
@@ -207,10 +217,10 @@ impl Compilation {
             all = false;
         }
 
-        Ok(match (fields.is_empty(), all) {
-            (true, _) => None,
-            (false, true) => Some(KeptParts::Whole),
-            (false, false) => Some(KeptParts::Fields(fields.into())),
+        Ok(if all && !fields.is_empty() {
+            KeptParts::Whole
+        } else {
+            KeptParts::Fields(fields.into())
         })
     }
 }
