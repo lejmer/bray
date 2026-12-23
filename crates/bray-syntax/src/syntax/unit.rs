@@ -2,7 +2,7 @@ use std::fmt::{self, Write};
 use std::sync::Arc;
 
 use bray_base::shared_slice;
-use bray_source::{SourceSnapshot, TextRange, TextSize};
+use bray_source::{SourceLayout, SourceSnapshot, TextRange, TextSize};
 
 use super::recovery::{SkippedSyntax, skipped_syntax_nodes};
 use super::{
@@ -166,6 +166,11 @@ impl SourceUnitSyntax {
     /// Returns whether this source unit contains parser recovery syntax.
     pub fn is_recovered(&self) -> bool {
         self.node.contains_recovery()
+    }
+
+    /// Builds the table that maps between text offsets and stable positions of this source.
+    pub fn source_layout(&self) -> SourceLayout {
+        crate::layout::source_layout(&self.node)
     }
 
     /// Returns this source unit's syntax tokens in source order, including EOF.

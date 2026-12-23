@@ -255,7 +255,7 @@ impl GreenToken {
         self.presence
     }
 
-    fn full_width(&self) -> TextSize {
+    pub(crate) fn full_width(&self) -> TextSize {
         self.full_width
     }
 
@@ -266,11 +266,11 @@ impl GreenToken {
         TextRange::new(token_start, checked_add(token_start, self.width, "green token end"))
     }
 
-    fn leading_trivia_width(&self) -> TextSize {
+    pub(crate) fn leading_trivia_width(&self) -> TextSize {
         trivia_width(&self.leading_trivia)
     }
 
-    fn trailing_trivia_width(&self) -> TextSize {
+    pub(crate) fn trailing_trivia_width(&self) -> TextSize {
         trivia_width(&self.trailing_trivia)
     }
 
@@ -501,7 +501,7 @@ pub(crate) fn checked_add(lhs: TextSize, rhs: TextSize, message: &'static str) -
     }
 }
 
-fn checked_sub(lhs: TextSize, rhs: TextSize, message: &'static str) -> TextSize {
+pub(crate) fn checked_sub(lhs: TextSize, rhs: TextSize, message: &'static str) -> TextSize {
     match lhs.checked_sub(rhs) {
         Some(value) => value,
         None => panic!("{message} underflow"),
