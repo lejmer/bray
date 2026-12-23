@@ -14,15 +14,15 @@ trusted internal func process_identity() -> ProcessIdentity
     return child_identity(std.numeric.truncate_to<u64>(trusted internal std.os.darwin.getpid()));
 }
 
-/// Returns the identity of a process that nobody has reaped yet.
-trusted internal func child_identity(pos number: u64) -> ProcessIdentity
+/// Returns the identity of the process with this handle, which is its number. Nobody may have reaped it yet.
+trusted internal func child_identity(pos handle: u64) -> ProcessIdentity
     uses(foreign_call, layout_reinterpret)
 {
     let mut name: [i32; 4] = [
         std.os.darwin.CTL_KERN,
         std.os.darwin.KERN_PROC,
         std.os.darwin.KERN_PROC_PID,
-        std.numeric.truncate_to<i32>(number),
+        std.numeric.truncate_to<i32>(handle),
     ];
 
     let mut information: [u64; std.os.darwin.KINFO_PROC_SIZE / 8] = [0; std.os.darwin.KINFO_PROC_SIZE / 8];
@@ -41,7 +41,7 @@ trusted internal func child_identity(pos number: u64) -> ProcessIdentity
     {
         return
         {
-            number = number,
+            number = handle,
             started = 0,
         };
     }
@@ -53,7 +53,7 @@ trusted internal func child_identity(pos number: u64) -> ProcessIdentity
 
     return
     {
-        number = number,
+        number = handle,
         started = seconds * 1_000_000 + microseconds,
     };
 }
