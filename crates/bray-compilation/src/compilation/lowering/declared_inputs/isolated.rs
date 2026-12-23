@@ -51,7 +51,8 @@ impl Compilation {
         Ok(types)
     }
 
-    /// Returns the errors for the `isolated(...)` postconditions of a body's declaration that the body doesn't establish.
+    /// Returns the errors for the `isolated(...)` postconditions of a body's declaration that the body doesn't establish
+    /// and its author doesn't vouch for.
     pub(in crate::compilation::lowering) fn isolation_promise_errors(
         &self,
         key: &BoundUnitKey,
@@ -87,11 +88,13 @@ impl Compilation {
 
         let sources = unproven
             .iter()
-            .map(|promise| {
-                stated
+            .filter_map(|promise| {
+                let (source, is_vouched) = stated
                     .clone()
                     .find(|(isolation, _)| declared_isolation(isolation, first).as_ref() == Some(promise))
-                    .map_or_else(|| SyntaxAnchor::from_node(&node), |(_, source)| *source)
+                    .map_or_else(|| (SyntaxAnchor::from_node(&node), false), |(_, source)| *source);
+
+                (!is_vouched).then_some(source)
             })
             .collect::<Vec<_>>();
 

@@ -307,6 +307,8 @@ define_diagnostic_categories! {
     /// Name an owned input in a `borrows(...)` clause without `&`.
     NameOwnedEntryValue,
     KeepIsolatedStorageUnreached,
+    /// Remove `trusted` from a storage predicate, or vouch for it in a trusted declaration.
+    VouchInTrustedPostcondition,
     /// Pass storage that nothing the callable gets can point into, or require the same of the caller.
     PassIsolatedStorage,
     /// Require the isolation that a postcondition states, or store only what can't point into the storage.
@@ -533,6 +535,7 @@ impl DiagnosticNoteKind {
             Self::BorrowEntryShared => "borrow_entry_shared",
             Self::NameOwnedEntryValue => "name_owned_entry_value",
             Self::KeepIsolatedStorageUnreached => "keep_isolated_storage_unreached",
+            Self::VouchInTrustedPostcondition => "vouch_in_trusted_postcondition",
             Self::PassIsolatedStorage => "pass_isolated_storage",
             Self::RequireStatedIsolation => "require_stated_isolation",
             Self::StoreBorrowElsewhere => "store_borrow_elsewhere",

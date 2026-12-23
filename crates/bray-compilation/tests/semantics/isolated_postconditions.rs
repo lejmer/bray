@@ -574,3 +574,84 @@ fn storing_a_number_does_not_change_where_a_raw_pointer_leads() {
     assert_accepted(&keep("count.* = 1;"));
     assert_unproven(&keep("raw.address = other;"));
 }
+
+#[test]
+fn a_trusted_declaration_vouches_for_the_isolation_that_it_marks() {
+    let keep = |modifier: &str, condition: &str| {
+        format!(
+            r#"
+            struct Table {{ mut value: Holder; }}
+
+            {modifier} func keep(pos slot: &mut Table, pos item: &Number, pos given: Holder)
+                ensures({condition}(storage = item.*, from = slot))
+            {{
+                slot.value = given;
+            }}
+
+            func apart(pos item: &Number, pos slot: &Table) requires(isolated(storage = item.*, from = slot)) {{}}
+
+            func client(pos slot: &mut Table, pos item: &Number, pos given: Holder)
+            {{
+                keep(slot, item, given);
+                apart(item, &slot.*);
+            }}
+            "#
+        )
+    };
+
+    assert_accepted(&keep("trusted", "trusted isolated"));
+    assert_unproven(&keep("trusted", "isolated"));
+}
+
+#[test]
+fn a_trusted_lambda_and_an_implementation_can_vouch_for_isolation() {
+    assert_accepted(
+        r#"
+        trait Reset
+        {
+            trusted mut func reset(pos item: &Number, pos given: Holder)
+                ensures(isolated(storage = item.*, from = self));
+        }
+
+        impl Holder(Reset)
+        {
+            trusted mut func reset(pos item: &Number, pos given: Holder)
+                ensures(trusted isolated(storage = item.*, from = self))
+            {
+            }
+        }
+
+        func make()
+        {
+            let keep = trusted lambda(pos holder: &mut Holder, pos item: &Number)
+                ensures(trusted isolated(storage = item.*, from = holder)) {};
+        }
+        "#,
+    );
+}
+
+#[test]
+fn a_vouched_isolation_does_not_allow_a_store_that_the_body_shows() {
+    assert_goal_state_diagnostic_kind(
+        checked(
+            "trusted func keep(pos holder: &mut Holder, pos item: &Number)
+                ensures(trusted isolated(storage = item.*, from = holder)) { holder.item = item; }",
+        )
+        .check_diagnostics(),
+        DiagnosticKind::CheckingBrokenIsolation,
+    );
+}
+
+#[test]
+fn only_a_postcondition_of_a_trusted_declaration_can_vouch_for_isolation() {
+    for (modifier, clause) in [("", "ensures"), ("trusted", "requires")] {
+        assert_goal_state_diagnostic_kind(
+            checked(&format!(
+                "{modifier} func keep(pos holder: &mut Holder, pos item: &Number)
+                    {clause}(trusted isolated(storage = item.*, from = holder)) {{}}"
+            ))
+            .check_diagnostics(),
+            DiagnosticKind::CheckingMisplacedTrustedIsolation,
+        );
+    }
+}

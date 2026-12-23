@@ -1229,6 +1229,9 @@ impl DiagnosticKind {
                 &[ReferencedName],
                 note_components!(&[ReferencedName], DiagnosticNoteKind::RequireStatedIsolation),
             ),
+            Self::CheckingMisplacedTrustedIsolation => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::VouchInTrustedPostcondition))
+            }
             Self::CheckingBrokenIsolation => Self::quality_source(
                 &[],
                 related_note_components!(

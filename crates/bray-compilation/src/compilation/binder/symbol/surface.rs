@@ -86,9 +86,24 @@ fn callable_surface(root: SyntaxNodeView<'_>, symbol: AnySymbolId) -> BindingQue
     Ok(CallableSurface {
         group_access_paths: limiting_groups(root)
             .into_iter()
-            .map(|group| group_access_path_clauses(root, group, has_receiver, modifiers.is_constant, &parameters))
+            .map(|group| {
+                group_access_path_clauses(
+                    root,
+                    group,
+                    has_receiver,
+                    modifiers.is_constant,
+                    modifiers.is_trusted,
+                    &parameters,
+                )
+            })
             .collect(),
-        access_paths: bind_access_path_clauses(root, has_receiver, modifiers.is_constant, &parameters),
+        access_paths: bind_access_path_clauses(
+            root,
+            has_receiver,
+            modifiers.is_constant,
+            modifiers.is_trusted,
+            &parameters,
+        ),
         parameters,
         result,
         qualifiers: abi.map(|abi| {
@@ -152,6 +167,7 @@ pub(super) fn guarded_access_path_clauses(
             guard,
             has_receiver,
             modifiers.is_constant,
+            modifiers.is_trusted,
             &parameters,
         ))
     })
@@ -164,6 +180,7 @@ pub(super) fn group_access_path_clauses(
     guard: SyntaxAnchor,
     has_receiver: bool,
     is_constant: bool,
+    is_trusted: bool,
     parameters: &ParameterListSyntax,
 ) -> Vec<DiagnosticResult<AccessPathClauses>> {
     fn visit(
@@ -187,7 +204,9 @@ pub(super) fn group_access_path_clauses(
         });
     }
 
-    let bind = |group: SyntaxNodeView<'_>| bind_access_path_clauses(group, has_receiver, is_constant, parameters);
+    let bind =
+        |group: SyntaxNodeView<'_>| bind_access_path_clauses(group, has_receiver, is_constant, is_trusted, parameters);
+
     let mut chain = Vec::new();
 
     visit(&root, guard, &bind, &mut chain);
