@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, SelectedArgument, SemanticSelection, SemanticSelectionEntry,
@@ -10,6 +10,7 @@ use bray_diagnostics::{
 use bray_symbols::{CallableSignatureQuery, GenericConstraintsQuery, GenericTypeConstraintsQuery, TypeData};
 
 use super::super::built_in_operator::{self};
+use super::super::pattern_reference::PreparedPatternReferences;
 use crate::type_check::{ExpressionTypeSession, SessionProgress, has_reported_part};
 use crate::{
     CallableCandidate, CallableSelectionRequest, CandidateSelection, CheckerOutcome, CheckerQueryError,
@@ -205,7 +206,7 @@ pub(in crate::expression) fn final_selections<C>(
     request: CheckerUnitView<'_, C>,
     types: &bray_bound_tree::CheckedExpressionTypes,
     type_diagnostics: &mut DiagnosticBag,
-    name_diagnostics: &DiagnosticBag,
+    references: &PreparedPatternReferences,
     prepared: &SelectedExpressions<'_>,
 ) -> crate::CheckerQueryResult<Option<(Vec<SemanticSelectionEntry>, DiagnosticBag)>, C::UpstreamError>
 where
@@ -249,7 +250,8 @@ where
                     || has_reported_argument(
                         request,
                         types,
-                        || type_diagnostics.errors().chain(name_diagnostics.errors()),
+                        &references.deferred,
+                        || type_diagnostics.errors().chain(references.diagnostics.errors()),
                         prepared_call,
                     );
 
@@ -351,6 +353,7 @@ where
 fn has_reported_argument<'diagnostics, C, Errors>(
     request: CheckerUnitView<'_, C>,
     types: &bray_bound_tree::CheckedExpressionTypes,
+    untyped_names: &BTreeSet<BoundExpressionId>,
     errors: impl Fn() -> Errors,
     prepared: &PreparedCall,
 ) -> bool
@@ -366,7 +369,23 @@ where
         bound.is_some_and(BoundExpression::is_recovered)
             || types.expression(argument).is_none_or(|result| result.is_recovered())
                 && (matches!(bound, Some(BoundExpression::UnqualifiedVariant(_)))
+                    || names_any(request, argument, untyped_names)
                     || has_reported_part(request, argument, errors()))
+    })
+}
+
+/// Whether an expression is one of some names, or has one of them in it.
+fn names_any<C>(
+    request: CheckerUnitView<'_, C>,
+    expression: BoundExpressionId,
+    names: &BTreeSet<BoundExpressionId>,
+) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    names.iter().any(|name| {
+        std::iter::successors(Some(*name), |part| request.view().expression_parent(*part))
+            .any(|whole| whole == expression)
     })
 }
 
