@@ -282,14 +282,10 @@ fn vouched_condition(expression: &ExpressionSyntax) -> Option<ExpressionSyntax> 
 fn misplaced_trust(condition: &ExpressionSyntax) -> Diagnostic {
     let span = SourceSpan::new(condition.source().source_id(), condition.range());
 
-    Diagnostic::new(
-        DiagnosticId::new(span.range().start().bytes()),
-        DiagnosticKind::CheckingMisplacedTrustedIsolation,
-        SeverityKind::Error,
-    )
-    .with_primary_span(span)
-    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::RedundantTrustBoundary, span))
-    .with_note(DiagnosticNote::new(DiagnosticNoteKind::VouchInTrustedPostcondition))
+    Diagnostic::new(DiagnosticKind::CheckingMisplacedTrustedIsolation, SeverityKind::Error)
+        .with_primary_span(span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::RedundantTrustBoundary, span))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::VouchInTrustedPostcondition))
 }
 
 /// Returns the call operation of a call of `isolated`, also behind `trusted`.

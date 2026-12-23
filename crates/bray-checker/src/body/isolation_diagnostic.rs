@@ -23,15 +23,11 @@ pub fn unproven_isolation_promise_diagnostics<C: CheckerRequestContext + ?Sized>
         let span = source.span();
 
         diagnostics.add(
-            Diagnostic::new(
-                DiagnosticId::from_index(diagnostics.len()),
-                DiagnosticKind::CheckingIsolationPromiseNotProven,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnestablishedCondition, span))
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::RequireStatedIsolation))
-            .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, source.snippet())),
+            Diagnostic::new(DiagnosticKind::CheckingIsolationPromiseNotProven, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnestablishedCondition, span))
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::RequireStatedIsolation))
+                .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, source.snippet())),
         );
     }
 
