@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bray_base::shared_slice;
@@ -353,6 +354,7 @@ pub struct CallableSelectionRequest {
     pub(in crate::selection) generic_arguments: Arc<[BoundGenericArgument]>,
     pub(in crate::selection) arguments: Arc<[BoundArgument]>,
     pub(in crate::selection) candidates: Vec<CallableCandidate>,
+    pub(in crate::selection) formed_views: BTreeSet<(BoundExpressionId, TypeId)>,
     pub(in crate::selection) is_final: bool,
 }
 
@@ -375,8 +377,16 @@ impl CallableSelectionRequest {
             generic_arguments: shared_slice(generic_arguments),
             arguments: shared_slice(arguments),
             candidates,
+            formed_views: BTreeSet::new(),
             is_final: false,
         }
+    }
+
+    /// Sets which values of the arguments can become the trait view that a parameter names, each with that view.
+    pub(crate) fn with_formed_views(mut self, formed_views: BTreeSet<(BoundExpressionId, TypeId)>) -> Self {
+        self.formed_views = formed_views;
+
+        self
     }
 
     /// Sets whether an argument that has no type by now never gets one.

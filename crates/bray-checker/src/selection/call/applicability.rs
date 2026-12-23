@@ -1,10 +1,12 @@
+use std::collections::BTreeSet;
+
 use bray_bound_tree::{
     BoundArgument, BoundCallableTarget, BoundExpression, BoundExpressionId, BoundGenericArgument, BoundMemberSelector,
     CheckedExpressionTypes, SelectedArgument, SelectedCall, SelectedImplementationWitness, SelectedReceiver,
 };
 use bray_symbols::{
     BorrowKind, CallableAbi, CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId, CallableSignature,
-    CallableTypeData, ImplementationSelection, ReceiverMode, TypeData,
+    CallableTypeData, ImplementationSelection, ReceiverMode, TypeData, TypeId,
 };
 
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
@@ -38,6 +40,8 @@ pub(super) struct CandidateInput<'input> {
     pub(super) receiver: Option<super::super::ReceiverSelection>,
     pub(super) generic_arguments: &'input [BoundGenericArgument],
     pub(super) arguments: &'input [BoundArgument],
+    /// The values that can become the trait view that a parameter names, each with that view.
+    pub(super) formed_views: &'input BTreeSet<(BoundExpressionId, TypeId)>,
     /// Whether an argument that has no type by now never gets one.
     pub(super) is_final: bool,
 }

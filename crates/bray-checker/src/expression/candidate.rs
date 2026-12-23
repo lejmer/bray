@@ -4,6 +4,7 @@ mod expectation;
 mod materialize;
 mod prepare;
 mod receiver;
+mod view;
 
 pub use constraints::{
     active_constraint_evidence, constraint_follows, declared_constraint_outcome, generic_constraint_outcome,
