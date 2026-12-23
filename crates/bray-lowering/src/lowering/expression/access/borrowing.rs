@@ -92,6 +92,8 @@ impl Lowerer<'_> {
 
         let (current, operand) = self.consume_staged_input(input, current, source, operand, true)?;
 
+        let operand = self.view_box(*expression, current, source, operand)?;
+
         let (current, operand) =
             self.convert_operand(call, current, Self::retained_source(source), operand, conversion)?;
 

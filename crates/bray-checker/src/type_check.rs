@@ -1,4 +1,5 @@
 mod array;
+mod box_view;
 mod cardinality;
 mod check;
 mod conflict;

@@ -13,6 +13,7 @@ use crate::representation::representation_type;
 use crate::{CheckerRequestContext, CheckerUnitView};
 
 use super::array::array_length;
+use super::box_view::box_views;
 use super::constraints::{
     add_expectations, add_intrinsic_constraints, add_relationship_constraints, add_semantic_context_constraints,
     contained_type, is_callable_name,
@@ -46,6 +47,8 @@ impl<T> SessionProgress<T> {
 
 pub(super) struct FinishedExpressionTypes {
     pub(super) results: Vec<(BoundExpressionId, ExpressionTypeResult)>,
+    /// The expressions whose box becomes a box of a trait view in its place, each with the type of that view.
+    pub(super) box_views: Vec<(BoundExpressionId, TypeId)>,
     pub(super) conflicts: TypeConflicts,
     pub(super) unresolved: Vec<BoundExpressionId>,
     pub(super) callable_result_type: Option<TypeId>,
@@ -260,6 +263,8 @@ where
     }
 
     pub(crate) fn preview(&mut self) -> CheckedExpressionTypes {
+        let views = box_views(self.request, &self.variables, &mut self.inference);
+
         let entries = self.expressions.iter().map(|expression| {
             let result = self
                 .variables
@@ -273,10 +278,15 @@ where
                 })
                 .unwrap_or_else(|| ExpressionTypeResult::new(self.types.error, ExpressionTypeStatus::Recovered));
 
+            let result = views
+                .get(expression)
+                .map_or(result, |(viewed, _)| ExpressionTypeResult::new(*viewed, result.status()));
+
             ExpressionTypeEntry::new(*expression, result)
         });
 
-        let types = CheckedExpressionTypes::new(self.request.view().unit(), self.request.view().kind(), entries);
+        let types = CheckedExpressionTypes::new(self.request.view().unit(), self.request.view().kind(), entries)
+            .with_box_views(views.iter().map(|(expression, (_, view))| (*expression, *view)));
 
         match self.callable_result_type {
             Some(ty) => types.with_callable_result_type(ty),
@@ -444,11 +454,20 @@ where
 
         lambda_types.retain(|expression, _| !is_callable_name(self.request, *expression));
 
-        let (results, conflicts, unresolved) =
+        let views = box_views(self.request, &self.variables, &mut self.inference);
+
+        let (mut results, conflicts, unresolved) =
             self.inference.finish(&ordered_variables, |ty| contained_type(self.request, ty));
+
+        for (expression, result) in &mut results {
+            if let Some((viewed, _)) = views.get(expression) {
+                *result = ExpressionTypeResult::new(*viewed, result.status());
+            }
+        }
 
         SessionProgress::Complete(FinishedExpressionTypes {
             results,
+            box_views: views.into_iter().map(|(expression, (_, view))| (expression, view)).collect(),
             conflicts,
             unresolved,
             absences,

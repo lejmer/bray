@@ -82,6 +82,7 @@ pub struct CheckedExpressionTypes {
     unit: BoundUnitId,
     kind: BoundUnitKind,
     entries: Arc<[ExpressionTypeEntry]>,
+    box_views: Arc<[(BoundExpressionId, TypeId)]>,
     callable_result_type: Option<TypeId>,
 }
 
@@ -96,8 +97,21 @@ impl CheckedExpressionTypes {
             unit,
             kind,
             entries: entries.into(),
+            box_views: Arc::default(),
             callable_result_type: None,
         }
+    }
+
+    /// Returns these expression types with the boxes that become boxes of trait views in their places, each with the
+    /// type that its place gets.
+    pub fn with_box_views(mut self, views: impl IntoIterator<Item = (BoundExpressionId, TypeId)>) -> Self {
+        let mut views = views.into_iter().collect::<Vec<_>>();
+
+        views.sort_unstable();
+
+        self.box_views = views.into();
+
+        self
     }
 
     /// Returns these expression types with the checked callable result boundary.
@@ -128,6 +142,25 @@ impl CheckedExpressionTypes {
             .binary_search_by_key(&expression, |entry| entry.expression())
             .ok()
             .map(|index| self.entries[index].result())
+    }
+
+    /// Returns the expressions whose box becomes a box of a trait view in its place, each with the type of that view.
+    pub fn box_views(&self) -> &[(BoundExpressionId, TypeId)] {
+        &self.box_views
+    }
+
+    /// Returns the type of the value that an expression gives its place. It differs from the type of the expression where
+    /// a box becomes a box of a trait view.
+    pub fn given_value(&self, expression: BoundExpressionId) -> Option<ExpressionTypeResult> {
+        let result = self.expression(expression)?;
+
+        let view = self
+            .box_views
+            .binary_search_by_key(&expression, |(expression, _)| *expression)
+            .ok()
+            .map(|index| self.box_views[index].1);
+
+        Some(view.map_or(result, |view| ExpressionTypeResult::new(view, result.status())))
     }
 
     /// Returns the callable result boundary active for this unit, when any.

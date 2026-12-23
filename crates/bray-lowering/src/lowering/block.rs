@@ -257,13 +257,13 @@ impl Lowerer<'_> {
         {
             let initializer_type = self.expression_type(binding.initializer());
 
-            if self.nullable_contains(declared, initializer_type) {
-                // The nullable value takes the initializer, so the binding only sees the adapted value.
+            if self.adapts_to_place(binding.initializer(), declared) {
+                // The adapted value takes the initializer, so the binding only sees the adapted value.
                 value = self.transferred_operand(binding.pattern(), value, current, &source)?;
             }
 
             value = self
-                .adapt_nullable_present(
+                .adapt_to_place(
                     binding.initializer(),
                     current,
                     Self::retained_source(&source),

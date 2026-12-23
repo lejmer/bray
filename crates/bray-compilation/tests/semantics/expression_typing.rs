@@ -894,3 +894,16 @@ fn expressions_as_deep_as_the_parser_allows_are_checked_and_lowered() {
 
     assert_eq!(source_errors(&source), []);
 }
+
+#[test]
+fn a_borrow_of_a_value_with_the_wrong_type_has_one_error() {
+    for body in ["let number: &u8 = &value;", "take(&value);"] {
+        let source = format!("module app; func take(pos number: &u8) {{}} func caller(pos value: u32) {{ {body} }}");
+
+        assert_eq!(
+            source_errors(&source),
+            [(DiagnosticKind::CheckingIncompatibleExpressionType, "value".to_owned())],
+            "{body}"
+        );
+    }
+}

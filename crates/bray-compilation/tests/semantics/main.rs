@@ -155,5 +155,6 @@ mod type_requirements;
 mod unfinished_programs;
 mod unfinished_values;
 mod unsized_values;
+mod viewed_boxes;
 mod write_sets;
 mod written_types;

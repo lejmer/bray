@@ -8,6 +8,7 @@ using std.task;
 struct Endings
 {
     order: core.atomic.Atomic<usize>;
+    storages: core.atomic.Atomic<usize>;
 }
 
 func new_endings() -> Endings
@@ -15,6 +16,7 @@ func new_endings() -> Endings
     return
     {
         order = core.atomic.initialize<usize>(0),
+        storages = core.atomic.initialize<usize>(0),
     };
 }
 
@@ -28,6 +30,11 @@ func record(pos endings: &Endings, pos digit: usize)
 func order_of(pos endings: &Endings) -> usize
 {
     return core.atomic.load<usize, 1>(&endings.order);
+}
+
+func storages_of(pos endings: &Endings) -> usize
+{
+    return core.atomic.load<usize, 1>(&endings.storages);
 }
 
 func fail_with(pos message: string) -> usize
@@ -222,7 +229,7 @@ func scan(pos endings: &Endings, pos pages: usize) -> Scan
     };
 }
 
-// Stores a scan in place. Freeing the storage records the digit 9.
+// Stores a scan in place. Creating the storage counts it, and freeing it records the digit 9.
 struct ScanStorage
 {
     endings: &Endings;
@@ -235,6 +242,9 @@ impl ScanStorage(Storage<Scan>)
     {
         let endings = value.endings;
         let mut storage: Uninit<Scan> = std.memory.uninit<Scan>();
+        let created = core.atomic.load<usize, 1>(&endings.storages);
+
+        core.atomic.store<usize, 4>(&endings.storages, created + 1);
 
         let take_over = trusted lambda(pos value: &Scan)
             ensures(trusted core.memory.cleanup_taken_over<Scan>(value = value))
@@ -613,4 +623,221 @@ async func a_future_of_a_consuming_method_outlives_the_box()
     assert(order_of(&endings) == 9);
     assert((await pending) == 4);
     assert(order_of(&endings) == 95612);
+}
+
+func boxed_scan(pos endings: &Endings, pos pages: usize) -> box[ScanStorage] Scan
+{
+    return box[ScanStorage](scan(endings, pages));
+}
+
+func as_job(pos boxed: box[ScanStorage] Scan) -> box[ScanStorage] view Job
+{
+    return boxed;
+}
+
+func run_job(pos job: box[ScanStorage] view Job, pos copies: usize) -> usize
+{
+    return job.run(copies);
+}
+
+@test
+func an_existing_box_becomes_a_view_in_its_own_storage()
+{
+    let endings = new_endings();
+
+    {
+        let boxed = boxed_scan(&endings, 4);
+        let job: box[ScanStorage] view Job = boxed;
+
+        assert(job.run(1) == 401);
+        assert(order_of(&endings) == 512);
+    }
+
+    assert(order_of(&endings) == 5129);
+    assert(storages_of(&endings) == 1);
+}
+
+@test
+func a_view_of_an_existing_box_ends_with_its_value_when_nothing_consumes_it()
+{
+    let endings = new_endings();
+
+    {
+        let boxed = boxed_scan(&endings, 4);
+        let job: box[ScanStorage] view Job = boxed;
+
+        assert(job.pages() == 4);
+    }
+
+    assert(order_of(&endings) == 129);
+    assert(storages_of(&endings) == 1);
+}
+
+struct JobHolder
+{
+    job: box[ScanStorage] view Job;
+}
+
+@test
+func every_place_for_a_view_takes_an_existing_box_once()
+{
+    let endings = new_endings();
+
+    {
+        let held = boxed_scan(&endings, 1);
+
+        let holder = JobHolder
+        {
+            job = held
+        };
+
+        let first = boxed_scan(&endings, 2);
+        let jobs: [box[ScanStorage] view Job; 2] = [first, boxed_scan(&endings, 3)];
+        let second = boxed_scan(&endings, 4);
+        let pair: (box[ScanStorage] view Job, usize) = (second, 1);
+        let third = boxed_scan(&endings, 5);
+        let present: (box[ScanStorage] view Job)? = third;
+
+        assert(holder.job.pages() == 1);
+        assert(jobs[0].pages() == 2);
+        assert(jobs[1].pages() == 3);
+        assert(pair.0.pages() == 4);
+        assert(present matches ?_);
+        assert(order_of(&endings) == 0);
+    }
+
+    assert(order_of(&endings) == 129129129129129);
+    assert(storages_of(&endings) == 5);
+}
+
+@test
+func an_existing_box_goes_through_calls_and_branches_as_a_view()
+{
+    let endings = new_endings();
+
+    {
+        let first = boxed_scan(&endings, 2);
+        let second = boxed_scan(&endings, 3);
+        let runs_first = order_of(&endings) == 0;
+
+        let job: box[ScanStorage] view Job = if runs_first
+        {
+            yield first;
+        }
+        else
+        {
+            yield second;
+        };
+
+        assert(run_job(job, 1) == 201);
+        assert(order_of(&endings) == 5129);
+    }
+
+    assert(order_of(&endings) == 5129129);
+    assert(run_job(as_job(boxed_scan(&endings, 3)), 0) == 300);
+    assert(run_job(boxed_scan(&endings, 4), 2) == 402);
+    assert(storages_of(&endings) == 4);
+}
+
+@test
+func an_assignment_of_an_existing_box_ends_the_view_that_it_replaces()
+{
+    let endings = new_endings();
+
+    {
+        let mut job = stored(&endings, 4);
+        let boxed = boxed_scan(&endings, 5);
+
+        job = boxed;
+
+        assert(order_of(&endings) == 129);
+        assert(job.pages() == 5);
+    }
+
+    assert(order_of(&endings) == 129129);
+}
+
+@test
+func a_panicking_argument_ends_the_view_of_an_existing_box_once()
+{
+    let endings = new_endings();
+
+    let result: Result<usize, PanicReport> = catch
+    {
+        yield run_job(boxed_scan(&endings, 4), fail_with("argument"));
+    };
+
+    assert(result matches Error(_));
+    assert(order_of(&endings) == 129);
+}
+
+@test
+async func a_view_of_an_existing_box_runs_later_and_frees_its_storage_once()
+{
+    let endings = new_endings();
+
+    {
+        let boxed = boxed_scan(&endings, 4);
+        let job: box[ScanStorage] view Job = boxed;
+
+        assert((await job.run_later()) == 4);
+    }
+
+    assert(order_of(&endings) == 56129);
+
+    let abandoned = new_endings();
+
+    {
+        let boxed = boxed_scan(&abandoned, 4);
+        let job: box[ScanStorage] view Job = boxed;
+        let pending = job.run_later();
+    }
+
+    assert(order_of(&abandoned) == 129);
+}
+
+func run_heap_job(pos job: box view Job, pos copies: usize) -> usize
+{
+    return job.run(copies);
+}
+
+@test
+func each_branch_of_an_argument_becomes_a_view_of_its_own_type()
+{
+    let endings = new_endings();
+    let small = box(print(&endings, 3));
+    let large = box(scan(&endings, 4));
+    let takes_large = order_of(&endings) == 0;
+
+    let result = run_heap_job(
+        if takes_large
+        {
+            yield large;
+        }
+        else
+        {
+            yield small;
+        },
+        7
+    );
+
+    assert(result == 407);
+    assert(order_of(&endings) == 512);
+}
+
+@test
+func a_view_of_an_existing_heap_box_can_be_consumed()
+{
+    let endings = new_endings();
+    let small = box(print(&endings, 3));
+    let mut small_job: box view Job = small;
+    let large = box(scan(&endings, 4));
+    let mut large_job: box view Job = large;
+    let empty = box(Pause {});
+    let empty_job: box view Job = empty;
+
+    assert(small_job.run(2) == 32);
+    assert(large_job.run(7) == 407);
+    assert(empty_job.run(6) == 6);
+    assert(order_of(&endings) == 51512);
 }

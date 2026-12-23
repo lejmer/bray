@@ -931,6 +931,32 @@ fn borrowed_trait_view_forms_inside_contextual_containers() {
 }
 
 #[test]
+fn borrowed_trait_view_forms_from_each_value_of_a_conditional_argument() {
+    let source = "module app;
+        trait Counter { func total() -> u32; }
+        struct One { value: u32; }
+        struct Two { value: u32; }
+        struct Plain { value: u32; }
+        impl OneCounter = One(Counter) { func total() -> u32 { return self.value; } }
+        impl TwoCounter = Two(Counter) { func total() -> u32 { return self.value; } }
+        func look(pos counter: &view Counter) {}
+        func look_present(pos counter: (&view Counter)?) {}
+        func same(pos first: bool, pos one: &One) { look(if first { yield &one.*; } else { yield &one.*; }); }
+        func different(pos first: bool, pos one: One, pos two: Two) { look(if first { yield &one; } else { yield &two; }); }
+        func present(pos first: bool, pos one: One, pos two: Two) { look_present(if first { yield &one; } else { yield &two; }); }
+        func number(pos first: bool, pos one: One) { look(if first { yield &one; } else { yield 1; }); }
+        func plain(pos first: bool, pos one: One, pos plain: Plain) { look(if first { yield &one; } else { yield &plain; }); }";
+
+    assert_eq!(
+        errors_by_function(source),
+        [
+            ("number", DiagnosticKind::CheckingIncompatibleExpressionType),
+            ("plain", DiagnosticKind::CheckingMissingViewImplementation)
+        ]
+    );
+}
+
+#[test]
 fn borrowed_trait_view_reports_missing_fulfillment() {
     let application = compilation(
         r#"
@@ -1283,24 +1309,28 @@ fn a_box_construction_forms_an_owned_view_where_one_is_expected() {
 
 #[test]
 fn an_owned_view_needs_an_implementation_of_its_trait() {
-    let source = format!("{OWNED_VIEWS}func plain() {{ let counter: box view Counter = box(Plain {{ value = 1 }}); }}");
-    let compilation = compilation(&source);
-    let errors = compilation.check_diagnostics().errors().collect::<Vec<_>>();
+    for source in [
+        "func plain() { let counter: box view Counter = box(Plain { value = 1 }); }",
+        "func existing(pos plain: box Plain) { let counter: box view Counter = plain; }",
+    ] {
+        let compilation = compilation(&format!("{OWNED_VIEWS}{source}"));
+        let errors = compilation.check_diagnostics().errors().collect::<Vec<_>>();
 
-    assert_eq!(errors.len(), 1, "{errors:?}");
+        assert_eq!(errors.len(), 1, "{source}: {errors:?}");
 
-    bray_testing::assert_goal_state_diagnostic_kind(
-        compilation.check_diagnostics(),
-        DiagnosticKind::CheckingMissingViewImplementation,
-    );
+        bray_testing::assert_goal_state_diagnostic_kind(
+            compilation.check_diagnostics(),
+            DiagnosticKind::CheckingMissingViewImplementation,
+        );
 
-    let message = bray_messages::DiagnosticRenderer::english().render(errors[0]);
+        let message = bray_messages::DiagnosticRenderer::english().render(errors[0]);
 
-    assert!(
-        message.message().contains("Plain") && message.message().contains("Counter"),
-        "{}",
-        message.message()
-    );
+        assert!(
+            message.message().contains("Plain") && message.message().contains("Counter"),
+            "{source}: {}",
+            message.message()
+        );
+    }
 }
 
 #[test]
@@ -1308,6 +1338,8 @@ fn an_owned_view_stores_only_a_value_that_can_end_anywhere() {
     for source in [
         "func failing() { let counter: box view Counter = box(Failing { value = 1 }); }",
         "func generic<T>(pos value: T) -> box view Counter with(T: Counter, self_contained<T>()) { return box(value); }",
+        "func existing(pos failing: box Failing) -> box view Counter { return failing; }",
+        "func generic_existing<T>(pos value: box T) -> box view Counter with(T: Counter, self_contained<T>()) { return value; }",
     ] {
         let compilation = compilation(&format!("{OWNED_VIEWS}{source}"));
         let errors = compilation.check_diagnostics().errors().collect::<Vec<_>>();

@@ -88,6 +88,8 @@ impl Lowerer<'_> {
 
             current = continuation;
 
+            let operand = self.view_box(*expression, current, &source, operand)?;
+
             let (continuation, operand) =
                 self.convert_memory_operand(id, current, &source, operand, conversion, assembly_inputs)?;
 

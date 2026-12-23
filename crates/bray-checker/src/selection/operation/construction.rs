@@ -100,7 +100,7 @@ where
             });
         }
 
-        let actual = types.expression(input.expression).unwrap_or_else(|| {
+        let actual = types.given_value(input.expression).unwrap_or_else(|| {
             panic!("map_construction_inputs requires checked expression type or node, expression: {expression:?}")
         });
 

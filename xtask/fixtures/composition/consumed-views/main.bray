@@ -167,6 +167,18 @@ func boxed(pos endings: &composition.api.Endings, pos pages: usize) -> box view 
     );
 }
 
+func boxed_scan(pos endings: &composition.api.Endings, pos pages: usize) -> box[ScanStorage] Scan
+{
+    return box[ScanStorage](
+        Scan
+        {
+            endings = endings,
+            padding = [0; 4],
+            pages = pages
+        }
+    );
+}
+
 @test
 func run()
 {
@@ -204,4 +216,22 @@ func run()
     assert(composition.api.run_job(composition.api.letter(&letters)) == 50);
     assert(composition.api.run_job(boxed(&letters, 5)) == 505);
     assert(composition.api.order_of(&letters) == 3312);
+
+    let converted = composition.api.new_endings();
+
+    {
+        let existing = boxed_scan(&converted, 4);
+        let job: box[ScanStorage] view composition.api.Job = existing;
+
+        assert(job.run(1) == 401);
+    }
+
+    assert(composition.api.order_of(&converted) == 129);
+
+    {
+        let existing = boxed_scan(&converted, 4);
+        let job: box[ScanStorage] view composition.api.Job = existing;
+    }
+
+    assert(composition.api.order_of(&converted) == 129129);
 }
