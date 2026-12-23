@@ -483,7 +483,6 @@ const fn format_english_codegen_resource(resource: bray_diagnostics::DiagnosticC
         Resource::CallBrArgumentCount => "inline assembly argument count",
         Resource::FrameStorageFieldIndex => "suspension storage field index",
         Resource::FieldEndOffset => "field end offset",
-        Resource::NamedTypeCount => "named type count",
     }
 }
 

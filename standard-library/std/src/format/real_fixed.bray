@@ -87,12 +87,17 @@ internal func multiply_real_big(pos value: &mut RealLimbs, pos factor: u32)
     append_real_limbs(value, carry as u128);
 }
 
+// The largest power of five that fits a limb factor, and its exponent.
+internal const REAL_FIVE_POWER: u32 = 1220703125;
+
+internal const REAL_FIVE_DIGITS: usize = 13;
+
 internal func multiply_real_fives(pos value: &mut RealLimbs, pos mut count: usize)
 {
-    while count >= 13
+    while count >= REAL_FIVE_DIGITS
     {
-        multiply_real_big(value, 1220703125);
-        count -= 13;
+        multiply_real_big(value, REAL_FIVE_POWER);
+        count -= REAL_FIVE_DIGITS;
     }
 
     if count != 0
@@ -217,6 +222,12 @@ internal func real_fixed_coefficient(
 ) -> RealCoefficient
 {
     let shift: i32 = exponent + std.numeric.truncate_to<i32>(precision);
+
+    while precision >= REAL_FIVE_DIGITS && value <= std.numeric.U128_MAX / REAL_FIVE_POWER as u128
+    {
+        value *= REAL_FIVE_POWER as u128;
+        precision -= REAL_FIVE_DIGITS;
+    }
 
     while precision != 0 && value <= std.numeric.U128_MAX / 5
     {

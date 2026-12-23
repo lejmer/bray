@@ -45,6 +45,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             None
         };
 
+        let result_storage = self
+            .unit
+            .operation(operation)
+            .and_then(bray_ir::MirOperation::result)
+            .and_then(|result| self.returned_value_storage(result));
+
         let retains_call_outcome = checks_call_panic || outgoing.is_some();
 
         let result = match call.target() {
@@ -94,6 +100,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 // mutates translation state.
                 let signature = symbol.signature().clone();
 
+                self.call_result = result_storage;
+
                 self.invoke_call_function(call, retains_call_outcome, function, &signature, semantic_arguments)
             }
             MirCallTarget::DefaultValue { .. } | MirCallTarget::Predicate(_) | MirCallTarget::Lifecycle { .. } => {
@@ -123,6 +131,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             MirCallTarget::Runtime(_) if self.unobservable_shields.contains(&operation) => Ok(None),
             MirCallTarget::Runtime(runtime) => self.invoke_runtime(*runtime, semantic_arguments),
             MirCallTarget::Indirect { callee, .. } => {
+                self.call_result = result_storage;
+
                 self.invoke_call_indirect(call, retains_call_outcome, callee, semantic_arguments)
             }
         }?;

@@ -166,9 +166,17 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         arguments: &mut Vec<BasicMetadataValueEnum<'context>>,
         panic_report_context: Option<PointerValue<'context>>,
     ) -> Result<Option<(PointerValue<'context>, bray_symbols::TypeId)>, CodegenFailure> {
+        let call_result = self
+            .call_result
+            .take()
+            .filter(|_| signature.abi() == bray_symbols::CallableAbi::Bray);
+
         let result_storage = match signature.result() {
             CodegenResultMapping::Indirect { pointee, alignment, .. } => {
-                let storage = self.aligned_alloca(*pointee, alignment.get(), "call.result")?;
+                let storage = match call_result {
+                    Some(storage) => storage,
+                    None => self.aligned_alloca(*pointee, alignment.get(), "call.result")?,
+                };
 
                 if signature.has_panic_report_context() && signature.abi() != bray_symbols::CallableAbi::Bray {
                     let mapped = self.types.map(*pointee)?;

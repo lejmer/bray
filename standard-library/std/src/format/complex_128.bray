@@ -46,6 +46,6 @@ impl C128Format = c128(Format<Destination>)
     {
         let (real, imaginary): (u128, u128) = complex128_bits(&self);
 
-        return write_complex_bits<Destination, NATIVE_REAL_LIMBS>(destination, real, imaginary, 52, 11, options);
+        return write_complex_bits<Destination, 52, 11, NATIVE_REAL_LIMBS>(destination, real, imaginary, options);
     }
 }

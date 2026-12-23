@@ -30,6 +30,6 @@ impl R128Format = r128(Format<Destination>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
-        return write_real_bits<Destination, WIDE_REAL_LIMBS>(destination, real128_bits(&self), 112, 15, options);
+        return write_real_bits<Destination, 112, 15, WIDE_REAL_LIMBS>(destination, real128_bits(&self), options);
     }
 }

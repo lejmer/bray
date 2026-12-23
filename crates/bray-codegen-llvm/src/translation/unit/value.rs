@@ -800,7 +800,7 @@ mod tests {
         );
 
         assert!(
-            ir.contains(&format!("@{name}.value = linkonce_odr unnamed_addr constant %bray.type.")),
+            ir.contains(&format!("@{name}.value = linkonce_odr unnamed_addr constant {{")),
             "{ir}"
         );
 

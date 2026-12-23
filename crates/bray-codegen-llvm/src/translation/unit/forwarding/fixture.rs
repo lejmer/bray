@@ -4,19 +4,19 @@ use bray_ir::{
 };
 use bray_runtime_interface::RuntimeAbiRole;
 
-pub(super) struct Fixture {
-    pub(super) builder: MirUnitBuilder,
-    pub(super) source: MirSourceAnchor,
-    pub(super) entry: MirBlockId,
-    pub(super) completed: MirBlockId,
-    pub(super) panicked: MirBlockId,
-    pub(super) cancelled: MirBlockId,
-    pub(super) report: MirPlace,
-    pub(super) primary: MirPlace,
+pub(in crate::translation::unit) struct Fixture {
+    pub(in crate::translation::unit) builder: MirUnitBuilder,
+    pub(in crate::translation::unit) source: MirSourceAnchor,
+    pub(in crate::translation::unit) entry: MirBlockId,
+    pub(in crate::translation::unit) completed: MirBlockId,
+    pub(in crate::translation::unit) panicked: MirBlockId,
+    pub(in crate::translation::unit) cancelled: MirBlockId,
+    pub(in crate::translation::unit) report: MirPlace,
+    pub(in crate::translation::unit) primary: MirPlace,
 }
 
 /// A checked call whose panic route moves its report into a primary slot and propagates it.
-pub(super) fn fixture() -> Fixture {
+pub(in crate::translation::unit) fn fixture() -> Fixture {
     let bound = bray_testing::test_bound_unit(612);
     let source = MirSourceAnchor::from(bound.key().source());
     let target = bray_testing::test_mir_target();
@@ -110,7 +110,7 @@ pub(super) fn fixture() -> Fixture {
 }
 
 /// Adds a block that constructs a report and hands it to `finish`.
-pub(super) fn constructed(
+pub(in crate::translation::unit) fn constructed(
     finish: impl FnOnce(&mut MirUnitBuilder, MirBlockId, MirOperand, &MirPlace),
 ) -> (MirUnit, bray_ir::MirOperationId, MirBlockId, MirPlace) {
     let Fixture { mut builder, source, entry, primary, .. } = fixture();

@@ -9,6 +9,7 @@ use inkwell::context::Context;
 use inkwell::values::{BasicValueEnum, FunctionValue, PhiValue, PointerValue};
 
 use super::core::UnitTranslator;
+use super::propagation::{direct_cancellation_propagation, direct_panic_propagation};
 use super::support::pointer_value;
 
 pub(super) fn reachable_blocks(
@@ -76,111 +77,6 @@ pub(super) fn create_blocks<'context>(
             (id, block)
         })
         .collect()
-}
-
-pub(super) fn direct_panic_propagation(unit: &MirUnit, edge: &MirCallReportEdge) -> bool {
-    let Some(block) = unit.block(edge.target()) else {
-        return false;
-    };
-
-    if !edge.report().projections().is_empty() || !block.operations().is_empty() || !block.parameters().is_empty() {
-        return false;
-    }
-
-    let report = MirOperand::Move(edge.report().clone());
-
-    match block.terminator().kind() {
-        MirTerminatorKind::PropagatePanic { report: propagated, .. } => propagated == &report,
-        MirTerminatorKind::Panic { report: propagated, cleanup } if propagated == &report => {
-            let Some((destination, report)) = empty_cleanup_destination(unit, cleanup, Some(report)) else {
-                return false;
-            };
-
-            matches!(destination.terminator().kind(), MirTerminatorKind::PropagatePanic {
-                report: propagated,
-                ..
-            } if Some(propagated) == report.as_ref())
-        }
-        _ => false,
-    }
-}
-
-/// Returns whether a panic terminator reaches the caller through empty cleanup.
-pub(super) fn direct_panic(unit: &MirUnit, terminator: &MirTerminatorKind) -> bool {
-    let MirTerminatorKind::Panic { report, cleanup } = terminator else {
-        return false;
-    };
-
-    let Some((destination, report)) = empty_cleanup_destination(unit, cleanup, Some(report.clone())) else {
-        return false;
-    };
-
-    matches!(destination.terminator().kind(), MirTerminatorKind::PropagatePanic {
-        report: propagated,
-        ..
-    } if Some(propagated) == report.as_ref())
-}
-
-pub(super) fn direct_cancellation_propagation(unit: &MirUnit, edge: &MirCallReportEdge) -> bool {
-    let Some(block) = unit.block(edge.target()) else {
-        return false;
-    };
-
-    if !edge.report().projections().is_empty() || !block.operations().is_empty() || !block.parameters().is_empty() {
-        return false;
-    }
-
-    let report = MirOperand::Move(edge.report().clone());
-
-    match block.terminator().kind() {
-        MirTerminatorKind::PropagateCancellation { report: propagated, .. } => propagated == &report,
-        MirTerminatorKind::CancelCurrentRun { cleanup } => {
-            empty_cleanup_destination(unit, cleanup, Some(report)).is_some_and(|(destination, report)| {
-                matches!(destination.terminator().kind(), MirTerminatorKind::PropagateCancellation { report: propagated, .. } if Some(propagated) == report.as_ref())
-            })
-        }
-        _ => false,
-    }
-}
-
-fn empty_cleanup_destination<'unit>(
-    unit: &'unit MirUnit,
-    cleanup: &bray_ir::MirCleanupEdge,
-    mut report: Option<MirOperand>,
-) -> Option<(&'unit bray_ir::MirBlock, Option<MirOperand>)> {
-    let mut edge = cleanup.edge();
-
-    // MIR cleanup has exactly two phases. Neither may perform work beyond forwarding the outcome.
-    for phase in [
-        bray_ir::MirCleanupPhase::TaskCancellation,
-        bray_ir::MirCleanupPhase::LifecycleResolution,
-    ] {
-        let block = unit.block(edge.target())?;
-
-        if !block.operations().is_empty() {
-            return None;
-        }
-
-        match (report.as_ref(), edge.arguments(), block.parameters()) {
-            (Some(incoming), [argument], [parameter]) if incoming == argument => {
-                report = Some(MirOperand::Value(*parameter));
-            }
-            (None, [], []) => {}
-            _ => return None,
-        }
-
-        if phase == bray_ir::MirCleanupPhase::LifecycleResolution {
-            return Some((block, report));
-        }
-
-        let MirTerminatorKind::ContinueCleanup(next) = block.terminator().kind() else {
-            return None;
-        };
-
-        edge = next.edge();
-    }
-
-    unreachable!("two-phase cleanup traversal must return at lifecycle resolution")
 }
 
 pub(super) fn checked_call_operations(unit: &MirUnit) -> BTreeSet<MirOperationId> {
@@ -382,9 +278,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 let semantic = self.unit.value(*parameter).expect("block parameter has its checked type").ty();
 
                 if self.types.is_address_value(semantic)? {
-                    let mapped = self.types.map(semantic)?;
+                    let storage = match self.returned_value_storage(*parameter) {
+                        Some(storage) => storage,
+                        None => {
+                            let mapped = self.types.map(semantic)?;
 
-                    let storage = self.allocate_temporary(mapped, &format!("value.{}", parameter.slot()))?;
+                            self.allocate_temporary(mapped, &format!("value.{}", parameter.slot()))?
+                        }
+                    };
 
                     self.values.insert(*parameter, storage.into());
 

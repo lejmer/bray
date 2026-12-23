@@ -91,6 +91,7 @@ fn declare_symbol<'context>(
     } else {
         function.set_call_conventions(call_convention(mapping.signature(), target)?);
         apply_signature_attributes(function, mapping, types)?;
+        apply_predicate_attributes(function, mapping, types)?;
     }
 
     Ok(function)
@@ -148,6 +149,36 @@ pub(crate) fn apply_instance_optimization_attributes(
 ) -> Result<(), CodegenFailure> {
     if is_static_trait_fulfillment(instance.key().template()) {
         apply_enum_attribute(function, AttributeLoc::Function, "inlinehint", 0, types)?;
+    }
+
+    Ok(())
+}
+
+/// States that a predicate returns and only reads the storage that it observes. Its callers often live in another
+/// module, where the body is not visible before the final link.
+fn apply_predicate_attributes(
+    function: FunctionValue<'_>,
+    mapping: &CodegenSymbolMapping,
+    types: &LlvmTypeMappings<'_, '_>,
+) -> Result<(), CodegenFailure> {
+    let bray_codegen::CodegenSymbolKey::Instance(instance) = mapping.key() else {
+        return Ok(());
+    };
+
+    if !matches!(instance.template(), MirUnitKey::Predicate(_)) {
+        return Ok(());
+    }
+
+    apply_enum_attribute(function, AttributeLoc::Function, "willreturn", 0, types)?;
+
+    let outcome = usize::from(mapping.signature().has_panic_report_context());
+    let observed = function.get_type().get_param_types().len() - outcome;
+
+    for (index, parameter) in (0_u32..).zip(function.get_param_iter().take(observed)) {
+        if parameter.is_pointer_value() {
+            apply_enum_attribute(function, AttributeLoc::Param(index), "readonly", 0, types)?;
+            apply_enum_attribute(function, AttributeLoc::Param(index), "captures", 0, types)?;
+        }
     }
 
     Ok(())
@@ -305,7 +336,10 @@ fn apply_signature_attributes(
             apply_value_attributes(function, AttributeLoc::Return, attributes, types)?;
         }
         CodegenResultMapping::Indirect { pointee, alignment, attributes, .. } => {
-            apply_type_attribute(function, AttributeLoc::Param(0), "sret", *pointee, types)?;
+            for attribute in result_storage_attributes(signature, *pointee, types)? {
+                function.add_attribute(AttributeLoc::Param(0), attribute);
+            }
+
             apply_alignment(function, AttributeLoc::Param(0), alignment.get(), types)?;
             apply_value_attributes(function, AttributeLoc::Param(0), attributes, types)?;
 
@@ -353,6 +387,30 @@ fn apply_signature_attributes(
     Ok(())
 }
 
+/// Describes the storage that a caller provides for an indirect result.
+///
+/// The convention of the platform can require the callee to return the address of that storage, which keeps a function
+/// from ending in a jump to the function that produces its result. Bray's own convention has no such rule, so its
+/// storage is an ordinary pointer with the same guarantees.
+fn result_storage_attributes(
+    signature: &CodegenCallableSignature,
+    pointee: bray_symbols::TypeId,
+    types: &mut LlvmTypeMappings<'_, '_>,
+) -> Result<Vec<inkwell::attributes::Attribute>, CodegenFailure> {
+    if signature.abi() != bray_symbols::CallableAbi::Bray {
+        return Ok(vec![type_attribute("sret", pointee, types)?]);
+    }
+
+    let mapped = types.map(pointee)?;
+    let size = types.target_data().get_store_size(&mapped);
+
+    Ok(vec![
+        enum_attribute("dereferenceable", size, types.context())?,
+        enum_attribute("writable", 0, types.context())?,
+        enum_attribute("dead_on_unwind", 0, types.context())?,
+    ])
+}
+
 pub(crate) fn apply_signature_call_attributes(
     call: CallSiteValue<'_>,
     signature: &bray_codegen::CodegenCallableSignature,
@@ -367,7 +425,10 @@ pub(crate) fn apply_signature_call_attributes(
             apply_call_value_attributes(call, AttributeLoc::Return, attributes, types)?;
         }
         CodegenResultMapping::Indirect { pointee, alignment, attributes, .. } => {
-            apply_call_type_attribute(call, AttributeLoc::Param(0), "sret", *pointee, types)?;
+            for attribute in result_storage_attributes(signature, *pointee, types)? {
+                call.add_attribute(AttributeLoc::Param(0), attribute);
+            }
+
             apply_call_alignment(call, AttributeLoc::Param(0), alignment.get(), types)?;
             apply_call_value_attributes(call, AttributeLoc::Param(0), attributes, types)?;
 
@@ -1127,7 +1188,7 @@ mod tests {
                 ),
             ],
             CodegenResultMapping::indirect(pointer, scalar, four, [CodegenValueAttribute::NoAlias]),
-            CallableAbi::Bray,
+            CallableAbi::C,
             true,
         );
 
@@ -1180,7 +1241,7 @@ mod tests {
             mapping.key().clone(),
             mapping.name().clone(),
             mapping.linkage(),
-            signature.with_panic_report_context(),
+            signature.clone().with_panic_report_context(),
         );
 
         let function = super::declare_symbol(&module, &protected, request.target(), false, &mut types)
@@ -1213,6 +1274,23 @@ mod tests {
         builder.build_return(None).expect("fixture `build_return` call must succeed");
 
         module.verify().expect("fixture `verify` call must succeed");
+
+        // Only Bray's own convention leaves a function free to end in a jump to the one that produces its result.
+        let internal = CodegenSymbolMapping::new(
+            mapping.key().clone(),
+            mapping.name().clone(),
+            mapping.linkage(),
+            CodegenCallableSignature::new([], signature.result().clone(), CallableAbi::Bray, false),
+        );
+
+        let function = super::declare_symbol(&module, &internal, request.target(), false, &mut types)
+            .expect("fixture `super::declare_symbol` call must succeed");
+
+        let declaration = inkwell::values::AnyValue::print_to_string(&function).to_string();
+
+        assert!(!declaration.contains("sret"));
+        assert!(declaration.contains("dereferenceable(4)"));
+        assert!(declaration.contains("noalias"));
     }
 
     fn layout(size: u64, alignment: NonZeroU64) -> TargetValueLayout {
