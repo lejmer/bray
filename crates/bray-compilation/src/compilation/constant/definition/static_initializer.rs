@@ -34,6 +34,14 @@ impl Compilation {
             return Ok(DiagnosticBag::new());
         }
 
+        // A syntax error in the initializer has its own report.
+        if self
+            .static_initializer_key(declaration)?
+            .is_some_and(|key| key.source().syntax().is_recovered())
+        {
+            return Ok(DiagnosticBag::new());
+        }
+
         let Some(ty) = self.resolve_declared_type(template.value().declared_type(), cancellation)? else {
             return Ok(DiagnosticBag::new());
         };
