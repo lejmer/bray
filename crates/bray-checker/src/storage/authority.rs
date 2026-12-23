@@ -6,7 +6,7 @@ use bray_bound_tree::{
     StorageAccessPlan, StorageAccessPurpose, StorageAccessRoot, StorageBinding, StorageBindingTarget, StorageIdentity,
     StorageIdentityId, StoragePlan, StorageProjection,
 };
-use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
+use bray_diagnostics::{DiagnosticBag, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind};
 use bray_symbols::{
     AnySymbolId, BorrowKind, CallableParameterMode, CallableSignatureQuery, LocalBindingSymbolId, ReceiverMode,
     SymbolQueryRequest, TypeData, TypeExpressionTemplate,
@@ -53,7 +53,12 @@ where
         let purpose = storage.effective_purpose(plan);
         let diagnostic = super::diagnostic::storage_access_diagnostic(request, storage, kind, plan.access(), purpose)?;
 
-        diagnostics.add(diagnostic);
+        diagnostics.add(match kind {
+            DiagnosticKind::CheckingMissingMutationAuthority => {
+                diagnostic.with_note(DiagnosticNote::new(authority.mutation_hint(plan)))
+            }
+            _ => diagnostic,
+        });
     }
 
     Ok(diagnostics)
@@ -255,12 +260,9 @@ where
             return Ok(None);
         };
 
-        // Nothing can read a new value that an assignment gives to a temporary without a name.
-        let is_lost = self.storage.effective_purpose(plan) == StorageAccessPurpose::Write
-            && self.is_temporary(changed)
-            && self.changed_binding(plan.expression()).is_none();
-
-        let allowed = !is_lost && self.bindings_allow_mutation(plan) && self.storage_allows_mutation(changed)?;
+        let allowed = !self.changes_unnamed_value(plan)
+            && self.bindings_allow_mutation(plan)
+            && self.storage_allows_mutation(changed)?;
 
         Ok((!allowed).then_some(DiagnosticKind::CheckingMissingMutationAuthority))
     }
@@ -309,6 +311,38 @@ where
             !matches!(root, StorageIdentity::Static(_) | StorageIdentity::Alternative { .. })
                 && !root.borrows_input_storage(self.request.unit().key().kind())
         })
+    }
+
+    /// Whether an assignment changes a temporary without a name. Nothing can read its new value.
+    fn changes_unnamed_value(&self, plan: StorageAccessPlan) -> bool {
+        self.storage.effective_purpose(plan) == StorageAccessPurpose::Write
+            && self.is_temporary(plan.access())
+            && self.changed_binding(plan.expression()).is_none()
+    }
+
+    /// Returns the hint that says how to make a change valid.
+    fn mutation_hint(&self, plan: StorageAccessPlan) -> DiagnosticNoteKind {
+        if self.changes_unnamed_value(plan) {
+            return DiagnosticNoteKind::AssignToNamedStorage;
+        }
+
+        let record = self.storage.access(plan.access()).expect("an access plan names its access");
+
+        // Replacing a whole binding that holds a `&mut` borrow usually means to change what it borrows.
+        let replaces_borrow = matches!(
+            self.storage.effective_purpose(plan),
+            StorageAccessPurpose::Write | StorageAccessPurpose::Assignment
+        ) && record.projections().is_empty()
+            && matches!(
+                self.request.semantic_values().type_data(record.reached_type()),
+                TypeData::Borrow { kind: BorrowKind::Mutable, .. }
+            );
+
+        if replaces_borrow {
+            DiagnosticNoteKind::WriteThroughBorrow
+        } else {
+            DiagnosticNoteKind::MakeStorageMutable
+        }
     }
 
     /// Whether an access stays in the storage of a temporary value.
