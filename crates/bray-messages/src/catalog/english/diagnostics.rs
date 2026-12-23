@@ -1154,6 +1154,10 @@ const CHECKING_CIRCULAR_BORROW: &[MessageTemplatePart] = &[MessageTemplatePart::
     "this stores a borrow in storage that the same borrow reaches",
 )];
 
+const CHECKING_BORROWED_PART_ENDS_FIRST: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "a part of this value borrows another part that ends before it",
+)];
+
 const CHECKING_HIDDEN_BORROW_STORE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this stores a borrow behind another borrow that generic code can't see",
 )];
@@ -2052,6 +2056,10 @@ const NOTE_STORE_BORROW_ELSEWHERE: &[MessageTemplatePart] = &[MessageTemplatePar
     "store a copy of the value instead, or keep the borrow in storage that it doesn't lead to",
 )];
 
+const NOTE_PUT_BORROWED_PART_FIRST: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "the last part of a value ends first, so put the borrowed part before the part that holds the borrow, or keep the borrow in a variable of its own",
+)];
+
 const NOTE_STATE_SELF_CONTAINED_OR_OWN_STORAGE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "add a `self_contained` condition for the type of the value to `with(...)` if it never holds a borrow, or let the \
      implementing type own the storage",
@@ -2367,6 +2375,11 @@ const NOTE_SHRINK_CURSOR_BEFORE_ELEMENT: &[MessageTemplatePart] = &[MessageTempl
      `FiniteIterator`. When the fields don't show how many elements are left, implement `remaining` as a `const` \
      function that returns that number.",
 )];
+const NOTE_KEEP_REMAINING_EXACT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "When `remaining` returns a number, it must be exact. At zero, `next` must return `none`. Above zero, `next` must \
+     return an element, and `remaining` must be one lower afterwards. Return `none` from `remaining` when the exact \
+     number isn't known.",
+)];
 const NOTE_IMPLEMENT_FINITE_ITERATOR: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Implement `FiniteIterator` for the cursor type when its `next` returns `none` after a limited number of elements.",
 )];
@@ -2531,6 +2544,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::StoreRecursiveFieldIndirectly
         | DiagnosticNoteKind::EndValueBeforeAwait
         | DiagnosticNoteKind::ShrinkCursorBeforeElement
+        | DiagnosticNoteKind::KeepRemainingExact
         | DiagnosticNoteKind::ImplementFiniteIterator
         | DiagnosticNoteKind::NeedTraitForSmallerTypes
         | DiagnosticNoteKind::ImplementRefinedTrait
@@ -2614,6 +2628,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ResultBorrowRequiresDeclaration
         | DiagnosticNoteKind::StoredBorrowRequiresOwnedInput
         | DiagnosticNoteKind::StoreBorrowElsewhere
+        | DiagnosticNoteKind::PutBorrowedPartFirst
         | DiagnosticNoteKind::StateSelfContainedOrOwnStorage
         | DiagnosticNoteKind::StoreCopyOrOwnStorage
         | DiagnosticNoteKind::LimitCallableWrites
@@ -2851,6 +2866,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingUnendingFiniteIterator => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this cursor implements `FiniteIterator`, but its `next` can return elements forever",
         )]),
+        DiagnosticKind::CheckingInexactRemainingCount => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "`next` of this cursor doesn't follow the number of elements that `remaining` returns",
+        )]),
         DiagnosticKind::CheckingFiniteIteratorWithoutIterator => MessageTemplate::new(&[
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
             MessageTemplatePart::Text(" implements `FiniteIterator` but not `Iterator`"),
@@ -2989,6 +3007,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingUndeclaredResultBorrow => MessageTemplate::new(CHECKING_UNDECLARED_RESULT_BORROW),
         DiagnosticKind::CheckingStoredLentBorrow => MessageTemplate::new(CHECKING_STORED_LENT_BORROW),
         DiagnosticKind::CheckingCircularBorrow => MessageTemplate::new(CHECKING_CIRCULAR_BORROW),
+        DiagnosticKind::CheckingBorrowedPartEndsFirst => MessageTemplate::new(CHECKING_BORROWED_PART_ENDS_FIRST),
         DiagnosticKind::CheckingHiddenBorrowStore => MessageTemplate::new(CHECKING_HIDDEN_BORROW_STORE),
         DiagnosticKind::CheckingHiddenCallableStore => MessageTemplate::new(CHECKING_HIDDEN_CALLABLE_STORE),
         DiagnosticKind::CheckingUnrestoredRawMove => MessageTemplate::new(CHECKING_UNRESTORED_RAW_MOVE),
@@ -3560,6 +3579,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::ResultBorrowRequiresDeclaration
         | DiagnosticNoteKind::StoredBorrowRequiresOwnedInput
         | DiagnosticNoteKind::StoreBorrowElsewhere
+        | DiagnosticNoteKind::PutBorrowedPartFirst
         | DiagnosticNoteKind::StateSelfContainedOrOwnStorage
         | DiagnosticNoteKind::StoreCopyOrOwnStorage
         | DiagnosticNoteKind::LimitCallableWrites
@@ -3711,6 +3731,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::LimitDestructorCallEffects => MessageTemplate::new(NOTE_LIMIT_DESTRUCTOR_CALL_EFFECTS),
         DiagnosticNoteKind::EndValueBeforeAwait => MessageTemplate::new(NOTE_END_VALUE_BEFORE_AWAIT),
         DiagnosticNoteKind::ShrinkCursorBeforeElement => MessageTemplate::new(NOTE_SHRINK_CURSOR_BEFORE_ELEMENT),
+        DiagnosticNoteKind::KeepRemainingExact => MessageTemplate::new(NOTE_KEEP_REMAINING_EXACT),
         DiagnosticNoteKind::MarkTrustedPredicate => MessageTemplate::new(NOTE_MARK_TRUSTED_PREDICATE),
         DiagnosticNoteKind::GenericArgumentCountMustMatch
         | DiagnosticNoteKind::GenericApplicationRequiresDeclaredName
@@ -3834,7 +3855,7 @@ const fn array_generator_note_template(kind: DiagnosticNoteKind) -> MessageTempl
             "Remove the `break` and yield a value for each remaining element. To stop early, use a generator that doesn't fill an array.",
         )]),
         DiagnosticNoteKind::ArrayGeneratorNeedsCountedSource => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "Iterate over a range, an array or a slice with as many elements as the array.",
+            "Iterate over a range, an array or a slice with as many elements as the array. Another source works too when its cursor implements `FiniteIterator` with a `remaining` that returns `usize`.",
         )]),
         DiagnosticNoteKind::ArrayGeneratorSourceMustMatchLength => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Use a source with as many elements as the array, or establish the number before the generator. For an array of length `N`, `assert(count == N)` does that for the range `0..count` and `assert(values.length() == N)` for the slice `values`.",
@@ -3895,6 +3916,7 @@ const fn dependency_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             MessageTemplate::new(NOTE_STORED_BORROW_REQUIRES_OWNED_INPUT)
         }
         DiagnosticNoteKind::StoreBorrowElsewhere => MessageTemplate::new(NOTE_STORE_BORROW_ELSEWHERE),
+        DiagnosticNoteKind::PutBorrowedPartFirst => MessageTemplate::new(NOTE_PUT_BORROWED_PART_FIRST),
         DiagnosticNoteKind::StateSelfContainedOrOwnStorage => {
             MessageTemplate::new(NOTE_STATE_SELF_CONTAINED_OR_OWN_STORAGE)
         }

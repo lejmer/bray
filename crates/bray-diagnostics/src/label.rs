@@ -196,6 +196,8 @@ define_diagnostic_categories! {
     MainThreadOnlyType,
     /// Label for a return that gives an element without the cursor getting closer to its end.
     ElementWithoutProgress,
+    /// Label for a return of a cursor's `next` that breaks what `remaining` says.
+    InexactRemainingCount,
     /// Label for an implementation of `FiniteIterator` whose type doesn't implement `Iterator`.
     FiniteIteratorWithoutIterator,
     /// Label for an implementation of `Iterable` whose cursor doesn't implement `Iterator`.
@@ -377,6 +379,7 @@ impl DiagnosticLabelKind {
             Self::UnsatisfiedTypeCondition => "unsatisfied_type_condition",
             Self::MainThreadOnlyType => "main_thread_only_type",
             Self::ElementWithoutProgress => "element_without_progress",
+            Self::InexactRemainingCount => "inexact_remaining_count",
             Self::FiniteIteratorWithoutIterator => "finite_iterator_without_iterator",
             Self::IterableCursorNotIterator => "iterable_cursor_not_iterator",
             Self::IterableElementMismatch => "iterable_element_mismatch",

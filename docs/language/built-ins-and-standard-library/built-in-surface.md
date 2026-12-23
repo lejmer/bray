@@ -26,8 +26,8 @@ The built-in surface consists of:
 - target-control operations and trusted predicates under `core.target`,
 - built-in target properties under the ambient `target` path,
 - the built-in type-form support trait `Storage<T>`,
-- the built-in iteration traits `Iterable`, `Iterator`, and `FiniteIterator`, and the built-in refinement
-  `IndependentIterator`,
+- the built-in iteration traits `Iterable`, `Iterator`, and `FiniteIterator`, and the built-in refinements
+  `IndependentIterator` and `CountedIterator`,
 - the built-in boolean folds `all(values)` and `any(values)`,
 - the built-in conversion traits `ConvertTo<Target>` and `CheckedConvertTo<Target>`,
 - built-in indexing traits `ElementIndex<Selector>`, `MutableElementIndex<Selector>`, `SliceIndex<Bound>`, and

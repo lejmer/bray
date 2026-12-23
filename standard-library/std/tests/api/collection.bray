@@ -345,6 +345,8 @@ impl Countdown(Iterator)
     }
 }
 
+impl Countdown(FiniteIterator) {}
+
 impl Countdown(Iterable)
 {
     type Element = i32;
@@ -441,6 +443,132 @@ trusted func generic_code_follows_all_refinements_of_a_cursor() -> Result<unit, 
     );
 
     return Ok(unit);
+}
+
+func left_after<S>(pos source: S, steps: usize) -> usize?
+    with(
+        S: Iterable,
+        S(Iterable).Cursor: FiniteIterator,
+        disposable<S(Iterable).Cursor>(),
+        disposable<S(Iterable).Element>()
+    )
+{
+    let mut cursor = source.iterate();
+
+    for step in 0..steps
+    {
+        let element = cursor.next();
+    }
+
+    return cursor.remaining();
+}
+
+struct Samples
+{
+    count: usize;
+}
+
+struct SampleCursor
+{
+    mut left: usize;
+}
+
+impl SamplesIterable = &Samples(Iterable)
+{
+    type Element = i32;
+    type Cursor = SampleCursor;
+
+    consume func iterate() -> SampleCursor
+        ensures(result.remaining() == self.count)
+    {
+        return SampleCursor
+        {
+            left = self.count
+        };
+    }
+}
+
+impl SampleCursor(Iterator)
+{
+    type Element = i32;
+
+    mut func next() -> i32?
+    {
+        if self.left == 0
+        {
+            return none;
+        }
+
+        self.left -= 1;
+
+        return 7;
+    }
+}
+
+impl SampleCursor(FiniteIterator)
+{
+    const func remaining() -> usize
+    {
+        return self.left;
+    }
+}
+
+@test
+func cursors_count_the_elements_that_are_left()
+{
+    let mut values: [i32; 4] = [1, 2, 3, 4];
+
+    assert(left_after(&values, steps = 0) == 4);
+    assert(left_after(&values, steps = 3) == 1);
+    assert(left_after(&values, steps = 9) == 0);
+    assert(left_after(&mut values, steps = 1) == 3);
+    assert(left_after(values, steps = 2) == 2);
+
+    let start: i32 = -2;
+    let end: i32 = 3;
+
+    assert(left_after(start..end, steps = 1) == 4);
+    assert(left_after(end..start, steps = 1) == 0);
+
+    let lowest: i8 = -128;
+    let highest: i8 = 127;
+
+    assert(left_after(lowest..highest, steps = 0) == 255);
+
+    let near: u128 = 5;
+    let far: u128 = 100000000000000000000000000000;
+
+    assert(left_after(0..near, steps = 2) == 3);
+    assert(left_after(0..far, steps = 2) == none);
+
+    // This cursor implements `FiniteIterator` without counting.
+    assert(
+        left_after(
+            Countdown
+            {
+                left = 4
+            },
+            steps = 1
+        ) == none
+    );
+}
+
+@test
+func an_array_is_filled_from_a_counted_source()
+{
+    let samples = Samples
+    {
+        count = 3
+    };
+
+    let collected: [i32; 3] = [
+        each sample in samples
+        {
+            yield sample + 1;
+        }
+    ];
+
+    assert(collected == [8, 8, 8]);
 }
 
 @test

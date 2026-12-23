@@ -361,6 +361,8 @@ define_diagnostic_categories! {
     /// A cursor's `next` can return an element without getting closer to its end, although its type implements
     /// `FiniteIterator`.
     CheckingUnendingFiniteIterator,
+    /// A cursor's `next` can break what its own `remaining` says about how many elements are left.
+    CheckingInexactRemainingCount,
     /// A type implements `FiniteIterator` without implementing `Iterator` under the same conditions.
     CheckingFiniteIteratorWithoutIterator,
     /// The cursor type of an `Iterable` implementation doesn't implement `Iterator`.
@@ -389,6 +391,7 @@ define_diagnostic_categories! {
     /// A call may let a callable reach storage that the callable requires to be isolated.
     CheckingIsolationNotProven,
     CheckingCircularBorrow,
+    CheckingBorrowedPartEndsFirst,
     /// A body stores a borrow behind a borrow that generic callers can't see.
     CheckingHiddenBorrowStore,
     /// A function that generic code gets may store a borrow behind a borrow that the code can't see.
@@ -1005,6 +1008,7 @@ impl DiagnosticKind {
             Self::CheckingMutuallyBorrowingOwners => 7159,
             Self::CheckingValueKeptAcrossAwait => 7160,
             Self::CheckingUnendingFiniteIterator => 7167,
+            Self::CheckingInexactRemainingCount => 7230,
             Self::CheckingFiniteIteratorWithoutIterator => 7168,
             Self::CheckingFoldElementNotBool => 7169,
             Self::CheckingFoldCursorNotFinite => 7170,
@@ -1018,6 +1022,7 @@ impl DiagnosticKind {
             Self::CheckingBrokenIsolation => 7176,
             Self::CheckingIsolationNotProven => 7191,
             Self::CheckingCircularBorrow => 7179,
+            Self::CheckingBorrowedPartEndsFirst => 7197,
             Self::CheckingHiddenBorrowStore => 7194,
             Self::CheckingHiddenCallableStore => 7196,
             Self::CheckingUnrestoredRawMove => 7185,
@@ -1419,6 +1424,7 @@ impl DiagnosticKind {
             Self::CheckingMutuallyBorrowingOwners => "checking_mutually_borrowing_owners",
             Self::CheckingValueKeptAcrossAwait => "checking_value_kept_across_await",
             Self::CheckingUnendingFiniteIterator => "checking_unending_finite_iterator",
+            Self::CheckingInexactRemainingCount => "checking_inexact_remaining_count",
             Self::CheckingFiniteIteratorWithoutIterator => "checking_finite_iterator_without_iterator",
             Self::CheckingIterableCursorNotIterator => "checking_iterable_cursor_not_iterator",
             Self::CheckingIterableElementMismatch => "checking_iterable_element_mismatch",
@@ -1434,6 +1440,7 @@ impl DiagnosticKind {
             Self::CheckingBrokenIsolation => "checking_broken_isolation",
             Self::CheckingIsolationNotProven => "checking_isolation_not_proven",
             Self::CheckingCircularBorrow => "checking_circular_borrow",
+            Self::CheckingBorrowedPartEndsFirst => "checking_borrowed_part_ends_first",
             Self::CheckingHiddenBorrowStore => "checking_hidden_borrow_store",
             Self::CheckingHiddenCallableStore => "checking_hidden_callable_store",
             Self::CheckingUnrestoredRawMove => "checking_unrestored_raw_move",

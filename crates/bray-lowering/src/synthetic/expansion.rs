@@ -9,7 +9,7 @@ use bray_symbols::{AvailableCompilerKnownSymbols, SemanticValueStore};
 use super::iteration::IterationLowerer;
 use crate::lowering::LoweringError;
 
-/// Replaces the calls of a checked body that make or advance a cursor over an array or a slice with what they do.
+/// Replaces the calls of a checked body that make, advance or count a cursor over an array or a slice with what they do.
 ///
 /// Such a call does so little that the call itself would cost more. The body check knows the operations by what they
 /// declare, so a body calls them until it is checked, and nothing has to prove how they reach the elements.
@@ -71,7 +71,7 @@ pub fn expand_sequence_calls(
     Ok(expanded)
 }
 
-/// Returns the calls that make or advance a cursor over an array or a slice, in the order of their blocks.
+/// Returns the calls that make, advance or count a cursor over an array or a slice, in the order of their blocks.
 fn sequence_calls(
     unit: &MirUnit,
     symbols: &AvailableCompilerKnownSymbols,

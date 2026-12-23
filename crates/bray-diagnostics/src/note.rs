@@ -296,6 +296,8 @@ define_diagnostic_categories! {
     PassIsolatedStorage,
     /// A borrow must not be stored in storage that it reaches itself.
     StoreBorrowElsewhere,
+    /// The last part of a value ends first, so a part can only borrow from the parts before it.
+    PutBorrowedPartFirst,
     /// A value of an unknown type goes behind a borrow only when it holds no borrow.
     StateSelfContainedOrOwnStorage,
     /// A value with a borrow doesn't go behind a borrow that generic code can't see.
@@ -341,6 +343,8 @@ define_diagnostic_categories! {
     KeepMainThreadStateOwned,
     /// Make a cursor's `next` get closer to its end before it returns an element.
     ShrinkCursorBeforeElement,
+    /// Make a cursor's `remaining` return the exact number of elements that are left, or `none`.
+    KeepRemainingExact,
     /// Implement `FiniteIterator` for a cursor so that `all` and `any` can iterate it.
     ImplementFiniteIterator,
     /// Make an implementation's `with(...)` clause need its trait only for smaller types than its own.
@@ -503,6 +507,7 @@ impl DiagnosticNoteKind {
             Self::KeepIsolatedStorageUnreached => "keep_isolated_storage_unreached",
             Self::PassIsolatedStorage => "pass_isolated_storage",
             Self::StoreBorrowElsewhere => "store_borrow_elsewhere",
+            Self::PutBorrowedPartFirst => "put_borrowed_part_first",
             Self::StateSelfContainedOrOwnStorage => "state_self_contained_or_own_storage",
             Self::StoreCopyOrOwnStorage => "store_copy_or_own_storage",
             Self::LimitCallableWrites => "limit_callable_writes",
@@ -531,6 +536,7 @@ impl DiagnosticNoteKind {
             Self::ShareProductStatic => "share_product_static",
             Self::KeepMainThreadStateOwned => "keep_main_thread_state_owned",
             Self::ShrinkCursorBeforeElement => "shrink_cursor_before_element",
+            Self::KeepRemainingExact => "keep_remaining_exact",
             Self::ImplementFiniteIterator => "implement_finite_iterator",
             Self::NeedTraitForSmallerTypes => "need_trait_for_smaller_types",
             Self::ImplementRefinedTrait => "implement_refined_trait",

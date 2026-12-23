@@ -2,9 +2,9 @@
 
 use std::collections::BTreeSet;
 
-use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
+use bray_bound_tree::{BoundSourceAnchor, BoundUnitKey, BoundUnitKind};
 use bray_checker::SemanticUnitContext;
-use bray_checker::body::{ConstantCallee, RemainingFunction, input_sizes};
+use bray_checker::body::{RemainingFunction, input_sizes};
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
     DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
@@ -13,15 +13,15 @@ use bray_ir::{MirCallTarget, MirOperationId, MirOperationKind, MirUnit};
 use bray_lowering::EndCalls;
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, CallImplementation, CheckedConstraintKind, GenericOwnerId, GenericSubstitutionId,
-    ImplementationInstanceData, ImplementationSelection, TypeId,
+    AnySymbolId, CheckedConstraintKind, GenericOwnerId, GenericSubstitutionId, ImplementationInstanceData,
+    ImplementationSelection, TypeId,
 };
 
 use super::super::super::Compilation;
 use super::super::super::binder::visible_generic_parameters;
 use super::super::super::implementation::{
-    ImplementationHeader, callable_instance, fulfilled_callable, implementation_fulfillments,
-    implementation_requirement, selected_callable,
+    ImplementationHeader, fulfilled_callable, implementation_fulfillments, implementation_requirement,
+    selected_callable,
 };
 use super::super::super::substitution::identity_substitution;
 use super::super::clauses::source_span;
@@ -37,6 +37,14 @@ struct CursorPromise<'a> {
     evidence: &'a [CheckedConstraintKind],
     /// The arguments that the implementation of `Iterator` gets for its generic parameters.
     iterator: GenericSubstitutionId,
+}
+
+/// What the body of a cursor's `next` breaks, with where it returns then.
+enum BrokenCursorPromise {
+    /// It can return an element without getting closer to its end.
+    Ends(SourceSpan),
+    /// It doesn't follow what the function at the second place says about how many elements are left.
+    Counts(SourceSpan, SourceSpan),
 }
 
 impl Compilation {
@@ -118,33 +126,43 @@ impl Compilation {
             iterator: iterator.substitution(),
         };
 
-        let Some(returned) = self.unending_return(&key, promise, cancellation)? else {
+        let Some(broken) = self.broken_cursor_promise(&key, promise, cancellation)? else {
             return Ok(None);
         };
 
-        Ok(Some(
-            Diagnostic::new(
-                DiagnosticId::from_index(index),
+        let (returned, kind, label, related, note) = match broken {
+            BrokenCursorPromise::Ends(returned) => (
+                returned,
                 DiagnosticKind::CheckingUnendingFiniteIterator,
-                SeverityKind::Error,
-            )
-            .with_primary_span(returned)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ElementWithoutProgress, returned))
-            .with_related_location(DiagnosticRelatedLocation::new(
-                DiagnosticRelatedLocationKind::FiniteIteratorPromise,
-                span,
-            ))
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::ShrinkCursorBeforeElement)),
+                DiagnosticLabelKind::ElementWithoutProgress,
+                DiagnosticRelatedLocation::new(DiagnosticRelatedLocationKind::FiniteIteratorPromise, span),
+                DiagnosticNoteKind::ShrinkCursorBeforeElement,
+            ),
+            BrokenCursorPromise::Counts(returned, remaining) => (
+                returned,
+                DiagnosticKind::CheckingInexactRemainingCount,
+                DiagnosticLabelKind::InexactRemainingCount,
+                DiagnosticRelatedLocation::new(DiagnosticRelatedLocationKind::RemainingCount, remaining),
+                DiagnosticNoteKind::KeepRemainingExact,
+            ),
+        };
+
+        Ok(Some(
+            Diagnostic::new(DiagnosticId::from_index(index), kind, SeverityKind::Error)
+                .with_primary_span(returned)
+                .with_label(DiagnosticLabel::primary(label, returned))
+                .with_related_location(related)
+                .with_note(DiagnosticNote::new(note)),
         ))
     }
 
-    /// Returns where the body of a cursor's `next` can return an element without the cursor getting closer to its end.
-    fn unending_return(
+    /// Returns where the body of a cursor's `next` breaks what the implementation of `FiniteIterator` promises.
+    fn broken_cursor_promise(
         &self,
         key: &BoundUnitKey,
         promise: CursorPromise<'_>,
         cancellation: &CancellationToken,
-    ) -> Result<Option<SourceSpan>, FactQueryError> {
+    ) -> Result<Option<BrokenCursorPromise>, FactQueryError> {
         // A body with errors of its own reports them.
         let Some((mir, _)) = self.body_before_check(key, cancellation)?.ok() else {
             return Ok(None);
@@ -157,25 +175,51 @@ impl Compilation {
         let steps = self.finite_steps_of_promise(&mir, promise, cancellation)?;
 
         let used = ProofUse::Cursor {
-            remaining: remaining.map(|RemainingFunction { callable, implementation, .. }| {
-                ConstantCallee::Function(callable, Some(CallImplementation::Selected(implementation)))
-            }),
+            remaining: remaining.as_ref().map(RemainingFunction::callee),
             steps: &steps,
         };
 
-        let (_, endless) =
+        let span = |source: Option<BoundSourceAnchor>| {
+            source_span(source.map_or_else(|| key.source().syntax(), |source| source.syntax()))
+        };
+
+        let (_, broken) =
             self.analyze_body(mir, &EndCalls::new(), key, BodyScope::default(), cancellation, |analysis| {
                 self.with_proofs_when(analysis, key, used, cancellation, |proofs| {
-                    proofs
+                    let endless = proofs
                         .obligations
                         .endless_element(&sizes, remaining.as_ref())
-                        .map_err(FactQueryError::SemanticValueStore)
+                        .map_err(FactQueryError::SemanticValueStore)?;
+
+                    if let Some(call) = endless {
+                        return Ok(Some(BrokenCursorPromise::Ends(span(call.source()))));
+                    }
+
+                    let Some(remaining) = &remaining else {
+                        return Ok(None);
+                    };
+
+                    let inexact = proofs
+                        .obligations
+                        .inexact_remaining(remaining)
+                        .map_err(FactQueryError::SemanticValueStore)?;
+
+                    let Some(returned) = inexact else {
+                        return Ok(None);
+                    };
+
+                    let declared = self
+                        .declared_unit_key(remaining.callable.definition().symbol(), BoundUnitKind::CallableBody)?
+                        .expect("an implementation of `remaining` in this package has a body");
+
+                    Ok(Some(BrokenCursorPromise::Counts(
+                        span(Some(returned)),
+                        source_span(declared.source().syntax()),
+                    )))
                 })
             })?;
 
-        Ok(endless
-            .as_ref()
-            .map(|call| source_span(call.source().map_or_else(|| key.source().syntax(), |source| source.syntax()))))
+        Ok(broken)
     }
 
     /// Returns the calls of a cursor's `next` that take an element from another cursor whose type implements
@@ -274,20 +318,14 @@ impl Compilation {
         Ok(steps)
     }
 
-    /// Returns the `remaining` function that an implementation of `FiniteIterator` declares. The default one returns `none`, so it shows nothing.
+    /// Returns the `remaining` function that an implementation of `FiniteIterator` declares, for its own generic
+    /// parameters.
     fn declared_remaining(
         &self,
         header: &ImplementationHeader,
         cancellation: &CancellationToken,
     ) -> Result<Option<RemainingFunction>, FactQueryError> {
         let values = self.semantic_value_store()?;
-        let context = self.binding_context(cancellation)?;
-        let fulfillments = implementation_fulfillments(&context, header.implementation())?;
-
-        let Some(declared) = selected_callable(&context, fulfillments.callables, self.finite_iterator_remaining()?)?
-        else {
-            return Ok(None);
-        };
 
         let owner = GenericOwnerId::try_new(header.implementation().into_any())
             .expect("an implementation can have generic parameters");
@@ -302,10 +340,6 @@ impl Compilation {
             .intern_implementation_instance(ImplementationInstanceData::new(header.implementation(), substitution))
             .map_err(FactQueryError::SemanticValueStore)?;
 
-        let callable = callable_instance(values, declared.into(), [substitution])?;
-
-        let (_, result) = self.declared_inputs(declared.into(), cancellation)?;
-
-        Ok(Some(RemainingFunction { callable, implementation, result }))
+        self.remaining_function(implementation, cancellation)
     }
 }

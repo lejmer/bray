@@ -200,6 +200,49 @@ pub(super) fn next<C: CheckerRequestContext + ?Sized>(
     Ok(Some((values.intern_constant_value(present)?, memory)))
 }
 
+/// Returns how many elements a cursor still gives.
+pub(super) fn remaining<C: CheckerRequestContext + ?Sized>(
+    context: &C,
+    cursor: ConstantValueId,
+    result: TypeId,
+) -> Result<Option<ConstantValueId>, SemanticValueStoreError> {
+    let values = context.semantic_values();
+    let data = values.constant_value_data(values.observed_constant_value(cursor));
+
+    let ConstantValueKind::Product(parts) = data.kind() else {
+        return Ok(None);
+    };
+
+    let part = |name| {
+        let field = cursor_field(context, name);
+
+        parts.iter().find(|(candidate, _)| *candidate == field).map(|(_, part)| *part)
+    };
+
+    let [held, index] = [SHARED_CURSOR, MUTABLE_CURSOR, MOVE_CURSOR]
+        .into_iter()
+        .find_map(|[held, index]| Some([part(held)?, part(index)?]))
+        .expect("a constant cursor has all its fields");
+
+    let ConstantValueKind::Integer(index) = values.constant_value_data(index).kind() else {
+        panic!("the position of a cursor is an integer");
+    };
+
+    let length = if let ConstantValueKind::Place { .. } = values.constant_value_data(held).kind() {
+        memory::place_length(values, held)
+    } else if let Some(elements) = elements(values, held) {
+        u64::try_from(elements.len()).expect("bounded constant sequence length fits u64")
+    } else {
+        return Ok(None);
+    };
+
+    let index = index.to_u64().expect("the position of a cursor fits its type");
+
+    let left = ConstantValueKind::Integer(IntegerConstant::from_u64(length - index));
+
+    values.intern_constant_value(ConstantValueData::new(result, left)).map(Some)
+}
+
 fn cursor_value<C: CheckerRequestContext + ?Sized>(
     context: &C,
     [values_field, index_field]: [&str; 2],

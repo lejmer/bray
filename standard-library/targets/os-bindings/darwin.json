@@ -86,6 +86,12 @@
           "value": 67
         },
         {
+          "name": "F_FULLFSYNC",
+          "native": "F_FULLFSYNC",
+          "type": "i32",
+          "value": 51
+        },
+        {
           "name": "O_APPEND",
           "native": "O_APPEND",
           "type": "i32",

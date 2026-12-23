@@ -49,6 +49,38 @@ scope Ambient at ambient {
         surface { impl UsizeRangeElement = usize(RangeElement) {} }
     }
 
+    declaration I8CountedRangeElementImplementation {
+        surface { impl I8CountedRangeElement = i8(CountedRangeElement) {} }
+    }
+
+    declaration I16CountedRangeElementImplementation {
+        surface { impl I16CountedRangeElement = i16(CountedRangeElement) {} }
+    }
+
+    declaration I32CountedRangeElementImplementation {
+        surface { impl I32CountedRangeElement = i32(CountedRangeElement) {} }
+    }
+
+    declaration U8CountedRangeElementImplementation {
+        surface { impl U8CountedRangeElement = u8(CountedRangeElement) {} }
+    }
+
+    declaration U16CountedRangeElementImplementation {
+        surface { impl U16CountedRangeElement = u16(CountedRangeElement) {} }
+    }
+
+    declaration U32CountedRangeElementImplementation {
+        surface { impl U32CountedRangeElement = u32(CountedRangeElement) {} }
+    }
+
+    declaration IsizeCountedRangeElementImplementation {
+        surface { impl IsizeCountedRangeElement = isize(CountedRangeElement) {} }
+    }
+
+    declaration UsizeCountedRangeElementImplementation {
+        surface { impl UsizeCountedRangeElement = usize(CountedRangeElement) {} }
+    }
+
     declaration RangeIteratorImplementation {
         surface { impl RangeIterator = Range<T>(Iterator) with(T: RangeElement) {} }
     }
@@ -68,6 +100,21 @@ scope Ambient at ambient {
 
     declaration RangeFiniteIteratorImplementation {
         surface { impl RangeFiniteIterator = Range<T>(FiniteIterator) with(T: RangeElement) {} }
+    }
+
+    declaration RangeFiniteIteratorRemaining {
+        owner RangeFiniteIteratorImplementation;
+        implementation RangeRemaining;
+
+        surface {
+            const func remaining() -> usize?
+                executes(pure, total)
+                when(T: CountedRangeElement)
+                {
+                    ensures(result matches ?_)
+                }
+            {}
+        }
     }
 
     declaration RangeSharedIterableImplementation {

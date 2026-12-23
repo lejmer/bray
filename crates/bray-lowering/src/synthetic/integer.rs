@@ -456,7 +456,7 @@ const fn signed(representation: IntegerRepresentation) -> bool {
 }
 
 /// Converts an integer to another integer type of any width, keeping its low bits.
-const fn truncate(operand: MirOperand) -> MirOperationKind {
+pub(super) const fn truncate(operand: MirOperand) -> MirOperationKind {
     MirOperationKind::NumericConversion {
         kind: MirNumericConversionKind::Truncate,
         operand,

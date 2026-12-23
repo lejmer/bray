@@ -118,7 +118,7 @@ impl Compilation {
             scope: BodyScope::default(),
         };
 
-        let (types, callees) = self.proof_types(&analysis, &mut own_clauses, false, None, cancellation)?;
+        let (types, callees) = self.proof_types(&analysis, &mut own_clauses, false, &[], cancellation)?;
 
         let clauses = own_clauses.as_body_clauses(false);
 

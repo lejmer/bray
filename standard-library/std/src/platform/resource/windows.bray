@@ -4,14 +4,14 @@ trusted internal module std.platform.resource;
 using std.os.windows;
 using internal std.platform;
 
-/// Closes a file or pipe handle and reports whether it was released.
-trusted internal func close(pos handle: u64) -> (std.platform.PlatformStatus, bool)
+/// Closes a file or pipe handle.
+trusted internal func close(pos handle: u64) -> std.platform.PlatformStatus
     uses(foreign_call)
 {
     if trusted std.os.windows.close_handle(internal std.platform.handle_pointer(handle)) == 0
     {
-        return (internal std.platform.windows_error_status(), false);
+        return internal std.platform.windows_error_status();
     }
 
-    return (internal std.platform.success_status(), true);
+    return internal std.platform.success_status();
 }

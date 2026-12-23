@@ -927,6 +927,14 @@ impl DiagnosticKind {
                     DiagnosticNoteKind::ShrinkCursorBeforeElement
                 ),
             ),
+            Self::CheckingInexactRemainingCount => Self::quality_source(
+                &[],
+                related_note_components!(
+                    &[],
+                    DiagnosticRelatedLocationKind::RemainingCount,
+                    DiagnosticNoteKind::KeepRemainingExact
+                ),
+            ),
             Self::CheckingFiniteIteratorWithoutIterator
             | Self::CheckingIterableCursorNotIterator
             | Self::CheckingFoldElementNotBool => {
@@ -1209,6 +1217,14 @@ impl DiagnosticKind {
                     &[],
                     DiagnosticRelatedLocationKind::DependencyStorageOrigin,
                     DiagnosticNoteKind::StoreBorrowElsewhere
+                ),
+            ),
+            Self::CheckingBorrowedPartEndsFirst => Self::quality_source(
+                &[],
+                related_note_components!(
+                    &[],
+                    DiagnosticRelatedLocationKind::DependencyStorageOrigin,
+                    DiagnosticNoteKind::PutBorrowedPartFirst
                 ),
             ),
             Self::CheckingHiddenBorrowStore => Self::quality_source(

@@ -30,6 +30,7 @@ pub(super) const NO_CLAUSES: BodyClauses<'static> = BodyClauses {
     types: &TypeRequirements::new(),
     requires: &[],
     ensures: &[],
+    presents_result: false,
     vouched: &[],
     completion: None,
     promises: &[],

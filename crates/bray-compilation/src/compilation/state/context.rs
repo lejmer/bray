@@ -61,6 +61,7 @@ pub(in crate::compilation) struct CompilationState {
     pub(in crate::compilation) declaration_chunks: Vec<FactCell<DeclarationChunkResult>>,
     pub(in crate::compilation) source_reference_indexes:
         Vec<FactCell<crate::compilation::tooling::SourceReferenceIndex>>,
+    pub(in crate::compilation) semantic_syntax_indexes: Vec<FactCell<crate::compilation::unit::SemanticSyntaxIndex>>,
     pub(in crate::compilation) declaration_table_result: FactCell<DeclarationTableResult>,
     pub(in crate::compilation) product_source_graph: FactCell<Result<ProductSourceGraph, FactQueryError>>,
     pub(in crate::compilation) product_semantics: FactCell<DiagnosticResult<ProductSemantics>>,

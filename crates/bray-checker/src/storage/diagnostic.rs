@@ -141,6 +141,10 @@ pub fn escaping_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
                 DiagnosticKind::CheckingBrokenIsolation,
                 DiagnosticNoteKind::KeepIsolatedStorageUnreached,
             ),
+            (_, BorrowExit::Part) => (
+                DiagnosticKind::CheckingBorrowedPartEndsFirst,
+                DiagnosticNoteKind::PutBorrowedPartFirst,
+            ),
             (_, BorrowExit::Circle) => {
                 (DiagnosticKind::CheckingCircularBorrow, DiagnosticNoteKind::StoreBorrowElsewhere)
             }
@@ -168,7 +172,7 @@ pub fn escaping_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
         };
 
         let (label, related) = match exit {
-            BorrowExit::Circle | BorrowExit::Hidden => (
+            BorrowExit::Circle | BorrowExit::Hidden | BorrowExit::Part => (
                 DiagnosticLabelKind::StoredBorrow,
                 DiagnosticRelatedLocationKind::DependencyStorageOrigin,
             ),

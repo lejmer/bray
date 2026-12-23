@@ -46,6 +46,7 @@ trusted internal func native_directory_open_handle(pos path: PlatformPath) -> Re
 }
 
 trusted internal func native_windows_directory_pointer(pos handle: u64) -> DataPointer<NativeWindowsDirectory>
+    requires(trusted directory_handle_live(handle = handle))
     ensures(
         trusted core.memory.valid_read<NativeWindowsDirectory>(pointer = result, count = 1),
         trusted core.memory.valid_write<NativeWindowsDirectory>(pointer = result, count = 1),
@@ -88,11 +89,14 @@ trusted internal func native_directory_next_handle(
     pos destination: DataPointer<u8>,
     pos capacity: usize
 ) -> Result<NativeDirectoryEntry?, std.io.IoError>
-    requires(trusted core.memory.valid_write<u8>(pointer = destination, count = capacity))
+    requires(
+        trusted directory_handle_live(handle = handle),
+        trusted core.memory.valid_write<u8>(pointer = destination, count = capacity),
+    )
     ensures(trusted core.memory.valid_write<u8>(pointer = destination, count = capacity))
     uses(raw_memory, unchecked_alias)
 {
-    let pointer: DataPointer<NativeWindowsDirectory> = native_windows_directory_pointer(handle);
+    let pointer: DataPointer<NativeWindowsDirectory> = trusted native_windows_directory_pointer(handle);
 
     // Directory.next owns the only mutable traversal access while the provider call runs.
     let authorize = trusted lambda(pos pointer: DataPointer<NativeWindowsDirectory>)
@@ -255,13 +259,11 @@ trusted internal func native_directory_next(
     }
 }
 
-trusted internal func native_directory_close_handle(
-    pos handle: u64,
-    pos terminal: bool
-) -> (std.platform.PlatformStatus, bool)
-    uses(foreign_call, raw_memory, unchecked_init)
+trusted internal func native_directory_close_handle(pos handle: u64) -> std.platform.PlatformStatus
+    requires(trusted directory_handle_live(handle = handle))
+    uses(foreign_call, raw_memory)
 {
-    let pointer = native_windows_directory_pointer(handle);
+    let pointer = trusted native_windows_directory_pointer(handle);
     let native = trusted std.memory.read<NativeWindowsDirectory>(pointer);
 
     // Windows doesn't know the allocation that holds the search handle, so closing the handle leaves it as it was.
@@ -282,18 +284,7 @@ trusted internal func native_directory_close_handle(
 
     let status = if trusted std.os.windows.find_close(std.os.windows.handle(native.handle as usize)) == 0
     {
-        let status: std.platform.PlatformStatus = internal std.platform.windows_error_status();
-
-        if !terminal
-        {
-            authorize(pointer);
-
-            trusted std.memory.write<NativeWindowsDirectory>(pointer, native);
-
-            return (status, false);
-        }
-
-        yield status;
+        yield internal std.platform.windows_error_status();
     }
     else
     {
@@ -304,7 +295,7 @@ trusted internal func native_directory_close_handle(
 
     trusted internal std.memory.deallocate_value<NativeWindowsDirectory>(pointer);
 
-    return (status, true);
+    return status;
 }
 
 internal func windows_metadata(

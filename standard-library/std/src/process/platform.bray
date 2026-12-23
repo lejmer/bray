@@ -52,7 +52,12 @@ internal func stream_policy_value(policy: ChildStreamPolicy) -> u32
 
 internal func child_status(pos status: std.platform.PlatformStatus, kind: ChildErrorKind) -> Result<unit, ChildError>
 {
-    match internal std.io.checked_status(status)
+    return child_result(internal std.io.checked_status(status), kind = kind);
+}
+
+internal func child_result(pos result: Result<unit, std.io.IoError>, kind: ChildErrorKind) -> Result<unit, ChildError>
+{
+    match result
     {
         case Ok(_) { return Ok(unit); }
         case Error(io)
