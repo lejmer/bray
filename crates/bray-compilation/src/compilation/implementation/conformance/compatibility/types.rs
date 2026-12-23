@@ -130,12 +130,12 @@ pub(super) fn type_templates_are_compatible(
                 );
             }
 
-            if let TypeData::TypeValuedMemberProjection { member, .. } = requirement_data {
+            if let TypeData::TypeValuedMemberProjection { subject: owner, application, member } = requirement_data
+                && *owner == subject
+                && *application == context.trait_application
                 // A trait refinement gives the member no type of its own, so it names the same one.
-                let Some(bound) = type_bindings.get(member) else {
-                    return Ok(fulfillment.resolved_type() == Some(requirement));
-                };
-
+                && let Some(bound) = type_bindings.get(member)
+            {
                 return type_templates_are_compatible(
                     context,
                     fulfillment_context,
@@ -145,9 +145,19 @@ pub(super) fn type_templates_are_compatible(
                 );
             }
 
+            // A member of another type, such as the cursor of a field, names the same type only as the same member.
             Ok(fulfillment.resolved_type() == Some(requirement))
         }
-        TypeExpressionTemplate::TypeValuedMemberProjection { member, .. } => {
+        TypeExpressionTemplate::TypeValuedMemberProjection { subject: owner, member, .. } => {
+            let owner = match owner.resolved_type() {
+                Some(owner) => Some(substitute_requirement_type(context, generic_substitution, owner)?),
+                None => None,
+            };
+
+            if owner != Some(subject) {
+                return Ok(requirement == fulfillment);
+            }
+
             let Some(requirement) = type_bindings.get(member) else {
                 return Ok(false);
             };

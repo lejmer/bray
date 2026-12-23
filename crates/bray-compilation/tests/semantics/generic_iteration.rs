@@ -234,3 +234,27 @@ fn a_generic_cursor_follows_the_constraints_of_its_implementation() {
 
     assert_outcome(&wrapped("C: Iterator"), None);
 }
+
+#[test]
+fn an_implementation_can_hand_out_the_cursor_of_what_it_wraps() {
+    let bucket = |result: &str| {
+        format!(
+            "struct Bucket<T> {{ items: &[T]; }}
+
+            impl &Bucket<T>(Iterable)
+            {{
+                type Element = &T;
+                type Cursor = (&[T])(Iterable).Cursor;
+
+                consume func iterate() -> {result} {{ return self.items.iterate(); }}
+            }}"
+        )
+    };
+
+    assert_outcome(&bucket("(&[T])(Iterable).Cursor"), None);
+
+    assert_outcome(
+        &bucket("(&[u8])(Iterable).Cursor"),
+        Some(DiagnosticKind::CheckingIncompatibleTraitFulfillment),
+    );
+}
