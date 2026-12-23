@@ -38,6 +38,9 @@ Partitioning belongs to backend-neutral codegen policy. Units balance optimizati
 and reuse. Stable co-placement groups preserve required relationships, and stable MIR-based cost estimates avoid
 timing-dependent partition decisions.
 
+A function with a single caller shares the unit of that caller, up to a work bound. The backend can then inline it
+wherever the unit boundaries fall. Exported functions stay selectable on their own.
+
 Partition policy and its bounds participate in artifact identity. Mutable backend residency and worker concurrency are
 bounded separately from unit size. Local changes should invalidate a bounded set of units without changing external
 semantic identity.

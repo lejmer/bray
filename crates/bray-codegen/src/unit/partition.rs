@@ -4,9 +4,10 @@ use std::sync::Arc;
 
 use bray_base::{StableDigestHasher, shared_slice};
 
+use super::group::{publishes_alone, unit_groups};
 use super::{
-    CodegenInstance, CodegenInstanceDependencyKind, CodegenInstanceKey, CodegenPartitionCompatibility,
-    CodegenPartitionPolicy, CodegenReachability, CodegenUnit, CodegenUnitBuildError, CodegenWork,
+    CodegenInstance, CodegenInstanceKey, CodegenPartitionCompatibility, CodegenPartitionPolicy, CodegenReachability,
+    CodegenUnit, CodegenUnitBuildError, CodegenWork,
 };
 
 /// Partitions a closed reachable graph using deterministic dependency and MIR structure.
@@ -34,7 +35,7 @@ pub fn partition_codegen_units(
         })
         .collect::<Result<Vec<_>, _>>()?;
 
-    let mut groups = required_groups(instances, &indices, &classes)
+    let mut groups = unit_groups(policy, instances, &indices, &classes)
         .into_values()
         .map(|members| PartitionGroup::new(policy, instances, &members, &classes))
         .collect::<Vec<_>>();
@@ -117,52 +118,6 @@ pub fn partition_codegen_units(
     )?;
 
     Ok(shared_slice(units))
-}
-
-fn required_groups<'a>(
-    instances: &'a [CodegenInstance],
-    indices: &BTreeMap<&'a CodegenInstanceKey, usize>,
-    classes: &[CodegenPartitionCompatibility],
-) -> BTreeMap<usize, Vec<usize>> {
-    let mut edges = vec![Vec::new(); instances.len()];
-    let mut disjoint = DisjointSet::new(instances.len());
-
-    for (source, instance) in instances.iter().enumerate() {
-        for dependency in instance.dependencies() {
-            let Some(&target) = indices.get(dependency.instance()) else {
-                continue;
-            };
-
-            edges[source].push(target);
-
-            // A private definition cannot be resolved by an external declaration.
-            // Independent started tasks can import frame helpers across units.
-            // direct-awaited frames and cycles remain indivisible.
-            if dependency.kind() == CodegenInstanceDependencyKind::DirectAwaitedFrame
-                || classes[target].visibility() == super::CodegenDefinitionVisibility::Unit
-            {
-                disjoint.union(source, target);
-            }
-        }
-    }
-
-    for component in bray_base::strongly_connected_components(0..edges.len(), |node| edges[node].iter().copied()) {
-        let Some((&first, rest)) = component.split_first() else {
-            continue;
-        };
-
-        for &member in rest {
-            disjoint.union(first, member);
-        }
-    }
-
-    let mut groups = BTreeMap::new();
-
-    for index in 0..instances.len() {
-        groups.entry(disjoint.find(index)).or_insert_with(Vec::new).push(index);
-    }
-
-    groups
 }
 
 fn finish_unit(
@@ -266,18 +221,9 @@ impl<'a> PartitionGroup<'a> {
             work,
             anchor: hasher.finalize(),
             dependencies,
-            // Overridable definitions and optional native references can make bitcode
-            // summaries opaque. Do not hide unrelated exports in their publication unit.
-            independent_publication: policy.identity() == CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION.identity()
-                && members.iter().any(|&member| {
-                    let class = &classes[member];
-
-                    class.native_selection_boundary()
-                        || matches!(class.linkage(), crate::CodegenLinkage::Weak | crate::CodegenLinkage::Fallback)
-                        || class.linkage() == crate::CodegenLinkage::LinkOnce
-                            && instances[member].key().target().machine().object_format()
-                                != bray_target::ObjectFormat::Coff
-                }),
+            independent_publication: members
+                .iter()
+                .any(|&member| publishes_alone(policy, &instances[member], &classes[member])),
         }
     }
 }
@@ -289,56 +235,6 @@ struct PublicationDependencies<'a> {
     instances: BTreeSet<&'a CodegenInstanceKey>,
     statics: BTreeSet<[u8; 32]>,
     runtime: BTreeSet<bray_ir::MirRuntimeReference>,
-}
-
-struct DisjointSet {
-    parents: Vec<usize>,
-    ranks: Vec<u8>,
-}
-
-impl DisjointSet {
-    fn new(length: usize) -> Self {
-        Self {
-            parents: (0..length).collect(),
-            ranks: vec![0; length],
-        }
-    }
-
-    fn find(&mut self, mut member: usize) -> usize {
-        let mut root = member;
-
-        while self.parents[root] != root {
-            root = self.parents[root];
-        }
-
-        while self.parents[member] != member {
-            let parent = self.parents[member];
-
-            self.parents[member] = root;
-            member = parent;
-        }
-
-        root
-    }
-
-    fn union(&mut self, left: usize, right: usize) {
-        let mut left = self.find(left);
-        let mut right = self.find(right);
-
-        if left == right {
-            return;
-        }
-
-        if self.ranks[left] < self.ranks[right] {
-            std::mem::swap(&mut left, &mut right);
-        }
-
-        self.parents[right] = left;
-
-        if self.ranks[left] == self.ranks[right] {
-            self.ranks[left] = self.ranks[left].saturating_add(1);
-        }
-    }
 }
 
 /// A deterministic partitioning contract violation.
