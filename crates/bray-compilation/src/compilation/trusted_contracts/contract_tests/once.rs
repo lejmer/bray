@@ -78,7 +78,7 @@ fn production_once_and_lazy_owners_keep_cleanup_authority() {
 #[ignore = "tier:proof"]
 fn production_once_rejects_fabricated_instance_and_attempt_authority() {
     for body in [
-        "let once: std.sync.Once<u32> = { instance = std.sync.once.Marker {}, state = { phase = core.atomic.initialize<u32>(0), owner = core.atomic.initialize<usize>(0), value = core.memory.guarded<Uninit<u32>>(std.memory.uninit<u32>()) } }; let value = once.get_or_init(callback);",
+        "let once: std.sync.Once<u32> = { instance = std.sync.once.Marker {}, state = { phase = core.atomic.initialize<u32>(0), owner = core.atomic.initialize<u64>(0), value = core.memory.guarded<Uninit<u32>>(std.memory.uninit<u32>()) } }; let value = once.get_or_init(callback);",
         "let once = std.sync.Once<u32>(); let attempt: std.sync.once.Attempt<u32> = { once = &once, acquisition = std.sync.once.Marker {} }; let value = attempt.publish(7);",
     ] {
         let source = format!(
@@ -132,7 +132,7 @@ fn production_constant_owner_constructors_preserve_pairing_and_reject_fabricatio
     let locked = "locked = core.atomic.initialize<u32>(0)";
     let lock_storage = format!("{locked}, value = core.memory.guarded<u32>(7)");
 
-    let once_state = "state = { phase = core.atomic.initialize<u32>(0), owner = core.atomic.initialize<usize>(0), value = core.memory.guarded<Uninit<u32>>(std.memory.uninit<u32>()) }";
+    let once_state = "state = { phase = core.atomic.initialize<u32>(0), owner = core.atomic.initialize<u64>(0), value = core.memory.guarded<Uninit<u32>>(std.memory.uninit<u32>()) }";
 
     for (owner, construction, module, replaced, storage, use_owner, taken_apart) in [
         (
