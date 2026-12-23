@@ -267,7 +267,7 @@ pub(in crate::compilation) fn declaration_for_syntax(
     syntax: SyntaxAnchor,
 ) -> Option<&DeclarationRecord> {
     declarations
-        .declarations()
+        .source_declarations(syntax.source_id())
         .iter()
         .filter(|declaration| syntax_contains(declaration.syntax_anchor(), syntax))
         .min_by(|left, right| {
@@ -277,7 +277,7 @@ pub(in crate::compilation) fn declaration_for_syntax(
 
 fn declaration_at_syntax(declarations: &DeclarationTable, syntax: SyntaxAnchor) -> Option<&DeclarationRecord> {
     declarations
-        .declarations()
+        .source_declarations(syntax.source_id())
         .iter()
         .find(|declaration| declaration.syntax_anchor() == syntax)
 }

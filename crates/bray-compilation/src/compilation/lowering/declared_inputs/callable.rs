@@ -12,7 +12,7 @@ use bray_symbols::{
     CallableSignatureTemplate, CallableSymbolId, SymbolKind, SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
 };
 
-use super::super::borrows::{TypeContents, called, declared_operation};
+use super::super::borrows::{TypeContents, called};
 use super::stored::raw_pointer_target;
 use crate::compilation::Compilation;
 use crate::compilation::binder::{ClauseInputs, binding_query_error};
@@ -85,17 +85,7 @@ impl Compilation {
             None => false,
         };
 
-        // A call that a static guard lets follow a trait refinement still selects the member that it calls.
-        let callees = mir
-            .operations()
-            .iter()
-            .flat_map(|operation| {
-                [
-                    declared_operation(operation.kind()).map(Callee::declared),
-                    callee(operation.kind()),
-                ]
-            })
-            .flatten();
+        let callees = mir.operations().iter().filter_map(|operation| callee(operation.kind()));
 
         for callee in own.into_iter().map(Callee::declared).chain(callees) {
             if let Entry::Vacant(entry) = declared.entry(callee) {

@@ -4,27 +4,47 @@ using core.atomic;
 using core.memory;
 using std.memory;
 using internal std.sync.mutex;
-using internal std.sync.tickets;
 
 struct MutexGuard<T>
     requires(trusted std.sync.mutex.acquired(&self.acquisition))
 {
     mutex: &Mutex<T>;
     acquisition: std.sync.mutex.Marker;
+    internal mut changing: bool;
+
+    /// Whether no change to the value is unfinished, so that the end of the guard can't return an error.
+    predicate settled(guard: &MutexGuard<T>) = !guard.changing;
+
+    trusted finalize() -> Result<unit, LockError>
+        when(MutexGuard<T>.settled(guard = &self))
+        {
+            executes(pure, total)
+            ensures(result matches Ok(_))
+        }
+    {
+        if !self.changing
+        {
+            return Ok(unit);
+        }
+
+        core.atomic.store<u32, 0>(&self.mutex.interrupted, 1);
+
+        return Error(LockError.Interrupted);
+    }
 
     trusted destruct()
         executes(total)
     {
-        _ = core.atomic.fetch_add<u32, 3>(&self.mutex.tickets, std.sync.tickets.CAPACITY);
-
-        core.atomic.notify_all<u32>(&self.mutex.tickets);
+        internal std.sync.mutex.release(&self.mutex.tickets);
     }
 
     internal trusted func pointer() -> DataPointer<T>
         ensures(
+            trusted core.memory.valid_read<T>(pointer = result, count = 1),
             trusted core.memory.valid_write<T>(pointer = result, count = 1),
             trusted core.memory.aligned_for<T>(pointer = result),
             trusted core.memory.initialized_as<T>(pointer = result),
+            trusted core.memory.shared_alias_valid<T>(pointer = result, count = 1),
             trusted core.memory.exclusive_alias_valid<T>(pointer = result, count = 1),
             trusted core.memory.epoch_current<T>(pointer = result, count = 1),
             trusted core.memory.synchronized_access<T>(pointer = result, count = 1),
@@ -36,11 +56,25 @@ struct MutexGuard<T>
         return core.memory.guarded_address<T>(&self.mutex.value);
     }
 
-    trusted mut func get() -> &mut T
+    trusted func get() -> &T
         executes(pure, total)
-        borrows(&mut self)
+        borrows(&self)
         uses(raw_memory, unchecked_alias)
     {
+        let value = self.pointer();
+
+        return trusted &value.*;
+    }
+
+    /// Starts a change to the value. The change is unfinished until `keep`.
+    trusted mut func get_mut() -> &mut T
+        executes(confined, total)
+        borrows(&mut self)
+        writes(self)
+        uses(raw_memory, unchecked_alias)
+    {
+        self.changing = true;
+
         let value = self.pointer();
 
         return trusted &mut value.*;
@@ -53,6 +87,16 @@ struct MutexGuard<T>
         return self.mutex;
     }
 
+    /// Finishes the change to the value.
+    mut func keep()
+        ensures(MutexGuard<T>.settled(guard = &self))
+        executes(confined, total)
+        writes(self)
+    {
+        self.changing = false;
+    }
+
     consume func unlock()
+        requires(MutexGuard<T>.settled(guard = &self))
         executes(total) {}
 }

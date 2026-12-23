@@ -415,13 +415,15 @@ impl MirUnit {
         self
     }
 
-    /// Replaces what calls of the body promise, for a check that relies on stronger contracts than the ones they select.
+    /// Replaces what calls of the body promise with stronger contracts than the ones they select. A call that can't fail
+    /// any more continues where it completes. Nothing changes its identity.
     pub fn with_call_behaviors(
         mut self,
         _capability: bray_mir_construction::MirConstructionCapability,
         behaviors: impl IntoIterator<Item = (MirOperationId, Arc<bray_symbols::CallablePhaseBehaviors>)>,
     ) -> Self {
         let operations = Arc::make_mut(&mut self.operations);
+        let mut completing = std::collections::BTreeSet::new();
 
         for (id, behavior) in behaviors {
             let operation = id.to_index().and_then(|index| operations.get_mut(index));
@@ -438,6 +440,25 @@ impl MirUnit {
             };
 
             *call = call.clone().with_phase_behaviors(behavior);
+
+            if call.has_non_unwinding_invocation() {
+                completing.insert(id);
+            }
+        }
+
+        if completing.is_empty() {
+            return self;
+        }
+
+        for block in Arc::make_mut(&mut self.blocks) {
+            let completes = block.operations().last().is_some_and(|last| completing.contains(last));
+
+            if let MirTerminatorKind::CheckCallOutcome { completed, .. } = block.terminator.kind()
+                && completes
+            {
+                block.terminator =
+                    MirTerminator::new(block.terminator.source().clone(), MirTerminatorKind::Goto(completed.clone()));
+            }
         }
 
         self

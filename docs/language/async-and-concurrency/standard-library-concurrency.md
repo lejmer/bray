@@ -163,21 +163,38 @@ impl Mutex<T>
     construct(pos value: T) -> Self;
 
     func lock() -> MutexGuard<T>;
+    func lock_for_repair() -> MutexGuard<T>;
 
     func try_lock() -> MutexGuard<T>?;
 }
 
 impl MutexGuard<T>
 {
-    mut func get() -> &mut T;
-    consume mut func unlock();
+    predicate settled(guard: &MutexGuard<T>);
+
+    func get() -> &T;
+    mut func get_mut() -> &mut T;
+
+    mut func keep()
+        ensures(MutexGuard<T>.settled(guard = &self));
+
+    consume func unlock()
+        requires(MutexGuard<T>.settled(guard = &self));
+
+    finalize() -> Result<unit, LockError>;
+}
+
+union LockError
+{
+    Interrupted;
 }
 
 impl ConditionVariable
 {
     construct() -> Self;
 
-    func wait<T>(pos mut guard: MutexGuard<T>) -> MutexGuard<T>;
+    func wait<T>(pos guard: MutexGuard<T>) -> MutexGuard<T>
+        requires(MutexGuard<T>.settled(guard = &guard));
 
     func notify_one();
     func notify_all();
@@ -190,6 +207,7 @@ impl RwLock<T>
     func read() -> RwLockReadGuard<T>;
 
     func write() -> RwLockWriteGuard<T>;
+    func write_for_repair() -> RwLockWriteGuard<T>;
 
     func try_read() -> RwLockReadGuard<T>?;
     func try_write() -> RwLockWriteGuard<T>?;
@@ -203,26 +221,68 @@ impl RwLockReadGuard<T>
 
 impl RwLockWriteGuard<T>
 {
-    mut func get() -> &mut T;
-    consume mut func unlock();
+    predicate settled(guard: &RwLockWriteGuard<T>);
+
+    func get() -> &T;
+    mut func get_mut() -> &mut T;
+
+    mut func keep()
+        ensures(RwLockWriteGuard<T>.settled(guard = &self));
+
+    consume func unlock()
+        requires(RwLockWriteGuard<T>.settled(guard = &self));
+
+    finalize() -> Result<unit, LockError>;
 }
 ```
 
 `Mutex<T>` admits contending callers in ticket order. `SpinLock<T>` admits them in no specified order. A spin lock keeps
 the native thread active while waiting and is intended for short critical sections. A mutex blocks the native thread
 while it waits. A guard exclusively owns access authority until explicit `unlock()` or lifecycle resolution, including
-scope exit during panic. Panic cleanup releases the guard, and the next acquisition proceeds with the value state left
-by the completed mutations.
+scope exit during panic. Every exit releases the lock. [Unfinished changes](#unfinished-changes) define what the next
+acquisition of a mutex or a reader-writer lock does. A spin lock doesn't track changes. Its next acquisition proceeds
+with the value as the last guard left it.
 
 `ConditionVariable.wait` releases its supplied mutex guard, waits for a notification or a spurious wake, then reacquires
-and returns a guard for the same mutex. Callers recheck their predicate after every return. Notification changes the
-condition generation before waking one or all eligible waiters, which prevents a notification between guard release and
-native waiting from being lost.
+and returns a guard for the same mutex. The condition variable keeps no borrow of the mutex afterwards. Callers recheck
+their predicate after every return. Notification changes the condition generation before waking one or all eligible
+waiters, which prevents a notification between guard release and native waiting from being lost.
 
 `RwLock<T>` admits concurrent readers while no writer owns the value. A waiting writer prevents new readers from
 entering, so existing readers drain and writer progress takes priority. Simultaneous writers have no specified order.
 Read guards provide shared access, write guards provide exclusive mutable access, and guard resolution releases the
-corresponding ownership. Panic cleanup releases either guard and leaves the lock eligible for its next acquisition.
+corresponding ownership.
+
+### Unfinished changes
+
+`get()` on the guard of a mutex and on the write guard of a reader-writer lock only reads the value. `get_mut()` starts
+a change to it, and `keep()` finishes that change. In between, the guard is [unfinished](../lifecycle/finalization.md),
+so it can't end on a successful exit. `settled` is true when the guard has no unfinished change. A guard from `lock()`,
+`try_lock()`, `write()`, `try_write()` or `wait()` starts settled.
+
+```bray
+func deliver(pos total: &std.sync.Mutex<i32>, pos sacks: i32)
+{
+    let mut guard = total.lock();
+
+    guard.get_mut().* += sacks;
+    guard.keep();
+}
+```
+
+Without the call to `keep()`, this function is rejected.
+
+When a guard ends on a failing exit during a change, its finalizer marks the lock as interrupted and returns
+`LockError.Interrupted`, which is [reported](cancellation.md#cleanup-reports). The lock is released. A failing exit
+after `keep()`, or by code that only read the value, doesn't mark the lock.
+
+`lock()`, `try_lock()`, `read()`, `write()`, `try_read()` and `try_write()` panic when they acquire an interrupted lock,
+and release it again. `wait()` does the same when it reacquires its mutex. `try_lock()`, `try_read()` and `try_write()`
+still return `none` when the lock isn't available.
+
+`lock_for_repair()` and `write_for_repair()` acquire the lock whether or not it is interrupted, and remove the mark.
+Their guard starts with an unfinished change, so the code must call `keep()` once the value is right. A failing exit
+before that marks the lock again.
 
 The signal, permit, and rendezvous declarations are:
 

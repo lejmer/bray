@@ -52,11 +52,12 @@ struct Barrier
         let mut guard: MutexGuard<BarrierState> = self.state.lock();
         let generation: u32 = core.atomic.load<u32, 1>(&self.generation);
 
-        guard.get().arrived += 1;
+        guard.get_mut().arrived += 1;
 
         if guard.get().arrived == self.participants
         {
-            guard.get().arrived = 0;
+            guard.get_mut().arrived = 0;
+            guard.keep();
 
             _ = core.atomic.fetch_add<u32, 2>(&self.generation, 1);
 
@@ -67,6 +68,7 @@ struct Barrier
             return BarrierWait.Leader;
         }
 
+        guard.keep();
         guard.unlock();
 
         while core.atomic.load<u32, 1>(&self.generation) == generation

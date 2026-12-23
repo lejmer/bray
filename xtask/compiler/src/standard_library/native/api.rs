@@ -188,31 +188,46 @@ fn validate_api_report(plan: &str, report: &NativeTestReport) -> Result<(), Buil
 
         require_stream(plan, &test.identity, "stdout", &test.stdout, expected_output)?;
 
-        if test.identity
-            == "std/api::bray.standard_library_tests.filesystem.failed_file_close_returns_the_error_and_consumes_the_file"
-        {
-            // The file's finalizer can't close the protected handle either. No code receives that error, so the
-            // runtime reports it on the test's standard error.
-            require_cleanup_report(plan, &test.identity, &test.stderr)?;
-        } else {
-            require_stream(plan, &test.identity, "stderr", &test.stderr, expected_error)?;
+        match cleanup_reports(&test.identity) {
+            0 => require_stream(plan, &test.identity, "stderr", &test.stderr, expected_error)?,
+            reports => require_cleanup_reports(plan, &test.identity, &test.stderr, reports)?,
         }
     }
 
     Ok(())
 }
 
-fn require_cleanup_report(plan: &str, identity: &str, stream: &NativeStream) -> Result<(), BuildError> {
-    let report = std::str::from_utf8(&stream.bytes).unwrap_or_default();
+/// Returns how many finalizers of a test return an error that no code receives. The runtime reports each one on the
+/// test's standard error.
+fn cleanup_reports(identity: &str) -> usize {
+    match identity {
+        // The file's finalizer can't close the protected handle either.
+        "std/api::bray.standard_library_tests.filesystem.failed_file_close_returns_the_error_and_consumes_the_file"
+        | "std/api::bray.standard_library_tests.sync.cancelled_changes_interrupt_a_mutex"
+        | "std/api::bray.standard_library_tests.sync.unfinished_changes_interrupt_a_reader_writer_lock_until_its_repair" => {
+            1
+        }
+        "std/api::bray.standard_library_tests.sync.unfinished_changes_interrupt_a_mutex_until_its_repair" => 2,
+        _ => 0,
+    }
+}
 
-    if report.lines().count() == 1 && report.starts_with("cleanup_error type=") {
+fn require_cleanup_reports(
+    plan: &str,
+    identity: &str,
+    stream: &NativeStream,
+    reports: usize,
+) -> Result<(), BuildError> {
+    let written = std::str::from_utf8(&stream.bytes).unwrap_or_default();
+
+    if written.lines().count() == reports && written.lines().all(|line| line.starts_with("cleanup_error type=")) {
         return require_stream(plan, identity, "stderr", stream, &stream.bytes);
     }
 
     Err(BuildError::conformance(
         "native capture",
         format!(
-            "the {plan} plan test {identity} must write one cleanup report line to stderr, actual bytes {}",
+            "the {plan} plan test {identity} must write {reports} cleanup report lines to stderr, actual bytes {}",
             bytes_preview(&stream.bytes),
         ),
     ))

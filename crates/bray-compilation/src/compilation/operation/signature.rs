@@ -128,7 +128,7 @@ pub(super) fn normalize_callable_type_valued_members(
     bray_checker::normalize_callable_signature(&checker, signature, None, diagnostics).map_err(FactQueryError::from)
 }
 
-pub(super) fn substitute_callable_self(
+pub(in crate::compilation) fn substitute_callable_self(
     binding_context: &CompilationBindingContext<'_>,
     signature: CallableSignature,
     context: SelfTypeContext,

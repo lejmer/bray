@@ -39,3 +39,12 @@ trusted internal func register_writer(pos word: &core.atomic.Atomic<u32>)
         }
     }
 }
+
+trusted internal func release_writer(pos word: &core.atomic.Atomic<u32>)
+    executes(total)
+    writes(word)
+{
+    _ = core.atomic.fetch_and<u32, 2>(word, ~WRITE_LOCKED);
+
+    core.atomic.notify_all<u32>(word);
+}

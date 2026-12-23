@@ -28,10 +28,9 @@ use bray_symbols::{
 use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 
 use super::super::Compilation;
-use super::borrows::TypeContents;
+use super::borrows::{TypeContents, declared_operation};
 use super::declared_inputs::{Callee, CalleeSource, called_value, raw_pointer_target};
 use super::ended::may_need_cleanup;
-use super::guarded::StaticGuardScope;
 use super::limited::{BodyScope, call_limit};
 use super::proofs::BodyProofs;
 use crate::compilation::checker::CompilationCheckerContext;
@@ -153,7 +152,7 @@ impl Compilation {
         let called_values = self.called_values(&mir);
 
         let callee = |operation: &MirOperationKind| {
-            let source = StaticGuardScope::callee(scope.guard, operation)
+            let source = declared_operation(operation)
                 .map(CalleeSource::Declared)
                 .or_else(|| called_value(&called_values, operation))?;
 

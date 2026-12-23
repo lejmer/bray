@@ -13,8 +13,8 @@ use bray_ir::{MirOperationKind, MirUnit};
 use bray_lowering::EndCalls;
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AccessClauses, CallableExecutionDomain, CallableSignatureQuery, CallableSymbolId, ConditionalExecutionContract,
-    ConstantTermId, SymbolQueryRequest,
+    AccessClauses, CallableExecutionDomain, CallablePhaseBehaviors, CallableSignatureQuery, CallableSymbolId,
+    ConditionalExecutionContract, ConstantTermId, SymbolQueryRequest,
 };
 
 use super::super::Compilation;
@@ -73,6 +73,22 @@ pub(super) fn limiting_domains(
     contract.domains.iter().filter(|domain| !domain.clauses.is_empty())
 }
 
+/// Returns the conditions under which conditional promises limit a call more, with the clauses that limit it then.
+fn promised_limits(behaviors: &CallablePhaseBehaviors) -> Vec<GuardedClauses> {
+    behaviors
+        .body()
+        .execution_promises()
+        .iter()
+        .filter(|promise| !promise.clauses().is_empty())
+        .filter_map(|promise| {
+            // Nothing proves a guard that no condition expresses.
+            let entry = promise.entry().iter().map(|entry| entry.condition()).collect::<Option<_>>()?;
+
+            Some((entry, promise.clauses().clone()))
+        })
+        .collect()
+}
+
 impl Compilation {
     /// Returns a body whose calls rely on the clauses of the `when(...)` groups whose guards the body proves. The limit of
     /// the scope tells what holds as the body starts.
@@ -105,9 +121,13 @@ impl Compilation {
                 continue;
             };
 
-            // A call that relies on a trait refinement in the group follows only what the refinement states.
-            if StaticGuardScope::callee(scope.guard, operation.kind()) != Some(callable) {
-                continue;
+            // A call can also rely on what trait refinements promise.
+            if let Some(behaviors) = call.phase_behaviors() {
+                domains.extend(
+                    promised_limits(behaviors)
+                        .into_iter()
+                        .map(|(entry, clauses)| (id, entry, clauses)),
+                );
             }
 
             let mut limits = self.stated_access_domains(callable, cancellation)?;
@@ -180,10 +200,14 @@ impl Compilation {
 
                 let behaviors = called(operation.kind())
                     .and_then(|call| call.phase_behaviors())
-                    .expect("only a call with a declaration or a callable type has clauses that limit it")
-                    .clone();
+                    .expect("only a call with a declaration or a callable type has clauses that limit it");
 
-                (id, Arc::new(behaviors.with_clauses(clauses)))
+                let clauses = match behaviors.body().clauses() {
+                    stated if stated.is_empty() => clauses,
+                    stated => stated.narrowed_by(&clauses),
+                };
+
+                (id, Arc::new(behaviors.clone().with_clauses(clauses)))
             })
             .collect::<Vec<_>>();
 
@@ -203,20 +227,7 @@ impl Compilation {
             CalleeSource::Declared(_) => return Ok(Vec::new()),
         };
 
-        Ok(self
-            .value_type(ty)?
-            .phase_behaviors()
-            .body()
-            .execution_promises()
-            .iter()
-            .filter(|promise| !promise.clauses().is_empty())
-            .filter_map(|promise| {
-                // Nothing proves a guard that no condition expresses.
-                let entry = promise.entry().iter().map(|entry| entry.condition()).collect::<Option<_>>()?;
-
-                Some((entry, promise.clauses().clone()))
-            })
-            .collect())
+        Ok(promised_limits(self.value_type(ty)?.phase_behaviors()))
     }
 
     /// Returns the errors of a body that keeps or changes more than the `when(...)` groups with runtime guards allow. In
