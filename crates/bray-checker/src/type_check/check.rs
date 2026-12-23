@@ -49,13 +49,14 @@ where
         }
     }
 
-    finish_expression_types_with_deferred(request, session, &BTreeSet::new(), &[])
+    finish_expression_types_with_deferred(request, session, &BTreeSet::new(), &BTreeSet::new(), &[])
 }
 
 pub(crate) fn finish_expression_types_with_deferred<C>(
     request: CheckerUnitView<'_, C>,
     session: ExpressionTypeSession<'_, C>,
     deferred: &BTreeSet<BoundExpressionId>,
+    untyped_names: &BTreeSet<BoundExpressionId>,
     byte_arrays: &[BoundExpressionId],
 ) -> CheckerOutcome<CheckedExpressionTypes, C::UpstreamError>
 where
@@ -72,7 +73,14 @@ where
         Err(error) => return CheckerOutcome::from_query_error(error),
     };
 
-    add_unresolved_diagnostics(request, &finished.unresolved, &finished.results, deferred, &mut diagnostics);
+    add_unresolved_diagnostics(
+        request,
+        &finished.unresolved,
+        &finished.results,
+        deferred,
+        untyped_names,
+        &mut diagnostics,
+    );
 
     for (expression, result) in &finished.results {
         if result.is_recovered() {
