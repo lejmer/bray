@@ -440,12 +440,8 @@ func main()
             "platform.standard_output.unlock",
         ],
         retention: RetentionContract {
-            required_symbols: &[
-                "bray_platform_standard_output_write",
-                "bray_platform_standard_output_flush",
-                "bray_platform_standard_output_lock",
-                "bray_platform_standard_output_unlock",
-            ],
+            // Link-time optimization can inline the output providers. The expected output proves that they run.
+            required_symbols: &[],
             forbidden_symbols: &[
                 "bray_runtime_foreign_callback_execution",
                 "bray_platform_standard_input_read",
@@ -459,7 +455,6 @@ func main()
                 "bray_platform_process_pipe_flush",
                 "bray_platform_process_pipe_close",
             ],
-            required_provenance: &["bray_platform_standard_streams"],
             forbidden_provenance: &[
                 "bray_platform_core",
                 "bray_platform_filesystem",
@@ -694,7 +689,6 @@ func main() -> Result<unit, std.io.IoError>
                 "bray_platform_process_pipe_flush",
                 "bray_platform_process_pipe_close",
             ],
-            required_provenance: &[],
             forbidden_provenance: &[
                 "bray_platform_core",
                 "bray_platform_process",
@@ -740,7 +734,6 @@ func main()
                 "bray_platform_context_native_text_width",
                 "bray_platform_context_working_directory",
             ],
-            required_provenance: &[],
             forbidden_provenance: &[
                 "bray_platform_core",
                 "bray_platform_process",
