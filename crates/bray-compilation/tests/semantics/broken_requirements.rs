@@ -650,7 +650,7 @@ fn values_that_exist_at_the_same_time_own_different_memory() {
     assert!(
         elements.contains(&(
             DiagnosticKind::CheckingTrustedObligationNotProven,
-            "use_owner(&pair[j])".to_owned()
+            "core.memory.write<u32>(words, 7)".to_owned()
         )),
         "{elements:?}"
     );
