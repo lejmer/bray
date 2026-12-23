@@ -87,6 +87,8 @@ struct InferenceNode {
     is_function_name: bool,
     /// Whether the expression names the storage of a borrow, so that its value doesn't go anywhere.
     is_borrowed: bool,
+    /// Whether a join already took the type of its place in place of the types that its values had before.
+    is_settled: bool,
     /// The type of the box that became a box of a trait view, which is now the type of the variable.
     viewed_box: Option<TypeId>,
 }
@@ -162,6 +164,7 @@ impl TypeInferenceContext {
             is_recovered,
             is_function_name: false,
             is_borrowed: false,
+            is_settled: false,
             viewed_box: None,
         });
 
@@ -204,20 +207,17 @@ impl TypeInferenceContext {
         let root = self.find(id);
         let index = root.to_index().expect("an inference variable has a host index");
 
-        let is_of_join = |(conflict, variable): &(ValueConflict, Option<InferenceTypeId>)| {
-            (*variable == Some(root)).then_some([conflict.first.ty, conflict.second.ty])
-        };
-
-        let is_settled = self.value_conflicts.iter().filter_map(is_of_join).flatten().any(|other| other == ty);
         let current = self.nodes[index].evidence;
 
-        if is_settled || current.is_some_and(|current| current.ty == ty) {
+        if self.nodes[index].is_settled || current.is_some_and(|current| current.ty == ty) {
             return;
         }
 
+        self.nodes[index].is_settled = true;
+
         let conflicts = self.value_conflicts.len();
 
-        self.value_conflicts.retain(|conflict| is_of_join(conflict).is_none());
+        self.value_conflicts.retain(|(_, variable)| *variable != Some(root));
 
         let had_place_conflict =
             current.is_some_and(|value| self.place_conflicts.remove(&PlaceConflict { value, expected: ty }));
@@ -428,11 +428,13 @@ impl TypeInferenceContext {
         let right_expectations = std::mem::take(&mut self.nodes[right_index].expectations);
         let right_recovered = self.nodes[right_index].is_recovered;
         let right_borrowed = self.nodes[right_index].is_borrowed;
+        let right_settled = self.nodes[right_index].is_settled;
 
         self.nodes[left_index].expectations.extend(right_expectations);
 
         self.nodes[left_index].is_recovered |= right_recovered;
         self.nodes[left_index].is_borrowed |= right_borrowed;
+        self.nodes[left_index].is_settled |= right_settled;
 
         if let Some(evidence) = right_evidence {
             self.add_evidence(left, evidence.ty, evidence.site);
