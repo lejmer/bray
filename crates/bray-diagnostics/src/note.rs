@@ -356,6 +356,8 @@ define_diagnostic_categories! {
     MakeStorageMutable,
     /// Assign through a binding's borrow with `.*` to change the value that it borrows.
     WriteThroughBorrow,
+    /// Assign to storage that has a name, because nothing keeps the changed value.
+    AssignToNamedStorage,
     TakeOwnershipOrCopy,
     BorrowUnsizedStorage,
     /// `none` needs a type with `?`.
@@ -575,6 +577,7 @@ impl DiagnosticNoteKind {
             Self::LetOneValueBorrowTheOther => "let_one_value_borrow_the_other",
             Self::MakeStorageMutable => "make_storage_mutable",
             Self::WriteThroughBorrow => "write_through_borrow",
+            Self::AssignToNamedStorage => "assign_to_named_storage",
             Self::TakeOwnershipOrCopy => "take_ownership_or_copy",
             Self::BorrowUnsizedStorage => "borrow_unsized_storage",
             Self::NullableTypeRequired => "nullable_type_required",

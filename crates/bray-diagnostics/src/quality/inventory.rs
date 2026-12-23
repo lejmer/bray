@@ -1166,7 +1166,8 @@ impl DiagnosticKind {
                     &[StorageAccess],
                     [
                         DiagnosticNoteKind::MakeStorageMutable,
-                        DiagnosticNoteKind::WriteThroughBorrow
+                        DiagnosticNoteKind::WriteThroughBorrow,
+                        DiagnosticNoteKind::AssignToNamedStorage
                     ]
                 ),
             ),
