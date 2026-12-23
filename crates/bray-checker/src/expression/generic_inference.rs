@@ -6,7 +6,7 @@ use bray_symbols::{
     TypeId,
 };
 
-use crate::type_check::{is_never, possible_values};
+use crate::type_check::{is_absence, is_never, makes_present_value, possible_values, takes_callable_type};
 use crate::{CallableCandidate, CheckerRequestContext, CheckerUnitView};
 
 pub(super) fn infer_call_generic_arguments<C>(
@@ -79,7 +79,8 @@ where
         .collect::<Option<Vec<_>>>()
 }
 
-/// Returns the type of an argument, or the types of the values that it can have while it has no type itself.
+/// Returns the type of an argument, or the types of the function names and lambdas that it can have as its value while it
+/// has no type itself. The type is open while a value that can still turn out to be nullable has none.
 fn argument_types<C>(
     request: CheckerUnitView<'_, C>,
     types: &CheckedExpressionTypes,
@@ -88,14 +89,28 @@ fn argument_types<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    match types.expression(argument) {
-        None => Vec::new(),
-        Some(actual) if !actual.is_recovered() && !is_never(request, actual) => vec![actual.ty()],
-        Some(_) => possible_values(request, types, argument)
+    let Some(actual) = types.expression(argument) else {
+        return Vec::new();
+    };
+
+    let values = possible_values(request, types, argument);
+
+    if actual.is_recovered() || is_never(request, actual) {
+        return values
             .into_iter()
-            .filter(|(_, ty)| !ty.is_recovered())
+            .filter(|(value, ty)| !ty.is_recovered() && takes_callable_type(request, *value))
             .map(|(_, ty)| ty.ty())
-            .collect(),
+            .collect();
+    }
+
+    let is_open = values
+        .into_iter()
+        .any(|(value, ty)| ty.is_recovered() && !is_absence(request, value) && !makes_present_value(request, value));
+
+    if is_open {
+        Vec::new()
+    } else {
+        vec![actual.ty()]
     }
 }
 

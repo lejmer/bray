@@ -20,9 +20,9 @@ pub(crate) use cardinality::{array_generator_diagnostic, iteration_problem, sour
 pub(crate) use check::check_expression_types;
 pub(crate) use check::diagnostic_type;
 pub(crate) use check::finish_expression_types_with_deferred;
-pub(crate) use constraints::takes_callable_type;
+pub(crate) use constraints::{makes_present_value, takes_callable_type};
 pub use input::{ExpressionTypeEvidence, ExpressionTypeExpectation, ExpressionTypeInput};
 pub(crate) use literal::{empty_braces_accept_type, numeric_literal_accepts_type, numeric_literal_rejects_type};
 pub(crate) use session::{ExpressionTypeSession, SessionProgress};
 pub(crate) use unresolved::has_reported_part;
-pub(crate) use values::{is_never, possible_values};
+pub(crate) use values::{is_absence, is_never, possible_values};

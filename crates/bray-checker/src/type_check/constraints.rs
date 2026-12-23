@@ -397,6 +397,41 @@ pub(super) fn add_operand_expectation<C>(
     );
 }
 
+/// Returns the type `T` that a nullable type `T?` contains.
+pub(super) fn contained_type<C>(request: CheckerUnitView<'_, C>, ty: TypeId) -> Option<TypeId>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    match request.semantic_values().type_data(ty) {
+        TypeData::Nullable(contained) => Some(*contained),
+        _ => None,
+    }
+}
+
+/// Whether an expression makes a value that is never nullable itself, so that it takes the type `T` where `T?` is
+/// expected.
+pub(crate) fn makes_present_value<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let is_construction = match request.view().expression(expression) {
+        Some(BoundExpression::StructConstruction(_) | BoundExpression::BoxConstruction(_)) => true,
+        Some(BoundExpression::Structured(structured)) => matches!(
+            structured.kind(),
+            BoundStructuredExpressionKind::Tuple
+                | BoundStructuredExpressionKind::Array
+                | BoundStructuredExpressionKind::RepeatedArray
+                | BoundStructuredExpressionKind::Borrow
+        ),
+        _ => false,
+    };
+
+    is_construction
+        || takes_callable_type(request, expression)
+        || is_contextual_variant(request, expression)
+        || contextual_numeric_kind(request, expression).is_some()
+}
+
 /// Whether an expression is a function name or a lambda, which takes the callable type that its place expects.
 pub(crate) fn takes_callable_type<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool
 where
@@ -454,20 +489,7 @@ where
         if let TypeData::Nullable(contained) = data {
             inference.add_implicit_compatibility(expectation.ty(), *contained);
 
-            let present = contextual_variant
-                || names_callable
-                || own_type.is_some()
-                || matches!(
-                    expression,
-                    BoundExpression::StructConstruction(_) | BoundExpression::BoxConstruction(_)
-                )
-                || matches!(expression, BoundExpression::Structured(expression)
-                    if matches!(expression.kind(), BoundStructuredExpressionKind::Tuple
-                        | BoundStructuredExpressionKind::Array | BoundStructuredExpressionKind::RepeatedArray
-                        | BoundStructuredExpressionKind::Borrow))
-                || contextual_numeric_kind(request, expectation.expression()).is_some();
-
-            if present {
+            if makes_present_value(request, expectation.expression()) {
                 pending.push(ExpressionTypeExpectation::expecting(
                     expectation.expression(),
                     expectation.expected().part(*contained),
@@ -492,6 +514,17 @@ where
         }
 
         match (expression, data) {
+            // Another value can need `T?` before the place turns out to expect `T??`.
+            (BoundExpression::Structured(absence), TypeData::Nullable(_))
+                if absence.kind() == BoundStructuredExpressionKind::Absence =>
+            {
+                let expected =
+                    inference.unique_matching_expectation(variable, |ty| contained_type(request, ty).is_some());
+
+                if let Some(expected) = expected {
+                    inference.derive_evidence(variable, expected.ty, expectation.expression());
+                }
+            }
             (BoundExpression::Structured(borrow), TypeData::Borrow { kind, target })
                 if borrow.kind() == BoundStructuredExpressionKind::Borrow
                     && borrow.borrow_kind() == Some(*kind)

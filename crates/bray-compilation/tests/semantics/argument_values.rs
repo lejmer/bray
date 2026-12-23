@@ -58,6 +58,16 @@ const DECLARATIONS: &str = r#"
     func echo<T>(pos value: T) -> T { return value; }
     func pair<T>(pos first: T, pos second: T) with(disposable<T>()) {}
     func visitor() -> Visit { return loud; }
+
+    func nested(pos value: i32??) {}
+    func nested_text(pos value: string) {}
+    overload on_nested = { nested, nested_text }
+
+    func find() -> i32? { return none; }
+    func find_known() -> i32 { return 1; }
+    func find_nested() -> i32?? { return none; }
+    func find_node() -> Node? { return none; }
+    func text_value() -> string { return "text"; }
 "#;
 
 /// A lambda that promises what `Look` states.
@@ -226,34 +236,133 @@ fn a_generic_call_reads_its_types_from_a_function_name() {
 
 #[test]
 fn values_and_nullable_values_have_one_nullable_result_in_any_order() {
-    for (first, second) in [
-        ("known", "known"),
-        ("known", "1"),
-        ("1", "known"),
-        ("known", "none"),
-        ("none", "known"),
-        ("known", "absent"),
-        ("absent", "known"),
-    ] {
+    let present = ["known", "1", "find_known()"];
+    let nullable = ["absent", "find()"];
+
+    // The nullable value makes the result nullable, also when nothing expects a type or its own type is known later.
+    for (first, second) in in_both_orders(&present, &nullable).chain(in_both_orders(&["none"], &nullable)) {
         let value = choice(first, second);
 
+        assert_accepted(&format!("let value = {value}; optional(value);"));
+        assert_accepted(&format!("let value: i32? = echo({value});"));
         assert_accepted(&format!("optional({value});"));
         assert_accepted(&format!("on_optional({value});"));
         assert_accepted(&format!("optional({});", choice("known", &value)));
         assert_accepted(&format!("let value: i32? = {value};"));
+
+        assert_accepted(&format!(
+            "let value = loop {{ if flag() {{ break {first}; }} break {second}; }}; optional(value);"
+        ));
     }
 
-    for (first, second) in [("known", "absent"), ("absent", "known")] {
+    for (first, second) in in_both_orders(&present, &["known", "none"]) {
         let value = choice(first, second);
 
-        assert_accepted(&format!("let value = {value}; optional(value);"));
+        assert_accepted(&format!("optional({value});"));
+        assert_accepted(&format!("on_optional({value});"));
+        assert_accepted(&format!("let value: i32? = {value};"));
+    }
+
+    for (first, second) in in_both_orders(&present, &nullable) {
+        let wrong = if nullable.contains(&first) {
+            first
+        } else {
+            second
+        };
 
         assert_error(
-            &format!("small({value});"),
+            &format!("small({});", choice(first, second)),
             DiagnosticKind::CheckingIncompatibleExpressionType,
-            "absent",
+            wrong,
+        );
+
+        // The place decides for the inner values too, although another value is nullable.
+        assert_error(
+            &format!("let value: i32 = {};", choice("known", &choice(first, second))),
+            DiagnosticKind::CheckingIncompatibleExpressionType,
+            wrong,
         );
     }
 
-    assert_accepted("optional(loop { if flag() { break known; } break absent; });");
+    for nullable in nullable {
+        assert_error(
+            &format!("let value: i32 = {};", choice(nullable, &choice("known", "1"))),
+            DiagnosticKind::CheckingIncompatibleExpressionType,
+            nullable,
+        );
+    }
+
+    assert_accepted(&format!("let value = {};", choice("find_node()", "Node { id = 1 }")));
+    assert_accepted(&format!("let value = {};", choice("Node { id = 1 }", "find_node()")));
+}
+
+#[test]
+fn a_nullable_value_can_be_the_present_value_of_another_nullable_type() {
+    for (first, second) in in_both_orders(&["absent", "find()"], &["none", "find_nested()"]) {
+        let value = choice(first, second);
+
+        assert_accepted(&format!("nested({value});"));
+        assert_accepted(&format!("on_nested({value});"));
+        assert_accepted(&format!("let value: i32?? = {value};"));
+    }
+
+    // Each `none` is absent in the outermost nullable type, whatever the order of the values.
+    for (first, second, third) in [
+        ("absent", "none", "find_nested()"),
+        ("none", "find_nested()", "absent"),
+        ("find_nested()", "absent", "none"),
+    ] {
+        assert_accepted(&format!(
+            "let value = {}; nested(value);",
+            choice(first, &choice(second, third))
+        ));
+
+        assert_accepted(&format!(
+            "let value = {}; nested(value);",
+            choice(&choice(first, second), third)
+        ));
+    }
+
+    assert_error(
+        &format!("optional({});", choice("none", "find_nested()")),
+        DiagnosticKind::CheckingIncompatibleExpressionType,
+        "find_nested()",
+    );
+}
+
+#[test]
+fn values_of_different_types_beside_a_nullable_value_are_reported_once() {
+    for (first, second) in in_both_orders(&["absent", "find()"], &["true", "1.5", "text_value()"]) {
+        let errors = errors(&format!("let value = {};", choice(first, second)));
+
+        assert_eq!(errors.len(), 1, "{first} and {second}: {errors:?}");
+    }
+}
+
+#[test]
+fn an_error_in_a_named_function_is_not_reported_for_the_call_too() {
+    for body in [
+        "on_look(ignore<Missing>);",
+        "on_maybe(ignore<Missing>);",
+        "run(ignore<Missing>);",
+    ] {
+        assert_error(body, DiagnosticKind::BindingUnresolvedName, "Missing");
+    }
+
+    assert_eq!(
+        source_errors(&format!(
+            "{DECLARATIONS} func broken(pos node: &mut Missing) {{}} func caller() {{ run(broken); }}"
+        )),
+        [(DiagnosticKind::BindingUnresolvedName, "Missing".to_owned())]
+    );
+}
+
+/// Returns each pair of a first and a second value, and the same pair the other way round.
+fn in_both_orders<'value>(
+    first: &'value [&'value str],
+    second: &'value [&'value str],
+) -> impl Iterator<Item = (&'value str, &'value str)> {
+    first
+        .iter()
+        .flat_map(move |&first| second.iter().flat_map(move |&second| [(first, second), (second, first)]))
 }

@@ -58,6 +58,19 @@ impl ExpectedType {
         Self { ty, origin: ExpectationOrigin::Place }
     }
 
+    /// Creates the type that a value needs because another value has it.
+    pub(super) const fn of_value(value: SourcedType) -> Self {
+        Self {
+            ty: value.ty,
+            origin: ExpectationOrigin::Value(value.site),
+        }
+    }
+
+    /// Whether another value, and not a place, needs the type.
+    pub(super) const fn is_of_value(self) -> bool {
+        matches!(self.origin, ExpectationOrigin::Value(_))
+    }
+
     /// Returns what the same origin expects of a part of the value.
     pub(super) const fn part(self, ty: TypeId) -> Self {
         Self { ty, origin: self.origin }
@@ -201,24 +214,6 @@ impl TypeInferenceContext {
         }
     }
 
-    /// Drops the type that a value needed because of other values, once they need a wider type.
-    pub(super) fn withdraw_value_expectation(&mut self, id: InferenceTypeId, ty: TypeId) {
-        let root = self.find(id);
-
-        let Some(index) = root.to_index() else {
-            return;
-        };
-
-        let expectations = &mut self.nodes[index].expectations;
-        let before = expectations.len();
-
-        expectations.retain(|expected| expected.ty != ty || !matches!(expected.origin, ExpectationOrigin::Value(_)));
-
-        if expectations.len() != before {
-            self.revision = self.revision.saturating_add(1);
-        }
-    }
-
     pub(super) fn replace_evidence(&mut self, id: InferenceTypeId, ty: TypeId, site: impl Into<TypeSite>) {
         let root = self.find(id);
 
@@ -337,7 +332,7 @@ impl TypeInferenceContext {
     }
 
     /// Returns the one matching type that is expected of a variable. What a place expects decides before what other
-    /// values need.
+    /// values need, and the nullable type of another value decides before the type that it contains.
     pub(super) fn unique_matching_expectation(
         &mut self,
         id: InferenceTypeId,
@@ -365,8 +360,11 @@ impl TypeInferenceContext {
                         selected = Some(expectation);
                     }
                 }
-                Some(current) if current.ty != expectation.ty => return None,
-                Some(_) => {}
+                Some(current) if current.ty == expectation.ty => {}
+                Some(current) if !current.is_of_value() || !expectation.is_of_value() => return None,
+                Some(current) if self.accepts(expectation.ty, current.ty) => selected = Some(expectation),
+                Some(current) if self.accepts(current.ty, expectation.ty) => {}
+                Some(_) => return None,
             }
         }
 
@@ -429,7 +427,12 @@ impl TypeInferenceContext {
         self.value_conflicts.insert((ValueConflict::new(left, right), None));
     }
 
-    pub(super) fn check_expectations(&mut self, expressions: &[(BoundExpressionId, InferenceTypeId)]) {
+    /// Reports each value whose type is not the expected one. `contained_type` returns the type `T` that `T?` contains.
+    pub(super) fn check_expectations(
+        &mut self,
+        expressions: &[(BoundExpressionId, InferenceTypeId)],
+        contained_type: impl Fn(TypeId) -> Option<TypeId>,
+    ) {
         let mut checked = vec![false; self.nodes.len()];
 
         for &(_, id) in expressions {
@@ -463,6 +466,8 @@ impl TypeInferenceContext {
 
                 match expectation.origin {
                     ExpectationOrigin::Place => self.add_place_conflict(actual, expectation.ty),
+                    // A value of type `T?` next to a value of type `T` makes the common type nullable.
+                    ExpectationOrigin::Value(_) if contained_type(actual.ty) == Some(expectation.ty) => continue,
                     ExpectationOrigin::Value(site) => {
                         self.add_value_conflict(SourcedType { site, ty: expectation.ty }, actual);
                     }
@@ -479,12 +484,13 @@ impl TypeInferenceContext {
     pub(super) fn finish(
         mut self,
         expressions: &[(BoundExpressionId, InferenceTypeId)],
+        contained_type: impl Fn(TypeId) -> Option<TypeId>,
     ) -> (
         Vec<(BoundExpressionId, ExpressionTypeResult)>,
         TypeConflicts,
         Vec<BoundExpressionId>,
     ) {
-        self.check_expectations(expressions);
+        self.check_expectations(expressions, contained_type);
 
         let conflicts = self.reported_conflicts();
 

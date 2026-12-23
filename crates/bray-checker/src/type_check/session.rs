@@ -14,7 +14,7 @@ use crate::{CheckerRequestContext, CheckerUnitView};
 use super::array::array_length;
 use super::constraints::{
     add_expectations, add_intrinsic_constraints, add_relationship_constraints, add_semantic_context_constraints,
-    is_callable_name,
+    contained_type, is_callable_name,
 };
 use super::dependencies::ExpressionTypeDependencies;
 use super::inference::{InferenceTypeId, SourcedType, TypeConflicts, TypeInferenceContext};
@@ -415,7 +415,8 @@ where
 
         lambda_types.retain(|expression, _| !is_callable_name(self.request, *expression));
 
-        let (results, conflicts, unresolved) = self.inference.finish(&ordered_variables);
+        let (results, conflicts, unresolved) =
+            self.inference.finish(&ordered_variables, |ty| contained_type(self.request, ty));
 
         FinishedExpressionTypes {
             results,

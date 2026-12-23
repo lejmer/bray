@@ -47,6 +47,14 @@ where
     !ty.is_recovered() && type_representation(request, ty.ty()) == Some(RepresentationRole::Never)
 }
 
+pub(crate) fn is_absence<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    matches!(request.view().expression(expression), Some(BoundExpression::Structured(structured))
+        if structured.kind() == BoundStructuredExpressionKind::Absence)
+}
+
 /// Returns the expressions that give an expression its value, or the expression itself when it makes the value.
 pub(super) fn given_values(view: BoundUnitView<'_>, expression: BoundExpressionId) -> Vec<BoundExpressionId> {
     let mut values = Vec::new();
