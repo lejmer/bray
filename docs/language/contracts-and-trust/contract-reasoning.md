@@ -137,8 +137,9 @@ A condition satisfies a requirement exactly when the rules below establish it.
      comparisons that follow from these rules.
    - **Quotients.** When `a >= 0` and `b >= 1`, `a / b <= a`. When also `a >= 1` and `b >= 2`, `a / b < a`. A shift
      `a >> k` divides by 2 to the power `k`, so `a >> k <= a` when `a >= 0` and `k >= 0`, and `a >> k < a` when also
-     `a >= 1` and `k >= 1`. This is for the quotients and shifts inside a comparison that is written in a condition or
-     the requirement.
+     `a >= 1` and `k >= 1`. When `a >= 0` and `c` is a constant of at least 1, `(a + c) / c` is the same as
+     `a / c + 1`. This is for the quotients and shifts inside a comparison that is written in a condition or the
+     requirement.
    - **Levels.** Everything else goes level by level. A value without an operation has level 0. An operation is one
      level above its highest operand, so `a * b` has level 1 and `(a * b) * c` has level 2. A variable that was given
      the result of an operation counts as that operation. When different paths give it different results, for example
