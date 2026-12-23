@@ -193,12 +193,7 @@ impl Compilation {
 
         let generators = self.generator_observations(key, cancellation)?;
 
-        let observations = if generators.is_empty() {
-            None
-        } else {
-            self.unit_requires_constant_evaluation(key, cancellation)?
-                .then_some(&generators)
-        };
+        let observations = (!generators.is_empty()).then_some(&generators);
 
         let invoked_declarations =
             self.lowering_invoked_declarations(expressions.result().value().selections(), cancellation)?;

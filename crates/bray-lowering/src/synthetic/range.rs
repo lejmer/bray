@@ -8,42 +8,15 @@ use bray_ir::{
 use bray_symbols::{TypeData, TypeId};
 
 use super::integer::truncate;
-use super::iteration::IterationLowerer;
+use super::iteration::{IterationLowerer, IterationStep};
 use crate::lowering::LoweringError;
-
-/// Where control goes after a step through a range.
-pub(crate) struct RangeStep {
-    /// Reached with the next item.
-    pub(crate) item: MirBlockId,
-    /// The item, which only its own block sets.
-    pub(crate) value: MirOperand,
-    /// Reached when the range has no items left.
-    pub(crate) exhausted: MirBlockId,
-}
 
 impl IterationLowerer<'_> {
     /// Ends a block by taking the next item of a range. The item goes to one block and the end of the range to another.
-    pub(crate) fn range_step(&mut self, block: MirBlockId, cursor: &MirPlace) -> Result<RangeStep, LoweringError> {
-        let source = self.source.clone();
-
+    pub(crate) fn range_step(&mut self, block: MirBlockId, cursor: &MirPlace) -> Result<IterationStep, LoweringError> {
         let (next, available) = self.range_position(block, cursor)?;
 
-        let item = self.builder.push_block(source.clone(), MirBlockKind::Ordinary)?;
-        let exhausted = self.builder.push_block(source.clone(), MirBlockKind::Ordinary)?;
-
-        self.builder.set_terminator(
-            block,
-            source,
-            MirTerminatorKind::Branch {
-                condition: available,
-                then_edge: MirEdge::new(item, []),
-                else_edge: MirEdge::new(exhausted, []),
-            },
-        );
-
-        let value = self.take_range_item(item, &next)?;
-
-        Ok(RangeStep { item, value, exhausted })
+        self.step(block, available, |lowering, item| lowering.take_range_item(item, &next))
     }
 
     /// Takes the next item of a range as a nullable value of type `result`.

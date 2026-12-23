@@ -1,7 +1,7 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use bray_bound_tree::BoundOperator;
+use bray_bound_tree::{BoundOperator, StorageProjection};
 use bray_symbols::TypeId;
 use num_bigint::{BigInt, Sign};
 
@@ -13,6 +13,13 @@ use super::super::{ConditionPosition, ExecutionCondition, ExecutionConditionKind
 pub(in crate::execution_guarantees) struct IndexSum {
     values: BTreeMap<ExecutionCondition, BigInt>,
     constant: BigInt,
+}
+
+/// The index of an element that a condition speaks of.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum ElementIndex {
+    Value(ExecutionCondition),
+    Constant(u32),
 }
 
 impl IndexSum {
@@ -235,6 +242,119 @@ impl ExecutionCondition {
         })
     }
 
+    /// Returns the conditions about each integer of a range that this one consists of.
+    pub(crate) fn ranges(&self) -> Vec<&Self> {
+        let mut ranges = Vec::new();
+        let mut pending = vec![self];
+
+        while let Some(condition) = pending.pop() {
+            if matches!(condition.kind(), K::Every { .. }) {
+                ranges.push(condition);
+            } else {
+                pending.extend(condition.children());
+            }
+        }
+
+        ranges
+    }
+
+    /// Returns what a condition about each integer of a range says about those that a loop has visited, or hasn't visited
+    /// yet, when the loop starts with `first` and `counter` is the next integer.
+    pub(crate) fn visited(&self, counter: &Self, first: &Self) -> Vec<Self> {
+        let K::Every { position, start, end, condition } = self.kind() else {
+            return Vec::new();
+        };
+
+        let (counter, minus) = (IndexSum::of(counter), BigInt::from(-1));
+
+        // The loop can count from another integer than the condition, such as from the second element on.
+        let counted = |bound: &Self| {
+            let distance = counter.clone().plus(&IndexSum::of(first), &minus);
+
+            [
+                counter.clone(),
+                distance.plus(&IndexSum::of(bound), &1.into()),
+            ]
+        };
+
+        let bound = |sum: &IndexSum| sum.index(position.ty);
+        let every = |start, end| Self::every_position(*position, start, end, condition.as_ref().clone());
+
+        let before = counted(start).map(|counter| every(start.as_ref().clone(), bound(&counter)));
+        let after = counted(end).map(|counter| every(bound(&counter), end.as_ref().clone()));
+
+        before.into_iter().chain(after).collect()
+    }
+
+    /// Returns what a condition about each integer of a range says about `integer`.
+    pub(crate) fn for_integer(&self, integer: &Self) -> Option<Self> {
+        let K::Every { position, condition, .. } = self.kind() else {
+            return None;
+        };
+
+        Some(condition.at_position(*position, &IndexSum::of(integer)))
+    }
+
+    /// Returns what the condition says about the integer that a round of a loop adds to a range in it. `at_start` is the
+    /// condition at the start of the round, where that integer is the end of the range.
+    pub(crate) fn of_round(&self, at_start: &Self) -> Option<Self> {
+        fn visit(condition: &ExecutionCondition, added: &IndexSum) -> ExecutionCondition {
+            match condition.kind() {
+                K::Every { position, condition, .. } => condition.at_position(*position, added),
+                _ => condition.map_children(|child| visit(child, added)),
+            }
+        }
+
+        let end = |condition: &Self| match condition.ranges().first()?.kind() {
+            K::Every { end, .. } => Some(IndexSum::of(end)),
+            _ => None,
+        };
+
+        let added = end(at_start).filter(|added| end(self).is_some_and(|end| end != *added))?;
+        let of_round = visit(self, &added);
+
+        (!of_round.contains_unknown()).then_some(of_round)
+    }
+
+    /// Returns, for each index of an element in this condition, what the condition says with `counter` as that index.
+    pub(crate) fn with_index(&self, counter: &Self) -> BTreeSet<Self> {
+        let index_of = |value: &Self| match value.kind() {
+            K::Element(_, index) if !index.names_position() => Some(ElementIndex::Value(index.as_ref().clone())),
+            K::Projection(StorageProjection::ElementFromStart(index), _) => Some(ElementIndex::Constant(index.raw())),
+            _ => None,
+        };
+
+        let indices = self.observations().filter_map(index_of).collect::<BTreeSet<_>>();
+
+        indices
+            .into_iter()
+            .map(|index| {
+                let replaced = |value: &Self| match value.kind() {
+                    K::Element(sequence, _) | K::Projection(_, sequence)
+                        if index_of(value).as_ref() == Some(&index) =>
+                    {
+                        Some(sequence.as_ref().clone().element(counter.clone()))
+                    }
+                    _ => matches!(&index, ElementIndex::Value(index) if index == value).then(|| counter.clone()),
+                };
+
+                self.substitute_values(&replaced, &ConditionMemo::default())
+            })
+            .filter(|condition| condition != self)
+            .collect()
+    }
+
+    /// Returns that this condition about elements at `counter` holds for each integer from `first` up to `counter`, when
+    /// it is about such an element.
+    pub(crate) fn for_visited(&self, counter: &Self, first: &Self, ty: TypeId) -> Option<Self> {
+        let is_about_element = self.observations().any(|value| match value.kind() {
+            K::Element(_, index) => index.observations().any(|part| part == counter),
+            _ => false,
+        });
+
+        is_about_element.then(|| Self::every(counter, ty, first.clone(), counter.clone(), self))
+    }
+
     /// Returns whether the condition holds for each integer between two literals, when nothing else decides it.
     fn constant_for_each(&self, position: ConditionPosition, start: &Self, end: &Self) -> Option<bool> {
         /// More steps than this would take too long for a term that many proofs can build.
@@ -339,13 +459,11 @@ impl ExecutionCondition {
 
     /// Returns the sequence before other values replaced some elements, and the indices of those elements.
     fn changed_elements(&self) -> Option<(Self, Vec<IndexSum>)> {
-        use bray_bound_tree::StorageProjection::ElementFromStart;
-
         match self.kind() {
             K::Updated { sequence, index, .. } => Some((sequence.as_ref().clone(), vec![IndexSum::of(index)])),
             K::Constructed(base, elements) => {
                 let indices = elements.iter().map(|(part, _)| match part {
-                    ElementFromStart(index) => Some(IndexSum::constant(index.raw())),
+                    StorageProjection::ElementFromStart(index) => Some(IndexSum::constant(index.raw())),
                     _ => None,
                 });
 

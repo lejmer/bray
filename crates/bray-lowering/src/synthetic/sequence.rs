@@ -7,7 +7,7 @@ use bray_ir::{
 };
 use bray_symbols::{BorrowKind, ConstantTermId, GenericArgument, NamedTypeSymbolId, TypeData, TypeId};
 
-use super::iteration::IterationLowerer;
+use super::iteration::{IterationLowerer, IterationStep};
 use crate::lowering::LoweringError;
 
 /// Returns the names of the fields that hold the elements and the position of a cursor over borrowed elements.
@@ -18,9 +18,29 @@ const fn cursor_fields(kind: BorrowKind) -> [&'static str; 2] {
     }
 }
 
+/// The parts of a cursor over borrowed elements.
+struct BorrowedSequence {
+    kind: BorrowKind,
+    /// The borrow of the slice that has the elements.
+    values: MirPlace,
+    /// The position of the next element.
+    index: MirPlace,
+    slice: TypeId,
+    element: TypeId,
+}
+
+impl BorrowedSequence {
+    /// Returns the place of the element at an index.
+    fn element(&self, index: MirOperand) -> MirPlace {
+        self.values
+            .project(MirProjectionKind::Dereference, self.slice)
+            .project(MirProjectionKind::Index(index), self.element)
+    }
+}
+
 impl IterationLowerer<'_> {
     /// Makes the cursor over the elements of a borrowed array or slice.
-    pub(super) fn sequence_cursor(
+    pub(crate) fn sequence_cursor(
         &mut self,
         block: MirBlockId,
         input: MirPlace,
@@ -73,6 +93,30 @@ impl IterationLowerer<'_> {
         )
     }
 
+    /// Ends a block by borrowing the next element of a cursor over borrowed elements, as a `borrow`. The element goes to
+    /// one block and the end of the sequence to another.
+    pub(crate) fn sequence_step(
+        &mut self,
+        block: MirBlockId,
+        cursor: &MirPlace,
+        borrow: TypeId,
+    ) -> Result<IterationStep, LoweringError> {
+        let sequence = self.borrowed_sequence(cursor, borrow)?;
+        let available = self.has_element(block, &sequence.index, &sequence.values)?;
+
+        self.step(block, available, |lowering, item| {
+            // The position moves on while the body still uses the element.
+            let position = MirOperand::Copy(sequence.index.clone());
+
+            let position =
+                lowering.materialize_synthetic_place(item, lowering.source.clone(), position, sequence.index.ty())?;
+
+            lowering.advance(item, &sequence.index)?;
+
+            lowering.borrowed(item, sequence.kind, sequence.element(MirOperand::Copy(position)))
+        })
+    }
+
     /// Advances a cursor over borrowed elements and borrows the next one.
     pub(super) fn sequence_next(
         &mut self,
@@ -84,6 +128,17 @@ impl IterationLowerer<'_> {
             panic!("the step of a cursor gives a nullable element");
         };
 
+        let sequence = self.borrowed_sequence(cursor, borrow)?;
+
+        self.next_indexed(block, &sequence.index, &sequence.values, result, |lowering, item, index| {
+            let borrowed = lowering.borrowed(item, sequence.kind, sequence.element(index))?;
+
+            lowering.push_nullable_present(item, lowering.source.clone(), borrowed, result)
+        })
+    }
+
+    /// Returns the parts of a cursor that gives its elements as a `borrow`.
+    fn borrowed_sequence(&self, cursor: &MirPlace, borrow: TypeId) -> Result<BorrowedSequence, LoweringError> {
         let TypeData::Borrow { kind, target: element } = *self.values.type_data(borrow) else {
             panic!("a cursor over borrowed elements gives borrows of them");
         };
@@ -94,17 +149,12 @@ impl IterationLowerer<'_> {
 
         let [values, index] = cursor_fields(kind);
 
-        let values = self.cursor_part(cursor, values, elements);
-        let index = self.cursor_part(cursor, index, integer);
-
-        self.next_indexed(block, &index, &values, result, |lowering, item, index| {
-            let element = values
-                .project(MirProjectionKind::Dereference, slice)
-                .project(MirProjectionKind::Index(index), element);
-
-            let borrowed = lowering.borrowed(item, kind, element)?;
-
-            lowering.push_nullable_present(item, lowering.source.clone(), borrowed, result)
+        Ok(BorrowedSequence {
+            kind,
+            values: self.cursor_part(cursor, values, elements),
+            index: self.cursor_part(cursor, index, integer),
+            slice,
+            element,
         })
     }
 

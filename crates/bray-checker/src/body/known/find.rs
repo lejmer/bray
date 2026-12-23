@@ -125,14 +125,14 @@ impl KnownFacts {
 impl BodyPremises<'_> {
     /// Finds the facts of the whole body, and decides what its calls require and what its declaration promises.
     pub(in crate::body) fn find(&self) -> Result<KnownFacts, SemanticValueStoreError> {
-        let mut known = self.find_keeping(&KeptFacts::new())?;
+        let known = self.find_keeping(&KeptFacts::new())?;
 
         // Most bodies prove everything without what their merges keep.
         if known.proves_everything() {
             return Ok(known);
         }
 
-        let goals = std::mem::take(&mut known.failed);
+        let goals = known.failed.clone();
 
         self.find_with_merges(known, &goals, |found| {
             if found.proves_everything() {
