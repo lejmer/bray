@@ -242,6 +242,13 @@ const INVALID_TRUSTED_CAPABILITY_REQUIREMENT: &[MessageTemplatePart] = &[Message
 const CONFLICTING_MODULE_DECLARATION: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("conflicting module declaration")];
 
+const CHANGEABLE_STATIC_RESULT: &[MessageTemplatePart] =
+    &[MessageTemplatePart::Text("this result leads to the static")];
+
+const EXTERNAL_STORAGE_RESULT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this result leads outside the program",
+)];
+
 pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
     match kind {
         DiagnosticLabelKind::ContractConditionNotPortable => MessageTemplate::new(&[MessageTemplatePart::Text(
@@ -306,9 +313,8 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::HiddenCallableStore => MessageTemplate::new(&[MessageTemplatePart::Text(
             "generic code gets the function here",
         )]),
-        DiagnosticLabelKind::ChangeableStaticResult => {
-            MessageTemplate::new(&[MessageTemplatePart::Text("this result leads to the static")])
-        }
+        DiagnosticLabelKind::ChangeableStaticResult => MessageTemplate::new(CHANGEABLE_STATIC_RESULT),
+        DiagnosticLabelKind::ExternalStorageResult => MessageTemplate::new(EXTERNAL_STORAGE_RESULT),
         DiagnosticLabelKind::IncompatibleExpressionType => MessageTemplate::new(INCOMPATIBLE_EXPRESSION_TYPE),
         DiagnosticLabelKind::DifferentValueType => MessageTemplate::new(DIFFERENT_VALUE_TYPE),
         DiagnosticLabelKind::SelectionFailure => MessageTemplate::new(SELECTION_FAILURE),

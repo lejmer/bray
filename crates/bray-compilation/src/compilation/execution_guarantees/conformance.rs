@@ -7,7 +7,7 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AccessClauses, AccessPath, AnySymbolId, CallableDefinitionId, CallableExecutionPromise, CallableSignatureQuery,
     CallableSymbolId, CheckedConstraintKind, GenericSubstitutionId, PredicateDomain, PredicateSemanticSummary,
-    ProofOutcome, SymbolQueryRequest,
+    ProofOutcome, SymbolQueryRequest, TypeId,
 };
 
 use crate::compilation::Compilation;
@@ -132,7 +132,11 @@ impl Compilation {
 
             if let Some(stated) = comparison.stated
                 && (!clauses_are_covered(&domain.clauses, &applicable, stated)
-                    || self.leads_to_unnamed_static(&domain.clauses, &applicable, stated, cancellation)?)
+                    || self.leads_to_unnamed_storage(
+                        (&domain.clauses, &applicable, stated),
+                        (fulfillment, comparison.arguments),
+                        cancellation,
+                    )?)
             {
                 valid = false;
             }
@@ -224,14 +228,13 @@ impl Compilation {
         Ok(true)
     }
 
-    /// Returns whether code can change a static through the result of a declaration although the clauses of a trait member
-    /// don't name it. Each of the `applicable` clauses limits the same calls, and where none of them says what the result
-    /// depends on, what is `stated` for the declaration holds.
-    fn leads_to_unnamed_static(
+    /// Returns whether code can change storage that no input leads to through the result of a declaration although the clauses
+    /// of a trait member don't name it. Each of the `applicable` clauses limits the same calls, and where none of them says
+    /// what the result depends on, what is `stated` for the declaration holds.
+    fn leads_to_unnamed_storage(
         &self,
-        required: &AccessClauses,
-        applicable: &[&AccessClauses],
-        stated: &AccessClauses,
+        (required, applicable, stated): (&AccessClauses, &[&AccessClauses], &AccessClauses),
+        (declaration, arguments): (AnySymbolId, Option<GenericSubstitutionId>),
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
         let is_covered = |entry: &AccessPath, by: &AccessClauses| {
@@ -240,15 +243,50 @@ impl Compilation {
 
         let limits = applicable.iter().filter(|clauses| clauses.borrows().is_some());
 
-        for entry in stated.borrows().unwrap_or_default() {
-            let is_kept = limits.clone().all(|clauses| is_covered(entry, clauses));
+        let mut unnamed = stated
+            .outside_borrows()
+            .filter(|entry| limits.clone().all(|clauses| is_covered(entry, clauses)) && !is_covered(entry, required))
+            .peekable();
 
-            if is_kept && !is_covered(entry, required) && self.names_changeable_static(entry, cancellation)? {
+        if unnamed.peek().is_none() {
+            return Ok(false);
+        }
+
+        let Some(result) = self.declared_result(declaration, arguments, cancellation)? else {
+            return Ok(false);
+        };
+
+        for entry in unnamed {
+            if self.changes_outside(&entry, result, cancellation)? {
                 return Ok(true);
             }
         }
 
         Ok(false)
+    }
+
+    /// Returns the type of what a callable declaration returns, with the generic arguments that are given.
+    fn declared_result(
+        &self,
+        declaration: AnySymbolId,
+        arguments: Option<GenericSubstitutionId>,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<TypeId>, FactQueryError> {
+        let Some(callable) = CallableSymbolId::try_from_any(declaration) else {
+            return Ok(None);
+        };
+
+        let signature = self
+            .binding_context(cancellation)?
+            .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))
+            .map_err(binding_query_error)?;
+
+        match arguments {
+            Some(arguments) => self
+                .resolve_codegen_type(signature.value().result(), arguments, cancellation)
+                .map(Some),
+            None => self.resolve_declared_type(signature.value().result(), cancellation),
+        }
     }
 
     /// Returns the execution domains of a declaration. A declaration without execution clauses promises nothing beyond

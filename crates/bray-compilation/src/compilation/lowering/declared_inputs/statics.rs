@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use bray_binder::SymbolQueryProvider;
-use bray_checker::body::{DeclaredInputs, InputPart, StaticPart};
+use bray_checker::body::{DeclaredInputs, InputPart, OutsideResult, StaticPart};
 use bray_ir::{
     MirAsyncOperation, MirFrameInitializer, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirProjection,
     MirProjectionKind, MirSourceAnchor, MirStorageId, MirStorageKind, MirUnit,
@@ -26,8 +26,8 @@ type CallStatics = Vec<(MirOperationId, Box<[StaticPart]>)>;
 /// The storage that the results of a body's operations can lead to although nothing in the body does.
 pub(in crate::compilation::lowering) struct ReachedStorage {
     pub(in crate::compilation::lowering) statics: CallStatics,
-    /// The operations whose result can lead to storage that no declaration names, with a storage for all of it.
-    pub(in crate::compilation::lowering) outside: BTreeMap<MirOperationId, MirStorageId>,
+    /// The operations whose result can lead to storage outside the program.
+    pub(in crate::compilation::lowering) outside: BTreeMap<MirOperationId, OutsideResult>,
 }
 
 impl Compilation {
@@ -52,25 +52,33 @@ impl Compilation {
 
         for (id, operation) in mir.operations_with_ids() {
             let entries = match callee(operation.kind()) {
-                Some(callee) => &*declared[&callee].statics,
-                None => defaults.get(&id).map_or(&[][..], CallFacts::statics),
+                Some(callee) => &*declared[&callee].outside,
+                None => defaults.get(&id).map_or(&[][..], CallFacts::outside_borrows),
             };
 
-            if entries.is_empty() {
+            let is_named = entries.iter().any(|entry| *entry.root() == AccessPathRoot::External);
+
+            let reached = if is_named {
+                self.external_result(mir, operation)?
+            } else if entries.is_empty() {
                 let declared = callee(operation.kind()).map(|callee| &*declared[&callee]);
 
-                if let Some(ty) =
-                    self.result_from_outside(mir, operation, declared, defaults.get(&id), &mut references)?
-                {
-                    let source = operation.source().clone();
+                self.result_behind_pointers(mir, operation, declared, defaults.get(&id), &mut references)?
+            } else {
+                None
+            };
 
-                    let (reaching, storage) =
-                        bray_lowering::add_reached_storage(body, source, MirStorageKind::Temporary, ty);
+            if let Some(ty) = reached {
+                let source = operation.source().clone();
 
-                    body = reaching;
-                    outside.insert(id, storage);
-                }
+                let (reaching, storage) =
+                    bray_lowering::add_reached_storage(body, source, MirStorageKind::Temporary, ty);
 
+                body = reaching;
+                outside.insert(id, OutsideResult { storage, is_named });
+            }
+
+            if entries.iter().all(|entry| *entry.root() == AccessPathRoot::External) {
                 continue;
             }
 
@@ -88,7 +96,7 @@ impl Compilation {
 
             for entry in entries {
                 let AccessPathRoot::Static(declaration, arguments) = *entry.root() else {
-                    panic!("only an entry with a static as its root leads to one: {entry:?}");
+                    continue;
                 };
 
                 let substitution = self.static_substitution(declaration, arguments)?;
@@ -120,10 +128,21 @@ impl Compilation {
         Ok((body, ReachedStorage { statics: calls, outside }))
     }
 
+    /// Returns the type of what an operation results in when code can change what a borrow in the result leads to.
+    fn external_result(&self, mir: &MirUnit, operation: &MirOperation) -> Result<Option<TypeId>, FactQueryError> {
+        let Some(result) = operation.result() else {
+            return Ok(None);
+        };
+
+        let ty = mir.value(result).expect("an operation's result belongs to its body").ty();
+
+        Ok(self.may_contain(ty, &mut TypeContents::changing_references())?.then_some(ty))
+    }
+
     /// Returns the type of what an operation results in when the result can lead to storage that code can store a borrow
-    /// in, and none of the inputs and statics that the declaration names leads there. A raw pointer in an input may itself
-    /// come from outside, so only the body check knows.
-    fn result_from_outside(
+    /// in, and only raw pointers in the inputs that the declaration names can lead there. Such a pointer may itself come
+    /// from outside, so only the body check knows.
+    fn result_behind_pointers(
         &self,
         mir: &MirUnit,
         operation: &MirOperation,
@@ -156,6 +175,11 @@ impl Compilation {
             return Ok(None);
         }
 
+        let mut pointers = TypeContents::raw_pointers();
+
+        // The pointer can also be one that the body of a default value made.
+        let mut has_pointer = declared.is_none();
+
         for (position, input) in inputs {
             let is_kept = match (declared, defaults) {
                 (Some(declared), _) => declared.keeps(position),
@@ -163,25 +187,34 @@ impl Compilation {
                 (None, None) => true,
             };
 
+            if !is_kept {
+                continue;
+            }
+
             let input = mir.operand_type(input).expect("an input of a call belongs to its body");
 
-            if is_kept && self.may_contain(input, references)? {
+            if self.may_contain(input, references)? {
                 return Ok(None);
             }
+
+            has_pointer |= self.may_contain(input, &mut pointers)?;
         }
 
-        Ok(Some(ty))
+        Ok(has_pointer.then_some(ty))
     }
 
-    /// Returns whether code can change what an entry of a `borrows(...)` clause with a static as its root names, with only
-    /// a shared borrow of it.
-    pub(in crate::compilation) fn names_changeable_static(
+    /// Returns whether code can change storage that no input leads to through a result of a type, when the result depends on
+    /// what an entry of a `borrows(...)` clause names.
+    pub(in crate::compilation) fn changes_outside(
         &self,
         entry: &AccessPath,
+        result: TypeId,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
-        let AccessPathRoot::Static(declaration, arguments) = *entry.root() else {
-            return Ok(false);
+        let (declaration, arguments) = match *entry.root() {
+            AccessPathRoot::Static(declaration, arguments) => (declaration, arguments),
+            AccessPathRoot::External => return self.may_contain(result, &mut TypeContents::changing_references()),
+            AccessPathRoot::Receiver | AccessPathRoot::Parameter(_) => return Ok(false),
         };
 
         let substitution = self.static_substitution(declaration, arguments)?;

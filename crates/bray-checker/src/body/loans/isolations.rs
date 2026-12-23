@@ -59,7 +59,7 @@ impl Loans<'_> {
             LoanOrigin::Contents(at) => at == position && !lent && !self.is_raw_pointer(loan.place().ty()),
             LoanOrigin::Pointer(at) => at == position,
             LoanOrigin::Borrow(_) | LoanOrigin::Default(_) => loan.place().storage() == storage,
-            LoanOrigin::Static | LoanOrigin::Outside => false,
+            LoanOrigin::Static | LoanOrigin::Outside { .. } => false,
         }
     }
 }

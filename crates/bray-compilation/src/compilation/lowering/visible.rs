@@ -321,7 +321,7 @@ impl Compilation {
                     facts = self
                         .with_default_properties(facts, analysis, key, &promises, &obligations, cancellation)?
                         .with_borrowed_inputs(result.lent, result.handed_on)
-                        .with_statics(result.statics);
+                        .with_outside_borrows(result.outside);
                 }
 
                 if !has_evidence {

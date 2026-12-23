@@ -141,6 +141,8 @@ define_diagnostic_categories! {
     HiddenCallableStore,
     /// A result through which a static can change.
     ChangeableStaticResult,
+    /// A result through which storage outside the program can change.
+    ExternalStorageResult,
     /// Label for an expression whose semantic selection has no unique visible candidate.
     SelectionFailure,
     /// Label for a trait member fulfillment rejected by conformance checking.
@@ -368,6 +370,7 @@ impl DiagnosticLabelKind {
             Self::ArgumentChange => "argument_change",
             Self::HiddenCallableStore => "hidden_callable_store",
             Self::ChangeableStaticResult => "changeable_static_result",
+            Self::ExternalStorageResult => "external_storage_result",
             Self::SelectionFailure => "selection_failure",
             Self::TraitFulfillment => "trait_fulfillment",
             Self::UnconstrainedExpression => "unconstrained_expression",

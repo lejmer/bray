@@ -205,10 +205,16 @@ impl Compilation {
 
         let first = named_by.first_parameter();
 
-        // Callers rely on the contract, so a clause that only a fulfillment has names no static for them.
-        let statics = match contract.clauses.borrows() {
-            Some(_) => static_entries(kept_paths.as_deref().unwrap_or_default()),
-            None => Box::default(),
+        // Callers rely on the contract, so a clause that only a fulfillment has names no static for them. A foreign
+        // declaration without a clause has an entry anyway.
+        let outside = match (contract.clauses.borrows(), &kept_paths) {
+            (Some(_), Some(paths)) => paths.iter().filter(|path| path.is_outside()).cloned().collect(),
+            (Some(_), None) => Box::default(),
+            (None, _) => contract
+                .clauses
+                .outside_borrows()
+                .filter(|_| own.clauses.outside_borrows().next().is_some())
+                .collect(),
         };
 
         // With a clause, the result depends only on what its entries name. Every entry names what lies in an input, and
@@ -387,7 +393,7 @@ impl Compilation {
             completes_later,
             lists_borrows: contract.clauses.borrows().is_some() || own.clauses.borrows().is_some(),
             parts: parts.into(),
-            statics,
+            outside,
             writes,
             required: declared_isolations(contract.clauses.required(), own.clauses.required(), first),
             isolated: declared_isolations(contract.clauses.isolated(), own.clauses.isolated(), first),
@@ -554,15 +560,6 @@ pub(super) fn entries(paths: Option<&[AccessPath]>, root: AccessPathRoot) -> Vec
             .collect(),
         None => vec![&[]],
     }
-}
-
-/// Returns the entries that name a static.
-fn static_entries(entries: &[AccessPath]) -> Box<[AccessPath]> {
-    entries
-        .iter()
-        .filter(|entry| matches!(entry.root(), AccessPathRoot::Static(..)))
-        .cloned()
-        .collect()
 }
 
 /// Returns the storage that a kind of clause of a callable names.

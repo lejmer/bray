@@ -1,10 +1,8 @@
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashSet};
 
 use bray_bound_tree::BoundUnitKey;
 use bray_compiler_known::RepresentationRole;
-use bray_ir::{
-    MirAsyncOperation, MirOperand, MirOperationKind, MirProjection, MirTaskTerminalState, MirTerminatorKind, MirUnit,
-};
+use bray_ir::{MirProjection, MirStorageKind, MirUnit};
 use bray_symbols::{NamedTypeSymbolId, SelfTypeContext, TypeData, TypeId};
 
 use super::super::Compilation;
@@ -38,6 +36,12 @@ pub(super) struct BodyBorrowTypes {
     pub(super) guarded: TypeContents,
     /// Which types code can change behind a shared borrow.
     pub(super) shared: TypeContents,
+    /// Which types have a place for a borrow or a raw pointer through which code can change what it leads to. Only for the
+    /// types in a body that uses a static.
+    pub(super) changing: TypeContents,
+    /// The same without raw pointers. Only for the types in a body where a declaration says that a result can lead outside
+    /// the program.
+    pub(super) changing_references: TypeContents,
     /// Whether a value of a type that the body doesn't know can take in a borrow that the body makes.
     pub(super) unknown_takes_borrows: bool,
 }
@@ -48,6 +52,7 @@ impl Compilation {
         &self,
         mir: &MirUnit,
         parts: impl Iterator<Item = TypeId>,
+        names_external: bool,
         key: &BoundUnitKey,
         scope: BodyScope<'_>,
         cancellation: &CancellationToken,
@@ -63,6 +68,13 @@ impl Compilation {
         let mut deeper = TypeContents::deeper_stores().with_premises(&premises);
         let mut guarded = TypeContents::guarded_borrows().with_premises(&premises);
         let mut shared = TypeContents::shared_changes();
+        let mut changing = TypeContents::changing_borrows();
+        let mut changing_references = TypeContents::changing_references();
+
+        let uses_static = mir
+            .storages()
+            .iter()
+            .any(|storage| matches!(storage.kind(), MirStorageKind::Static(_)));
 
         for ty in mir
             .storages()
@@ -80,6 +92,14 @@ impl Compilation {
             self.may_contain(ty, &mut deeper)?;
             self.may_contain(ty, &mut guarded)?;
             self.may_contain(ty, &mut shared)?;
+
+            if uses_static {
+                self.may_contain(ty, &mut changing)?;
+            }
+
+            if names_external {
+                self.may_contain(ty, &mut changing_references)?;
+            }
 
             if self.holds_several_borrows(ty, &mut BTreeSet::new(), &mut any)? {
                 several.insert(ty);
@@ -99,6 +119,14 @@ impl Compilation {
                 }
 
                 self.may_contain(*target, &mut shared)?;
+
+                if uses_static {
+                    self.may_contain(*target, &mut changing)?;
+                }
+
+                if names_external {
+                    self.may_contain(*target, &mut changing_references)?;
+                }
             }
 
             if let Some(target) = raw_pointer_target(self, values, ty) {
@@ -128,6 +156,8 @@ impl Compilation {
             deeper,
             guarded,
             shared,
+            changing,
+            changing_references,
             unknown_takes_borrows,
         })
     }
@@ -235,18 +265,6 @@ impl Compilation {
         Ok(false)
     }
 
-    /// Finds out for each type of what a body returns whether it holds a mutable borrow or a raw pointer. A raw pointer
-    /// behind a borrow in a result was stored there before, so it doesn't count.
-    pub(super) fn returned_targets(&self, mir: &MirUnit) -> Result<HashMap<TypeId, bool>, FactQueryError> {
-        let mut pointers = TypeContents::unknown_parts_or_pointers();
-        let mut borrows = TypeContents::mutable_borrows();
-
-        returned_types(mir)
-            .into_iter()
-            .map(|ty| Ok((ty, self.may_contain(ty, &mut pointers)? || self.may_contain(ty, &mut borrows)?)))
-            .collect()
-    }
-
     /// Returns whether a call of the body returns a value of a type that the body doesn't know, which may hold a borrow
     /// that the call is lent.
     ///
@@ -295,32 +313,8 @@ impl Compilation {
     }
 }
 
-/// Returns the types of the values that a body returns or completes with.
-fn returned_types(mir: &MirUnit) -> BTreeSet<TypeId> {
-    let mut types = BTreeSet::new();
-    let mut add = |value: &MirOperand| types.extend(mir.operand_type(value));
-
-    for operation in mir.operations() {
-        if let MirOperationKind::Async(MirAsyncOperation::PublishTerminalState {
-            state: MirTaskTerminalState::Completed(value),
-            ..
-        }) = operation.kind()
-        {
-            add(value);
-        }
-    }
-
-    for block in mir.blocks() {
-        if let MirTerminatorKind::Return { value: Some(value) } = block.terminator().kind() {
-            add(value);
-        }
-    }
-
-    types
-}
-
 /// Returns the types of the parts that a body reaches inside its storage, and of the constants in its operations.
-fn accessed_types(mir: &MirUnit) -> BTreeSet<TypeId> {
+pub(super) fn accessed_types(mir: &MirUnit) -> BTreeSet<TypeId> {
     let mut types = BTreeSet::new();
 
     for operation in mir.operations() {

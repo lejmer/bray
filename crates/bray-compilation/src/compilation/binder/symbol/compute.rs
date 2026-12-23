@@ -745,7 +745,7 @@ fn bind_callable_signature(
         context,
         symbol,
         &inputs,
-        &bray_symbols::AccessClauses::default(),
+        &bray_symbols::AccessClauses::default().with_foreign(surface.is_foreign),
         &access_paths,
         &mut diagnostics,
     )?;

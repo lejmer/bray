@@ -173,6 +173,14 @@ define_diagnostic_categories! {
     NameStaticInBorrows,
     /// The `borrows(...)` clause has to name the borrow that a static holds.
     NameStaticContentsInBorrows,
+    /// Return a borrow of a static instead of storing it in an input.
+    ReturnStaticBorrow,
+    /// Name `external` in the `borrows(...)` clause.
+    NameExternalInBorrows,
+    /// Return a borrow of storage outside the program instead of storing it in an input.
+    ReturnExternalBorrow,
+    /// Store a value without borrows outside the program.
+    StoreValueWithoutBorrows,
     /// Iterate over a range in an array generator.
     ArrayGeneratorNeedsCountedSource,
     /// Establish that the range of an array generator has as many elements as the array.
@@ -471,6 +479,10 @@ impl DiagnosticNoteKind {
             Self::CopyPackedValueBeforeBorrow => "copy_packed_value_before_borrow",
             Self::TakeDefaultSourceByBorrow => "take_default_source_by_borrow",
             Self::NameStaticInBorrows => "name_static_in_borrows",
+            Self::ReturnStaticBorrow => "return_static_borrow",
+            Self::NameExternalInBorrows => "name_external_in_borrows",
+            Self::ReturnExternalBorrow => "return_external_borrow",
+            Self::StoreValueWithoutBorrows => "store_value_without_borrows",
             Self::NameStaticContentsInBorrows => "name_static_contents_in_borrows",
             Self::ArrayGeneratorNeedsCountedSource => "array_generator_needs_counted_source",
             Self::ArrayGeneratorSourceMustMatchLength => "array_generator_source_must_match_length",

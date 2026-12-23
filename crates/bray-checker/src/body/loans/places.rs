@@ -57,7 +57,7 @@ pub struct Loans<'body> {
     pub(super) inputs: Box<[(MirStorageId, LoanId, Option<LoanId>)]>,
     /// The rows of the parts of statics that can hold borrows, with the loan of each.
     pub(super) statics: Box<[(PlaceRows, LoanId)]>,
-    /// The operations whose result can lead to storage outside the body that no declaration names, with the loan of each.
+    /// The operations whose result can lead to storage outside the program, with the loan of each.
     pub(super) outside: BTreeMap<MirOperationId, LoanId>,
     /// The rows of the parts of owned inputs that have loans of their own. Those loans are the last ones.
     pub(super) separate: Box<[PlaceRows]>,
@@ -257,7 +257,7 @@ impl<'body> Loans<'body> {
         for (index, loan) in loans.iter().enumerate() {
             if matches!(
                 loan.origin,
-                LoanOrigin::Contents(_) | LoanOrigin::Pointer(_) | LoanOrigin::Static | LoanOrigin::Outside
+                LoanOrigin::Contents(_) | LoanOrigin::Pointer(_) | LoanOrigin::Static | LoanOrigin::Outside { .. }
             ) {
                 came_in.insert(LoanId::from_index(index));
             }
@@ -339,7 +339,7 @@ impl<'body> Loans<'body> {
         let data = self.loan(loan);
 
         !data.is_made_by_body()
-            && data.origin() != LoanOrigin::Outside
+            && !matches!(data.origin(), LoanOrigin::Outside { .. })
             && (self.rules.stores_known)(self.brought_type(loan))
     }
 
@@ -576,7 +576,7 @@ impl<'body> Loans<'body> {
                 .body
                 .is_none_or(|declared| declared.stored(position) == StoredBorrows::Kept),
             // The caller knows whether the default made the borrow, and it checks what it does with the result.
-            LoanOrigin::Default(_) | LoanOrigin::Static | LoanOrigin::Outside => true,
+            LoanOrigin::Default(_) | LoanOrigin::Static | LoanOrigin::Outside { .. } => true,
         }
     }
 
@@ -617,7 +617,7 @@ impl<'body> Loans<'body> {
             LoanOrigin::Contents(_)
             | LoanOrigin::Pointer(_)
             | LoanOrigin::Static
-            | LoanOrigin::Outside
+            | LoanOrigin::Outside { .. }
             | LoanOrigin::Default(_) => true,
         }
     }

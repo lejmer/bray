@@ -2101,6 +2101,18 @@ const NOTE_RESULT_BORROW_REQUIRES_DECLARATION: &[MessageTemplatePart] = &[Messag
     "name the input in a borrows clause, on the trait when this implements one, or return an owned value",
 )];
 
+const NOTE_NAME_EXTERNAL_IN_BORROWS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Name `external` in the `borrows(...)` clause of the declaration. When this implements a trait member, the trait's declaration has to name it too. The clause also has to name everything else that the result depends on.",
+)];
+
+const NOTE_RETURN_EXTERNAL_BORROW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "A caller can't see that its storage leads outside the program. Return the borrow instead and name `external` in the `borrows(...)` clause of the declaration.",
+)];
+
+const NOTE_STORE_VALUE_WITHOUT_BORROWS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Code outside the program can use the borrow after the call, when what it borrows may be gone. Store a value without borrows there, such as a copy.",
+)];
+
 const NOTE_STORE_BORROW_ELSEWHERE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "store a copy of the value instead, or keep the borrow in storage that it doesn't lead to",
 )];
@@ -2710,6 +2722,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::TakeDefaultSourceByBorrow
         | DiagnosticNoteKind::NameStaticInBorrows
         | DiagnosticNoteKind::NameStaticContentsInBorrows
+        | DiagnosticNoteKind::ReturnStaticBorrow
         | DiagnosticNoteKind::ArrayGeneratorSourceMustMatchLength
         | DiagnosticNoteKind::CallbackStateRequirements
         | DiagnosticNoteKind::RefutablePatternRequiresConditionalContext
@@ -2717,6 +2730,9 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::EscapingStorageDependencyResolution
         | DiagnosticNoteKind::ResultBorrowRequiresDeclaration
         | DiagnosticNoteKind::StoredBorrowRequiresOwnedInput
+        | DiagnosticNoteKind::NameExternalInBorrows
+        | DiagnosticNoteKind::ReturnExternalBorrow
+        | DiagnosticNoteKind::StoreValueWithoutBorrows
         | DiagnosticNoteKind::StoreBorrowElsewhere
         | DiagnosticNoteKind::PutBorrowedPartFirst
         | DiagnosticNoteKind::StateSelfContainedOrOwnStorage
@@ -3004,6 +3020,19 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Text("code can change the static "),
             MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
             MessageTemplatePart::Text(" through this result, but the declaration doesn't name it"),
+        ]),
+        DiagnosticKind::CheckingUnnamedExternalInResult => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "code can change storage outside the program through this result, but the declaration doesn't name `external`",
+        )]),
+        DiagnosticKind::CheckingStoredExternalBorrow => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this stores a borrow in an input through which code can change storage outside the program",
+        )]),
+        DiagnosticKind::CheckingInputBorrowStoredOutside => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this stores a borrow from an input outside the program",
+        )]),
+        DiagnosticKind::CheckingStoredStaticBorrow => MessageTemplate::new(&[
+            MessageTemplatePart::Text("this stores a borrow in an input through which code can change the static "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
         ]),
         DiagnosticKind::CheckingCallRequired => MessageTemplate::new(&[
             MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
@@ -3701,6 +3730,9 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::NameOwnedEntryValue
         | DiagnosticNoteKind::ResultBorrowRequiresDeclaration
         | DiagnosticNoteKind::StoredBorrowRequiresOwnedInput
+        | DiagnosticNoteKind::NameExternalInBorrows
+        | DiagnosticNoteKind::ReturnExternalBorrow
+        | DiagnosticNoteKind::StoreValueWithoutBorrows
         | DiagnosticNoteKind::StoreBorrowElsewhere
         | DiagnosticNoteKind::PutBorrowedPartFirst
         | DiagnosticNoteKind::StateSelfContainedOrOwnStorage
@@ -3721,6 +3753,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::FixStaticSelfReferenceArguments
         | DiagnosticNoteKind::NameStaticInBorrows
         | DiagnosticNoteKind::NameStaticContentsInBorrows
+        | DiagnosticNoteKind::ReturnStaticBorrow
         | DiagnosticNoteKind::MeetStaticConstraints => static_note_template(kind),
         DiagnosticNoteKind::DropTotalOrTakeAnotherType => MessageTemplate::new(NOTE_DROP_TOTAL_OR_TAKE_ANOTHER_TYPE),
         DiagnosticNoteKind::KeepSharedOwnerOutside => MessageTemplate::new(NOTE_KEEP_SHARED_OWNER_OUTSIDE),
@@ -4090,6 +4123,9 @@ const fn dependency_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::StoredBorrowRequiresOwnedInput => {
             MessageTemplate::new(NOTE_STORED_BORROW_REQUIRES_OWNED_INPUT)
         }
+        DiagnosticNoteKind::NameExternalInBorrows => MessageTemplate::new(NOTE_NAME_EXTERNAL_IN_BORROWS),
+        DiagnosticNoteKind::ReturnExternalBorrow => MessageTemplate::new(NOTE_RETURN_EXTERNAL_BORROW),
+        DiagnosticNoteKind::StoreValueWithoutBorrows => MessageTemplate::new(NOTE_STORE_VALUE_WITHOUT_BORROWS),
         DiagnosticNoteKind::StoreBorrowElsewhere => MessageTemplate::new(NOTE_STORE_BORROW_ELSEWHERE),
         DiagnosticNoteKind::PutBorrowedPartFirst => MessageTemplate::new(NOTE_PUT_BORROWED_PART_FIRST),
         DiagnosticNoteKind::StateSelfContainedOrOwnStorage => {
@@ -4116,6 +4152,13 @@ const fn static_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             MessageTemplatePart::Text(
                 " in the `borrows(...)` clause of the declaration, as in `borrows(&COUNT)`. When this implements a trait member, the trait's declaration has to name it too. The clause also has to name everything else that the result depends on.",
             ),
+        ]),
+        DiagnosticNoteKind::ReturnStaticBorrow => MessageTemplate::new(&[
+            MessageTemplatePart::Text(
+                "A caller can't see that its storage leads to the static. Return the borrow instead and name the static ",
+            ),
+            MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+            MessageTemplatePart::Text(" in the `borrows(...)` clause of the declaration."),
         ]),
         DiagnosticNoteKind::NameStaticContentsInBorrows => MessageTemplate::new(&[
             MessageTemplatePart::Text("Name the static "),
