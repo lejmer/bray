@@ -378,13 +378,16 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         let block =
             self.push_child_lifecycle_operation(builder, block, source, role, target_place, &outcome, retirement)?;
 
-        if let Some(release) = release {
+        // The target's operation has checked its own outcome, so only a release leaves one to check.
+        let block = if let Some(release) = release {
             self.push_selected_call(builder, block, source, storage_place, release.clone(), release.result)?;
-        }
 
-        let block = outcome
-            .check(builder, block, source)
-            .map_err(|cause| self.capacity_error(cause))?;
+            outcome
+                .check(builder, block, source)
+                .map_err(|cause| self.capacity_error(cause))?
+        } else {
+            block
+        };
 
         self.finish_cleanup_outcome(builder, block, source, &outcome, &mut None)
     }
