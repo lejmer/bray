@@ -9,8 +9,8 @@ use bray_symbols::{
     SymbolGraph,
 };
 use bray_syntax::{
-    CallableDirectivesSyntax, CallableResultClauseSyntax, FunctionDirectivesSyntax, ParameterListSyntax, SyntaxKind,
-    SyntaxNodeView, SyntaxWalkControl, TypeExpressionSyntax, walk_direct_child_nodes,
+    CallableDirectivesSyntax, CallableResultClauseSyntax, EnsuresClauseSyntax, FunctionDirectivesSyntax,
+    ParameterListSyntax, SyntaxKind, SyntaxNodeView, SyntaxWalkControl, TypeExpressionSyntax, walk_direct_child_nodes,
 };
 
 use super::super::context::CompilationBindingContext;
@@ -86,9 +86,24 @@ fn callable_surface(root: SyntaxNodeView<'_>, symbol: AnySymbolId) -> BindingQue
     Ok(CallableSurface {
         group_access_paths: limiting_groups(root)
             .into_iter()
-            .map(|group| group_access_path_clauses(root, group, has_receiver, modifiers.is_constant, &parameters))
+            .map(|group| {
+                group_access_path_clauses(
+                    root,
+                    group,
+                    has_receiver,
+                    modifiers.is_constant,
+                    modifiers.is_trusted,
+                    &parameters,
+                )
+            })
             .collect(),
-        access_paths: bind_access_path_clauses(root, has_receiver, modifiers.is_constant, &parameters),
+        access_paths: bind_access_path_clauses(
+            root,
+            has_receiver,
+            modifiers.is_constant,
+            modifiers.is_trusted,
+            &parameters,
+        ),
         parameters,
         result,
         qualifiers: abi.map(|abi| {
@@ -99,7 +114,8 @@ fn callable_surface(root: SyntaxNodeView<'_>, symbol: AnySymbolId) -> BindingQue
     })
 }
 
-/// Returns the `when(...)` groups below a node that have a `borrows(...)` or a `writes(...)` clause of their own.
+/// Returns the `when(...)` groups below a node that have a `borrows(...)` or a `writes(...)` clause or an `isolated(...)`
+/// postcondition of their own.
 fn limiting_groups(node: SyntaxNodeView<'_>) -> Vec<SyntaxAnchor> {
     let mut groups = Vec::new();
 
@@ -108,7 +124,10 @@ fn limiting_groups(node: SyntaxNodeView<'_>) -> Vec<SyntaxAnchor> {
             let mut limits = false;
 
             walk_direct_child_nodes(&child, |clause| {
-                limits |= matches!(clause.kind(), SyntaxKind::BorrowsClause | SyntaxKind::WritesClause);
+                limits |= matches!(clause.kind(), SyntaxKind::BorrowsClause | SyntaxKind::WritesClause)
+                    || clause.cast::<EnsuresClauseSyntax>().is_some_and(|clause| {
+                        clause.expressions().any(|condition| bray_binder::is_isolation(&condition))
+                    });
 
                 SyntaxWalkControl::SkipChildren
             });
@@ -152,6 +171,7 @@ pub(super) fn guarded_access_path_clauses(
             guard,
             has_receiver,
             modifiers.is_constant,
+            modifiers.is_trusted,
             &parameters,
         ))
     })
@@ -164,6 +184,7 @@ pub(super) fn group_access_path_clauses(
     guard: SyntaxAnchor,
     has_receiver: bool,
     is_constant: bool,
+    is_trusted: bool,
     parameters: &ParameterListSyntax,
 ) -> Vec<DiagnosticResult<AccessPathClauses>> {
     fn visit(
@@ -187,7 +208,9 @@ pub(super) fn group_access_path_clauses(
         });
     }
 
-    let bind = |group: SyntaxNodeView<'_>| bind_access_path_clauses(group, has_receiver, is_constant, parameters);
+    let bind =
+        |group: SyntaxNodeView<'_>| bind_access_path_clauses(group, has_receiver, is_constant, is_trusted, parameters);
+
     let mut chain = Vec::new();
 
     visit(&root, guard, &bind, &mut chain);

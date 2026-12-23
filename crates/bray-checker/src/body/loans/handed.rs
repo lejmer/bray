@@ -3,7 +3,7 @@ use bray_ir::{MirOperand, MirOperationId};
 use super::super::dense::DenseSet;
 use super::super::writes::WriteSet;
 use super::analysis::LoanAnalysis;
-use super::declared::{BorrowRules, InputBorrows, StoredBorrows};
+use super::declared::{BorrowRules, DeclaredIsolation, InputBorrows, StoredBorrows};
 use super::held::Held;
 use super::model::LoanId;
 use super::places::Loans;
@@ -44,6 +44,8 @@ struct HandedOver {
     is_lent: bool,
     /// Whether the callee can store a borrow behind the borrows that are already inside the input.
     stores_behind: bool,
+    /// Whether the input can hold more than one borrow.
+    holds_several: bool,
     /// The loans that the callee may store in what it can change.
     passed_on: DenseSet<LoanId>,
     /// The loans of which the input may hold more than one borrow, such as the borrows of two parts of one value.
@@ -65,7 +67,7 @@ impl LoanAnalysis<'_> {
         state: &mut LoanState,
         inputs: impl Iterator<Item = HandedInput<'operand>>,
         writes: Option<&WriteSet>,
-        isolated: &[(u32, Option<u32>)],
+        isolated: &[DeclaredIsolation],
         operation: Option<MirOperationId>,
     ) -> Given {
         let mut given = Given {
@@ -170,7 +172,11 @@ impl LoanAnalysis<'_> {
                 }
             }
 
-            let ty = self.unit.operand_type(operand).expect("an input of a call belongs to its body");
+            let ty = self
+                .loans
+                .given_type(self.unit, operand)
+                .expect("an input of a call belongs to its body");
+
             let several = state.several(self.loans, ty, value);
             let own = held.own.clone();
             let mut leads_to = held.own;
@@ -207,6 +213,7 @@ impl LoanAnalysis<'_> {
                 own,
                 is_lent: matches!(borrows, InputBorrows::Lent { .. }),
                 stores_behind: input.stores_behind,
+                holds_several: (self.loans.rules.holds_several)(ty),
                 passed_on: stored.unwrap_or(passed_on),
                 several,
                 changed,
@@ -254,9 +261,9 @@ impl LoanState {
     ///
     /// It can't store a borrow in what that same borrow or one made from it leads to, which the check of its own body
     /// makes sure of. What another borrow leads to can take it in, also when both come from one loan of the body. An
-    /// `isolated(...)` postcondition, given as the positions of the two inputs, says that the callee stores nothing that
-    /// points into the first input in what the second one leads to.
-    fn store_by_callee(&mut self, loans: &Loans<'_>, inputs: &[HandedOver], isolated: &[(u32, Option<u32>)]) {
+    /// `isolated(...)` postcondition says that the callee stores nothing that points into the first input in what the
+    /// second one leads to.
+    fn store_by_callee(&mut self, loans: &Loans<'_>, inputs: &[HandedOver], isolated: &[DeclaredIsolation]) {
         let mut stored = Vec::new();
         let mut split = Vec::new();
 
@@ -276,7 +283,12 @@ impl LoanState {
             for (source, from) in inputs.iter().enumerate() {
                 let mut passed_on = loans.taken_in(&from.passed_on, into.stores_named);
 
-                if isolated.contains(&(from.position, Some(into.position))) {
+                // A condition about one of several borrows in an input doesn't say what happened to the others.
+                if !from.holds_several
+                    && isolated
+                        .iter()
+                        .any(|isolation| isolation.isolates_borrow(from.position, into.position))
+                {
                     passed_on.to_mut().subtract(&from.own);
                 }
 

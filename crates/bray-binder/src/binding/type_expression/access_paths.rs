@@ -174,11 +174,14 @@ impl ClausePath {
     }
 }
 
-/// Binds the unconditional `borrows(...)` and `writes(...)` clauses of a declaration.
+/// Binds the unconditional `borrows(...)` and `writes(...)` clauses of a declaration, and the `isolated(...)` conditions
+/// of its unconditional `requires(...)` and `ensures(...)` clauses. Only a trusted declaration can vouch for a
+/// postcondition.
 pub fn bind_access_path_clauses(
     declaration: SyntaxNodeView<'_>,
     has_receiver: bool,
     is_constant: bool,
+    is_trusted: bool,
     parameters: &ParameterListSyntax,
 ) -> DiagnosticResult<AccessPathClauses> {
     let mut diagnostics = DiagnosticBag::new();
@@ -207,11 +210,17 @@ pub fn bind_access_path_clauses(
         } else if let Some(clause) = child.cast::<RequiresClauseSyntax>() {
             let conditions = clause.expressions();
 
-            required.extend(bind_isolations(conditions, has_receiver, parameters, &mut diagnostics));
+            required.extend(bind_isolations(conditions, false, has_receiver, parameters, &mut diagnostics));
         } else if let Some(clause) = child.cast::<EnsuresClauseSyntax>() {
             let conditions = clause.expressions();
 
-            isolated.extend(bind_isolations(conditions, has_receiver, parameters, &mut diagnostics));
+            isolated.extend(bind_isolations(
+                conditions,
+                is_trusted,
+                has_receiver,
+                parameters,
+                &mut diagnostics,
+            ));
         }
 
         SyntaxWalkControl::SkipChildren
@@ -229,9 +238,11 @@ pub fn bind_access_path_clauses(
     )
 }
 
-/// Binds the calls of `isolated` among the conditions of a clause.
+/// Binds the calls of `isolated` among the conditions of a clause. `can_vouch` tells whether `trusted` can stand in front
+/// of one.
 fn bind_isolations(
     conditions: impl Iterator<Item = ExpressionSyntax>,
+    can_vouch: bool,
     has_receiver: bool,
     parameters: &ParameterListSyntax,
     diagnostics: &mut DiagnosticBag,
@@ -239,6 +250,10 @@ fn bind_isolations(
     conditions
         .filter_map(|condition| {
             let call = isolation_call(&condition)?;
+
+            if !can_vouch && is_vouched_isolation(&condition) {
+                diagnostics.add(misplaced_trust(&condition));
+            }
 
             bind_isolation(&condition, &call, has_receiver, parameters, diagnostics)
         })
@@ -251,8 +266,34 @@ pub fn is_isolation(expression: &ExpressionSyntax) -> bool {
     isolation_call(expression).is_some()
 }
 
-/// Returns the call operation of a call of `isolated`.
+/// Returns whether a predicate expression is a call of `isolated` with `trusted` in front of it. The author of the
+/// declaration vouches for such a condition.
+pub fn is_vouched_isolation(expression: &ExpressionSyntax) -> bool {
+    vouched_condition(expression).is_some_and(|condition| isolation_call(&condition).is_some())
+}
+
+/// Returns the condition behind `trusted`.
+fn vouched_condition(expression: &ExpressionSyntax) -> Option<ExpressionSyntax> {
+    let boundary = expression.primary_expression()?.trust_boundary_expressions().next()?;
+
+    Some(boundary.expression())
+}
+
+fn misplaced_trust(condition: &ExpressionSyntax) -> Diagnostic {
+    let span = SourceSpan::new(condition.source().source_id(), condition.range());
+
+    Diagnostic::new(DiagnosticKind::CheckingMisplacedTrustedIsolation, SeverityKind::Error)
+        .with_primary_span(span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::RedundantTrustBoundary, span))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::VouchInTrustedPostcondition))
+}
+
+/// Returns the call operation of a call of `isolated`, also behind `trusted`.
 fn isolation_call(expression: &ExpressionSyntax) -> Option<CallOperationSyntax> {
+    if let Some(condition) = vouched_condition(expression) {
+        return isolation_call(&condition);
+    }
+
     let call = expression.call_operations().next()?;
     let callee = expression.expressions().next()?.primary_expression()?.access_expression()?;
 

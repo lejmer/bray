@@ -464,16 +464,16 @@ impl MirUnit {
         self
     }
 
-    /// Adds storage for a static that the body reaches without naming it, and returns its identity.
-    pub fn with_static(
+    /// Adds storage that the body reaches without naming it, and returns its identity.
+    pub fn with_reached_storage(
         mut self,
         _capability: bray_mir_construction::MirConstructionCapability,
         source: crate::MirSourceAnchor,
-        reference: bray_symbols::StaticReferenceSelection,
+        kind: crate::MirStorageKind,
         ty: bray_symbols::TypeId,
     ) -> (Self, MirStorageId) {
         let slot = u32::try_from(self.storages.len()).expect("a body has few storages");
-        let storage = crate::MirStorage::new(source, crate::MirStorageKind::Static(reference), ty, None);
+        let storage = crate::MirStorage::new(source, kind, ty, None);
 
         self.storages = self.storages.iter().cloned().chain([storage]).collect();
 

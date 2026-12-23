@@ -30,9 +30,12 @@ use bray_symbols::{
 use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 
 use super::super::Compilation;
-use super::borrows::{TypeContents, declared_operation};
-use super::declared_inputs::{Callee, CalleeSource, called_value, raw_pointer_target};
+use super::borrows::TypeContents;
+use super::callees::declared_operation;
+use super::declared_inputs::{Callee, CalleeSource, called_value, indirect_callee, raw_pointer_target};
+use super::end_calls::hidden_ends;
 use super::ended::may_need_cleanup;
+use super::isolation_types::IsolationTypes;
 use super::limited::{BodyScope, call_limit};
 use super::proofs::BodyProofs;
 use crate::compilation::checker::CompilationCheckerContext;
@@ -152,9 +155,11 @@ impl Compilation {
         let own = self.body_callable(key)?;
 
         let called_values = self.called_values(&mir);
+        let viewed_methods = self.viewed_methods(&mir, cancellation)?;
 
         let callee = |operation: &MirOperationKind| {
             let source = declared_operation(operation)
+                .or_else(|| viewed_methods.get(indirect_callee(operation)?).copied())
                 .map(CalleeSource::Declared)
                 .or_else(|| called_value(&called_values, operation))?;
 
@@ -181,7 +186,10 @@ impl Compilation {
 
         let defaults = self.default_values(&mir, key, cancellation)?;
 
-        let (body, call_statics) = self.with_reached_statics(&mir, &callee, &declared, &defaults, cancellation)?;
+        let (body, reached) = self.with_reached_storage(&mir, &callee, &declared, &defaults, cancellation)?;
+
+        let isolated = self.isolating_inputs(own_inputs.as_deref(), key, cancellation)?;
+        let viewed = self.viewed_receivers(&mir)?;
 
         let part_types = call_parts
             .iter()
@@ -189,17 +197,22 @@ impl Compilation {
             .chain(body_parts.iter())
             .flat_map(|part| part.path.iter())
             .chain(
-                call_statics
+                reached
+                    .statics
                     .iter()
                     .flat_map(|(_, parts)| parts.iter())
                     .flat_map(|part| part.place.projections()),
             )
-            .map(MirProjection::result_type);
+            .map(MirProjection::result_type)
+            .chain(isolated.iter().copied())
+            .chain(viewed.values().copied());
 
         let types = self.body_borrow_types(&body, part_types, key, scope, cancellation)?;
         let kept = self.kept_fields(&body, &types, cancellation)?;
 
-        let pointers = self.written_pointers(&mir, &callee, &declared)?;
+        let mut pointers =
+            self.written_pointers(&mir, &callee, &declared, isolated.iter().chain(viewed.values()).copied())?;
+
         let returned_targets = self.returned_targets(&mir)?;
 
         let default_borrows = match own {
@@ -207,8 +220,16 @@ impl Compilation {
             None => Vec::new(),
         };
 
-        let isolated = self.isolated_types(&body, &callee, &declared)?;
-        let ends = self.end_changes(&mir, calls, isolated, key, &scope.known(key), cancellation)?;
+        let storage = self.isolated_types(&body, &callee, &declared, &isolated)?;
+
+        let isolation = if storage.is_empty() && isolated.is_empty() {
+            IsolationTypes::unused()
+        } else {
+            self.isolation_types(&types, &mut pointers, key, scope, cancellation)?
+        };
+
+        let ending = hidden_ends(&mir, &callee, &declared, &viewed).chain(storage).collect();
+        let ends = self.end_changes(&mir, calls, ending, key, &scope.known(key), cancellation)?;
         let thread_bound = self.thread_bound_statics(&body, key)?;
 
         let hidden_inputs = match own {
@@ -233,9 +254,13 @@ impl Compilation {
             guards_borrows: &|ty| types.guarded.known(ty),
             changes_shared: &|ty| types.shared.known(ty),
             changes_target: &|ty| returned_targets[&ty],
+            shares_open_storage: &|ty| isolation.shared_open.known(ty),
             raw_pointer_target: &|ty| raw_pointer_target(self, constants, ty),
             leads_to_pointers: &|ty| pointers.known(ty),
+            leads_to_raw_borrows: &|ty| isolation.raw_borrows.known(ty),
+            borrowing_parts: &isolation.borrowing_parts,
             declared: &|operation| callee(operation).map(|callee| Arc::clone(&declared[&callee])),
+            viewed_receiver: &|operand| viewed.get(operand).copied(),
             kept_parts: &|whole, given| kept.kept(whole, given),
             shared_changes: &|whole| kept.shared_changes(whole),
             defaults: &defaults,
@@ -245,7 +270,8 @@ impl Compilation {
             body: own_inputs.as_deref(),
             call_parts: &call_parts,
             body_parts: &body_parts,
-            call_statics: &call_statics,
+            call_statics: &reached.statics,
+            outside: &reached.outside,
         };
 
         let predicates = self.predicate_conditions(&mir, cancellation)?;
@@ -491,6 +517,7 @@ impl Compilation {
             postconditions,
             values,
             isolations,
+            isolation_promises,
             transferred_witnesses,
         } = obligations.unproven_clauses().map_err(FactQueryError::SemanticValueStore)?;
 
@@ -521,6 +548,10 @@ impl Compilation {
             })?;
 
             errors = errors.merged(&unproven);
+        }
+
+        if !isolation_promises.is_empty() {
+            errors = errors.merged(&self.isolation_promise_errors(key, &isolation_promises, cancellation)?);
         }
 
         if !values.is_empty() {

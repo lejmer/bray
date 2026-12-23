@@ -7,6 +7,8 @@ use crate::test_support::compilation;
 const DECLARATIONS: &str = r#"
     trusted module app;
 
+    using core.memory;
+
     struct Bytes { mut count: usize; }
     struct Slot { mut item: &Bytes; }
     struct Raw { mut address: DataPointer<Bytes>; }
@@ -109,7 +111,7 @@ fn a_requirement_ends_when_the_body_may_have_stored_a_borrow() {
 #[test]
 fn a_value_without_a_known_origin_can_lead_anywhere() {
     let application = checked(
-        "extern(\"C\") func found() -> &Bytes;
+        "extern trusted func found() -> &Bytes borrows();
 
         func pass(pos slot: &Slot) { apart(trusted found(), slot); }",
     );
@@ -243,4 +245,367 @@ fn storage_owned_through_a_box_is_not_known_to_be_isolated() {
     assert_not_isolated(
         "func pass(pos slot: &Slot) { let item: box[Heap] Bytes = box[Heap](Bytes { count = 1 }); apart(&item.*, slot); }",
     );
+}
+
+#[test]
+fn a_store_through_a_raw_pointer_ends_a_required_isolation() {
+    let is_isolated = |body: &str| {
+        let application = checked(&format!(
+            "struct Table {{ mut first: DataPointer<Raw>; }}
+
+            func apart_table(pos item: &Bytes, pos table: &Table)
+                requires(isolated(storage = item.*, from = table)) {{}}
+
+            trusted func store(pos item: &Bytes, pos table: &Table, other: DataPointer<Bytes>) uses(raw_memory)
+                requires(isolated(storage = item.*, from = table))
+            {{ {body} }}"
+        ));
+
+        // What the store itself requires doesn't matter here.
+        application
+            .check_diagnostics()
+            .iter()
+            .all(|diagnostic| diagnostic.kind() != DiagnosticKind::CheckingIsolationNotProven)
+    };
+
+    assert!(is_isolated("apart_table(item, table); trusted table.first.*.address = other;"));
+    assert!(!is_isolated("trusted table.first.*.address = other; apart_table(item, table);"));
+}
+
+#[test]
+fn a_reference_in_an_input_leads_to_other_storage_than_the_input() {
+    let pass = |owner: &str, requirement: &str| {
+        format!("func pass(pos owner: {owner}, pos slot: &Slot) {requirement} {{ apart(owner.item, slot); }}")
+    };
+
+    for (owner, whole) in [
+        ("&mut Slot", "owner.*"),
+        ("&Slot", "owner.*"),
+        ("Slot", "owner"),
+    ] {
+        assert_not_isolated(&pass(owner, ""));
+        assert_not_isolated(&pass(owner, &format!("requires(isolated(storage = {whole}, from = slot))")));
+        assert_accepted(&pass(owner, "requires(isolated(storage = owner.item.*, from = slot))"));
+    }
+}
+
+#[test]
+fn a_changed_reference_ends_what_is_required_of_the_storage_behind_it() {
+    assert_not_isolated(
+        "func pass(pos owner: &mut Slot, pos slot: &Slot)
+            requires(isolated(storage = owner.item.*, from = slot))
+        {
+            owner.item = slot.item;
+
+            apart(owner.item, slot);
+        }",
+    );
+}
+
+#[test]
+fn a_raw_pointer_given_to_outside_code_ends_the_isolation_of_storage_of_the_body() {
+    assert_not_isolated(
+        "extern trusted func publish(pos pointer: DataPointer<Bytes>) writes(external);
+
+        func pass()
+        {
+            let item: Bytes = { count = 1 };
+
+            publish(core.memory.address_of<Bytes>(&item));
+            only_here(&item);
+        }",
+    );
+}
+
+#[test]
+fn storage_that_others_can_change_passes_on_no_required_isolation() {
+    // A type parameter can stand for a type with guarded storage behind a shared borrow, which another thread can change.
+    for (types, slot, valid) in [
+        ("", "&mut Slot", true),
+        ("", "&mut Owner", false),
+        ("<T>", "&mut T", false),
+    ] {
+        let source = format!(
+            "struct Guard {{ link: core.memory.Guarded<&Bytes>; }}
+            struct Owner {{ mut guard: &Guard; }}
+
+            func apart_there{types}(pos item: &Bytes, pos slot: {slot}) requires(isolated(storage = item.*, from = slot)) {{}}
+
+            func pass{types}(pos item: &Bytes, pos slot: {slot}) requires(isolated(storage = item.*, from = slot))
+            {{ apart_there{types}(item, slot); }}"
+        );
+
+        if valid {
+            assert_accepted(&source);
+        } else {
+            assert_not_isolated(&source);
+        }
+    }
+}
+
+#[test]
+fn a_required_isolation_names_storage_behind_a_reference_in_an_input() {
+    let link = |requirement: &str, body: &str| {
+        format!(
+            "func link(pos slot: &Slot, pos other: &Slot) requires(isolated(storage = slot.item.*, from = other)) {{}}
+
+            func pass(pos slot: &Slot, pos other: &Slot) {requirement} {{ {body} }}"
+        )
+    };
+
+    assert_accepted(&link(
+        "requires(isolated(storage = slot.item.*, from = other))",
+        "link(slot, other);",
+    ));
+
+    assert_not_isolated(&link(
+        "requires(isolated(storage = slot.*, from = other))",
+        "link(slot, other);",
+    ));
+
+    assert_not_isolated(&link(
+        "",
+        "let item: Bytes = { count = 1 };
+        let first: Slot = { item = &item };
+        let second: Slot = { item = &item };
+
+        link(&first, &second);",
+    ));
+}
+
+#[test]
+fn an_address_that_other_code_got_can_come_back_in_a_value() {
+    let source = |body: &str| {
+        format!(
+            "using core.atomic;
+
+            extern trusted func publish(pos pointer: DataPointer<Bytes>) writes(external);
+            extern trusted func fetch() -> Raw borrows();
+
+            func apart_atomic(pos item: &Bytes, pos slot: &core.atomic.Atomic<DataPointer<Bytes>>)
+                requires(isolated(storage = item.*, from = slot)) {{}}
+
+            func pass(pos slot: &core.atomic.Atomic<DataPointer<Bytes>>, pos given: &Raw)
+            {{
+                let item: Bytes = {{ count = 1 }};
+
+                {body}
+            }}"
+        )
+    };
+
+    let store = "core.atomic.store<DataPointer<Bytes>, 0>(slot, core.memory.address_of<Bytes>(&item));";
+    let publish = "publish(core.memory.address_of<Bytes>(&item));";
+
+    assert_not_isolated(&source(&format!("{store} apart_atomic(&item, slot);")));
+    assert_not_isolated(&source(&format!("{publish} let raw = fetch(); apart_raw(&item, &raw);")));
+
+    assert_accepted(&source("apart_atomic(&item, slot);"));
+    assert_accepted(&source("let raw = fetch(); apart_raw(&item, &raw);"));
+    assert_accepted(&source(&format!("{publish} apart_raw(&item, given);")));
+}
+
+#[test]
+fn an_address_stored_in_storage_from_elsewhere_can_lead_outside() {
+    assert_not_isolated(
+        "extern trusted func shared() -> &mut Raw borrows();
+
+        func pass(pos item: &Bytes, pos pointer: DataPointer<Bytes>)
+            requires(isolated(storage = item.*, from = external))
+        {
+            shared().address = pointer;
+            only_here(item);
+        }",
+    );
+}
+
+#[test]
+fn a_promise_about_a_part_of_an_input_says_nothing_about_the_rest() {
+    let source = |storage: &str| {
+        format!(
+            "struct Entry {{ mut item: &Bytes; mut count: usize; }}
+            struct Log {{ mut last: &Entry; }}
+
+            extern trusted func watch(pos entry: &Entry, pos log: &mut Log)
+                ensures(isolated(storage = {storage}, from = log));
+
+            func apart_entry(pos entry: &Entry, pos log: &Log)
+                requires(isolated(storage = entry.*, from = log)) {{}}
+
+            func pass(pos other: &Entry)
+            {{
+                let item: Bytes = {{ count = 1 }};
+                let entry: Entry = {{ item = &item, count = 1 }};
+                let mut log: Log = {{ last = other }};
+
+                watch(&entry, &mut log);
+                apart_entry(&entry, &log);
+            }}"
+        )
+    };
+
+    assert_accepted(&source("entry.*"));
+    assert_not_isolated(&source("entry.item.*"));
+}
+
+#[test]
+fn a_slice_is_isolated_like_the_sequence_that_it_is_a_part_of() {
+    let pass = |input: &str, body: &str| {
+        format!(
+            "func apart_slice(pos bytes: &[u8], pos slot: &Slot) requires(isolated(storage = bytes.*, from = slot)) {{}}
+
+            func pass({input}pos slot: &Slot) {{ {body} }}"
+        )
+    };
+
+    assert_accepted(&pass("", "let bytes: [u8; 4] = [0; 4]; apart_slice(&bytes[..2], slot);"));
+    assert_accepted(&pass("pos bytes: &mut [u8; 4], ", "apart_slice(&bytes[..2], slot);"));
+    assert_not_isolated(&pass("pos bytes: &[u8; 4], ", "apart_slice(&bytes[..2], slot);"));
+}
+
+#[test]
+fn an_isolation_behind_a_reference_ends_when_the_body_replaces_that_reference() {
+    let replace = |body: &str| {
+        format!(
+            "func link(pos slot: &Slot, pos other: &Slot) requires(isolated(storage = slot.item.*, from = other)) {{}}
+
+            func replace(pos slot: &mut Slot, pos other: &Slot, pos given: Slot)
+                requires(isolated(storage = slot.item.*, from = other))
+            {{ {body} link(&slot.*, other); }}"
+        )
+    };
+
+    assert_accepted(&replace(""));
+    assert_not_isolated(&replace("slot.item = given.item;"));
+
+    assert_not_isolated(
+        "struct Outer { mut slot: &mut Slot; }
+
+        func link(pos outer: &Outer, pos other: &Slot) requires(isolated(storage = outer.slot.item.*, from = other)) {}
+
+        func replace(pos outer: &mut Outer, pos other: &Slot, pos given: Slot)
+            requires(isolated(storage = outer.slot.item.*, from = other))
+        { outer.slot.item = given.item; link(&outer.*, other); }",
+    );
+}
+
+#[test]
+fn a_destructor_can_give_an_address_away() {
+    let publish = |body: &str| {
+        format!(
+            "using core.atomic;
+
+            struct Publisher
+            {{
+                slot: &core.atomic.Atomic<DataPointer<Bytes>>;
+                pointer: DataPointer<Bytes>;
+
+                destruct() {{ core.atomic.store<DataPointer<Bytes>, 0>(self.slot, self.pointer); }}
+            }}
+
+            func apart_atomic(pos item: &Bytes, pos slot: &core.atomic.Atomic<DataPointer<Bytes>>)
+                requires(isolated(storage = item.*, from = slot)) {{}}
+
+            func pass(pos slot: &core.atomic.Atomic<DataPointer<Bytes>>)
+            {{
+                let item: Bytes = {{ count = 1 }};
+
+                {body}
+
+                apart_atomic(&item, slot);
+            }}"
+        )
+    };
+
+    assert_not_isolated(&publish(
+        "{ let publisher: Publisher = { slot = slot, pointer = core.memory.address_of<Bytes>(&item) }; }",
+    ));
+
+    assert_accepted(&publish(
+        "{ let publisher: Publisher = { slot = slot, pointer = core.memory.null<Bytes>() }; }",
+    ));
+}
+
+#[test]
+fn where_a_raw_pointer_from_a_caller_leads_is_only_known_from_a_requirement() {
+    let pass = |inputs: &str, requirement: &str, call: &str| {
+        format!(
+            "struct Boxed {{ mut item: box Bytes; }}
+
+            func aside(pos address: DataPointer<Bytes>, pos item: &Bytes)
+                requires(isolated(storage = address.*, from = item)) {{}}
+
+            func aside_boxed(pos address: DataPointer<Bytes>, pos boxed: &Boxed)
+                requires(isolated(storage = address.*, from = boxed)) {{}}
+
+            func aside_box(pos address: DataPointer<Bytes>, pos item: box Bytes)
+                requires(isolated(storage = address.*, from = item)) {{}}
+
+            func aside_owned(pos item: &Bytes, pos boxed: Boxed)
+                requires(isolated(storage = item.*, from = boxed)) {{}}
+
+            extern trusted func at(pos address: DataPointer<Bytes>) -> &Bytes;
+            extern trusted func behind(pos address: DataPointer<Bytes>) -> &Bytes borrows(address.*);
+            extern trusted func find() -> &Bytes;
+
+            static TABLE: Bytes = {{ count = 1 }};
+            func table() -> &Bytes borrows(TABLE) {{ return &TABLE; }}
+            func pick(pos item: &Bytes) -> &Bytes {{ return item; }}
+
+            func pass(pos address: DataPointer<Bytes>, {inputs}) {requirement} {{ {call} }}"
+        )
+    };
+
+    for (inputs, from, call) in [
+        ("pos item: &Bytes", "item", "aside(address, item);"),
+        ("pos boxed: &Boxed", "boxed", "aside_boxed(address, boxed);"),
+        ("pos item: box Bytes", "item", "aside_box(address, item);"),
+    ] {
+        let requirement = format!("requires(isolated(storage = address.*, from = {from}))");
+
+        assert_not_isolated(&pass(inputs, "", call));
+        assert_accepted(&pass(inputs, &requirement, call));
+    }
+
+    for (inputs, call) in [
+        ("pos item: &mut Bytes", "aside(address, &item.*);"),
+        // The pointer can lead to memory that a value from the caller owns.
+        ("pos boxed: Boxed", "aside_boxed(address, &boxed);"),
+        ("pos item: box Bytes", "aside(address, &item.*);"),
+        ("pos boxed: Boxed", "aside_owned(at(address), boxed);"),
+        ("pos boxed: Boxed", "aside_owned(behind(address), boxed);"),
+        ("pos boxed: Boxed", "aside_owned(find(), boxed);"),
+        // Another value keeps the reference in between.
+        (
+            "pos boxed: Boxed",
+            "let slot: Slot = { item = find() }; aside_owned(slot.item, boxed);",
+        ),
+        ("pos boxed: Boxed", "let pair = (find(), 1); aside_owned(pair.0, boxed);"),
+        ("pos boxed: Boxed", "let items = [find()]; aside_owned(items[0], boxed);"),
+        (
+            "pos boxed: Boxed",
+            "let slot: Slot = { item = behind(address) }; aside_owned(slot.item, boxed);",
+        ),
+        (
+            "pos item: &Bytes, pos flag: bool, pos boxed: Boxed",
+            "let found = if flag { yield behind(address); } else { yield item; }; aside_owned(found, boxed);",
+        ),
+    ] {
+        assert_not_isolated(&pass(inputs, "", call));
+    }
+
+    for (inputs, call) in [
+        ("pos count: usize", "let item: Bytes = { count = 1 }; aside(address, &item);"),
+        ("pos item: &Bytes, pos boxed: Boxed", "aside_owned(item, boxed);"),
+        (
+            "pos item: &Bytes, pos boxed: Boxed",
+            "let other = behind(address); aside_owned(item, boxed);",
+        ),
+        (
+            "pos item: &Bytes, pos boxed: Boxed",
+            "let picked = pick(item); aside_owned(picked, boxed); let other = table();",
+        ),
+    ] {
+        assert_accepted(&pass(inputs, "", call));
+    }
 }

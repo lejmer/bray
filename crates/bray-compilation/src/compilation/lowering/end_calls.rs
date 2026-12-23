@@ -1,19 +1,22 @@
 //! The finalizers and destructors that the ends of values run and that a proof has something to say about.
 
 use std::collections::btree_map::Entry;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use bray_bound_tree::{BoundUnitKey, LifecycleCallable};
 use bray_checker::body::{EndChanges, TypeRequirements, ValueEnding, changed_types};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirAsyncOperation, MirCleanupPlan, MirCleanupScalars, MirEndAction, MirFrameInitializer, MirOperationKind, MirUnit,
+    MirAsyncOperation, MirCleanupPlan, MirCleanupScalars, MirEndAction, MirFrameInitializer, MirOperand,
+    MirOperationKind, MirUnit,
 };
 use bray_lowering::{EndCall, EndCalls, EndedPart, TypeEndCalls};
 use bray_symbols::{BorrowKind, CallablePhaseBehaviors, TypeAssociatedLifecycleSlot, TypeData, TypeId};
 
 use super::super::Compilation;
+use super::callees::called;
+use super::declared_inputs::{Callee, CalleeInputs};
 use crate::compilation::generic_constraint::KnownConditions;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -286,4 +289,29 @@ fn provable(behaviors: &CallablePhaseBehaviors) -> CallablePhaseBehaviors {
     let guarantees = behaviors.body().predicate_guarantees().iter().copied();
 
     behaviors.clone().with_predicates(Vec::new(), guarantees)
+}
+
+/// Returns the types of the values that calls get through inputs whose type their declaration hides. A call can end such a
+/// value.
+pub(super) fn hidden_ends(
+    mir: &MirUnit,
+    callee: &dyn Fn(&MirOperationKind) -> Option<Callee>,
+    declared: &CalleeInputs,
+    viewed: &HashMap<MirOperand, TypeId>,
+) -> impl Iterator<Item = TypeId> {
+    mir.operations()
+        .iter()
+        .filter_map(move |operation| Some((called(operation.kind())?, &declared[&callee(operation.kind())?])))
+        .flat_map(|(call, declared)| {
+            call.arguments()
+                .iter()
+                .filter(move |argument| !declared.stores_behind(call.input_position(argument)))
+        })
+        .map(move |argument| {
+            let viewed = viewed.get(argument.value()).copied();
+
+            viewed
+                .or_else(|| mir.operand_type(argument.value()))
+                .expect("an input of a call belongs to its body")
+        })
 }

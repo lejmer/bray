@@ -239,7 +239,7 @@ impl Lowerer<'_> {
         input: &MirOperand,
         kind: BorrowKind,
     ) -> Result<MirPlace, LoweringError> {
-        let MirOperand::Move(owner) = input else {
+        let (MirOperand::Move(owner) | MirOperand::Copy(owner)) = input else {
             panic!("a call holds its receiver in an input of its own: {input:?}");
         };
 

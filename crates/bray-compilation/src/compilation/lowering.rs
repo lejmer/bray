@@ -1,3 +1,4 @@
+mod body_statics;
 mod borrow_types;
 mod borrows;
 mod bounds;
@@ -16,6 +17,7 @@ mod ended;
 mod guarded;
 mod implementations;
 mod index_checks;
+mod isolation_types;
 mod kept_fields;
 mod known_promises;
 mod limited;

@@ -145,7 +145,6 @@ trusted internal func reserve<T>(
     pos buffer: &mut(std.memory.RawBuffer<T>?),
     pos prepared: &mut(std.memory.RawBuffer<T>?)
 ) -> Result<bool, usize>
-    ensures(isolated(storage = prepared.*, from = buffer), isolated(storage = buffer.*, from = prepared))
     executes(total)
 {
     if let ?storage = buffer
@@ -174,7 +173,6 @@ trusted internal func grow<T>(
     pos buffer: &mut std.memory.RawBuffer<T>,
     pos prepared: &mut(std.memory.RawBuffer<T>?)
 ) -> Result<bool, usize>
-    ensures(isolated(storage = prepared.*, from = buffer), isolated(storage = buffer.*, from = prepared))
     executes(total)
     uses(raw_memory, unchecked_init)
 {

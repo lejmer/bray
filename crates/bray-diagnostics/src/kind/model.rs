@@ -392,8 +392,12 @@ define_diagnostic_categories! {
     /// A `borrows(...)` entry borrows an input that the call owns.
     CheckingBorrowsEntryOwnedInput,
     CheckingBrokenIsolation,
+    /// `trusted isolated(...)` outside the `ensures` clauses of a trusted declaration.
+    CheckingMisplacedTrustedIsolation,
     /// A call may let a callable reach storage that the callable requires to be isolated.
     CheckingIsolationNotProven,
+    /// An `isolated(...)` postcondition says more than the body of its declaration shows.
+    CheckingIsolationPromiseNotProven,
     CheckingCircularBorrow,
     CheckingBorrowedPartEndsFirst,
     /// A body stores a borrow behind a borrow that generic callers can't see.
@@ -1033,7 +1037,9 @@ impl DiagnosticKind {
             Self::CheckingBorrowsEntryMutableThroughShared => 7174,
             Self::CheckingBorrowsEntryOwnedInput => 7175,
             Self::CheckingBrokenIsolation => 7176,
+            Self::CheckingMisplacedTrustedIsolation => 7310,
             Self::CheckingIsolationNotProven => 7191,
+            Self::CheckingIsolationPromiseNotProven => 7210,
             Self::CheckingCircularBorrow => 7179,
             Self::CheckingBorrowedPartEndsFirst => 7197,
             Self::CheckingHiddenBorrowStore => 7194,
@@ -1455,7 +1461,9 @@ impl DiagnosticKind {
             Self::CheckingBorrowsEntryMutableThroughShared => "checking_borrows_entry_mutable_through_shared",
             Self::CheckingBorrowsEntryOwnedInput => "checking_borrows_entry_owned_input",
             Self::CheckingBrokenIsolation => "checking_broken_isolation",
+            Self::CheckingMisplacedTrustedIsolation => "checking_misplaced_trusted_isolation",
             Self::CheckingIsolationNotProven => "checking_isolation_not_proven",
+            Self::CheckingIsolationPromiseNotProven => "checking_isolation_promise_not_proven",
             Self::CheckingCircularBorrow => "checking_circular_borrow",
             Self::CheckingBorrowedPartEndsFirst => "checking_borrowed_part_ends_first",
             Self::CheckingHiddenBorrowStore => "checking_hidden_borrow_store",

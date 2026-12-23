@@ -3,12 +3,13 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use bray_bound_tree::StorageProjection;
 use bray_ir::{
     MirBinaryOperator, MirBlockId, MirBlockKind, MirCleanupCollection, MirCleanupEdge, MirCleanupPhase, MirEdge,
     MirFrameDescriptor, MirFrameRetention, MirFrameState, MirFrameStateId, MirOperand, MirOperationId,
     MirOperationKind, MirPlace, MirPredicateReference, MirProjectionKind, MirRuntimeReference, MirScopeEnd,
-    MirSourceAnchor, MirStorageKind, MirStoreKind, MirSuspensionKind, MirTerminatorKind, MirUnit, MirUnitBuilder,
-    MirUnitKind, MirValueId,
+    MirSourceAnchor, MirStorageId, MirStorageKind, MirStoreKind, MirSuspensionKind, MirTerminatorKind, MirUnit,
+    MirUnitBuilder, MirUnitKind, MirValueId,
 };
 use bray_runtime_interface::{ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiRole, RuntimeAbiVersion};
 use bray_symbols::{BorrowKind, CallFacts, ConstantTermData, SymbolOrdinal, TypeId};
@@ -430,6 +431,8 @@ pub(super) fn values() -> bray_symbols::SemanticValueStore {
 }
 
 static NO_DEFAULTS: BTreeMap<MirOperationId, CallFacts> = BTreeMap::new();
+static NO_PARTS: BTreeMap<TypeId, Vec<StorageProjection>> = BTreeMap::new();
+static NO_OUTSIDE: BTreeMap<MirOperationId, MirStorageId> = BTreeMap::new();
 
 /// Returns the rules for a body whose callees have no known declaration.
 pub(super) fn rules(carries_borrows: &dyn Fn(TypeId) -> bool) -> BorrowRules<'_> {
@@ -447,9 +450,13 @@ pub(super) fn rules(carries_borrows: &dyn Fn(TypeId) -> bool) -> BorrowRules<'_>
         guards_borrows: &|_| false,
         changes_shared: &|_| false,
         changes_target: &|_| false,
+        shares_open_storage: &|_| true,
         raw_pointer_target: &|_| None,
         leads_to_pointers: &|_| true,
+        leads_to_raw_borrows: &|_| true,
+        borrowing_parts: &NO_PARTS,
         declared: &|_| None,
+        viewed_receiver: &|_| None,
         kept_parts: &|_, _| None,
         shared_changes: &|_| None,
         defaults: &NO_DEFAULTS,
@@ -460,6 +467,7 @@ pub(super) fn rules(carries_borrows: &dyn Fn(TypeId) -> bool) -> BorrowRules<'_>
         call_parts: &[],
         body_parts: &[],
         call_statics: &[],
+        outside: &NO_OUTSIDE,
     }
 }
 

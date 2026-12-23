@@ -7,13 +7,19 @@ use super::super::paths::not;
 use super::super::promises::{compare, integer};
 use super::implied::or;
 use crate::body::dataflow::BodyLocation;
-use crate::body::terms::{BodyValueName, TermsAt};
+use crate::body::terms::{BodyTerms, BodyValueName, TermsAt};
 use crate::execution_guarantees::{ExecutionCallee, array_length};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 impl BodyPremises<'_> {
     /// Returns the elements that a borrow of a range of a slice or an array reaches, as elements of the whole sequence.
-    pub(in crate::body::known) fn slice_of(&self, place: &MirPlace, terms: &TermsAt<'_>) -> Option<ExecutionCondition> {
+    /// `terms` name the sequence and `values` its bounds.
+    pub(in crate::body::known) fn slice_of(
+        &self,
+        place: &MirPlace,
+        terms: &TermsAt<'_>,
+        values: &TermsAt<'_>,
+    ) -> Option<ExecutionCondition> {
         let (range, whole) = place.projections().split_last()?;
 
         let MirProjectionKind::Slice { start, end } = range.kind() else {
@@ -21,7 +27,7 @@ impl BodyPremises<'_> {
         };
 
         let whole = MirPlace::new(place.storage(), whole.iter().cloned(), range.source_type());
-        let bound = |bound: &Option<_>| bound.as_ref().map(|bound| terms.operand(bound));
+        let bound = |bound: &Option<_>| bound.as_ref().map(|bound| values.operand(bound));
         let slice = terms.place(&whole).slice(bound(start), bound(end));
 
         (!slice.is_unknown()).then_some(slice)
@@ -41,7 +47,7 @@ impl BodyPremises<'_> {
                 self.slice_length(value, sequence)?
             }
             ExecutionConditionKind::Element(sequence, index) => {
-                let whole = self.sliced(sequence)?.element(index.as_ref().clone());
+                let whole = self.sliced(sequence, self.terms)?.element(index.as_ref().clone());
 
                 ExecutionCondition::value_alias(value.clone(), whole)
             }
@@ -50,10 +56,10 @@ impl BodyPremises<'_> {
 
                 let index = integer(returned.ty, BigInt::from(position.raw()));
 
-                ExecutionCondition::value_alias(value.clone(), self.sliced(sequence)?.element(index))
+                ExecutionCondition::value_alias(value.clone(), self.sliced(sequence, self.terms)?.element(index))
             }
             ExecutionConditionKind::Every { .. } => {
-                let whole = value.with_sequences(&|sequence, _| self.sliced(sequence));
+                let whole = value.with_sequences(&|sequence, _| self.sliced(sequence, self.terms));
 
                 if whole == *value {
                     return None;
@@ -107,8 +113,12 @@ impl BodyPremises<'_> {
         ))
     }
 
-    /// Returns a slice by its bounds in the whole sequence, when a value is one.
-    fn sliced(&self, value: &ExecutionCondition) -> Option<ExecutionCondition> {
+    /// Returns a slice by its bounds in the whole sequence, which `terms` name, when a value is one.
+    pub(in crate::body::known) fn sliced(
+        &self,
+        value: &ExecutionCondition,
+        terms: &BodyTerms<'_>,
+    ) -> Option<ExecutionCondition> {
         match value.kind() {
             ExecutionConditionKind::Slice { .. } => Some(value.clone()),
             ExecutionConditionKind::BodyValue(BodyValueName::Value(id), _) => {
@@ -122,8 +132,11 @@ impl BodyPremises<'_> {
                     return None;
                 };
 
-                self.terms
-                    .at(BodyLocation::Operation(operation), |terms| self.slice_of(place, terms))
+                let location = BodyLocation::Operation(operation);
+
+                terms.at(location, |terms| {
+                    self.terms.at(location, |values| self.slice_of(place, terms, values))
+                })
             }
             _ => None,
         }

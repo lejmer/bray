@@ -88,6 +88,18 @@ impl LoanState {
             state.add_to_row(loans, rows.row, &Held::anywhere(held));
         }
 
+        // What the storage outside holds can lead further outside.
+        for loan in loans.outside.values() {
+            let storage = loans.loan(*loan).place().storage();
+
+            if let Some(row) = loans.rows.storage(storage) {
+                let mut held = DenseSet::empty(loans.len());
+
+                held.insert(*loan);
+                state.add_to_row(loans, row, &Held::anywhere(held));
+            }
+        }
+
         state
     }
 
