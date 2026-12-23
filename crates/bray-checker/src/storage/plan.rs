@@ -71,7 +71,7 @@ where
     let mut planner = Planner::new(request, declared_types, expressions, patterns, callable_entry);
 
     match planner.plan() {
-        Ok(plan) => match super::authority::check_access_authority(request, selections, &plan) {
+        Ok(plan) => match super::authority::check_access_authority(request, expressions, &plan) {
             Ok(authority) => {
                 planner.diagnostics.add_range(authority);
 

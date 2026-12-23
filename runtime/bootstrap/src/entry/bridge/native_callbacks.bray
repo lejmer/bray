@@ -193,7 +193,7 @@ trusted internal func exchange(
 
     let host = trusted bray.runtime.bootstrap.host.host_value(lease, anchor);
 
-    if let ?storage = host.storage
+    if let ?mut storage = host.storage
     {
         let found = bray.runtime.bootstrap.host.find_attachment(&mut storage, identity, 0);
 
@@ -340,7 +340,7 @@ trusted internal func read(
 
     let host = trusted bray.runtime.bootstrap.host.host_value(lease, anchor);
 
-    if let ?storage = host.storage
+    if let ?mut storage = host.storage
     {
         let found = bray.runtime.bootstrap.host.find_attachment(&mut storage, identity, native_thread);
 

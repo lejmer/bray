@@ -67,6 +67,7 @@ struct Mark {
     conditions: usize,
     calls: usize,
     arguments: usize,
+    quotients: usize,
     replaced: usize,
     terms: [usize; 2],
     seen: Compared,
@@ -122,6 +123,8 @@ pub(in crate::execution_guarantees::solver) struct Graph {
     pub(super) replaced: Vec<ExecutionCondition>,
     /// Conditions with a replaced value.
     pub(super) outdated: Vec<usize>,
+    /// The divisions by a constant, each with the divided value, the divisor and the quotient.
+    pub(super) quotients: Vec<[Term; 3]>,
     /// Calls and operations whose results are equal when their operands are.
     pub(super) calls: Interned<ExecutionCondition>,
     /// The integers inside them, as soon as two calls differ in nothing else.
@@ -160,6 +163,7 @@ impl Graph {
             replacements: BTreeMap::new(),
             replaced: Vec::new(),
             outdated: Vec::new(),
+            quotients: Vec::new(),
             calls: Interned::new(),
             arguments: Interned::new(),
             terms: Terms::new(names),
@@ -360,6 +364,7 @@ impl Graph {
             conditions: self.conditions.len(),
             calls: self.calls.len(),
             arguments: self.arguments.len(),
+            quotients: self.quotients.len(),
             replaced: self.replaced.len(),
             terms: self.terms.mark(),
             seen: self.seen,
@@ -406,6 +411,7 @@ impl Graph {
         self.literals.truncate(mark.conditions);
         self.calls.truncate(mark.calls);
         self.arguments.truncate(mark.arguments);
+        self.quotients.truncate(mark.quotients);
         self.terms.undo(mark.terms);
         self.compared = mark.compared;
 

@@ -212,13 +212,15 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
 
     fn visit(&mut self, location: BodyLocation, terms: &TermsAt<'_>) -> Result<(), SemanticValueStoreError> {
         if let Some(call) = self.started.take() {
-            let completed = self.completed_call(&call, terms)?;
+            let mut started = self.premises.lent_values(&call, terms)?;
+            let mut completed = self.completed_call(&call, terms)?;
 
-            self.add(OperationFacts {
-                operation: call.completion,
-                started: Vec::new(),
-                completed,
-            });
+            // A frame that ends before it completes can leave what it was changing as it is.
+            if call.completion != call.operation {
+                completed.append(&mut started);
+            }
+
+            self.add(OperationFacts { operation: call.completion, started, completed });
         }
 
         self.check_values(location, terms)?;
@@ -348,7 +350,13 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
     ) -> Result<(), SemanticValueStoreError> {
         let requirements = call.behaviors.invocation().predicate_requirements();
 
-        let promises = call.constant().is_some() || !call.behaviors.body().predicate_guarantees().is_empty();
+        let promises = call.constant().is_some()
+            || !call.behaviors.body().predicate_guarantees().is_empty()
+            || self
+                .premises
+                .lent_requirements(self.premises.operation(operation))
+                .next()
+                .is_some();
 
         if requirements.is_empty() && !promises {
             return Ok(());

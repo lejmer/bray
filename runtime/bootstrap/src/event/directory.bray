@@ -92,7 +92,7 @@ trusted internal func try_publish(
 
     let identity = std.numeric.truncate_to<usize, u64>(host.next_identity);
 
-    if let ?buffer = host.events
+    if let ?mut buffer = host.events
     {
         let rows = trusted std.memory.initialized_slice_mut<DirectoryEntry>(&mut buffer);
 
@@ -123,7 +123,7 @@ trusted internal func try_publish(
                 return Ok(0);
             }
 
-            if let ?buffer = host.events
+            if let ?mut buffer = host.events
             {
                 trusted internal std.memory.initialize_spare<DirectoryEntry>(
                     &mut buffer,
@@ -204,7 +204,7 @@ trusted internal func lookup_from(
     let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
     let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
 
-    if let ?buffer = host.events
+    if let ?mut buffer = host.events
     {
         let rows = trusted std.memory.initialized_slice_mut<DirectoryEntry>(&mut buffer);
 

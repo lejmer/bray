@@ -245,7 +245,7 @@ trusted internal func publish_wait(
         let mut access = trusted task_head_access(child, lease, retirement);
         let slot = trusted link_slot(lease, &mut access);
 
-        if let ?prior = slot.registration
+        if let ?mut prior = slot.registration
         {
             prior.previous = parent;
         }

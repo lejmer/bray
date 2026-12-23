@@ -182,11 +182,11 @@ trusted internal func unlink_registration(
         }
     }
 
-    if let ?access = previous_access
+    if let ?mut access = previous_access
     {
         let previous = trusted link_slot(lease, &mut access);
 
-        if let ?registration = previous.registration
+        if let ?mut registration = previous.registration
         {
             registration.next = owner.next;
         }
@@ -196,11 +196,11 @@ trusted internal func unlink_registration(
         }
     }
 
-    if let ?access = next_access
+    if let ?mut access = next_access
     {
         let next = trusted link_slot(lease, &mut access);
 
-        if let ?registration = next.registration
+        if let ?mut registration = next.registration
         {
             registration.previous = owner.previous;
         }

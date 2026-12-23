@@ -72,7 +72,7 @@ trusted internal func enter_attachment_locked(
         host.next_identity += 1;
     }
 
-    let storage: &mut HostStorage = if let ?storage = host.storage
+    let storage: &mut HostStorage = if let ?mut storage = host.storage
     {
         yield &mut storage;
     }

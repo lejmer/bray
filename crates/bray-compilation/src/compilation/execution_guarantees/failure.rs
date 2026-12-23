@@ -32,6 +32,7 @@ fn guarantee_hint(obligation: ExecutionObligation, cause: FailureCause) -> Optio
         FailureCause::UnboundedRecursion => Some(DiagnosticNoteKind::ShrinkRecursiveArgument),
         FailureCause::UnboundedLoop => Some(DiagnosticNoteKind::BoundLoopCounter),
         FailureCause::Panic => Some(DiagnosticNoteKind::CheckBeforePanickingOperation),
+        FailureCause::MissingElement => Some(DiagnosticNoteKind::CompareIndexWithLength),
         FailureCause::Cancellation | FailureCause::NonReturningPath => Some(DiagnosticNoteKind::ReturnOnPromisedPaths),
         FailureCause::InputMutation => Some(DiagnosticNoteKind::ChangeLocalCopy),
         FailureCause::Unproven | FailureCause::MissingEvidence | FailureCause::ContractMismatch => {
@@ -153,6 +154,7 @@ mod diagnostic_tests {
             (total, FailureCause::UnboundedRecursion, Some(Hint::ShrinkRecursiveArgument)),
             (total, FailureCause::UnboundedLoop, Some(Hint::BoundLoopCounter)),
             (total, FailureCause::Panic, Some(Hint::CheckBeforePanickingOperation)),
+            (total, FailureCause::MissingElement, Some(Hint::CompareIndexWithLength)),
             (total, FailureCause::Cancellation, Some(Hint::ReturnOnPromisedPaths)),
             (total, FailureCause::NonReturningPath, Some(Hint::ReturnOnPromisedPaths)),
             (total, FailureCause::MissingEvidence, Some(Hint::CallPromisingDeclaration)),

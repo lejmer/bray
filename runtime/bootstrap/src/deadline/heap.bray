@@ -73,7 +73,7 @@ trusted internal func remove_at(pos owner: &mut State, pos index: usize) -> Entr
     ensures(trusted heap_owned(owner = &owner.*), trusted entry_owned(owner = &result))
     uses(intrinsic, raw_memory)
 {
-    if let ?entries = owner.entries && index < entries.initialized
+    if let ?mut entries = owner.entries && index < entries.initialized
     {
         let last = entries.initialized - 1;
 

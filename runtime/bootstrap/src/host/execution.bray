@@ -49,7 +49,7 @@ trusted internal func prepare_execution_storage() -> u32
     let mut anchor = trusted host_anchor(&lease);
     let host = trusted host_value(&lease, &mut anchor);
 
-    if let ?storage = host.storage
+    if let ?mut storage = host.storage
     {
         if storage.execution_key matches ?_
         {

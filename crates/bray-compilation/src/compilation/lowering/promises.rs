@@ -376,10 +376,31 @@ impl Compilation {
             let at_operator = broken.cause == DiagnosticExecutionProofFailure::Panic
                 && broken.source.is_some_and(|anchor| is_operator(bound.result().value(), anchor));
 
+            // The report points at the access and not at the operation that reads the element.
+            let access = broken
+                .element
+                .map(|element| {
+                    let plan = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
+
+                    let access = plan
+                        .result()
+                        .value()
+                        .access(element.access)
+                        .expect("a place keeps the planned access of its body");
+
+                    Ok::<_, FactQueryError>((access.source(), element.selected_inside))
+                })
+                .transpose()?;
+
             // A failed check of a call's asserted requirement names that requirement. No declaration that the source shows
             // states the one of an operator.
-            let condition = match (broken.requirement, broken.source) {
-                (Some(requirement), Some(call)) if !at_operator => {
+            let condition = match (broken.requirement, broken.source, access) {
+                (_, _, Some((source, selected_inside))) => self
+                    .check_unit(key, cancellation, |request| {
+                        Ok(bray_checker::body::element_obligation(request, source, selected_inside))
+                    })?
+                    .map(Arc::new),
+                (Some(requirement), Some(call), None) if !at_operator => {
                     let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
 
                     let obligation = self.check_unit(key, cancellation, |request| {
@@ -394,14 +415,17 @@ impl Compilation {
                         )
                     })?;
 
-                    Some(std::sync::Arc::new(obligation))
+                    Some(Arc::new(obligation))
                 }
                 _ => None,
             };
 
             let failure = ExecutionVerificationFailure {
                 condition,
-                source: broken.source.map_or(source.span(), source_span),
+                source: access
+                    .map(|(source, _)| source)
+                    .or(broken.source)
+                    .map_or(source.span(), source_span),
                 cause: broken.cause,
             };
 

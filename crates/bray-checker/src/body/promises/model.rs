@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use bray_bound_tree::StorageAccessId;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticExecutionProofFailure as Cause;
 use bray_ir::{MirBlockId, MirOperationId, MirPatternPredicate, MirPlace, MirProjection};
@@ -141,6 +142,16 @@ pub struct BrokenPromise {
     pub cause: Cause,
     /// The asserted requirement of a call, when what breaks the promise is the check of that requirement.
     pub requirement: Option<ConstantTermId>,
+    /// The access that may select an element that doesn't exist, when that is what breaks the promise.
+    pub element: Option<MissingElement>,
+}
+
+/// An access that may select an element that doesn't exist.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MissingElement {
+    pub access: StorageAccessId,
+    /// How many further elements and ranges the access selects inside this one, as `b` in `grid[a][b]` is inside `a`.
+    pub selected_inside: usize,
 }
 
 /// What would show that a location keeps a limit after all.

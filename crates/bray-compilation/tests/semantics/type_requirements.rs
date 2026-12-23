@@ -658,7 +658,7 @@ fn a_value_inside_a_nullable_keeps_what_its_type_requires_after_a_call_changes_i
             return 0;
         }
 
-        if let ?buffer = host.events
+        if let ?mut buffer = host.events
         {
             let rows = slice_mut<Entry>(&mut buffer);
 
@@ -688,7 +688,7 @@ fn a_requirement_that_names_no_part_of_the_value_holds_after_a_write() {
     {
         if let ?product = find(products)
         {
-            if let ?provider = product.provider
+            if let ?mut provider = product.provider
             {
                 provider.observing = true;
 
@@ -704,7 +704,7 @@ fn a_requirement_that_names_no_part_of_the_value_holds_after_a_write() {
     {
         if let ?product = find_row(rows)
         {
-            if let ?provider = product.provider
+            if let ?mut provider = product.provider
             {
                 provider.observing = true;
 
@@ -719,11 +719,11 @@ fn a_requirement_that_names_no_part_of_the_value_holds_after_a_write() {
     struct Host { mut rows: Rows?; }
     func probed(pos host: &mut Host, pos epoch: u64) -> u32 requires(trusted hosted())
     {
-        if let ?rows = host.rows
+        if let ?mut rows = host.rows
         {
             if let ?product = find_row(&mut rows)
             {
-                if let ?provider = product.provider
+                if let ?mut provider = product.provider
                 {
                     if !provider.observing && (epoch == 0 || (residency(&provider)).epoch == epoch)
                     {
@@ -746,7 +746,7 @@ fn a_requirement_that_names_no_part_of_the_value_holds_after_a_write() {
     }
     func inside(pos product: &mut Product) -> u32
     {
-        if let ?provider = product.provider
+        if let ?mut provider = product.provider
         {
             provider.observing = true;
 
@@ -759,7 +759,7 @@ fn a_requirement_that_names_no_part_of_the_value_holds_after_a_write() {
     {
         let rewrite = lambda(pos provider: &mut Provider) { provider.observing = false; };
 
-        if let ?provider = product.provider
+        if let ?mut provider = product.provider
         {
             rewrite(&mut provider);
 
@@ -845,4 +845,46 @@ fn a_loop_over_a_range_can_change_values_with_requirements() {
         ],
         &[2],
     );
+}
+
+#[test]
+fn a_call_leaves_a_value_valid_that_it_gets_whole() {
+    let declarations = "struct Outer { mut span: Span; mut count: u32; }
+        extern func lower(pos end: &mut u32) writes(end);
+        extern func shrink(pos span: &mut Span) writes(span.end);
+        extern async func shrink_later(pos span: &mut Span) writes(span.end);
+        extern func shrink_inner(pos outer: &mut Outer) writes(outer.span.end);
+        impl Span { mut func close() writes(self.end) { self.end = self.start; } }";
+
+    let valid = [
+        "func f(pos span: &mut Span) { shrink(span); needs(span.start, span.end); }",
+        "func f(pos span: &mut Span) { shrink(span); shrink(span); }",
+        "func f(pos span: &mut Span) { span.close(); needs(span.start, span.end); }",
+        "async func f(pos span: &mut Span) { await shrink_later(span); needs(span.start, span.end); }",
+        "func f(pos outer: &mut Outer) { shrink(&mut outer.span); needs(outer.span.start, outer.span.end); }",
+        "func f(pos start: u32) { let mut span: Span = { start = start, end = start }; shrink(&mut span); needs(span.start, span.end); }",
+        "func f(pos span: &mut Span) { for _ in 0..3 { shrink(span); } needs(span.start, span.end); }",
+    ];
+
+    for function in valid {
+        assert_eq!(errors(&format!("{SPAN}\n{declarations}\n{function}")), [], "{function}");
+    }
+
+    // The callee doesn't know the rest of the value, or the caller changes it afterwards.
+    let invalid = [
+        "func f(pos span: &mut Span) { lower(&mut span.end); }",
+        "func f(pos span: &mut Span) { shrink(span); span.start = 7; }",
+        "func f(pos span: &mut Span) { span.start = 7; shrink(span); }",
+        "func f(pos span: &mut Span) { shrink(span); needs(span.start + 1, span.end); }",
+    ];
+
+    for function in invalid {
+        let errors = errors(&format!("{SPAN}\n{declarations}\n{function}"));
+
+        assert_eq!(
+            errors.iter().map(|(kind, _)| *kind).collect::<Vec<_>>(),
+            [DiagnosticKind::CheckingRequirementNotProven],
+            "{function}"
+        );
+    }
 }

@@ -87,6 +87,17 @@ impl<'source> CheckerSource<'source> {
             .expect("checker source ranges are validated at construction")
     }
 
+    /// Returns the text of this source up to the start of `inner`, a source within it.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `inner` doesn't start within this source.
+    pub fn text_before(self, inner: Self) -> &'source str {
+        self.snapshot
+            .text_slice(TextRange::new(self.range.start(), inner.range.start()))
+            .unwrap_or_else(|| panic!("{:?} must start within {:?}", inner.range, self.range))
+    }
+
     /// Returns the diagnostic snippet of the source text covered by the anchor.
     pub fn snippet(self) -> DiagnosticSnippet {
         DiagnosticSnippet::from_source(self.snapshot, self.range)

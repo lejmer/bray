@@ -5,6 +5,7 @@ use bray_bound_tree::{
 };
 use bray_symbols::{CallablePosition, CallableSignature, CallableTypeData, TypeData};
 
+use crate::type_check::is_never;
 use crate::{CheckerRequestContext, CheckerUnitView};
 
 use super::super::input::{InputMatch, match_input};
@@ -111,13 +112,18 @@ pub(super) fn map_arguments(
             parameter,
             ordinal,
             conversion,
-            reborrow: parameter_borrows.map_or_else(
-                || match request.semantic_values().type_data(expected) {
-                    TypeData::Borrow { kind, .. } => Some(*kind),
-                    _ => None,
-                },
-                |borrows| borrows[parameter_index],
-            ),
+            // Nothing is lent when the argument never returns.
+            reborrow: if is_never(request, actual) {
+                None
+            } else {
+                parameter_borrows.map_or_else(
+                    || match request.semantic_values().type_data(expected) {
+                        TypeData::Borrow { kind, .. } => Some(*kind),
+                        _ => None,
+                    },
+                    |borrows| borrows[parameter_index],
+                )
+            },
         });
     }
 

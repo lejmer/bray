@@ -78,11 +78,11 @@ trusted internal func domain_in_host(
 ) -> (&mut ThreadDomain)?
     borrows(&mut host.storage)
 {
-    if let ?storage = host.storage
+    if let ?mut storage = host.storage
     {
         if let ?attachment = bray.runtime.bootstrap.host.find_attachment(&mut storage, identity, 0)
         {
-            if let ?domains = attachment.domains
+            if let ?mut domains = attachment.domains
             {
                 return find_domain(&mut domains, key);
             }
@@ -98,11 +98,11 @@ trusted internal func closed_domain_in_host(
     pos key: usize
 ) -> bool
 {
-    if let ?storage = host.storage
+    if let ?mut storage = host.storage
     {
         if let ?attachment = bray.runtime.bootstrap.host.find_attachment(&mut storage, identity, 0)
         {
-            if let ?domains = attachment.domains
+            if let ?mut domains = attachment.domains
             {
                 if let ?domain = find_domain_record(&mut domains, key)
                 {
@@ -120,7 +120,7 @@ trusted internal func closed_domain_in_host(
 trusted internal func retire_thread_domains(pos input: &mut(bray.runtime.bootstrap.host.HostStorage?), pos key: usize)
     uses(raw_memory)
 {
-    if let ?storage = input
+    if let ?mut storage = input
     {
         let attachments = trusted std.memory.initialized_slice_mut<bray.runtime.bootstrap.host.Attachment>(
             &mut storage.attachments
@@ -128,7 +128,7 @@ trusted internal func retire_thread_domains(pos input: &mut(bray.runtime.bootstr
 
         for attachment in mut attachments.*
         {
-            if let ?domains = attachment.domains
+            if let ?mut domains = attachment.domains
             {
                 let rows = trusted std.memory.initialized_slice_mut<ThreadDomain>(&mut domains);
 
@@ -195,7 +195,7 @@ trusted internal func reserve_domain_locked(
     }
 
     {
-        let products = if let ?products = host.products
+        let products = if let ?mut products = host.products
         {
             yield &mut products;
         }
@@ -216,7 +216,7 @@ trusted internal func reserve_domain_locked(
         }
     }
 
-    let storage = if let ?storage = host.storage
+    let storage = if let ?mut storage = host.storage
     {
         yield &mut storage;
     }
@@ -238,7 +238,7 @@ trusted internal func reserve_domain_locked(
 
     let mut vacant: usize? = none;
 
-    if let ?domains = attachment.domains
+    if let ?mut domains = attachment.domains
     {
         let rows = trusted std.memory.initialized_slice_mut<ThreadDomain>(&mut domains);
 
@@ -268,7 +268,7 @@ trusted internal func reserve_domain_locked(
         }
     }
 
-    let domains = if let ?domains = attachment.domains
+    let domains = if let ?mut domains = attachment.domains
     {
         yield &mut domains;
     }
@@ -303,7 +303,7 @@ trusted internal func reserve_domain_locked(
 
     host.next_identity += 1;
 
-    if let ?products = host.products
+    if let ?mut products = host.products
     {
         if let ?product = find_product(&mut products, key)
         {
@@ -346,7 +346,7 @@ trusted internal func enter_domain(pos key: usize, pos depth: usize) -> u64
 
         if depth != 0
         {
-            if let ?products = host.products
+            if let ?mut products = host.products
             {
                 if let ?product = find_product(&mut products, key)
                 {
@@ -484,7 +484,7 @@ trusted internal func domain_execution(pos key: usize) -> NativeExecution?
     let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
     let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
 
-    if let ?products = host.products
+    if let ?mut products = host.products
     {
         if let ?product = find_product(&mut products, key)
         {
@@ -536,7 +536,7 @@ trusted internal func ensure_thread_cleanup() -> u32
         let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
         let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
 
-        if let ?storage = host.storage
+        if let ?mut storage = host.storage
         {
             if let ?attachment = bray.runtime.bootstrap.host.find_attachment(&mut storage, identity, 0)
             {

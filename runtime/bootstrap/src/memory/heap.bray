@@ -147,7 +147,7 @@ trusted internal func reserve<T>(
 ) -> Result<bool, usize>
     executes(total)
 {
-    if let ?storage = buffer
+    if let ?mut storage = buffer
     {
         return grow<T>(&mut storage, prepared);
     }
@@ -197,7 +197,7 @@ trusted internal func grow<T>(
         yield buffer.capacity * 2;
     };
 
-    if let ?replacement = prepared
+    if let ?mut replacement = prepared
     {
         if replacement.capacity < required || replacement.capacity < buffer.initialized || replacement.initialized != 0
         {
