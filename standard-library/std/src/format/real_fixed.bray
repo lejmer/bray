@@ -2,23 +2,30 @@ module std.format;
 
 using std.numeric;
 
-// IEEE binary128 needs at most 11564 exact decimal digits. Base 10^9 limbs
-// cover that bound in local storage; ordinary precision stays in the scalar case.
-internal struct RealBigDecimal
+// The product of a significand and the largest needed power of five has at most 767 decimal digits for IEEE binary64
+// and 11564 for IEEE binary128. Limbs of base 10^9 cover both bounds in local storage.
+internal const NATIVE_REAL_LIMBS: usize = 96;
+
+internal const WIDE_REAL_LIMBS: usize = 1288;
+
+// The first `length` limbs hold a number from its least significant limb on.
+internal struct RealLimbs
 {
-    mut limbs: [u32; 1288];
+    mut limbs: &mut [u32];
     mut length: usize;
 }
 
 internal union RealCoefficient
 {
     Small(pos value: u128);
-    Large(pos value: RealBigDecimal);
+    /// The digits are in the limbs that accompany the rendering.
+    Large;
 }
 
 internal struct RealFixed
 {
     coefficient: RealCoefficient;
+    digits: usize;
     scale: usize;
     precision: usize;
 }
@@ -54,30 +61,17 @@ internal func round_real_integer(pos value: u128, pos shift: u32) -> u128
     return rounded;
 }
 
-internal func real_big_decimal(pos mut value: u128) -> RealBigDecimal
+internal func append_real_limbs(pos value: &mut RealLimbs, pos mut number: u128)
 {
-    let mut result: RealBigDecimal =
+    while number != 0
     {
-        limbs = [0; 1288],
-        length = 0,
-    };
-
-    while value != 0
-    {
-        result.limbs[result.length] = std.numeric.truncate_to<u32>(value % 1000000000);
-        result.length += 1;
-        value /= 1000000000;
+        value.limbs[value.length] = std.numeric.truncate_to<u32>(number % 1000000000);
+        value.length += 1;
+        number /= 1000000000;
     }
-
-    if result.length == 0
-    {
-        result.length = 1;
-    }
-
-    return result;
 }
 
-internal func multiply_real_big(pos value: &mut RealBigDecimal, pos factor: u32)
+internal func multiply_real_big(pos value: &mut RealLimbs, pos factor: u32)
 {
     let mut carry: u64 = 0;
 
@@ -89,17 +83,10 @@ internal func multiply_real_big(pos value: &mut RealBigDecimal, pos factor: u32)
         carry = part / 1000000000;
     }
 
-    while carry != 0
-    {
-        assert(value.length < 1288);
-
-        value.limbs[value.length] = std.numeric.truncate_to<u32>(carry % 1000000000);
-        value.length += 1;
-        carry /= 1000000000;
-    }
+    append_real_limbs(value, carry as u128);
 }
 
-internal func multiply_real_fives(pos value: &mut RealBigDecimal, pos mut count: usize)
+internal func multiply_real_fives(pos value: &mut RealLimbs, pos mut count: usize)
 {
     while count >= 13
     {
@@ -121,7 +108,7 @@ internal func multiply_real_fives(pos value: &mut RealBigDecimal, pos mut count:
     }
 }
 
-internal func multiply_real_twos(pos value: &mut RealBigDecimal, pos mut count: u32)
+internal func multiply_real_twos(pos value: &mut RealLimbs, pos mut count: u32)
 {
     while count >= 29
     {
@@ -137,7 +124,7 @@ internal func multiply_real_twos(pos value: &mut RealBigDecimal, pos mut count: 
     }
 }
 
-internal func divide_real_big(pos value: &mut RealBigDecimal, pos divisor: u32) -> u32
+internal func divide_real_big(pos value: &mut RealLimbs, pos divisor: u32) -> u32
 {
     let mut carry: u64 = 0;
     let mut index: usize = value.length;
@@ -160,7 +147,7 @@ internal func divide_real_big(pos value: &mut RealBigDecimal, pos divisor: u32) 
     return std.numeric.truncate_to<u32>(carry);
 }
 
-internal func increment_real_big(pos value: &mut RealBigDecimal)
+internal func increment_real_big(pos value: &mut RealLimbs)
 {
     let mut index: usize = 0;
 
@@ -172,15 +159,14 @@ internal func increment_real_big(pos value: &mut RealBigDecimal)
 
     if index == value.length
     {
-        assert(value.length < 1288);
-
+        value.limbs[index] = 0;
         value.length += 1;
     }
 
     value.limbs[index] += 1;
 }
 
-internal func round_real_big(pos value: &mut RealBigDecimal, pos mut count: u32)
+internal func round_real_big(pos value: &mut RealLimbs, pos mut count: u32)
 {
     let one: u32 = 1;
     let mut sticky: bool = false;
@@ -226,6 +212,7 @@ internal func real_fixed_coefficient(
     pos mut value: u128,
     pos exponent: i32,
     pos mut precision: usize,
+    pos limbs: &mut RealLimbs,
 ) -> RealCoefficient
 {
     let shift: i32 = exponent + std.numeric.truncate_to<i32>(precision);
@@ -249,23 +236,27 @@ internal func real_fixed_coefficient(
         }
     }
 
-    let mut big: RealBigDecimal = real_big_decimal(value);
-
-    multiply_real_fives(&mut big, precision);
+    append_real_limbs(limbs, value);
+    multiply_real_fives(limbs, precision);
 
     if shift > 0
     {
-        multiply_real_twos(&mut big, std.numeric.truncate_to<u32>(shift));
+        multiply_real_twos(limbs, std.numeric.truncate_to<u32>(shift));
     }
     else
     {
-        round_real_big(&mut big, std.numeric.truncate_to<u32>(-shift));
+        round_real_big(limbs, std.numeric.truncate_to<u32>(-shift));
     }
 
-    return RealCoefficient.Large(big);
+    return RealCoefficient.Large;
 }
 
-internal func fixed_real_decimal(pos mut significand: u128, pos mut exponent: i32, pos precision: usize) -> RealFixed
+internal func fixed_real_decimal(
+    pos mut significand: u128,
+    pos mut exponent: i32,
+    pos precision: usize,
+    pos limbs: &mut RealLimbs,
+) -> RealFixed
 {
     // Remove exact binary factors before choosing the terminating decimal scale.
     // This keeps values such as 1.5 in the scalar case even at huge precision.
@@ -298,22 +289,19 @@ internal func fixed_real_decimal(pos mut significand: u128, pos mut exponent: i3
         }
     }
 
+    let coefficient: RealCoefficient = real_fixed_coefficient(significand, exponent, scale, limbs);
+
+    let digits: usize = match coefficient
+    {
+        case Small(value) { yield decimal_digit_count(value); }
+        case Large { yield (limbs.length - 1) * 9 + decimal_digit_count(limbs.limbs[limbs.length - 1] as u128); }
+    };
+
     return RealFixed
     {
-        coefficient = real_fixed_coefficient(significand, exponent, scale),
+        coefficient = coefficient,
+        digits = digits,
         scale = scale,
         precision = precision,
     };
-}
-
-internal func real_coefficient_digits(pos coefficient: &RealCoefficient) -> usize
-{
-    match coefficient
-    {
-        case Small(value) { return unsigned_digit_count(value, 10); }
-        case Large(value)
-        {
-            return (value.length - 1) * 9 + unsigned_digit_count(value.limbs[value.length - 1] as u128, 10);
-        }
-    }
 }

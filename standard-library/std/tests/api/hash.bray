@@ -69,3 +69,26 @@ func incremental_hashing_preserves_write_order()
     assert(repeated.finish() == expected);
     assert(first.finish() != reversed.finish());
 }
+
+func assert_stable_hash(pos value: u128, pos expected: u128)
+{
+    assert(std.hash.stable_hash(&value) == expected);
+}
+
+@test
+func stable_hashing_reduces_components_around_the_modulus()
+{
+    let modulus: u128 = 170141183460469231731687303715884105727;
+
+    assert_stable_hash(0, 16158402040730025834900042659807);
+    assert_stable_hash(18446744073709551616, 36440811652406029930910948898783);
+    assert_stable_hash(modulus - 1, 16158402040730025833800531031596);
+    assert_stable_hash(modulus, 16158402040730025834900042659807);
+    assert_stable_hash(modulus + 1, 16158402040730025835999554288018);
+    assert_stable_hash(~0, 16158402040730025835999554288018);
+
+    // These components bring the first sum to the modulus and to one below it.
+    assert_stable_hash(170141183460469231716991322676537449690, 0);
+
+    assert_stable_hash(170141183460469231716991322676537449689, 170141183460469231731687302616372477516);
+}

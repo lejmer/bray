@@ -290,6 +290,19 @@ internal func shortest_real_decimal(
     );
 }
 
+// Most values fit a native integer, whose division is much cheaper.
+internal func divide_real_by_ten(pos value: u128) -> (u128, u8)
+{
+    if value <= std.numeric.U64_MAX as u128
+    {
+        let native: u64 = std.numeric.truncate_to<u64>(value);
+
+        return ((native / 10) as u128, std.numeric.truncate_to<u8>(native % 10));
+    }
+
+    return (value / 10, std.numeric.truncate_to<u8>(value % 10));
+}
+
 internal func remove_real_decimal_digits(
     pos mut lower: u128,
     pos mut rounded: u128,
@@ -300,30 +313,29 @@ internal func remove_real_decimal_digits(
     pos mut middle_zeroes: bool,
 ) -> RealDecimal
 {
-    let mut last: u128 = 0;
+    let mut last: u8 = 0;
 
-    while upper / 10 > lower / 10
+    loop
     {
-        lower_zeroes = lower_zeroes && lower % 10 == 0;
-        middle_zeroes = middle_zeroes && last == 0;
-        last = rounded % 10;
-        rounded /= 10;
-        upper /= 10;
-        lower /= 10;
-        exponent += 1;
-    }
+        let (lower_tenth, lower_digit): (u128, u8) = divide_real_by_ten(lower);
+        let (upper_tenth, _): (u128, u8) = divide_real_by_ten(upper);
 
-    if lower_zeroes
-    {
-        while lower % 10 == 0
+        // A shorter decimal exists while the bounds differ without their last digit, or while the exact lower bound
+        // ends in a zero.
+        if upper_tenth <= lower_tenth && (!lower_zeroes || lower_digit != 0)
         {
-            middle_zeroes = middle_zeroes && last == 0;
-            last = rounded % 10;
-            rounded /= 10;
-            upper /= 10;
-            lower /= 10;
-            exponent += 1;
+            break;
         }
+
+        let (rounded_tenth, rounded_digit): (u128, u8) = divide_real_by_ten(rounded);
+
+        lower_zeroes = lower_zeroes && lower_digit == 0;
+        middle_zeroes = middle_zeroes && last == 0;
+        last = rounded_digit;
+        rounded = rounded_tenth;
+        upper = upper_tenth;
+        lower = lower_tenth;
+        exponent += 1;
     }
 
     if middle_zeroes && last == 5 && rounded % 2 == 0

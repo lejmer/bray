@@ -370,6 +370,51 @@ trusted func ordered_collections_preserve_membership_under_monotonic_updates(
 }
 
 @test
+trusted func ordered_set_stays_ordered_under_scattered_updates() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut set: std.collection.OrderedSet<u64> = try std.collection.OrderedSet<u64>();
+    let value_count: u64 = 1024;
+
+    // The odd step visits every value once, far from its neighbors.
+    for step in 0..value_count
+    {
+        assert(try set.insert(step * 389 % value_count));
+    }
+
+    for step in 0..value_count
+    {
+        let value: u64 = step * 677 % value_count;
+
+        if value % 4 != 0
+        {
+            assert(set.remove(&value));
+        }
+    }
+
+    let source: &std.collection.OrderedSet<u64> = &set;
+    let mut cursor: std.collection.OrderedSetReadCursor<u64> = source(Iterable).iterate();
+    let mut expected: u64 = 0;
+
+    while true
+    {
+        match cursor.next()
+        {
+            case ?value
+            {
+                assert(value == expected);
+
+                expected += 4;
+            }
+            case none { break; }
+        }
+    }
+
+    assert(expected == value_count);
+
+    return Ok(unit);
+}
+
+@test
 trusted func ordered_collections_preserve_owning_values_through_cleanup() -> Result<unit, std.memory.MemoryLayoutError>
 {
     let mut map: std.collection.OrderedMap<OwnedOrderedValue, OwnedOrderedValue> = try std.collection.OrderedMap<
