@@ -32,6 +32,9 @@ async func complete(pos capture: Capture)
     _ = core.atomic.fetch_add<usize, 0>(&BODIES, value = 1);
 }
 
+async func prepare()
+    requires(main_thread_execution()) {}
+
 trusted async func main()
     requires(main_thread_execution())
     uses(foreign_call)
@@ -42,6 +45,9 @@ trusted async func main()
             yield none;
         }
     ];
+
+    // A finished task leaves backing that later starts can acquire without memory.
+    assert((await prepare().start().join()) matches Completed(_), "preparation did not complete");
 
     let mut rejected: usize = 0;
     let mut index: usize = 0;
