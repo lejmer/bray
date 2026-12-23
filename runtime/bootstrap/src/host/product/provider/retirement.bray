@@ -31,11 +31,11 @@ trusted internal func begin_provider_probe(pos key: usize, pos epoch: u64) -> Pr
     let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
     let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
 
-    if let ?products = host.products
+    if let ?mut products = host.products
     {
         if let ?product = find_product(&mut products, key)
         {
-            if let ?provider = product.provider
+            if let ?mut provider = product.provider
             {
                 if !provider.observing && trusted provider_roots(&provider) == 0 && product.state.phase matches
                     Closing | Closed | Failed && (epoch == 0 || (trusted provider_residency(&provider)).epoch == epoch)
@@ -125,11 +125,11 @@ trusted internal func observe_provider(pos key: usize, pos rollback: bool = fals
     let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
     let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
 
-    if let ?products = host.products
+    if let ?mut products = host.products
     {
         if let ?product = find_product(&mut products, key)
         {
-            if let ?provider = product.provider
+            if let ?mut provider = product.provider
             {
                 let cell = trusted provider_residency(&provider);
 
@@ -216,7 +216,7 @@ trusted internal func retire_value(pos key: usize, pos epoch: u64) -> ProviderRe
                 let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
                 let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
 
-                if let ?products = host.products
+                if let ?mut products = host.products
                 {
                     if let ?product = find_product(&mut products, key)
                     {
@@ -251,7 +251,7 @@ trusted internal func retire_value(pos key: usize, pos epoch: u64) -> ProviderRe
             }
         }
 
-        if let ?provider = retired
+        if let ?mut provider = retired
         {
             result.provider = trusted take_native_provider(&mut provider);
         }
@@ -304,7 +304,7 @@ trusted internal func provider_dependency_count(pos key: usize) -> usize
         let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
         let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
 
-        if let ?products = host.products
+        if let ?mut products = host.products
         {
             if let ?product = find_product(&mut products, key)
             {
@@ -342,13 +342,13 @@ trusted internal func take_provider_dependency(
         let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
         let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
 
-        if let ?products = host.products
+        if let ?mut products = host.products
         {
             if let ?product = find_product(&mut products, key)
             {
-                if let ?provider = product.provider
+                if let ?mut provider = product.provider
                 {
-                    if let ?dependencies = provider.dependencies
+                    if let ?mut dependencies = provider.dependencies
                     {
                         let rows = trusted std.memory.initialized_slice_mut<ProviderDependency>(&mut dependencies);
 

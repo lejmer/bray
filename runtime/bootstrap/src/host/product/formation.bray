@@ -51,7 +51,7 @@ trusted internal func commit_formation_locked(
 {
     let host = trusted bray.runtime.bootstrap.host.host_value(lease, anchor);
 
-    if let ?products = host.products
+    if let ?mut products = host.products
     {
         if let ?product = find_product(&mut products, key)
         {
@@ -142,7 +142,7 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
         let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
         let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
 
-        if let ?products = host.products
+        if let ?mut products = host.products
         {
             if let ?product = find_product(&mut products, key)
             {
@@ -263,7 +263,7 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
 
                 if entry.duration == 0
                 {
-                    if let ?buffer = statics
+                    if let ?mut buffer = statics
                     {
                         match consume trusted admit_static(
                             entry.identity,
@@ -295,7 +295,7 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
                         trusted core.target.abort();
                     }
                 }
-                else if let ?buffer = statics
+                else if let ?mut buffer = statics
                 {
                     trusted internal std.memory.raw_buffer_push<StaticOwner>(
                         &mut buffer,

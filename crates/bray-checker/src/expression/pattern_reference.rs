@@ -19,7 +19,7 @@ pub(super) struct PreparedPatternReferences {
 }
 
 /// Returns the variable that an expression names, when it is one that a pattern of this unit introduces.
-pub(super) fn pattern_binding_reference<C>(
+pub(crate) fn pattern_binding_reference<C>(
     request: CheckerUnitView<'_, C>,
     expression: bray_bound_tree::BoundExpressionId,
 ) -> Option<bray_symbols::LocalBindingSymbolId>

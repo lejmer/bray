@@ -125,7 +125,7 @@ trusted internal func try_register(
 
     current.next += 1;
 
-    if let ?entries = current.entries
+    if let ?mut entries = current.entries
     {
         internal std.memory.initialize_spare<Entry>(
             &mut entries,

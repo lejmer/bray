@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bray_diagnostics::DiagnosticOwnedInputChange;
 use bray_ir::{
@@ -45,11 +45,12 @@ pub(super) fn completion_at(unit: &MirUnit, location: BodyLocation) -> Option<Co
 }
 
 /// Returns how a body changes the inputs that it owns on a path to a normal completion, by their positions. What ends an
-/// input at the end of the body doesn't count.
+/// input at the end of the body doesn't count, and neither do paths through `unreached` blocks.
 pub fn changed_inputs(
     unit: &MirUnit,
     facts: &BodyFacts,
     constants: &SemanticValueStore,
+    unreached: &BTreeSet<MirBlockId>,
 ) -> BTreeMap<u32, DiagnosticOwnedInputChange> {
     let mut owned = BTreeMap::new();
 
@@ -89,7 +90,7 @@ pub fn changed_inputs(
         }
     };
 
-    for block in completing_blocks(unit, facts) {
+    for block in completing_blocks(unit, facts, unreached) {
         let data = unit.block(block).expect("an ordered block belongs to its body");
 
         for id in data.operations() {
@@ -109,8 +110,8 @@ pub fn changed_inputs(
     changes
 }
 
-/// Returns the blocks from which the body can complete normally.
-fn completing_blocks(unit: &MirUnit, facts: &BodyFacts) -> Vec<MirBlockId> {
+/// Returns the blocks from which the body can complete normally on a path without `unreached` blocks.
+fn completing_blocks(unit: &MirUnit, facts: &BodyFacts, unreached: &BTreeSet<MirBlockId>) -> Vec<MirBlockId> {
     let completes = |block: &MirBlockId| {
         unit.block(*block)
             .expect("an ordered block belongs to its body")
@@ -121,10 +122,16 @@ fn completing_blocks(unit: &MirUnit, facts: &BodyFacts) -> Vec<MirBlockId> {
             .any(|location| completion_at(unit, location).is_some())
     };
 
-    let mut completing = facts.order().iter().copied().filter(completes).collect::<Vec<_>>();
+    let mut completing = facts
+        .order()
+        .iter()
+        .copied()
+        .filter(|block| !unreached.contains(block) && completes(block))
+        .collect::<Vec<_>>();
+
     let mut found = vec![false; unit.blocks().len()];
 
-    for block in &completing {
+    for block in completing.iter().chain(unreached) {
         found[block_index(*block)] = true;
     }
 

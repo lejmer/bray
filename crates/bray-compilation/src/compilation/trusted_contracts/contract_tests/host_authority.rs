@@ -116,7 +116,7 @@ fn a_live_payload_borrow_preserves_only_its_enclosing_projection() {
         ("owner.state = none; payload.second = 3;", false),
         (
             r#"
-                if let ?inner = payload.inner
+                if let ?mut inner = payload.inner
                 {
                     let slot = &mut inner;
                     poke(payload);
@@ -155,7 +155,7 @@ fn a_live_payload_borrow_preserves_only_its_enclosing_projection() {
 
             func production_probe(pos owner: &mut Owner)
             {{
-                if let ?state = owner.state
+                if let ?mut state = owner.state
                 {{
                     let payload: &mut State = &mut state;
                     {body}

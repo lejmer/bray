@@ -69,7 +69,7 @@ pub enum FormatFileFailure {
 #[derive(Debug)]
 pub struct FormatFileError {
     path: PathBuf,
-    failure: FormatFileFailure,
+    failure: Box<FormatFileFailure>,
 }
 
 impl FormatFileError {
@@ -85,11 +85,14 @@ impl FormatFileError {
 
     /// Consumes the error and returns its file path and cause.
     pub fn into_parts(self) -> (PathBuf, FormatFileFailure) {
-        (self.path, self.failure)
+        (self.path, *self.failure)
     }
 
     fn new(path: &Path, failure: FormatFileFailure) -> Self {
-        Self { path: path.to_path_buf(), failure }
+        Self {
+            path: path.to_path_buf(),
+            failure: Box::new(failure),
+        }
     }
 }
 

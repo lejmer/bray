@@ -1,11 +1,12 @@
 use std::cell::OnceCell;
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use bray_bound_tree::StorageProjection;
-use bray_ir::{MirOperand, MirPlaceEffect, MirProjection, MirStorageId, MirStorageKind};
+use bray_ir::{MirBlockId, MirOperand, MirPlaceEffect, MirProjection, MirStorageId, MirStorageKind};
 use bray_symbols::{AccessPathStep, TypeData, TypeId};
 
 use crate::body::dataflow::BodyLocation;
+use crate::body::escapes::EntryPaths;
 use crate::body::known::find::BodyPremises;
 use crate::body::loans::{LoanId, LoanOrigin, Loans};
 use crate::body::parts::typed_component;
@@ -41,16 +42,31 @@ pub(super) struct Isolations<'a, 'body> {
     values: HashSet<(TypeId, StorageProjection)>,
     /// Whether an operation of the body can give it a reference to where a raw pointer leads.
     pub(super) gets_address_targets: OnceCell<bool>,
+    /// The only paths that count, when not all of them do.
+    pub(super) paths: Option<&'a EntryPaths>,
 }
 
 impl<'a, 'body> Isolations<'a, 'body> {
-    pub(super) fn new(premises: &'a BodyPremises<'body>) -> Self {
+    pub(super) fn new(premises: &'a BodyPremises<'body>, paths: Option<&'a EntryPaths>) -> Self {
         Self {
             premises,
             names: premises.terms.of_storage(premises.groups.types()),
             values: selected_values(premises),
             gets_address_targets: OnceCell::new(),
+            paths,
         }
+    }
+
+    /// Whether control can get to a block on the paths that count.
+    pub(super) fn is_reached(&self, block: MirBlockId) -> bool {
+        !self.unreached().contains(&block)
+    }
+
+    /// Returns the blocks that the paths that matter don't get to.
+    pub(super) fn unreached(&self) -> &BTreeSet<MirBlockId> {
+        static NONE: BTreeSet<MirBlockId> = BTreeSet::new();
+
+        self.paths.map_or(&NONE, |paths| &paths.unreached)
     }
 
     pub(super) const fn loans(&self) -> &'body Loans<'body> {

@@ -18,14 +18,14 @@ use bray_checker::{
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{DiagnosticBag, DiagnosticOwnedInputChange};
 use bray_ir::{
-    MirBlockId, MirCleanupPlan, MirCleanupScalars, MirOperand, MirOperationId, MirOperationKind, MirPredicateReference,
+    MirBlockId, MirCleanupPlan, MirCleanupScalars, MirOperationId, MirOperationKind, MirPredicateReference,
     MirProjection, MirUnit,
 };
 use bray_lowering::{CompileTimeUnit, EndCalls};
 use bray_source::{SourceSpan, TextRange};
 use bray_symbols::{
-    AnySymbolId, CallFacts, CallableSymbolId, DeclaredCopyContract, NamedTypeSymbolId, StructSymbolId, SymbolGraph,
-    TargetInputs, TypeData, TypeId,
+    AnySymbolId, CallFacts, CallableSymbolId, NamedTypeSymbolId, StructSymbolId, SymbolGraph, TargetInputs, TypeData,
+    TypeId,
 };
 use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 
@@ -455,18 +455,20 @@ impl Compilation {
 
         let missing = self.missing_proof_errors(key, mir, obligations, cleanup.as_ref(), storage, cancellation)?;
 
-        let changed = proofs.has_postconditions.then(|| changed_inputs(mir, facts, constants));
+        let changed = proofs
+            .has_postconditions
+            .then(|| changed_inputs(mir, facts, constants, &BTreeSet::new()));
 
         let errors = match exposed {
             Some((exposed, calls)) => {
                 self.analyze_body(exposed, &calls, key, BodyScope::default(), cancellation, |analysis| {
                     self.with_proofs(analysis, key, cancellation, |proofs| {
-                        self.contract_errors(key, proofs, changed, cancellation)
+                        self.contract_errors(key, analysis.scope, proofs, changed, cancellation)
                     })
                 })?
                 .1
             }
-            None => self.contract_errors(key, proofs, changed, cancellation)?,
+            None => self.contract_errors(key, analysis.scope, proofs, changed, cancellation)?,
         };
 
         let errors = errors.merged(&missing);
@@ -505,6 +507,7 @@ impl Compilation {
     fn contract_errors(
         &self,
         key: &BoundUnitKey,
+        scope: BodyScope<'_>,
         proofs: &BodyProofs<'_>,
         changed: Option<BTreeMap<u32, DiagnosticOwnedInputChange>>,
         cancellation: &CancellationToken,
@@ -551,7 +554,7 @@ impl Compilation {
         }
 
         if !isolation_promises.is_empty() {
-            errors = errors.merged(&self.isolation_promise_errors(key, &isolation_promises, cancellation)?);
+            errors = errors.merged(&self.isolation_promise_errors(key, scope, &isolation_promises, cancellation)?);
         }
 
         if !values.is_empty() {
@@ -651,77 +654,6 @@ impl Compilation {
         let request = CheckerUnitView::new(bound.result().value(), &semantic, &context);
 
         Ok(check(request)?)
-    }
-
-    /// Asserts that lowering copies only values that have no single owner to end them.
-    fn assert_single_owners(
-        &self,
-        mir: &MirUnit,
-        key: &BoundUnitKey,
-        cancellation: &CancellationToken,
-    ) -> Result<(), FactQueryError> {
-        for operation in mir.operations() {
-            if !matches!(
-                operation.kind(),
-                MirOperationKind::Store { .. }
-                    | MirOperationKind::Aggregate(_)
-                    | MirOperationKind::Construct(_)
-                    | MirOperationKind::Convert { .. }
-                    | MirOperationKind::Call(_)
-            ) {
-                continue;
-            }
-
-            let mut copied = Vec::new();
-
-            operation.kind().for_each_operand(|operand| {
-                if let MirOperand::Copy(place) = operand {
-                    copied.push(place.ty());
-                }
-            });
-
-            for ty in copied {
-                assert!(
-                    self.may_copy(ty, cancellation)?,
-                    "{key:?} copies a value that only one owner may end, operation: {:?}",
-                    operation.kind()
-                );
-            }
-        }
-
-        Ok(())
-    }
-
-    /// Returns whether a body may take a copy of a value, which leaves it two owners that both end it. Only a generator
-    /// or a declared type without a copy contract rules that out here.
-    fn may_copy(&self, ty: TypeId, cancellation: &CancellationToken) -> Result<bool, FactQueryError> {
-        let values = self.semantic_value_store()?;
-
-        Ok(match values.type_data(ty) {
-            TypeData::Generator(_) => false,
-            TypeData::Nullable(element) | TypeData::Array { element, .. } => self.may_copy(*element, cancellation)?,
-            TypeData::Tuple(elements) => {
-                for element in elements.iter() {
-                    if !self.may_copy(*element, cancellation)? {
-                        return Ok(false);
-                    }
-                }
-
-                true
-            }
-            TypeData::Named { definition, .. }
-                if self
-                    .available_compiler_known_symbols()
-                    .type_representation(values, ty)
-                    .is_none() =>
-            {
-                self.declared_type_representation_with_cancellation(*definition, cancellation)?
-                    .value()
-                    .copy_contract()
-                    != DeclaredCopyContract::Absent
-            }
-            _ => true,
-        })
     }
 
     /// Lays out what a destructor's body shares with the cleanup of its receiver, which the receiver's owner runs.

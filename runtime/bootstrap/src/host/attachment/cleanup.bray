@@ -125,7 +125,7 @@ trusted internal func select_cleanup_slot(
 
     let host = trusted host_value(lease, anchor);
 
-    let storage: &mut HostStorage = if let ?storage = host.storage
+    let storage: &mut HostStorage = if let ?mut storage = host.storage
     {
         yield &mut storage;
     }

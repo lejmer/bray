@@ -3,7 +3,7 @@ use std::cmp::Reverse;
 use bray_ir::{MirOperand, MirOperationKind, MirPlace, MirStorageId, MirUnit};
 
 use super::facts::BodyFacts;
-use super::obligations::UnprovenRequirement;
+use super::unproven::UnprovenRequirement;
 
 /// Keeps one of the unproven requirements that the cleanup of one value has on several exits of a body: the one whose source
 /// starts first. That is the block that ends the value, when control reaches the end of it.

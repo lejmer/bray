@@ -1,8 +1,7 @@
 use std::collections::BTreeMap;
 
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundMemberSelector, BoundPatternMode, BoundReferenceTarget,
-    BoundStructuredExpressionKind,
+    BoundExpression, BoundExpressionId, BoundMemberSelector, BoundReferenceTarget, BoundStructuredExpressionKind,
 };
 use bray_symbols::{
     AnySymbolId, CallableParameterMode, CallableSignatureQuery, ReceiverMode, SemanticValueStore, SymbolQueryRequest,
@@ -57,6 +56,12 @@ where
 
                 return Ok(projected_receiver_capability(capability, mutable_projection));
             }
+            Some(BoundExpression::PatternReference(reference)) => {
+                let target = BoundReferenceTarget::Local(reference.binding().into());
+                let capability = name_receiver_capability(request, target)?;
+
+                return Ok(projected_receiver_capability(capability, mutable_projection));
+            }
             // A part of an array or a slice can change when the array or the slice can. The index of another type
             // selects a method that gives its own access.
             Some(BoundExpression::Structured(index))
@@ -94,7 +99,7 @@ where
 }
 
 /// Returns whether a type is an array or a slice, or reaches one through borrows and boxes.
-fn is_sequence(values: &SemanticValueStore, mut ty: TypeId) -> bool {
+pub(crate) fn is_sequence(values: &SemanticValueStore, mut ty: TypeId) -> bool {
     loop {
         match values.type_data(ty) {
             TypeData::Array { .. } | TypeData::Slice(_) => return true,
@@ -139,12 +144,12 @@ where
 {
     match target.declared() {
         BoundReferenceTarget::Local(bray_symbols::AnyLocalSymbolId::Binding(binding)) => {
-            // An observing pattern binds a part of the storage that it matches. Whether the program can change that
-            // storage is checked with the access to it, as for an assignment through the binding.
-            let is_mutable = request.unit().tree().patterns().any(|(_, pattern)| {
-                pattern.bindings().contains(&binding)
-                    && (pattern.is_mutable() || pattern.mode() == BoundPatternMode::MatchObserve)
-            });
+            // Whether the program can change storage that a pattern only observes is checked with the access to it.
+            let is_mutable = request
+                .unit()
+                .tree()
+                .patterns()
+                .any(|(_, pattern)| pattern.bindings().contains(&binding) && pattern.is_mutable());
 
             Ok(if is_mutable {
                 crate::ReceiverCapability::OwnedMutable

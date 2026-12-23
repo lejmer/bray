@@ -7,7 +7,7 @@ use bray_bound_tree::{
     StorageAccessPurpose, StorageIdentity, StorageIdentityId, StorageProjection,
 };
 use bray_ir::{MirBlockId, MirOperand, MirOperationKind, MirPlace, MirProjection, MirStoreKind};
-use bray_symbols::{BorrowKind, TypeId};
+use bray_symbols::{BorrowKind, TypeData, TypeId};
 pub(in crate::lowering) enum LoweredPlace {
     Continuing {
         block: MirBlockId,
@@ -450,11 +450,37 @@ impl Lowerer<'_> {
     }
 
     pub(in crate::lowering) fn storage_identity_type(&self, identity: StorageIdentityId) -> TypeId {
-        self.input.storage_plan().storage_type(identity).unwrap_or_else(|| {
+        let plan = self.input.storage_plan();
+
+        let ty = plan.storage_type(identity).unwrap_or_else(|| {
             panic!(
                 "lowering contract violation: MissingStorageIdentityRecord {value:?}",
                 value = identity
             )
-        })
+        });
+
+        // A guard reaches the matched part through a borrow of its own.
+        if self.guard_binding(identity).is_some()
+            || !matches!(plan.identity(identity), Some(StorageIdentity::Alternative { .. }))
+        {
+            return ty;
+        }
+
+        // Only running code knows which alternative matched, so the binding stores a borrow of the matched part.
+        let is_changed = plan.access_plans().iter().any(|access| {
+            plan.root_identity(access.access()) == Some(identity)
+                && plan.effective_purpose(*access).projection_borrow_kind() == BorrowKind::Mutable
+        });
+
+        let kind = if is_changed {
+            BorrowKind::Mutable
+        } else {
+            BorrowKind::Shared
+        };
+
+        self.input
+            .semantic_values()
+            .intern_type(TypeData::Borrow { kind, target: ty })
+            .unwrap_or_else(|error| panic!("the borrow of a matched part must be a valid type: {error:?}"))
     }
 }

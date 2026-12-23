@@ -94,8 +94,8 @@ trusted internal func write_words(pos value: &mut Natural) -> &mut [u64]
 
     match value.storage
     {
-        case Inline(values) { return &mut values[0..count]; }
-        case Heap(values)
+        case Inline(mut values) { return &mut values[0..count]; }
+        case Heap(mut values)
         {
             let borrowed: &mut std.collection.List<u64> = &mut values;
             let storage = borrowed.as_slice_mut();

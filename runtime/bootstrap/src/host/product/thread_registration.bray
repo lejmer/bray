@@ -48,7 +48,7 @@ trusted internal func registration_slot_locked(
             return 4;
         }
 
-        if let ?statics = domain.statics
+        if let ?mut statics = domain.statics
         {
             let entries = trusted std.memory.initialized_slice_mut<StaticOwner>(&mut statics);
 
@@ -113,11 +113,11 @@ trusted internal func declared_thread_registration(pos key: usize, pos identity:
     let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
     let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
 
-    if let ?products = host.products
+    if let ?mut products = host.products
     {
         if let ?product = find_product(&mut products, key)
         {
-            if let ?statics = product.statics
+            if let ?mut statics = product.statics
             {
                 let entries = trusted std.memory.initialized_slice_mut<StaticOwner>(&mut statics);
 
@@ -392,11 +392,11 @@ trusted internal func prepare_thread_templates(
     let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
     let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
 
-    if let ?products = host.products
+    if let ?mut products = host.products
     {
         if let ?product = find_product(&mut products, key)
         {
-            if let ?statics = product.statics
+            if let ?mut statics = product.statics
             {
                 let entries = trusted std.memory.initialized_slice_mut<StaticOwner>(&mut statics);
                 let mut count: usize = 0;
@@ -414,7 +414,7 @@ trusted internal func prepare_thread_templates(
                     return 0;
                 }
 
-                if let ?buffer = prepared
+                if let ?mut buffer = prepared
                 {
                     if buffer.capacity < count || buffer.initialized != 0
                     {

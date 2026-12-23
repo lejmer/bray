@@ -17,7 +17,8 @@ use bray_source::SourceSpan;
 use bray_symbols::{AnySymbolId, CallableInstanceData, ConstantTermId, PredicateDomain, TypeId};
 use bray_syntax::SyntaxKind;
 
-use super::obligations::{MissingProof, Postcondition, TransferredWitness, UnprovenPostcondition, UnprovenRequirement};
+use super::obligations::Postcondition;
+use super::unproven::{MissingProof, TransferredWitness, UnprovenPostcondition, UnprovenRequirement};
 use crate::diagnostic::{expression_category, expression_snippet, expression_span};
 use crate::portable_condition::{body_condition, condition_over, portable_condition};
 use crate::type_check::{array_generator_diagnostic, iteration_problem, source_problem};

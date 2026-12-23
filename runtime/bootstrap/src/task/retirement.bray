@@ -213,7 +213,7 @@ trusted internal func take_retired_cell(
 
     let retired: RetiredCell = match &mut slot.control
     {
-        case ?storage
+        case ?mut storage
         {
             // These are the actual fields reached through the released reference
             // under its resident lease. No field has been taken before this boundary.

@@ -91,7 +91,7 @@ trusted internal func reserve_product_locked(
 
     host.domain_cleanup = cleanup;
 
-    if let ?products = host.products
+    if let ?mut products = host.products
     {
         if let ?product = find_product(&mut products, key)
         {
@@ -129,7 +129,7 @@ trusted internal func reserve_product_locked(
         yield none;
     };
 
-    let reusable: usize? = if let ?products = host.products
+    let reusable: usize? = if let ?mut products = host.products
     {
         yield vacant_product(&mut products);
     }
@@ -161,7 +161,7 @@ trusted internal func reserve_product_locked(
 
         let mut replacement = trusted fresh_product(key, descriptor, provider, epoch);
 
-        if let ?products = host.products
+        if let ?mut products = host.products
         {
             let rows = trusted std.memory.initialized_slice_mut<Product>(&mut products);
 
@@ -209,7 +209,7 @@ trusted internal func reserve_product_locked(
         host.next_identity += 1;
     }
 
-    let products: &mut std.memory.RawBuffer<Product> = if let ?products = host.products
+    let products: &mut std.memory.RawBuffer<Product> = if let ?mut products = host.products
     {
         yield &mut products;
     }
@@ -241,7 +241,7 @@ trusted internal func fresh_product(
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
     borrows(descriptor, provider.*)
 {
-    if let ?loaded = provider
+    if let ?mut loaded = provider
     {
         trusted stamp_provider(&mut loaded, epoch);
     }

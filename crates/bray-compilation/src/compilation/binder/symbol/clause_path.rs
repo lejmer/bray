@@ -203,9 +203,6 @@ pub(super) fn resolve_group_clauses(
     for group in groups {
         let (group, found) = group.into_parts();
 
-        // Only the unconditional postconditions count.
-        let group = AccessPathClauses { isolated: Arc::default(), ..group };
-
         reported = found;
         clauses = resolve_access_clauses(context, owner, inputs, &clauses, &group, &mut reported)?;
     }

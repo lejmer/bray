@@ -1,4 +1,3 @@
-use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bray_bound_tree::BoundOperator;
@@ -6,6 +5,8 @@ use bray_ir::{MirBlockId, MirOperand, MirOperationId, MirPlace};
 use bray_symbols::{ConstantTermId, ExecutionProperty, SemanticValueStoreError};
 
 use super::dataflow::BodyLocation;
+use super::escapes::EntryPaths;
+use super::known::BodyPremises;
 use super::obligations::{FinalizerPromise, Obligations};
 use crate::execution_guarantees::{Facts, decode_condition};
 use crate::{ExecutionCondition, ExecutionConditionKind};
@@ -73,11 +74,8 @@ impl Obligations<'_> {
         self.premises.decoded(entry, &inputs)
     }
 
-    /// Returns the blocks that control never gets to when some conditions hold at the entry of the body.
-    pub(super) fn unreached_from(
-        &self,
-        entry: &[ConstantTermId],
-    ) -> Result<BTreeSet<MirBlockId>, SemanticValueStoreError> {
+    /// Returns the paths that control can take when some conditions hold at the entry of the body.
+    pub fn paths_from(&self, entry: &[ConstantTermId]) -> Result<EntryPaths, SemanticValueStoreError> {
         let entry = self.own_entry(entry)?;
         let known = self.known()?;
 
@@ -92,7 +90,10 @@ impl Obligations<'_> {
             self.premises.at_with_entry(known, start, &entry).is_none()
         };
 
-        Ok(self.premises.facts.order().iter().copied().filter(is_unreached).collect())
+        let BodyPremises { unit, facts, terms, .. } = &self.premises;
+        let unreached = facts.order().iter().copied().filter(is_unreached).collect();
+
+        Ok(EntryPaths::new(unit, facts, terms.loans(), unreached))
     }
 
     /// Whether a finalizer's graceful step for `owner` is complete at `location`, so cleanup there skips it. Some

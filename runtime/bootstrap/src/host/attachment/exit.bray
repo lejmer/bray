@@ -64,7 +64,7 @@ trusted internal func complete_attachment_exit(pos owner: AttachmentExit) -> u32
         {
             let host: &mut HostOwner = trusted host_value(&lease, &mut anchor);
 
-            let payload: &mut HostStorage = if let ?storage = host.storage
+            let payload: &mut HostStorage = if let ?mut storage = host.storage
             {
                 yield &mut storage;
             }
@@ -279,7 +279,7 @@ trusted internal func select_attachment_exit(
     // The selected exit carries the product hook read under the lease that selects it.
     let domain_cleanup = host.domain_cleanup;
 
-    let storage: &mut HostStorage = if let ?storage = host.storage
+    let storage: &mut HostStorage = if let ?mut storage = host.storage
     {
         yield &mut storage;
     }
@@ -320,7 +320,7 @@ trusted internal func select_attachment_exit(
                     return AttachmentExitSelection.Finished(0);
                 }
 
-                if let ?domains = entry.domains
+                if let ?mut domains = entry.domains
                 {
                     let rows = trusted std.memory.initialized_slice_mut<
                         bray.runtime.bootstrap.host.product.ThreadDomain

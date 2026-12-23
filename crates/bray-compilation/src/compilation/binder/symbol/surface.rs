@@ -125,9 +125,9 @@ fn limiting_groups(node: SyntaxNodeView<'_>) -> Vec<SyntaxAnchor> {
 
             walk_direct_child_nodes(&child, |clause| {
                 limits |= matches!(clause.kind(), SyntaxKind::BorrowsClause | SyntaxKind::WritesClause)
-                    || clause.cast::<EnsuresClauseSyntax>().is_some_and(|clause| {
-                        clause.expressions().any(|condition| bray_binder::is_isolation(&condition))
-                    });
+                    || clause
+                        .cast::<EnsuresClauseSyntax>()
+                        .is_some_and(|clause| clause.expressions().any(|condition| condition.is_isolation()));
 
                 SyntaxWalkControl::SkipChildren
             });

@@ -257,6 +257,44 @@ fn compound_assignment_with_an_async_finalizer_lowers_valid_mir() {
     assert_main_lowers_valid_mir(&compilation, "async compound assignment");
 }
 
+#[test]
+fn a_name_of_several_alternatives_lowers_valid_mir_for_every_use() {
+    for (arm, body) in [
+        ("First(payload) | Second(payload)", "return payload.value;"),
+        ("First(payload) | Second(payload)", "return read(&payload);"),
+        ("First(mut payload) | Second(mut payload)", "payload.value = 3;"),
+        ("First(mut payload) | Second(mut payload)", "payload = Payload { value = 3 };"),
+        ("First(mut payload) | Second(mut payload)", "increment(&mut payload);"),
+        (
+            "First(mut payload) | Second(mut payload) when payload.value > 0",
+            "payload.value = 3;",
+        ),
+    ] {
+        for parameter in ["mut pos subject: Choice", "pos subject: &mut Choice"] {
+            let compilation = compilation(&format!(
+                r#"
+                module example;
+                struct Payload {{ mut value: i32; destruct() {{}} }}
+                union Choice {{ First(pos mut payload: Payload); Second(pos mut payload: Payload); Empty; }}
+                func read(pos payload: &Payload) -> i32 {{ return payload.value; }}
+                func increment(pos payload: &mut Payload) {{ payload.value += 1; }}
+                func main({parameter}) -> i32
+                {{
+                    match subject
+                    {{
+                        case {arm} {{ {body} }}
+                        case _ {{}}
+                    }}
+                    return 0;
+                }}
+                "#
+            ));
+
+            assert_main_lowers_valid_mir(&compilation, &format!("{parameter}: {arm} {{ {body} }}"));
+        }
+    }
+}
+
 /// Asserts that a compilation has no diagnostics and that its `main` lowers to valid MIR.
 #[track_caller]
 fn assert_main_lowers_valid_mir(compilation: &Compilation, case: &str) {
