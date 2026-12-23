@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use crate::id::SourceId;
 use crate::identity::SourceIdentity;
 use crate::input::SourceInput;
@@ -52,7 +54,7 @@ impl SourceStore {
         identity: SourceIdentity,
         origin: SourceOrigin,
         version: impl Into<SourceVersion>,
-        text: impl Into<String>,
+        text: impl Into<Arc<str>>,
     ) -> Result<SourceId, SourceLoadError> {
         let snapshot = self.loader.load_snapshot(identity, origin, version, text)?;
 

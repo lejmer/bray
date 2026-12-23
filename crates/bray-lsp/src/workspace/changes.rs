@@ -95,7 +95,7 @@ impl Workspace {
         &mut self,
         uri: String,
         version: SourceVersion,
-        text: String,
+        text: impl Into<Arc<str>>,
     ) -> Result<ProductIdentity, WorkspaceError> {
         let product = self.product_for_uri(&uri)?.identity().clone();
 
@@ -112,7 +112,7 @@ impl Workspace {
 
         source.uri.clone_from(&uri);
         source.version = version;
-        source.text = text;
+        source.text = text.into();
         source.is_open = true;
 
         let owner = DocumentOwner::new(product.clone(), source.identity);
@@ -160,7 +160,7 @@ impl Workspace {
                 .checked_next()
                 .ok_or(WorkspaceError::VersionExhausted { current: source.version.raw() })?;
 
-            source.text = text;
+            source.text = text.into();
         }
 
         source.is_open = false;
@@ -222,6 +222,7 @@ fn contained<T>(step: impl FnOnce() -> Result<T, WorkspaceError>) -> Result<T, W
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
     use std::sync::Arc;
 
     use bray_messages::LanguageServerMessage;
@@ -365,6 +366,80 @@ mod tests {
     #[test]
     fn workspace_dependencies_use_live_compilations_without_emitted_interfaces() {
         let fixture = ProjectFixture::new();
+        let vendor = add_dependency(&fixture);
+
+        let (mut workspace, uri) = fixture.open_workspace(fixture.source_text);
+
+        let opened = document(&workspace, &uri);
+
+        assert!(!fixture.path().join("build").exists());
+
+        let dependency_uri = SourceOrigin::file_uri_from_path(&vendor.join("src").join("math.bray"))
+            .unwrap_or_else(|error| panic!("dependency source URI should form: {error:?}"));
+
+        let affected = apply(&mut workspace, vec![open_change(&dependency_uri, "module math;\n")]);
+        let dependent = document(&workspace, &uri);
+
+        assert!(affected.contains(&uri));
+
+        assert!(!workspace.is_current(&opened.compilation_revision));
+        assert!(workspace.is_current(&dependent.compilation_revision));
+
+        assert_eq!(opened.revision, dependent.revision);
+    }
+
+    #[test]
+    fn an_edit_shares_the_unchanged_inputs_of_the_other_compilations() {
+        let fixture = ProjectFixture::new();
+
+        add_dependency(&fixture);
+
+        let other = fixture.path().join("app").join("src").join("other.bray");
+
+        std::fs::write(&other, "module app;\n")
+            .unwrap_or_else(|error| panic!("second test source should write: {error}"));
+
+        let (mut workspace, uri) = fixture.open_workspace(fixture.source_text);
+
+        let inputs = |workspace: &Workspace| {
+            let opened = document(workspace, &uri);
+
+            let text = opened
+                .compilation
+                .sources()
+                .iter()
+                .find(|source| {
+                    source.identity()
+                        != opened
+                            .compilation
+                            .source(opened.source_id)
+                            .map_or_else(|| panic!("the document should have a source"), SourceSnapshot::identity)
+                })
+                .unwrap_or_else(|| panic!("the product should have a second source"))
+                .shared_text();
+
+            let interface = workspace
+                .products
+                .values()
+                .find_map(|state| state.interface.get())
+                .map(Arc::clone)
+                .unwrap_or_else(|| panic!("the dependency should be encoded"));
+
+            (text, interface)
+        };
+
+        let (text, interface) = inputs(&workspace);
+
+        apply(&mut workspace, vec![replace_change(&uri, 2, "module app;\n")]);
+
+        let (updated_text, updated_interface) = inputs(&workspace);
+
+        assert!(Arc::ptr_eq(&text, &updated_text));
+        assert!(Arc::ptr_eq(&interface, &updated_interface));
+    }
+
+    /// Adds the workspace dependency `math` to the fixture and returns its directory.
+    fn add_dependency(fixture: &ProjectFixture) -> PathBuf {
         let vendor = fixture.path().join("vendor").join("math");
 
         std::fs::create_dir_all(vendor.join("src"))
@@ -460,24 +535,7 @@ mod tests {
         std::fs::write(vendor.join("src").join("math.bray"), "module math;\n")
             .unwrap_or_else(|error| panic!("dependency source should write: {error}"));
 
-        let (mut workspace, uri) = fixture.open_workspace(fixture.source_text);
-
-        let opened = document(&workspace, &uri);
-
-        assert!(!fixture.path().join("build").exists());
-
-        let dependency_uri = SourceOrigin::file_uri_from_path(&vendor.join("src").join("math.bray"))
-            .unwrap_or_else(|error| panic!("dependency source URI should form: {error:?}"));
-
-        let affected = apply(&mut workspace, vec![open_change(&dependency_uri, "module math;\n")]);
-        let dependent = document(&workspace, &uri);
-
-        assert!(affected.contains(&uri));
-
-        assert!(!workspace.is_current(&opened.compilation_revision));
-        assert!(workspace.is_current(&dependent.compilation_revision));
-
-        assert_eq!(opened.revision, dependent.revision);
+        vendor
     }
 
     fn document(workspace: &Workspace, uri: &str) -> DocumentSnapshot {

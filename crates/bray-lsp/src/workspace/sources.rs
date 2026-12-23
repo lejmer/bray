@@ -5,6 +5,7 @@ use bray_source::{
     SourceVersion, TextRange, TextSize,
 };
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 #[derive(Clone, Debug)]
 pub(super) struct WorkspaceSource {
@@ -12,7 +13,8 @@ pub(super) struct WorkspaceSource {
     pub(super) path: Option<PathBuf>,
     pub(super) uri: String,
     pub(super) version: SourceVersion,
-    pub(super) text: String,
+    /// Shared with the compilation, so an unchanged source is not copied when another one changes.
+    pub(super) text: Arc<str>,
     pub(super) is_open: bool,
 }
 
@@ -33,7 +35,7 @@ pub(super) fn workspace_source(source: &SourceSnapshot) -> Result<WorkspaceSourc
         path,
         uri,
         version: source.version(),
-        text: source.text().to_owned(),
+        text: source.shared_text(),
         is_open: false,
     })
 }
@@ -68,7 +70,7 @@ pub(super) fn append_open_source(sources: &mut Vec<WorkspaceSource>, uri: &str) 
         path: SourceOrigin::path_from_document_uri(uri).ok().flatten(),
         uri: uri.to_owned(),
         version: SourceVersion::new(0),
-        text: String::new(),
+        text: Arc::from(""),
         is_open: true,
     });
 
@@ -85,7 +87,7 @@ pub(super) fn apply_edits(
 ) -> Result<(), WorkspaceError> {
     for change in edits {
         let Some(range) = change.range else {
-            source.text.clone_from(&change.text);
+            source.text = Arc::from(change.text.as_str());
 
             continue;
         };
@@ -101,7 +103,8 @@ pub(super) fn apply_edits(
             source.identity,
             SourceOrigin::lsp_document(&source.uri),
             source.version,
-            source.text.as_str(),
+            // The snapshot shares the text only until the edit is applied.
+            Arc::clone(&source.text),
         )
         .map_err(WorkspaceError::SourceTooLarge)?;
 
@@ -110,8 +113,7 @@ pub(super) fn apply_edits(
         source.text = snapshot
             .apply_edit(SourceId::new(0), version, &edit)
             .map_err(WorkspaceError::SourceEdit)?
-            .text()
-            .to_owned();
+            .shared_text();
     }
 
     source.version = version;
@@ -131,13 +133,12 @@ pub(super) fn absolute_path(path: &Path) -> Result<PathBuf, WorkspaceError> {
 
 impl WorkspaceSource {
     pub(super) fn input(&self) -> SourceInput {
-        if self.is_open {
-            return SourceInput::lsp_open_document(self.identity, self.uri.clone(), self.version, self.text.clone());
-        }
+        // The compilation shares the text with the workspace.
+        let text = Arc::clone(&self.text);
 
         match &self.path {
-            Some(path) => SourceInput::file(self.identity, path.clone(), self.version, self.text.clone()),
-            None => SourceInput::lsp_open_document(self.identity, self.uri.clone(), self.version, self.text.clone()),
+            Some(path) if !self.is_open => SourceInput::file(self.identity, path.clone(), self.version, text),
+            _ => SourceInput::lsp_open_document(self.identity, self.uri.clone(), self.version, text),
         }
     }
 }

@@ -13,7 +13,7 @@ use bray_tooling::{
     project_interface_path, selected_target, source_inputs_from_file_arguments,
 };
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 impl Workspace {
     pub(super) fn product_for_uri(&self, uri: &str) -> Result<&ProjectProduct, WorkspaceError> {
@@ -82,6 +82,7 @@ impl Workspace {
             compilation: Arc::new(compilation),
             sources,
             generation: self.next_generation()?,
+            interface: OnceLock::new(),
         })
     }
 
@@ -180,6 +181,7 @@ impl Workspace {
 
         state.compilation = Arc::new(compilation);
         state.generation = generation;
+        state.interface = OnceLock::new();
 
         Ok(())
     }
@@ -228,25 +230,11 @@ impl Workspace {
                     .get(identity)
                     .ok_or_else(|| WorkspaceError::DependencyNotLoaded(identity.clone()))?;
 
-                let bundle = dependency
-                    .compilation
-                    .package_interface_export_bundle()
-                    .ok_or_else(|| WorkspaceError::DependencyExportUnavailable(identity.clone()))?
-                    .as_ref()
-                    .map_err(|cause| WorkspaceError::DependencyExport {
-                        product: identity.clone(),
-                        cause: Box::new(cause.clone()),
-                    })?;
-
-                let bytes = encode_package_interface(bundle)
-                    .map_err(|cause| WorkspaceError::DependencyEncoding { product: identity.clone(), cause })?
-                    .shared_bytes();
-
                 Ok(DependencyInterfaceInput::new(
                     identity.package().clone(),
                     interface_product,
                     path,
-                    bytes,
+                    dependency.encoded_interface(identity)?,
                     InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
                 ))
             })
@@ -259,5 +247,33 @@ impl Workspace {
             .iter()
             .flat_map(|package| package.products())
             .find(|product| product.identity() == identity)
+    }
+}
+
+impl ProductState {
+    /// Returns the encoded interface of the product, which `identity` names.
+    ///
+    /// Every product that depends on this one reads the same bytes until this one is compiled again.
+    fn encoded_interface(&self, identity: &ProductIdentity) -> Result<Arc<[u8]>, WorkspaceError> {
+        if let Some(interface) = self.interface.get() {
+            // The dependent's compilation shares the bytes.
+            return Ok(Arc::clone(interface));
+        }
+
+        let bundle = self
+            .compilation
+            .package_interface_export_bundle()
+            .ok_or_else(|| WorkspaceError::DependencyExportUnavailable(identity.clone()))?
+            .as_ref()
+            .map_err(|cause| WorkspaceError::DependencyExport {
+                product: identity.clone(),
+                cause: Box::new(cause.clone()),
+            })?;
+
+        let interface = encode_package_interface(bundle)
+            .map_err(|cause| WorkspaceError::DependencyEncoding { product: identity.clone(), cause })?
+            .shared_bytes();
+
+        Ok(Arc::clone(self.interface.get_or_init(|| interface)))
     }
 }
