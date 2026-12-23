@@ -209,8 +209,9 @@ impl TypeInferenceContext {
         };
 
         let is_settled = self.value_conflicts.iter().filter_map(is_of_join).flatten().any(|other| other == ty);
+        let current = self.nodes[index].evidence;
 
-        if is_settled || self.nodes[index].evidence.is_some_and(|current| current.ty == ty) {
+        if is_settled || current.is_some_and(|current| current.ty == ty) {
             return;
         }
 
@@ -218,7 +219,10 @@ impl TypeInferenceContext {
 
         self.value_conflicts.retain(|conflict| is_of_join(conflict).is_none());
 
-        if self.value_conflicts.len() != conflicts {
+        let had_place_conflict =
+            current.is_some_and(|value| self.place_conflicts.remove(&PlaceConflict { value, expected: ty }));
+
+        if had_place_conflict || self.value_conflicts.len() != conflicts {
             self.nodes[index].is_recovered = false;
         }
 
