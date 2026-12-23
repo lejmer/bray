@@ -11,7 +11,6 @@ use bray_symbols::{ExecutionProperty, SemanticValueStore, TypeId};
 
 use super::super::super::Compilation;
 use super::super::clauses::source_span;
-use super::super::limited::BodyScope;
 use super::passed::Run;
 use super::reached::{Inputs, Reached, ReachedCall};
 use crate::fact::{CancellationToken, FactQueryError};
@@ -118,8 +117,7 @@ impl Compilation {
 
             body.is_some_and(|body| body.facts().keeps(ExecutionProperty::Total))
         } else {
-            self.own_promises(key, None, BodyScope::default(), cancellation)?
-                .promises_total()
+            !self.total_scopes(key, cancellation)?.is_empty()
         };
 
         if !is_total {
@@ -200,10 +198,8 @@ impl Compilation {
         // Only the default of a `const` function's parameter promises to end, so another body that relies on any other
         // default gets the error.
         for key in std::iter::once(caller).chain(group) {
-            let promises = self.own_promises(key, None, BodyScope::default(), cancellation)?;
-
-            if let Some(error) = promises.broken_total(source, DiagnosticExecutionProofFailure::UnboundedRecursion) {
-                errors.add(error);
+            if let Some((_, promises)) = self.total_scopes(key, cancellation)?.first() {
+                errors.add(promises.broken_total(source, DiagnosticExecutionProofFailure::UnboundedRecursion));
 
                 break;
             }
@@ -222,7 +218,8 @@ impl Compilation {
             .and_then(RepresentationRole::integer_representation)
     }
 
-    /// Compares the sizes of the inputs in the calls of a body that stay inside of a group.
+    /// Compares the sizes of the inputs in the calls of a body that stay inside of a group, wherever the body promises to
+    /// end normally.
     fn compared_calls(
         &self,
         unit: MirUnit,
@@ -233,8 +230,12 @@ impl Compilation {
         let key = &group[caller];
         let outside = self.calls_outside_operations(key, &unit, cancellation)?;
 
-        let (_, compared) =
-            self.analyze_body(unit, &EndCalls::new(), key, BodyScope::default(), cancellation, |analysis| {
+        let mut compared = Vec::new();
+
+        for (scope, _) in self.total_scopes(key, cancellation)? {
+            let (unit, checked_as) = self.body_in_scope(&unit, key, scope.as_ref(), cancellation)?;
+
+            let (_, found) = self.analyze_body(unit, &EndCalls::new(), key, checked_as, cancellation, |analysis| {
                 self.with_proofs(analysis, key, cancellation, |proofs| {
                     let plan = self.planned_cleanup(key, analysis, proofs, cancellation)?.map(|(plan, _)| plan);
 
@@ -279,6 +280,9 @@ impl Compilation {
                     Ok(compared)
                 })
             })?;
+
+            compared.extend(found);
+        }
 
         Ok(compared)
     }

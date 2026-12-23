@@ -22,6 +22,7 @@ use bray_symbols::{CallFacts, CallableConstness, ConstantTermId, ExecutionProper
 use super::super::Compilation;
 use super::clauses::source_span;
 use super::elaboration::BodyAnalysis;
+use super::guarded::StaticGuardScope;
 use super::limited::BodyScope;
 use crate::compilation::execution_guarantees::{guarantee_diagnostic, hinted_guarantee_diagnostic};
 use crate::compilation::generic_constraint::KnownConditions;
@@ -89,21 +90,25 @@ impl PromiseSource {
 }
 
 impl OwnPromises {
-    /// Whether the declaration promises for some inputs that the body ends normally.
-    pub(super) fn promises_total(&self) -> bool {
-        self.promises.iter().any(|promise| promise.effect == PromisedEffect::Total)
+    /// Returns how many times the declaration promises that the body ends normally, each time for some inputs.
+    fn total_promises(&self) -> usize {
+        self.promises
+            .iter()
+            .filter(|promise| promise.effect == PromisedEffect::Total)
+            .count()
     }
 
     /// Returns the error for a body that promises to end normally, when something at `source` may keep it from that.
-    pub(super) fn broken_total(
-        &self,
-        source: SourceSpan,
-        cause: DiagnosticExecutionProofFailure,
-    ) -> Option<Diagnostic> {
+    ///
+    /// # Panics
+    ///
+    /// Panics when the body doesn't promise that.
+    pub(super) fn broken_total(&self, source: SourceSpan, cause: DiagnosticExecutionProofFailure) -> Diagnostic {
         let position = self
             .promises
             .iter()
-            .position(|promise| promise.effect == PromisedEffect::Total)?;
+            .position(|promise| promise.effect == PromisedEffect::Total)
+            .expect("the body promises to end normally");
 
         let failure = ExecutionVerificationFailure { condition: None, source, cause };
 
@@ -111,7 +116,7 @@ impl OwnPromises {
             panic!("only a property promises that a body ends normally");
         };
 
-        Some(guarantee_diagnostic(obligation, stated, failure))
+        guarantee_diagnostic(obligation, stated, failure)
     }
 
     /// Adds what every condition promises: the compiler evaluates it, it ends normally, and it only observes.
@@ -272,6 +277,32 @@ impl Compilation {
         }
 
         Ok(own)
+    }
+
+    /// Returns where a body promises to end normally, with what it promises there: in the declaration as a whole, and in
+    /// each `when(...)` group with a static guard that promises it for more calls.
+    pub(super) fn total_scopes(
+        &self,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<(Option<StaticGuardScope>, OwnPromises)>, FactQueryError> {
+        let whole = self.own_promises(key, None, BodyScope::default(), cancellation)?;
+        let stated = whole.total_promises();
+        let mut scopes = Vec::new();
+
+        if stated > 0 {
+            scopes.push((None, whole));
+        }
+
+        for scope in self.static_guard_scopes(key, cancellation)? {
+            let promises = self.own_promises(key, None, BodyScope::of_group(&scope), cancellation)?;
+
+            if promises.total_promises() > stated {
+                scopes.push((Some(scope), promises));
+            }
+        }
+
+        Ok(scopes)
     }
 
     /// Returns the errors for the execution promises that a body doesn't keep.

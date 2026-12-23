@@ -11,10 +11,10 @@ use bray_diagnostics::{
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, CallableExecution, ExecutionProperty, GenericConstraintTemplate, GenericDeclarationTemplateQuery,
-    GenericOwnerId, GenericSubstitutionId, GenericTypeConstraintsQuery, ImplementationSymbolId, NamedTypeSymbolId,
-    SelfTypeContext, SymbolQueryRequest, TraitApplicationId, TypeAssociatedLifecycleSlot, TypeCondition, TypeData,
-    TypeId, TypeWalk,
+    AnySymbolId, CallableExecution, CallableExecutionDomain, CheckedConstraintKind, ExecutionProperty,
+    GenericConstraintTemplate, GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionId,
+    GenericTypeConstraintsQuery, ImplementationSymbolId, NamedTypeSymbolId, ProofOutcome, SelfTypeContext,
+    SymbolQueryRequest, TraitApplicationId, TypeAssociatedLifecycleSlot, TypeCondition, TypeData, TypeId, TypeWalk,
 };
 
 use super::Compilation;
@@ -107,7 +107,15 @@ impl Compilation {
 
         search.obstacles = EndObstacles::for_body(can_wait);
 
-        search.ends_anywhere(ty)
+        let values = self.semantic_value_store()?;
+
+        for needed in search.ways_to_end(ty)? {
+            if search.all_hold(TypeCondition::Disposable, TypeWalk::new(values, needed))? {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
     }
 
     /// Returns whether the end of a value may have to wait, whether or not it can return an error. An open type isn't
@@ -324,12 +332,17 @@ impl EndObstacles {
     }
 }
 
-/// The types that must satisfy a condition for another type to satisfy it, or nothing when that type can't.
-type NeededTypes = Option<Vec<TypeId>>;
+/// The ways in which a type can satisfy a condition, each with the types that must satisfy it too. Without any, the type
+/// can't satisfy it.
+type NeededTypes = Vec<Vec<TypeId>>;
 
 /// A type that satisfies a condition whatever its parts are, if `holds`.
 fn holds_alone(holds: bool) -> NeededTypes {
-    holds.then(Vec::new)
+    if holds {
+        vec![Vec::new()]
+    } else {
+        Vec::new()
+    }
 }
 
 impl<'compilation> ConditionSearch<'compilation> {
@@ -347,8 +360,11 @@ impl<'compilation> ConditionSearch<'compilation> {
     }
 
     fn holds(&self, condition: TypeCondition, ty: TypeId) -> Result<bool, FactQueryError> {
-        let mut walk = TypeWalk::new(self.compilation.semantic_value_store()?, [ty]);
+        self.all_hold(condition, TypeWalk::new(self.compilation.semantic_value_store()?, [ty]))
+    }
 
+    /// Whether a condition holds for all types that a walk has left.
+    fn all_hold(&self, condition: TypeCondition, mut walk: TypeWalk<'_>) -> Result<bool, FactQueryError> {
         while let Some(ty) = walk.next_type() {
             self.cancellation.check()?;
 
@@ -356,18 +372,30 @@ impl<'compilation> ConditionSearch<'compilation> {
                 continue;
             }
 
-            let Some(needed) = self.needed_types(condition, ty)? else {
+            let mut ways = self.needed_types(condition, ty)?;
+
+            let Some(last) = ways.pop() else {
                 return Ok(false);
             };
 
-            walk.add_parts(needed);
+            for needed in ways {
+                let mut walk = walk.clone();
+
+                walk.add_parts(needed);
+
+                if self.all_hold(condition, walk)? {
+                    return Ok(true);
+                }
+            }
+
+            walk.add_parts(last);
         }
 
         // Nothing shows that the condition holds for a type without an end.
         Ok(!walk.is_endless())
     }
 
-    /// Returns the types that must satisfy a condition for `ty` to satisfy it.
+    /// Returns the ways in which `ty` can satisfy a condition.
     fn needed_types(&self, condition: TypeCondition, ty: TypeId) -> Result<NeededTypes, FactQueryError> {
         let values = self.compilation.semantic_value_store()?;
 
@@ -375,18 +403,18 @@ impl<'compilation> ConditionSearch<'compilation> {
             // An invalid type was reported where it is written.
             TypeData::Error | TypeData::ExactInteger { .. } | TypeData::Callable(_) => Ok(holds_alone(true)),
             TypeData::Borrow { target, .. } => match condition {
-                TypeCondition::Transferable => Ok(Some(vec![*target])),
-                TypeCondition::SelfContained => Ok(None),
+                TypeCondition::Transferable => Ok(vec![vec![*target]]),
+                TypeCondition::SelfContained => Ok(holds_alone(false)),
                 // A borrow doesn't end what it reaches.
                 TypeCondition::Disposable => Ok(holds_alone(true)),
             },
-            TypeData::Tuple(elements) => Ok(Some(elements.to_vec())),
+            TypeData::Tuple(elements) => Ok(vec![elements.to_vec()]),
             // A generator finishes producing before anything iterates it, so its parts are the elements that it holds.
             TypeData::Array { element, .. }
             | TypeData::FlexibleArray(element)
             | TypeData::Slice(element)
             | TypeData::Nullable(element)
-            | TypeData::Generator(element) => Ok(Some(vec![*element])),
+            | TypeData::Generator(element) => Ok(vec![vec![*element]]),
             TypeData::OwnedIndirection { target, .. } => {
                 // Forming a box of a trait view requires the stored value to be disposable.
                 if condition == TypeCondition::Disposable && matches!(values.type_data(*target), TypeData::TraitView(_))
@@ -394,7 +422,7 @@ impl<'compilation> ConditionSearch<'compilation> {
                     return Ok(holds_alone(true));
                 }
 
-                Ok(Some(vec![*target]))
+                Ok(vec![vec![*target]])
             }
             TypeData::TraitView(application) => {
                 let definition = values.trait_application_data(*application).definition();
@@ -406,7 +434,7 @@ impl<'compilation> ConditionSearch<'compilation> {
                 self.types_needed_by_named(condition, ty, *definition, *substitution)
             }
             TypeData::ContextualSelf(SelfTypeContext::NamedType(_) | SelfTypeContext::Implementation(_)) => {
-                Ok(Some(vec![self.compilation.self_subject(ty, self.cancellation)?]))
+                Ok(vec![vec![self.compilation.self_subject(ty, self.cancellation)?]])
             }
             // Only what the enclosing declarations state is known of an open type.
             TypeData::TypeParameter(_)
@@ -415,7 +443,7 @@ impl<'compilation> ConditionSearch<'compilation> {
         }
     }
 
-    /// Returns the types that must satisfy a condition for a named type to satisfy it.
+    /// Returns the ways in which a named type can satisfy a condition.
     fn types_needed_by_named(
         &self,
         condition: TypeCondition,
@@ -427,7 +455,7 @@ impl<'compilation> ConditionSearch<'compilation> {
         let available = self.compilation.available_compiler_known_symbols();
 
         if condition == TypeCondition::Transferable && self.requires_main_thread(definition)? {
-            return Ok(None);
+            return Ok(holds_alone(false));
         }
 
         let role = available.type_representation(values, ty);
@@ -456,9 +484,9 @@ impl<'compilation> ConditionSearch<'compilation> {
                 TypeCondition::SelfContained
                     if basic.ends_content && basic.shares_content && self.may_hold_trait_view(content)? =>
                 {
-                    None
+                    Vec::new()
                 }
-                _ => Some(vec![content]),
+                _ => vec![vec![content]],
             });
         }
 
@@ -498,39 +526,60 @@ impl<'compilation> ConditionSearch<'compilation> {
         definition: NamedTypeSymbolId,
         substitution: GenericSubstitutionId,
     ) -> Result<NeededTypes, FactQueryError> {
-        if condition == TypeCondition::Disposable && !self.ends_anywhere(ty)? {
-            return Ok(None);
-        }
+        let mut ways = if condition == TypeCondition::Disposable {
+            self.ways_to_end(ty)?
+        } else {
+            holds_alone(true)
+        };
 
         let Some(fields) = self.compilation.type_fields(definition, substitution, self.cancellation)? else {
             // A foreign type whose parts aren't known is only disposable.
-            return Ok(holds_alone(condition == TypeCondition::Disposable));
+            return Ok(if condition == TypeCondition::Disposable {
+                ways
+            } else {
+                Vec::new()
+            });
         };
 
-        Ok(Some(fields.into_iter().map(|part| part.ty).collect()))
+        for needed in &mut ways {
+            needed.extend(fields.iter().map(|part| part.ty));
+        }
+
+        Ok(ways)
     }
 
-    /// Whether the finalizer of a type, if it has one, does nothing that keeps a value from ending: it returns no error
-    /// and doesn't have to wait, as far as the search asks for these.
-    fn ends_anywhere(&self, ty: TypeId) -> Result<bool, FactQueryError> {
-        let finalizer = self.compilation.selected_lifecycle_signature(
-            ty,
-            TypeAssociatedLifecycleSlot::Finalizer,
-            self.cancellation,
-        )?;
+    /// Returns the ways in which the finalizer of a type, if it has one, can run anywhere: it is synchronous and returns no
+    /// error, or it promises not to wait where the types of a way are disposable.
+    fn ways_to_end(&self, ty: TypeId) -> Result<NeededTypes, FactQueryError> {
+        let compilation = self.compilation;
 
-        let Some((finalizer_callable, signature)) = finalizer.value() else {
-            return Ok(true);
+        let selected =
+            compilation.selected_lifecycle_callable(ty, TypeAssociatedLifecycleSlot::Finalizer, self.cancellation)?;
+
+        let Some(finalizer) = *selected.value() else {
+            return Ok(holds_alone(true));
         };
 
-        let values = self.compilation.semantic_value_store()?;
+        // What the finalizer promises in its groups can depend on the condition that this search decides, so this reads
+        // only the types of its signature. The check of the declaration reports what is wrong with them.
+        let signature = compilation.resolve_callable_signature_types(
+            &compilation.binding_context(self.cancellation)?,
+            finalizer,
+            &compilation.checker_context(self.cancellation)?,
+            &mut DiagnosticBag::new(),
+        )?;
+
+        let Some(signature) = signature else {
+            return Ok(holds_alone(true));
+        };
+
+        let values = compilation.semantic_value_store()?;
 
         let TypeData::Callable(callable) = values.type_data(signature.callable_type()) else {
             panic!("a finalizer has a callable type");
         };
 
-        let returns_error = self
-            .compilation
+        let returns_error = compilation
             .available_compiler_known_symbols()
             .type_representation(values, callable.result())
             == Some(RepresentationRole::Result);
@@ -538,27 +587,60 @@ impl<'compilation> ConditionSearch<'compilation> {
         let waits = callable.execution() == CallableExecution::Asynchronous;
 
         if returns_error {
-            return Ok(self.obstacles == EndObstacles::Waits && !waits);
+            return Ok(holds_alone(self.obstacles == EndObstacles::Waits && !waits));
         }
 
         if self.obstacles == EndObstacles::Errors || !waits {
-            return Ok(true);
+            return Ok(holds_alone(true));
         }
 
         // An async finalizer that always promises to be pure and total has nothing to wait for, so its graceful step is
         // discharged without running it.
-        let contract = self.compilation.declared_execution_contract(
-            *finalizer_callable,
-            &KnownConditions::default(),
-            self.cancellation,
-        )?;
+        let never_waits = |domains: &[CallableExecutionDomain]| {
+            domains.iter().any(|domain| {
+                domain.entry.is_empty()
+                    && [ExecutionProperty::Pure, ExecutionProperty::Total]
+                        .iter()
+                        .all(|property| domain.properties.contains(property))
+            })
+        };
 
-        Ok(contract.domains.iter().any(|domain| {
-            domain.entry.is_empty()
-                && [ExecutionProperty::Pure, ExecutionProperty::Total]
-                    .iter()
-                    .all(|property| domain.properties.contains(property))
-        }))
+        if never_waits(&compilation.common_execution_contract(finalizer, self.cancellation)?.domains) {
+            return Ok(holds_alone(true));
+        }
+
+        let contracts = compilation.reliable_contracts(finalizer.definition().callable_symbol(), self.cancellation)?;
+        let mut ways = Vec::new();
+
+        for contract in contracts.iter().filter(|contract| never_waits(&contract.domains)) {
+            ways.extend(self.types_needed_by_guards(&contract.conditions, finalizer.substitution())?);
+        }
+
+        Ok(ways)
+    }
+
+    /// Returns the types that must be disposable for some static guards to hold, or nothing when another one doesn't hold.
+    fn types_needed_by_guards(
+        &self,
+        guards: &[CheckedConstraintKind],
+        substitution: GenericSubstitutionId,
+    ) -> Result<Option<Vec<TypeId>>, FactQueryError> {
+        let known = KnownConditions::default();
+        let mut needed = Vec::new();
+
+        for guard in guards {
+            let guard = self.compilation.applied_condition(*guard, substitution, self.cancellation)?;
+
+            if let CheckedConstraintKind::Condition { condition: TypeCondition::Disposable, subject } = guard {
+                needed.push(subject);
+            } else if self.compilation.static_condition_outcome(guard, &known, self.cancellation)?
+                != ProofOutcome::Proven
+            {
+                return Ok(None);
+            }
+        }
+
+        Ok(Some(needed))
     }
 
     /// Whether a struct or union states `requires(main_thread_execution())`, so that its values never leave the main

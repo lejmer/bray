@@ -626,3 +626,268 @@ fn generic_code_relies_on_the_groups_of_a_refined_member() {
     assert_valid(&source("", &format!("when(T: Copyable) {{ {promises} }}")));
     assert_rejected(&source("", promises), DiagnosticKind::CheckingPostconditionNotProven);
 }
+
+#[test]
+fn generic_code_that_passes_a_value_on_relies_on_its_own_constraint() {
+    let source = |constraint: &str| {
+        format!(
+            r#"
+                func other<T>(pos value: T) -> T
+                    when(T: Copyable) {{ executes(pure) }}
+                {{
+                    return value;
+                }}
+
+                func caller<T>(pos value: T) executes(pure) {constraint} {{ _ = other<T>(value); }}
+            "#
+        )
+    };
+
+    assert_valid(&source("with(T: Copyable)"));
+
+    assert_rejected(
+        &source("with(disposable<T>())"),
+        DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+    );
+}
+
+#[test]
+fn a_guard_can_call_what_has_a_group_with_the_same_guard() {
+    assert_valid(
+        r#"
+            const func ready<const N: usize>() -> bool when(ready<N>()) { ensures(result) } { return true; }
+
+            predicate certain<const N: usize>() = ready<N>();
+
+            callable Action<const N: usize> = func() -> usize when(certain<N>()) { ensures(result < 3) };
+
+            func run<const N: usize>(pos action: Action<N>) -> usize
+                with(certain<N>())
+                ensures(result < 3)
+            {
+                let other = lambda() -> usize when(certain<N>()) { ensures(result < 3) } { return 2; };
+
+                _ = other();
+
+                return action();
+            }
+        "#,
+    );
+}
+
+#[test]
+fn recursion_under_a_static_guard_has_to_end() {
+    for source in [
+        "func forever<T>(pos value: &T) when(T: Copyable) { executes(total) } { forever(value); }",
+        "func forever<const N: usize>() when(N > 3) { executes(total) } { forever<N>(); }",
+        "func forever<T>(pos value: &i32) when(i32: Copyable) { executes(total) } { forever<T>(value); }",
+        r#"
+            func first<T>(pos value: &T) when(T: Copyable) { executes(total) } { second(value); }
+
+            func second<T>(pos value: &T) when(T: Copyable) { executes(total) } { first(value); }
+        "#,
+        r#"
+            struct Holder<T>
+            {
+                func forever() when(T: Copyable) { executes(total) } { self.forever(); }
+            }
+        "#,
+        r#"
+            func forever<T>(pos value: &T)
+                when(T: Copyable) { executes(total) }
+            {
+                let again = lambda(pos other: &T) when(T: Copyable) { executes(total) } { forever(other); };
+
+                again(value);
+            }
+        "#,
+    ] {
+        assert_rejected(source, DiagnosticKind::CheckingExecutionGuaranteeNotProven);
+    }
+
+    assert_valid(
+        r#"
+            func count<T>(pos value: &T, pos left: usize)
+                when(T: Copyable) { executes(total) }
+            {
+                if left > 0
+                {
+                    count(value, left - 1);
+                }
+            }
+        "#,
+    );
+}
+
+#[test]
+fn a_view_method_that_is_total_under_a_static_guard_can_not_take_its_view() {
+    for (parameter, guard) in [
+        ("T", "disposable<T>()"),
+        ("T", "T: Copyable"),
+        ("const N: usize", "N > 3"),
+    ] {
+        let argument = parameter.trim_start_matches("const ").trim_end_matches(": usize");
+
+        assert_rejected(
+            &format!(
+                r#"
+                    trait Step<{parameter}>
+                    {{
+                        func run(pos other: &view Step<{argument}>) when({guard}) {{ executes(total) }};
+                    }}
+                "#
+            ),
+            DiagnosticKind::CheckingSelfTakingTotalFunction,
+        );
+    }
+}
+
+#[test]
+fn a_finalizer_can_depend_on_whether_other_types_are_disposable() {
+    let source = |container: &str, value: &str| {
+        format!(
+            r#"
+                struct Slow
+                {{
+                    async finalize() {{}}
+                }}
+
+                struct Other
+                {{
+                    async finalize() when(disposable<Same>()) {{ executes(pure, total) }} {{}}
+                }}
+
+                struct Same
+                {{
+                    async finalize() when(disposable<Other>()) {{ executes(pure, total) }} {{}}
+                }}
+
+                struct Container<T>
+                {{
+                    value: T;
+
+                    {container}
+                }}
+
+                struct Node
+                {{
+                    id: i32;
+                    next: (box Container<Node>)?;
+                }}
+
+                func ends<T>(pos value: T) with(disposable<T>()) {{}}
+
+                func caller(pos value: {value})
+                {{
+                    ends<{value}>(value);
+                }}
+            "#
+        )
+    };
+
+    let waits = "async finalize() when(disposable<T>()) { executes(pure, total) } {}";
+
+    let either =
+        "async finalize() when(T == Slow) { executes(pure, total) } when(disposable<T>()) { executes(pure, total) } {}";
+
+    let own = "async finalize() when(disposable<Container<T>>()) { executes(pure, total) } {}";
+    let synchronous = "finalize() when(disposable<T>()) { executes(pure, total) } {}";
+
+    for (container, value) in [
+        (waits, "Node"),
+        (waits, "Container<Node>"),
+        (waits, "Container<Same>"),
+        (waits, "Container<i32>"),
+        (either, "Container<i32>"),
+        (own, "Container<Node>"),
+        (synchronous, "Container<Node>"),
+    ] {
+        assert_valid(&source(container, value));
+    }
+
+    for container in [waits, either, own, synchronous] {
+        assert_rejected(
+            &source(container, "Container<Slow>"),
+            DiagnosticKind::CheckingTypeConditionNotSatisfied,
+        );
+    }
+}
+
+#[test]
+fn a_guard_about_a_constant_follows_from_stronger_constraints() {
+    let source = |guard: &str, constraint: &str| {
+        format!(
+            r#"
+                func least<const N: usize>() -> usize when({guard}) {{ ensures(result < 3) }} {{ return 2; }}
+
+                func caller<const N: usize>() -> usize with({constraint}) ensures(result < 3) {{ return least<N>(); }}
+            "#
+        )
+    };
+
+    for (guard, constraint) in [
+        ("N > 3", "N > 5"),
+        ("N > 3", "3 < N"),
+        ("N > 3", "N > 3 && N < 9"),
+        ("N > 3", "N == 4"),
+        ("N >= 4", "N > 3"),
+    ] {
+        assert_valid(&source(guard, constraint));
+    }
+
+    for (guard, constraint) in [("N > 3", "N > 2"), ("N > 3", "N < 5"), ("N == 4", "N > 3")] {
+        assert_rejected(&source(guard, constraint), DiagnosticKind::CheckingPostconditionNotProven);
+    }
+}
+
+#[test]
+fn a_constant_can_not_depend_on_a_guard_that_reads_it() {
+    for promises in ["executes(pure)", "ensures(result > 3)"] {
+        assert_rejected(
+            &format!(
+                r#"
+                    const LIMIT: usize = limit();
+
+                    const func limit() -> usize when(LIMIT > 3) {{ {promises} }} {{ return 4; }}
+                "#
+            ),
+            DiagnosticKind::CheckingCyclicConstantDefinition,
+        );
+    }
+}
+
+#[test]
+fn a_finalizer_can_depend_on_a_trait_that_asks_whether_its_type_is_disposable() {
+    assert_rejected(
+        r#"
+            trait Ends {}
+
+            struct Container<T>
+            {
+                value: T;
+
+                async finalize() when(Container<T>: Ends) { executes(pure, total) } {}
+            }
+
+            impl Container<T>(Ends) with(disposable<Container<T>>()) {}
+
+            func ends<T>(pos value: T) with(disposable<T>()) {}
+
+            func caller(pos value: Container<i32>) { ends<Container<i32>>(value); }
+        "#,
+        DiagnosticKind::CheckingTypeConditionNotSatisfied,
+    );
+}
+
+#[test]
+fn a_guard_can_not_call_what_takes_a_value_of_its_type() {
+    for clause in [
+        "when(measure(action) > size) { executes(total) }",
+        "requires(measure(action) > size)",
+    ] {
+        assert_rejected(
+            &format!("const func measure(pos action: func(pos size: usize) {clause}) -> usize {{ return 1; }}"),
+            DiagnosticKind::CheckingRecursiveCondition,
+        );
+    }
+}

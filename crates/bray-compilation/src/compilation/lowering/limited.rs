@@ -39,6 +39,11 @@ pub(super) struct BodyScope<'a> {
 }
 
 impl<'a> BodyScope<'a> {
+    /// Returns the part of a declaration that a `when(...)` group with a static guard is about.
+    pub(super) const fn of_group(guard: &'a StaticGuardScope) -> Self {
+        Self { guard: Some(guard), limit: None }
+    }
+
     /// Returns what a call can keep and change, when that isn't what the declaration allows for every call.
     pub(super) fn clauses(self) -> Option<&'a AccessClauses> {
         self.limit

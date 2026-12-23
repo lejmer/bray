@@ -21,6 +21,7 @@ const ENDLESS_REPETITIONS: usize = 256;
 /// such as a struct `Node<T>` that owns a `Node<(T,)>`, are already rejected where they are declared. The declaration
 /// doesn't show it when only a constant grows, as in `Node<N + 1>`, or when a trait implementation selects the type of a
 /// part.
+#[derive(Clone)]
 pub struct TypeWalk<'values> {
     values: &'values SemanticValueStore,
     visited: HashSet<TypeId>,

@@ -16,7 +16,6 @@ use super::super::binder::binding_query_error;
 use super::super::operation::trait_declaration;
 use super::super::substitution::identity_substitution;
 use super::check::{CycleEnd, TELLING_VERSIONS, TypeCycle};
-use crate::compilation::generic_constraint::KnownConditions;
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// A function value that a type contains.
@@ -176,10 +175,13 @@ impl Compilation {
                 let mut function = FunctionValue::new(callable);
 
                 // The signature leaves out what the method promises only in a `when(...)` group.
-                function.is_total |= self
-                    .declared_execution_contract(instance, &KnownConditions::default(), cancellation)?
+                let common = self.common_execution_contract(instance, cancellation)?;
+                let possible = self.possible_contracts(instance, cancellation)?;
+
+                function.is_total |= common
                     .domains
                     .iter()
+                    .chain(possible.iter().flat_map(|contract| contract.domains.iter()))
                     .flat_map(|domain| domain.properties.iter())
                     .any(|property| property.implies(ExecutionProperty::Total));
 

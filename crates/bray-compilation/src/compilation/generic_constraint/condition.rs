@@ -119,6 +119,27 @@ impl Compilation {
         Ok(FoundConditions { constraints, normalized })
     }
 
+    /// Returns a condition that a declaration states about its generic parameters, written for the arguments in
+    /// `substitution`.
+    pub(in crate::compilation) fn applied_condition(
+        &self,
+        condition: CheckedConstraintKind,
+        substitution: GenericSubstitutionId,
+        cancellation: &CancellationToken,
+    ) -> Result<CheckedConstraintKind, FactQueryError> {
+        let condition = self
+            .semantic_value_store()?
+            .substitute_value(&condition, substitution)
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        // `Self` in a generic implementation depends on the arguments too.
+        let checker = self.checker_context(cancellation)?;
+
+        TypeNormalizer::new(&checker, Some(substitution))
+            .normalize_constraint_types(condition)
+            .map_err(FactQueryError::from)
+    }
+
     /// Whether a condition that a declaration states about its generic parameters holds for the arguments in
     /// `substitution`, which can name generic parameters that `known` is about.
     pub(in crate::compilation) fn static_condition_holds(
@@ -128,14 +149,7 @@ impl Compilation {
         known: &KnownConditions,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
-        let condition = self
-            .semantic_value_store()?
-            .substitute_value(&condition, substitution)
-            .map_err(FactQueryError::SemanticValueStore)?;
-
-        // `Self` in a generic implementation depends on the arguments too.
-        let checker = self.checker_context(cancellation)?;
-        let condition = TypeNormalizer::new(&checker, Some(substitution)).normalize_constraint_types(condition)?;
+        let condition = self.applied_condition(condition, substitution, cancellation)?;
 
         Ok(self.static_condition_outcome(condition, known, cancellation)? == ProofOutcome::Proven)
     }
@@ -164,13 +178,47 @@ impl Compilation {
 
         // What is wrong with a condition is reported where it is written.
         let follows =
-            bray_checker::constraint_follows(&checker, condition, &found.normalized, &mut DiagnosticBag::new())?;
+            bray_checker::constraint_follows(&checker, condition, &found.normalized, &mut DiagnosticBag::new())?
+                || self.predicate_is_implied(condition, &found.normalized)?;
 
         Ok(if follows {
             ProofOutcome::Proven
         } else {
             outcome
         })
+    }
+
+    /// Whether the known predicates about constants establish another one, as `N > 5` establishes `N > 3`.
+    fn predicate_is_implied(
+        &self,
+        condition: CheckedConstraintKind,
+        known: &BTreeSet<CheckedConstraintKind>,
+    ) -> Result<bool, FactQueryError> {
+        let values = self.semantic_value_store()?;
+
+        let stated = |constraint: CheckedConstraintKind| {
+            let CheckedConstraintKind::Predicate(predicate) = constraint else {
+                return Ok(None);
+            };
+
+            // A static condition reads no input of a call.
+            predicate
+                .condition()
+                .map(|condition| bray_checker::execution_condition_from_type_term(values, condition, 0))
+                .transpose()
+                .map_err(FactQueryError::SemanticValueStore)
+        };
+
+        let Some(condition) = stated(condition)? else {
+            return Ok(false);
+        };
+
+        let known = known
+            .iter()
+            .filter_map(|constraint| stated(*constraint).transpose())
+            .collect::<Result<Vec<_>, FactQueryError>>()?;
+
+        Ok(bray_checker::execution_condition_follows(&condition, &known))
     }
 
     /// Decides a static condition from the types and the values in it alone.

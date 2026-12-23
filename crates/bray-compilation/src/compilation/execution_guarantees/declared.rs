@@ -11,7 +11,7 @@ use bray_symbols::{
     AccessClauses, AnySymbolId, CallableConstness, CallableContractClause, CallableContractsQuery,
     CallableDefinitionId, CallableExecutionContract, CallableExecutionDomain, CallableInstanceData,
     CallableSignatureQuery, CallableSymbolId, ConditionalExecutionContract, ConstantBinaryOperation, ConstantTermData,
-    ConstantTermId, SymbolOrdinal, SymbolOrigin, SymbolQueryRequest, TypeData,
+    ConstantTermId, ProofOutcome, SymbolOrdinal, SymbolOrigin, SymbolQueryRequest, TypeData,
 };
 
 use crate::compilation::binder::{
@@ -43,32 +43,8 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<CallableExecutionContract, FactQueryError> {
         let symbol = callable.definition().symbol();
-
-        let mut contract = match self.execution_contract_owner(symbol)? {
-            Some(owner) => {
-                let domains = self.declared_domains(symbol, &owner, cancellation)?.into_parts().0;
-                let contract = CallableExecutionContract { domains: domains.into(), ..Default::default() };
-
-                self.semantic_value_store()?
-                    .substitute_value(&contract, callable.substitution())
-                    .map_err(FactQueryError::SemanticValueStore)?
-            }
-            // The package that declares the callable reports the problems of its contract.
-            None => self.imported_execution_contract(callable, &mut DiagnosticBag::new(), cancellation)?,
-        };
-
-        // A built-in comparison of a type form promises only what its part promises.
-        let binding_context = self.binding_context(cancellation)?;
-
-        let mut domains = Vec::with_capacity(contract.domains.len());
-
-        for domain in contract.domains.iter() {
-            let Some(kept) = self.type_form_promises(&binding_context, callable, &domain.properties)? else {
-                return Ok(contract);
-            };
-
-            domains.push(CallableExecutionDomain { properties: kept.into(), ..domain.clone() });
-        }
+        let mut contract = self.common_execution_contract(callable, cancellation)?;
+        let mut domains = contract.domains.to_vec();
 
         let values = self.semantic_value_store()?;
         let mut completions = domains.iter().map(|domain| domain.postconditions.len()).sum::<usize>();
@@ -99,7 +75,48 @@ impl Compilation {
         }
 
         contract.domains = domains.into();
+
+        Ok(contract)
+    }
+
+    /// Returns the execution promises that a callable's declaration makes for its generic arguments outside of the
+    /// `when(...)` groups with static guards.
+    pub(in crate::compilation) fn common_execution_contract(
+        &self,
+        callable: CallableInstanceData,
+        cancellation: &CancellationToken,
+    ) -> Result<CallableExecutionContract, FactQueryError> {
+        let symbol = callable.definition().symbol();
+
+        let mut contract = match self.execution_contract_owner(symbol)? {
+            Some(owner) => {
+                let domains = self.declared_domains(symbol, &owner, cancellation)?.into_parts().0;
+                let contract = CallableExecutionContract { domains: domains.into(), ..Default::default() };
+
+                self.semantic_value_store()?
+                    .substitute_value(&contract, callable.substitution())
+                    .map_err(FactQueryError::SemanticValueStore)?
+            }
+            // The package that declares the callable reports the problems of its contract.
+            None => self.imported_execution_contract(callable, &mut DiagnosticBag::new(), cancellation)?,
+        };
+
+        // A built-in comparison of a type form promises only what its part promises.
+        let binding_context = self.binding_context(cancellation)?;
+
         contract.conditional = Arc::from([]);
+
+        let mut domains = Vec::with_capacity(contract.domains.len());
+
+        for domain in contract.domains.iter() {
+            let Some(kept) = self.type_form_promises(&binding_context, callable, &domain.properties)? else {
+                return Ok(contract);
+            };
+
+            domains.push(CallableExecutionDomain { properties: kept.into(), ..domain.clone() });
+        }
+
+        contract.domains = domains.into();
 
         Ok(contract)
     }
@@ -338,6 +355,35 @@ impl Compilation {
         }
 
         Ok(holding)
+    }
+
+    /// Returns what a callable's declaration, and the trait member that it fulfills, promise in the `when(...)` groups whose
+    /// static guards can hold for an instance: nothing shows that one of them doesn't.
+    pub(in crate::compilation) fn possible_contracts(
+        &self,
+        callable: CallableInstanceData,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<ConditionalExecutionContract>, FactQueryError> {
+        let contracts = self.reliable_contracts(callable.definition().callable_symbol(), cancellation)?;
+        let known = KnownConditions::default();
+        let mut possible = Vec::new();
+
+        for contract in contracts.iter() {
+            let mut is_possible = true;
+
+            for condition in contract.conditions.iter() {
+                let condition = self.applied_condition(*condition, callable.substitution(), cancellation)?;
+
+                is_possible = is_possible
+                    && self.static_condition_outcome(condition, &known, cancellation)? != ProofOutcome::Disproven;
+            }
+
+            if is_possible {
+                possible.push(contract.clone());
+            }
+        }
+
+        Ok(possible)
     }
 
     /// Returns the entry domains that a declaration states, without the ones whose conditions have no term. Those

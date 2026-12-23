@@ -49,17 +49,8 @@ impl Compilation {
     ) -> Result<DiagnosticBag, FactQueryError> {
         let mut errors = DiagnosticBag::new();
 
-        let own = self.body_callable(key)?;
-
-        if own.is_none() && key.kind() != BoundUnitKind::AnonymousCallable {
-            return Ok(errors);
-        }
-
-        for scope in self.static_guard_scopes(own, key, cancellation)? {
-            let mir = self.with_known_promises(mir.clone(), &scope.known, cancellation)?;
-
-            let checked_as = BodyScope { guard: Some(&scope), limit: None };
-            let mir = self.with_limited_calls(mir, key, checked_as, cancellation)?;
+        for scope in self.static_guard_scopes(key, cancellation)? {
+            let (mir, checked_as) = self.body_in_scope(mir, key, Some(&scope), cancellation)?;
 
             // What a trait member states in a group is a limit of its own.
             let checked = if scope.chain.is_empty() {
@@ -94,6 +85,25 @@ impl Compilation {
         Ok(errors)
     }
 
+    /// Returns a body as the check of a `when(...)` group with a static guard sees it, or as the check of the whole
+    /// declaration does.
+    pub(super) fn body_in_scope<'a>(
+        &self,
+        mir: &MirUnit,
+        key: &BoundUnitKey,
+        group: Option<&'a StaticGuardScope>,
+        cancellation: &CancellationToken,
+    ) -> Result<(MirUnit, BodyScope<'a>), FactQueryError> {
+        let Some(group) = group else {
+            return Ok((mir.clone(), BodyScope::default()));
+        };
+
+        let checked_as = BodyScope::of_group(group);
+        let mir = self.with_known_promises(mir.clone(), &group.known, cancellation)?;
+
+        Ok((self.with_limited_calls(mir, key, checked_as, cancellation)?, checked_as))
+    }
+
     /// Returns what a call of a lambda requires and promises where some of the static guards of its groups hold.
     pub(super) fn scoped_lambda_behaviors(
         &self,
@@ -107,13 +117,18 @@ impl Compilation {
     }
 
     /// Returns the `when(...)` groups with static guards that limit a body: those of its declaration or its lambda, and those
-    /// of the trait member that it fulfills with what they let a call keep and change.
-    fn static_guard_scopes(
+    /// of the trait member that it fulfills with what they let a call keep and change. Only a function has any.
+    pub(super) fn static_guard_scopes(
         &self,
-        own: Option<CallableSymbolId>,
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<Vec<StaticGuardScope>, FactQueryError> {
+        let own = self.body_callable(key)?;
+
+        if own.is_none() && key.kind() != BoundUnitKind::AnonymousCallable {
+            return Ok(Vec::new());
+        }
+
         let context = self.binding_context(cancellation)?;
 
         let groups =
