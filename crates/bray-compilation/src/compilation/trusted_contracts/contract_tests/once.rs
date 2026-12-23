@@ -51,7 +51,7 @@ fn production_once_declarations_check_their_own_bodies() {
 #[ignore = "tier:proof"]
 fn production_once_and_lazy_owners_keep_cleanup_authority() {
     for body in [
-        "let once = std.sync.Once<u32>.empty(); let value = once.get_or_init(callback);",
+        "let once = std.sync.Once<u32>(); let value = once.get_or_init(callback);",
         "let lazy = std.sync.Lazy<u32>(callback); let value = lazy.get();",
     ] {
         let source = format!(
@@ -78,8 +78,8 @@ fn production_once_and_lazy_owners_keep_cleanup_authority() {
 #[ignore = "tier:proof"]
 fn production_once_rejects_fabricated_instance_and_attempt_authority() {
     for body in [
-        "let once: std.sync.Once<u32> = { prepared = { instance = std.sync.once.Marker {}, state = { phase = core.atomic.initialize<u32>(0), owner = core.atomic.initialize<usize>(0), value = core.memory.guarded<Uninit<u32>>(std.memory.uninit<u32>()) } } }; let value = once.get_or_init(callback);",
-        "let once = std.sync.Once<u32>.empty(); let attempt: std.sync.once.Attempt<u32> = { once = &once, acquisition = std.sync.once.Marker {} }; let value = attempt.publish(7);",
+        "let once: std.sync.Once<u32> = { instance = std.sync.once.Marker {}, state = { phase = core.atomic.initialize<u32>(0), owner = core.atomic.initialize<usize>(0), value = core.memory.guarded<Uninit<u32>>(std.memory.uninit<u32>()) } }; let value = once.get_or_init(callback);",
+        "let once = std.sync.Once<u32>(); let attempt: std.sync.once.Attempt<u32> = { once = &once, acquisition = std.sync.once.Marker {} }; let value = attempt.publish(7);",
     ] {
         let source = format!(
             r#"
@@ -115,7 +115,7 @@ fn static_once_keeps_initializer_authority() {
         module app;
 
         using std.sync;
-        static CELL: std.sync.Once<u32> = { prepared = std.sync.Once<u32>.prepare() };
+        static CELL: std.sync.Once<u32> = std.sync.Once<u32>();
         func caller(pos callback: func() -> u32)
         {
             let value = CELL.get_or_init(callback);
@@ -128,45 +128,47 @@ fn static_once_keeps_initializer_authority() {
 
 #[test]
 #[ignore = "tier:proof"]
-fn production_constant_owner_factories_preserve_pairing_and_reject_fabrication() {
+fn production_constant_owner_constructors_preserve_pairing_and_reject_fabrication() {
     let locked = "locked = core.atomic.initialize<u32>(0)";
     let lock_storage = format!("{locked}, value = core.memory.guarded<u32>(7)");
 
     let once_state = "state = { phase = core.atomic.initialize<u32>(0), owner = core.atomic.initialize<usize>(0), value = core.memory.guarded<Uninit<u32>>(std.memory.uninit<u32>()) }";
 
-    for (owner, preparation, module, replaced, storage, use_owner) in [
+    for (owner, construction, module, replaced, storage, use_owner, taken_apart) in [
         (
             "SpinLock",
-            "std.sync.SpinLock<u32>.prepare(7)",
+            "std.sync.SpinLock<u32>(7)",
             "spin_lock",
             locked,
             lock_storage.as_str(),
             "_ = moved.lock();",
+            DiagnosticKind::CheckingTrustedWitnessTransferNotProven,
         ),
         (
             "Once",
-            "std.sync.Once<u32>.prepare()",
+            "std.sync.Once<u32>()",
             "once",
             once_state,
             once_state,
             "_ = moved.get_or_init(callback);",
+            // `Once` has a destructor, so nothing can take its marker out of it.
+            DiagnosticKind::CheckingIncompleteLifecycleStorage,
         ),
     ] {
-        let replacement = format!("owner.prepared.{replaced};");
+        let replacement = format!("owner.{replaced};");
 
-        let fabricated = format!(
-            "let forged: std.sync.{owner}<u32> = {{ prepared = {{ instance = std.sync.{module}.Marker {{}}, {storage} }} }};"
-        );
+        let fabricated =
+            format!("let forged: std.sync.{owner}<u32> = {{ instance = std.sync.{module}.Marker {{}}, {storage} }};");
 
         let reconstructed = format!(
-            "let original = {preparation}; let forged: std.sync.{owner}<u32> = {{ prepared = {{ instance = original.instance, {storage} }} }};"
+            "let original = {construction}; let forged: std.sync.{owner}<u32> = {{ instance = original.instance, {storage} }};"
         );
 
         for (change, expected) in [
             (String::new(), None),
             (replacement, Some(DiagnosticKind::CheckingMissingMutationAuthority)),
             (fabricated, Some(DiagnosticKind::CheckingTrustedObligationNotProven)),
-            (reconstructed, Some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven)),
+            (reconstructed, Some(taken_apart)),
         ] {
             let source = format!(
                 r#"
@@ -179,9 +181,8 @@ fn production_constant_owner_factories_preserve_pairing_and_reject_fabrication()
 
                 func production_probe(pos callback: func() -> u32)
                 {{
-                    let prepared = {preparation};
-                    let transported = prepared;
-                    let mut owner: std.sync.{owner}<u32> = {{ prepared = transported }};
+                    let constructed = {construction};
+                    let mut owner: std.sync.{owner}<u32> = constructed;
                     {change}
                     let moved = owner;
                     {use_owner}

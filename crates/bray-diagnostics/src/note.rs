@@ -210,6 +210,7 @@ define_diagnostic_categories! {
     EntrypointDirectiveRequiresExecutableProduct,
     /// Recovery guidance for a callable selected as a product entry.
     ProductEntryRequirements,
+    TestEntryRequirements,
     /// Accepted forms of the test directive.
     TestDirectiveRequirements,
     /// Uniqueness requirement for source-level test identities.
@@ -339,6 +340,8 @@ define_diagnostic_categories! {
     WriteThroughBorrow,
     TakeOwnershipOrCopy,
     BorrowUnsizedStorage,
+    /// `none` needs a type with `?`.
+    NullableTypeRequired,
     CheckActiveVariant,
     CheckValuePresence,
     FinishBeforeSynchronousEnd,
@@ -479,6 +482,7 @@ impl DiagnosticNoteKind {
             Self::ExecutableEntrypointRequired => "executable_entrypoint_required",
             Self::EntrypointDirectiveRequiresExecutableProduct => "entrypoint_directive_requires_executable_product",
             Self::ProductEntryRequirements => "product_entry_requirements",
+            Self::TestEntryRequirements => "test_entry_requirements",
             Self::TestDirectiveRequirements => "test_directive_requirements",
             Self::UniqueTestIdentityRequired => "unique_test_identity_required",
             Self::PublicDependencyRequired => "public_dependency_required",
@@ -546,6 +550,7 @@ impl DiagnosticNoteKind {
             Self::WriteThroughBorrow => "write_through_borrow",
             Self::TakeOwnershipOrCopy => "take_ownership_or_copy",
             Self::BorrowUnsizedStorage => "borrow_unsized_storage",
+            Self::NullableTypeRequired => "nullable_type_required",
             Self::CheckActiveVariant => "check_active_variant",
             Self::CheckValuePresence => "check_value_presence",
             Self::FinishBeforeSynchronousEnd => "finish_before_synchronous_end",

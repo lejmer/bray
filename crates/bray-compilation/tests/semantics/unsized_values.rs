@@ -3,6 +3,7 @@
 use bray_diagnostics::{
     DiagnosticArgValue, DiagnosticKind, DiagnosticRelatedLocationKind, DiagnosticStoredTypeProblem,
 };
+use bray_messages::DiagnosticRenderer;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
 use super::support::fixtures::source_errors;
@@ -70,14 +71,48 @@ fn a_slice_or_a_view_cannot_be_taken_out_of_a_box() {
         "_ = counter.*;",
         "let taken = (counter.*, 1);",
         "let taken = [counter.*];",
+        "hold(counter.*);",
+        "hold(bytes.*);",
+        "compare(counter.*, 1);",
+        "either(bytes.*);",
     ] {
         let compilation = compilation(&format!(
-            "{DECLARATIONS} func take(pos counter: box view Counter, pos bytes: box[Heap] [u8]) {{ {body} }}"
+            r#"{DECLARATIONS}
+            func hold<T>(pos value: T) with(disposable<T>()) {{}}
+            func compare<T>(pos value: T, pos other: usize) with(T: Copyable) {{}}
+            func number(pos value: u32) {{}}
+            func flag(pos value: bool) {{}}
+            overload either = {{ number, flag }}
+            func take(pos counter: box view Counter, pos bytes: box[Heap] [u8]) {{ {body} }}"#
         ));
 
         let errors = compilation.check_diagnostics().errors().map(|error| error.kind());
 
         assert_eq!(Vec::from_iter(errors), [DiagnosticKind::CheckingUnsizedValue], "{body}");
+    }
+}
+
+#[test]
+fn the_error_about_a_value_without_a_fixed_size_names_it_as_written() {
+    for (value, message) in [
+        (
+            "held.counter.*",
+            "'held.counter.*' has the type view app.Counter, which has no fixed size",
+        ),
+        ("bytes[1..2]", "'bytes[1..2]' has the type [u8], which has no fixed size"),
+    ] {
+        let compilation = compilation(&format!(
+            "{DECLARATIONS} struct Held {{ counter: box view Counter; }}
+            func take(pos held: Held, pos bytes: [u8; 4]) {{ let taken = {value}; }}"
+        ));
+
+        let error = compilation
+            .check_diagnostics()
+            .errors()
+            .next()
+            .expect("the program has an error");
+
+        assert_eq!(DiagnosticRenderer::english().render(error).message(), message);
     }
 }
 

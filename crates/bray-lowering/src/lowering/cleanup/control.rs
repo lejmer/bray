@@ -46,8 +46,10 @@ pub(in crate::lowering) enum TerminalState {
 }
 
 impl<'unit> Lowerer<'unit> {
-    pub(in crate::lowering) fn finish_iteration_scope(
+    /// Ends the scope of an expression and goes on with its value.
+    pub(in crate::lowering) fn finish_expression_scope(
         &mut self,
+        scope: StorageScope,
         expression: bray_bound_tree::BoundExpressionId,
         mut lowered: crate::lowering::block::LoweredExpression,
     ) -> Result<crate::lowering::block::LoweredExpression, LoweringError> {
@@ -55,8 +57,8 @@ impl<'unit> Lowerer<'unit> {
             return Ok(lowered);
         };
 
-        if !self.scope_has_cleanup(StorageScope::Iteration(expression)) {
-            self.end_scopes(current, &[StorageScope::Iteration(expression)]);
+        if !self.scope_has_cleanup(scope) {
+            self.end_scopes(current, &[scope]);
 
             return Ok(lowered);
         }

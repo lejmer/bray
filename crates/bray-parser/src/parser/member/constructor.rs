@@ -3,9 +3,10 @@ use bray_syntax::{ConstructorMemberModifiersSyntax, SyntaxKind, TypeConstructorM
 use crate::parser::member::body::{MEMBER_ITEM_RECOVERY_KINDS, MEMBER_KEYWORD_RECOVERY_KINDS};
 use crate::parser::state::Parser;
 
-const TYPE_CONSTRUCTOR_MEMBER_START_KINDS: [SyntaxKind; 3] = [
+const TYPE_CONSTRUCTOR_MEMBER_START_KINDS: [SyntaxKind; 4] = [
     SyntaxKind::PublicKeyword,
     SyntaxKind::InternalKeyword,
+    SyntaxKind::ConstKeyword,
     SyntaxKind::TrustedKeyword,
 ];
 
@@ -60,6 +61,11 @@ impl Parser {
                 continue;
             }
 
+            if self.at(SyntaxKind::ConstKeyword) {
+                builder.push_const_token(self.expect(SyntaxKind::ConstKeyword));
+                continue;
+            }
+
             builder.push_trusted_token(self.expect(SyntaxKind::TrustedKeyword));
         }
 
@@ -93,7 +99,7 @@ impl Parser {
     }
 
     fn at_constructor_member_modifier(&mut self) -> bool {
-        self.at_visibility_modifier() || self.at(SyntaxKind::TrustedKeyword)
+        self.at_visibility_modifier() || self.at_any(&[SyntaxKind::ConstKeyword, SyntaxKind::TrustedKeyword])
     }
 
     fn consume_constructor_member_modifiers_for_scan(&mut self) {
@@ -116,7 +122,10 @@ mod tests {
 
     #[test]
     fn parser_parses_type_constructor_members() {
-        let source = concat!("module main; ", "struct Point { public trusted construct origin() -> Self {} }");
+        let source = concat!(
+            "module main; ",
+            "struct Point { public trusted const construct origin() -> Self {} }"
+        );
 
         let sources = source_store([source]);
         let result = parse_compilation_unit(&sources);
@@ -140,7 +149,7 @@ mod tests {
 
         assert_eq!(source_unit.full_text(), source);
 
-        assert_eq!(constructor.full_text(), "public trusted construct origin() -> Self {} ");
+        assert_eq!(constructor.full_text(), "public trusted const construct origin() -> Self {} ");
 
         assert_eq!(
             constructor
@@ -159,6 +168,14 @@ mod tests {
         );
 
         assert_eq!(
+            constructor
+                .constructor_member_modifiers()
+                .const_token()
+                .map(|token| token.kind()),
+            Some(SyntaxKind::ConstKeyword)
+        );
+
+        assert_eq!(
             constructor.identifier_token().map(|token| token.kind()),
             Some(SyntaxKind::IdentifierToken)
         );
@@ -168,7 +185,7 @@ mod tests {
 
     #[test]
     fn parser_scan_ahead_recognizes_constructor_members_without_consuming_tokens() {
-        let sources = source_store(["public trusted construct() -> Self {}"]);
+        let sources = source_store(["public const trusted construct() -> Self {}"]);
         let snapshot = source(&sources, 0);
 
         let mut parser = Parser::new(snapshot);
@@ -179,6 +196,23 @@ mod tests {
         let diagnostics = parser.finish();
 
         assert!(diagnostics.is_empty());
+    }
+
+    #[test]
+    fn parser_separates_const_constructors_from_constants() {
+        let source =
+            "module main; struct Point { const Id: Int = 1; const construct() -> Self {} const Next: Int = 2; }";
+
+        let sources = source_store([source]);
+        let result = parse_compilation_unit(&sources);
+
+        let source_unit = &result.syntax_tree().root().source_units()[0];
+        let declaration = source_unit.struct_declarations().next().expect("test source has a struct");
+        let body = declaration.struct_body().expect("test struct has a body");
+
+        assert_eq!(body.constant_declarations().count(), 2);
+        assert_eq!(body.type_constructor_member_declarations().count(), 1);
+        assert!(result.diagnostics().is_empty());
     }
 
     #[test]

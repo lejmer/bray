@@ -1,9 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundBlockId, BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundWalkControl,
-    BoundWalkEvent, BoundWalkOutcome, CheckedExpressionTypes, ExpressionTypeEntry, ExpressionTypeResult,
-    ExpressionTypeStatus, SelectedOperation, SemanticSelection, walk_bound_unit_view,
+    AnyBoundNodeId, BoundBlockId, BoundExpression, BoundExpressionId, BoundReferenceTarget,
+    BoundStructuredExpressionKind, BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, CheckedExpressionTypes,
+    ExpressionTypeEntry, ExpressionTypeResult, ExpressionTypeStatus, SelectedOperation, SemanticSelection,
+    walk_bound_unit_view,
 };
 use bray_symbols::{TypeData, TypeId};
 
@@ -48,6 +49,8 @@ pub(super) struct FinishedExpressionTypes {
     pub(super) conflicts: TypeConflicts,
     pub(super) unresolved: Vec<BoundExpressionId>,
     pub(super) callable_result_type: Option<TypeId>,
+    /// Each `none` with the type of its place, which has no `?`.
+    pub(super) absences: Vec<(BoundExpressionId, TypeId)>,
     /// The types that lambdas have by themselves, which can differ from their results.
     pub(super) lambda_types: BTreeMap<BoundExpressionId, TypeId>,
 }
@@ -421,7 +424,15 @@ where
         self.inference.revision() != before
     }
 
-    pub(super) fn finish(mut self) -> FinishedExpressionTypes {
+    /// Ends the inference with a type or an error for each expression.
+    pub(super) fn finish(mut self) -> SessionProgress<FinishedExpressionTypes> {
+        let absences = self.reject_absences();
+
+        // The error of a `none` explains why the expressions around it have no type.
+        if self.propagate().is_cancelled() {
+            return SessionProgress::Cancelled;
+        }
+
         let ordered_variables = self
             .expressions
             .iter()
@@ -436,13 +447,52 @@ where
         let (results, conflicts, unresolved) =
             self.inference.finish(&ordered_variables, |ty| contained_type(self.request, ty));
 
-        FinishedExpressionTypes {
+        SessionProgress::Complete(FinishedExpressionTypes {
             results,
             conflicts,
             unresolved,
+            absences,
             callable_result_type: self.callable_result_type,
             lambda_types,
+        })
+    }
+
+    /// Gives each `none` whose place has a type without `?` the error type, and returns it with the type of the place.
+    fn reject_absences(&mut self) -> Vec<(BoundExpressionId, TypeId)> {
+        let mut absences = Vec::new();
+
+        for &expression in &self.expressions {
+            let is_absence = matches!(
+                self.request.view().expression(expression),
+                Some(BoundExpression::Structured(structured))
+                    if structured.kind() == BoundStructuredExpressionKind::Absence
+            );
+
+            if !is_absence {
+                continue;
+            }
+
+            let Some(variable) = self.variables.get(&expression).copied() else {
+                continue;
+            };
+
+            if self.inference.evidence(variable).is_some() {
+                continue;
+            }
+
+            let Some(expected) = self.inference.unique_expectation(variable) else {
+                continue;
+            };
+
+            // A type with an error was reported where it is written.
+            if expected.ty != self.types.error {
+                absences.push((expression, expected.ty));
+            }
+
+            self.inference.add_evidence(variable, self.types.error, expression);
         }
+
+        absences
     }
 
     fn add_return_expectations(&mut self, result_type: TypeId) {

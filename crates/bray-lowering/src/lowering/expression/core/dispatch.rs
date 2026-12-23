@@ -31,8 +31,8 @@ impl Lowerer<'_> {
         let lowered = self.lower_expression_inner(id, current);
 
         let lowered = lowered.and_then(|lowered| {
-            if scope.is_some() {
-                self.finish_iteration_scope(id, lowered)
+            if let Some(scope) = scope {
+                self.finish_expression_scope(scope, id, lowered)
             } else {
                 Ok(lowered)
             }

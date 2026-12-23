@@ -298,7 +298,11 @@ mod tests {
     use bray_symbols::ProductKind;
     use bray_testing::{assert_goal_state_diagnostic_kind, assert_goal_state_diagnostics};
 
-    use crate::test_support::{compilation_with_product, diagnostic_kinds};
+    use crate::WorkerBudget;
+    use crate::test_support::{
+        compilation_with_product, compilation_with_sources_product_and_worker_budget, diagnostic_kinds,
+        diagnostic_source_fragments,
+    };
 
     #[test]
     fn explicit_async_entrypoint_is_selected_and_cached() {
@@ -398,6 +402,47 @@ mod tests {
                 && diagnostic.related_locations().len() == 1
                 && diagnostic.related_locations()[0].span() == duplicate_diagnostics[0].related_locations()[0].span()
         }));
+    }
+
+    /// Returns the source text that the errors of a product point at.
+    fn underlined(compilation: &crate::Compilation) -> Vec<String> {
+        diagnostic_source_fragments(compilation, product_semantics(compilation).diagnostics())
+            .into_iter()
+            .map(|(_, text)| text)
+            .collect()
+    }
+
+    #[test]
+    fn a_wrong_main_function_is_the_only_error() {
+        for (function, part) in [
+            ("func main(count: u32) {}", "(count: u32)"),
+            ("func main<T>() {}", "<T>"),
+            ("func main() -> bool { return true; }", "bool"),
+            ("const func main() {}", "const"),
+        ] {
+            let compilation = compilation_with_product(&format!("module app; {function}"), ProductKind::Executable);
+            let errors = product_semantics(&compilation).diagnostics();
+
+            assert_eq!(errors.len(), 1, "{function}");
+            assert_eq!(underlined(&compilation), [part], "{function}");
+        }
+    }
+
+    #[test]
+    fn a_main_function_that_is_no_entry_point_can_stand_next_to_one() {
+        let compilation = compilation_with_sources_product_and_worker_budget(
+            &[
+                "module app; func main() {}",
+                "module app.tools; func main(count: u32) {}",
+            ],
+            ProductKind::Executable,
+            WorkerBudget::serial(),
+        );
+
+        let semantics = product_semantics(&compilation);
+
+        assert_eq!(diagnostic_kinds(semantics.diagnostics()), []);
+        assert!(semantics.value().entrypoint().is_some());
     }
 
     #[test]
@@ -622,7 +667,7 @@ mod tests {
     }
 
     #[test]
-    fn generic_entrypoints_report_the_actual_parameter_count() {
+    fn generic_entrypoints_report_the_parameter_list() {
         let compilation = compilation_with_product(
             concat!("module app;\n", "\n", "@entrypoint\n", "func start<T>()\n", "{\n", "}\n",),
             ProductKind::Executable,
@@ -634,19 +679,13 @@ mod tests {
 
         assert_goal_state_diagnostic_kind(semantics.diagnostics(), DiagnosticKind::CheckingEntryCannotBeGeneric);
 
-        let generic = semantics
-            .diagnostics()
-            .by_kind(DiagnosticKind::CheckingEntryCannotBeGeneric)
-            .next()
-            .unwrap_or_else(|| panic!("generic entry diagnostic must be produced"));
-
-        assert_eq!(generic.args(), &[DiagnosticArg::actual_count(1)]);
+        assert_eq!(underlined(&compilation), ["<T>"]);
         assert!(semantics.value().entrypoint().is_none());
         assert!(semantics.value().is_recovered());
     }
 
     #[test]
-    fn entrypoint_parameters_report_the_actual_parameter_count() {
+    fn entrypoint_parameters_report_the_parameter_list() {
         let compilation = compilation_with_product(
             concat!(
                 "module app;\n",
@@ -665,13 +704,7 @@ mod tests {
 
         assert_goal_state_diagnostic_kind(semantics.diagnostics(), DiagnosticKind::CheckingEntryCannotTakeParameters);
 
-        let parameters = semantics
-            .diagnostics()
-            .by_kind(DiagnosticKind::CheckingEntryCannotTakeParameters)
-            .next()
-            .unwrap_or_else(|| panic!("entry parameter diagnostic must be produced"));
-
-        assert_eq!(parameters.args(), &[DiagnosticArg::actual_count(1)]);
+        assert_eq!(underlined(&compilation), ["(pos value: i32)"]);
         assert!(semantics.value().entrypoint().is_none());
         assert!(semantics.value().is_recovered());
     }
@@ -704,6 +737,7 @@ mod tests {
             .unwrap_or_else(|| panic!("entry result diagnostic must be produced"));
 
         assert_eq!(result.args(), &[DiagnosticArg::actual_type(DiagnosticType::Boolean)]);
+        assert_eq!(underlined(&compilation), ["bool"]);
 
         assert!(semantics.value().entrypoint().is_none());
         assert!(semantics.value().is_recovered());

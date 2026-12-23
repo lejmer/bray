@@ -77,8 +77,8 @@ trusted internal func initialize_domain(
             owners = core.atomic.initialize<usize>(1),
             pins = core.atomic.initialize<usize>(1),
             completion = core.atomic.initialize<u32>(0),
-            workers = std.sync.Once<bray.runtime.bootstrap.worker.Reference>.empty(),
-            deadlines = std.sync.Once<bray.runtime.bootstrap.deadline.Reference>.empty(),
+            workers = std.sync.Once<bray.runtime.bootstrap.worker.Reference>(),
+            deadlines = std.sync.Once<bray.runtime.bootstrap.deadline.Reference>(),
             failure = std.sync.SpinLock<bray.runtime.bootstrap.worker.Failure>(
                 bray.runtime.bootstrap.worker.no_failure()
             )
@@ -101,9 +101,9 @@ trusted internal func domain(pos owner: &Reference) -> &Domain
     ensures(
         trusted retained(owner = owner),
         trusted bray.runtime.bootstrap.task.arena_retained(owner = &result.arena),
-        trusted std.sync.once.valid(&result.workers.prepared.instance),
-        trusted std.sync.once.valid(&result.deadlines.prepared.instance),
-        trusted std.sync.spin_lock.valid(&result.failure.prepared.instance),
+        trusted std.sync.once.valid(&result.workers.instance),
+        trusted std.sync.once.valid(&result.deadlines.instance),
+        trusted std.sync.spin_lock.valid(&result.failure.instance),
         trusted native_configuration(owner = &result.configuration)
     )
     executes(pure, total)

@@ -39,7 +39,7 @@ struct Options
     escaping: Escaping;
 
     /// Creates formatting options with ordinary defaults and selected overrides.
-    construct(
+    const construct(
         radix: Radix = Radix.Decimal,
         precision: usize? = none,
         width: usize = 0,
@@ -60,7 +60,7 @@ struct Options
     }
 }
 
-internal func default_options() -> Options
+internal const func default_options() -> Options
 {
     return Options();
 }

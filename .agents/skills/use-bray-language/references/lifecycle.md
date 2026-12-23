@@ -80,6 +80,8 @@ func create_connections(pos endpoint: &Endpoint, pos handle: Handle) -> Result<C
 
 `construct(...)` is the primary [constructor](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/construction.md) and is selected through `Connection(...)`. `construct detached(...)` is a named constructor and is selected through `Connection.detached(...)`. A constructor is synchronous, has no receiver or `self` binding, and returns `Self` or `Result<Self, E>`.
 
+A constructor declared with `const construct` can also run at compile time, under the same rules as a `const func`. A static or a constant can then use it directly, as in `static TOTAL: std.sync.Mutex<i32> = std.sync.Mutex<i32>(0);`. `const` is always written, never inferred.
+
 Defaults and represented parts are initialized before the value becomes observable as a complete value. If construction exits through `Result.Error`, panic, or cancellation, Bray resolves only the temporaries, capabilities, and represented parts that were initialized before the exit.
 
 ## Finalization and destruction

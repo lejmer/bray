@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
@@ -105,13 +106,17 @@ impl BodyPremises<'_> {
                     self.add_candidate(merge, bound, true, &mut candidates);
                 }
 
-                goals.extend(
-                    candidates
-                        .facts
-                        .iter()
-                        .filter(|(_, holds)| *holds)
-                        .map(|(fact, _)| fact.clone()),
-                );
+                for (fact, _) in candidates.facts.iter().filter(|(_, holds)| *holds) {
+                    goals.push(fact.clone());
+
+                    // What the loop says about each element, the merges inside of it establish for the one of the round.
+                    goals.extend(
+                        merge
+                            .edges
+                            .iter()
+                            .filter_map(|(_, values)| on_edge(fact, values.iter()).of_round(fact)),
+                    );
+                }
             }
 
             if !candidates.facts.is_empty() {
@@ -140,7 +145,7 @@ impl BodyPremises<'_> {
                     let mut facts = self.after_edge(&known, *from, merge.block);
 
                     for (established, candidate) in established.iter_mut().zip(&*candidates) {
-                        *established = *established && self.holds_on_edge(&mut facts, values, candidate);
+                        *established = *established && self.holds_on_edge(&mut facts, merge, values, candidate);
                     }
                 }
 
@@ -171,14 +176,24 @@ impl BodyPremises<'_> {
         Ok(known)
     }
 
-    /// Whether an edge into a merge establishes a condition over the names that paths meet with there.
-    fn holds_on_edge(&self, facts: &mut Facts, values: &MetValues, (condition, holds): &Fact) -> bool {
-        let condition = replace(condition, &|term| {
-            values.iter().find(|(name, _)| name == term).map(|(_, value)| value.clone())
-        });
+    /// Whether an edge into a merge establishes a condition over the names that paths meet with there. What a loop says
+    /// about each element that it visited needs what the end of a round establishes for the element of that round.
+    fn holds_on_edge(&self, facts: &mut Facts, merge: &Merge, values: &MetValues, (at_start, holds): &Fact) -> bool {
+        let condition = on_edge(at_start, values.iter());
 
-        !condition.contains_unknown()
-            && (self.decide(facts, &condition) == Some(*holds) || facts.contradict(&self.groups))
+        if condition.contains_unknown() {
+            return false;
+        }
+
+        if self.decide(facts, &condition) == Some(*holds) || facts.contradict(&self.groups) {
+            return true;
+        }
+
+        let of_round = (merge.starts_loop && *holds).then(|| condition.of_round(at_start)).flatten();
+
+        of_round.is_some_and(|of_round| {
+            self.prove(facts, &of_round) && facts.add(&(of_round, true)) && self.prove(facts, &condition)
+        })
     }
 
     /// Adds what the body has to prove, as it is and for the values that changed variables have at a merge. A goal about
@@ -231,8 +246,8 @@ impl BodyPremises<'_> {
     }
 
     /// Returns how the integers that change in each loop compare to what they are on the entry into it, and to each other
-    /// given their distance there. A loop that only counts up, for example, keeps that the count is at
-    /// least what it started with.
+    /// given their distance there. A loop that only counts up, for example, keeps that the count is at least what it
+    /// started with. It also keeps what it established for each element that it visited.
     ///
     /// Only the integers that a goal speaks of matter, and those that the conditions of the loop test.
     fn integer_bounds(
@@ -255,13 +270,29 @@ impl BodyPremises<'_> {
             block.start.iter().chain(operations).for_each(|fact| results.add(fact));
         }
 
+        // What a loop has to establish in each round, a loop inside it can establish.
+        let mut goals = Cow::Borrowed(goals);
+
         for merge in merges.iter().filter(|merge| merge.starts_loop) {
             let position = self.facts.position(merge.block);
             let conditions = self.loop_conditions(merge);
 
             for (_, values) in merge.edges.iter().filter(|(from, _)| self.facts.position(*from) < position) {
-                let wanted = self.changing_integers(values, goals, &results);
+                let wanted = self.changing_integers(values, &goals, &results);
                 let tested = self.changing_integers(values, &conditions, &results);
+
+                let indices = element_indices(merges, &tested);
+                let rounds = self.round_goals(values, &goals, indices.keys());
+
+                bounds.entry(merge.block).or_default().extend(self.visited_elements(
+                    values,
+                    &goals,
+                    conditions.iter().chain(&rounds),
+                    &tested,
+                    &indices,
+                ));
+
+                goals.to_mut().extend(rounds);
 
                 for (name, value) in wanted.iter().chain(&tested) {
                     let operators = [BoundOperator::LessEqual, BoundOperator::GreaterEqual];
@@ -281,6 +312,87 @@ impl BodyPremises<'_> {
         }
 
         bounds
+    }
+
+    /// Returns what one round of a loop has to establish about its element for the goals to hold, where the element can
+    /// have any of these indices.
+    fn round_goals<'index>(
+        &self,
+        values: &MetValues,
+        goals: &[ExecutionCondition],
+        indices: impl Iterator<Item = &'index ExecutionCondition>,
+    ) -> Vec<ExecutionCondition> {
+        let goals = goals.iter().map(|goal| at_merge(goal, values)).collect::<BTreeSet<_>>();
+
+        indices
+            .flat_map(|index| {
+                goals.iter().flat_map(|goal| {
+                    let ranges = goal.ranges().into_iter().filter_map(|range| range.for_integer(index));
+
+                    ranges.chain(goal.with_index(index))
+                })
+            })
+            .filter(|goal| !goal.contains_unknown())
+            .collect()
+    }
+
+    /// Returns what the goals and the tests of a loop say about each element that the loop has visited, for the integers
+    /// that the loop counts.
+    fn visited_elements<'test>(
+        &self,
+        values: &MetValues,
+        goals: &[ExecutionCondition],
+        tests: impl Iterator<Item = &'test ExecutionCondition> + Clone,
+        counters: &BTreeMap<ExecutionCondition, ExecutionCondition>,
+        indices: &BTreeMap<ExecutionCondition, ExecutionCondition>,
+    ) -> Vec<ExecutionCondition> {
+        let ranges = goals
+            .iter()
+            .flat_map(ExecutionCondition::ranges)
+            .map(|range| at_merge(range, values))
+            .collect::<BTreeSet<_>>();
+
+        let mut visited = indices
+            .iter()
+            .flat_map(|(index, first)| ranges.iter().flat_map(|range| range.visited(index, first)))
+            .collect::<Vec<_>>();
+
+        for (counter, first) in counters {
+            let Some(ty) = self.groups.types().type_of(counter) else {
+                continue;
+            };
+
+            visited.extend(
+                tests
+                    .clone()
+                    .flat_map(|test| [test.clone(), not(test.clone())])
+                    .filter_map(|test| test.for_visited(counter, first, ty)),
+            );
+        }
+
+        visited.retain(|condition| !condition.contains_unknown());
+
+        // A loop can also remember in a flag whether each element passed its test.
+        let flags = values
+            .iter()
+            .filter(|(name, _)| self.groups.types().is_boolean(name))
+            .flat_map(|(name, first)| match first.kind() {
+                ExecutionConditionKind::Boolean(true) => vec![not(name.clone())],
+                ExecutionConditionKind::Boolean(false) => vec![name.clone()],
+                _ => vec![not(name.clone()), name.clone()],
+            });
+
+        let flagged = flags
+            .flat_map(|flag| {
+                visited.iter().map(move |condition| {
+                    ExecutionCondition::operation(BoundOperator::LogicalOr, vec![flag.clone(), condition.clone()])
+                })
+            })
+            .collect::<Vec<_>>();
+
+        visited.extend(flagged);
+
+        visited
     }
 
     /// Returns the integers that some conditions speak of among the values that an edge brings into a loop and their
@@ -473,6 +585,34 @@ fn payload_owners(condition: &ExecutionCondition) -> BTreeSet<(UnionVariantSymbo
     owners
 }
 
+/// Returns the indices that the element of a round can have, with what they are in the first round. Those are the
+/// `counters` of the loop, and what the body calculates from them to change an element.
+fn element_indices(
+    merges: &[Merge],
+    counters: &BTreeMap<ExecutionCondition, ExecutionCondition>,
+) -> BTreeMap<ExecutionCondition, ExecutionCondition> {
+    let mut indices = counters.clone();
+
+    let mut pending = merges
+        .iter()
+        .flat_map(|merge| merge.edges.iter().flat_map(|(_, values)| values.iter().map(|(_, value)| value)))
+        .collect::<Vec<_>>();
+
+    while let Some(value) = pending.pop() {
+        if let ExecutionConditionKind::Updated { index, .. } = value.kind() {
+            let first = replace(index, &|part| counters.get(part).cloned());
+
+            if first != **index {
+                indices.entry(index.as_ref().clone()).or_insert(first);
+            }
+        }
+
+        pending.extend(value.children());
+    }
+
+    indices
+}
+
 /// Returns what the conditions that a merge may keep say on the paths that bring a value that another merge met with.
 fn on_edges(merge: &Merge, facts: &[Fact], met: &HashSet<ExecutionCondition>) -> Vec<ExecutionCondition> {
     let edges = merge
@@ -486,14 +626,22 @@ fn on_edges(merge: &Merge, facts: &[Fact], met: &HashSet<ExecutionCondition>) ->
         .iter()
         .flat_map(|(condition, _)| {
             edges.iter().filter_map(move |values| {
-                let on_edge = replace(condition, &|term| {
-                    values.iter().find(|(name, _)| name == term).map(|(_, value)| value.clone())
-                });
+                let on_edge = on_edge(condition, values.iter().copied());
 
                 (on_edge != *condition && !on_edge.contains_unknown()).then_some(on_edge)
             })
         })
         .collect()
+}
+
+/// Returns a condition with the values that an edge brings for the names that paths meet with.
+fn on_edge<'values>(
+    condition: &ExecutionCondition,
+    values: impl Iterator<Item = &'values (ExecutionCondition, ExecutionCondition)> + Clone,
+) -> ExecutionCondition {
+    replace(condition, &|term| {
+        values.clone().find(|(name, _)| name == term).map(|(_, value)| value.clone())
+    })
 }
 
 /// Returns what one of the values that paths meet with, or a field of one, is on the edge that brings these values.

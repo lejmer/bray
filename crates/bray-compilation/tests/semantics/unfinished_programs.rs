@@ -119,6 +119,16 @@ fn a_constant_that_needs_broken_code_gets_only_the_error_of_that_code() {
         ("const N: Missing = 1;", unresolved),
         ("const N: Missing = [7; 3];", unresolved),
         ("const M: Missing = 1; const N: i32 = M + 1;", unresolved),
+        ("static N: Missing = 1;", unresolved),
+        ("const M: Missing = 1; static N: i32 = M + 1;", unresolved),
+        (
+            "const func count<const N: Missing>() -> usize { return 1; } static N: usize = count<3>();",
+            unresolved,
+        ),
+        (
+            "impl ItemCapacity = Item(Capacity) {} static N: usize = capacity<Item>();",
+            missing_constant,
+        ),
         (
             "const func count<const N: Missing>() -> usize { return 1; } const N: usize = count<3>();",
             unresolved,

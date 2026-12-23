@@ -195,6 +195,7 @@ impl Compilation {
 
             if let AnySymbolId::Static(declaration) = owner {
                 sources.push(self.static_instance_template(declaration)?.diagnostics().clone());
+                sources.push(self.static_initial_value_diagnostics(declaration, cancellation)?);
 
                 return Ok((bound, sources));
             }

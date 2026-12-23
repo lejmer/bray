@@ -350,6 +350,38 @@ pub enum TypeExpressionTemplate {
 }
 
 impl TypeExpressionTemplate {
+    /// Replaces the promises of body execution in a callable type.
+    ///
+    /// # Panics
+    ///
+    /// Panics when this is no callable type.
+    pub fn with_body_execution_properties(
+        self,
+        semantic_values: &crate::SemanticValueStore,
+        properties: Vec<crate::ExecutionProperty>,
+    ) -> Result<Self, crate::SemanticValueStoreError> {
+        match self {
+            Self::Callable(callable) => {
+                let phases = callable.phase_behaviors().clone().with_execution_properties(properties);
+
+                Ok(Self::Callable(callable.with_phase_behaviors(phases)))
+            }
+            Self::Resolved(ty) => {
+                let crate::TypeData::Callable(callable) = semantic_values.type_data(ty) else {
+                    panic!("promises about execution belong to a callable type");
+                };
+
+                let phases = callable.phase_behaviors().clone().with_execution_properties(properties);
+                let callable = callable.clone().with_phase_behaviors(phases);
+
+                semantic_values
+                    .intern_type(crate::TypeData::Callable(callable))
+                    .map(Self::Resolved)
+            }
+            other => panic!("promises about execution belong to a callable type, not {other:?}"),
+        }
+    }
+
     /// Returns this template category's stable machine-readable name.
     pub const fn kind_name(&self) -> &'static str {
         match self {

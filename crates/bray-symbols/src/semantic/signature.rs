@@ -260,6 +260,17 @@ impl CallableSignatureTemplate {
         }
     }
 
+    /// Replaces the promises of body execution.
+    pub fn with_body_execution_properties(
+        mut self,
+        semantic_values: &SemanticValueStore,
+        properties: Vec<crate::ExecutionProperty>,
+    ) -> Result<Self, crate::SemanticValueStoreError> {
+        self.callable_type = self.callable_type.with_body_execution_properties(semantic_values, properties)?;
+
+        Ok(self)
+    }
+
     /// Returns the callable execution mode carried by this signature.
     pub fn execution(
         &self,

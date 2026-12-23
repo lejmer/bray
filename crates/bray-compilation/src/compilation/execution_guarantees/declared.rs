@@ -8,10 +8,10 @@ use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AccessClauses, AnySymbolId, CallableConstness, CallableContractClause, CallableContractsQuery,
-    CallableDefinitionId, CallableExecutionContract, CallableExecutionDomain, CallableInstanceData,
-    CallableSignatureQuery, CallableSymbolId, ConditionalExecutionContract, ConstantBinaryOperation, ConstantTermData,
-    ConstantTermId, ProofOutcome, SymbolOrdinal, SymbolOrigin, SymbolQueryRequest, TypeData,
+    AccessClauses, AnySymbolId, CallableContractClause, CallableContractsQuery, CallableDefinitionId,
+    CallableExecutionContract, CallableExecutionDomain, CallableInstanceData, CallableSignatureQuery, CallableSymbolId,
+    ConditionalExecutionContract, ConstantBinaryOperation, ConstantTermData, ConstantTermId, ProofOutcome,
+    SymbolOrdinal, SymbolOrigin, SymbolQueryRequest, TypeData,
 };
 
 use crate::compilation::binder::{
@@ -397,10 +397,9 @@ impl Compilation {
         let declaration = self.execution_declaration(owner, cancellation)?;
         let inputs = self.execution_callable_inputs(symbol, cancellation)?;
 
-        // A `const` callable is pure and total wherever it can be called.
-        let constant = match CallableDefinitionId::try_new(symbol) {
-            Some(definition) => self.declares_constant_callable(definition, cancellation)?,
-            None => false,
+        let implied = match CallableDefinitionId::try_new(symbol) {
+            Some(definition) => self.implied_execution_properties(definition, cancellation)?,
+            None => &[],
         };
 
         let mut domains = Vec::new();
@@ -416,8 +415,8 @@ impl Compilation {
                 .map(|property| property.property)
                 .collect::<BTreeSet<_>>();
 
-            if constant && domain.guards.is_empty() {
-                properties.extend(CallableConstness::Constant.execution_properties());
+            if domain.guards.is_empty() {
+                properties.extend(implied);
             }
 
             // A domain without properties, postconditions or clauses promises nothing.

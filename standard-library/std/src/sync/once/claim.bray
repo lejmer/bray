@@ -12,11 +12,11 @@ impl Once<T>
     internal trusted func claim() -> std.sync.once.Attempt<T>?
         ensures(
             result matches none || trusted std.sync.once.acquired(std.sync.once.marker<T>(&result)),
-            !(result matches none) || trusted std.sync.once.ready(&self.prepared.instance),
+            !(result matches none) || trusted std.sync.once.ready(&self.instance),
         )
         uses(intrinsic)
     {
-        let state = self.state();
+        let state = &self.state;
 
         // The address of the thread's own static tells the threads apart.
         let owner = trusted core.target.expose_address<core.atomic.Atomic<u8>>(

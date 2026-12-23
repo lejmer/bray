@@ -37,6 +37,29 @@ Field and payload mutability controls post-initialization mutation.
 
 It does not restrict initialization of represented parts during construction.
 
+A constructor can be declared with the `const` modifier. It then follows the rules of
+[const functions](../callables/const-functions.md), and a call to it is valid wherever a call to a const function with
+the same contract and result is valid.
+
+```bray
+struct Pool
+{
+    connections: usize;
+
+    const construct(connections: usize = 100) -> Self
+    {
+        return { connections = connections };
+    }
+}
+
+static POOL: Pool = Pool();
+```
+
+A **const construction** creates a value in constant-evaluation context. It is one of:
+
+- a construction expression whose parts, including the defaults it uses, are constant expressions,
+- a call to a `const` constructor or another `const` callable that returns the value.
+
 Constructors can be trusted when they use trusted implementation capabilities or expose trusted caller obligations.
 
 Trusted constructor behavior follows [trusted implementation

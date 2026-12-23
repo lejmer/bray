@@ -1095,20 +1095,22 @@ mod tests {
 
     #[test]
     fn boolean_folds_pass_their_argument_like_a_call_argument() {
-        let fold = |first: &str, second: &str| {
+        let fold = |modifier: &str, first: &str, second: &str| {
             compilation(&format!(
-                "module app; func run() -> bool {{ let values = {{ each item in 0..3 {{ yield item > 0; }} }}; \
+                "module app; {modifier}func run() -> bool {{ let values = {{ each item in 0..3 {{ yield item > 0; }} }}; \
                  return all({first}) || any({second}); }}"
             ))
         };
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            fold("values", "values").check_diagnostics(),
-            DiagnosticKind::CheckingUseOfMovedStorage,
-        );
+        for modifier in ["", "const "] {
+            bray_testing::assert_goal_state_diagnostic_kind(
+                fold(modifier, "values", "values").check_diagnostics(),
+                DiagnosticKind::CheckingUseOfMovedStorage,
+            );
+        }
 
         for (first, second) in [("&values", "&values"), ("&values", "values")] {
-            let borrowed = fold(first, second);
+            let borrowed = fold("", first, second);
 
             assert!(
                 !borrowed.check_diagnostics().has_errors(),

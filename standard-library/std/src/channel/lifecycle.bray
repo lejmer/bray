@@ -40,7 +40,7 @@ internal struct PendingValue<T>
 internal struct WaitRegistration<T>
     requires(
         !self.active || trusted std.channel.owner.valid(&self.instance) && trusted std.sync.spin_lock.valid(
-            &self.shared.state.prepared.instance
+            &self.shared.state.instance
         ) && trusted std.channel.owner.valid(&self.shared.instance)
     )
 {
@@ -80,13 +80,13 @@ internal struct WaitRegistration<T>
 }
 
 internal struct ChannelWaitWake<T>
-    requires(!self.active || trusted std.sync.spin_lock.valid(&self.shared.state.prepared.instance))
+    requires(!self.active || trusted std.sync.spin_lock.valid(&self.shared.state.instance))
 {
     shared: &ChannelCore<T>;
     mut active: bool;
 
     trusted construct(pos shared: &ChannelCore<T>) -> Self
-        requires(trusted std.sync.spin_lock.valid(&shared.state.prepared.instance))
+        requires(trusted std.sync.spin_lock.valid(&shared.state.instance))
     {
         return
         {
@@ -117,12 +117,12 @@ internal struct ChannelWaitWake<T>
 
 trusted internal func register_waiter<T>(pos shared: &ChannelCore<T>, pos kind: WaiterKind) -> WaitRegistration<T>
     requires(
-        trusted std.sync.spin_lock.valid(&shared.state.prepared.instance),
+        trusted std.sync.spin_lock.valid(&shared.state.instance),
         trusted std.channel.owner.valid(&shared.instance)
     )
     ensures(
         trusted std.channel.owner.valid(&result.instance),
-        trusted std.sync.spin_lock.valid(&result.shared.state.prepared.instance),
+        trusted std.sync.spin_lock.valid(&result.shared.state.instance),
         trusted std.channel.owner.valid(&result.shared.instance)
     )
 {
@@ -156,13 +156,10 @@ trusted internal func register_waiter<T>(pos shared: &ChannelCore<T>, pos kind: 
 // Returns the message of a sender whose rendezvous no receive took.
 trusted internal func withdraw_waiter<T>(pos shared: &ChannelCore<T>, pos ticket: usize, pos kind: WaiterKind) -> T?
     requires(
-        trusted std.sync.spin_lock.valid(&shared.state.prepared.instance),
+        trusted std.sync.spin_lock.valid(&shared.state.instance),
         trusted std.channel.owner.valid(&shared.instance)
     )
-    ensures(
-        trusted std.sync.spin_lock.valid(&shared.state.prepared.instance),
-        trusted std.channel.owner.valid(&shared.instance)
-    )
+    ensures(trusted std.sync.spin_lock.valid(&shared.state.instance), trusted std.channel.owner.valid(&shared.instance))
 {
     let message: T? =
     {
@@ -212,7 +209,7 @@ trusted internal func withdraw_waiter<T>(pos shared: &ChannelCore<T>, pos ticket
 // Suspends until a change of the channel signals the event that the waiter recorded, or until cancellation.
 trusted internal async func wait_for_change<T>(pos shared: &ChannelCore<T>, pos event: &std.task.TaskEvent)
     with(transferable<T>(), self_contained<T>())
-    requires(trusted std.sync.spin_lock.valid(&shared.state.prepared.instance))
+    requires(trusted std.sync.spin_lock.valid(&shared.state.instance))
 {
     let mut wake: ChannelWaitWake<T> = trusted internal ChannelWaitWake<T>(shared);
 
@@ -226,7 +223,7 @@ trusted internal async func wait_for_change<T>(pos shared: &ChannelCore<T>, pos 
 
 // Wakes every waiting operation of the channel, so that each one checks it again.
 trusted internal func notify_channel<T>(pos shared: &ChannelCore<T>)
-    requires(trusted std.sync.spin_lock.valid(&shared.state.prepared.instance))
+    requires(trusted std.sync.spin_lock.valid(&shared.state.instance))
 {
     let mut state = shared.state.lock();
     let channel: &mut ChannelState<T> = state.get();
@@ -253,10 +250,7 @@ trusted internal func channel_owner_pointer<T>(pos owner: &std.channel.owner.Own
 
 trusted internal func channel_core<T>(pos owner: &std.channel.owner.Owner<T>) -> &ChannelCore<T>
     requires(trusted std.channel.owner.access(&owner.instance))
-    ensures(
-        trusted std.sync.spin_lock.valid(&result.state.prepared.instance),
-        trusted std.channel.owner.valid(&result.instance)
-    )
+    ensures(trusted std.sync.spin_lock.valid(&result.state.instance), trusted std.channel.owner.valid(&result.instance))
     uses(raw_memory, unchecked_alias)
 {
     let pointer: DataPointer<ChannelCore<T>> = trusted internal channel_owner_pointer<T>(owner);
@@ -296,7 +290,7 @@ trusted internal func all_senders_closed<T>(pos shared: &ChannelCore<T>) -> bool
 }
 
 trusted internal func release_sender<T>(pos shared: &ChannelCore<T>)
-    requires(trusted std.sync.spin_lock.valid(&shared.state.prepared.instance))
+    requires(trusted std.sync.spin_lock.valid(&shared.state.instance))
 {
     _ = core.atomic.fetch_sub<usize, 3>(&shared.senders, 1);
 
@@ -306,7 +300,7 @@ trusted internal func release_sender<T>(pos shared: &ChannelCore<T>)
 // Returns the queued messages, which the receiver ends.
 trusted internal func release_receiver<T>(pos shared: &ChannelCore<T>) -> (std.memory.RawBuffer<T>)?
     requires(
-        trusted std.sync.spin_lock.valid(&shared.state.prepared.instance),
+        trusted std.sync.spin_lock.valid(&shared.state.instance),
         trusted std.channel.owner.valid(&shared.instance)
     )
 {

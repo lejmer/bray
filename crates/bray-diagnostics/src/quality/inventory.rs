@@ -1163,8 +1163,18 @@ impl DiagnosticKind {
                 note_components!(&[StorageAccess], DiagnosticNoteKind::TakeOwnershipOrCopy),
             ),
             Self::CheckingUnsizedValue => Self::quality_source(
-                &[StorageAccess],
-                note_components!(&[StorageAccess], DiagnosticNoteKind::BorrowUnsizedStorage),
+                &[TokenText, ActualType],
+                note_components!(&[TokenText, ActualType], DiagnosticNoteKind::BorrowUnsizedStorage),
+            ),
+            Self::CheckingAbsentValueWithoutNullableType => Self::quality_source(
+                &[ExpectedType],
+                &[
+                    DiagnosticComponentContract::PrimaryMessage { args: &[ExpectedType] },
+                    DiagnosticComponentContract::Note {
+                        kinds: &[DiagnosticNoteKind::NullableTypeRequired],
+                        args: &[ExpectedType],
+                    },
+                ],
             ),
             Self::CheckingInactiveUnionPayload => Self::quality_source(
                 &[StorageAccess],
@@ -1458,21 +1468,31 @@ impl DiagnosticKind {
                     DiagnosticNoteKind::ExecutableEntrypointRequired
                 ),
             ),
-            Self::CheckingEntryCannotBeGeneric | Self::CheckingEntryCannotTakeParameters => Self::quality_source(
-                &[ActualCount],
-                note_components!(&[ActualCount], DiagnosticNoteKind::ProductEntryRequirements),
+            Self::CheckingEntryCannotBeGeneric
+            | Self::CheckingEntryCannotTakeParameters
+            | Self::CheckingEntryCannotBeConstant
+            | Self::CheckingEntryCannotRequireTrust => Self::quality_source(
+                &[],
+                note_components!(
+                    &[],
+                    [
+                        DiagnosticNoteKind::ProductEntryRequirements,
+                        DiagnosticNoteKind::TestEntryRequirements
+                    ]
+                ),
             ),
-            Self::CheckingInvalidEntrypointResult | Self::CheckingInvalidTestResult => Self::quality_source(
+            Self::CheckingInvalidEntrypointResult => Self::quality_source(
                 &[ActualType],
                 note_components!(&[ActualType], DiagnosticNoteKind::ProductEntryRequirements),
+            ),
+            Self::CheckingInvalidTestResult => Self::quality_source(
+                &[ActualType],
+                note_components!(&[ActualType], DiagnosticNoteKind::TestEntryRequirements),
             ),
             Self::CheckingInvalidTestEntryDirective | Self::CheckingInvalidTestModuleDirective => Self::quality_source(
                 &[ActualCount, TokenText],
                 note_components!(&[ActualCount, TokenText], DiagnosticNoteKind::TestDirectiveRequirements),
             ),
-            Self::CheckingEntryCannotBeConstant | Self::CheckingEntryCannotRequireTrust => {
-                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::ProductEntryRequirements))
-            }
             Self::CheckingExportDependsOnInternalDeclaration => Self::quality_source(
                 &[InterfaceSymbolIdentity],
                 related_note_components!(

@@ -105,10 +105,11 @@ restricted constant-evaluation context.
 A constant declaration destination requires a freely materializable constant value and therefore rejects unique runtime
 identity, runtime-owned resource state, finalization obligations, destructor side effects, and mutable storage identity.
 
-A static initializer destination materializes one owned runtime storage instance. It can therefore construct a type with
-stable runtime identity or lifecycle behavior when the selected const construction creates a complete representational
-state without executing runtime work, acquiring a runtime resource, or performing cleanup. The resulting lifecycle
-obligations attach to the static owner rather than to constant evaluation.
+A static initializer destination materializes one owned runtime storage instance. It can therefore hold a type with
+stable runtime identity or lifecycle behavior. The initializer creates that value by
+[const construction](../lifecycle/construction.md), without executing runtime work, acquiring a runtime resource, or
+performing cleanup. The resulting lifecycle obligations, and the cleanup capacity they require, belong to the static
+owner rather than to constant evaluation.
 
 Constant evaluation is not a macro system, source rewriting system, or separate compile-time language.
 

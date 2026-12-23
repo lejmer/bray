@@ -86,7 +86,7 @@ A Rust program can keep a shared count in a static mutex:
 static TOTAL: Mutex<i32> = Mutex::new(0);
 ```
 
-Bray has a mutex too, but its constructor isn't a `const func`, so it can't initialize a static directly. We wrap it in `std.sync.Once`, which creates the value the first time somebody asks for it. It does the job of Rust's `OnceLock`. Add this import below `using std.io;`:
+Bray can do the same. Add this import below `using std.io;`:
 
 ```bray
 using std.sync;
@@ -95,20 +95,11 @@ using std.sync;
 Then add the total and the functions that use it:
 
 ```bray
-static TOTAL: std.sync.Once<std.sync.Mutex<i32>> =
-{
-    prepared = std.sync.Once<std.sync.Mutex<i32>>.prepare(),
-};
-
-func new_total() -> std.sync.Mutex<i32>
-{
-    return std.sync.Mutex<i32>(0);
-}
+static TOTAL: std.sync.Mutex<i32> = std.sync.Mutex<i32>(0);
 
 func deliver(pos state: i32)
 {
-    let total: &std.sync.Mutex<i32> = TOTAL.get_or_init(new_total);
-    let mut guard: std.sync.MutexGuard<i32> = total.lock();
+    let mut guard: std.sync.MutexGuard<i32> = TOTAL.lock();
 
     guard.get_mut().* += state;
     guard.keep();
@@ -116,7 +107,7 @@ func deliver(pos state: i32)
 
 func delivered() -> i32
 {
-    let guard: std.sync.MutexGuard<i32> = TOTAL.get_or_init(new_total).lock();
+    let guard: std.sync.MutexGuard<i32> = TOTAL.lock();
 
     return guard.get().*;
 }
@@ -143,6 +134,8 @@ Run `bray run`. The new line is:
 Seven sacks delivered
 ```
 
+A static gets its first value before the program runs, so whatever creates that value has to work at compile time. The constructor of `Mutex` does, because it's declared as `const construct`, which is the constructor's version of Rust's `const fn new`. For a value that has to wait until the program runs, there's `std.sync.Once`, which does the job of Rust's `OnceLock`.
+
 A static can't be changed directly, and Bray has no `static mut` to regret later. The mutex is what makes the change valid. `lock()` blocks the thread until it's our turn and returns a guard. `guard.get()` lends us the value to read, and `.*` reaches the number behind the borrow. When the guard's ownership ends, the mutex is unlocked. You can also call `guard.unlock()` to do it earlier.
 
 Rust's guard acts like a reference through `Deref` and `DerefMut`. Bray's guard has methods for that, and changing the value takes two of them. `get_mut()` starts a change, and `keep()` says that it's finished. Leave out `guard.keep();`, and `bray check` rejects `deliver` (E7125), because the guard can't end in the middle of a change. That looks like ceremony for a single addition. We're about to see what it's for.
@@ -156,8 +149,7 @@ Time for an accident. This cart adds its sacks to the total before it arrives, w
 ```bray
 func hurry(pos state: i32)
 {
-    let total: &std.sync.Mutex<i32> = TOTAL.get_or_init(new_total);
-    let mut guard: std.sync.MutexGuard<i32> = total.lock();
+    let mut guard: std.sync.MutexGuard<i32> = TOTAL.lock();
 
     guard.get_mut().* += state;
 
@@ -166,8 +158,7 @@ func hurry(pos state: i32)
 
 func recount(pos sacks: i32)
 {
-    let total: &std.sync.Mutex<i32> = TOTAL.get_or_init(new_total);
-    let mut guard: std.sync.MutexGuard<i32> = total.lock_for_repair();
+    let mut guard: std.sync.MutexGuard<i32> = TOTAL.lock_for_repair();
 
     guard.get_mut().* = sacks;
     guard.keep();
@@ -281,19 +272,11 @@ struct Lantern
     }
 }
 
-static ON_WATCH: std.sync.Once<std.sync.ManualResetEvent> =
-{
-    prepared = std.sync.Once<std.sync.ManualResetEvent>.prepare(),
-};
-
-func new_event() -> std.sync.ManualResetEvent
-{
-    return std.sync.ManualResetEvent();
-}
+static ON_WATCH: std.sync.ManualResetEvent = std.sync.ManualResetEvent();
 
 func keep_watch(pos state: Lantern)
 {
-    ON_WATCH.get_or_init(new_event).set();
+    ON_WATCH.set();
 
     loop
     {
@@ -308,7 +291,7 @@ Add this to `main`, above `return Ok(unit);`:
 {
     let watchman: std.thread.Thread<unit> = try std.thread.start<Lantern, unit>(keep_watch, {});
 
-    ON_WATCH.get_or_init(new_event).wait();
+    ON_WATCH.wait();
 
     std.io.print_line("Closing the gate");
 }
