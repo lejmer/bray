@@ -1,19 +1,104 @@
+use std::sync::Arc;
+
 use bray_compilation::{CancellationToken, IdentifierMeaning, QueryPriority};
 use bray_declarations::{DeclarationKind, DeclarationTable};
 use bray_source::{SourceSnapshot, TextRange};
 use bray_symbols::SymbolKind;
 use bray_syntax::SyntaxKind;
 
-use crate::model::{Range, SemanticTokens};
-use crate::workspace::DocumentSnapshot;
+use crate::model::{Range, SemanticTokenChanges, SemanticTokens, SemanticTokensEdit};
+use crate::workspace::{DocumentSnapshot, VersionTokens, text_range};
 
 use super::requests::{LineIndexes, QueryError, source};
 
+/// Answers a request for all tokens of a document.
+///
+/// The document keeps the tokens, so a repeated request for the same version does not compute them again.
 pub(super) fn semantic_tokens(
     document: &DocumentSnapshot,
     cancellation: &CancellationToken,
     multiline_support: bool,
 ) -> Result<SemanticTokens, QueryError> {
+    let current = current_tokens(document, document.tokens.last(), cancellation, multiline_support)?;
+
+    Ok(full_answer(&current))
+}
+
+/// Answers a request for what changed since the answer named `previous`.
+///
+/// The answer holds all tokens when the document no longer keeps the previous ones.
+pub(super) fn semantic_token_changes(
+    document: &DocumentSnapshot,
+    previous: &str,
+    cancellation: &CancellationToken,
+    multiline_support: bool,
+) -> Result<SemanticTokenChanges, QueryError> {
+    let last = document.tokens.last();
+    let current = current_tokens(document, last.as_ref().map(Arc::clone), cancellation, multiline_support)?;
+
+    Ok(match last.filter(|last| last.result_id() == previous) {
+        Some(last) => SemanticTokenChanges::Edits {
+            result_id: current.result_id(),
+            edits: token_edit(&last.data, &current.data).into_iter().collect(),
+        },
+        None => SemanticTokenChanges::All(full_answer(&current)),
+    })
+}
+
+/// Answers a request for the tokens that overlap `range`. Only the bodies that the range touches are checked.
+pub(super) fn semantic_tokens_in_range(
+    document: &DocumentSnapshot,
+    range: Range,
+    cancellation: &CancellationToken,
+    multiline_support: bool,
+) -> Result<SemanticTokens, QueryError> {
+    let range = text_range(source(document)?, range)?;
+
+    Ok(SemanticTokens {
+        result_id: None,
+        data: compute_tokens(document, range, cancellation, multiline_support)?,
+    })
+}
+
+fn full_answer(tokens: &VersionTokens) -> SemanticTokens {
+    SemanticTokens {
+        result_id: Some(tokens.result_id()),
+        data: tokens.data.to_vec(),
+    }
+}
+
+/// Returns the tokens of the document's version, from `last` when it holds them.
+fn current_tokens(
+    document: &DocumentSnapshot,
+    last: Option<Arc<VersionTokens>>,
+    cancellation: &CancellationToken,
+    multiline_support: bool,
+) -> Result<Arc<VersionTokens>, QueryError> {
+    if let Some(last) = last
+        && last.revision == document.compilation_revision
+    {
+        return Ok(last);
+    }
+
+    let everything = source(document)?.full_range();
+
+    let tokens = Arc::new(VersionTokens {
+        // The tokens stay valid after this snapshot is dropped, so they own the revision they belong to.
+        revision: document.compilation_revision.clone(),
+        data: compute_tokens(document, everything, cancellation, multiline_support)?,
+    });
+
+    document.tokens.keep(&tokens);
+
+    Ok(tokens)
+}
+
+fn compute_tokens(
+    document: &DocumentSnapshot,
+    range: TextRange,
+    cancellation: &CancellationToken,
+    multiline_support: bool,
+) -> Result<Vec<u32>, QueryError> {
     let source = source(document)?;
 
     let syntax = document
@@ -23,7 +108,7 @@ pub(super) fn semantic_tokens(
 
     let mut identifiers = document
         .compilation
-        .identifier_meanings(document.source_id, cancellation, QueryPriority::Interactive)?
+        .identifier_meanings(document.source_id, range, cancellation, QueryPriority::Interactive)?
         .into_iter();
 
     let declarations = document.compilation.declaration_table();
@@ -35,25 +120,29 @@ pub(super) fn semantic_tokens(
             return Err(QueryError::Cancelled);
         }
 
+        if !token.full_range().overlaps(range) {
+            continue;
+        }
+
         for trivia in token
             .leading_trivia()
             .iter()
             .chain(token.trailing_trivia())
-            .filter(|trivia| is_comment(trivia.kind()))
+            .filter(|trivia| is_comment(trivia.kind()) && trivia.range().overlaps(range))
         {
             if let Some(range) = lines.range(source, trivia.range()) {
                 push_semantic_token(&mut absolute, source, trivia.range(), range, 15, multiline_support);
             }
         }
 
-        if token.is_missing() || token.range().is_empty() {
+        if token.is_missing() || !token.range().overlaps(range) {
             continue;
         }
 
         let token_type = if token.kind() == SyntaxKind::IdentifierToken {
             let (position, meaning) = identifiers
                 .next()
-                .expect("the compiler answers for every identifier in the source");
+                .expect("the compiler answers for every identifier in the range");
 
             assert_eq!(position, token.range().start(), "identifier meanings follow the source order");
 
@@ -72,7 +161,31 @@ pub(super) fn semantic_tokens(
     absolute.sort_unstable();
     absolute.dedup();
 
-    Ok(SemanticTokens { data: encode_semantic_tokens(absolute) })
+    Ok(encode_semantic_tokens(absolute))
+}
+
+/// Returns the edit that turns the encoded tokens `old` into `new`, or `None` when they are equal.
+///
+/// Everything between the first and the last difference is replaced, which is small for an edit in one place.
+fn token_edit(old: &[u32], new: &[u32]) -> Option<SemanticTokensEdit> {
+    let prefix = old.iter().zip(new).take_while(|(old, new)| old == new).count();
+
+    if prefix == old.len() && prefix == new.len() {
+        return None;
+    }
+
+    let suffix = old[prefix..]
+        .iter()
+        .rev()
+        .zip(new[prefix..].iter().rev())
+        .take_while(|(old, new)| old == new)
+        .count();
+
+    Some(SemanticTokensEdit {
+        start: prefix,
+        delete_count: old.len() - prefix - suffix,
+        data: new[prefix..new.len() - suffix].to_vec(),
+    })
 }
 
 fn encode_semantic_tokens(tokens: Vec<(u32, u32, u32, u32)>) -> Vec<u32> {
@@ -270,11 +383,15 @@ const fn is_comment(kind: SyntaxKind) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use bray_compilation::CancellationToken;
 
-    use super::semantic_tokens;
+    use super::{semantic_token_changes, semantic_tokens, semantic_tokens_in_range, token_edit};
+    use crate::model::{Position, Range, SemanticTokenChanges};
     use crate::query::requests::QueryError;
     use crate::test_support::{document, feature_document};
+    use crate::workspace::DocumentSnapshot;
 
     #[test]
     fn semantic_tokens_cover_keywords_and_comments() {
@@ -321,6 +438,120 @@ mod tests {
             semantic_tokens(&document, &cancellation, false),
             Err(QueryError::Cancelled)
         ));
+    }
+
+    #[test]
+    fn a_token_edit_replaces_only_what_differs() {
+        for (old, new) in [
+            (vec![1, 2, 3, 4], vec![1, 9, 9, 3, 4]),
+            (vec![1, 1, 1], vec![1, 1]),
+            (vec![1, 1], vec![1, 1, 1]),
+            (vec![], vec![5]),
+            (vec![5], vec![]),
+            (vec![1, 2], vec![3, 4]),
+        ] {
+            let edit = token_edit(&old, &new).unwrap_or_else(|| panic!("{old:?} and {new:?} differ"));
+            let mut edited = old.clone();
+
+            edited.splice(edit.start..edit.start + edit.delete_count, edit.data);
+
+            assert_eq!(edited, new, "{old:?}");
+        }
+    }
+
+    #[test]
+    fn equal_tokens_need_no_edit() {
+        assert_eq!(token_edit(&[1, 2, 3], &[1, 2, 3]), None);
+    }
+
+    #[test]
+    fn a_repeated_request_reuses_the_tokens_of_the_version() {
+        let document = document("module app;\n");
+        let cancellation = CancellationToken::new();
+
+        let kept = || {
+            semantic_tokens(&document, &cancellation, false)
+                .unwrap_or_else(|error| panic!("semantic tokens should complete: {error:?}"));
+
+            document
+                .tokens
+                .last()
+                .unwrap_or_else(|| panic!("the document should keep its tokens"))
+        };
+
+        assert!(Arc::ptr_eq(&kept(), &kept()));
+    }
+
+    #[test]
+    fn token_changes_turn_the_previous_tokens_into_the_current_ones() {
+        let cancellation = CancellationToken::new();
+        let previous = document("module app;\n\nfunc first() {}\n\nfunc last() {}\n");
+
+        let tokens = semantic_tokens(&previous, &cancellation, false)
+            .unwrap_or_else(|error| panic!("semantic tokens should complete: {error:?}"));
+
+        let current = next_version(&previous, "module app;\n\nfunc first(pos a: i32) {}\n\nfunc last() {}\n");
+        let result_id = tokens.result_id.unwrap_or_else(|| panic!("all tokens should have a name"));
+
+        let changes = semantic_token_changes(&current, &result_id, &cancellation, false)
+            .unwrap_or_else(|error| panic!("token changes should complete: {error:?}"));
+
+        let SemanticTokenChanges::Edits { edits, .. } = changes else {
+            panic!("the document should still keep the previous tokens");
+        };
+
+        let mut edited = tokens.data;
+
+        for edit in edits {
+            edited.splice(edit.start..edit.start + edit.delete_count, edit.data);
+        }
+
+        let expected = semantic_tokens(&current, &cancellation, false)
+            .unwrap_or_else(|error| panic!("semantic tokens should complete: {error:?}"));
+
+        assert_eq!(edited, expected.data);
+    }
+
+    #[test]
+    fn token_changes_since_an_unknown_answer_are_all_tokens() {
+        let changes = semantic_token_changes(&document("module app;\n"), "unknown", &CancellationToken::new(), false)
+            .unwrap_or_else(|error| panic!("token changes should complete: {error:?}"));
+
+        assert!(matches!(changes, SemanticTokenChanges::All(tokens) if !tokens.data.is_empty()));
+    }
+
+    #[test]
+    fn tokens_in_a_range_are_those_of_the_document_that_the_range_touches() {
+        let document = feature_document();
+        let cancellation = CancellationToken::new();
+
+        let all = semantic_tokens(&document, &cancellation, false)
+            .unwrap_or_else(|error| panic!("semantic tokens should complete: {error:?}"));
+
+        let range = Range {
+            start: Position { line: 4, character: 0 },
+            end: Position { line: 10, character: 0 },
+        };
+
+        let in_range = semantic_tokens_in_range(&document, range, &cancellation, false)
+            .unwrap_or_else(|error| panic!("semantic tokens should complete: {error:?}"));
+
+        let expected = absolute_tokens(&all.data)
+            .into_iter()
+            .filter(|token| (4..10).contains(&token.0))
+            .collect::<Vec<_>>();
+
+        assert_eq!(absolute_tokens(&in_range.data), expected);
+    }
+
+    /// Opens `text` as the version of the document that follows `previous`.
+    fn next_version(previous: &DocumentSnapshot, text: &str) -> DocumentSnapshot {
+        let mut next = document(text);
+
+        next.tokens = Arc::clone(&previous.tokens);
+        next.compilation_revision.generation = previous.compilation_revision.generation + 1;
+
+        next
     }
 
     fn absolute_tokens(data: &[u32]) -> Vec<(u32, u32, u32, u32)> {

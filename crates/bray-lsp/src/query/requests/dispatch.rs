@@ -1,5 +1,5 @@
 use super::super::semantic::{code_actions, diagnostics};
-use super::super::tokens::semantic_tokens;
+use super::super::tokens::{semantic_token_changes, semantic_tokens, semantic_tokens_in_range};
 use super::QueryError;
 use super::completion::{completion, resolve_completion};
 use super::navigation::{definition, document_symbols, hover, references};
@@ -27,6 +27,14 @@ pub(crate) enum Query {
     SemanticTokens {
         multiline_support: bool,
     },
+    SemanticTokenChanges {
+        previous: String,
+        multiline_support: bool,
+    },
+    SemanticTokensInRange {
+        range: Range,
+        multiline_support: bool,
+    },
     SignatureHelp(Position),
 }
 
@@ -51,6 +59,12 @@ pub(crate) fn execute(
         }
         Query::SemanticTokens { multiline_support } => {
             serde_json::to_value(semantic_tokens(document, cancellation, multiline_support)?)
+        }
+        Query::SemanticTokenChanges { previous, multiline_support } => {
+            serde_json::to_value(semantic_token_changes(document, &previous, cancellation, multiline_support)?)
+        }
+        Query::SemanticTokensInRange { range, multiline_support } => {
+            serde_json::to_value(semantic_tokens_in_range(document, range, cancellation, multiline_support)?)
         }
         Query::SignatureHelp(position) => serde_json::to_value(signature_help(document, position, cancellation)?),
     };

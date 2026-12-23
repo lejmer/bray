@@ -1,5 +1,6 @@
 use super::WorkspaceError;
 use super::sources::{WorkspaceSource, append_open_source, apply_changes, source_index_for_uri, source_version};
+use super::tokens::DocumentTokens;
 use crate::model::ContentChange;
 use bray_compilation::{Compilation, WorkerBudget};
 use bray_project::ProjectGraph;
@@ -18,6 +19,7 @@ pub(crate) struct DocumentSnapshot {
     pub(crate) uri: String,
     pub(crate) revision: u64,
     pub(crate) compilation_revision: CompilationRevision,
+    pub(crate) tokens: Arc<DocumentTokens>,
 }
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -53,6 +55,7 @@ pub(super) struct ProductState {
 pub(super) struct DocumentOwner {
     pub(super) product: ProductIdentity,
     pub(super) identity: SourceIdentity,
+    tokens: Arc<DocumentTokens>,
 }
 
 impl Workspace {
@@ -117,6 +120,7 @@ impl Workspace {
             DocumentOwner {
                 product: identity.clone(),
                 identity: source_identity,
+                tokens: Arc::default(),
             },
         );
 
@@ -210,7 +214,7 @@ impl Workspace {
 
         document_snapshot(
             state,
-            owner.identity,
+            owner,
             uri.to_owned(),
             source.version.raw(),
             CompilationRevision {
@@ -249,7 +253,7 @@ impl Workspace {
 
 fn document_snapshot(
     state: &ProductState,
-    identity: SourceIdentity,
+    owner: &DocumentOwner,
     uri: String,
     revision: u64,
     compilation_revision: CompilationRevision,
@@ -257,7 +261,7 @@ fn document_snapshot(
     let source_id = state
         .compilation
         .sources()
-        .latest_for_identity(identity)
+        .latest_for_identity(owner.identity)
         .map(SourceSnapshot::source_id)
         .ok_or(WorkspaceError::DocumentNotFound)?;
 
@@ -267,6 +271,7 @@ fn document_snapshot(
         uri,
         revision,
         compilation_revision,
+        tokens: Arc::clone(&owner.tokens),
     })
 }
 

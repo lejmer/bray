@@ -181,6 +181,11 @@ impl TextRange {
         self.start.bytes() <= range.start.bytes() && range.end.bytes() <= self.end.bytes()
     }
 
+    /// Returns whether this range and `range` share text.
+    pub const fn overlaps(self, range: Self) -> bool {
+        self.start.bytes() < range.end.bytes() && range.start.bytes() < self.end.bytes()
+    }
+
     /// Returns the smallest range containing both ranges.
     pub const fn cover(self, range: Self) -> Self {
         let start = if self.start.bytes() <= range.start.bytes() {
@@ -202,6 +207,16 @@ impl TextRange {
 #[cfg(test)]
 mod tests {
     use super::{TextRange, TextSize, TextSizeOverflow};
+
+    #[test]
+    fn ranges_overlap_when_they_share_text() {
+        let range = |start, end| TextRange::new(TextSize::new(start), TextSize::new(end));
+
+        assert!(range(2, 5).overlaps(range(4, 8)));
+        assert!(range(2, 5).overlaps(range(3, 4)));
+        assert!(!range(2, 5).overlaps(range(5, 8)));
+        assert!(!range(2, 5).overlaps(range(0, 2)));
+    }
 
     #[test]
     fn text_sizes_count_utf8_bytes() {
