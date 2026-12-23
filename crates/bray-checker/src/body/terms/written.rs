@@ -83,7 +83,7 @@ pub(super) struct GivenLoans {
     len: usize,
     by_type: Vec<(Option<TypeId>, DenseSet<LoanId>)>,
     /// Whether the code can change what a shared borrow leads to, where its storage allows that.
-    passes_shared: bool,
+    pub(super) passes_shared: bool,
     /// Whether the code can reach storage outside the body, and so other borrows of what the inputs reach.
     outside: bool,
 }

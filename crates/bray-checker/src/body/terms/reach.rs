@@ -3,8 +3,8 @@ use std::collections::{HashMap, HashSet};
 use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_ir::{
     MirAsyncOperation, MirBlockId, MirCall, MirCallTarget, MirCleanupPhase, MirOperand, MirOperation, MirOperationId,
-    MirOperationKind, MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorage, MirStorageId,
-    MirTerminatorKind, MirUnit,
+    MirOperationKind, MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId, MirTerminatorKind,
+    MirUnit,
 };
 use bray_symbols::{
     AnySymbolId, CallFacts, CallableConstness, CallablePhaseBehaviors, ExecutionProperty, SemanticValueStore, TypeData,
@@ -474,19 +474,26 @@ fn add_written(
         .map(MirProjection::source_type);
 
     let ty = match reference {
-        Some(reference) => Some(reference),
-        None if by_other_code => unit.storage(storage).map(MirStorage::ty),
+        Some(reference) => reference,
+        None if by_other_code => unit.storage(storage).expect("a place is in a storage of its body").ty(),
         None => return,
     };
 
     // Terms follow what a raw pointer addresses as an exposed place.
-    if ty.is_some_and(|ty| !body.loans.carries_references(ty)) {
+    if !body.loans.carries_references(ty) {
         return;
     }
 
     let (storage, _) = facts.move_paths().named(storage, projections);
 
-    state.add_storage_loans(&body.loans, storage, given.with(ty));
+    let passes_shared = given.passes_shared;
+    let into = given.with(Some(ty));
+
+    if reference.is_some() {
+        state.add_storage_loans(&body.loans, storage, into);
+    } else {
+        state.add_written_storage_loans(&body.loans, (storage, ty), passes_shared, into);
+    }
 }
 
 /// Whether an effect leaves another value in its place, or none.

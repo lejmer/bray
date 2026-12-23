@@ -11,6 +11,7 @@ const DECLARATIONS: &str = r#"
     func change(pos value: &mut u32) {}
     func change_pair(pos pair: &mut Pair) {}
     func change_held(pos holder: &mut Holder) {}
+    func look(pos value: &u32) {}
     func clear(pos value: &mut u32) ensures(value.* == 0) { value.* = 0; }
     func clear_first(pos pair: &mut Pair) ensures(pair.first == 0) { pair.first = 0; }
 "#;
@@ -58,6 +59,17 @@ fn a_mutable_input_that_moved_still_leads_to_the_value_of_the_caller() {
             "value.* == 2",
             "result == 3",
         ],
+    );
+}
+
+#[test]
+fn a_call_that_gets_a_shared_borrow_of_a_part_changes_nothing() {
+    assert_unproven(
+        r#"
+            func input(pos pair: &mut Pair) requires(pair.first == 3) ensures(pair.first == 3) { let other = pair; look(&other.first); look(&other.second); }
+            func local() -> u32 ensures(result == 3) { let mut pair = Pair { first = 3, second = 4 }; let other = &mut pair; look(&other.first); look(&other.second); return other.first; }
+        "#,
+        &[],
     );
 }
 
