@@ -380,7 +380,14 @@ func ordered_subtree_depth(pos nodes: &[std.collection.OrderedTreeNode], pos roo
             let left: usize = ordered_subtree_depth(nodes, nodes[index].left);
             let right: usize = ordered_subtree_depth(nodes, nodes[index].right);
 
-            return 1 + if left > right { yield left; } else { yield right; };
+            return 1 + if left > right
+            {
+                yield left;
+            }
+            else
+            {
+                yield right;
+            };
         }
         case none { return 0; }
     }
@@ -390,7 +397,10 @@ trusted func ordered_set_depth(pos set: &std.collection.OrderedSet<u64>) -> usiz
     uses(raw_memory)
 {
     let tree = &internal set.tree;
-    let nodes: &[std.collection.OrderedTreeNode] = trusted std.memory.initialized_slice<std.collection.OrderedTreeNode>(&internal tree.nodes);
+
+    let nodes: &[std.collection.OrderedTreeNode] = trusted std.memory.initialized_slice<std.collection.OrderedTreeNode>(
+        &internal tree.nodes
+    );
 
     return ordered_subtree_depth(nodes, internal tree.root);
 }

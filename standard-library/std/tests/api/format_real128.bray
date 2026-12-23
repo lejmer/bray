@@ -52,13 +52,12 @@ func real_precision_reaches_the_last_digit_of_the_extreme_values()
         let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
 
         std.testing.assert_ok<unit, std.format.FixedSinkError>(
-            std.format.write_to<r128, std.format.FixedSink, std.format.FixedSinkError>(
-                &mut sink,
-                std.format.Argument<r128>(&maximum, options = std.format.Options(precision = 1))
-            )
+            std.format.Argument<r128>(&maximum, options = std.format.Options(precision = 1)).write_to<
+                std.format.FixedSink
+            >(&mut sink)
         );
 
-        assert(std.format.finish_fixed(sink) == 4935);
+        assert(sink.finish() == 4935);
     }
 
     assert(std.bytes.equals(&storage[..20], "11897314953572317650".as_bytes()));
@@ -68,13 +67,12 @@ func real_precision_reaches_the_last_digit_of_the_extreme_values()
         let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
 
         std.testing.assert_ok<unit, std.format.FixedSinkError>(
-            std.format.write_to<r128, std.format.FixedSink, std.format.FixedSinkError>(
-                &mut sink,
-                std.format.Argument<r128>(&minimum, options = std.format.Options(precision = 16494))
-            )
+            std.format.Argument<r128>(&minimum, options = std.format.Options(precision = 16494)).write_to<
+                std.format.FixedSink
+            >(&mut sink)
         );
 
-        assert(std.format.finish_fixed(sink) == 16496);
+        assert(sink.finish() == 16496);
     }
 
     assert(std.bytes.equals(&storage[..3], "0.0".as_bytes()));

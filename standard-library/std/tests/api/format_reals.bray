@@ -502,13 +502,12 @@ trusted func real_precision_reaches_the_last_digit_of_the_extreme_values()
     let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
 
     std.testing.assert_ok<unit, std.format.FixedSinkError>(
-        std.format.write_to<r64, std.format.FixedSink, std.format.FixedSinkError>(
-            &mut sink,
-            std.format.Argument<r64>(&minimum, options = std.format.Options(precision = 1074))
-        )
+        std.format.Argument<r64>(&minimum, options = std.format.Options(precision = 1074)).write_to<
+            std.format.FixedSink
+        >(&mut sink)
     );
 
-    assert(std.format.finish_fixed(sink) == 1076);
+    assert(sink.finish() == 1076);
     assert(std.bytes.equals(&storage[..3], "0.0".as_bytes()));
     assert(std.bytes.equals(&storage[323..345], "0049406564584124654417".as_bytes()));
     assert(std.bytes.equals(&storage[1056..], "19718265533447265625".as_bytes()));
