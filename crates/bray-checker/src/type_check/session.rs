@@ -566,11 +566,12 @@ fn intrinsic_expression_type(expression: &BoundExpression) -> Option<TypeId> {
         BoundExpression::Name(name)
             if matches!(
                 name.target(),
-                bray_bound_tree::BoundReferenceTarget::Surface(
-                    bray_symbols::AnySymbolId::ReceiverParameter(_)
-                        | bray_symbols::AnySymbolId::CallableParameter(_)
-                        | bray_symbols::AnySymbolId::PredicateParameter(_)
-                )
+                bray_bound_tree::BoundReferenceTarget::Entry(_)
+                    | bray_bound_tree::BoundReferenceTarget::Surface(
+                        bray_symbols::AnySymbolId::ReceiverParameter(_)
+                            | bray_symbols::AnySymbolId::CallableParameter(_)
+                            | bray_symbols::AnySymbolId::PredicateParameter(_)
+                    )
             ) =>
         {
             None
