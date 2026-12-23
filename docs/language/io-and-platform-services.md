@@ -320,7 +320,7 @@ in the borrowed owner, so the caller can retry or transfer that owner. `is_compl
 establish whether the completion predicate holds. A process owner without a completion proof can't end on a successful
 exit.
 `ChildProcess.id()` is observational and grants no termination, waiting, raw-handle, or shared-memory authority
-independently of the owner.
+independently of the owner. It returns the same `Id` after the child has ended and has been reaped.
 
 `spawn` does not return an error while retaining an unowned live child. If failure occurs after operating-system
 creation, it forces termination where necessary and reaps before returning. If cancellation of the calling run is

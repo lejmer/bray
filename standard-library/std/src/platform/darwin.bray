@@ -7,11 +7,55 @@ using std.numeric;
 using std.time;
 using std.os.darwin;
 
-trusted internal func process_identity() -> u64
+trusted internal func process_identity() -> ProcessIdentity
     uses(foreign_call)
 {
     // POSIX getpid always succeeds and returns the positive identity of the calling process.
-    return std.numeric.truncate_to<u64>(trusted internal std.os.darwin.getpid());
+    return child_identity(std.numeric.truncate_to<u64>(trusted internal std.os.darwin.getpid()));
+}
+
+/// Returns the identity of a process that nobody has reaped yet.
+trusted internal func child_identity(pos number: u64) -> ProcessIdentity
+    uses(foreign_call, layout_reinterpret)
+{
+    let mut name: [i32; 4] = [
+        std.os.darwin.CTL_KERN,
+        std.os.darwin.KERN_PROC,
+        std.os.darwin.KERN_PROC_PID,
+        std.numeric.truncate_to<i32>(number),
+    ];
+
+    let mut information: [u64; std.os.darwin.KINFO_PROC_SIZE / 8] = [0; std.os.darwin.KINFO_PROC_SIZE / 8];
+    let mut length: usize = std.os.darwin.KINFO_PROC_SIZE;
+
+    let status: i32 = trusted std.os.darwin.sysctl(
+        std.memory.address_of_mut<i32>(&mut name[0]),
+        name_length = 4,
+        value = trusted std.memory.reinterpret<u8, u64>(std.memory.address_of_mut<u64>(&mut information[0])),
+        length = std.memory.address_of_mut<usize>(&mut length),
+        new_value = std.memory.null<u8>(),
+        new_length = 0,
+    );
+
+    if status != 0 || length != std.os.darwin.KINFO_PROC_SIZE
+    {
+        return
+        {
+            number = number,
+            started = 0,
+        };
+    }
+
+    let seconds: u64 = information[std.os.darwin.KINFO_PROC_START_SECONDS_OFFSET / 8];
+
+    let microseconds: u64 = information[std.os.darwin.KINFO_PROC_START_MICROSECONDS_OFFSET / 8] &
+        std.numeric.U32_MAX as u64;
+
+    return
+    {
+        number = number,
+        started = seconds * 1_000_000 + microseconds,
+    };
 }
 
 trusted internal func environment_storage_address() -> DataPointer<DataPointer<DataPointer<u8>>>

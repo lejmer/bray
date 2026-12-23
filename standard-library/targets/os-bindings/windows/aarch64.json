@@ -707,6 +707,48 @@
           ]
         },
         {
+          "name": "get_process_times",
+          "native": "GetProcessTimes",
+          "abi": "system",
+          "parameters": [
+            {
+              "name": "process",
+              "type": "DataPointer<u8>",
+              "native_type": "HANDLE"
+            },
+            {
+              "name": "created",
+              "type": "DataPointer<FileTime>",
+              "native_type": "LPFILETIME"
+            },
+            {
+              "name": "exited",
+              "type": "DataPointer<FileTime>",
+              "native_type": "LPFILETIME"
+            },
+            {
+              "name": "kernel",
+              "type": "DataPointer<FileTime>",
+              "native_type": "LPFILETIME"
+            },
+            {
+              "name": "user",
+              "type": "DataPointer<FileTime>",
+              "native_type": "LPFILETIME"
+            }
+          ],
+          "result": "i32",
+          "native_result": "BOOL",
+          "link": "Kernel32",
+          "error_state": "returns zero and records GetLastError state",
+          "ownership": "the caller retains process handle ownership",
+          "initialization": "success initializes the four times",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
           "name": "get_system_time_precise_as_file_time",
           "native": "GetSystemTimePreciseAsFileTime",
           "abi": "system",

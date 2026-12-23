@@ -5,14 +5,18 @@ using internal std.platform;
 using std.memory;
 using std.path;
 
-internal struct ProcessIdState
-{
-    value: u64;
-}
-
+/// Names one lifetime of a process.
 struct Id
 {
-    internal state: ProcessIdState;
+    internal identity: std.platform.ProcessIdentity;
+}
+
+impl IdEquatable = Id(Equatable<Id>)
+{
+    func equals(pos rhs: &Id) -> bool
+    {
+        return self.identity.number == rhs.identity.number && self.identity.started == rhs.identity.started;
+    }
 }
 
 struct Arguments
@@ -184,10 +188,7 @@ func current_id() -> Id
 {
     return
     {
-        state =
-        {
-            value = internal std.platform.process_identity()
-        }
+        identity = internal std.platform.process_identity(),
     };
 }
 
