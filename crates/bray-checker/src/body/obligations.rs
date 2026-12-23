@@ -29,7 +29,7 @@ use super::repeated::without_repeated_cleanups;
 use super::terms::{BodyTerms, absent};
 use super::types::BodyTypes;
 use super::unproven::{MissingProof, UnprovenClauses};
-use super::values::TypeRequirements;
+use super::values::{TypeRequirement, TypeRequirements};
 use crate::ExecutionCondition;
 use crate::execution_guarantees::{ConditionEncoder, FactGroups, Facts};
 
@@ -94,6 +94,17 @@ impl BodyClauses<'_> {
         self.types
             .values()
             .any(|requirement| requirement.known_trusted().next().is_some())
+    }
+
+    /// Whether a type of the body's values has an ordinary condition that says which storage the places in a value name.
+    pub fn require_storage_of_values(&self, values: &SemanticValueStore) -> Result<bool, SemanticValueStoreError> {
+        for term in self.types.values().flat_map(TypeRequirement::known) {
+            if crate::execution_condition_from_type_term(values, term, 1)?.contains_trusted() {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
     }
 
     /// Whether the clauses name any condition, so the inputs matter.
@@ -355,6 +366,7 @@ impl<'body> Obligations<'body> {
 
         unproven.requirements.extend(storage.requirements);
         unproven.postconditions.extend(storage.postconditions);
+        unproven.values.extend(storage.values);
         unproven.isolations = self.premises.unproven_isolations();
         unproven.isolation_promises = self.premises.unproven_isolation_promises(None);
 

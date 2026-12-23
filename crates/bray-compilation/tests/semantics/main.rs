@@ -93,6 +93,7 @@ mod member_types;
 mod memory_operations;
 mod mismatched_types;
 mod moved_values;
+mod never_arguments;
 mod nullable_and_union_patterns;
 mod old_values;
 mod omitted_arguments;

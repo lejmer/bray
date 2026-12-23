@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use bray_ir::MirBlockId;
 use bray_symbols::{PredicateDomain, SemanticValueStoreError};
@@ -6,13 +7,13 @@ use bray_symbols::{PredicateDomain, SemanticValueStoreError};
 use super::super::find::{BodyPremises, KnownFacts};
 use super::super::operations::BlockPass;
 use super::breaks::{EarlierValue, PathPoint, UnprovenGoal};
-use super::changed::{ChangedValue, ValueTerms};
+use super::changed::{ChangedValue, OtherChanges, ValueTerms};
 use super::implied::or;
 use super::points::{ValuePoint, ValuePoints};
 use crate::ExecutionCondition;
 use crate::body::dataflow::BodyLocation;
 use crate::body::facts::BodyFacts;
-use crate::body::terms::{NamePoint, TermsAt};
+use crate::body::terms::{BodyTerms, NamePoint, NamedValue, TermsAt};
 use crate::body::unproven::UnprovenValue;
 use crate::execution_guarantees::Facts;
 use crate::execution_guarantees::parts::overlay;
@@ -53,7 +54,7 @@ impl<'find, 'body> ValueChecks<'find, 'body> {
     pub(in crate::body::known) fn new(premises: &'find BodyPremises<'body>, block: MirBlockId) -> Self {
         Self {
             decided: DecidedValues::default(),
-            points: ValuePoints::new(premises, block, None),
+            points: ValuePoints::new(premises, block, OtherChanges::None),
         }
     }
 }
@@ -144,6 +145,40 @@ impl BodyPremises<'_> {
         Ok(unproven)
     }
 
+    /// Returns the values that the body makes or changes, each with the location before which it has to satisfy what its
+    /// type requires. `owners` are terms that tell the values apart by more than what they contain, and `named` says which
+    /// values those terms name at a point.
+    pub(in crate::body::known) fn changed_values(
+        &self,
+        owners: &BodyTerms<'_>,
+        named: impl Fn(NamePoint) -> Rc<[NamedValue]>,
+        others: OtherChanges<'_>,
+    ) -> Vec<(BodyLocation, ValuePoint)> {
+        let mut found = Vec::new();
+
+        for block in self.facts.order() {
+            let mut values = ValuePoints::new(self, *block, others);
+
+            self.terms.visit_block_with_owners(owners, *block, |location, contents, owned| {
+                let terms = ValueTerms { contents, owners: Some(owned) };
+
+                // What holds before a location is what holds after the last operation.
+                found.extend(values.at(location, terms).into_iter().map(|point| (location, point)));
+            });
+
+            // Where paths meet, the terms of owners name the values, and each edge says what they contain.
+            for target in self.meeting_targets(*block) {
+                let named = named(NamePoint::Meeting(target));
+                let changed = self.meeting_values(owners, &named, *block, target, Some(self.terms), others);
+                let end = BodyLocation::Terminator(*block);
+
+                found.extend(changed.into_iter().map(|value| (end, ValuePoint::concerned(value))));
+            }
+        }
+
+        found
+    }
+
     /// Decides whether the values that get a new name where an edge out of a block meets other paths satisfy what their
     /// types require.
     pub(in crate::body::known) fn check_meeting_values(
@@ -157,7 +192,7 @@ impl BodyPremises<'_> {
 
         for target in self.meeting_targets(block) {
             let named = self.named_at(NamePoint::Meeting(target));
-            let changed = self.meeting_values(self.terms, &named, block, target, None, None);
+            let changed = self.meeting_values(self.terms, &named, block, target, None, OtherChanges::None);
 
             let undecided = changed
                 .into_iter()
@@ -207,6 +242,11 @@ impl BodyPremises<'_> {
         let mut is_proven = true;
 
         for (goal, condition) in goals.into_iter().zip(&requirement.conditions) {
+            // The terms of what values contain don't say which storage a place names.
+            if condition.is_some_and(|condition| self.names_storage(condition)) {
+                continue;
+            }
+
             let goal = or(missing.clone(), goal);
 
             if self.prove(facts, &goal) {

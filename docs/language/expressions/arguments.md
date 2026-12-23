@@ -90,6 +90,7 @@ After argument mapping, an explicitly supplied argument matches its parameter ty
   [literal adaptation](literal-expressions.md#literal-adaptation).
 - The argument is a function name or a lambda, and the parameter type is a callable type `F` or `F?`. The function or
   lambda differs from `F` only in contract clauses, if at all.
+- The argument has type `never`. Such an argument doesn't rule out any overload.
 - The argument gets its value from `yield` or `break` expressions, as an `if` can, and each value that they supply
   matches the parameter type. A value of type `never` is not compared.
 - The argument can form the [trait view](method-call-expressions.md#method-selection-and-call-checking) that the

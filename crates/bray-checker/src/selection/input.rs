@@ -7,7 +7,7 @@ use bray_symbols::{TypeData, TypeId};
 
 use super::operation::callable_shapes_match;
 use crate::type_check::{
-    empty_braces_accept_type, numeric_literal_accepts_type, numeric_literal_rejects_type, possible_values,
+    empty_braces_accept_type, is_never, numeric_literal_accepts_type, numeric_literal_rejects_type, possible_values,
     takes_callable_type,
 };
 use crate::{CheckerRequestContext, CheckerUnitView};
@@ -102,6 +102,9 @@ where
     };
 
     if has_type(expected) || empty_braces_accept_type(request, value, expected) {
+        Some(ConversionTarget::Identity)
+    } else if is_never(request, actual) {
+        // The call never gets such a value.
         Some(ConversionTarget::Identity)
     } else if matches!(values.type_data(expected), TypeData::Nullable(contained) if has_type(*contained)) {
         Some(ConversionTarget::NullablePresent)

@@ -10,7 +10,7 @@ use bray_symbols::{BorrowKind, PredicateDomain, SymbolKind, TypeData};
 
 use super::super::find::BodyPremises;
 use super::super::merges::replace;
-use super::changed::{ChangedValue, ChangedValues, MayBreak, Seen, ValueTerms, Where};
+use super::changed::{ChangedValue, ChangedValues, OtherChanges, Seen, ValueTerms, Where};
 use crate::body::completion::completion_at;
 use crate::body::dataflow::{BodyLocation, solve_backward};
 use crate::body::initialization::{InitializationAnalysis, InitializationState, InitializationStatus};
@@ -27,7 +27,7 @@ pub(in crate::body::known) struct ValuePoints<'find, 'body> {
     block: MirBlockId,
     /// The storages whose references the block may still use from each location on, once the pass needs to know.
     in_use: Option<HashMap<BodyLocation, HashSet<MirStorageId>>>,
-    may_break: Option<MayBreak<'find>>,
+    others: OtherChanges<'find>,
 }
 
 /// A value that has to satisfy what its type requires at a location.
@@ -48,9 +48,9 @@ impl<'find, 'body> ValuePoints<'find, 'body> {
     pub(in crate::body::known) const fn new(
         premises: &'find BodyPremises<'body>,
         block: MirBlockId,
-        may_break: Option<MayBreak<'find>>,
+        others: OtherChanges<'find>,
     ) -> Self {
-        Self { premises, block, in_use: None, may_break }
+        Self { premises, block, in_use: None, others }
     }
 
     /// Returns the values that a location is done with or uses whole, which have to satisfy what their types require
@@ -58,7 +58,7 @@ impl<'find, 'body> ValuePoints<'find, 'body> {
     pub(in crate::body::known) fn at(&mut self, location: BodyLocation, terms: ValueTerms<'_, '_>) -> Vec<ValuePoint> {
         let premises = self.premises;
         let mut found = self.dropped(location, terms);
-        let mut used = ChangedValues::new(self.may_break);
+        let mut used = ChangedValues::new(self.others);
 
         premises.add_used((self.block, location), terms, &mut used);
         premises.add_lent(location, terms, &mut used);
@@ -79,7 +79,7 @@ impl<'find, 'body> ValuePoints<'find, 'body> {
 
         let held = (completes || !ending.is_empty()).then(|| premises.whole_values_at(self.block, location));
 
-        let mut dropped = ChangedValues::new(self.may_break);
+        let mut dropped = ChangedValues::new(self.others);
         let mut released = Vec::new();
 
         for ((id, storage), holds_references) in premises.unit.storages_with_ids().zip(premises.hold_references()) {
@@ -109,14 +109,14 @@ impl<'find, 'body> ValuePoints<'find, 'body> {
                 continue;
             }
 
-            let find_behind = |may_break| {
-                let mut behind = ChangedValues::new(may_break);
+            let find_behind = |others| {
+                let mut behind = ChangedValues::new(others);
                 let Seen { term, owner } = terms.held_in(id);
 
                 // A place that the body moved a value out of holds no references any more.
                 let term = owner
                     .as_ref()
-                    .map_or_else(|| term.clone(), |owner| owned_contents(&term, owner));
+                    .map_or_else(|| term.clone(), |owner| owned_contents(&term, owner, others));
 
                 premises.add_changed(&Seen { term, owner }, storage.ty(), Where::BehindReferences, &mut behind);
 
@@ -131,17 +131,21 @@ impl<'find, 'body> ValuePoints<'find, 'body> {
 
             // Nobody else can look at what an input borrows mutably before the body ends, so what the body does to the
             // memory of such a value matters only then.
-            let waits = self.may_break.is_some()
+            let waits = self.others.may_break().is_some()
                 && matches!(
                     premises.constants.type_data(storage.ty()),
                     TypeData::Borrow { kind: BorrowKind::Mutable, .. }
                 )
                 && premises.kept_inputs().contains(&id);
 
-            let behind = find_behind(self.may_break.filter(|_| !waits));
+            let behind = find_behind(if waits {
+                OtherChanges::None
+            } else {
+                self.others
+            });
 
             if waits && is_end {
-                let all = find_behind(self.may_break);
+                let all = find_behind(self.others);
 
                 dropped
                     .values
@@ -189,9 +193,17 @@ impl<'find, 'body> ValuePoints<'find, 'body> {
 
 /// Returns what a value contains, as far as its owner tells what the body made or changed. A place that the body moved a
 /// value out of holds none, although what it last held is still known, and a value that a name stands for didn't change
-/// since the name, although what it contains is known.
-fn owned_contents(contents: &ExecutionCondition, owner: &ExecutionCondition) -> ExecutionCondition {
+/// since the name, although what it contains is known. A name of storage says none of that.
+fn owned_contents(
+    contents: &ExecutionCondition,
+    owner: &ExecutionCondition,
+    others: OtherChanges<'_>,
+) -> ExecutionCondition {
     use ExecutionConditionKind::{Constructed, Present};
+
+    if others.is_storage() {
+        return contents.clone();
+    }
 
     if owner.is_unknown() {
         return ExecutionCondition::unknown();
@@ -206,14 +218,16 @@ fn owned_contents(contents: &ExecutionCondition, owner: &ExecutionCondition) -> 
 
                     (
                         *part,
-                        owner.map_or_else(|| held.clone(), |(_, owner)| owned_contents(held, owner)),
+                        owner.map_or_else(|| held.clone(), |(_, owner)| owned_contents(held, owner, others)),
                     )
                 })
                 .collect();
 
             ExecutionCondition::new(Constructed(Arc::clone(base), parts))
         }
-        (Present(held), Present(owned)) => ExecutionCondition::new(Present(Arc::new(owned_contents(held, owned)))),
+        (Present(held), Present(owned)) => {
+            ExecutionCondition::new(Present(Arc::new(owned_contents(held, owned, others))))
+        }
         (Constructed(..) | Present(_), _) => owner.clone(),
         _ => contents.clone(),
     }
@@ -311,7 +325,7 @@ impl BodyPremises<'_> {
         block: MirBlockId,
         target: MirBlockId,
         contents: Option<&BodyTerms<'_>>,
-        may_break: Option<MayBreak<'_>>,
+        others: OtherChanges<'_>,
     ) -> Vec<ChangedValue> {
         let types = self.groups.types();
 
@@ -321,7 +335,7 @@ impl BodyPremises<'_> {
             .filter(|(_, ty)| !types.scalars.contains_key(ty))
             .collect::<Vec<_>>();
 
-        let mut changed = ChangedValues::new(may_break);
+        let mut changed = ChangedValues::new(others);
 
         if named.is_empty() {
             return changed.values;
@@ -342,7 +356,7 @@ impl BodyPremises<'_> {
 
                 let seen = match &contained {
                     Some(contained) => Seen {
-                        term: owned_contents(&incoming(contained, named), &owner),
+                        term: owned_contents(&incoming(contained, named), &owner, others),
                         owner: Some(owner),
                     },
                     None => Seen { term: owner, owner: None },
@@ -433,7 +447,7 @@ impl BodyPremises<'_> {
 
                 // The body forgets what these places are a part of, so any later value of theirs has to do.
                 for left in self.terms.left_places(id, || self.live_in(block)[&location].clone()) {
-                    self.add_around(&left, 0, terms, used);
+                    self.add_around((&left, Some(&left)), 0, terms, used);
                 }
 
                 // An assignment ends the value that it replaces.
@@ -441,7 +455,7 @@ impl BodyPremises<'_> {
                     MirPlaceEffect::Assign if inside.is_empty() => {
                         self.add_changed_in(&self.place(storage, inside), terms, used);
                     }
-                    MirPlaceEffect::End if used.may_break.is_some() => {
+                    MirPlaceEffect::End if used.others.may_break().is_some() => {
                         let gone = self.moved_parts(block, location, storage, inside);
 
                         self.add_ended(&self.place(storage, inside), &gone, terms, used);
@@ -490,6 +504,8 @@ impl BodyPremises<'_> {
             }
         }
 
+        let stored = terms.owners.map(|owners| owners.written_places(location));
+
         for written in terms.contents.written_places(location) {
             let followed = terms.contents.followed(&written);
 
@@ -497,16 +513,24 @@ impl BodyPremises<'_> {
                 let around = self.place(written.storage, &written.projections[..followed]);
 
                 self.add_changed_in(&around, terms, used);
-                self.add_around(&written, followed, terms, used);
+
+                // What the body stored there has another term by its owner.
+                let owned = stored.as_ref().and_then(|stored| {
+                    stored
+                        .iter()
+                        .find(|other| (other.storage, &other.projections) == (written.storage, &written.projections))
+                });
+
+                self.add_around((&written, owned), followed, terms, used);
             }
         }
     }
 
-    /// Adds the values around a written place, as they are after the write. `from` is the number of projections that
-    /// lead to the outermost one.
+    /// Adds the values around a written place, as they are after the write, which the terms of owners can describe apart.
+    /// `from` is the number of projections that lead to the outermost one.
     fn add_around(
         &self,
-        written: &WrittenPlace,
+        (written, owned): (&WrittenPlace, Option<&WrittenPlace>),
         from: usize,
         terms: ValueTerms<'_, '_>,
         found: &mut ChangedValues<'_>,
@@ -519,7 +543,9 @@ impl BodyPremises<'_> {
             if self.clauses.types.contains_key(&ty) && !self.follow_pointer(around) {
                 let value = ChangedValue {
                     term: terms.contents.with_written(written, before),
-                    owner: terms.owners.map(|owners| owners.with_written(written, before)),
+                    owner: terms.owners.map(|owners| {
+                        owned.map_or_else(ExecutionCondition::unknown, |owned| owners.with_written(owned, before))
+                    }),
                     ty,
                 };
 
@@ -535,7 +561,7 @@ impl BodyPremises<'_> {
             // Storage behind a raw pointer isn't part of the values that hold the pointer.
             for place in self.terms.lent_places(location, completion.result) {
                 if !self.follow_pointer(&place.projections) {
-                    self.add_around(&place, 0, terms, lent);
+                    self.add_around((&place, Some(&place)), 0, terms, lent);
                 }
             }
         }

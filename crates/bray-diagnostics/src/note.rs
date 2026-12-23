@@ -276,6 +276,8 @@ define_diagnostic_categories! {
     BoundLoopCounter,
     /// Check before an operation, such as indexing or a call with an asserted requirement, that it can't panic.
     CheckBeforePanickingOperation,
+    /// Compare an index or the end of a range with the length before the access.
+    CompareIndexWithLength,
     /// Call only declarations that make the promise, which the note names.
     CallPromisingDeclaration,
     /// Make a path return normally, or cover only inputs on which it can't be reached.
@@ -523,6 +525,7 @@ impl DiagnosticNoteKind {
             Self::ShrinkRecursiveArgument => "shrink_recursive_argument",
             Self::BoundLoopCounter => "bound_loop_counter",
             Self::CheckBeforePanickingOperation => "check_before_panicking_operation",
+            Self::CompareIndexWithLength => "compare_index_with_length",
             Self::CallPromisingDeclaration => "call_promising_declaration",
             Self::ReturnOnPromisedPaths => "return_on_promised_paths",
             Self::ChangeLocalCopy => "change_local_copy",
