@@ -3722,6 +3722,7 @@ fn production_path_view_preserves_its_borrowed_storage() {
         include_str!("../../../../../../../standard-library/std/src/platform/status.bray"),
         "module std.collection;",
         "trusted module std.io; trusted predicate witnessed();",
+        "trusted module std.platform; trusted predicate witnessed();",
     ]);
 
     let key = source_function_body_key(&compilation, "platform_path");

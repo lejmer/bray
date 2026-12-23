@@ -301,7 +301,7 @@ fn a_clause_of_another_package_can_name_a_generic_static() {
 #[test]
 fn a_consumer_knows_which_statics_of_another_package_a_result_leads_to() {
     let library = r#"
-        trusted module api;
+        module api;
 
         using core.atomic;
 
