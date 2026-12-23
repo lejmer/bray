@@ -587,7 +587,9 @@ impl TypeInferenceContext {
             });
 
             for expectation in &expectations {
-                if fits_place && expectation.is_of_value() || self.compatibility(expectation.ty, actual.ty) != TypeCompatibility::Incompatible {
+                if fits_place && expectation.is_of_value()
+                    || self.compatibility(expectation.ty, actual.ty) != TypeCompatibility::Incompatible
+                {
                     continue;
                 }
 

@@ -4,8 +4,7 @@ use std::sync::Arc;
 use crate::{
     BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundStructuredExpressionKind, BoundUnit,
     CheckedExpressionTypes, ConstructionTarget, SelectedArgument, SelectedCall, SelectedCallableReference,
-    SelectedConstructionInput, SelectedIterationSource, SelectedOperation, SelectedPropagation,
-    SelectedTraitView,
+    SelectedConstructionInput, SelectedIterationSource, SelectedOperation, SelectedPropagation, SelectedTraitView,
 };
 use bray_symbols::StaticReferenceSelection;
 

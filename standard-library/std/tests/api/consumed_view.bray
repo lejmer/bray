@@ -685,7 +685,12 @@ func every_place_for_a_view_takes_an_existing_box_once()
 
     {
         let held = boxed_scan(&endings, 1);
-        let holder = JobHolder { job = held };
+
+        let holder = JobHolder
+        {
+            job = held
+        };
+
         let first = boxed_scan(&endings, 2);
         let jobs: [box[ScanStorage] view Job; 2] = [first, boxed_scan(&endings, 3)];
         let second = boxed_scan(&endings, 4);
