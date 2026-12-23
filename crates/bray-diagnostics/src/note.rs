@@ -241,6 +241,8 @@ define_diagnostic_categories! {
     ResolveFinalization,
     /// Supply or expose a trusted condition at its callable boundary.
     TrustedObligationEvidenceRequired,
+    /// Establish what a type requires again after a change of memory that a value of the type may lead to.
+    ReachedValueRequirement,
     /// Establish an ordinary requirement before the call or require it in the enclosing declaration.
     RequirementEvidenceRequired,
     /// Establish a requirement without a runtime check, because the body is evaluated at compile time.
@@ -487,6 +489,7 @@ impl DiagnosticNoteKind {
             Self::UseBuiltInImplementation => "use_built_in_implementation",
             Self::ResolveFinalization => "resolve_finalization",
             Self::TrustedObligationEvidenceRequired => "trusted_obligation_evidence_required",
+            Self::ReachedValueRequirement => "reached_value_requirement",
             Self::RequirementEvidenceRequired => "requirement_evidence_required",
             Self::CompileTimeRequirementEvidenceRequired => "compile_time_requirement_evidence_required",
             Self::ExecutionRequirementEvidenceRequired => "execution_requirement_evidence_required",

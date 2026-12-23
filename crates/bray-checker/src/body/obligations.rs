@@ -310,6 +310,8 @@ pub struct UnprovenValue {
     pub condition: Option<ConstantTermId>,
     /// Whether only trusted evidence can prove it.
     pub trusted: bool,
+    /// Whether the body left the value itself alone and changed memory that the value may lead to.
+    pub is_only_reached: bool,
 }
 
 /// What a body doesn't prove of the contracts that it has to keep.

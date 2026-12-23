@@ -1112,6 +1112,7 @@ impl DiagnosticKind {
                     &[ContractObligation],
                     [
                         DiagnosticNoteKind::TrustedObligationEvidenceRequired,
+                        DiagnosticNoteKind::ReachedValueRequirement,
                         DiagnosticNoteKind::RequireConditionOfSubjectType,
                     ]
                 ),

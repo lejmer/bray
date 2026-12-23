@@ -359,9 +359,15 @@ value holds, write something else there, or free the memory. The requirement of 
 from there on. No proof may assume it, and the value needs a new proof wherever the body uses it whole, ends it or
 returns it to the caller. Putting a value back proves it again. When a type also requires that its values own the
 memory, neither the body's own storage nor what an input borrows can lie in there, so changes to those break nothing.
-Values inside other values count too, whether or not the body names them. Memory that such an unnamed value owns alone
-counts as separate from what the body changes. Only trusted statements speak of what a pointer addresses, also one that
-owns or shares its memory, and of storage that may be empty, so a type says nothing about the values there.
+Values inside other values count too, whether or not the body names them. Two things tell the memory of a value that owns
+it apart from other memory without a proof: a value never lies in the memory that its type describes, and two values that
+exist at the same time never own the same memory. The check follows a pointer back through what the body made it from, to see which
+value it came from and which memory it leads into. A pointer that came from elsewhere can lead to the memory of any value.
+Only trusted statements speak of what a pointer addresses, also one that owns or shares its memory, and of storage that
+may be empty, so a type says nothing about the values there.
+
+A value that the body reads back from raw memory leads wherever the values led that it, or the code that it called, may
+have stored there before. So storing a value in memory and reading it again doesn't separate it from other pointers to the same memory.
 
 Freeing memory needs evidence that no value in there still needs cleanup. New memory comes with it, and only storing a
 value whose type may need cleanup ends it. The check never tracks which values a piece of raw memory holds, so moving

@@ -285,8 +285,13 @@ impl Claim {
 
                 is_handed_over(&self.memory, &change.changed) || outside && is_known
             }
+            _ if self.owner.as_ref().is_some_and(|owner| owner.is_apart(&change.pointed)) => false,
             // An allocation that a value owns is no storage of the body, and nobody else borrows it.
-            _ if self.is_owned && change.is_lent && !self.memory.contains(&Origin::Anywhere) => {
+            _ if self.owner.is_some()
+                && change.is_lent
+                && (change.changed.iter().all(|origin| matches!(origin, Origin::Storage(_)))
+                    || !self.memory.contains(&Origin::Anywhere)) =>
+            {
                 !self.memory.is_disjoint(&change.changed)
             }
             _ => may_overlap(&self.memory, &change.changed, shared) && !self.is_apart(change, apart),
