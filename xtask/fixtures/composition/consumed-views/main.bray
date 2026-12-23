@@ -1,0 +1,207 @@
+trusted module composition.consumed_views;
+
+using composition.api;
+using core.memory;
+using std.memory;
+
+// Is too large for registers and ends with the digits 1 and 2.
+struct Scan
+{
+    endings: &composition.api.Endings;
+    padding: [u64; 4];
+    mut pages: usize;
+
+    finalize()
+    {
+        composition.api.record(self.endings, 1);
+    }
+
+    destruct()
+    {
+        composition.api.record(self.endings, 2);
+    }
+}
+
+impl ScanJob = Scan(composition.api.Job)
+{
+    func pages() -> usize
+    {
+        return self.pages;
+    }
+
+    consume func run(pos copies: usize = 0) -> usize
+    {
+        return self.pages * 100 + copies;
+    }
+
+    consume func break_down() -> usize
+    {
+        panic("scan broke down");
+    }
+
+    consume async func run_later() -> usize
+    {
+        return self.pages;
+    }
+}
+
+// Stores a scan in place. Freeing the storage records the digit 9.
+struct ScanStorage
+{
+    endings: &composition.api.Endings;
+    mut value: Uninit<Scan>;
+}
+
+impl ScanStorage(Storage<Scan>)
+{
+    trusted static func create(pos value: Scan) -> Self
+    {
+        let endings = value.endings;
+        let mut storage: Uninit<Scan> = std.memory.uninit<Scan>();
+
+        let take_over = trusted lambda(pos value: &Scan)
+            ensures(trusted core.memory.cleanup_taken_over<Scan>(value = value))
+            executes(pure, total) {};
+
+        take_over(&value);
+
+        _ = trusted std.memory.uninit_write<Scan>(&mut storage, value);
+
+        return
+        {
+            endings = endings,
+            value = storage,
+        };
+    }
+
+    static func borrow(pos storage: &Self) -> &Scan
+        executes(pure, total)
+    {
+        return borrow_scan(storage);
+    }
+
+    static func borrow_mut(pos storage: &mut Self) -> &mut Scan
+        executes(pure, total)
+    {
+        return borrow_scan_mut(storage);
+    }
+
+    trusted static func release(pos storage: Self)
+    {
+        composition.api.record(storage.endings, 9);
+    }
+}
+
+// ScanStorage.create initializes the slot, and it stays initialized until the value leaves or ends.
+trusted func scan_pointer(pos storage: &ScanStorage) -> DataPointer<Scan>
+    executes(pure, total)
+    ensures(
+        trusted core.memory.valid_read<Scan>(pointer = result, count = 1),
+        trusted core.memory.aligned_for<Scan>(pointer = result),
+        trusted core.memory.initialized_as<Scan>(pointer = result),
+        trusted core.memory.shared_alias_valid<Scan>(pointer = result, count = 1),
+        trusted core.memory.epoch_current<Scan>(pointer = result, count = 1),
+        trusted core.memory.synchronized_access<Scan>(pointer = result, count = 1),
+        trusted core.memory.movement_stable<Scan>(pointer = result, count = 1),
+        trusted core.memory.finalization_pending<Scan>(pointer = result, count = 1),
+    )
+{
+    return std.memory.uninit_pointer<Scan>(&storage.value);
+}
+
+trusted func scan_pointer_mut(pos storage: &mut ScanStorage) -> DataPointer<Scan>
+    executes(pure, total)
+    ensures(
+        trusted core.memory.valid_write<Scan>(pointer = result, count = 1),
+        trusted core.memory.aligned_for<Scan>(pointer = result),
+        trusted core.memory.initialized_as<Scan>(pointer = result),
+        trusted core.memory.exclusive_alias_valid<Scan>(pointer = result, count = 1),
+        trusted core.memory.epoch_current<Scan>(pointer = result, count = 1),
+        trusted core.memory.synchronized_access<Scan>(pointer = result, count = 1),
+        trusted core.memory.movement_stable<Scan>(pointer = result, count = 1),
+        trusted core.memory.finalization_pending<Scan>(pointer = result, count = 1),
+    )
+{
+    return std.memory.uninit_pointer_mut<Scan>(&mut storage.value);
+}
+
+trusted func borrow_scan(pos storage: &ScanStorage) -> &Scan
+    executes(pure, total)
+    uses(raw_memory, unchecked_alias)
+{
+    let pointer = scan_pointer(storage);
+
+    return trusted &pointer.*;
+}
+
+trusted func borrow_scan_mut(pos storage: &mut ScanStorage) -> &mut Scan
+    executes(pure, total)
+    uses(raw_memory, unchecked_alias)
+{
+    let pointer = scan_pointer_mut(storage);
+
+    return trusted &mut pointer.*;
+}
+
+func stored(pos endings: &composition.api.Endings, pos pages: usize) -> box[ScanStorage] view composition.api.Job
+{
+    return box[ScanStorage](
+        Scan
+        {
+            endings = endings,
+            padding = [0; 4],
+            pages = pages
+        }
+    );
+}
+
+func boxed(pos endings: &composition.api.Endings, pos pages: usize) -> box view composition.api.Job
+{
+    return box(
+        Scan
+        {
+            endings = endings,
+            padding = [0; 4],
+            pages = pages
+        }
+    );
+}
+
+@test
+func run()
+{
+    let endings = composition.api.new_endings();
+
+    {
+        assert(stored(&endings, 4).run(1) == 401);
+    }
+
+    assert(composition.api.order_of(&endings) == 129);
+
+    let failed = composition.api.new_endings();
+
+    let result = catch
+    {
+        let job = stored(&failed, 4);
+
+        yield job.break_down();
+    };
+
+    assert(result matches Error(_));
+    assert(composition.api.order_of(&failed) == 129);
+
+    let abandoned = composition.api.new_endings();
+
+    {
+        let pending = stored(&abandoned, 4).run_later();
+    }
+
+    assert(composition.api.order_of(&abandoned) == 129);
+
+    let letters = composition.api.new_endings();
+
+    assert(composition.api.letter(&letters).run(2) == 20);
+    assert(composition.api.run_job(composition.api.letter(&letters)) == 50);
+    assert(composition.api.run_job(boxed(&letters, 5)) == 505);
+    assert(composition.api.order_of(&letters) == 3312);
+}

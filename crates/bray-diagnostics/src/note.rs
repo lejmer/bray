@@ -121,6 +121,8 @@ define_diagnostic_categories! {
     ImplementTraitOfView,
     /// A box of a trait view can store only a value that can end anywhere.
     BoxDisposableValueInView,
+    /// A method that consumes the value of a trait view needs the box that owns the value.
+    ConsumeOwnedView,
     /// Explicit acknowledgement of an intentionally unused expression result.
     ExplicitDiscardAcknowledgesResult,
     /// Compile-time expression recovery guidance.
@@ -430,6 +432,7 @@ impl DiagnosticNoteKind {
             Self::BlockEndGivesUnit => "block_end_gives_unit",
             Self::ImplementTraitOfView => "implement_trait_of_view",
             Self::BoxDisposableValueInView => "box_disposable_value_in_view",
+            Self::ConsumeOwnedView => "consume_owned_view",
             Self::ExplicitDiscardAcknowledgesResult => "explicit_discard_acknowledges_result",
             Self::ConstantExpressionMustBeEvaluable => "constant_expression_must_be_evaluable",
             Self::ConstantReadsOnlyConstants => "constant_reads_only_constants",

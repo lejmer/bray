@@ -1,6 +1,6 @@
 use bray_bound_tree::{
-    BoundArgument, BoundCallableTarget, BoundGenericArgument, CheckedExpressionTypes, SelectedArgument, SelectedCall,
-    SelectedImplementationWitness, SelectedReceiver,
+    BoundArgument, BoundCallableTarget, BoundExpression, BoundExpressionId, BoundGenericArgument, BoundMemberSelector,
+    CheckedExpressionTypes, SelectedArgument, SelectedCall, SelectedImplementationWitness, SelectedReceiver,
 };
 use bray_symbols::{
     BorrowKind, CallableAbi, CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId, CallableSignature,
@@ -390,7 +390,19 @@ where
         };
     };
 
-    let actual_type = expression_type(types, actual.expression());
+    // A borrow lends the value it reaches, so a method that consumes that value can't be called through it.
+    let consumes = expected.mode().consumes();
+
+    let consumes_view =
+        consumes && matches!(request.semantic_values().type_data(expected.ty()), TypeData::TraitView(_));
+
+    let expression = if consumes_view {
+        consumed_view_source(request, types, actual.expression(), expected.ty())
+    } else {
+        actual.expression()
+    };
+
+    let actual_type = expression_type(types, expression);
 
     if actual_type.is_recovered() {
         return ReceiverApplicability::Recovered;
@@ -402,9 +414,6 @@ where
             required: expected.ty(),
         });
     };
-
-    // A borrow lends the value it reaches, so a method that consumes that value can't be called through it.
-    let consumes = matches!(expected.mode(), ReceiverMode::Consuming | ReceiverMode::ConsumingMutable);
 
     let capability = match borrow {
         Some(BorrowKind::Shared) if consumes => ReceiverCapability::Shared,
@@ -419,13 +428,54 @@ where
         });
     }
 
+    // No storage can hold the value of a trait view on its own, so the whole box that owns it moves into the call.
+    let target = if consumes_view {
+        owned_view(request.semantic_values(), actual_type.ty())
+    } else {
+        expected.ty()
+    };
+
     ReceiverApplicability::Applicable(Some(SelectedReceiver::new(
-        actual.expression(),
+        expression,
         expected.parameter(),
         expected.mode(),
         actual_type.ty(),
-        expected.ty(),
+        target,
     )))
+}
+
+/// Returns the expression that gives the box of a consumed trait view. In `job.*.run()` that is `job`, because `job.*`
+/// names the value inside the box.
+fn consumed_view_source<C>(
+    request: CheckerUnitView<'_, C>,
+    types: &CheckedExpressionTypes,
+    mut expression: BoundExpressionId,
+    view: bray_symbols::TypeId,
+) -> BoundExpressionId
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    while expression_type(types, expression).ty() == view
+        && let Some(BoundExpression::MemberAccess(access)) = request.view().expression(expression)
+        && access.selector() == Some(&BoundMemberSelector::Target)
+    {
+        expression = access.receiver();
+    }
+
+    expression
+}
+
+/// Returns the box that owns the value of a trait view, reached from a type that holds the view in boxes alone.
+fn owned_view(values: &bray_symbols::SemanticValueStore, mut ty: bray_symbols::TypeId) -> bray_symbols::TypeId {
+    while !values.is_owned_view(ty) {
+        let TypeData::OwnedIndirection { target, .. } = values.type_data(ty) else {
+            panic!("a consumed trait view belongs to a box: {ty:?}");
+        };
+
+        ty = *target;
+    }
+
+    ty
 }
 
 /// Follows the borrows and boxes that a receiver holds to the expected type, as implicit projection does. Returns the

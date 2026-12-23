@@ -106,7 +106,8 @@ pub enum MirOperationKind {
     },
     /// Resolve a checked view member to an indirect callable and its erased receiver.
     TraitViewMethod {
-        /// Shared or mutable borrowed view retaining the implementation table.
+        /// Shared or mutable borrowed view retaining the implementation table, or the hidden value itself when the
+        /// method consumes it. The value then leaves its owner, and the erased receiver says where it lies.
         operand: MirOperand,
         /// Declaration-order slot of the selected trait member.
         slot: bray_symbols::SymbolOrdinal,

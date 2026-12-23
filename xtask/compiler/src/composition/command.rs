@@ -13,6 +13,7 @@ pub(super) const CASES: &[&str] = &[
     "runtime-role",
     "cleanup",
     "inactive-futures",
+    "consumed-views",
     "selected-entry",
     "typed-error",
 ];

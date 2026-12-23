@@ -38,7 +38,7 @@ impl Lowerer<'_> {
 
                 let source = self.expression_source(id);
 
-                let (lowered, _) = self.lower_selected_receiver_input(id, receiver, current, &source)?;
+                let (lowered, _) = self.lower_selected_receiver_input(id, selection, receiver, current, &source)?;
 
                 let Some(current) = lowered.block else {
                     return Ok(Some(lowered));
@@ -59,7 +59,7 @@ impl Lowerer<'_> {
                 let receiver = selection.receiver().expect("selected generator iterate retains its receiver");
 
                 let (lowered, receiver_type) =
-                    self.lower_selected_receiver_input(id, receiver, current, &self.expression_source(id))?;
+                    self.lower_selected_receiver_input(id, selection, receiver, current, &self.expression_source(id))?;
 
                 let Some(block) = lowered.block else {
                     return Ok(Some(lowered));
@@ -90,7 +90,7 @@ impl Lowerer<'_> {
 
                 let source = self.expression_source(id);
 
-                let (lowered, _) = self.lower_selected_receiver_input(id, receiver, current, &source)?;
+                let (lowered, _) = self.lower_selected_receiver_input(id, selection, receiver, current, &source)?;
 
                 let Some(current) = lowered.block else {
                     return Ok(Some(lowered));

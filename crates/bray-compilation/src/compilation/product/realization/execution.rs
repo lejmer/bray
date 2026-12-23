@@ -205,7 +205,7 @@ impl Compilation {
                         let concrete = self.concrete_codegen_helper_reference(owner, entry.key(), cancellation)?;
 
                         let key = if self.codegen_lifecycle_is_trivial(&concrete, cancellation)?
-                            || owner.destroys_hidden_value(&concrete, self.semantic_value_store()?)
+                            || owner.ends_hidden_box(&concrete, self.semantic_value_store()?)
                         {
                             None
                         } else {

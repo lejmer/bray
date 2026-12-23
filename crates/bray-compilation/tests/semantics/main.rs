@@ -46,6 +46,7 @@ mod constant_initializers;
 mod constant_patterns;
 mod constants_in_functions;
 mod construction;
+mod consumed_views;
 mod contextual_self;
 mod contract_assertions;
 mod contract_conditions;
