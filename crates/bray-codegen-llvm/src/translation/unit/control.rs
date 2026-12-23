@@ -1,5 +1,5 @@
 use super::core::UnitTranslator;
-use super::support::{extract_value, int_value, integer_constant, llvm, pointer_value};
+use super::support::{int_value, integer_constant, llvm, pointer_value};
 use bray_codegen::{CodegenFailure, CodegenResultMapping, CodegenSymbolKey, CodegenTypeKind};
 use bray_ir::{MirBlockId, MirOperand, MirPatternPredicate, MirTerminatorKind};
 use inkwell::values::{BasicValueEnum, IntValue, PointerValue, StructValue};
@@ -334,15 +334,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         }
     }
 
-    pub(super) fn equal_values(
+    pub(super) fn equal_scalars(
         &self,
         left: BasicValueEnum<'context>,
         right: BasicValueEnum<'context>,
     ) -> Result<IntValue<'context>, CodegenFailure> {
-        if left.get_type() != right.get_type() {
-            panic!("checked MIR control translation violated an established compiler contract");
-        }
-
         match (left, right) {
             (BasicValueEnum::IntValue(left), BasicValueEnum::IntValue(right)) => {
                 llvm(self.builder.build_int_compare(IntPredicate::EQ, left, right, "pattern.equal"))
@@ -354,35 +350,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             (BasicValueEnum::PointerValue(left), BasicValueEnum::PointerValue(right)) => {
                 llvm(self.builder.build_int_compare(IntPredicate::EQ, left, right, "pattern.equal"))
             }
-            (BasicValueEnum::ArrayValue(left), BasicValueEnum::ArrayValue(right)) => {
-                self.equal_aggregate(left.into(), right.into(), left.get_type().len())
-            }
-            (BasicValueEnum::StructValue(left), BasicValueEnum::StructValue(right)) => {
-                self.equal_aggregate(left.into(), right.into(), left.get_type().count_fields())
-            }
-            unexpected => {
-                panic!("checked MIR control translation violated an established compiler contract: {unexpected:?}")
-            }
+            unexpected => panic!("compared scalars share one scalar representation: {unexpected:?}"),
         }
-    }
-
-    pub(super) fn equal_aggregate(
-        &self,
-        left: BasicValueEnum<'context>,
-        right: BasicValueEnum<'context>,
-        length: u32,
-    ) -> Result<IntValue<'context>, CodegenFailure> {
-        let mut equal = self.types.context().bool_type().const_int(1, false);
-
-        for index in 0..length {
-            let left = extract_value(&self.builder, left, index)?;
-            let right = extract_value(&self.builder, right, index)?;
-            let field_equal = self.equal_values(left, right)?;
-
-            equal = llvm(self.builder.build_and(equal, field_equal, "pattern.equal.all"))?;
-        }
-
-        Ok(equal)
     }
 
     pub(super) fn active_union_variant(
@@ -405,26 +374,16 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         mut subject: BasicValueEnum<'context>,
         mut subject_type: bray_symbols::TypeId,
     ) -> Result<IntValue<'context>, CodegenFailure> {
-        let (tag, tag_type) = loop {
+        loop {
             let mapping = self
                 .type_mapping(subject_type)
                 .expect("checked MIR control translation requires an established mapping or value");
 
             match mapping.kind() {
                 CodegenTypeKind::Union { .. } => {
-                    let storage = if self.types.is_address_value(subject_type)? {
-                        pointer_value(subject).expect("union value retains its storage")
-                    } else {
-                        let storage = self.allocate_temporary(subject.get_type(), "pattern.union.subject")?;
+                    let storage = self.union_storage(subject, subject_type)?;
 
-                        llvm(self.builder.build_store(storage, subject))?;
-
-                        storage
-                    };
-
-                    break self
-                        .union_tag_place(storage, subject_type)
-                        .expect("checked MIR observes only the tag of a tagged union");
+                    return self.stored_union_tag(storage, subject_type);
                 }
                 CodegenTypeKind::Pointer { target, .. } => {
                     let storage = pointer_value(subject)
@@ -435,9 +394,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                         .expect("checked MIR control translation requires an established mapping or value");
 
                     if let CodegenTypeKind::Union { .. } = target_mapping.kind() {
-                        break self
-                            .union_tag_place(storage, *target)
-                            .expect("checked MIR observes only the tag of a tagged union");
+                        return self.stored_union_tag(storage, *target);
                     }
 
                     subject = self.place_value(storage, *target, "pattern.union.borrow")?;
@@ -448,15 +405,22 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     panic!("checked MIR control translation violated an established compiler contract: {unexpected:?}")
                 }
             }
-        };
+        }
+    }
+
+    pub(super) fn stored_union_tag(
+        &mut self,
+        storage: PointerValue<'context>,
+        union: bray_symbols::TypeId,
+    ) -> Result<IntValue<'context>, CodegenFailure> {
+        let (tag, tag_type) = self
+            .union_tag_place(storage, union)
+            .expect("checked MIR observes only the tag of a tagged union");
 
         let mapped_tag = self.types.map(tag_type)?;
-
         let tag = self.load(tag, mapped_tag, "pattern.union.tag")?;
 
-        let tag = int_value(tag).expect("checked MIR control translation requires an established mapping or value");
-
-        Ok(tag)
+        Ok(int_value(tag).expect("checked MIR control translation requires an established mapping or value"))
     }
 
     pub(super) fn union_variant_tag(

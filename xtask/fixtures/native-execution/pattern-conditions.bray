@@ -27,6 +27,25 @@ union Choice
     Empty;
 }
 
+@copy
+union Reading
+{
+    Byte(pos value: u8);
+    Word(pos value: u32);
+}
+
+const EXPECTED_READING: Reading = Reading.Byte(7);
+
+func reading(pos wide: bool, pos value: u32) -> Reading
+{
+    if wide
+    {
+        return Reading.Word(value);
+    }
+
+    return Reading.Byte(7);
+}
+
 func next_value(pos counter: &mut Counter) -> i32?
 {
     counter.calls += 1;
@@ -335,6 +354,17 @@ func main() -> i32
         if attempts != 2 || counter.calls != 10
         {
             return 31;
+        }
+    }
+
+    // The shorter payload leaves bytes of the wider one unwritten, and they must not take part in the comparison.
+    for step in 0..8
+    {
+        let wide: bool = step % 2 == 1;
+
+        if (reading(wide, 4294967295) matches EXPECTED_READING) == wide
+        {
+            return 32;
         }
     }
 

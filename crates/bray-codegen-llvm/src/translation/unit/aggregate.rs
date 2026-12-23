@@ -220,10 +220,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         right: BasicValueEnum<'context>,
         ty: bray_symbols::TypeId,
     ) -> Result<inkwell::values::IntValue<'context>, CodegenFailure> {
-        if !self.types.is_address_value(ty)? {
-            return self.equal_values(left, right);
-        }
-
         // Recursive comparison emits child operations after releasing the immutable mapping.
         let kind = self.type_mapping(ty).expect("pattern value has its mapping").kind().clone();
 
@@ -242,18 +238,41 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 Ok(equal)
             }
-            CodegenTypeKind::Union { tag: None, variants } => {
+            CodegenTypeKind::Unit => Ok(self.types.context().bool_type().const_int(1, false)),
+            CodegenTypeKind::Union { tag, variants } => {
+                // The bytes outside of the active payload have no defined value, so only its fields are comparable.
+                let left = self.union_storage(left, ty)?;
+                let right = self.union_storage(right, ty)?;
+
+                if tag.is_some() {
+                    return self.equal_union_values(left, right, ty, &variants);
+                }
+
                 let [variant] = variants.as_ref() else {
                     panic!("untagged union has exactly one represented variant");
                 };
 
-                self.equal_layout_fields(left, right, variant.fields())
+                self.equal_layout_fields(left.into(), right.into(), variant.fields())
             }
-            CodegenTypeKind::Union { tag: Some(_), variants } => self.equal_union_values(left, right, ty, &variants),
-            unexpected => {
-                panic!("address-valued pattern has an aggregate representation: {unexpected:?}")
-            }
+            _ => self.equal_scalars(left, right),
         }
+    }
+
+    /// Returns the storage of a union value, which only its storage can project.
+    pub(super) fn union_storage(
+        &mut self,
+        value: BasicValueEnum<'context>,
+        ty: bray_symbols::TypeId,
+    ) -> Result<PointerValue<'context>, CodegenFailure> {
+        if self.types.is_address_value(ty)? {
+            return Ok(pointer_value(value).expect("union value retains its storage"));
+        }
+
+        let storage = self.allocate_temporary(value.get_type(), "union.value")?;
+
+        llvm(self.builder.build_store(storage, value))?;
+
+        Ok(storage)
     }
 
     fn equal_layout_fields(
@@ -277,13 +296,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
     fn equal_union_values(
         &mut self,
-        left: BasicValueEnum<'context>,
-        right: BasicValueEnum<'context>,
+        left: PointerValue<'context>,
+        right: PointerValue<'context>,
         ty: bray_symbols::TypeId,
         variants: &[bray_codegen::CodegenUnionVariantLayout],
     ) -> Result<inkwell::values::IntValue<'context>, CodegenFailure> {
-        let left_tag = self.union_tag(left, ty)?;
-        let right_tag = self.union_tag(right, ty)?;
+        let left_tag = self.stored_union_tag(left, ty)?;
+        let right_tag = self.stored_union_tag(right, ty)?;
 
         let same =
             llvm(
@@ -320,7 +339,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             self.builder.position_at_end(block);
 
             // Only the common active variant may read its initialized payload.
-            let equal = self.equal_layout_fields(left, right, variant.fields())?;
+            let equal = self.equal_layout_fields(left.into(), right.into(), variant.fields())?;
 
             let end = self
                 .builder
@@ -564,16 +583,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .cloned()
             .expect("checked MIR construction translation requires an established mapping or value");
 
-        let storage = if self.types.is_address_value(subject_type)? {
-            pointer_value(subject).expect("union value retains its storage")
-        } else {
-            let storage = self.allocate_temporary(subject.get_type(), "pattern.union")?;
-
-            llvm(self.builder.build_store(storage, subject))?;
-
-            storage
-        };
-
+        let storage = self.union_storage(subject, subject_type)?;
         let field = self.field_place(storage, &layout)?;
 
         self.read_place(field, result_type, "pattern.union.field")
