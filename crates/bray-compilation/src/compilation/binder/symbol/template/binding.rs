@@ -992,7 +992,7 @@ overload choose_any = {fast}
             panic!("template source must remain loaded");
         };
 
-        let Some(text) = source.text_slice(syntax.full_range()) else {
+        let Some(text) = source.text_slice(syntax.full_text_range(source)) else {
             panic!("template range must remain valid");
         };
 

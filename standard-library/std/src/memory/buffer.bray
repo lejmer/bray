@@ -1,4 +1,4 @@
-module std.memory;
+trusted module std.memory;
 
 using core.memory;
 using std.numeric;
@@ -337,7 +337,6 @@ trusted internal func copy_spare_bytes(pos buffer: &mut RawBuffer<u8>, pos bytes
     ensures(
         result <= buffer.capacity,
         trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer.address, count = result),
-        isolated(storage = bytes.*, from = buffer),
     )
 {
     let source: DataPointer<u8> = internal slice_pointer<u8>(bytes, count = count);
@@ -359,7 +358,6 @@ trusted internal func copy_spare_raw_bytes(
     ensures(
         result <= buffer.capacity,
         trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer.address, count = result),
-        isolated(storage = source.*, from = buffer),
     )
     executes(total)
     writes(buffer.pointer.address[buffer.initialized..buffer.capacity])

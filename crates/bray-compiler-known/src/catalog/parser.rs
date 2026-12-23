@@ -59,6 +59,7 @@ pub(super) fn parse_catalog_source(source: CatalogSource) -> (Option<ParsedCatal
 
 struct CatalogParser {
     source: CatalogSource,
+    snapshot: SourceSnapshot,
     tokens: LexerTokenSource,
     diagnostics: Vec<CatalogDiagnostic>,
 }
@@ -67,7 +68,8 @@ impl CatalogParser {
     fn new(source: CatalogSource, snapshot: SourceSnapshot) -> Self {
         Self {
             source,
-            tokens: LexerTokenSource::new(snapshot),
+            tokens: LexerTokenSource::new(snapshot.clone()),
+            snapshot,
             diagnostics: Vec::new(),
         }
     }
@@ -622,7 +624,9 @@ impl CatalogParser {
 
     fn record_lexical_diagnostics(&mut self) {
         for diagnostic in self.tokens.diagnostics() {
-            let range = diagnostic.primary_span().map_or(TextRange::EMPTY, |span| span.range());
+            let range = diagnostic
+                .primary_span()
+                .map_or(TextRange::EMPTY, |span| span.resolve(&self.snapshot).range());
 
             self.diagnostics.push(CatalogDiagnostic::new(
                 self.anchor(range),

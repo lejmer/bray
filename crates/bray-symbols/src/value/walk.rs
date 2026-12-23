@@ -116,10 +116,7 @@ impl<'values> TypeWalk<'values> {
 
         named
             .filter(|(earlier, _)| *earlier == definition)
-            .filter(|(_, earlier)| {
-                self.values.grows_from(*earlier, substitution)
-                    || self.values.differs_only_in_constants(*earlier, substitution)
-            })
+            .filter(|(_, earlier)| self.values.enlarges(*earlier, substitution))
             .take(count)
             .count()
             == count
@@ -155,6 +152,24 @@ impl SemanticValueStore {
                 (GenericArgument::Constant(_), GenericArgument::Constant(_)) => true,
                 (left, right) => left == right,
             })
+    }
+
+    /// Whether `later` grows from `earlier` or differs from it only in constants, which can grow without a sign of it.
+    pub fn enlarges(&self, earlier: GenericSubstitutionId, later: GenericSubstitutionId) -> bool {
+        self.grows_from(earlier, later) || self.differs_only_in_constants(earlier, later)
+    }
+
+    /// Whether `later` is `earlier`, is written with it, or is a larger version of the same named type.
+    pub fn is_or_enlarges_type(&self, earlier: TypeId, later: TypeId) -> bool {
+        let is_larger_version = match (self.type_data(earlier), self.type_data(later)) {
+            (
+                TypeData::Named { definition: earlier, substitution: old },
+                TypeData::Named { definition: later, substitution: new },
+            ) => earlier == later && self.enlarges(*old, *new),
+            _ => false,
+        };
+
+        is_larger_version || self.contains_type(later, earlier)
     }
 
     fn arguments_match(

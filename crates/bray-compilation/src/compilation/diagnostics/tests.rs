@@ -64,7 +64,7 @@ fn package_semantic_diagnostics_request_all_declared_unit_categories() {
         "}\n",
     ));
 
-    let mut kinds = match compilation.declared_unit_keys_for_test() {
+    let mut kinds = match compilation.declared_unit_keys() {
         Ok(keys) => keys.into_iter().map(|key| key.kind()).collect::<Vec<_>>(),
         Err(error) => panic!("semantic unit keys must be discoverable: {error:?}"),
     };
@@ -97,7 +97,7 @@ fn static_directive_arguments_are_not_initializer_units() {
     let compilation = compilation(source);
 
     let keys = compilation
-        .declared_unit_keys_for_test()
+        .declared_unit_keys()
         .unwrap_or_else(|error| panic!("static initializer key must be available: {error:?}"));
 
     let [key] = keys.as_slice() else {
@@ -109,7 +109,7 @@ fn static_directive_arguments_are_not_initializer_units() {
         .and_then(|offset| u32::try_from(offset).ok())
         .map(TextSize::from);
 
-    assert_eq!(Some(key.source().syntax().full_range().start()), initializer_start);
+    assert_eq!(Some(compilation.text_span(key.source().span()).start()), initializer_start);
 }
 
 #[test]
@@ -233,7 +233,7 @@ fn check_diagnostics_lazily_request_and_cache_semantics() {
         "}\n",
     ));
 
-    let keys = match compilation.declared_unit_keys_for_test() {
+    let keys = match compilation.declared_unit_keys() {
         Ok(keys) => keys,
         Err(error) => panic!("callable key must be discoverable: {error:?}"),
     };
@@ -290,7 +290,7 @@ fn check_diagnostics_request_embedded_constant_expressions() {
     ));
 
     let keys = compilation
-        .declared_unit_keys_for_test()
+        .declared_unit_keys()
         .unwrap_or_else(|error| panic!("callable unit must be discoverable: {error:?}"));
 
     let [key] = keys.as_slice() else {
@@ -333,7 +333,7 @@ fn bare_generic_constant_arguments_bind_as_embedded_values() {
     ));
 
     let keys = compilation
-        .declared_unit_keys_for_test()
+        .declared_unit_keys()
         .unwrap_or_else(|error| panic!("callable unit must be discoverable: {error:?}"));
 
     let key = keys
@@ -428,7 +428,7 @@ fn package_diagnostics_include_nested_unit_diagnostics() {
 fn package_diagnostics_bind_every_contract_clause_expression() {
     let compilation = compilation(concat!("module app;\n", "func check() requires(true, missing)\n", "{\n", "}\n",));
 
-    let keys = match compilation.declared_unit_keys_for_test() {
+    let keys = match compilation.declared_unit_keys() {
         Ok(keys) => keys,
         Err(error) => panic!("contract-clause key must be discoverable: {error:?}"),
     };
@@ -470,7 +470,7 @@ fn postcondition_result_reaches_the_semantic_unit_context() {
         "}\n",
     ));
 
-    let keys = match compilation.declared_unit_keys_for_test() {
+    let keys = match compilation.declared_unit_keys() {
         Ok(keys) => keys,
         Err(error) => panic!("contract-clause key must be discoverable: {error:?}"),
     };
@@ -524,7 +524,7 @@ fn contract_clause_entries_preserve_kind_and_exact_result_availability() {
         "}\n",
     ));
 
-    let keys = match compilation.declared_unit_keys_for_test() {
+    let keys = match compilation.declared_unit_keys() {
         Ok(keys) => keys,
         Err(error) => panic!("contract-clause keys must be discoverable: {error:?}"),
     };
@@ -537,7 +537,7 @@ fn contract_clause_entries_preserve_kind_and_exact_result_availability() {
     let mut entries = Vec::new();
 
     for key in keys.into_iter().filter(|key| key.kind() == BoundUnitKind::ContractClause) {
-        let source_start = key.source().syntax().full_range().start();
+        let source_start = key.source().full_range().start();
 
         let bound = match compilation.bound_unit(key) {
             Ok(bound) => bound,
@@ -583,7 +583,7 @@ fn declarations_without_semantic_units_do_not_force_binding() {
         "}\n",
     ));
 
-    assert!(compilation.declared_unit_keys_for_test().is_ok_and(|keys| keys.is_empty()));
+    assert!(compilation.declared_unit_keys().is_ok_and(|keys| keys.is_empty()));
 
     assert!(compilation.check_diagnostics().is_empty());
 }
@@ -618,7 +618,7 @@ fn malformed_bodies_publish_recovered_semantics_without_panicking() {
     for source in cases {
         let compilation = compilation(source);
 
-        let keys = match compilation.declared_unit_keys_for_test() {
+        let keys = match compilation.declared_unit_keys() {
             Ok(keys) => keys,
             Err(error) => panic!("recovered unit keys must be discoverable: {error:?}"),
         };
@@ -688,7 +688,7 @@ fn semantic_diagnostics_ignore_serial_parallel_and_reversed_demand_order() {
 
     let serial = compilation_with_sources_and_worker_budget(&sources, WorkerBudget::serial());
 
-    let serial_keys = match serial.declared_unit_keys_for_test() {
+    let serial_keys = match serial.declared_unit_keys() {
         Ok(keys) => keys,
         Err(error) => panic!("serial unit keys must be discoverable: {error:?}"),
     };
@@ -706,7 +706,7 @@ fn semantic_diagnostics_ignore_serial_parallel_and_reversed_demand_order() {
 
     let parallel = compilation_with_sources_and_worker_budget(&sources, parallel_budget);
 
-    let mut parallel_keys = match parallel.declared_unit_keys_for_test() {
+    let mut parallel_keys = match parallel.declared_unit_keys() {
         Ok(keys) => keys,
         Err(error) => panic!("parallel unit keys must be discoverable: {error:?}"),
     };

@@ -1,5 +1,5 @@
-use bray_bound_tree::{BoundSourceAnchor, BoundUnitKey};
-use bray_declarations::{DeclarationId, discover_source_unit_declarations};
+use bray_bound_tree::BoundUnitKey;
+use bray_declarations::{DeclarationId, SyntaxAnchor, discover_source_unit_declarations};
 use bray_parser::parse_source_unit;
 use bray_source::{SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceVersion};
 use bray_symbols::{ModulePathKey, PackageIdentity, SymbolKey, SymbolKind, SymbolOrigin, SymbolRootKey};
@@ -47,7 +47,7 @@ pub(crate) fn source_module_function_body_key(compilation: &Compilation, module:
         })
         .unwrap_or_else(|| panic!("source module {module:?} has no function {name}"));
 
-    source_symbol_body_key(compilation, symbols, function.id().into())
+    source_symbol_body_key(symbols, function.id().into())
 }
 
 pub(crate) fn source_named_trait_callable_fulfillment_body_key(
@@ -82,7 +82,7 @@ pub(crate) fn source_named_trait_callable_fulfillment_body_key(
         })
         .unwrap_or_else(|| panic!("source trait callable fulfillment {implementation_name}.{member_name} must exist"));
 
-    source_symbol_body_key(compilation, symbols, member.id().into())
+    source_symbol_body_key(symbols, member.id().into())
 }
 
 pub(crate) fn callable_body_key(declaration: u32) -> BoundUnitKey {
@@ -92,7 +92,7 @@ pub(crate) fn callable_body_key(declaration: u32) -> BoundUnitKey {
     ))
 }
 
-fn source_anchor() -> BoundSourceAnchor {
+fn source_anchor() -> SyntaxAnchor {
     let snapshot = match SourceSnapshot::new(
         SourceId::new(0),
         SourceIdentity::new(0),
@@ -111,7 +111,7 @@ fn source_anchor() -> BoundSourceAnchor {
         panic!("test source must produce one module part");
     };
 
-    BoundSourceAnchor::new(module.syntax_anchor(), SourceVersion::new(1))
+    module.syntax_anchor()
 }
 
 fn symbol_key(kind: SymbolKind, declaration: u32) -> SymbolKey {
@@ -192,7 +192,7 @@ pub(crate) fn diagnostic_source_fragments(
             let source = compilation.source(span.source_id()).expect("test diagnostic source must exist");
 
             let text = source
-                .text_slice(span.range())
+                .text_slice(span.resolve(source).range())
                 .expect("test diagnostic span must belong to its source");
 
             (span, text.to_owned())

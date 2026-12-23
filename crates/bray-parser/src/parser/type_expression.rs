@@ -418,8 +418,8 @@ mod tests {
                     .next()
                     .expect("fixture iterator must provide its expected item")
                     .primary_span()
-                    .expect("fixture `primary_span` call must succeed")
-                    .range()
+                    .and_then(|span| span.text())
+                    .expect("a syntax error covers text")
                     .start()
                     .bytes(),
                 offset
@@ -459,7 +459,7 @@ mod tests {
                 let parsed = crate::parse_source_unit(&source(&sources, 0));
 
                 assert_eq!(parsed.source_unit().full_text(), text);
-                assert!(!parsed.source_unit().is_recovered(), "{text}");
+                assert!(!parsed.source_unit().has_syntax_errors(), "{text}");
 
                 assert!(parsed.source_unit().function_declarations().next().is_some());
 

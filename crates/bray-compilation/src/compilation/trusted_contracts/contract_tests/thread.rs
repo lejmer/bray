@@ -72,7 +72,7 @@ fn native_threads_keep_borrowed_state_until_they_end() {
         ),
     ] {
         let key = source_function_body_key(&application, name);
-        let source_id = key.source().syntax().source_id();
+        let source_id = key.source().source_id();
 
         let checked = application.lowered_unit(key).expect("fixture callable must lower successfully");
 
@@ -90,7 +90,7 @@ fn native_threads_keep_borrowed_state_until_they_end() {
             .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error);
 
         assert!(
-            errors.all(|diagnostic| diagnostic_at_call(diagnostic, source_id, THREAD_STATE, site)),
+            errors.all(|diagnostic| diagnostic_at_call(&application, diagnostic, source_id, THREAD_STATE, site)),
             "{name}: {:?}",
             checked.diagnostics()
         );

@@ -502,6 +502,7 @@ fn acknowledgement_does_not_flow_through_call_or_field_results() {
                             && diagnostic
                                 .primary_span()
                                 .is_some_and(|span| crate::test_support::diagnostic_at_call(
+                                    &consumer,
                                     diagnostic,
                                     span.source_id(),
                                     &source,
@@ -970,12 +971,13 @@ fn dependency_reexports_keep_the_defining_visibility_and_identity() {
 
         if !valid {
             let caller = crate::test_support::source_function_body_key(&consumer, "check");
-            let source_id = caller.source().syntax().source_id();
+            let source_id = caller.source().source_id();
 
             assert!(
                 diagnostics.iter().any(|diagnostic| {
                     diagnostic.kind() == DiagnosticKind::BindingInaccessibleName
                         && crate::test_support::diagnostic_at_call(
+                            &consumer,
                             diagnostic,
                             source_id,
                             &source,

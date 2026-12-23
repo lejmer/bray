@@ -26,3 +26,10 @@ pub(crate) fn parse_recovered_source_unit_for_test(source: &SourceSnapshot) -> S
 
     source_unit
 }
+
+/// Parses a source that can be valid or not.
+pub(crate) fn parse_source_unit_for_test(source: &SourceSnapshot) -> SourceUnitSyntax {
+    let (_source_id, source_unit, _diagnostics) = bray_parser::parse_source_unit(source).into_parts();
+
+    source_unit
+}

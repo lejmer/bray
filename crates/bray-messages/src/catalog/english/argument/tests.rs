@@ -25,8 +25,6 @@ fn bitcode_labels_do_not_assume_a_backend() {
 
 #[test]
 fn representative_values_render_in_english() {
-    let span = SourceSpan::new(SourceId::new(2), TextRange::new(TextSize::new(3), TextSize::new(8)));
-
     for (value, expected) in [
         (DiagnosticArgValue::Byte(0xff), "0xFF"),
         (DiagnosticArgValue::Character('x'), "'x'"),
@@ -44,7 +42,6 @@ fn representative_values_render_in_english() {
             DiagnosticArgValue::TokenText(crate::test_support::snippet("main\n")),
             "'main...'",
         ),
-        (DiagnosticArgValue::SourceSpan(span), "source 2:3..8"),
         (DiagnosticArgValue::WorkerCount(4), "4"),
         (
             DiagnosticArgValue::InterfaceLimit(DiagnosticInterfaceLimit::ImplementationEntryCount),
@@ -116,7 +113,7 @@ fn source_locations_format_as_line_column_ranges() {
         Err(error) => panic!("test source should index: {error:?}"),
     };
 
-    let span = SourceSpan::new(snapshot.source_id(), TextRange::new(TextSize::new(3), TextSize::new(4)));
+    let span = SourceSpan::from_text(snapshot.source_id(), TextRange::new(TextSize::new(3), TextSize::new(4)));
 
     let location = match SourceLocation::resolve(&snapshot, &line_index, span) {
         Some(location) => location,

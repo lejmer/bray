@@ -116,8 +116,7 @@ fn referent(values: &SemanticValueStore, ty: TypeId) -> TypeId {
 
 #[derive(Debug)]
 struct KnownCallee {
-    /// The declaration that has the body.
-    body: AnySymbolId,
+    body: ReadBody,
     facts: CallFacts,
     /// The functions that it calls and that call it again. Nothing about their bodies is available in this one.
     recursive: BTreeSet<ConstantCallee>,
@@ -137,8 +136,18 @@ pub struct CalledBody {
 
 /// The bodies from a proof to a call that it reads. Each one calls the next.
 struct Chain {
-    body: AnySymbolId,
+    body: ReadBody,
     from: Option<Rc<Chain>>,
+}
+
+/// A body whose facts a proof reads.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct ReadBody {
+    /// The declaration that has the body.
+    declaration: AnySymbolId,
+    /// The trait's predicate that the body defines, on the type that it is named on. A predicate never uses itself, but
+    /// its body can name the same predicate on a type inside its own type.
+    predicate: Option<PredicateInstanceData>,
 }
 
 /// Returns what a declaration without a visible body says: where its `requires` hold, its `ensures` do.
@@ -341,6 +350,7 @@ impl KnownCallees {
             called.extend(called_by(facts, values)?);
         }
 
+        let own = own.map(|declaration| ReadBody { declaration, predicate: None });
         let start = own.map(|body| Rc::new(Chain { body, from: None }));
         let mut found = BTreeMap::<ConstantCallee, Option<KnownCallee>>::new();
         let mut constants = BTreeMap::new();
@@ -361,8 +371,14 @@ impl KnownCallees {
                     constants.insert(ValueName::constant(values, constant), ty);
                 }
 
-                // Types can grow with each call back, so a body that is being read isn't read for other types.
-                if !chain.as_deref().is_some_and(|chain| chain.contains(body)) {
+                let predicate = match callee {
+                    ConstantCallee::Predicate(predicate) => Some(predicate),
+                    _ => None,
+                };
+
+                let body = ReadBody { declaration: body, predicate };
+
+                if !chain.as_deref().is_some_and(|chain| chain.leads_to(body, values)) {
                     let callees = called_by(&facts, values)?;
 
                     let chain = if is_selection {
@@ -498,13 +514,35 @@ impl KnownCallees {
 }
 
 impl Chain {
-    fn contains(&self, body: AnySymbolId) -> bool {
-        std::iter::successors(Some(self), |chain| chain.from.as_deref()).any(|chain| chain.body == body)
+    /// Whether reading `body` here can lead back to it again and again.
+    fn leads_to(&self, body: ReadBody, values: &SemanticValueStore) -> bool {
+        std::iter::successors(Some(self), |chain| chain.from.as_deref()).any(|chain| body.repeats(chain.body, values))
+    }
+}
+
+impl ReadBody {
+    /// Whether this is the body of `earlier`, unless both define a predicate and this one is for a type that isn't a
+    /// larger version of the earlier one. Types can grow with each call back, so nothing else ends for certain.
+    fn repeats(self, earlier: Self, values: &SemanticValueStore) -> bool {
+        self.declaration == earlier.declaration
+            && match (self.predicate, earlier.predicate) {
+                (Some(later), Some(earlier)) => {
+                    let (new, old) = (later.substitution(), earlier.substitution());
+
+                    let same_subject = match (later.requirement(), earlier.requirement()) {
+                        (Some(new), Some(old)) => values.is_or_enlarges_type(old.subject(), new.subject()),
+                        _ => true,
+                    };
+
+                    (new == old || values.enlarges(old, new)) && same_subject
+                }
+                _ => true,
+            }
     }
 }
 
 /// Whether calls lead from one body to another, or back to itself.
-fn reaches(calls: &BTreeMap<AnySymbolId, BTreeSet<AnySymbolId>>, from: AnySymbolId, to: AnySymbolId) -> bool {
+fn reaches(calls: &BTreeMap<ReadBody, BTreeSet<ReadBody>>, from: ReadBody, to: ReadBody) -> bool {
     let mut seen = BTreeSet::new();
     let mut pending = vec![from];
 

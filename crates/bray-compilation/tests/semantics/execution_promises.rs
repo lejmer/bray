@@ -3,7 +3,9 @@ use bray_diagnostics::{DiagnosticKind, DiagnosticLabelKind, SeverityKind};
 use super::test_support::compilation;
 
 const DECLARATIONS: &str = r#"
-    module app;
+    trusted module app;
+
+    trusted predicate witnessed();
 
     struct Cell { mut value: i64; }
     struct Quiet { id: i64; destruct() executes(pure, total) {} }
@@ -24,8 +26,14 @@ fn broken_promises(body: &str) -> Vec<(String, String)> {
     let compilation = compilation(&source);
     let diagnostics = compilation.check_diagnostics();
 
-    let text =
-        |span: bray_source::SourceSpan| span.range().slice_str(&source).expect("a label lies in the source").to_owned();
+    let text = |span: bray_source::SourceSpan| {
+        compilation
+            .text_span(span)
+            .range()
+            .slice_str(&source)
+            .expect("a label lies in the source")
+            .to_owned()
+    };
 
     let mut broken = Vec::new();
 
@@ -53,7 +61,7 @@ fn broken_promises(body: &str) -> Vec<(String, String)> {
             })
             .expect("a broken promise has a reason");
 
-        broken.push((promise.range().start(), text(promise), text(reason.span())));
+        broken.push((compilation.text_span(promise).start(), text(promise), text(reason.span())));
     }
 
     broken.sort();

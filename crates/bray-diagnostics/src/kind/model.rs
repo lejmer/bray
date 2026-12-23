@@ -200,6 +200,10 @@ define_diagnostic_categories! {
     DeclarationConflictingModuleVisibility,
     /// Split declarations of one module disagree on trusted-module state.
     DeclarationConflictingModuleTrust,
+    /// A module that is not declared trusted contains a trusted declaration.
+    DeclarationTrustedOutsideTrustedModule,
+    /// A trusted module contains no trusted declaration.
+    DeclarationTrustedModuleWithoutTrusted,
     /// A declaration repeats one modifier.
     DeclarationDuplicateModifier,
     /// A declaration combines modifiers that cannot apply together.
@@ -392,8 +396,12 @@ define_diagnostic_categories! {
     /// A `borrows(...)` entry borrows an input that the call owns.
     CheckingBorrowsEntryOwnedInput,
     CheckingBrokenIsolation,
+    /// `trusted isolated(...)` outside the `ensures` clauses of a trusted declaration.
+    CheckingMisplacedTrustedIsolation,
     /// A call may let a callable reach storage that the callable requires to be isolated.
     CheckingIsolationNotProven,
+    /// An `isolated(...)` postcondition says more than the body of its declaration shows.
+    CheckingIsolationPromiseNotProven,
     CheckingCircularBorrow,
     CheckingBorrowedPartEndsFirst,
     /// A body stores a borrow behind a borrow that generic callers can't see.
@@ -938,6 +946,8 @@ impl DiagnosticKind {
             Self::DeclarationDuplicateName => 4001,
             Self::DeclarationConflictingModuleVisibility => 4002,
             Self::DeclarationConflictingModuleTrust => 4003,
+            Self::DeclarationTrustedOutsideTrustedModule => 7201,
+            Self::DeclarationTrustedModuleWithoutTrusted => 7202,
             Self::DeclarationDuplicateModifier => 4004,
             Self::DeclarationIncompatibleModifiers => 4005,
             Self::DeclarationBodyRequired => 4006,
@@ -1033,7 +1043,9 @@ impl DiagnosticKind {
             Self::CheckingBorrowsEntryMutableThroughShared => 7174,
             Self::CheckingBorrowsEntryOwnedInput => 7175,
             Self::CheckingBrokenIsolation => 7176,
+            Self::CheckingMisplacedTrustedIsolation => 7310,
             Self::CheckingIsolationNotProven => 7191,
+            Self::CheckingIsolationPromiseNotProven => 7210,
             Self::CheckingCircularBorrow => 7179,
             Self::CheckingBorrowedPartEndsFirst => 7197,
             Self::CheckingHiddenBorrowStore => 7194,
@@ -1359,6 +1371,8 @@ impl DiagnosticKind {
             Self::DeclarationDuplicateName => "declaration_duplicate_name",
             Self::DeclarationConflictingModuleVisibility => DECLARATION_VISIBILITY_KEY,
             Self::DeclarationConflictingModuleTrust => "declaration_conflicting_module_trust",
+            Self::DeclarationTrustedOutsideTrustedModule => "declaration_trusted_outside_trusted_module",
+            Self::DeclarationTrustedModuleWithoutTrusted => "declaration_trusted_module_without_trusted",
             Self::DeclarationDuplicateModifier => "declaration_duplicate_modifier",
             Self::DeclarationIncompatibleModifiers => "declaration_incompatible_modifiers",
             Self::DeclarationBodyRequired => "declaration_body_required",
@@ -1455,7 +1469,9 @@ impl DiagnosticKind {
             Self::CheckingBorrowsEntryMutableThroughShared => "checking_borrows_entry_mutable_through_shared",
             Self::CheckingBorrowsEntryOwnedInput => "checking_borrows_entry_owned_input",
             Self::CheckingBrokenIsolation => "checking_broken_isolation",
+            Self::CheckingMisplacedTrustedIsolation => "checking_misplaced_trusted_isolation",
             Self::CheckingIsolationNotProven => "checking_isolation_not_proven",
+            Self::CheckingIsolationPromiseNotProven => "checking_isolation_promise_not_proven",
             Self::CheckingCircularBorrow => "checking_circular_borrow",
             Self::CheckingBorrowedPartEndsFirst => "checking_borrowed_part_ends_first",
             Self::CheckingHiddenBorrowStore => "checking_hidden_borrow_store",

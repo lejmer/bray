@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use bray_base::shared_slice;
+use bray_declarations::SyntaxAnchor;
 use bray_symbols::{
     AnonymousCallableParameterSymbolId, CallableParameterSymbolId, PostconditionResultSymbolId,
     PredicateParameterSymbolId, ReceiverParameterSymbolId, StaticReferenceSelection, StructFieldSymbolId,
@@ -8,7 +9,7 @@ use bray_symbols::{
 };
 
 use crate::identity::define_unit_scoped_id;
-use crate::{AnyBoundNodeId, BoundExpressionId, BoundNodeOrigin, BoundSourceAnchor, BoundUnitId};
+use crate::{AnyBoundNodeId, BoundExpressionId, BoundNodeOrigin, BoundUnitId};
 
 define_unit_scoped_id!(
     StorageIdentityId,
@@ -110,7 +111,7 @@ pub enum StorageIdentity {
         alternative: StorageAlternativeId,
     },
     /// Conservative storage used while recovering from an earlier error.
-    Error(BoundSourceAnchor),
+    Error(SyntaxAnchor),
 }
 
 impl From<crate::EntryInput> for StorageIdentity {
@@ -487,7 +488,7 @@ pub struct StorageAccess {
     root: StorageAccessRoot,
     projections: Arc<[StorageProjection]>,
     reached_type: TypeId,
-    source: BoundSourceAnchor,
+    source: SyntaxAnchor,
     is_recovered: bool,
 }
 
@@ -497,7 +498,7 @@ impl StorageAccess {
         root: StorageAccessRoot,
         projections: impl IntoIterator<Item = StorageProjection>,
         reached_type: TypeId,
-        source: BoundSourceAnchor,
+        source: SyntaxAnchor,
         is_recovered: bool,
     ) -> Self {
         Self {
@@ -525,7 +526,7 @@ impl StorageAccess {
     }
 
     /// Returns the source construct that evaluated this access.
-    pub const fn source(&self) -> BoundSourceAnchor {
+    pub const fn source(&self) -> SyntaxAnchor {
         self.source
     }
 

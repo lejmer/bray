@@ -1,4 +1,4 @@
-use bray_source::{SourceSpan, SourceVersion};
+use bray_source::{SourceVersion, TextSpan};
 use bray_symbols::{ModulePathKey, ProductIdentity, SymbolName};
 
 /// The declaration path of one test inside its package product.
@@ -72,13 +72,13 @@ impl bray_diagnostics::DiagnosticNameSource for TestIdentity {
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct TestSourceAnchor {
     package: [u8; 32],
-    span: SourceSpan,
+    span: TextSpan,
     version: SourceVersion,
 }
 
 impl TestSourceAnchor {
     /// Creates a source anchor from an exact span and source revision.
-    pub const fn new(package: [u8; 32], span: SourceSpan, version: SourceVersion) -> Self {
+    pub const fn new(package: [u8; 32], span: TextSpan, version: SourceVersion) -> Self {
         Self { package, span, version }
     }
 
@@ -88,7 +88,7 @@ impl TestSourceAnchor {
     }
 
     /// Returns the declaring source span.
-    pub const fn span(self) -> SourceSpan {
+    pub const fn span(self) -> TextSpan {
         self.span
     }
 

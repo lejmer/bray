@@ -137,6 +137,10 @@ define_diagnostic_categories! {
     ConstantEvaluationMustFitLimits,
     /// Move the condition for a type's end from the implementation to the type.
     MoveConditionToType,
+    /// Declare a module trusted that contains trusted declarations.
+    AddTrustedToModule,
+    /// Remove the promise of a module that contains no trusted declaration.
+    RemoveTrustedFromModule,
     /// Recovery guidance for a type that contains ever larger versions of a type.
     ContainSameOrSmallerTypes,
     /// Recovery guidance for a type that contains a `total` function value that takes the same type.
@@ -307,8 +311,12 @@ define_diagnostic_categories! {
     /// Name an owned input in a `borrows(...)` clause without `&`.
     NameOwnedEntryValue,
     KeepIsolatedStorageUnreached,
+    /// Remove `trusted` from a storage predicate, or vouch for it in a trusted declaration.
+    VouchInTrustedPostcondition,
     /// Pass storage that nothing the callable gets can point into, or require the same of the caller.
     PassIsolatedStorage,
+    /// Require the isolation that a postcondition states, or store only what can't point into the storage.
+    RequireStatedIsolation,
     /// A borrow must not be stored in storage that it reaches itself.
     StoreBorrowElsewhere,
     /// The last part of a value ends first, so a part can only borrow from the parts before it.
@@ -446,6 +454,8 @@ impl DiagnosticNoteKind {
             Self::ConstantDefaultMustBeEvaluable => "constant_default_must_be_evaluable",
             Self::ConstantEvaluationMustFitLimits => "constant_evaluation_must_fit_limits",
             Self::MoveConditionToType => "move_condition_to_type",
+            Self::AddTrustedToModule => "add_trusted_to_module",
+            Self::RemoveTrustedFromModule => "remove_trusted_from_module",
             Self::ContainSameOrSmallerTypes => "contain_same_or_smaller_types",
             Self::DropTotalOrTakeAnotherType => "drop_total_or_take_another_type",
             Self::KeepSharedOwnerOutside => "keep_shared_owner_outside",
@@ -531,7 +541,9 @@ impl DiagnosticNoteKind {
             Self::BorrowEntryShared => "borrow_entry_shared",
             Self::NameOwnedEntryValue => "name_owned_entry_value",
             Self::KeepIsolatedStorageUnreached => "keep_isolated_storage_unreached",
+            Self::VouchInTrustedPostcondition => "vouch_in_trusted_postcondition",
             Self::PassIsolatedStorage => "pass_isolated_storage",
+            Self::RequireStatedIsolation => "require_stated_isolation",
             Self::StoreBorrowElsewhere => "store_borrow_elsewhere",
             Self::PutBorrowedPartFirst => "put_borrowed_part_first",
             Self::StateSelfContainedOrOwnStorage => "state_self_contained_or_own_storage",

@@ -80,7 +80,7 @@ impl Compilation {
         })?;
 
         let syntax = anchor
-            .find_descendant::<StaticDeclarationSyntax>(self.syntax_tree())
+            .find_descendant::<StaticDeclarationSyntax>(|anchor| self.syntax(anchor))
             .ok_or_else(|| {
                 ForeignQueryFailure::missing(
                     ForeignQueryContext::Static(declaration),
@@ -294,7 +294,7 @@ mod tests {
         assert_goal_state_diagnostic_kind(&exported, DiagnosticKind::CheckingExportedStaticSurfaceUnsupported);
 
         let unsupported_type = foreign_static_diagnostics(concat!(
-            "module app;\n",
+            "trusted module app;\n",
             "@symbol(name = \"callback\")\n",
             "extern trusted static CALLBACK: func() -> i32;\n",
         ));
@@ -321,7 +321,7 @@ mod tests {
     #[test]
     fn exported_static_symbol_name_is_checked_as_text() {
         let compilation = compilation(concat!(
-            "module app;\n",
+            "trusted module app;\n",
             "@symbol(name = \"foreign_counter\")\n",
             "extern trusted static FOREIGN_COUNTER: i32;\n",
             "@symbol(name = \"exported_value\")\n",
@@ -352,7 +352,7 @@ mod tests {
     #[test]
     fn imported_statics_reject_weak_binding_without_weak_required_resolution() {
         let compilation = compilation(concat!(
-            "module app;\n",
+            "trusted module app;\n",
             "@symbol(name = \"foreign_counter\", binding = weak)\n",
             "extern trusted static FOREIGN_COUNTER: i32;\n",
         ));

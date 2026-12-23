@@ -118,7 +118,7 @@ impl Compilation {
         })?;
 
         let syntax = anchor
-            .find_descendant::<FunctionDeclarationSyntax>(self.syntax_tree())
+            .find_descendant::<FunctionDeclarationSyntax>(|anchor| self.syntax(anchor))
             .ok_or_else(|| {
                 missing_foreign_data(
                     ForeignQueryContext::Function(function),

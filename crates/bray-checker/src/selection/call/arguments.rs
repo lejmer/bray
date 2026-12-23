@@ -27,7 +27,7 @@ pub(super) fn map_arguments(
     candidate: &CallableCandidate,
     on_argument: &mut impl FnMut(SelectedArgument),
 ) -> ArgumentMapping {
-    let CandidateInput { types, mode, arguments, is_final, .. } = input;
+    let CandidateInput { types, mode, arguments, formed_views, is_final, .. } = input;
     let parameters = callable.parameters();
 
     let signatures = candidate.declaration_signature().map(CallableSignature::parameters);
@@ -69,7 +69,15 @@ pub(super) fn map_arguments(
 
         let is_overload = mode == CallableSelectionMode::Overload;
 
-        let conversion = match match_input(request, types, argument.expression(), expected, is_overload, is_final) {
+        let conversion = match match_input(
+            request,
+            types,
+            argument.expression(),
+            expected,
+            formed_views,
+            is_overload,
+            is_final,
+        ) {
             InputMatch::Accepted(conversion) => conversion,
             InputMatch::Rejected(actual) => {
                 let ordinal = super::super::capacity::selection_ordinal_u64(source_ordinal);

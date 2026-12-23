@@ -192,6 +192,6 @@ impl Compilation {
 
         let anchor = record.syntax_anchor();
 
-        Ok(Some(SourceSpan::new(anchor.source_id(), anchor.range())))
+        Ok(Some(anchor.span()))
     }
 }

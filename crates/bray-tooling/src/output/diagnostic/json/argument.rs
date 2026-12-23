@@ -17,13 +17,12 @@ use super::{
     DiagnosticProjectDependencyCycleMemberJson, DiagnosticProjectSelectionJson, DiagnosticRuntimeAbiVersionJson,
     DiagnosticRuntimeArtifactProblemJson, DiagnosticSelectionCandidatesJson, DiagnosticSelectionRejectionsJson,
     DiagnosticSourceInputJson, DiagnosticStorageAccessJson, DiagnosticTraitFulfillmentMismatchJson, DiagnosticTypeJson,
-    DiagnosticUnsupportedEmissionReasonJson, SourceSpanJson, array_generator_problem_json, callback_state_problem_json,
+    DiagnosticUnsupportedEmissionReasonJson, array_generator_problem_json, callback_state_problem_json,
     copy_contract_problem_json, interface_semantic_problem_json, interface_symbol_graph_problem_json,
     interface_validation_failure_json, layout_problem_json, native_link_directive_problem_json,
     native_symbol_directive_problem_json, platform_service_signature_problem_json, propagation_problem_json,
     target_control_problem_json, target_control_requirement_json, union_tag_problem_json,
 };
-use crate::output::diagnostic::source_map::DiagnosticSourceMap;
 use crate::output::path_to_output_string;
 
 #[derive(Serialize)]
@@ -111,7 +110,6 @@ pub(in crate::output::diagnostic::json) enum DiagnosticArgValueJson {
     SyntaxKind(&'static str),
     TextOffset(u32),
     TokenText(String),
-    SourceSpan(SourceSpanJson),
     WorkerCount(u64),
     Revision(u64),
     RuntimeAbi(DiagnosticRuntimeAbiVersionJson),
@@ -144,10 +142,7 @@ pub(in crate::output::diagnostic::json) enum DiagnosticArgValueJson {
 }
 
 impl DiagnosticArgValueJson {
-    pub(in crate::output::diagnostic::json) fn from_value(
-        value: &DiagnosticArgValue,
-        source_map: &DiagnosticSourceMap<'_>,
-    ) -> Self {
+    pub(in crate::output::diagnostic::json) fn from_value(value: &DiagnosticArgValue) -> Self {
         match value {
             DiagnosticArgValue::ContractObligation(value) => {
                 Self::ContractObligation(super::contract::ContractObligationJson::from_obligation(value))
@@ -265,7 +260,6 @@ impl DiagnosticArgValueJson {
             DiagnosticArgValue::SyntaxKind(kind) => Self::SyntaxKind((*kind).as_str()),
             DiagnosticArgValue::TextOffset(offset) => Self::TextOffset(offset.bytes()),
             DiagnosticArgValue::TokenText(text) => Self::TokenText(text.structured_output_source().to_owned()),
-            DiagnosticArgValue::SourceSpan(span) => Self::SourceSpan(SourceSpanJson::from_span(*span, source_map)),
             DiagnosticArgValue::WorkerCount(worker_count) => Self::WorkerCount(*worker_count),
             DiagnosticArgValue::Revision(revision) => Self::Revision(*revision),
             DiagnosticArgValue::RuntimeAbi(version) => {

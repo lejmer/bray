@@ -221,6 +221,16 @@ const UNCOVERED_TRUSTED_OPERATION: &[MessageTemplatePart] = &[MessageTemplatePar
     "this operation has to be marked with `trusted`",
 )];
 
+const UNESTABLISHED_CONDITION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "the required condition is not established here",
+)];
+
+const TRUSTED_DECLARATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text("this declaration is trusted")];
+
+const MODULE_WITHOUT_TRUSTED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this module is declared `trusted`",
+)];
+
 const REDUNDANT_TRUST_BOUNDARY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "nothing in this expression needs `trusted`",
 )];
@@ -334,9 +344,7 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::CompilerCapacityExceeded => MessageTemplate::new(COMPILER_CAPACITY_EXCEEDED),
         DiagnosticLabelKind::MemoryOperationFailure => MessageTemplate::new(MEMORY_OPERATION_FAILURE),
         DiagnosticLabelKind::TargetControlContractBreak => MessageTemplate::new(TARGET_CONTROL_CONTRACT_BREAK),
-        DiagnosticLabelKind::UnestablishedCondition => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "the required condition is not established here",
-        )]),
+        DiagnosticLabelKind::UnestablishedCondition => MessageTemplate::new(UNESTABLISHED_CONDITION),
         DiagnosticLabelKind::UnprovenTypeRequirement => MessageTemplate::new(UNPROVEN_TYPE_REQUIREMENT),
         DiagnosticLabelKind::TrustedCallable => MessageTemplate::new(&[
             MessageTemplatePart::Text("trusted requirement of "),
@@ -479,5 +487,7 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::UncoveredTrustedOperation => MessageTemplate::new(UNCOVERED_TRUSTED_OPERATION),
         DiagnosticLabelKind::RedundantTrustBoundary => MessageTemplate::new(REDUNDANT_TRUST_BOUNDARY),
         DiagnosticLabelKind::ConflictingModuleDeclaration => MessageTemplate::new(CONFLICTING_MODULE_DECLARATION),
+        DiagnosticLabelKind::TrustedDeclaration => MessageTemplate::new(TRUSTED_DECLARATION),
+        DiagnosticLabelKind::ModuleWithoutTrustedDeclaration => MessageTemplate::new(MODULE_WITHOUT_TRUSTED),
     }
 }

@@ -2,7 +2,6 @@ use bray_diagnostics::{
     DiagnosticBag, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation,
     DiagnosticRelatedLocationKind, DiagnosticResult,
 };
-use bray_source::SourceSpan;
 use bray_symbols::CallableAbi;
 use bray_syntax::{AbiDirectiveSyntax, CallableDirectivesSyntax, SourceSyntaxNode, SyntaxKind};
 
@@ -20,7 +19,7 @@ pub fn bind_callable_abi(directives: impl IntoIterator<Item = AbiDirectiveSyntax
         return DiagnosticResult::without_diagnostics(CallableAbi::Bray);
     };
 
-    let first_span = SourceSpan::new(directive.source().source_id(), directive.range());
+    let first_span = directive.source().span(directive.range());
 
     let abi = parse_abi(&directive).unwrap_or_else(|| {
         diagnostics.add(

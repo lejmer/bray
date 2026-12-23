@@ -116,7 +116,7 @@ fn unproven_ordinary_requirements_are_rejected() {
     let span = failure.primary_span().expect("the failure names the call");
 
     assert!(
-        crate::test_support::diagnostic_at_call(failure, span.source_id(), source, "positive(input)"),
+        crate::test_support::diagnostic_at_call(&compilation, failure, span.source_id(), source, "positive(input)"),
         "{failure:#?}"
     );
 
@@ -152,7 +152,7 @@ fn unproven_ordinary_requirements_are_rejected() {
     assert_eq!(origin.message(), "requirement introduced here");
 
     assert_eq!(
-        u32::from(origin.span().range().start()),
+        u32::from(compilation.text_span(origin.span()).start()),
         u32::try_from(declaration).expect("the fixture is small"),
         "{failure:#?}"
     );
@@ -309,7 +309,7 @@ fn a_fact_from_one_branch_establishes_requirements_where_a_later_condition_selec
 fn ordinary_parts_of_trusted_requirements_establish_requirements() {
     let compilation = compilation(
         r#"
-        module app;
+        trusted module app;
 
         trusted predicate marked(value: u32);
 

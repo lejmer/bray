@@ -770,7 +770,7 @@ const fn stream_failure(kind: bray_test_protocol::TestStreamFailureKind) -> &'st
 
 #[cfg(test)]
 mod tests {
-    use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
+    use bray_source::{SourceId, SourceVersion, TextRange, TextSize, TextSpan};
     use bray_symbols::{ModulePathKey, ProductIdentity, SymbolName};
     use bray_test_protocol::{
         AssertionFailure, CapturedStream, TestCatalog, TestCatalogDigest, TestCommandReport, TestDeclarationPath,
@@ -994,7 +994,7 @@ mod tests {
     fn source() -> TestSourceAnchor {
         TestSourceAnchor::new(
             [0; 32],
-            SourceSpan::new(SourceId::new(4), TextRange::new(TextSize::new(8), TextSize::new(13))),
+            TextSpan::new(SourceId::new(4), TextRange::new(TextSize::new(8), TextSize::new(13))),
             SourceVersion::new(2),
         )
     }

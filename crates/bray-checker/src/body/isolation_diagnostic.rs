@@ -1,4 +1,5 @@
 use bray_bound_tree::CheckedSemanticSelections;
+use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
     DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
@@ -8,6 +9,30 @@ use super::diagnostic::{borrowed_place, invocation};
 use super::known::UnprovenIsolation;
 use crate::diagnostic::expression_snippet;
 use crate::{CheckerRequestContext, CheckerUnitView};
+
+/// Creates the errors for the `isolated(...)` postconditions, given by their sources, that the body of their declaration
+/// doesn't establish.
+pub fn unproven_isolation_promise_diagnostics<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    promises: &[SyntaxAnchor],
+) -> DiagnosticBag {
+    let mut diagnostics = DiagnosticBag::new();
+
+    for promise in promises {
+        let source = request.source(*promise);
+        let span = source.span();
+
+        diagnostics.add(
+            Diagnostic::new(DiagnosticKind::CheckingIsolationPromiseNotProven, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnestablishedCondition, span))
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::RequireStatedIsolation))
+                .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, source.snippet())),
+        );
+    }
+
+    diagnostics
+}
 
 /// Creates the errors for the `isolated(...)` conditions of calls that a body doesn't establish.
 pub fn unproven_isolation_diagnostics<C: CheckerRequestContext + ?Sized>(
@@ -50,7 +75,7 @@ pub fn unproven_isolation_diagnostics<C: CheckerRequestContext + ?Sized>(
         if let Some(anchor) = origin {
             diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
                 DiagnosticRelatedLocationKind::RequirementOrigin,
-                request.source_syntax(anchor).span(),
+                request.source(anchor).span(),
             ));
         }
 

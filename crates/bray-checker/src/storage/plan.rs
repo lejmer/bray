@@ -532,10 +532,7 @@ where
             });
         }
 
-        let source = bray_bound_tree::BoundSourceAnchor::new(
-            self.request.unit().key().source().syntax(),
-            self.request.unit().key().source().source_version(),
-        );
+        let source = self.request.unit().key().source();
 
         let root_access = if let Some(entry) = entry {
             let reached_type = entry.borrow.map(|(_, reached_type)| reached_type).unwrap_or(entry.ty);
@@ -757,11 +754,11 @@ fn transfer_targets(unit: &bray_bound_tree::BoundUnit) -> BTreeMap<bray_declarat
     let mut targets = BTreeMap::new();
 
     for (id, expression) in unit.tree().expressions() {
-        targets.insert(expression.origin().source_anchor().syntax(), id);
+        targets.insert(expression.origin().source_anchor(), id);
 
         for block in expression.child_blocks() {
             if let Some(block) = unit.tree().block(block) {
-                targets.insert(block.origin().source_anchor().syntax(), id);
+                targets.insert(block.origin().source_anchor(), id);
             }
         }
     }

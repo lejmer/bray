@@ -143,8 +143,8 @@ where
         .or_else(|| imported.and_then(|imported| imported.member_name(owner)))
         .expect("inaccessible member or its owner has a declaration name");
 
-    let anchor = origin.source_anchor().syntax();
-    let reference = NameReference::declared(name, bray_source::SourceSpan::new(anchor.source_id(), anchor.range()));
+    let anchor = origin.source_anchor();
+    let reference = NameReference::declared(name, anchor.span());
     let lookup = bray_symbols::MemberLookupResult::<AnySymbolId>::Inaccessible(Box::new([member]));
 
     diagnostics.add(

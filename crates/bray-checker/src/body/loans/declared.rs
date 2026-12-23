@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_bound_tree::StorageProjection;
-use bray_ir::{MirOperationId, MirOperationKind, MirPlace, MirProjection};
+use bray_ir::{MirOperand, MirOperationId, MirOperationKind, MirPlace, MirProjection, MirStorageId};
 use bray_symbols::{AccessPath, AccessPathStep, CallFacts, StaticSymbolId, TypeId};
 
 use crate::body::writes::WriteSet;
@@ -63,28 +63,75 @@ pub struct DeclaredInputs {
     /// What a call may change, when a clause of the declaration says it.
     pub writes: Option<WriteSet>,
     /// The `isolated(...)` conditions that a call requires.
-    pub required: Box<[RequiredIsolation]>,
-    /// The `isolated(...)` postconditions, each as the position of the input whose storage nothing points into and the
-    /// position of the input that it is isolated from, or none for `external`. Callers and the body read each one for
-    /// the whole inputs, which is what the body is checked against.
-    pub isolated: Box<[(u32, Option<u32>)]>,
+    pub required: Box<[DeclaredIsolation]>,
+    /// The `isolated(...)` postconditions. Callers and the body read each one for the whole inputs where it says that a
+    /// call stores no borrow of one input in what the other leads to.
+    pub isolated: Box<[DeclaredIsolation]>,
 }
 
-/// An `isolated(...)` condition that a declaration requires, by the positions of the inputs that it names.
-///
-/// Callers show it for the whole inputs, which includes every part that the condition names.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct RequiredIsolation {
-    /// The input that names the storage that nothing may point into.
-    pub storage: u32,
-    /// The input that the storage is isolated from, or none for `external`.
-    pub from: Option<u32>,
-    /// Whether the storage is the input itself.
-    pub is_input: bool,
-    /// Whether the storage lies in the target of the input, and not in the input itself.
-    pub in_target: bool,
+/// An `isolated(...)` condition of a declaration that names storage which an input leads to.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DeclaredIsolation {
+    /// The storage that nothing may point into.
+    pub storage: InputPath,
+    /// What the storage is isolated from, or none for `external`.
+    pub from: Option<InputPath>,
+}
+
+/// An input of a declaration or a part of it, as a condition names it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InputPath {
+    /// The position of the input.
+    pub position: u32,
+    /// The steps from the input.
+    pub steps: Arc<[AccessPathStep]>,
+}
+
+impl InputPath {
+    /// Returns the path that names a whole input.
+    pub(in crate::body) fn whole(position: u32) -> Self {
+        Self { position, steps: Arc::default() }
+    }
+
+    /// Whether the path names the input itself.
+    pub(in crate::body) fn is_input(&self) -> bool {
+        self.steps.is_empty()
+    }
+
+    /// Whether the path names storage in the target of the input, and not in the input itself.
+    pub(in crate::body) fn in_target(&self) -> bool {
+        matches!(self.steps.first(), Some(AccessPathStep::Target))
+    }
+}
+
+impl DeclaredIsolation {
     /// Whether the condition names the whole target of the one input and the whole other input.
-    pub whole: bool,
+    pub(in crate::body) fn is_whole(&self) -> bool {
+        *self.storage.steps == [AccessPathStep::Target] && self.from.as_ref().is_none_or(InputPath::is_input)
+    }
+
+    /// Whether the value that the storage is isolated from leads to the storage itself, because the path to the storage
+    /// goes through a reference in that value. Such a condition never holds.
+    pub(in crate::body) fn leads_to_itself(&self) -> bool {
+        self.from.as_ref().is_some_and(|from| {
+            from.position == self.storage.position
+                && self
+                    .storage
+                    .steps
+                    .strip_prefix(&*from.steps)
+                    .is_some_and(|rest| rest.contains(&AccessPathStep::Target))
+        })
+    }
+
+    /// Whether the condition isolates everything that one borrow in the first input borrows from the whole second input.
+    pub(in crate::body) fn isolates_borrow(&self, storage: u32, from: u32) -> bool {
+        let is_target = matches!(
+            &*self.storage.steps,
+            [within @ .., AccessPathStep::Target] if !within.contains(&AccessPathStep::Target)
+        );
+
+        self.storage.position == storage && is_target && self.from == Some(InputPath::whole(from))
+    }
 }
 
 /// A part of a lent input that the clauses of a declaration name.
@@ -116,6 +163,12 @@ impl DeclaredInputs {
             .unwrap_or(InputBorrows::Owned)
     }
 
+    /// Returns whether the result can keep something that a call gets through the input at a position.
+    pub fn keeps(&self, position: u32) -> bool {
+        matches!(self.input(position), InputBorrows::Lent { kept: true, .. })
+            || self.stored(position) != StoredBorrows::Nothing
+    }
+
     /// Returns whether the references in the result can lead to the borrow that a call lends through the input at a
     /// position.
     pub(in crate::body) fn leads_to_lent(&self, position: u32) -> bool {
@@ -142,7 +195,7 @@ impl DeclaredInputs {
     }
 
     /// Returns whether a call can store a borrow behind the borrows that are already inside the input at a position.
-    pub(in crate::body) fn stores_behind(&self, position: u32) -> bool {
+    pub fn stores_behind(&self, position: u32) -> bool {
         usize::try_from(position)
             .ok()
             .and_then(|position| self.stores_behind.get(position))
@@ -226,13 +279,26 @@ pub struct BorrowRules<'body> {
     /// Whether a result of a type holds a mutable borrow or a raw pointer, so code that gets it can change what it leads
     /// to. Only for the types of what the body returns.
     pub changes_target: &'body dyn Fn(TypeId) -> bool,
+    /// Whether a value of a type leads to atomic or guarded storage behind a shared borrow, in a body where an
+    /// `isolated(...)` condition has to be proven.
+    pub shares_open_storage: &'body dyn Fn(TypeId) -> bool,
     /// The type of the target of a raw pointer type, or nothing for any other type.
     pub raw_pointer_target: &'body dyn Fn(TypeId) -> Option<TypeId>,
-    /// Whether a value of a type that a call with a declared write set gets leads to raw memory.
+    /// Whether a value of a type leads to raw memory, for the types that calls with a declared write set get, and for every
+    /// type in a body where an `isolated(...)` condition has to be proven.
     pub leads_to_pointers: &'body dyn Fn(TypeId) -> bool,
+    /// The parts of structs and tuples that can hold a borrow, in a body where an `isolated(...)` condition has to be proven. A type
+    /// whose fields aren't known is missing.
+    pub borrowing_parts: &'body BTreeMap<TypeId, Vec<StorageProjection>>,
+    /// Whether a value of a type leads to raw memory that can hold a borrow, in a body where an `isolated(...)` condition
+    /// has to be proven.
+    pub leads_to_raw_borrows: &'body dyn Fn(TypeId) -> bool,
     /// What the callable that an operation runs declares, for a call and for an operation that replaces one. Without a
     /// known declaration the callee may return and store whatever it gets.
     pub declared: &'body dyn Fn(&MirOperationKind) -> Option<Arc<DeclaredInputs>>,
+    /// The borrow of a trait view that a receiver comes from, when the call reads its method from the view. The receiver
+    /// itself is only an address, so its own type doesn't say what the method can reach.
+    pub viewed_receiver: &'body dyn Fn(&MirOperand) -> Option<TypeId>,
     /// What stays as it is in a value of the first type when code that gets a value of the second type writes to it
     /// through a mutable borrow. `None` when that code may replace the whole value.
     pub kept_parts: &'body dyn Fn(TypeId, TypeId) -> Option<KeptParts>,
@@ -258,6 +324,9 @@ pub struct BorrowRules<'body> {
     /// The parts of statics that the results of operations can lead to, as the declarations of the callables and the
     /// bodies of the default values that they run say.
     pub call_statics: &'body [(MirOperationId, Box<[StaticPart]>)],
+    /// The operations whose result can lead to storage outside the body that no declaration names, unless a raw pointer that
+    /// they get leads to something in the body. Each has a storage of the result's type, whose contents stand for all that the result leads to.
+    pub outside: &'body BTreeMap<MirOperationId, MirStorageId>,
 }
 
 /// A part of a static that the result of an operation can lead to.
@@ -296,9 +365,13 @@ impl BorrowRules<'static> {
         guards_borrows: &|_| false,
         changes_shared: &|_| false,
         changes_target: &|_| false,
+        shares_open_storage: &|_| false,
         raw_pointer_target: &|_| None,
         leads_to_pointers: &|_| false,
+        leads_to_raw_borrows: &|_| false,
+        borrowing_parts: &BTreeMap::new(),
         declared: &|_| None,
+        viewed_receiver: &|_| None,
         kept_parts: &|_, _| None,
         shared_changes: &|_| None,
         defaults: &BTreeMap::new(),
@@ -309,6 +382,7 @@ impl BorrowRules<'static> {
         call_parts: &[],
         body_parts: &[],
         call_statics: &[],
+        outside: &BTreeMap::new(),
     };
 }
 

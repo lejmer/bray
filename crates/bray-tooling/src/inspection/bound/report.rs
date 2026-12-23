@@ -193,7 +193,7 @@ impl InspectionBoundUnit {
         semantic_values: &SemanticValueStore,
         sources: &InspectionSources<'_>,
     ) -> Result<Self, BoundInspectionRenderError> {
-        let source = InspectionSyntaxAnchor::from_anchor(sources, unit.key().source().syntax());
+        let source = InspectionSyntaxAnchor::from_anchor(sources, unit.key().source());
 
         let owner = unit_owner(unit.key(), symbols)?;
 
@@ -206,7 +206,7 @@ impl InspectionBoundUnit {
                 Ok(InspectionNestedUnit {
                     unit_kind: key.kind().as_str(),
                     owner: unit_owner(key, symbols)?,
-                    source: InspectionSyntaxAnchor::from_anchor(sources, key.source().syntax()),
+                    source: InspectionSyntaxAnchor::from_anchor(sources, key.source()),
                 })
             })
             .collect::<Result<_, BoundInspectionRenderError>>()?;
@@ -409,7 +409,7 @@ fn inspection_node(
         }
     };
 
-    let source = InspectionSyntaxAnchor::from_anchor(sources, origin.source_anchor().syntax());
+    let source = InspectionSyntaxAnchor::from_anchor(sources, origin.source_anchor());
 
     let synthesis = origin.synthesized_origin().map(|origin| InspectionSynthesis {
         role: origin.role().as_str(),
@@ -739,6 +739,41 @@ mod tests {
                     .is_some_and(|projections| !projections.is_empty())
             })
         }));
+
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn a_box_that_becomes_a_view_exposes_the_formed_view() {
+        let source = concat!(
+            "module example;\n",
+            "\n",
+            "trait Job { func pages() -> usize; }\n",
+            "struct Print { pages: usize; }\n",
+            "impl PrintJob = Print(Job) { func pages() -> usize { return self.pages; } }\n",
+            "\n",
+            "func main(pos print: box Print)\n",
+            "{\n",
+            "    let job: box view Job = print;\n",
+            "}\n",
+        );
+
+        let compilation = compilation(source);
+        let target = target_at(source, "let job");
+
+        let (value, diagnostics) = json_inspection(&compilation, target);
+
+        let selections = value["units"][0]["selections"]
+            .as_array()
+            .unwrap_or_else(|| panic!("selections must be an array"));
+
+        assert!(
+            selections.iter().any(|selection| {
+                selection["selection_kind"].as_str() == Some("box_view")
+                    && selection["target"]["target_kind"].as_str() == Some("trait_view_formation")
+            }),
+            "{selections:?}"
+        );
 
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
     }

@@ -1,4 +1,4 @@
-trusted module channel_release;
+module channel_release;
 
 using std.channel;
 

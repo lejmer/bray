@@ -629,14 +629,13 @@ impl Compilation {
             .expression(site.expression)
             .expect("a resolved operation belongs to its unit")
             .origin()
-            .source_anchor()
-            .syntax();
+            .source_anchor();
 
         diagnostics.add(super::inapplicable_member_diagnostic(
             site.binding_context,
             member,
             receiver_type,
-            bray_source::SourceSpan::new(source.source_id(), source.range()),
+            source.span(),
         )?);
 
         Ok(())

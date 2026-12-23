@@ -129,7 +129,7 @@ where
     };
 
     let arguments = anchor
-        .find_descendant::<GenericArgumentListSyntax>(context.syntax())
+        .find_descendant::<GenericArgumentListSyntax>(|anchor| context.syntax(anchor))
         .ok_or(crate::BindingQueryError::DependencyUnavailable)?;
 
     Ok(arguments.generic_arguments().collect())

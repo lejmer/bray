@@ -202,7 +202,7 @@ mod tests {
     fn text_output_resolves_source_spans_to_line_columns() {
         let sources = file_source_store("ok\n$");
 
-        let span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(3), TextSize::new(4)));
+        let span = SourceSpan::from_text(SourceId::new(0), TextRange::new(TextSize::new(3), TextSize::new(4)));
 
         let diagnostic = Diagnostic::new(DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Error)
             .with_arg(DiagnosticArg::new(
@@ -227,7 +227,8 @@ mod tests {
     fn text_output_renders_declaration_diagnostics() {
         let sources = file_source_store("struct Point {}\nstruct Point {}");
 
-        let duplicate_span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(16), TextSize::new(31)));
+        let duplicate_span =
+            SourceSpan::from_text(SourceId::new(0), TextRange::new(TextSize::new(16), TextSize::new(31)));
 
         let diagnostic = Diagnostic::new(DiagnosticKind::DeclarationDuplicateName, SeverityKind::Error)
             .with_primary_span(duplicate_span)
@@ -248,9 +249,9 @@ mod tests {
     fn text_output_renders_related_locations_labels_and_suggestions() {
         let sources = file_source_store("struct Point {}\nstruct Point {}");
 
-        let first = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::ZERO, TextSize::new(15)));
+        let first = SourceSpan::from_text(SourceId::new(0), TextRange::new(TextSize::ZERO, TextSize::new(15)));
 
-        let duplicate = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(16), TextSize::new(31)));
+        let duplicate = SourceSpan::from_text(SourceId::new(0), TextRange::new(TextSize::new(16), TextSize::new(31)));
 
         let diagnostic = Diagnostic::new(DiagnosticKind::DeclarationDuplicateName, SeverityKind::Error)
             .with_primary_span(duplicate)
@@ -279,9 +280,10 @@ mod tests {
     fn text_output_omits_label_list() {
         let sources = file_source_store("bad é");
 
-        let primary_span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::ZERO, TextSize::new(3)));
+        let primary_span = SourceSpan::from_text(SourceId::new(0), TextRange::new(TextSize::ZERO, TextSize::new(3)));
 
-        let secondary_span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(4), TextSize::new(6)));
+        let secondary_span =
+            SourceSpan::from_text(SourceId::new(0), TextRange::new(TextSize::new(4), TextSize::new(6)));
 
         let diagnostic = Diagnostic::new(DiagnosticKind::LexicalInvalidIdentifier, SeverityKind::Error)
             .with_arg(DiagnosticArg::token_text(bray_testing::diagnostic_snippet("bad")))
@@ -307,7 +309,7 @@ mod tests {
         let source = "    first(  \n        second gap  \n    )  ";
         let sources = file_source_store(source);
 
-        let span = SourceSpan::new(
+        let span = SourceSpan::from_text(
             SourceId::new(0),
             TextRange::new(
                 TextSize::ZERO,
@@ -347,7 +349,8 @@ mod tests {
         ] {
             let sources = file_source_store(source);
 
-            let span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(start), TextSize::new(end)));
+            let span =
+                SourceSpan::from_text(SourceId::new(0), TextRange::new(TextSize::new(start), TextSize::new(end)));
 
             let diagnostic = Diagnostic::new(DiagnosticKind::LexicalInvalidIdentifier, SeverityKind::Error)
                 .with_arg(DiagnosticArg::token_text(bray_testing::diagnostic_snippet("bad")))
@@ -370,7 +373,7 @@ mod tests {
         let source = "  first  \n \t \n\n  last  \n  ";
         let sources = file_source_store(source);
 
-        let span = SourceSpan::new(
+        let span = SourceSpan::from_text(
             SourceId::new(0),
             TextRange::new(
                 TextSize::ZERO,
@@ -405,7 +408,8 @@ mod tests {
         let sources = file_source_store("  word  ");
 
         for (start, end) in [(0, 2), (6, 8)] {
-            let span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(start), TextSize::new(end)));
+            let span =
+                SourceSpan::from_text(SourceId::new(0), TextRange::new(TextSize::new(start), TextSize::new(end)));
 
             let diagnostic = Diagnostic::new(DiagnosticKind::LexicalInvalidIdentifier, SeverityKind::Error)
                 .with_arg(DiagnosticArg::token_text(bray_testing::diagnostic_snippet("bad")))
@@ -424,7 +428,7 @@ mod tests {
     fn text_output_preserves_insertion_markers() {
         for (source, offset, marker) in [("", 0, "^"), ("  ", 1, " ^"), ("word  ", 6, "      ^")] {
             let sources = file_source_store(source);
-            let span = SourceSpan::empty(SourceId::new(0), TextSize::new(offset));
+            let span = SourceSpan::from_text(SourceId::new(0), TextRange::empty(TextSize::new(offset)));
 
             let diagnostic = Diagnostic::new(DiagnosticKind::LexicalInvalidIdentifier, SeverityKind::Error)
                 .with_arg(DiagnosticArg::token_text(bray_testing::diagnostic_snippet("bad")))
@@ -451,7 +455,7 @@ mod tests {
 
         let sources = file_source_store(&source);
 
-        let span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::ZERO, TextSize::new(source_len)));
+        let span = SourceSpan::from_text(SourceId::new(0), TextRange::new(TextSize::ZERO, TextSize::new(source_len)));
 
         let diagnostic = Diagnostic::new(DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Error)
             .with_arg(DiagnosticArg::new(
@@ -506,7 +510,7 @@ mod tests {
             ),
         ] {
             let sources = file_source_store(&source);
-            let span = SourceSpan::new(SourceId::new(0), range);
+            let span = SourceSpan::from_text(SourceId::new(0), range);
 
             let diagnostic = Diagnostic::new(DiagnosticKind::LexicalInvalidIdentifier, SeverityKind::Error)
                 .with_arg(DiagnosticArg::token_text(bray_testing::diagnostic_snippet("bad")))
@@ -525,7 +529,7 @@ mod tests {
     fn text_output_does_not_render_line_column_end_past_same_line_span() {
         let sources = file_source_store("abcdefghijkl");
 
-        let span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::ZERO, TextSize::new(12)));
+        let span = SourceSpan::from_text(SourceId::new(0), TextRange::new(TextSize::ZERO, TextSize::new(12)));
 
         let diagnostic = Diagnostic::new(DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Error)
             .with_arg(DiagnosticArg::new(

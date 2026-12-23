@@ -12,13 +12,13 @@ pub enum BindingQueryError<Upstream = std::convert::Infallible> {
     DependencyUnavailable,
     /// The exact source construct selected for a bound unit is unavailable.
     MissingSyntax {
-        /// The exact versioned source construct that could not be recovered.
-        source: bray_bound_tree::BoundSourceAnchor,
+        /// The exact source construct that could not be recovered.
+        source: bray_declarations::SyntaxAnchor,
     },
     /// The expected unit owner or a known related owner record is absent.
     MissingOwner {
-        /// The exact versioned source construct being bound.
-        source: bray_bound_tree::BoundSourceAnchor,
+        /// The exact source construct being bound.
+        source: bray_declarations::SyntaxAnchor,
         /// The stable identity expected to resolve as the unit owner.
         owner: bray_symbols::SymbolKey,
         /// A resolved related symbol whose record or owner relationship is absent, when known.
@@ -26,15 +26,15 @@ pub enum BindingQueryError<Upstream = std::convert::Infallible> {
     },
     /// A resolved unit owner has no containing logical module.
     MissingModule {
-        /// The exact versioned source construct being bound.
-        source: bray_bound_tree::BoundSourceAnchor,
+        /// The exact source construct being bound.
+        source: bray_declarations::SyntaxAnchor,
         /// The resolved owner whose containing module is absent.
         owner: bray_symbols::AnySymbolId,
     },
     /// A surface symbol supplied to a bound unit has no valid local lookup name.
     InvalidSurfaceName {
-        /// The exact versioned source construct being bound.
-        source: bray_bound_tree::BoundSourceAnchor,
+        /// The exact source construct being bound.
+        source: bray_declarations::SyntaxAnchor,
         /// The surface symbol whose name violates the lookup contract.
         symbol: bray_symbols::AnySymbolId,
     },

@@ -621,12 +621,12 @@ fn target_predicate_value_kind_mismatch_keeps_typed_json_context() {
 fn json_output_preserves_related_locations_and_suggestions() {
     let sources = file_source_store("let first = 1;\nlet first = 2;");
 
-    let first = SourceSpan::new(
+    let first = SourceSpan::from_text(
         bray_source::SourceId::new(0),
         TextRange::new(TextSize::new(4), TextSize::new(9)),
     );
 
-    let duplicate = SourceSpan::new(
+    let duplicate = SourceSpan::from_text(
         bray_source::SourceId::new(0),
         TextRange::new(TextSize::new(19), TextSize::new(24)),
     );
@@ -635,7 +635,7 @@ fn json_output_preserves_related_locations_and_suggestions() {
         DiagnosticSuggestionKind::InsertExpectedSyntax,
         DiagnosticSuggestionApplicability::MachineApplicable,
         [DiagnosticSourceEdit::new(
-            SourceSpan::empty(bray_source::SourceId::new(0), TextSize::new(31)),
+            SourceSpan::from_text(bray_source::SourceId::new(0), bray_source::TextRange::empty(TextSize::new(31))),
             ";",
         )],
     )
@@ -1415,7 +1415,7 @@ fn json_output_serializes_typed_artifact_details() {
 fn json_output_serializes_resolved_source_locations() {
     let sources = file_source_store("ok\n$");
 
-    let span = SourceSpan::new(
+    let span = SourceSpan::from_text(
         bray_source::SourceId::new(0),
         TextRange::new(TextSize::new(3), TextSize::new(4)),
     );
@@ -1517,7 +1517,7 @@ fn json_storage_failures_preserve_revision_and_permission_details() {
 
 #[test]
 fn callable_result_diagnostic_preserves_json_context() {
-    let span = SourceSpan::new(
+    let span = SourceSpan::from_text(
         bray_source::SourceId::new(0),
         TextRange::new(TextSize::new(0), TextSize::new(12)),
     );
@@ -1588,7 +1588,7 @@ fn native_artifact_read_json_preserves_typed_path_and_io_cause() {
 
 #[test]
 fn finalization_diagnostics_preserve_owner_and_ownership_end() {
-    let span = SourceSpan::new(
+    let span = SourceSpan::from_text(
         bray_source::SourceId::new(0),
         TextRange::new(TextSize::new(10), TextSize::new(11)),
     );
@@ -1662,7 +1662,7 @@ fn test_catalog_version_failure_preserves_both_versions_in_json() {
 
 #[test]
 fn repeated_array_copy_failure_preserves_json_type_and_guidance() {
-    let span = SourceSpan::new(
+    let span = SourceSpan::from_text(
         bray_source::SourceId::new(0),
         TextRange::new(TextSize::new(0), TextSize::new(12)),
     );
@@ -1704,7 +1704,7 @@ fn repeated_array_copy_failure_preserves_json_type_and_guidance() {
 
 #[test]
 fn predicate_block_failure_preserves_syntax_and_remedy_in_json() {
-    let span = SourceSpan::new(bray_source::SourceId::new(0), TextRange::empty(TextSize::ZERO));
+    let span = SourceSpan::from_text(bray_source::SourceId::new(0), TextRange::empty(TextSize::ZERO));
 
     let diagnostic = Diagnostic::new(DiagnosticKind::CheckingPredicateBlockNotAllowed, SeverityKind::Error)
         .with_primary_span(span)
@@ -1739,7 +1739,7 @@ fn predicate_block_failure_preserves_syntax_and_remedy_in_json() {
 
 #[test]
 fn changed_owned_input_failure_names_the_parameter_and_change_in_json() {
-    let span = SourceSpan::new(bray_source::SourceId::new(0), TextRange::empty(TextSize::ZERO));
+    let span = SourceSpan::from_text(bray_source::SourceId::new(0), TextRange::empty(TextSize::ZERO));
 
     let diagnostic = Diagnostic::new(DiagnosticKind::CheckingPostconditionChangedOwnedInput, SeverityKind::Error)
         .with_primary_span(span)

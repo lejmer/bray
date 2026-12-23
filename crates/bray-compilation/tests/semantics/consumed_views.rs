@@ -60,6 +60,7 @@ fn an_owned_view_can_be_consumed_by_a_method() {
         "func caller() -> usize { let mut job = boxed(); return job.rewrite(); }",
         "func caller() -> usize { let mut job = boxed(); return job.rewrite(2); }",
         "func caller() -> usize { let stamp: box view Stamp = box(Seal { number = 3 }); return stamp.press(); }",
+        "func caller(pos print: box Print) -> usize { let job: box view Job = print; return job.run(); }",
         "func caller(pos job: box view Job) -> Future<usize> { return job.run_later(); }",
         "func caller(pos job: box box view Job) -> usize { return job.run(); }",
         "func caller(pos job: box view Job) -> usize { if job.pages() > 0 { return job.proven(); } return 0; }",

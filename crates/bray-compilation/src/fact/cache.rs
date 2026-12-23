@@ -91,11 +91,20 @@ impl<T> FactCellStorage<T> {
 
 impl<T> FactCell<T> {
     pub(crate) fn new() -> Self {
+        Self::with_publication(OnceLock::new(), FactCellState::Vacant)
+    }
+
+    /// Creates a cell with the published value of a recorded fact.
+    pub(super) fn filled(key: Arc<CompilationFactKey>, fact: FactNumber, value: T) -> Self {
+        Self::with_publication(OnceLock::from(FactCellPublication { key, fact, value }), FactCellState::Ready)
+    }
+
+    fn with_publication(publication: OnceLock<FactCellPublication<T>>, state: FactCellState) -> Self {
         Self {
             storage: Arc::new(FactCellStorage {
-                publication: OnceLock::new(),
-                published: AtomicBool::new(false),
-                state: Mutex::new(FactCellState::Vacant),
+                published: AtomicBool::new(publication.get().is_some()),
+                publication,
+                state: Mutex::new(state),
                 changed: Condvar::new(),
                 #[cfg(test)]
                 observer: Mutex::new(None),
@@ -103,7 +112,6 @@ impl<T> FactCell<T> {
         }
     }
 
-    #[cfg(any(test, debug_assertions))]
     pub(crate) fn get(&self) -> Option<&T> {
         self.storage.publication.get().map(|publication| &publication.value)
     }
@@ -360,7 +368,9 @@ impl<T> FactCell<T> {
                     let current_task = runtime.current_task_context()?.map(|context| context.identity());
 
                     if current_task == Some(task) {
-                        return Err(FactQueryError::Cycle(runtime.same_task_cycle(&key)?));
+                        runtime.check_request_cycle(requested)?;
+
+                        panic!("the current task evaluates {key:?}, so the request closes a cycle");
                     }
 
                     record_cache_outcome(&mut query_request, false);
@@ -1251,6 +1261,52 @@ mod tests {
 
         assert_eq!(cycle.facts(), &[key.clone(), key]);
         assert!(cell.get().is_none());
+    }
+
+    #[test]
+    fn a_fact_that_recovers_from_a_cycle_depends_on_the_fact_that_closes_it() {
+        let runtime = FactRuntime::default();
+        let cancellation = CancellationToken::new();
+
+        let (outer, inner) = (FactCell::new(), FactCell::new());
+
+        let (outer_key, inner_key) = (CompilationFactKey::SyntaxTree, CompilationFactKey::DeclarationTable);
+
+        let result = outer.get_or_compute(&runtime, outer_key.clone(), &cancellation, || {
+            inner
+                .get_or_compute(&runtime, inner_key.clone(), &cancellation, || {
+                    Ok(outer
+                        .get_or_compute(&runtime, outer_key.clone(), &cancellation, || Ok(1_u32))
+                        .is_err())
+                })
+                .map(|_| 2_u32)
+        });
+
+        assert!(matches!(result, Ok(2)));
+        assert_eq!(runtime.dependencies(&inner_key), Ok(Some([outer_key].into())));
+    }
+
+    #[test]
+    fn a_fact_that_recovers_from_a_failed_evaluation_depends_on_what_that_read() {
+        let runtime = FactRuntime::default();
+        let cancellation = CancellationToken::new();
+
+        let (outer, failed, read) = (FactCell::new(), FactCell::<u32>::new(), FactCell::new());
+
+        let (outer_key, read_key) = (CompilationFactKey::SyntaxTree, CompilationFactKey::CheckDiagnostics);
+
+        let result = outer.get_or_compute(&runtime, outer_key.clone(), &cancellation, || {
+            let result = failed.get_or_compute(&runtime, CompilationFactKey::DeclarationTable, &cancellation, || {
+                read.get_or_compute(&runtime, read_key.clone(), &cancellation, || Ok(1_u32))?;
+
+                Err(FactQueryError::Cancelled)
+            });
+
+            Ok(result.is_err())
+        });
+
+        assert!(matches!(result, Ok(true)));
+        assert_eq!(runtime.dependencies(&outer_key), Ok(Some([read_key].into())));
     }
 
     #[test]

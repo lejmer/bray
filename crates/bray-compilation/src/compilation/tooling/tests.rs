@@ -1,6 +1,6 @@
-use bray_bound_tree::{BoundReferenceTarget, BoundSourceAnchor, BoundUnitKind};
+use bray_bound_tree::{BoundReferenceTarget, BoundUnitKind};
 use bray_diagnostics::DiagnosticKind;
-use bray_source::{SourceId, SourceVersion, TextSize};
+use bray_source::{SourceId, TextSize};
 
 use super::SemanticAvailability;
 use super::keyword;
@@ -39,8 +39,7 @@ fn missing_tooling_source_retains_the_requested_source_identity() {
 
     let message = bray_testing::panic_payload_text(panic.as_ref());
 
-    assert!(message.contains("SourceSnapshot"));
-    assert!(message.contains("99"));
+    assert!(message.contains("SourceId(99)"), "{message}");
 }
 
 #[test]
@@ -68,14 +67,14 @@ fn source_unit_query_does_not_bind_units_from_other_sources() {
     assert!(
         units
             .iter()
-            .all(|unit| { unit.value().key().source().syntax().source_id() == SourceId::new(0) })
+            .all(|unit| { unit.value().key().source().source_id() == SourceId::new(0) })
     );
 
     let keys = compilation
-        .declared_unit_keys_for_test()
+        .declared_unit_keys()
         .unwrap_or_else(|error| panic!("unit keys must be available: {error:?}"));
 
-    let second_source_keys = keys.iter().filter(|key| key.source().syntax().source_id() == SourceId::new(1));
+    let second_source_keys = keys.iter().filter(|key| key.source().source_id() == SourceId::new(1));
 
     assert!(second_source_keys.into_iter().all(|key| {
         compilation
@@ -151,7 +150,12 @@ fn position_queries_resolve_syntax_declarations_symbols_definitions_and_types() 
         panic!("source call must resolve a source definition");
     };
 
-    assert!(definition.syntax().full_range().contains(position(SOURCE, "func identity")));
+    assert!(
+        compilation
+            .text_span(definition.span())
+            .range()
+            .contains(position(SOURCE, "func identity"))
+    );
 
     let expression_type = compilation
         .expression_type_for_syntax(syntax, &cancellation, QueryPriority::Interactive)
@@ -181,7 +185,12 @@ fn position_queries_resolve_syntax_declarations_symbols_definitions_and_types() 
         panic!("local reference must resolve its parameter definition");
     };
 
-    assert!(local_definition.syntax().full_range().contains(position(SOURCE, "copy: i32")));
+    assert!(
+        compilation
+            .text_span(local_definition.span())
+            .range()
+            .contains(position(SOURCE, "copy: i32"))
+    );
 }
 
 #[test]
@@ -205,19 +214,19 @@ fn narrow_queries_do_not_bind_unrelated_bodies_or_request_package_diagnostics() 
     assert!(compilation.state.check_diagnostics.get().is_none());
 
     let keys = compilation
-        .declared_unit_keys_for_test()
+        .declared_unit_keys()
         .unwrap_or_else(|error| panic!("unit keys must be available: {error:?}"));
 
     let identity_position = position(SOURCE, "return copy");
 
     let identity = keys
         .iter()
-        .find(|key| key.source().syntax().full_range().contains(identity_position))
+        .find(|key| compilation.text_span(key.source().span()).range().contains(identity_position))
         .unwrap_or_else(|| panic!("identity body key must be available"));
 
     let main = keys
         .iter()
-        .find(|key| key.source().syntax().full_range().contains(call_position))
+        .find(|key| compilation.text_span(key.source().span()).range().contains(call_position))
         .unwrap_or_else(|| panic!("main body key must be available"));
 
     assert_eq!(compilation.state.bound_units.is_published(identity), Ok(false));
@@ -254,7 +263,7 @@ fn cancelled_queries_return_without_publishing_semantic_bodies() {
     assert!(matches!(result, Err(crate::FactQueryError::Cancelled)));
 
     let keys = compilation
-        .declared_unit_keys_for_test()
+        .declared_unit_keys()
         .unwrap_or_else(|error| panic!("unit keys must be available: {error:?}"));
 
     assert!(keys.iter().all(|key| {
@@ -264,30 +273,6 @@ fn cancelled_queries_return_without_publishing_semantic_bodies() {
             .is_published(key)
             .is_ok_and(|published| !published)
     }));
-}
-
-#[test]
-fn syntax_identity_queries_reject_other_source_revisions() {
-    let compilation = compilation(SOURCE);
-    let cancellation = CancellationToken::new();
-
-    let syntax = compilation
-        .syntax_at(
-            SourceId::new(0),
-            position(SOURCE, "identity(1)"),
-            &cancellation,
-            QueryPriority::Interactive,
-        )
-        .unwrap_or_else(|error| panic!("syntax query must complete: {error:?}"))
-        .unwrap_or_else(|| panic!("call syntax must be available"));
-
-    let stale = BoundSourceAnchor::new(syntax.syntax(), SourceVersion::new(syntax.source_version().raw() + 1));
-
-    let symbol = compilation
-        .symbol_for_syntax(stale, &cancellation, QueryPriority::Interactive)
-        .unwrap_or_else(|error| panic!("stale symbol query must complete: {error:?}"));
-
-    assert_eq!(symbol, SemanticAvailability::Unavailable);
 }
 
 #[test]
@@ -334,7 +319,7 @@ fn diagnostic_queries_preserve_source_unit_and_package_scope() {
     assert!(compilation.state.check_diagnostics.get().is_none());
 
     let key = compilation
-        .declared_unit_keys_for_test()
+        .declared_unit_keys()
         .unwrap_or_else(|error| panic!("unit keys must be available: {error:?}"))
         .iter()
         .find(|key| key.kind() == BoundUnitKind::CallableBody)
@@ -894,5 +879,5 @@ fn a_position_at_the_end_of_an_unfinished_source_is_in_its_last_declaration() {
         .declaration(declaration)
         .unwrap_or_else(|| panic!("a found declaration has a record"));
 
-    assert_eq!(record.range().start(), position(source, "func main"));
+    assert_eq!(compilation.text_span(record.span()).start(), position(source, "func main"));
 }

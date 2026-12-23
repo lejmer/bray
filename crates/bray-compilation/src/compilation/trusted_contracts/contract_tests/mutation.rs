@@ -60,7 +60,7 @@ fn sibling_writes_preserve_stored_shared_reference_evidence() {
 
     for (case, (_, observed, valid)) in cases.into_iter().enumerate() {
         let source = fixture.source(case);
-        let source_id = fixture.function_body_key(case, "caller").source().syntax().source_id();
+        let source_id = fixture.function_body_key(case, "caller").source().source_id();
         let checked = fixture.function_lowering(case, "caller");
         let expected = (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven);
 
@@ -71,6 +71,7 @@ fn sibling_writes_preserve_stored_shared_reference_evidence() {
                 checked.diagnostics().iter().any(|diagnostic| {
                     diagnostic.kind() == DiagnosticKind::CheckingTrustedObligationNotProven
                         && super::fixtures::diagnostic_at_call(
+                            fixture.compilation(),
                             diagnostic,
                             source_id,
                             source,

@@ -38,6 +38,11 @@ fn raw_move_from_distinct_input_preserves_nullable_heap_refinement() {
 
 /// Returns the diagnostics of a module in the standard library package, checked with the standard memory sources.
 pub(crate) fn std_memory_diagnostics(source: &str) -> Vec<bray_diagnostics::Diagnostic> {
+    std_memory_compilation(source).check_diagnostics().iter().cloned().collect()
+}
+
+/// Loads a module into the standard library package with the standard memory sources.
+pub(crate) fn std_memory_compilation(source: &str) -> Compilation {
     let sources = [
         repository_text!("standard-library/std/src/std.bray"),
         repository_text!("standard-library/std/src/memory/pointer.bray"),
@@ -74,9 +79,7 @@ pub(crate) fn std_memory_diagnostics(source: &str) -> Vec<bray_diagnostics::Diag
     )
     .with_standard_library_source_authority();
 
-    let compilation = Compilation::load(request);
-
-    compilation.check_diagnostics().iter().cloned().collect()
+    Compilation::load(request)
 }
 
 #[test]
@@ -550,7 +553,7 @@ fn a_buffer_that_a_loop_fills_keeps_its_requirement_when_a_call_writes_its_eleme
 fn a_condition_in_a_requirement_relies_on_the_trusted_conditions_before_it() {
     let source = |conditions: &str| {
         format!(
-            r#"trusted module std.test;
+            r#"module std.test;
             using core.memory;
             using std.memory;
             struct Span

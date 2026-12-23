@@ -274,7 +274,7 @@ func main(pos value: &(Guard?, Guard?)) -> usize
 
         assert_eq!(expected.len(), 1, "{source}: {:?}", bound.diagnostics());
 
-        let span = expected[0].primary_span().expect("fixture `primary_span` call must succeed");
+        let span = compilation.text_span(expected[0].primary_span().expect("fixture `primary_span` call must succeed"));
 
         assert_eq!(
             span.start().bytes(),

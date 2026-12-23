@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_binder::{BindingQueryContext, BindingQueryError, bind_callable_type_clause};
-use bray_bound_tree::{BoundSourceAnchor, BoundUnitId, BoundUnitKey};
+use bray_bound_tree::{BoundUnitId, BoundUnitKey};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
@@ -42,7 +42,7 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
         panic!("callable clause checking must receive a callable type");
     };
 
-    let header = BoundSourceAnchor::new(SyntaxAnchor::from_node(&syntax), syntax.source().version());
+    let header = SyntaxAnchor::from_node(&syntax);
     let contract = ContractOwner::callable_type(owner, header);
     let static_groups = static_groups(context, contract)?;
     let parameters = parameter_list(syntax);
@@ -87,6 +87,7 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
         syntax,
         false,
         callable.constness() == bray_symbols::CallableConstness::Constant,
+        callable.trust() == bray_symbols::CallableTrust::Trusted,
         &parameters,
     )
     .into_parts();
@@ -290,7 +291,10 @@ pub(in crate::compilation) fn type_group_clauses(
 ) -> BindingQueryResult<AccessClauses> {
     let parameters = parameter_list(syntax);
     let is_constant = callable.constness() == bray_symbols::CallableConstness::Constant;
-    let groups = super::super::surface::group_access_path_clauses(syntax, group, false, is_constant, &parameters);
+    let is_trusted = callable.trust() == bray_symbols::CallableTrust::Trusted;
+
+    let groups =
+        super::super::surface::group_access_path_clauses(syntax, group, false, is_constant, is_trusted, &parameters);
 
     resolve_group_clauses(context, owner, &ClauseInputs::of_type(callable), outer, groups, diagnostics)
         .map(AccessClauses::without_isolated)
@@ -435,7 +439,7 @@ pub(in crate::compilation) fn callable_clause_header(
 
     let syntax = context
         .compilation()
-        .execution_declaration_node(anchor.syntax())
+        .execution_declaration_node(anchor)
         .map_err(super::super::binding::binder_error)?;
 
     let owner = context
@@ -478,7 +482,7 @@ pub(super) fn bind_callable_clause_unit(
 
     let syntax = context
         .compilation()
-        .execution_declaration_node(key.callable_type_header().expect("clause retains its header").syntax())
+        .execution_declaration_node(key.callable_type_header().expect("clause retains its header"))
         .map_err(bray_binder::BoundUnitBindingError::Upstream)?;
 
     let inputs = header
@@ -495,7 +499,7 @@ pub(super) fn bind_callable_clause_unit(
         })
         .collect::<Vec<_>>();
 
-    let anchor = key.source().syntax();
+    let anchor = key.source();
 
     let mut errors = header.diagnostics().clone();
 
@@ -513,7 +517,7 @@ pub(super) fn bind_callable_clause_unit(
             }
             None => {
                 let guard = anchor
-                    .find_descendant::<bray_syntax::WhenClauseSyntax>(context.syntax())
+                    .find_descendant::<bray_syntax::WhenClauseSyntax>(|anchor| context.syntax(anchor))
                     .expect("guard retains its syntax");
 
                 vec![guard.condition()]
@@ -565,6 +569,26 @@ pub(in crate::compilation) fn callable_postcondition_sources(syntax: SyntaxNodeV
         .filter(|clause| clause.is_postcondition)
         .map(|clause| clause.anchor)
         .collect()
+}
+
+/// Returns the `isolated(...)` conditions of the unconditional `ensures` clauses of a declaration or a lambda, in order,
+/// and whether its author vouches for each.
+pub(in crate::compilation) fn isolation_postcondition_sources(syntax: SyntaxNodeView<'_>) -> Vec<(SyntaxAnchor, bool)> {
+    let mut sources = Vec::new();
+
+    bray_syntax::walk_direct_child_nodes(&syntax, |child| {
+        if let Some(clause) = child.cast::<bray_syntax::EnsuresClauseSyntax>() {
+            sources.extend(clause.expressions().filter(bray_binder::is_isolation).map(|expression| {
+                let is_vouched = bray_binder::is_vouched_isolation(&expression);
+
+                (SyntaxAnchor::from_node(&expression), is_vouched)
+            }));
+        }
+
+        bray_syntax::SyntaxWalkControl::SkipChildren
+    });
+
+    sources
 }
 
 /// Returns the clauses of a contract that apply together with one of them, in source order: those outside the `when`

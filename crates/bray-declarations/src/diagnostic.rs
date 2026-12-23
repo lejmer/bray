@@ -25,20 +25,19 @@ impl DirectiveDiagnostics {
     }
 }
 
-pub(crate) fn declaration_diagnostics(table: &DeclarationTable, directives: DirectiveDiagnostics) -> DiagnosticBag {
+/// Checks the merged declarations and returns the errors together with `trusted_modules` in source order.
+pub(crate) fn declaration_diagnostics(
+    table: &DeclarationTable,
+    trusted_modules: Vec<PendingDiagnostic>,
+    directives: DirectiveDiagnostics,
+) -> DiagnosticBag {
     let mut diagnostics = duplicate_name_diagnostics(table, directives);
 
     diagnostics.extend(module_surface_diagnostics(table, directives));
     diagnostics.extend(declaration_form_diagnostics(table, directives));
+    diagnostics.extend(trusted_modules);
 
-    diagnostics.sort_by_key(|pending| {
-        (
-            pending.span.source_id(),
-            pending.span.start(),
-            pending.span.end(),
-            pending.diagnostic.kind(),
-        )
-    });
+    diagnostics.sort_by_key(|pending| (pending.span, pending.diagnostic.kind()));
 
     DiagnosticBag::from(diagnostics.into_iter().map(|pending| pending.diagnostic).collect::<Vec<_>>())
 }
@@ -390,11 +389,11 @@ fn module_part(table: &DeclarationTable, id: crate::ModulePartId) -> &ModulePart
 }
 
 pub(crate) fn declaration_span(declaration: &DeclarationRecord) -> SourceSpan {
-    SourceSpan::new(declaration.source_id(), declaration.range())
+    declaration.span()
 }
 
 pub(crate) fn module_part_span(part: &ModulePartRecord) -> SourceSpan {
-    SourceSpan::new(part.source_id(), part.range())
+    part.span()
 }
 
 pub(crate) struct PendingDiagnostic {
@@ -405,6 +404,12 @@ pub(crate) struct PendingDiagnostic {
 impl PendingDiagnostic {
     pub(crate) const fn new(span: SourceSpan, diagnostic: Diagnostic) -> Self {
         Self { span, diagnostic }
+    }
+
+    pub(crate) fn with_related_location(mut self, location: DiagnosticRelatedLocation) -> Self {
+        self.diagnostic = self.diagnostic.with_related_location(location);
+
+        self
     }
 }
 
@@ -574,7 +579,7 @@ mod tests {
     #[test]
     fn table_validation_reports_modifier_directive_and_body_form_errors() {
         let sources = source_store([concat!(
-            "module app;\n",
+            "trusted module app;\n",
             "public public func repeated()\n",
             "{\n",
             "}\n",
@@ -740,7 +745,12 @@ mod tests {
                 bray_diagnostics::DiagnosticNoteKind::MoveConditionToType
             );
 
-            let clause = diagnostic.related_locations()[0].span().range().start().bytes();
+            let clause = diagnostic.related_locations()[0]
+                .span()
+                .resolve(source(&sources, 0))
+                .start()
+                .bytes();
+
             let written = source_text.find("with(").expect("the source has a with clause");
 
             assert_eq!(usize::try_from(clause), Ok(written), "{diagnostic:?}");

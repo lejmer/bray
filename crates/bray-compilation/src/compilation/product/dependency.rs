@@ -28,7 +28,7 @@ pub(super) fn validate_public_expression_dependencies(
 ) -> Result<bool, FactQueryError> {
     let mut roots = Vec::new();
 
-    for key in compilation.declared_unit_keys()? {
+    for key in &compilation.declared_unit_keys()? {
         cancellation.check()?;
 
         // A lambda in a body has clauses too, and those aren't public.

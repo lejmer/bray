@@ -135,7 +135,7 @@ fn reassigning_an_owner_from_values_derived_through_its_borrows_is_accepted() {
     // owner back into `current` must not make `current` and `total` depend on each other.
     for call in ["derive", "trusted derive"] {
         let source = format!(
-            r#"module app;
+            r#"trusted module app;
 struct Guard
 {{
     value: bool;
@@ -504,7 +504,9 @@ fn partial_move_errors(body: &str) -> Vec<(DiagnosticKind, String)> {
         .iter()
         .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
         .map(|diagnostic| {
-            let range = diagnostic.primary_span().expect("the error names a place").range();
+            let range = application
+                .text_span(diagnostic.primary_span().expect("the error names a place"))
+                .range();
 
             (
                 diagnostic.kind(),

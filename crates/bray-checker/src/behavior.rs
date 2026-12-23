@@ -133,7 +133,7 @@ where
 /// Collects invocation dependencies and reports whether their witnesses are already resolved.
 pub(crate) fn collect_operation_behavior(
     operation: &SelectedOperation,
-    source: Option<bray_bound_tree::BoundSourceAnchor>,
+    source: Option<bray_declarations::SyntaxAnchor>,
     calls: &mut Vec<BodyBehaviorCall>,
     defaults: &mut Vec<DefaultValueProvider>,
 ) -> bool {
@@ -190,7 +190,7 @@ pub(crate) fn collect_operation_behavior(
 /// Collects conversion invocations and reports whether their witnesses are already resolved.
 pub(crate) fn collect_conversion_behavior(
     conversion: &SelectedConversion,
-    source: Option<bray_bound_tree::BoundSourceAnchor>,
+    source: Option<bray_declarations::SyntaxAnchor>,
     calls: &mut Vec<BodyBehaviorCall>,
 ) -> bool {
     let mut resolved = true;
@@ -214,7 +214,7 @@ pub(crate) fn collect_conversion_behavior(
 
 fn invocation(
     callable: bray_symbols::CallableInstanceData,
-    source: Option<bray_bound_tree::BoundSourceAnchor>,
+    source: Option<bray_declarations::SyntaxAnchor>,
 ) -> BodyBehaviorCall {
     let contribution = BodyBehaviorCall::new(BoundCallableTarget::Declaration(callable), BodyBehaviorPhase::Invocation);
 

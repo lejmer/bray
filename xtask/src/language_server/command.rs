@@ -4,7 +4,7 @@ use std::process::{Command, ExitCode};
 use super::benchmark::{Benchmark, measure};
 use crate::{command, json, progress, workspace};
 
-const USAGE: &str = "usage: cargo xtask language-server benchmark [--output <file.json>] [--samples <count>]";
+const USAGE: &str = "usage: cargo xtask language-server benchmark [--check] [--output <file.json>] [--samples <count>]";
 
 const DEFAULT_SAMPLES: usize = 10;
 
@@ -27,18 +27,24 @@ pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
 
 #[derive(Debug, Eq, PartialEq)]
 struct Options {
+    check: bool,
     output: Option<PathBuf>,
     samples: usize,
 }
 
 impl Options {
     fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Self, String> {
-        let mut options = Self { output: None, samples: DEFAULT_SAMPLES };
+        let mut options = Self {
+            check: false,
+            output: None,
+            samples: DEFAULT_SAMPLES,
+        };
 
         while let Some(argument) = arguments.next() {
             let mut value = || arguments.next().ok_or_else(|| format!("{argument} needs a value\n{USAGE}"));
 
             match argument.as_str() {
+                "--check" => options.check = true,
                 "--output" => options.output = Some(PathBuf::from(value()?)),
                 "--samples" => {
                     let count = value()?;
@@ -79,7 +85,11 @@ fn benchmark(options: &Options) -> Result<(), String> {
         println!("wrote {}", output.display());
     }
 
-    Ok(())
+    if options.check {
+        report.check()
+    } else {
+        Ok(())
+    }
 }
 
 fn build_server(root: &Path) -> Result<PathBuf, String> {
@@ -106,14 +116,22 @@ mod tests {
 
     #[test]
     fn options_default_to_a_printed_report() {
-        assert_eq!(parse(&[]), Ok(Options { output: None, samples: DEFAULT_SAMPLES }));
+        assert_eq!(
+            parse(&[]),
+            Ok(Options {
+                check: false,
+                output: None,
+                samples: DEFAULT_SAMPLES,
+            })
+        );
     }
 
     #[test]
-    fn options_select_the_report_file_and_the_sample_count() {
+    fn options_select_the_check_the_report_file_and_the_sample_count() {
         assert_eq!(
-            parse(&["--output", "report.json", "--samples", "3"]),
+            parse(&["--check", "--output", "report.json", "--samples", "3"]),
             Ok(Options {
+                check: true,
                 output: Some(PathBuf::from("report.json")),
                 samples: 3,
             })

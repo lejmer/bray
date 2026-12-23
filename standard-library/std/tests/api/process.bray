@@ -5,6 +5,7 @@ using std.path;
 using std.process;
 using std.testing;
 using internal std.process.ChildOutputReader;
+using std.process.IdEquatable;
 using std.process.current_environment_value;
 
 @test
@@ -97,6 +98,26 @@ func pipe_keeps_working_after_its_process_was_reaped()
 
     assert(read_all(&mut output) > 0);
     required_close(output);
+}
+
+@test(serial)
+func the_id_of_a_child_stays_the_same_after_it_was_reaped()
+{
+    let mut child: std.process.ChildProcess = required_child(piped_command());
+    let other: std.process.ChildProcess = required_child(piped_command());
+    let running: std.process.Id = child.id();
+
+    assert(running == child.id());
+    assert(running != other.id());
+    assert(running != std.process.current_id());
+    assert(std.process.current_id() == std.process.current_id());
+
+    _ = std.testing.assert_ok<std.process.ExitStatus, std.process.ChildError>(child.wait());
+
+    assert(child.is_complete());
+    assert(running == child.id());
+
+    _ = required_wait(other);
 }
 
 @test(serial)

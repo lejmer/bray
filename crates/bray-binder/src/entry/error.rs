@@ -1,4 +1,4 @@
-use bray_bound_tree::BoundSourceAnchor;
+use bray_declarations::SyntaxAnchor;
 use bray_symbols::{AnySymbolId, SemanticValueStoreError, SymbolKey};
 
 use crate::{BindingError, BoundUnitConstructionError};
@@ -14,13 +14,13 @@ pub enum BoundUnitBindingError<Upstream = std::convert::Infallible> {
     InvalidUnitKey,
     /// The source syntax selected by the unit key is unavailable.
     MissingSyntax {
-        /// The exact versioned source construct that could not be recovered.
-        source: BoundSourceAnchor,
+        /// The exact source construct that could not be recovered.
+        source: SyntaxAnchor,
     },
     /// The unit owner does not resolve to a source symbol in the supplied graph.
     MissingOwner {
-        /// The exact versioned source construct being bound.
-        source: BoundSourceAnchor,
+        /// The exact source construct being bound.
+        source: SyntaxAnchor,
         /// The stable identity expected to resolve as the unit owner.
         owner: SymbolKey,
         /// A resolved related symbol whose record or owner relationship is absent, when known.
@@ -28,15 +28,15 @@ pub enum BoundUnitBindingError<Upstream = std::convert::Infallible> {
     },
     /// The unit owner is not contained by a logical module.
     MissingModule {
-        /// The exact versioned source construct being bound.
-        source: BoundSourceAnchor,
+        /// The exact source construct being bound.
+        source: SyntaxAnchor,
         /// The resolved owner whose containing module is absent.
         owner: AnySymbolId,
     },
     /// A surface symbol supplied to the unit has no valid local lookup name.
     InvalidSurfaceName {
-        /// The exact versioned source construct being bound.
-        source: BoundSourceAnchor,
+        /// The exact source construct being bound.
+        source: SyntaxAnchor,
         /// The surface symbol whose name violates the lookup contract.
         symbol: AnySymbolId,
     },

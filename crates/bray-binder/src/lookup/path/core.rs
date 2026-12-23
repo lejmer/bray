@@ -743,7 +743,7 @@ pub(super) fn bind_remaining_path<Upstream>(
 #[cfg(test)]
 mod tests {
     use bray_diagnostics::DiagnosticKind;
-    use bray_source::{TextRange, TextSize};
+    use bray_source::TextSize;
     use bray_symbols::{
         AnyLocalSymbolId, AnySymbolId, LocalSymbolRegionId, MemberEntry, MemberLookupIndex, MemberLookupResult,
         MemberValidity, MemberVisibility, SymbolKind, SymbolName, SymbolOrigin,
@@ -1158,8 +1158,10 @@ mod tests {
             Ok(MemberLookupResult::NotFound)
         );
 
+        let wrong_path = path("size");
+
         assert!(matches!(
-            binder.bind_type_path(public, &path("size")),
+            binder.bind_type_path(public, &wrong_path),
             Ok(MemberLookupResult::WrongKind(_))
         ));
 
@@ -1219,10 +1221,7 @@ mod tests {
 
         let wrong_kind = bray_testing::diagnostic_at(result.diagnostics(), 1);
 
-        assert_eq!(
-            wrong_kind.primary_span().map(|span| span.range()),
-            Some(TextRange::new(TextSize::ZERO, TextSize::new(4)))
-        );
+        assert_eq!(wrong_kind.primary_span(), Some(wrong_path.source().span(wrong_path.range())));
 
         assert_eq!(wrong_kind.args().len(), 2);
     }

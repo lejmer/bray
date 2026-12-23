@@ -139,7 +139,10 @@ macro_rules! impl_pattern_syntax {
                 let token = self.literal_token()?;
                 let kind = literal_kind(token.kind())?;
 
-                Some(BoundPatternLiteral::new(kind, token.range()))
+                Some(BoundPatternLiteral::new(
+                    kind,
+                    self.source().layout().stable_range(token.range()),
+                ))
             }
 
             fn has_alternative_separator(&self) -> bool {

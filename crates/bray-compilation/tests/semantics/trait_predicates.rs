@@ -9,6 +9,8 @@ use crate::test_support::compilation;
 const LIMIT: &str = r#"
     trusted module app;
 
+    trusted predicate witnessed();
+
     trait Limit
     {
         predicate fits(value: u32);
@@ -465,5 +467,85 @@ fn a_type_without_the_implementation_has_no_such_predicate() {
         let source = format!("{LIMIT}{declarations}");
 
         assert!(compilation(&source).check_diagnostics().has_errors(), "{declarations}");
+    }
+}
+
+#[test]
+fn an_implementation_can_say_what_its_predicate_means_for_the_type_inside_it() {
+    const WRAP: &str = r#"
+        struct Wrap<T> { item: T; }
+
+        impl WrapLimit = Wrap<T>(Limit)
+            with(T: Limit)
+        {
+            predicate fits(value: u32) = value > 2 && value < 1000 && T(Limit).fits(value + 1);
+        }
+    "#;
+
+    assert_errors(
+        &format!(
+            r#"{WRAP}
+                func once(pos value: u32) requires(value > 2 && value < 9) {{ need<Wrap<Small>>(value); }}
+
+                func twice(pos value: u32) requires(value > 2 && value < 8) {{ need<Wrap<Wrap<Small>>>(value); }}
+
+                func three_times(pos value: u32)
+                    requires(Wrap<Wrap<Wrap<Small>>>(Limit).fits(value))
+                    ensures(value > 2 && value < 7)
+                {{
+                    need<Wrap<Wrap<Small>>>(value + 1);
+                }}
+
+                func inner<T>(pos value: u32)
+                    with(T: Limit)
+                    requires(Wrap<Wrap<T>>(Limit).fits(value))
+                {{
+                    need<Wrap<T>>(value + 1);
+                    need<T>(value + 2);
+                }}
+            "#
+        ),
+        &[],
+    );
+
+    for (declaration, unproven) in [
+        ("requires(value > 2 && value < 9)", "need<Wrap<Wrap<Small>>>(value)"),
+        ("requires(value < 8)", "need<Wrap<Wrap<Small>>>(value)"),
+        ("requires(Wrap<Small>(Limit).fits(value))", "need<Wrap<Wrap<Small>>>(value)"),
+        (
+            "requires(Wrap<Wrap<Small>>(Limit).fits(value))",
+            "need<Wrap<Wrap<Wrap<Small>>>>(value)",
+        ),
+    ] {
+        assert_errors(
+            &format!("{WRAP} func wrapped(pos value: u32) {declaration} {{ {unproven}; }}"),
+            &[(DiagnosticKind::CheckingRequirementNotProven, unproven)],
+        );
+    }
+}
+
+#[test]
+fn a_predicate_that_needs_itself_for_larger_types_is_reported_once() {
+    for (predicate, use_of_it) in [
+        ("Wrap<Wrap<T>>(Limit).fits(value)", "need<Wrap<Small>>(1);"),
+        ("Wrap<(T,)>(Limit).fits(value)", "need<Wrap<Small>>(1);"),
+        ("Wrap<T>(Limit).fits(value + 1)", "need<Wrap<Small>>(1);"),
+    ] {
+        let errors = source_errors(&format!(
+            r#"{LIMIT}
+                struct Wrap<T> {{ item: T; }}
+
+                impl WrapLimit = Wrap<T>(Limit) {{ predicate fits(value: u32) = {predicate}; }}
+
+                func use_it() {{ {use_of_it} }}
+            "#
+        ));
+
+        let circles = errors
+            .iter()
+            .filter(|(kind, _)| *kind == DiagnosticKind::CheckingRecursiveCondition)
+            .count();
+
+        assert_eq!(circles, 1, "{predicate}: {errors:?}");
     }
 }

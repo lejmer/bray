@@ -7,7 +7,7 @@ use bray_ir::{MirCall, MirUnit};
 use bray_symbols::{CallableExecutionPromise, CallablePhaseBehaviors, CallableSymbolId, ProofOutcome, TypeData};
 
 use super::super::Compilation;
-use super::borrows::{called, declared_callee};
+use super::callees::{called, declared_callee};
 use crate::compilation::generic_constraint::KnownConditions;
 use crate::fact::{CancellationToken, FactQueryError};
 

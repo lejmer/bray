@@ -92,6 +92,8 @@ After argument mapping, an explicitly supplied argument matches its parameter ty
   lambda differs from `F` only in contract clauses, if at all.
 - The argument gets its value from `yield` or `break` expressions, as an `if` can, and each value that they supply
   matches the parameter type. A value of type `never` is not compared.
+- The argument can form the [trait view](method-call-expressions.md#method-selection-and-call-checking) that the
+  parameter type names.
 
 A typed numeric variable does not match a different numeric type through widening. Argument matching does not apply
 user-defined conversions or recursive `as` conversions. An explicit conversion can supply a value of the parameter type.

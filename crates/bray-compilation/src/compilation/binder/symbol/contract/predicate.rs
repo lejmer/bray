@@ -275,7 +275,9 @@ fn static_group_postconditions(
         guards: &mut Vec<bray_syntax::WhenClauseSyntax>,
         output: &mut Vec<(Vec<bray_syntax::WhenClauseSyntax>, EnsuresClauseSyntax)>,
     ) {
-        let on_the_way = clause.range().contains_range(group.range());
+        let on_the_way = bray_declarations::SyntaxAnchor::from_node(&clause)
+            .range()
+            .contains_range(group.range());
 
         if static_groups.contains(&bray_declarations::SyntaxAnchor::from_node(&clause)) {
             // Another static guard can hold without this one.

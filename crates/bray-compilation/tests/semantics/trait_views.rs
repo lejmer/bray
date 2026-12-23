@@ -1,4 +1,5 @@
 use bray_diagnostics::DiagnosticKind;
+use bray_testing::assert_goal_state_diagnostic_kind;
 
 use crate::test_support::compilation;
 
@@ -930,6 +931,32 @@ fn borrowed_trait_view_forms_inside_contextual_containers() {
 }
 
 #[test]
+fn borrowed_trait_view_forms_from_each_value_of_a_conditional_argument() {
+    let source = "module app;
+        trait Counter { func total() -> u32; }
+        struct One { value: u32; }
+        struct Two { value: u32; }
+        struct Plain { value: u32; }
+        impl OneCounter = One(Counter) { func total() -> u32 { return self.value; } }
+        impl TwoCounter = Two(Counter) { func total() -> u32 { return self.value; } }
+        func look(pos counter: &view Counter) {}
+        func look_present(pos counter: (&view Counter)?) {}
+        func same(pos first: bool, pos one: &One) { look(if first { yield &one.*; } else { yield &one.*; }); }
+        func different(pos first: bool, pos one: One, pos two: Two) { look(if first { yield &one; } else { yield &two; }); }
+        func present(pos first: bool, pos one: One, pos two: Two) { look_present(if first { yield &one; } else { yield &two; }); }
+        func number(pos first: bool, pos one: One) { look(if first { yield &one; } else { yield 1; }); }
+        func plain(pos first: bool, pos one: One, pos plain: Plain) { look(if first { yield &one; } else { yield &plain; }); }";
+
+    assert_eq!(
+        errors_by_function(source),
+        [
+            ("number", DiagnosticKind::CheckingIncompatibleExpressionType),
+            ("plain", DiagnosticKind::CheckingMissingViewImplementation)
+        ]
+    );
+}
+
+#[test]
 fn borrowed_trait_view_reports_missing_fulfillment() {
     let application = compilation(
         r#"
@@ -1082,12 +1109,14 @@ fn a_contract_about_a_view_holds_until_a_method_can_change_the_value() {
 
 /// Returns the functions of `source` with an error, one per line of the source, with what is wrong there.
 fn errors_by_function(source: &str) -> Vec<(&str, DiagnosticKind)> {
-    compilation(source)
+    let compilation = compilation(source);
+
+    compilation
         .check_diagnostics()
         .iter()
         .map(|diagnostic| {
             let span = diagnostic.primary_span().expect("an error points at the source");
-            let start = usize::try_from(span.range().start().bytes()).expect("a source offset fits");
+            let start = usize::try_from(compilation.text_span(span).start().bytes()).expect("a source offset fits");
             let line = source[..start].rsplit("func ").next().expect("each error lies in a function");
 
             (line.split(['(', '<']).next().unwrap_or(line), diagnostic.kind())
@@ -1282,24 +1311,28 @@ fn a_box_construction_forms_an_owned_view_where_one_is_expected() {
 
 #[test]
 fn an_owned_view_needs_an_implementation_of_its_trait() {
-    let source = format!("{OWNED_VIEWS}func plain() {{ let counter: box view Counter = box(Plain {{ value = 1 }}); }}");
-    let compilation = compilation(&source);
-    let errors = compilation.check_diagnostics().errors().collect::<Vec<_>>();
+    for source in [
+        "func plain() { let counter: box view Counter = box(Plain { value = 1 }); }",
+        "func existing(pos plain: box Plain) { let counter: box view Counter = plain; }",
+    ] {
+        let compilation = compilation(&format!("{OWNED_VIEWS}{source}"));
+        let errors = compilation.check_diagnostics().errors().collect::<Vec<_>>();
 
-    assert_eq!(errors.len(), 1, "{errors:?}");
+        assert_eq!(errors.len(), 1, "{source}: {errors:?}");
 
-    bray_testing::assert_goal_state_diagnostic_kind(
-        compilation.check_diagnostics(),
-        DiagnosticKind::CheckingMissingViewImplementation,
-    );
+        bray_testing::assert_goal_state_diagnostic_kind(
+            compilation.check_diagnostics(),
+            DiagnosticKind::CheckingMissingViewImplementation,
+        );
 
-    let message = bray_messages::DiagnosticRenderer::english().render(errors[0]);
+        let message = bray_messages::DiagnosticRenderer::english().render(errors[0]);
 
-    assert!(
-        message.message().contains("Plain") && message.message().contains("Counter"),
-        "{}",
-        message.message()
-    );
+        assert!(
+            message.message().contains("Plain") && message.message().contains("Counter"),
+            "{source}: {}",
+            message.message()
+        );
+    }
 }
 
 #[test]
@@ -1307,6 +1340,8 @@ fn an_owned_view_stores_only_a_value_that_can_end_anywhere() {
     for source in [
         "func failing() { let counter: box view Counter = box(Failing { value = 1 }); }",
         "func generic<T>(pos value: T) -> box view Counter with(T: Counter, self_contained<T>()) { return box(value); }",
+        "func existing(pos failing: box Failing) -> box view Counter { return failing; }",
+        "func generic_existing<T>(pos value: box T) -> box view Counter with(T: Counter, self_contained<T>()) { return value; }",
     ] {
         let compilation = compilation(&format!("{OWNED_VIEWS}{source}"));
         let errors = compilation.check_diagnostics().errors().collect::<Vec<_>>();
@@ -1387,4 +1422,58 @@ fn an_owned_view_keeps_the_borrows_of_its_value() {
         .collect::<Vec<_>>();
 
     assert_eq!(failing, ["leaked", "changed", "returned"], "{:?}", errors_by_function(&source));
+}
+
+#[test]
+fn a_method_of_a_trait_view_can_keep_a_borrow_behind_the_view() {
+    for (receiver, call, is_kept) in [
+        ("&mut view Accept", "acceptor.accept({ item = &first }, 1);", true),
+        // The lookup of the default comes before the lookup of the method.
+        ("&mut view Accept", "acceptor.accept({ item = &first });", true),
+        ("&view Accept", "acceptor.look({ item = &first });", false),
+    ] {
+        let source = format!(
+            "module app;
+
+            struct Number {{ mut value: usize; }}
+            struct Holder {{ mut item: &Number; }}
+
+            trait Accept {{ mut func accept(pos given: Holder, pos count: usize = 1); func look(pos given: Holder); }}
+
+            impl Holder(Accept)
+            {{
+                mut func accept(pos given: Holder, pos count: usize = 1) {{ self.item = given.item; }}
+                func look(pos given: Holder) {{}}
+            }}
+
+            func main()
+            {{
+                let second: Number = {{ value = 2 }};
+                let mut holder: Holder = {{ item = &second }};
+
+                {{
+                    let first: Number = {{ value = 1 }};
+                    let acceptor: {receiver} = &{borrow}holder;
+
+                    {call}
+                }}
+
+                let value = holder.item.value;
+            }}",
+            borrow = if is_kept {
+                "mut "
+            } else {
+                ""
+            },
+        );
+
+        let compilation = compilation(&source);
+        let diagnostics = compilation.check_diagnostics();
+
+        if is_kept {
+            assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingEscapingStorageDependency);
+        } else {
+            assert!(!diagnostics.has_errors(), "{source}: {diagnostics:#?}");
+        }
+    }
 }

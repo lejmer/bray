@@ -1,11 +1,14 @@
+use std::collections::BTreeMap;
+
 use hashbrown::HashMap;
 
 use bray_ir::{
     MirFieldReference, MirOperationId, MirPlace, MirProjection, MirProjectionKind, MirStorageId, MirStorageKind,
+    MirUnit,
 };
 use bray_symbols::{
     AccessPath, AccessPathRoot, AccessPathStep, BorrowKind, SemanticValueStore, StaticReferenceSelection,
-    SymbolOrdinal, TypeId,
+    SymbolOrdinal, TypeData, TypeId,
 };
 
 use super::super::dense::DenseIndex;
@@ -98,7 +101,7 @@ impl Loans<'_> {
 }
 
 impl LoanAnalysis<'_> {
-    /// Adds what the result of an operation holds because what it runs says that the result leads to statics.
+    /// Adds what the result of an operation holds because it leads to statics or to other storage outside the body.
     pub(super) fn add_statics(&self, state: &LoanState, operation: MirOperationId, given: &mut Given) {
         let mut held = self.nothing();
         let mut behind = self.nothing().own;
@@ -119,6 +122,14 @@ impl LoanAnalysis<'_> {
             }
 
             held.add(&borrows);
+        }
+
+        // A raw pointer that the operation got can have led to something in the body.
+        if given.result.is_empty()
+            && let Some(loan) = self.loans.outside.get(&operation)
+        {
+            held.own.insert(*loan);
+            held.inside.insert(*loan);
         }
 
         given.result.union_with(&held.own);
@@ -178,6 +189,38 @@ pub(super) fn add_call_statics(
         .iter()
         .map(|(operation, parts)| (*operation, parts.iter().map(|part| add(*operation, part)).collect()))
         .collect()
+}
+
+/// Adds a loan for each operation whose result can lead to storage outside the body that no declaration names.
+pub(super) fn add_outside(
+    unit: &MirUnit,
+    values: &SemanticValueStore,
+    rules: &BorrowRules<'_>,
+    loans: &mut Vec<Loan>,
+) -> BTreeMap<MirOperationId, LoanId> {
+    let mut outside = BTreeMap::new();
+
+    for (operation, storage) in rules.outside {
+        let ty = unit
+            .storage(*storage)
+            .expect("a body has the storage that its calls reach")
+            .ty();
+
+        outside.insert(*operation, LoanId::from_index(loans.len()));
+
+        loans.push(Loan {
+            origin: LoanOrigin::Outside,
+            place: MirPlace::new(*storage, [], ty),
+            kind: BorrowKind::Mutable,
+            carries_borrows: true,
+            takes_named: (rules.names_borrows)(match values.type_data(ty) {
+                TypeData::Borrow { target, .. } => *target,
+                _ => ty,
+            }),
+        });
+    }
+
+    outside
 }
 
 /// Returns the steps of a clause entry that select a part, as far as entries can name it. An entry goes through a borrow

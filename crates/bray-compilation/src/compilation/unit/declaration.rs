@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_declarations::{DeclarationKind, DeclarationRecord};
+use bray_source::{SourceId, SourceSnapshot};
 use bray_symbols::{AnySymbolId, PredicateDefinitionSymbolId, SymbolGraph, SymbolKey};
 use bray_syntax::SyntaxKind;
 
@@ -9,8 +10,9 @@ use super::syntax_index::{ClauseSource, SemanticSyntaxIndex};
 use crate::compilation::{
     Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
 };
-use crate::fact::{CompilationFactKey, FactQueryError};
+use crate::fact::{CompilationFactKey, FactCell, FactQueryError};
 
+/// The units that the surface of one source declares. An edit inside a body keeps them.
 #[derive(Hash)]
 pub(in crate::compilation) struct DeclaredUnitIndex {
     keys: Box<[BoundUnitKey]>,
@@ -53,16 +55,84 @@ impl DeclaredUnitIndex {
 }
 
 impl Compilation {
-    fn declared_units(&self) -> Result<&DeclaredUnitIndex, FactQueryError> {
-        self.evaluate_query(CompilationFactKey::DeclaredUnits, &self.state.declared_units, || {
-            DeclaredUnitIndex::new(self.compute_declared_unit_keys()?)
-        })
+    /// Returns every unit of the product in source order.
+    pub(in crate::compilation) fn declared_unit_keys(&self) -> Result<Vec<BoundUnitKey>, FactQueryError> {
+        let sources = self.sources().iter().map(SourceSnapshot::source_id).collect::<Vec<_>>();
+
+        let units = self
+            .map_queries(sources.len(), |index| self.source_unit_keys(sources[index]))
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()?;
+
+        Ok(units.concat())
+    }
+
+    /// Returns the units of one source: the ones of its surface and then the ones in its bodies. Generated sources have
+    /// none.
+    pub(in crate::compilation) fn source_unit_keys(
+        &self,
+        source_id: SourceId,
+    ) -> Result<Vec<BoundUnitKey>, FactQueryError> {
+        if self.sources().get(source_id).is_none() {
+            return Ok(Vec::new());
+        }
+
+        // The list shares the Arc-backed keys of the lists that it joins.
+        Ok([
+            &*self.declared_units(source_id)?.keys,
+            self.body_units(source_id)?,
+        ]
+        .concat())
+    }
+
+    fn declared_units(&self, source_id: SourceId) -> Result<&DeclaredUnitIndex, FactQueryError> {
+        self.evaluate_query(
+            CompilationFactKey::DeclaredUnits(source_id),
+            source_cell(&self.state.declared_units, source_id),
+            || DeclaredUnitIndex::new(self.compute_declared_unit_keys(source_id)?),
+        )
         .as_ref()
         .map_err(Clone::clone)
     }
 
-    pub(in crate::compilation) fn declared_unit_keys(&self) -> Result<&[BoundUnitKey], FactQueryError> {
-        Ok(&self.declared_units()?.keys)
+    /// Returns the units of the clauses in the bodies of one source. A lambda there can have clauses of its own.
+    fn body_units(&self, source_id: SourceId) -> Result<&[BoundUnitKey], FactQueryError> {
+        let cell = source_cell(&self.state.body_units, source_id);
+
+        self.evaluate_query(CompilationFactKey::BodyUnits(source_id), cell, || {
+            let symbols = self.symbol_graph()?;
+            let declarations = self.product_source_graph()?.declarations().source_declarations(source_id);
+            let source = self.source_unit_syntax(source_id).expect("a loaded source has syntax");
+            let chunk = self.declaration_chunk(source_id).expect("a loaded source has declarations");
+            let syntax = SemanticSyntaxIndex::new(source.source_unit(), chunk.chunk());
+            let mut keys = Vec::new();
+
+            for declaration in declarations {
+                let clauses = syntax
+                    .clauses(declaration.syntax_anchor())
+                    .iter()
+                    .filter(|clause| clause.anchor().body_region().is_some())
+                    .collect::<Vec<_>>();
+
+                if clauses.is_empty() {
+                    continue;
+                }
+
+                let Some(owner) = symbols
+                    .symbol_for_declaration(declaration.id())
+                    .and_then(|symbol| symbols.symbol_key(symbol))
+                else {
+                    continue;
+                };
+
+                self.push_clause_keys(&mut keys, owner, clauses, &syntax)?;
+            }
+
+            Ok(keys.into_boxed_slice())
+        })
+        .as_ref()
+        .map(Box::as_ref)
+        .map_err(Clone::clone)
     }
 
     pub(in crate::compilation) fn declared_unit_key(
@@ -72,12 +142,23 @@ impl Compilation {
     ) -> Result<Option<BoundUnitKey>, FactQueryError> {
         let symbols = self.symbol_graph()?;
 
-        let Some(owner) = symbols.symbol_key(owner) else {
+        // A default value has no declaration of its own. It stands in the declaration that contains it.
+        let declaration = symbols
+            .declaration_syntax_anchor(owner)
+            .or_else(|| symbols.declaration_syntax_anchor(symbols.containing_symbol(owner)?));
+
+        let (Some(key), Some(declaration)) = (symbols.symbol_key(owner), declaration) else {
             return Ok(None);
         };
 
+        if declaration.source_id().is_generated() {
+            return Ok(None);
+        }
+
+        let units = self.declared_units(declaration.source_id())?;
+
         // Lookup and the returned request share Arc-backed identities with the immutable index.
-        Ok(self.declared_units()?.primary.get(&(owner.clone(), kind)).cloned())
+        Ok(units.primary.get(&(key.clone(), kind)).cloned())
     }
 
     pub(in crate::compilation) fn predicate_definition_key(
@@ -87,20 +168,25 @@ impl Compilation {
         self.declared_unit_key(owner.into_any(), BoundUnitKind::PredicateDefinition)
     }
 
-    #[cfg(test)]
-    pub(in crate::compilation) fn declared_unit_keys_for_test(&self) -> Result<Vec<BoundUnitKey>, FactQueryError> {
-        // Test callers reorder or retain their own unit inventory.
-        Ok(self.declared_unit_keys()?.to_vec())
-    }
-
-    fn compute_declared_unit_keys(&self) -> Result<Vec<BoundUnitKey>, FactQueryError> {
+    fn compute_declared_unit_keys(&self, source_id: SourceId) -> Result<Vec<BoundUnitKey>, FactQueryError> {
         let symbols = self.symbol_graph()?;
-        let declarations = self.product_source_graph()?.declarations();
-        let syntax_indexes = self.semantic_syntax_indexes();
+        let declarations = self.product_source_graph()?.declarations().source_declarations(source_id);
+
+        let [surface] = self
+            .surface_syntax(source_id)
+            .expect("a loaded source has syntax")
+            .source_units()
+        else {
+            panic!("a surface tree holds one source");
+        };
+
+        let chunk = self.declaration_chunk(source_id).expect("a loaded source has declarations");
+
+        let syntax_index = SemanticSyntaxIndex::new(surface, chunk.chunk());
 
         let mut keys = Vec::new();
 
-        for declaration in declarations.declarations() {
+        for declaration in declarations {
             let Some(symbol) = symbols.symbol_for_declaration(declaration.id()) else {
                 continue;
             };
@@ -113,15 +199,9 @@ impl Compilation {
                 ))
             })?;
 
-            let syntax_index = declaration
-                .source_id()
-                .to_index()
-                .and_then(|index| syntax_indexes.get(index))
-                .unwrap_or_else(|| panic!("declaration {:?} belongs to a loaded source", declaration.id()));
+            self.push_primary_unit_key(&mut keys, declaration, owner.clone(), &syntax_index)?;
 
-            self.push_primary_unit_key(&mut keys, declaration, owner.clone(), syntax_index)?;
-
-            self.push_surface_unit_keys(&mut keys, declaration, symbol, owner, symbols, syntax_index)?;
+            self.push_surface_unit_keys(&mut keys, declaration, symbol, owner, symbols, &syntax_index)?;
         }
 
         Ok(keys)
@@ -139,7 +219,7 @@ impl Compilation {
         if callable_body_kind(declaration.kind()) && syntax.has_callable_body(anchor) {
             let context = SemanticQueryContext::SymbolKey(owner.clone());
 
-            push_key(keys, BoundUnitKey::callable_body(owner, self.bound_source(anchor)?), context)?;
+            push_key(keys, BoundUnitKey::callable_body(owner, anchor), context)?;
 
             return Ok(());
         }
@@ -158,7 +238,7 @@ impl Compilation {
 
         let context = SemanticQueryContext::SymbolKey(owner.clone());
 
-        push_key(keys, constructor(owner, self.bound_source(expression)?), context)
+        push_key(keys, constructor(owner, expression), context)
     }
 
     fn push_surface_unit_keys(
@@ -193,7 +273,7 @@ impl Compilation {
                 if let bray_symbols::GenericConstraintTemplate::Source { unit, .. } = constraint {
                     push_key(
                         keys,
-                        BoundUnitKey::constraint(owner.clone(), self.bound_source(*unit)?),
+                        BoundUnitKey::constraint(owner.clone(), *unit),
                         SemanticQueryContext::SymbolKey(owner.clone()),
                     )?;
                 }
@@ -231,18 +311,14 @@ impl Compilation {
 
         let context = SemanticQueryContext::SymbolKey(provider.clone());
 
-        push_key(
-            keys,
-            BoundUnitKey::runtime_default(provider, self.bound_source(expression)?),
-            context,
-        )
+        push_key(keys, BoundUnitKey::runtime_default(provider, expression), context)
     }
 
-    fn push_clause_keys(
+    fn push_clause_keys<'clause>(
         &self,
         keys: &mut Vec<BoundUnitKey>,
         owner: &SymbolKey,
-        clauses: &[ClauseSource],
+        clauses: impl IntoIterator<Item = &'clause ClauseSource>,
         syntax: &SemanticSyntaxIndex,
     ) -> Result<(), FactQueryError> {
         for clause in clauses {
@@ -250,15 +326,9 @@ impl Compilation {
                 continue;
             }
 
-            let source = self.bound_source(clause.anchor())?;
-
             let key = match clause.callable() {
-                Some(callable) => Some(BoundUnitKey::callable_type_clause(
-                    owner.clone(),
-                    self.bound_source(callable)?,
-                    source,
-                )),
-                None => BoundUnitKey::contract_clause(owner.clone(), source),
+                Some(callable) => Some(BoundUnitKey::callable_type_clause(owner.clone(), callable, clause.anchor())),
+                None => BoundUnitKey::contract_clause(owner.clone(), clause.anchor()),
             };
 
             push_key(keys, key, SemanticQueryContext::SymbolKey(owner.clone()))?;
@@ -266,6 +336,14 @@ impl Compilation {
 
         Ok(())
     }
+}
+
+/// Returns the cell of one loaded source.
+fn source_cell<T>(cells: &[FactCell<T>], source_id: SourceId) -> &FactCell<T> {
+    source_id
+        .to_index()
+        .and_then(|index| cells.get(index))
+        .expect("every loaded source has a cache")
 }
 
 fn callable_body_kind(kind: DeclarationKind) -> bool {
@@ -302,6 +380,7 @@ fn push_key(
 #[cfg(test)]
 mod tests {
     use bray_bound_tree::BoundUnitKind;
+    use bray_source::SourceId;
 
     use super::DeclaredUnitIndex;
 
@@ -327,7 +406,7 @@ mod tests {
         );
 
         let index = compilation
-            .declared_units()
+            .declared_units(SourceId::new(0))
             .expect("fixture declarations must bind their units");
 
         let constraints = index
@@ -338,10 +417,7 @@ mod tests {
 
         assert_eq!(constraints.len(), 1);
 
-        assert_eq!(
-            constraints[0].source().syntax().syntax_kind(),
-            bray_syntax::SyntaxKind::Expression
-        );
+        assert_eq!(constraints[0].source().syntax_kind(), bray_syntax::SyntaxKind::Expression);
 
         assert_eq!(
             index
@@ -372,7 +448,7 @@ mod tests {
         );
 
         let index = compilation
-            .declared_units()
+            .declared_units(SourceId::new(0))
             .expect("fixture declarations must bind their units");
 
         let symbols = compilation
@@ -422,16 +498,16 @@ mod tests {
         assert!(std::ptr::eq(
             index,
             compilation
-                .declared_units()
+                .declared_units(SourceId::new(0))
                 .expect("fixture declarations must bind their units")
         ));
 
-        assert!(std::ptr::eq(
-            index.keys.as_ref(),
+        assert_eq!(
             compilation
                 .declared_unit_keys()
                 .expect("fixture `declared_unit_keys` call must succeed"),
-        ));
+            *index.keys,
+        );
     }
 
     #[test]
@@ -455,7 +531,7 @@ mod tests {
                         barrier.wait();
 
                         compilation
-                            .declared_units()
+                            .declared_units(SourceId::new(0))
                             .expect("fixture declarations must bind their units")
                     })
                 })
@@ -470,7 +546,7 @@ mod tests {
                 std::ptr::eq(
                     *index,
                     compilation
-                        .declared_units()
+                        .declared_units(SourceId::new(0))
                         .expect("fixture declarations must bind their units"),
                 )
             }));
@@ -493,13 +569,17 @@ mod tests {
 
         let previous = compilation(SOURCE);
 
-        let index = previous.declared_units().expect("fixture declarations must bind their units");
+        let index = previous
+            .declared_units(SourceId::new(0))
+            .expect("fixture declarations must bind their units");
 
         let unchanged = previous.updated_sources(vec![source_input(SOURCE, 0)]);
 
         assert!(std::ptr::eq(
             index,
-            unchanged.declared_units().expect("fixture declarations must bind their units")
+            unchanged
+                .declared_units(SourceId::new(0))
+                .expect("fixture declarations must bind their units")
         ));
 
         let changed = previous.updated_sources(vec![source_input(
@@ -510,7 +590,7 @@ mod tests {
             1,
         )]);
 
-        assert!(changed.state.declared_units.get().is_none());
+        assert!(changed.state.declared_units[0].get().is_none());
 
         assert_eq!(
             changed
@@ -530,7 +610,9 @@ mod tests {
 
         assert!(!std::ptr::eq(
             index,
-            changed.declared_units().expect("fixture declarations must bind their units")
+            changed
+                .declared_units(SourceId::new(0))
+                .expect("fixture declarations must bind their units")
         ));
     }
 
@@ -542,11 +624,11 @@ mod tests {
         static STORED: i32 = 1;",
         );
 
-        let key = compilation
+        let keys = compilation
             .declared_unit_keys()
-            .expect("fixture `declared_unit_keys` call must succeed")
-            .first()
-            .expect("fixture sequence must contain its first item");
+            .expect("fixture `declared_unit_keys` call must succeed");
+
+        let key = keys.first().expect("fixture sequence must contain its first item");
 
         assert_eq!(key.kind(), BoundUnitKind::ConstantTemplate);
 

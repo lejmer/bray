@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use bray_diagnostics::DiagnosticBag;
 
-use crate::chunk::{DeclarationChunk, DiscoveredDeclaration, DiscoveredModulePart};
+use crate::chunk::{DiscoveredDeclaration, DiscoveredModulePart};
 use crate::diagnostic::{DirectiveDiagnostics, declaration_diagnostics};
 use crate::id::{ContainerId, DeclarationId, ModulePartId};
 use crate::name::{DeclarationName, ModulePath};
@@ -12,6 +12,7 @@ use crate::record::{
 };
 use crate::result::{DeclarationChunkResult, DeclarationTableResult};
 use crate::table::DeclarationTable;
+use crate::trusted::trusted_module_diagnostics;
 
 /// Merges borrowed source-unit declaration results into one deterministic table result.
 pub fn merge_declaration_chunks<'chunk>(
@@ -46,14 +47,28 @@ fn merge_declaration_chunks_with_selection<'chunk>(
     let mut builder = TableBuilder::new();
     let ordered_chunks = source_order_chunks(chunks);
 
-    for result in &ordered_chunks {
-        builder.push_chunk(result.chunk(), &mut include_module_part, &mut include_declaration);
+    let parts = ordered_chunks
+        .iter()
+        .flat_map(|result| result.chunk().module_parts())
+        .filter(|part| include_module_part(part))
+        .collect::<Vec<_>>();
+
+    for part in &parts {
+        builder.push_module_part(part, &mut include_declaration);
     }
 
     let chunk_diagnostics = DiagnosticBag::merged_all(ordered_chunks.iter().map(|result| result.diagnostics()));
 
     let table = builder.finish();
-    let table_diagnostics = declaration_diagnostics(&table, directives);
+
+    // A syntax error in one source can hide the part that decides about a module of another source.
+    let trusted_modules = if ordered_chunks.iter().any(|result| result.chunk().is_recovered()) {
+        Vec::new()
+    } else {
+        trusted_module_diagnostics(&parts, directives)
+    };
+
+    let table_diagnostics = declaration_diagnostics(&table, trusted_modules, directives);
     let diagnostics = chunk_diagnostics.merged(&table_diagnostics);
 
     DeclarationTableResult::new(table, diagnostics)
@@ -85,19 +100,6 @@ impl TableBuilder {
             containers: vec![root_container],
             module_parts: Vec::new(),
             module_index: BTreeMap::new(),
-        }
-    }
-
-    fn push_chunk(
-        &mut self,
-        chunk: &DeclarationChunk,
-        include_module_part: &mut impl FnMut(&DiscoveredModulePart) -> bool,
-        include_declaration: &mut impl FnMut(&DiscoveredDeclaration) -> bool,
-    ) {
-        for part in chunk.module_parts() {
-            if include_module_part(part) {
-                self.push_module_part(part, include_declaration);
-            }
         }
     }
 
@@ -619,7 +621,7 @@ mod tests {
         );
 
         assert_eq!(
-            struct_declaration.syntax_anchor().full_range(),
+            struct_declaration.syntax_anchor().full_text_range(snapshot),
             TextRange::new(TextSize::new(13), TextSize::new(26))
         );
 
@@ -631,7 +633,7 @@ mod tests {
         assert_eq!(using_declaration.kind(), DeclarationKind::Using);
 
         assert_eq!(
-            using_declaration.syntax_anchor().full_range(),
+            using_declaration.syntax_anchor().full_text_range(snapshot),
             TextRange::new(TextSize::new(26), TextSize::new(37))
         );
 
@@ -754,7 +756,7 @@ mod tests {
     #[test]
     fn merge_populates_child_containers_for_signatures_and_variants() {
         let sources = source_store([concat!(
-            "module core;\n",
+            "trusted module core;\n",
             "func main<T, const N: Int>(value: T) {}\n",
             "trusted predicate valid<T, const N: Int>(value: T);\n",
             "union Maybe { Some(value: Int, fallback: Int); }",

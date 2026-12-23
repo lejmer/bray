@@ -56,7 +56,13 @@ pub(super) fn assert_unproven(body: &str, expected: &[(&str, &[&str])]) {
     let application = compilation(&source);
     let diagnostics = application.check_diagnostics();
 
-    let text = |span: bray_source::SourceSpan| span.range().slice_str(&source).expect("the span lies in the source");
+    let text = |span: bray_source::SourceSpan| {
+        application
+            .text_span(span)
+            .range()
+            .slice_str(&source)
+            .expect("the span lies in the source")
+    };
 
     let mut unproven = diagnostics
         .iter()
@@ -77,7 +83,7 @@ pub(super) fn assert_unproven(body: &str, expected: &[(&str, &[&str])]) {
                 .map(|related| text(related.span()))
                 .collect::<Vec<_>>();
 
-            (span.range().start().bytes(), text(span), ends)
+            (application.text_span(span).start().bytes(), text(span), ends)
         })
         .collect::<Vec<_>>();
 

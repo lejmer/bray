@@ -7,7 +7,7 @@ use bray_symbols::PackageIdentity;
 #[test]
 fn in_place_write_returns_initialized_borrowed_storage() {
     let compilation = standard_memory_compilation(
-        r#"trusted module std.test;
+        r#"module std.test;
 
         using core.memory;
         using std.memory;
@@ -74,9 +74,9 @@ trusted func main() -> DataPointer<u8> uses(layout_reinterpret) {
     assert!(
         diagnostics.by_kind(DiagnosticKind::BindingUnresolvedName).any(|diagnostic| {
             diagnostic.primary_span().is_some_and(|span| {
-                ["Missing = {}", "Missing>(std.memory"]
-                    .into_iter()
-                    .any(|site| crate::test_support::diagnostic_at_call(diagnostic, span.source_id(), source, site))
+                ["Missing = {}", "Missing>(std.memory"].into_iter().any(|site| {
+                    crate::test_support::diagnostic_at_call(&compilation, diagnostic, span.source_id(), source, site)
+                })
             })
         }),
         "{diagnostics:?}"
@@ -167,7 +167,10 @@ fn standard_memory_compilation(source: &str) -> Compilation {
 
 #[test]
 fn standard_spin_lock_guard_has_verified_non_reporting_cleanup() {
-    let compilation = standard_memory_compilation(repository_text!("standard-library/std/src/sync/spin_lock.bray"));
+    let compilation = standard_memory_compilation(&format!(
+        "{}\ntrusted predicate witnessed();\n",
+        repository_text!("standard-library/std/src/sync/spin_lock.bray"),
+    ));
 
     assert!(
         !compilation.check_diagnostics().has_errors(),

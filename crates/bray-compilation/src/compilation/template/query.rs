@@ -1,7 +1,6 @@
 use bray_bound_tree::{BoundUnit, BoundUnitKey, CheckedTemplateKind};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_source::SourceSpan;
 
 use super::{SourceTemplate, SourceTemplateInput, SourceTemplateRequest, build_source_template};
 use crate::compilation::Compilation;
@@ -173,7 +172,7 @@ impl Compilation {
     /// Reports an initializer that contains code without a meaning there, such as a `return`. A syntax error already has
     /// its own report.
     fn report_incomplete_initializer(&self, bound: &BoundUnit, diagnostics: &mut DiagnosticBag) {
-        let whole = bound.key().source().syntax();
+        let whole = bound.key().source();
 
         if whole.is_recovered() {
             return;
@@ -183,12 +182,9 @@ impl Compilation {
             .tree()
             .expressions()
             .find(|(_, expression)| expression.is_recovered())
-            .map_or(whole, |(_, expression)| expression.origin().source_anchor().syntax());
+            .map_or(whole, |(_, expression)| expression.origin().source_anchor());
 
-        diagnostics.add(bray_checker::constant_eligibility_diagnostic(
-            bound,
-            SourceSpan::new(cause.source_id(), cause.range()),
-        ));
+        diagnostics.add(bray_checker::constant_eligibility_diagnostic(bound, cause.span()));
     }
 
     /// Adds the errors of a callable body that constant evaluation reads. Only a body that keeps what its declaration

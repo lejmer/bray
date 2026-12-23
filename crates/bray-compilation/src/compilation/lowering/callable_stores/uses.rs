@@ -19,7 +19,8 @@ use bray_symbols::{
     TypeData, TypeId, UnionPayloadFieldTypeQuery,
 };
 
-use super::super::borrows::{TypeContents, called};
+use super::super::borrows::TypeContents;
+use super::super::callees::called;
 use super::super::declared_inputs::raw_pointer_target;
 use super::search::{Flow, StoreSearch};
 use crate::compilation::Compilation;

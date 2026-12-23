@@ -42,10 +42,62 @@ internal struct EnvironmentBlock
 
 internal struct NativeTextOwner {}
 
-trusted internal func process_identity() -> u64
+trusted internal func process_identity() -> ProcessIdentity
     uses(foreign_call)
 {
-    return trusted std.os.windows.get_current_process_id() as u64;
+    return identity_of(trusted std.os.windows.get_current_process());
+}
+
+/// Returns the identity of the process with this handle.
+trusted internal func child_identity(pos handle: u64) -> ProcessIdentity
+{
+    return identity_of(handle_pointer(handle));
+}
+
+trusted internal func identity_of(pos process: DataPointer<u8>) -> ProcessIdentity
+    uses(foreign_call)
+{
+    let mut created: std.os.windows.FileTime =
+    {
+        low = 0,
+        high = 0
+    };
+
+    let mut exited: std.os.windows.FileTime =
+    {
+        low = 0,
+        high = 0
+    };
+
+    let mut kernel: std.os.windows.FileTime =
+    {
+        low = 0,
+        high = 0
+    };
+
+    let mut user: std.os.windows.FileTime =
+    {
+        low = 0,
+        high = 0
+    };
+
+    let observed: i32 = trusted std.os.windows.get_process_times(
+        process,
+        created = std.memory.address_of_mut<std.os.windows.FileTime>(&mut created),
+        exited = std.memory.address_of_mut<std.os.windows.FileTime>(&mut exited),
+        kernel = std.memory.address_of_mut<std.os.windows.FileTime>(&mut kernel),
+        user = std.memory.address_of_mut<std.os.windows.FileTime>(&mut user),
+    );
+
+    return
+    {
+        number = trusted std.os.windows.get_process_id(process) as u64,
+        started = match observed != 0
+        {
+            case true { yield created.high as u64 << 32 | created.low as u64; }
+            case false { yield 0; }
+        },
+    };
 }
 
 trusted internal func native_text_width() -> usize

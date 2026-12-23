@@ -4,7 +4,7 @@ use bray_diagnostics::{
 };
 
 use crate::compilation::{ForeignQueryContext, ForeignQueryError, ForeignQueryFailure};
-use crate::fact::diagnostic_context::{boolean_field, count_field, identity_field, key_field, natural, push_symbol};
+use crate::fact::diagnostic_context::{identity_field, key_field, natural, push_symbol};
 
 pub(super) fn diagnostic_foreign_query_failure(error: &ForeignQueryError) -> DiagnosticForeignQueryFailure {
     use ForeignQueryFailure as Failure;
@@ -72,21 +72,6 @@ fn foreign_query_context(context: &ForeignQueryContext) -> Vec<DiagnosticFailure
             push_symbol(&mut fields, "symbol_kind", "symbol", (*value).into());
 
             "static"
-        }
-        Context::Directive(anchor) => {
-            fields.extend([
-                count_field("source", u64::from(anchor.source_id().raw())),
-                count_field("source_start", u64::from(anchor.full_range().start().bytes())),
-                count_field("source_end", u64::from(anchor.full_range().end().bytes())),
-                boolean_field("source_recovered", anchor.is_recovered()),
-            ]);
-
-            "directive"
-        }
-        Context::Source(source) => {
-            fields.push(count_field("source", u64::from(source.raw())));
-
-            "source"
         }
         Context::Substitution(substitution) => {
             fields.push(identity_field("substitution", substitution));

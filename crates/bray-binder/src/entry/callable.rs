@@ -20,8 +20,7 @@ where
     // A lambda in a default value or a clause has a body too, and stands before the body of the declaration.
     let body = key
         .source()
-        .syntax()
-        .find_child::<CallableBodyBlockExpressionSyntax>(binding_context.syntax())
+        .find_child::<CallableBodyBlockExpressionSyntax>(|anchor| binding_context.syntax(anchor))
         .ok_or_else(|| missing_syntax(&key))?;
 
     let mut binder = super::support::create_binder(binding_context, unit, key)?;
@@ -68,7 +67,7 @@ pub fn bind_anonymous_callable<C>(
 where
     C: BindingQueryContext + ?Sized,
 {
-    let syntax = anchored_descendant::<_, LambdaExpressionSyntax>(binding_context, key.source().syntax())
+    let syntax = anchored_descendant::<_, LambdaExpressionSyntax>(binding_context, key.source())
         .ok_or_else(|| missing_syntax(&key))?;
 
     let mut binder = super::support::create_binder(binding_context, unit, key)?;
@@ -78,7 +77,7 @@ where
         .bind_anonymous_callable_boundary(root_scope, &syntax)
         .map_err(map_binding_error)?;
 
-    let position = binder.unit().key().source().syntax();
+    let position = binder.unit().key().source();
 
     binder
         .push_enclosing_constants(boundary.scope(), position)

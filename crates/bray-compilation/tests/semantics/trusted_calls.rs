@@ -221,7 +221,9 @@ fn a_contract_marks_each_trusted_predicate_that_it_calls() {
         trusted func guarded(pos marker: &Marker) -> Marker when(sealed(marker)) { ensures(trusted sealed(marker = &result)) } { return Marker {}; }
     "#;
 
-    let unmarked = crate::test_support::compilation(source)
+    let compilation = crate::test_support::compilation(source);
+
+    let unmarked = compilation
         .check_diagnostics()
         .iter()
         .map(|diagnostic| {
@@ -230,9 +232,8 @@ fn a_contract_marks_each_trusted_predicate_that_it_calls() {
                 bray_diagnostics::DiagnosticKind::CheckingTrustedPredicateNotMarked
             );
 
-            diagnostic
-                .primary_span()
-                .expect("the error points at the call")
+            compilation
+                .text_span(diagnostic.primary_span().expect("the error points at the call"))
                 .range()
                 .slice_str(source)
                 .expect("the call lies in the source")
@@ -396,9 +397,17 @@ func ticketed(pos ticketed: &Ticketed<u32>)
 }
 "#;
 
-    let text = |span: bray_source::SourceSpan| span.range().slice_str(source).expect("the span lies in the source");
+    let compilation = crate::test_support::compilation(source);
 
-    let unproven = crate::test_support::compilation(source)
+    let text = |span: bray_source::SourceSpan| {
+        compilation
+            .text_span(span)
+            .range()
+            .slice_str(source)
+            .expect("the span lies in the source")
+    };
+
+    let unproven = compilation
         .check_diagnostics()
         .iter()
         .map(|diagnostic| {

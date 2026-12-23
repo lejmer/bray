@@ -10,16 +10,17 @@ const SIZED: &str = "trait Sized requires(self.size() > 0) { const func size() -
 /// Returns the kind of each error in a module with `declarations` after [`SIZED`], with the line of its first label. The
 /// first line of `declarations` is line 1.
 fn errors(declarations: &str) -> Vec<(DiagnosticKind, usize)> {
-    let prefix = format!("trusted module app;\n{SIZED}\n");
+    let prefix = format!("trusted module app;\ntrusted predicate witnessed();\n{SIZED}\n");
     let source = format!("{prefix}{declarations}");
+    let compilation = compilation(&source);
 
-    compilation(&source)
+    compilation
         .check_diagnostics()
         .iter()
         .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
         .map(|diagnostic| {
             let span = diagnostic.primary_span().expect("an error points at the source");
-            let start = usize::try_from(span.range().start().bytes()).expect("a source offset fits");
+            let start = usize::try_from(compilation.text_span(span).start().bytes()).expect("a source offset fits");
 
             (diagnostic.kind(), source[prefix.len()..start].matches('\n').count() + 1)
         })
@@ -48,7 +49,7 @@ fn an_implementation_is_rejected_when_the_type_does_not_prove_what_the_trait_req
     };
 
     let span = error.primary_span().expect("an error points at the source");
-    let start = usize::try_from(span.range().start().bytes()).expect("a source offset fits");
+    let start = usize::try_from(application.text_span(span).start().bytes()).expect("a source offset fits");
 
     assert_eq!(error.kind(), DiagnosticKind::CheckingRequirementNotProven);
     assert!(source[start..].starts_with("impl BadSized"), "{}", &source[start..]);

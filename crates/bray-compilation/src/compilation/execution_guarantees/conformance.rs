@@ -60,7 +60,7 @@ impl Compilation {
         let source = graph
             .declaration_syntax_anchor(fulfillment)
             .or_else(|| graph.declaration_syntax_anchor(requirement))
-            .map(|anchor| bray_source::SourceSpan::new(anchor.source_id(), anchor.range()));
+            .map(|anchor| anchor.span());
 
         // A fulfillment of a `const` member is `const` too, which the comparison of the signatures checks. Its result can
         // still hold an owner that needs cleanup capacity, and then `const` implies less for it than for the member.
@@ -438,7 +438,7 @@ impl Compilation {
         };
 
         // The clause key retains the declaration's shared identity independently of the graph.
-        Ok(BoundUnitKey::contract_clause(owner.clone(), self.bound_source(anchor)?))
+        Ok(BoundUnitKey::contract_clause(owner.clone(), anchor))
     }
 
     pub(in crate::compilation) fn callable_declared_execution_promises(

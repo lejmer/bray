@@ -242,7 +242,7 @@ impl InspectionStorageProvenance {
                 let synthesis = origin.synthesized_origin();
 
                 Ok(Self::CompilerCreated {
-                    source: InspectionSyntaxAnchor::from_anchor(sources, origin.source_anchor().syntax()),
+                    source: InspectionSyntaxAnchor::from_anchor(sources, origin.source_anchor()),
                     synthesis_role: synthesis.map(|origin| origin.role().as_str()),
                     synthesis_ordinal: synthesis.map(|origin| origin.ordinal().raw()),
                 })
@@ -252,7 +252,7 @@ impl InspectionStorageProvenance {
                 alternative: alternative.ordinal(),
             }),
             StorageIdentity::Error(source) => Ok(Self::Error {
-                source: InspectionSyntaxAnchor::from_anchor(sources, source.syntax()),
+                source: InspectionSyntaxAnchor::from_anchor(sources, source),
             }),
         }
     }
@@ -286,7 +286,7 @@ impl InspectionStorageAccess {
                 .map(|projection| InspectionStorageProjection::new(projection, symbols))
                 .collect(),
             reached_type: InspectionType::from_type(semantic_values, symbols, access.reached_type())?,
-            source: InspectionSyntaxAnchor::from_anchor(sources, access.source().syntax()),
+            source: InspectionSyntaxAnchor::from_anchor(sources, access.source()),
             recovered: access.is_recovered(),
         })
     }
@@ -533,7 +533,7 @@ impl InspectionBorrowCapability {
             borrow_kind: capability.kind().as_str(),
             access: capability.access().ordinal(),
             parent: capability.parent().map(|parent| parent.ordinal()),
-            source: InspectionSyntaxAnchor::from_anchor(sources, capability.source().syntax()),
+            source: InspectionSyntaxAnchor::from_anchor(sources, capability.source()),
             recovered: capability.is_recovered(),
         })
     }

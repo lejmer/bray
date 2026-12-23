@@ -1,5 +1,5 @@
 use crate::test_support::{compilation, source_function_lowering};
-use bray_diagnostics::DiagnosticKind;
+use bray_diagnostics::{DiagnosticKind, SeverityKind};
 
 #[test]
 fn copied_callbacks_outlive_the_borrow_used_to_select_their_field() {
@@ -501,4 +501,74 @@ fn returned_propagated_errors_reject_local_storage() {
         source_function_lowering(&compilation, "bad").diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
+}
+
+#[test]
+fn a_reference_from_outside_the_body_cannot_take_in_a_borrow_of_a_local() {
+    let errors = |body: &str| {
+        let compilation = compilation(&format!(
+            r#"
+                trusted module app;
+
+                struct Holder {{ mut value: &bool; }}
+                struct Lent {{ mut holder: &mut Holder; }}
+                struct Both {{ mut holder: &mut Holder; mut value: &bool; }}
+
+                extern trusted func shared() -> &mut Holder borrows();
+                extern trusted func table() -> &mut [Holder] borrows();
+                extern trusted func lent() -> Lent borrows();
+                extern trusted func get<T>() -> T borrows();
+                extern trusted func address() -> DataPointer<Holder> borrows();
+                extern trusted func at(pos address: DataPointer<Holder>) -> &mut Holder borrows(address.*);
+
+                func set(pos holder: &mut Holder, pos given: Holder) {{ holder.value = given.value; }}
+                func set_lent(pos lent: Lent, pos given: Holder) {{ lent.holder.value = given.value; }}
+                func join(pos both: Both) {{ both.holder.value = both.value; }}
+
+                func body(pos flag: bool, pos given: Holder, pos other: Holder)
+                {{
+                    let local: bool = true;
+                    let mut own: Holder = other;
+
+                    {body}
+                }}
+            "#
+        ));
+
+        let diagnostics = compilation.check_diagnostics();
+
+        diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
+            .map(|diagnostic| diagnostic.kind())
+            .collect::<Vec<_>>()
+    };
+
+    for body in [
+        "shared().value = &local;",
+        "set(shared(), { value = &local });",
+        // The declaration doesn't show that its result is a reference.
+        "get<&mut Holder>().value = &local;",
+        // A borrow of a borrow still leads outside.
+        "let first = &mut shared().*; let second = &mut first.*; second.value = &local;",
+        "let holders = table(); for holder in mut holders.* { holder.value = &local; }",
+        // The reference leads outside on one path only.
+        "let holder = if flag { yield &mut own; } else { yield shared(); }; holder.value = &local;",
+        // The reference is in another value.
+        "set_lent({ holder = shared() }, { value = &local });",
+        "set_lent(lent(), { value = &local });",
+        "join({ holder = shared(), value = &local });",
+        // The raw pointer leads to nothing in the body.
+        "at(address()).value = &local;",
+    ] {
+        assert_eq!(errors(body), [DiagnosticKind::CheckingEscapingStorageDependency], "{body}");
+    }
+
+    for body in [
+        "set(shared(), given);",
+        "set_lent({ holder = &mut own }, { value = &local });",
+        "let first = &mut own; let second = &mut first.*; second.value = &local;",
+    ] {
+        assert_eq!(errors(body), [], "{body}");
+    }
 }

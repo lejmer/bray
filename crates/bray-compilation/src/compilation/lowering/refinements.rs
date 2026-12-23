@@ -17,7 +17,7 @@ use bray_symbols::{
 };
 
 use super::super::Compilation;
-use super::borrows::called;
+use super::callees::called;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::implementation::{callable_instance, instantiate_implementation_member, is_nullable_template};

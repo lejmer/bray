@@ -7,10 +7,12 @@ use super::analysis::{TermAnalysis, TermState};
 use super::borrowing::map_borrows;
 use super::indices::indices;
 use super::names::BodyValueName;
+use super::renaming::is_dereference;
 use crate::body::facts::BodyFacts;
-use crate::body::loans::is_behind_reference;
+use crate::body::loans::{is_behind_reference, reference_depth};
 use crate::body::paths::MovePathId;
 use crate::body::shared::SharedList;
+use crate::execution_guarantees::parts::TermStep;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// Whether an operand is a constant, a value of the body, or all of a storage, so that terms notice each change of it.
@@ -77,6 +79,43 @@ pub(super) fn all_supports(unit: &MirUnit, facts: &BodyFacts, constants: &Semant
         .collect()
 }
 
+/// Whether a body borrows a place behind more than one reference.
+pub(super) fn borrows_behind_references(unit: &MirUnit, facts: &BodyFacts) -> bool {
+    let paths = facts.move_paths();
+
+    unit.operations().iter().any(|operation| match operation.kind() {
+        MirOperationKind::Borrow { place, .. } => {
+            reference_depth(&paths.named(place.storage(), place.projections()).1) > 1
+        }
+        _ => false,
+    })
+}
+
+/// A place that gets another value, as far as terms can name it.
+pub(super) struct ChangedPlace {
+    pub(super) root: MovePathId,
+    /// The steps that lead from the root to the place. The term of a reference stands for what it reaches, so no step
+    /// tells the two apart.
+    pub(super) steps: Vec<TermStep>,
+    /// How many references lie on the way from the root to the place.
+    pub(super) references: usize,
+    /// Whether the steps lead all the way to the place.
+    pub(super) exact: bool,
+}
+
+impl ChangedPlace {
+    /// Whether a new value here can be a new value of `inner` too, because that place is this one or lies in it.
+    fn contains(&self, inner: &Self) -> bool {
+        self.root == inner.root
+            && self.references <= inner.references
+            && (self.steps.len() <= inner.steps.len() || !inner.exact)
+            && self.steps.iter().zip(&inner.steps).all(|steps| match steps {
+                (TermStep::Part(part), TermStep::Part(other)) => part == other,
+                _ => true,
+            })
+    }
+}
+
 impl TermAnalysis<'_> {
     /// Whether the place that a borrow or raw pointer names is another one once a storage holds another value, because the
     /// storage has the reference on the way to the place, or an index.
@@ -92,15 +131,65 @@ impl TermAnalysis<'_> {
         supports(self.facts, place).contains(&root)
     }
 
+    /// Whether the place that a borrow or raw pointer names is another one once `changed` gets another value, because a
+    /// reference behind the first one on the way lies there. Any place can change when `changed` is `None`.
+    fn leads_behind(&self, state: &TermState, name: BodyValueName, changed: Option<&ChangedPlace>) -> bool {
+        let (BodyValueName::Reborrow(operation) | BodyValueName::ReborrowAddress(operation)) = name else {
+            return false;
+        };
+
+        let place = self.borrowed_place(operation);
+
+        let (storage, projections) = self.facts.move_paths().named(place.storage(), place.projections());
+
+        projections
+            .iter()
+            .enumerate()
+            .filter(|(_, projection)| is_dereference(projection))
+            .skip(1)
+            .any(|(reference, _)| {
+                let inner = self.changed_place(state, storage, &projections[..reference]);
+
+                match (changed, inner) {
+                    (Some(changed), Some(inner)) => changed.contains(&inner),
+                    _ => true,
+                }
+            })
+    }
+
     /// Returns a term in which no borrow names its place by way of a storage. Such a borrow gets the term of what it
     /// reaches now. Nothing names the place of a raw pointer after that.
     pub(super) fn settled(&self, state: &TermState, term: ExecutionCondition, root: MovePathId) -> ExecutionCondition {
-        if !self.supports.contains(&root) {
-            return term;
+        if self.supports.contains(&root) {
+            self.settled_where(state, term, &|name| self.leads_through(name, root))
+        } else {
+            term
         }
+    }
 
+    /// Returns a term in which no borrow names its place by way of a reference that lies in `changed`, behind another
+    /// reference.
+    pub(super) fn settled_behind(
+        &self,
+        state: &TermState,
+        term: ExecutionCondition,
+        changed: Option<&ChangedPlace>,
+    ) -> ExecutionCondition {
+        if self.borrows_behind_references {
+            self.settled_where(state, term, &|name| self.leads_behind(state, name, changed))
+        } else {
+            term
+        }
+    }
+
+    fn settled_where(
+        &self,
+        state: &TermState,
+        term: ExecutionCondition,
+        is_outdated: &dyn Fn(BodyValueName) -> bool,
+    ) -> ExecutionCondition {
         if let ExecutionConditionKind::BodyValue(name @ BodyValueName::ReborrowAddress(_), _) = *term.kind() {
-            return if self.leads_through(name, root) {
+            return if is_outdated(name) {
                 ExecutionCondition::unknown()
             } else {
                 term
@@ -108,7 +197,7 @@ impl TermAnalysis<'_> {
         }
 
         map_borrows(term, &mut |borrow, term| {
-            if self.leads_through(borrow, root) {
+            if is_outdated(borrow) {
                 self.observed(state, term.clone())
             } else {
                 term.clone()
@@ -118,17 +207,30 @@ impl TermAnalysis<'_> {
 
     /// Settles each term by way of a storage that is about to change.
     pub(super) fn settle(&self, state: &mut TermState, root: MovePathId) {
-        if !self.supports.contains(&root) {
-            return;
+        if self.supports.contains(&root) {
+            self.settle_with(state, |state, term| self.settled(state, term, root));
         }
+    }
 
+    /// Settles each term by way of a reference in a place that is about to change, behind another reference.
+    pub(super) fn settle_behind(&self, state: &mut TermState, changed: Option<&ChangedPlace>) {
+        if self.borrows_behind_references {
+            self.settle_with(state, |state, term| self.settled_behind(state, term, changed));
+        }
+    }
+
+    fn settle_with(
+        &self,
+        state: &mut TermState,
+        settled: impl Fn(&TermState, ExecutionCondition) -> ExecutionCondition,
+    ) {
         let changed = |terms: &SharedList<Option<ExecutionCondition>>| {
             terms
                 .iter()
                 .enumerate()
                 .filter_map(|(index, term)| {
                     let term = term.as_ref()?;
-                    let settled = self.settled(state, term.clone(), root);
+                    let settled = settled(state, term.clone());
 
                     (settled != *term).then_some((index, settled))
                 })

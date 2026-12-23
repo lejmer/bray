@@ -210,7 +210,7 @@ pub(super) fn contract_assertion(
             .expect("checked contract entry retains its expressions")
             .origin();
 
-        super::super::surface::syntax_node_for_anchor(context, origin.source_anchor().syntax())
+        super::super::surface::syntax_node_for_anchor(context, origin.source_anchor())
     };
 
     let Some(BoundExpression::Structured(structured)) = bound.view().expression(assertion) else {
@@ -263,7 +263,7 @@ pub(super) fn contract_assertion(
 
     if let Some((kind, label, expression, argument)) = failure {
         let node = source(expression)?;
-        let span = bray_source::SourceSpan::new(node.source().source_id(), node.range());
+        let span = node.source().span(node.range());
 
         let diagnostic = Diagnostic::new(kind, SeverityKind::Error).with_primary_span(span);
 
@@ -301,22 +301,26 @@ fn execution_requirement(selection: Option<&SemanticSelection>) -> Option<Callab
     Some(CallableExecutionRequirement::new(instance.definition().into_any()))
 }
 
+/// Returns the syntax errors inside an anchored node.
 pub(super) fn syntax_diagnostics(
     context: &CompilationBindingContext<'_>,
     anchor: bray_declarations::SyntaxAnchor,
 ) -> DiagnosticBag {
+    let source = context.compilation().anchor_source(anchor);
+    let range = anchor.full_text_range(source);
+
     let mut diagnostics = DiagnosticBag::new();
 
     diagnostics.add_range(
         context
             .compilation()
-            .syntax_tree_result()
-            .diagnostics()
-            .iter()
+            .anchor_syntax_diagnostics(anchor)
+            .into_iter()
+            .flat_map(DiagnosticBag::iter)
             .filter(|diagnostic| {
-                diagnostic.primary_span().is_some_and(|span| {
-                    span.source_id() == anchor.source_id() && anchor.full_range().contains_range(span.range())
-                })
+                diagnostic
+                    .primary_span()
+                    .is_some_and(|span| range.contains_range(span.resolve(source).range()))
             })
             .cloned(),
     );

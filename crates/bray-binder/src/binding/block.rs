@@ -80,12 +80,9 @@ where
     ) -> BindingResult<BoundBlockId, C::UpstreamError> {
         self.check_cancellation()?;
 
-        let scope = self.unit_mut().push_scope(
-            parent_scope,
-            LocalScopeBoundary::Block,
-            SyntaxAnchor::from_node(syntax),
-            syntax.open_brace_token().range().end(),
-        )?;
+        let scope =
+            self.unit_mut()
+                .push_scope(parent_scope, LocalScopeBoundary::Block, SyntaxAnchor::from_node(syntax))?;
 
         let target =
             captures_yield.then(|| ControlTarget::new(ControlTargetKind::Block, SyntaxAnchor::from_node(syntax)));

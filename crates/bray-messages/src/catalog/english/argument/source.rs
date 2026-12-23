@@ -2,9 +2,10 @@ use bray_diagnostics::{
     DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm, DiagnosticArtifactKind, DiagnosticForeignText,
     DiagnosticIoErrorKind, DiagnosticModuleTrust, DiagnosticNameKind, DiagnosticOutputSink,
 };
-use bray_source::{SourceInputKind, SourceLocation, SourceOrigin, SourceSpan};
 use std::fmt::{Display, Write as _};
 use std::path::Path;
+
+use bray_source::{SourceInputKind, SourceLocation, SourceOrigin, SourceSpan};
 
 /// Separates the element type of an array type from its length, as in source.
 const ARRAY_LENGTH_SEPARATOR: char = ';';
@@ -361,13 +362,9 @@ pub(super) const fn format_english_source_input_kind(kind: SourceInputKind) -> &
     }
 }
 
+/// Names the source of a span whose text is not at hand.
 pub(crate) fn format_source_span(span: SourceSpan) -> String {
-    format!(
-        "source {}:{}..{}",
-        span.source_id().raw(),
-        span.start().bytes(),
-        span.end().bytes()
-    )
+    format!("source {}", span.source_id().raw())
 }
 
 pub(crate) fn format_source_location(location: SourceLocation<'_>) -> String {

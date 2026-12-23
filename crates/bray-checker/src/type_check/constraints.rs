@@ -13,10 +13,12 @@ use crate::representation::representation_type;
 use crate::selection::callable_shapes_match;
 
 use super::ExpressionTypeExpectation;
+use super::box_view::{expects_view, view_box};
 use super::dependencies::ExpressionTypeDependencies;
 use super::inference::{ExpectedType, InferenceTypeId, TypeInferenceContext};
 use super::literal::contextual_numeric_kind;
 use super::region::{ExpressionTypeRegions, ResultRegionKind};
+use super::values::{behind_trust, directly_given_values};
 
 pub(super) fn add_intrinsic_constraints(
     expression: &BoundExpression,
@@ -209,7 +211,7 @@ where
                     && let Some(block_variable) = block_variables.get(&else_block).copied()
                 {
                     inference.unify(variable, block_variable);
-                } else if !valued_loops.contains(&expression.origin().source_anchor().syntax()) {
+                } else if !valued_loops.contains(&expression.origin().source_anchor()) {
                     inference.add_evidence(variable, types.unit, expression_id);
                 }
             }
@@ -251,7 +253,7 @@ where
                     && let Some(block_variable) = block_variables.get(else_block).copied()
                 {
                     inference.unify(variable, block_variable);
-                } else if !valued_loops.contains(&structured.origin().source_anchor().syntax()) {
+                } else if !valued_loops.contains(&structured.origin().source_anchor()) {
                     inference.add_evidence(variable, types.unit, expression_id);
                 }
             }
@@ -264,6 +266,13 @@ where
                     && let Some(block_variable) = block_variables.get(block).copied()
                 {
                     inference.unify(variable, block_variable);
+                }
+            }
+            BoundExpression::Structured(structured) if structured.kind() == BoundStructuredExpressionKind::Borrow => {
+                if let Some(operand) = structured.operands().first()
+                    && let Some(operand) = variables.get(operand).copied()
+                {
+                    inference.mark_borrowed(operand);
                 }
             }
             BoundExpression::Structured(structured)
@@ -502,7 +511,25 @@ where
             }
         }
 
-        inference.add_expectation(variable, expectation.expected());
+        let is_new = inference.add_expectation(variable, expectation.expected());
+
+        view_box(request, variable, inference);
+
+        // Each value of an `if`, a block or a loop becomes the expected view before the values are compared.
+        if is_new && expects_view(request, expectation.expected()) {
+            let source = behind_trust(request.view(), expectation.expression());
+            let values = directly_given_values(request.view(), source);
+
+            if !values.is_empty() {
+                inference.settle_join(variable, expectation.ty());
+            }
+
+            pending.extend(
+                values
+                    .into_iter()
+                    .map(|value| ExpressionTypeExpectation::expecting(value, expectation.expected())),
+            );
+        }
 
         // A function takes the type that its context expects. The check of the reference compares its signature with that.
         if contextual_variant {
@@ -528,10 +555,9 @@ where
                     inference.derive_evidence(variable, expected.ty, expectation.expression());
                 }
             }
-            (BoundExpression::Structured(borrow), TypeData::Borrow { kind, target })
-                if borrow.kind() == BoundStructuredExpressionKind::Borrow
-                    && borrow.borrow_kind() == Some(*kind)
-                    && matches!(request.semantic_values().type_data(*target), TypeData::TraitView(_)) =>
+            // The operand is what doesn't fit when it has another type than the expected target.
+            (BoundExpression::Structured(borrow), TypeData::Borrow { kind, .. })
+                if borrow.kind() == BoundStructuredExpressionKind::Borrow && borrow.borrow_kind() == Some(*kind) =>
             {
                 inference.replace_evidence(variable, expectation.ty(), expectation.expression());
             }

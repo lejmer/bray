@@ -75,7 +75,7 @@ workflow:
 |--------------------------|---------------------------------------------------------------------------------------------|
 | `build`                  | Builds `xtask-compiler`, `brayc` and `bray`, then the host standard library and runtime bundles and the Rust host bootstrap |
 | `compilation-tests`      | Builds and runs the [compiler tests](#compiler-test-tiers) of `bray-compilation`            |
-| `compiler-crate-tests`   | Builds and runs the compiler tests of every other compiler package, runs the examples in documentation comments, then runs clippy over the workspace except the runtime crates |
+| `compiler-crate-tests`   | Builds and runs the compiler tests of every other compiler package, runs the examples in documentation comments, checks how fast the language server answers after an edit, then runs clippy over the workspace except the runtime crates |
 | `runtime-tests`          | Builds and runs the `bray-runtime` and `bray-runtime-adapter` tests against the bootstrap from `build`, and runs clippy over both crates |
 | `runtime-artifact-smoke` | Runs the readiness audits and the runtime artifact smoke test                               |
 | `standard-library-api`   | Runs the standard library API and outcome tests                                             |

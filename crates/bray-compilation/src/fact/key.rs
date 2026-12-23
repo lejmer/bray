@@ -534,8 +534,6 @@ pub(crate) enum CompilationFactKey {
     BoundUnit(BoundUnitKey),
     /// Diagnostics for the current whole-compilation check boundary.
     CheckDiagnostics,
-    /// The ordered source units and their primary declaration lookup index.
-    DeclaredUnits,
     /// One concrete constant value for an exact semantic instance and target profile.
     ConstantInstance(Arc<ConstantInstanceQueryKey>),
     /// One selected constant-call evaluation for exact arguments, target, and limits.
@@ -651,10 +649,16 @@ pub(crate) enum CompilationFactKey {
     ExecutionGuaranteeDiagnostics,
     /// Parsed syntax for one source unit.
     SourceUnitSyntax(SourceId),
+    /// Syntax of one source unit with every body hidden.
+    SurfaceSyntax(SourceId),
+    /// The units that the surface of one source unit declares.
+    DeclaredUnits(SourceId),
+    /// The units in the bodies of one source unit.
+    BodyUnits(SourceId),
+    /// Syntax of the body in one region of a source unit.
+    BodySyntax(SourceId, u32),
     /// Semantic source references grouped by target for one source unit.
     SourceReferenceIndex(SourceId),
-    /// Expressions, bodies and clauses that become semantic units, for the declarations of one source unit.
-    SemanticSyntaxIndex(SourceId),
     /// The deterministic compilation-wide symbol identity graph.
     SymbolGraph,
     /// One symbol-owned semantic query.
@@ -728,7 +732,6 @@ impl CompilationFactKey {
             Self::ModuleContributionGate(_)
             | Self::CallableTypeDirectives(_)
             | Self::CheckDiagnostics
-            | Self::DeclaredUnits
             | Self::NativeProduct(_)
             | Self::ConstantInstance(_)
             | Self::ConstantCall(_)
@@ -771,8 +774,11 @@ impl CompilationFactKey {
             | Self::SemanticDiagnostics
             | Self::ExecutionGuaranteeDiagnostics
             | Self::SourceUnitSyntax(_)
+            | Self::SurfaceSyntax(_)
+            | Self::BodySyntax(..)
+            | Self::DeclaredUnits(_)
+            | Self::BodyUnits(_)
             | Self::SourceReferenceIndex(_)
-            | Self::SemanticSyntaxIndex(_)
             | Self::SymbolGraph
             | Self::Symbol(_)
             | Self::SyntaxTree => None,

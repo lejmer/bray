@@ -155,7 +155,7 @@ fn source_overload_relationships(
 
         for (ordinal, anchor) in arms.iter().enumerate() {
             let path = anchor
-                .find_descendant::<PathSyntax>(compilation.syntax_tree())
+                .find_descendant::<PathSyntax>(|anchor| compilation.syntax(anchor))
                 .unwrap_or_else(|| {
                     let declaration = overload.kind();
 

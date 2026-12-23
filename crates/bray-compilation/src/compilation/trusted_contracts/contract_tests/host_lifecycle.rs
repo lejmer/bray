@@ -96,16 +96,14 @@ fn production_exit_completion_validates_its_producer_and_total_retirement() {
 
     let exit_source = source_function_body_key(&compilation, "thread_attachment_leave")
         .source()
-        .syntax()
         .source_id();
 
     for key in compilation
-        .declared_unit_keys_for_test()
+        .declared_unit_keys()
         .expect("fixture declarations must resolve their units")
         .into_iter()
         .filter(|key| {
-            key.kind() == bray_bound_tree::BoundUnitKind::CallableBody
-                && key.source().syntax().source_id() == exit_source
+            key.kind() == bray_bound_tree::BoundUnitKind::CallableBody && key.source().source_id() == exit_source
         })
     {
         let checked = compilation
@@ -135,19 +133,16 @@ fn production_exit_completion_validates_its_producer_and_total_retirement() {
 fn production_lease_destructor_checks_and_remains_total() {
     let compilation = production_host_compilation("module app;");
 
-    let access_source = source_function_body_key(&compilation, "host_access")
-        .source()
-        .syntax()
-        .source_id();
+    let access_source = source_function_body_key(&compilation, "host_access").source().source_id();
 
     let key = compilation
-        .declared_unit_keys_for_test()
+        .declared_unit_keys()
         .expect("fixture declarations must resolve their units")
         .into_iter()
         .find(|key| {
             key.kind() == bray_bound_tree::BoundUnitKind::CallableBody
                 && key.declared_owner().kind() == bray_symbols::SymbolKind::Destructor
-                && key.source().syntax().source_id() == access_source
+                && key.source().source_id() == access_source
         })
         .expect("actual acquisition lease destructor must exist");
 
@@ -171,17 +166,16 @@ fn production_selected_exit_destructor_checks_its_mandatory_cleanup() {
 
     let exit_source = source_function_body_key(&compilation, "thread_attachment_leave")
         .source()
-        .syntax()
         .source_id();
 
     let key = compilation
-        .declared_unit_keys_for_test()
+        .declared_unit_keys()
         .expect("fixture declarations must resolve their units")
         .into_iter()
         .find(|key| {
             key.kind() == bray_bound_tree::BoundUnitKind::CallableBody
                 && key.declared_owner().kind() == bray_symbols::SymbolKind::Destructor
-                && key.source().syntax().source_id() == exit_source
+                && key.source().source_id() == exit_source
         })
         .expect("actual selected exit destructor must exist");
 

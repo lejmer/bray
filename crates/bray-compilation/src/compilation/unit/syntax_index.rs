@@ -1,25 +1,19 @@
 use std::collections::BTreeMap;
 
 use bray_declarations::{DeclarationChunk, DeclarationKind, DiscoveredDeclaration, DiscoveredModulePart, SyntaxAnchor};
-use bray_source::SourceId;
 use bray_syntax::{SourceUnitSyntax, SyntaxKind, SyntaxWalkControl, SyntaxWalkEvent, walk_source_unit};
 
-use crate::compilation::Compilation;
-use crate::fact::CompilationFactKey;
-
-/// Where the syntax of one source unit holds the expressions, bodies and clauses that become semantic units.
+/// Where the surface or the whole syntax of one source unit holds the expressions, bodies and clauses that become
+/// semantic units.
 ///
-/// The index covers every declaration of the source, including the ones that the selected product leaves out. It
-/// depends on that source alone, so a revised snapshot reuses the indexes of its unchanged sources.
-#[derive(Hash)]
-pub(in crate::compilation) struct SemanticSyntaxIndex {
+/// The index covers every declaration of the source, including the ones that the selected product leaves out.
+pub(super) struct SemanticSyntaxIndex {
     entries: BTreeMap<SyntaxAnchor, SemanticSyntaxEntry>,
     /// The clauses with conditions inside each declaration and each default value, in source order.
     clauses: BTreeMap<SyntaxAnchor, Vec<ClauseSource>>,
 }
 
 /// A `requires(...)` or `ensures(...)` clause, or a `when(...)` group for its guard.
-#[derive(Hash)]
 pub(super) struct ClauseSource {
     anchor: SyntaxAnchor,
     /// The lambda or the callable type that the clause belongs to, unless it belongs to the declaration itself.
@@ -36,30 +30,8 @@ impl ClauseSource {
     }
 }
 
-impl Compilation {
-    /// Returns the index of every source unit in source order.
-    pub(super) fn semantic_syntax_indexes(&self) -> Vec<&SemanticSyntaxIndex> {
-        self.map_queries(self.state.semantic_syntax_indexes.len(), |index| {
-            let source_id = u32::try_from(index)
-                .map(SourceId::new)
-                .expect("a loaded source index fits its compact identity");
-
-            self.evaluate_query(
-                CompilationFactKey::SemanticSyntaxIndex(source_id),
-                &self.state.semantic_syntax_indexes[index],
-                || {
-                    let syntax = self.source_unit_syntax(source_id).expect("indexed source has syntax");
-                    let declarations = self.declaration_chunk(source_id).expect("indexed source has declarations");
-
-                    SemanticSyntaxIndex::new(syntax.source_unit(), declarations.chunk())
-                },
-            )
-        })
-    }
-}
-
 impl SemanticSyntaxIndex {
-    fn new(syntax: &SourceUnitSyntax, declarations: &DeclarationChunk) -> Self {
+    pub(super) fn new(syntax: &SourceUnitSyntax, declarations: &DeclarationChunk) -> Self {
         let mut entries: BTreeMap<SyntaxAnchor, SemanticSyntaxEntry> = BTreeMap::new();
 
         let mut clauses = BTreeMap::<SyntaxAnchor, Vec<ClauseSource>>::new();
@@ -201,7 +173,7 @@ impl SemanticSyntaxIndex {
     }
 }
 
-#[derive(Default, Hash)]
+#[derive(Default)]
 struct SemanticSyntaxEntry {
     surface_expression: Option<SyntaxAnchor>,
     surface_expression_depth: Option<usize>,

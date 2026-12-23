@@ -2,6 +2,7 @@ use std::collections::{BTreeSet, HashSet, VecDeque};
 
 use bray_bound_tree::StorageProjection;
 use bray_ir::{MirBlockId, MirTerminatorKind, MirUnit};
+use bray_source::StablePosition;
 use bray_symbols::{ConstantTermId, SemanticValueStoreError, TypeId};
 
 use super::super::find::BodyPremises;
@@ -98,8 +99,8 @@ impl BodyPremises<'_> {
     }
 
     /// Returns the position in the source where a location starts, to tell which of several comes last.
-    fn source_start(&self, location: BodyLocation) -> Option<u32> {
-        source(self.unit, location).map(|source| source.syntax().range().start().bytes())
+    fn source_start(&self, location: BodyLocation) -> Option<StablePosition> {
+        source(self.unit, location).map(|source| source.range().start())
     }
 
     /// Returns the nearest place after a location where the body completes, or else where it can fail, or else the

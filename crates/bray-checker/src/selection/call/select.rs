@@ -67,6 +67,7 @@ where
         receiver: input.receiver,
         generic_arguments: &input.generic_arguments,
         arguments: &input.arguments,
+        formed_views: &input.formed_views,
         is_final: input.is_final,
     };
 
@@ -176,6 +177,7 @@ where
         receiver: input.receiver,
         generic_arguments: &input.generic_arguments,
         arguments: &input.arguments,
+        formed_views: &input.formed_views,
         is_final: input.is_final,
     };
 
@@ -433,7 +435,7 @@ mod tests {
     #[test]
     fn generic_argument_arity_accepts_omitted_inferred_arguments() {
         let fixture = call_fixture(BoundUnitId::new(79), false);
-        let generic_argument = BoundGenericArgument::new(fixture.unit.key().source().syntax());
+        let generic_argument = BoundGenericArgument::new(fixture.unit.key().source());
 
         let target = BoundCallableTarget::Declaration(generic_callable_instance(5, fixture.value_type));
 

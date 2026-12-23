@@ -17,13 +17,15 @@ fn trusted_errors(declarations: &str) -> Vec<(DiagnosticKind, usize)> {
 }
 
 fn errors_in(source: &str) -> Vec<(DiagnosticKind, usize)> {
-    compilation(source)
+    let compilation = compilation(source);
+
+    compilation
         .check_diagnostics()
         .iter()
         .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
         .map(|diagnostic| {
             let span = diagnostic.primary_span().expect("an error points at the source");
-            let start = usize::try_from(span.range().start().bytes()).expect("a source offset fits");
+            let start = usize::try_from(compilation.text_span(span).start().bytes()).expect("a source offset fits");
 
             (diagnostic.kind(), source[..start].matches('\n').count() + 1)
         })
@@ -459,7 +461,7 @@ fn an_unproven_requirement_names_the_condition_and_the_type() {
         "cannot establish type requirement `(self.start <= self.end)`"
     );
 
-    let origin = diagnostic.related_locations()[0].span().range();
+    let origin = compilation.text_span(diagnostic.related_locations()[0].span()).range();
 
     // Like a call requirement, it points at the declaration that states it.
     let declared = origin.slice_str(&source).expect("the origin lies in the source");
@@ -585,7 +587,7 @@ fn a_changed_value_keeps_what_it_owns_and_what_it_says_about_memory() {
         }",
     ];
 
-    assert_eq!(trusted_errors(&format!("{BLOCK}\n{}", functions.join("\n"))), []);
+    assert_eq!(errors(&format!("{BLOCK}\n{}", functions.join("\n"))), []);
 }
 
 #[test]
@@ -601,10 +603,10 @@ fn a_value_built_from_copied_fields_owns_nothing() {
         }",
     ];
 
-    let errors = trusted_errors(&format!("{BLOCK}\n{}", functions.join("\n")));
+    let found = errors(&format!("{BLOCK}\n{}", functions.join("\n")));
 
     assert_eq!(
-        errors,
+        found,
         [
             (DiagnosticKind::CheckingTrustedObligationNotProven, 18),
             (DiagnosticKind::CheckingTrustedObligationNotProven, 21),
@@ -623,7 +625,7 @@ fn a_call_that_can_replace_an_input_ends_what_its_type_said() {
     }";
 
     assert_eq!(
-        trusted_errors(&format!("{BLOCK}\n{function}")),
+        errors(&format!("{BLOCK}\n{function}")),
         [(DiagnosticKind::CheckingTrustedObligationNotProven, 21)]
     );
 }

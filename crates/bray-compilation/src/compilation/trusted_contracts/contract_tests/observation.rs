@@ -50,7 +50,7 @@ fn completed_value_requirements_preserve_snapshots_without_restoring_mutated_bor
     ] {
         let source = format!(
             r#"
-            trusted module app;
+            module app;
 
             using core.memory;
 

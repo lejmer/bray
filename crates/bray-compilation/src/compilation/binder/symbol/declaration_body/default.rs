@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use crate::compilation::binder::{BindingQueryResult, semantic_contract_binding_error as binding_contract};
 use bray_binder::{BindingError, BindingQueryContext, BindingQueryError, SymbolQueryProvider};
-use bray_bound_tree::{BoundSourceAnchor, BoundUnitKey, CheckedTemplate, CheckedTemplateKind};
+use bray_bound_tree::{BoundUnitKey, CheckedTemplate, CheckedTemplateKind};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AnySymbolId, CallableParameterDefaultQuery, CallableParameterDefaultSurface, CallableParameterDefaultTemplateQuery,
@@ -241,15 +241,6 @@ impl crate::compilation::Compilation {
         provider: AnySymbolId,
         syntax: bray_declarations::SyntaxAnchor,
     ) -> Result<BoundUnitKey, crate::fact::FactQueryError> {
-        let source = self.source(syntax.source_id()).ok_or_else(|| {
-            crate::compilation::SemanticQueryFailure::contract(
-                crate::compilation::SemanticQueryContext::Source(syntax.source_id()),
-                crate::compilation::SemanticQueryViolation::Missing(
-                    crate::compilation::SemanticDataKind::SourceSnapshot,
-                ),
-            )
-        })?;
-
         // Bound unit keys own their Arc-backed provider identity independently of the symbol graph.
         let provider_key = self.symbol_graph()?.symbol_key(provider).cloned().ok_or_else(|| {
             crate::compilation::SemanticQueryFailure::contract(
@@ -258,7 +249,7 @@ impl crate::compilation::Compilation {
             )
         })?;
 
-        BoundUnitKey::runtime_default(provider_key, BoundSourceAnchor::new(syntax, source.version())).ok_or_else(|| {
+        BoundUnitKey::runtime_default(provider_key, syntax).ok_or_else(|| {
             crate::compilation::SemanticQueryFailure::contract(
                 crate::compilation::SemanticQueryContext::Symbol(provider),
                 crate::compilation::SemanticQueryViolation::UnexpectedSymbolKind {

@@ -1,4 +1,3 @@
-use bray_bound_tree::BoundSourceAnchor;
 use bray_declarations::SyntaxAnchor;
 use bray_symbols::{CallableParameterMode, LocalScopeId, SymbolOrdinal};
 use bray_syntax::{LambdaExpressionSyntax, SourceSyntaxNode};
@@ -45,13 +44,9 @@ where
 
         let source = self.anonymous_source(syntax);
 
-        let boundary = self.unit_mut().push_root_anonymous_callable(
-            introduction_scope,
-            source,
-            syntax.full_range().start(),
-            None,
-            syntax.is_recovered(),
-        )?;
+        let boundary =
+            self.unit_mut()
+                .push_root_anonymous_callable(introduction_scope, source, None, syntax.is_recovered())?;
 
         for (index, parameter) in syntax.parameter_list().parameters().enumerate() {
             self.check_cancellation()?;
@@ -85,8 +80,8 @@ where
         Ok(boundary)
     }
 
-    fn anonymous_source(&self, syntax: &LambdaExpressionSyntax) -> BoundSourceAnchor {
-        BoundSourceAnchor::new(SyntaxAnchor::from_node(syntax), self.unit().key().source().source_version())
+    fn anonymous_source(&self, syntax: &LambdaExpressionSyntax) -> SyntaxAnchor {
+        SyntaxAnchor::from_node(syntax)
     }
 }
 
@@ -158,7 +153,6 @@ mod tests {
             bray_bound_tree::BoundUnitId::new(31),
             nested_key.clone(),
             LocalSymbolRegionId::new(31),
-            lambda.full_range().start(),
         ) {
             Ok(unit) => unit,
             Err(error) => panic!("nested lambda unit must build: {error:?}"),

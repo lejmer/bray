@@ -38,12 +38,15 @@ fn unresolved_async_inputs_retain_name_resolution_diagnostics() {
 
 /// Returns the kind and the source text of each error of a program.
 fn errors(source: &str) -> Vec<(DiagnosticKind, &str)> {
-    compilation(source)
+    let checked = compilation(source);
+
+    checked
         .check_diagnostics()
         .iter()
         .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
         .map(|diagnostic| {
-            let range = diagnostic.primary_span().expect("the diagnostic has a source span").range();
+            let span = diagnostic.primary_span().expect("the diagnostic has a source span");
+            let range = checked.text_span(span).range();
 
             let start = usize::try_from(range.start().bytes()).expect("test offsets fit in usize");
             let end = usize::try_from(range.end().bytes()).expect("test offsets fit in usize");

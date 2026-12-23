@@ -100,7 +100,7 @@ where
             });
         }
 
-        let actual = types.expression(input.expression).unwrap_or_else(|| {
+        let actual = types.given_value(input.expression).unwrap_or_else(|| {
             panic!("map_construction_inputs requires checked expression type or node, expression: {expression:?}")
         });
 
@@ -108,22 +108,23 @@ where
 
         let surface = surfaces[surface_index];
 
-        let conversion = match match_input(request, types, input.expression, surface.ty(), false, true) {
-            InputMatch::Accepted(conversion) => conversion,
-            InputMatch::Rejected(actual) => {
-                return ConstructionInputMapping::Rejected(SelectionConstructionInputRejection::Type {
-                    name: input.name.map(bray_diagnostics::DiagnosticName::of),
-                    ordinal: source_ordinal,
-                    expected: surface.ty(),
-                    actual,
-                });
-            }
-            InputMatch::Unknown => bray_bound_tree::SelectedConversion::new(
-                actual.ty(),
-                surface.ty(),
-                bray_bound_tree::ConversionTarget::Identity,
-            ),
-        };
+        let conversion =
+            match match_input(request, types, input.expression, surface.ty(), &BTreeSet::new(), false, true) {
+                InputMatch::Accepted(conversion) => conversion,
+                InputMatch::Rejected(actual) => {
+                    return ConstructionInputMapping::Rejected(SelectionConstructionInputRejection::Type {
+                        name: input.name.map(bray_diagnostics::DiagnosticName::of),
+                        ordinal: source_ordinal,
+                        expected: surface.ty(),
+                        actual,
+                    });
+                }
+                InputMatch::Unknown => bray_bound_tree::SelectedConversion::new(
+                    actual.ty(),
+                    surface.ty(),
+                    bray_bound_tree::ConversionTarget::Identity,
+                ),
+            };
 
         supplied[surface_index] = true;
 

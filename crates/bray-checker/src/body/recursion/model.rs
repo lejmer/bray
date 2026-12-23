@@ -2,8 +2,9 @@
 
 use std::collections::BTreeSet;
 
-use bray_bound_tree::{BoundSourceAnchor, StorageProjection};
+use bray_bound_tree::StorageProjection;
 use bray_compiler_known::IntegerRepresentation;
+use bray_declarations::SyntaxAnchor;
 use bray_ir::{
     MirBinaryOperator, MirOperand, MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirStorageId,
     MirStorageKind, MirUnit,
@@ -412,14 +413,14 @@ impl InputChanges {
 pub struct CallSizes {
     pub(in crate::body) caller: usize,
     pub(in crate::body) callee: usize,
-    pub(in crate::body) source: Option<BoundSourceAnchor>,
+    pub(in crate::body) source: Option<SyntaxAnchor>,
     /// For each size of the callee, how it compares to each size of the caller.
     pub(in crate::body) changes: Vec<Vec<SizeChange>>,
 }
 
 impl CallSizes {
     /// Returns a call about whose inputs nothing is known.
-    pub const fn unknown(caller: usize, callee: usize, source: Option<BoundSourceAnchor>) -> Self {
+    pub const fn unknown(caller: usize, callee: usize, source: Option<SyntaxAnchor>) -> Self {
         Self { caller, callee, source, changes: Vec::new() }
     }
 
@@ -442,7 +443,7 @@ impl CallSizes {
     }
 
     /// Returns the source of the call, in a body that has source.
-    pub const fn source(&self) -> Option<BoundSourceAnchor> {
+    pub const fn source(&self) -> Option<SyntaxAnchor> {
         self.source
     }
 

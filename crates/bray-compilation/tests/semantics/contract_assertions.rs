@@ -6,7 +6,9 @@ use crate::test_support::compilation;
 fn errors(declarations: &str) -> Vec<(DiagnosticKind, Vec<String>)> {
     let source = format!("module app; {declarations}");
 
-    compilation(&source)
+    let compilation = compilation(&source);
+
+    compilation
         .check_diagnostics()
         .iter()
         .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
@@ -16,8 +18,8 @@ fn errors(declarations: &str) -> Vec<(DiagnosticKind, Vec<String>)> {
             }
 
             let labels = diagnostic.labels().iter().map(|label| {
-                label
-                    .span()
+                compilation
+                    .text_span(label.span())
                     .range()
                     .slice_str(&source)
                     .expect("a label lies in the source")

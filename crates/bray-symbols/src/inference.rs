@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_declarations::{ContainerId, DeclarationId, DeclarationKind, DeclarationTable, SyntaxAnchor};
+use bray_source::SourceId;
 use bray_syntax::{
     AccessExpressionSyntax, ExpressionSyntax, GenericArgumentListSyntax, GenericArgumentSyntax,
     InherentImplementationDeclarationSyntax, NamedTraitImplementationDeclarationSyntax, PathSyntax, SourceSyntaxNode,
@@ -29,10 +30,10 @@ struct InferredParameter {
     sources: Vec<SyntaxAnchor>,
 }
 
-pub(crate) fn push_inferred_implementation_parameters(
+pub(crate) fn push_inferred_implementation_parameters<'syntax>(
     graph: &mut SymbolGraphBuilder,
     declarations: &DeclarationTable,
-    syntax: &SyntaxTree,
+    syntax: &impl Fn(SourceId) -> &'syntax SyntaxTree,
     module_owners: &BTreeMap<ContainerId, OwnerIdentity>,
     source_identities: &BTreeMap<DeclarationId, OwnerIdentity>,
     allocator: &mut SymbolIdAllocator,
@@ -55,7 +56,7 @@ pub(crate) fn push_inferred_implementation_parameters(
                 })?;
 
         let lookup = HeaderLookup::new(graph, module.id);
-        let parameters = infer_parameters(declaration, syntax, &lookup);
+        let parameters = infer_parameters(declaration, syntax(declaration.syntax_anchor().source_id()), &lookup);
 
         for (ordinal, parameter) in parameters.into_iter().enumerate() {
             let ordinal = SymbolOrdinal::new(
@@ -115,18 +116,19 @@ fn infer_parameters(
 
     match declaration.kind() {
         DeclarationKind::InherentImplementation => {
-            if let Some(declaration) = anchor.find_descendant::<InherentImplementationDeclarationSyntax>(syntax) {
+            if let Some(declaration) = anchor.find_descendant::<InherentImplementationDeclarationSyntax>(|_| syntax) {
                 collector.collect_type_expression(declaration.implementation_subject().type_expression());
             }
         }
         DeclarationKind::UnnamedTraitImplementation => {
-            if let Some(declaration) = anchor.find_descendant::<UnnamedTraitImplementationDeclarationSyntax>(syntax) {
+            if let Some(declaration) = anchor.find_descendant::<UnnamedTraitImplementationDeclarationSyntax>(|_| syntax)
+            {
                 collector.collect_type_expression(declaration.implementation_subject().type_expression());
                 collector.collect_trait_application(&declaration.trait_application());
             }
         }
         DeclarationKind::NamedTraitImplementation => {
-            if let Some(declaration) = anchor.find_descendant::<NamedTraitImplementationDeclarationSyntax>(syntax) {
+            if let Some(declaration) = anchor.find_descendant::<NamedTraitImplementationDeclarationSyntax>(|_| syntax) {
                 collector.collect_type_expression(declaration.implementation_subject().type_expression());
                 collector.collect_trait_application(&declaration.trait_application());
             }

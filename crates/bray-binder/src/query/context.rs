@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use bray_base::Cancellation;
-use bray_declarations::DeclarationTable;
+use bray_declarations::{DeclarationTable, SyntaxAnchor};
 use bray_diagnostics::DiagnosticResult;
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -36,8 +36,10 @@ pub trait BindingQueryContext: Send + Sync {
         Err(crate::BindingQueryError::DependencyUnavailable)
     }
 
-    /// Returns the immutable syntax input for this compilation snapshot.
-    fn syntax(&self) -> &SyntaxTree;
+    /// Returns the immutable syntax that holds the node of `anchor`.
+    ///
+    /// The surface of a source hides what its bodies hold, so a node in a body needs an anchor of its own.
+    fn syntax(&self, anchor: SyntaxAnchor) -> &SyntaxTree;
 
     /// Returns the immutable declaration-discovery input.
     fn declarations(&self) -> &DeclarationTable;
@@ -203,14 +205,14 @@ mod tests {
     use bray_symbols::SymbolOrigin;
 
     use super::BindingQueryContext;
-    use crate::query::test_support::TestFixture;
+    use crate::query::test_support::{TestFixture, root_anchor};
 
     #[test]
     fn contexts_expose_exact_immutable_query_inputs() {
         let fixture = TestFixture::new();
         let context = fixture.context();
 
-        assert_eq!(context.syntax().source_units().len(), 1);
+        assert_eq!(context.syntax(root_anchor(&context)).source_units().len(), 1);
         assert_eq!(context.declarations().declarations().len(), 2);
 
         assert_eq!(

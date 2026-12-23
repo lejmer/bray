@@ -353,6 +353,8 @@ pub enum SyntaxKind {
     EndOfFileToken,
     /// Token representing source text that the lexer could not classify.
     InvalidToken,
+    /// Token that stands for the text of a body in the surface of a source unit.
+    HiddenBodyToken,
     IdentifierToken,
     TupleElementIndexToken,
     DecimalIntegerLiteralToken,
@@ -1065,6 +1067,7 @@ impl SyntaxKind {
             Self::SkippedSyntax => "skipped_syntax",
             Self::EndOfFileToken => "end_of_file_token",
             Self::InvalidToken => "invalid_token",
+            Self::HiddenBodyToken => "hidden_body_token",
             Self::IdentifierToken => "identifier_token",
             Self::TupleElementIndexToken => "tuple_element_index_token",
             Self::DecimalIntegerLiteralToken => "decimal_integer_literal_token",

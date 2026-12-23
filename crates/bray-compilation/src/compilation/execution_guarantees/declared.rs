@@ -509,7 +509,7 @@ impl Compilation {
         type_group_clauses(
             &self.binding_context(cancellation)?,
             owner,
-            self.execution_declaration_node(key.source().syntax())?,
+            self.execution_declaration_node(key.source())?,
             callable,
             callable.phase_behaviors().body().clauses(),
             group,
@@ -622,7 +622,7 @@ impl Compilation {
         let clauses = postconditions
             .iter()
             .copied()
-            .filter(|clause| retained(SourceSpan::new(clause.source_id(), clause.range())))
+            .filter(|clause| retained(clause.span()))
             .collect::<Vec<_>>();
 
         let (posts, post_diagnostics) = self.execution_condition_inputs(owner, &clauses, cancellation)?.into_parts();
@@ -668,7 +668,7 @@ impl Compilation {
 
         // Asserted entries have their own sources. A clause of only asserted entries holds trivially.
         for clause in clauses {
-            let source = SourceSpan::new(clause.source_id(), clause.range());
+            let source = clause.span();
 
             if let std::collections::btree_map::Entry::Vacant(entry) = conditions.postconditions.entry(source) {
                 let holds = execution_condition_term(values, &ExecutionCondition::boolean(true), inputs, boolean)

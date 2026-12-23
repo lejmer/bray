@@ -9,11 +9,12 @@ use super::client::Client;
 use super::report::{DocumentReport, Latency, Report};
 use crate::{progress, workspace};
 
-/// The measured documents, from small to large, beneath the standard library workspace.
-const DOCUMENTS: [&str; 3] = [
-    "std/src/order/ordering.bray",
-    "std/src/path/path.bray",
-    "std/src/collection/hash_map.bray",
+/// The measured documents, from small to large, beneath the standard library workspace. Each has the longest time in
+/// milliseconds that the median of its diagnostics may take.
+const DOCUMENTS: [(&str, f64); 3] = [
+    ("std/src/order/ordering.bray", 250.0),
+    ("std/src/path/path.bray", 500.0),
+    ("std/src/collection/hash_map.bray", 500.0),
 ];
 
 /// A function that the benchmark adds to the end of each document, up to the place where it types.
@@ -37,10 +38,10 @@ pub(super) fn measure(benchmark: &Benchmark<'_>) -> Result<Report, String> {
     let mut client = Client::start(benchmark.server, benchmark.workspace, target.as_str())?;
     let mut documents = Vec::new();
 
-    for (index, path) in DOCUMENTS.iter().enumerate() {
+    for (index, (path, limit_ms)) in DOCUMENTS.into_iter().enumerate() {
         progress::item(index + 1, DOCUMENTS.len(), path);
 
-        documents.push(measure_document(&mut client, benchmark, path)?);
+        documents.push(measure_document(&mut client, benchmark, path, limit_ms)?);
     }
 
     client.shut_down()?;
@@ -54,7 +55,12 @@ pub(super) fn measure(benchmark: &Benchmark<'_>) -> Result<Report, String> {
     })
 }
 
-fn measure_document(client: &mut Client, benchmark: &Benchmark<'_>, path: &str) -> Result<DocumentReport, String> {
+fn measure_document(
+    client: &mut Client,
+    benchmark: &Benchmark<'_>,
+    path: &str,
+    limit_ms: f64,
+) -> Result<DocumentReport, String> {
     let file = benchmark.workspace.join(path);
     let source = std::fs::read_to_string(&file).map_err(|error| workspace::io_error("read", &file, error))?;
 
@@ -88,6 +94,7 @@ fn measure_document(client: &mut Client, benchmark: &Benchmark<'_>, path: &str) 
     Ok(DocumentReport {
         path: path.to_owned(),
         lines: source.lines().count(),
+        limit_ms,
         keystroke_to_diagnostics: Latency::of(keystroke_to_diagnostics),
         keystroke_to_completion: Latency::of(keystroke_to_completion),
         semantic_tokens: Latency::of(semantic_tokens),

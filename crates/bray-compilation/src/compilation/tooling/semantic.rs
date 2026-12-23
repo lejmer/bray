@@ -1,8 +1,6 @@
 use std::sync::Arc;
 
-use bray_bound_tree::{
-    BoundReferenceTarget, BoundSourceAnchor, BoundUnit, ExpressionTypeResult, SelectedCall, SemanticSelection,
-};
+use bray_bound_tree::{BoundReferenceTarget, BoundUnit, ExpressionTypeResult, SelectedCall, SemanticSelection};
 use bray_declarations::{DeclarationId, SyntaxAnchor};
 use bray_diagnostics::DiagnosticResult;
 use bray_source::{SourceId, TextRange, TextSize};
@@ -23,12 +21,8 @@ impl Compilation {
         position: TextSize,
         cancellation: &CancellationToken,
         priority: QueryPriority,
-    ) -> Result<Option<BoundSourceAnchor>, FactQueryError> {
+    ) -> Result<Option<SyntaxAnchor>, FactQueryError> {
         self.run_semantic_query(cancellation, priority, || {
-            let Some(source) = self.source(source_id) else {
-                return Ok(None);
-            };
-
             let Some(syntax) = self.source_unit_syntax(source_id) else {
                 return Ok(None);
             };
@@ -58,7 +52,7 @@ impl Compilation {
                 SyntaxWalkControl::Continue
             });
 
-            Ok(result.map(|syntax| BoundSourceAnchor::new(syntax, source.version())))
+            Ok(result)
         })
     }
 
@@ -80,7 +74,7 @@ impl Compilation {
     /// Returns the innermost declaration containing a syntax identity.
     pub fn declaration_for_syntax(
         &self,
-        source: BoundSourceAnchor,
+        source: SyntaxAnchor,
         cancellation: &CancellationToken,
         priority: QueryPriority,
     ) -> Result<SemanticAvailability<DeclarationId>, FactQueryError> {
@@ -118,7 +112,7 @@ impl Compilation {
     /// Returns the semantic reference or declaration associated with a syntax identity.
     pub fn symbol_for_syntax(
         &self,
-        source: BoundSourceAnchor,
+        source: SyntaxAnchor,
         cancellation: &CancellationToken,
         priority: QueryPriority,
     ) -> Result<SemanticAvailability<BoundReferenceTarget>, FactQueryError> {
@@ -138,7 +132,7 @@ impl Compilation {
         position: TextSize,
         cancellation: &CancellationToken,
         priority: QueryPriority,
-    ) -> Result<SemanticAvailability<BoundSourceAnchor>, FactQueryError> {
+    ) -> Result<SemanticAvailability<SyntaxAnchor>, FactQueryError> {
         let Some(syntax) = self.syntax_at(source_id, position, cancellation, priority)? else {
             return Ok(SemanticAvailability::Unavailable);
         };
@@ -149,10 +143,10 @@ impl Compilation {
     /// Returns the source definition reached from a syntax identity.
     pub fn definition_for_syntax(
         &self,
-        source: BoundSourceAnchor,
+        source: SyntaxAnchor,
         cancellation: &CancellationToken,
         priority: QueryPriority,
-    ) -> Result<SemanticAvailability<BoundSourceAnchor>, FactQueryError> {
+    ) -> Result<SemanticAvailability<SyntaxAnchor>, FactQueryError> {
         self.run_semantic_query(cancellation, priority, || {
             let Some(syntax) = self.current_syntax(source, cancellation)? else {
                 return Ok(SemanticAvailability::Unavailable);
@@ -196,7 +190,7 @@ impl Compilation {
     /// Returns the checked expression type associated with a syntax identity.
     pub fn expression_type_for_syntax(
         &self,
-        source: BoundSourceAnchor,
+        source: SyntaxAnchor,
         cancellation: &CancellationToken,
         priority: QueryPriority,
     ) -> Result<SemanticAvailability<ExpressionTypeResult>, FactQueryError> {
@@ -236,7 +230,7 @@ impl Compilation {
         };
 
         self.run_semantic_query(cancellation, priority, || {
-            self.bound_unit_for_syntax(source.syntax(), cancellation)
+            self.bound_unit_for_syntax(source, cancellation)
                 .map(|bound| bound.map(|(_, result)| result))
         })
     }
@@ -255,14 +249,10 @@ impl Compilation {
                 return Ok(Vec::new());
             }
 
-            let mut keys = self
-                .declared_unit_keys()?
-                .iter()
-                .filter(|key| key.source().syntax().source_id() == source_id)
-                .collect::<Vec<_>>();
+            let mut keys = self.source_unit_keys(source_id)?;
 
             keys.sort_by_key(|key| {
-                let source = key.source().syntax();
+                let source = key.source();
 
                 (source.full_range().start(), source.full_range().end(), key.kind())
             });
@@ -271,7 +261,7 @@ impl Compilation {
 
             for key in keys {
                 // Family traversal owns a shared identity while expanding nested units.
-                units.extend(self.bound_unit_family_with_cancellation(key.clone(), cancellation)?);
+                units.extend(self.bound_unit_family_with_cancellation(key, cancellation)?);
             }
 
             Ok(units)
@@ -281,7 +271,7 @@ impl Compilation {
     /// Returns the checked call selected for one call-operation syntax identity.
     pub fn selected_call_for_syntax(
         &self,
-        source: BoundSourceAnchor,
+        source: SyntaxAnchor,
         cancellation: &CancellationToken,
         priority: QueryPriority,
     ) -> Result<SemanticAvailability<SelectedCall>, FactQueryError> {
@@ -300,7 +290,7 @@ impl Compilation {
                 .value()
                 .tree()
                 .expressions()
-                .filter(|(_, expression)| syntax_contains(expression.origin().source_anchor().syntax(), syntax))
+                .filter(|(_, expression)| syntax_contains(expression.origin().source_anchor(), syntax))
                 .filter_map(|(expression, node)| {
                     let SemanticSelection::Call(call) =
                         expressions.result().value().selections().expression(expression)?
@@ -308,7 +298,7 @@ impl Compilation {
                         return None;
                     };
 
-                    Some((expression, node, node.origin().source_anchor().syntax(), call))
+                    Some((expression, node, node.origin().source_anchor(), call))
                 })
                 .min_by(|left, right| compare_syntax_ranges(left.2, right.2));
 

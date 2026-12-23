@@ -60,7 +60,6 @@ impl ExpressionBinder {
             scope,
             LocalScopeBoundary::PatternArm,
             SyntaxAnchor::from_node(&pattern_syntax),
-            pattern_syntax.full_range().start(),
         )?;
 
         let pattern = binder.bind_irrefutable_pattern(

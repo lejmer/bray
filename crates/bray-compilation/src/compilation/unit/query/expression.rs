@@ -178,11 +178,24 @@ impl ExpressionCheck<'_, '_> {
                 next.resolutions == selected.resolutions && next.iteration_sources == selected.iteration_sources;
 
             if applies_lengths && next == selected {
+                let mut view_diagnostics = DiagnosticBag::new();
+
+                let views = self.compilation.select_box_views(
+                    self.binding_context,
+                    request.unit(),
+                    semantics.types(),
+                    self.cancellation,
+                    &mut view_diagnostics,
+                )?;
+
+                let semantics = semantics.with_box_views(request.unit(), views);
+
                 let diagnostics = DiagnosticBag::merged_all([
                     &diagnostics,
                     &iteration_diagnostics,
                     &operation_diagnostics,
                     &count_diagnostics,
+                    &view_diagnostics,
                 ]);
 
                 return Ok((DiagnosticResult::new(semantics, diagnostics), selected));

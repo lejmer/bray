@@ -1,13 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use bray_bound_tree::{BoundSourceAnchor, BoundUnitKey};
+use bray_bound_tree::BoundUnitKey;
 use bray_checker::{
     CheckedConstantTerms, EvaluatedConstantCall, TemplateSource, evaluate_constant_expression_template,
     evaluate_constant_term,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_source::SourceSpan;
 use bray_symbols::{
     ConstantExpressionExpectedType, ConstantExpressionOccurrence, ConstantExpressionOccurrenceKey, ConstantTermData,
     ConstantTermId, TypeData, TypeExpressionTemplate,
@@ -27,10 +26,7 @@ fn cyclic_constant_diagnostics(occurrence: ConstantExpressionOccurrence) -> Diag
     let syntax = occurrence.key().syntax();
     let mut diagnostics = DiagnosticBag::new();
 
-    diagnostics.add(bray_checker::constant_cycle_diagnostic(SourceSpan::new(
-        syntax.source_id(),
-        syntax.range(),
-    )));
+    diagnostics.add(bray_checker::constant_cycle_diagnostic(syntax.span()));
 
     diagnostics
 }
@@ -59,7 +55,7 @@ impl Compilation {
                         expected: *entry.get(),
                         actual: occurrence.expected_type(),
                     },
-                    SourceSpan::new(syntax.source_id(), syntax.range()),
+                    syntax.span(),
                 )
                 .into());
             }
@@ -77,25 +73,15 @@ impl Compilation {
 
         let syntax = occurrence.key().syntax();
 
-        let source = self.syntax_source(syntax.source_id()).ok_or_else(|| {
+        // Stable symbol keys are Arc-backed identities retained by the bound unit key.
+        BoundUnitKey::embedded_constant(owner.clone(), syntax).ok_or_else(|| {
             SemanticQueryFailure::located_contract(
                 SemanticQueryContext::Symbol(occurrence.key().owner()),
-                SemanticQueryViolation::Missing(SemanticDataKind::SourceAnchor),
-                SourceSpan::new(syntax.source_id(), syntax.range()),
+                SemanticQueryViolation::Missing(SemanticDataKind::BoundUnit),
+                syntax.span(),
             )
-        })?;
-
-        // Stable symbol keys are Arc-backed identities retained by the bound unit key.
-        BoundUnitKey::embedded_constant(owner.clone(), BoundSourceAnchor::new(syntax, source.version())).ok_or_else(
-            || {
-                SemanticQueryFailure::located_contract(
-                    SemanticQueryContext::Symbol(occurrence.key().owner()),
-                    SemanticQueryViolation::Missing(SemanticDataKind::BoundUnit),
-                    SourceSpan::new(syntax.source_id(), syntax.range()),
-                )
-                .into()
-            },
-        )
+            .into()
+        })
     }
 
     pub(in crate::compilation) fn embedded_constant_expected_type(
@@ -112,7 +98,7 @@ impl Compilation {
                 SemanticQueryFailure::located_contract(
                     SemanticQueryContext::Symbol(occurrence.owner()),
                     SemanticQueryViolation::Missing(SemanticDataKind::Type),
-                    SourceSpan::new(occurrence.syntax().source_id(), occurrence.syntax().range()),
+                    occurrence.syntax().span(),
                 )
                 .into()
             })
@@ -246,9 +232,9 @@ impl Compilation {
 
         let context = self.checker_context_for(key, cancellation)?;
         let resolver = CompilationConstantTemplateResolver::new(self, cancellation);
-        let syntax = key.source().syntax();
+        let syntax = key.source();
 
-        let span = SourceSpan::new(syntax.source_id(), syntax.range());
+        let span = syntax.span();
 
         let mut evaluated = match *term.result().value() {
             Some(term) => checker_result(evaluate_constant_term(&context, term, ty, &resolver, Some(span)))?,

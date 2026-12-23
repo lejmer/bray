@@ -130,7 +130,8 @@ impl SelectedTraitView {
             .chain(self.defaults.iter().flatten().map(|(target, _)| target))
     }
 
-    fn witnesses(&self) -> impl Iterator<Item = SelectedImplementationWitness> {
+    /// Returns the implementation requirement and witness of every entry, which entries can share.
+    pub fn witnesses(&self) -> impl Iterator<Item = SelectedImplementationWitness> {
         self.methods.iter().flatten().flat_map(MemberTarget::witnesses).copied()
     }
 }

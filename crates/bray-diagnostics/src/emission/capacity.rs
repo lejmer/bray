@@ -115,8 +115,6 @@ pub enum DiagnosticSemanticData {
     RuntimeDefault,
     /// Source anchors.
     SourceAnchor,
-    /// Source snapshots.
-    SourceSnapshot,
     /// Symbols.
     Symbol,
     /// Symbol keys.
@@ -162,7 +160,6 @@ impl DiagnosticSemanticData {
             Self::OperationSelection => "operation_selection",
             Self::RuntimeDefault => "runtime_default",
             Self::SourceAnchor => "source_anchor",
-            Self::SourceSnapshot => "source_snapshot",
             Self::Symbol => "symbol",
             Self::SymbolKey => "symbol_key",
             Self::SymbolQuery => "symbol_query",

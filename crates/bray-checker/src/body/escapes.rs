@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use bray_bound_tree::BoundSourceAnchor;
+use bray_declarations::SyntaxAnchor;
 use bray_ir::{
     MirBlockId, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirSourceAnchor, MirStorageKind,
     MirSuccessor, MirTerminatorKind, MirUnit,
@@ -20,14 +20,14 @@ use super::obligations::Obligations;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct EscapingBorrow {
     /// Where the borrow leaves the body, or where a borrow that only leaves a scope was made.
-    pub source: BoundSourceAnchor,
+    pub source: SyntaxAnchor,
     /// How it gets away.
     pub exit: BorrowExit,
     /// Why it may not.
     pub limit: BorrowLimit,
     /// The definition of the storage that the borrow reaches or came in with, or the borrow itself when it is in storage
     /// that it reaches.
-    pub storage: BoundSourceAnchor,
+    pub storage: SyntaxAnchor,
     /// The position of that storage among the inputs of the body, when it is one.
     pub input: Option<u32>,
     /// The type of the value that holds the borrow, when it gets behind a hidden borrow.
@@ -530,9 +530,11 @@ pub(super) fn escaping_borrow(
             }
             LoanOrigin::Borrow(_) if declared => BorrowLimit::Declaration,
             LoanOrigin::Borrow(_) | LoanOrigin::Default(_) => BorrowLimit::Storage,
-            LoanOrigin::Lent(_) | LoanOrigin::Contents(_) | LoanOrigin::Pointer(_) | LoanOrigin::Static => {
-                BorrowLimit::Declaration
-            }
+            LoanOrigin::Lent(_)
+            | LoanOrigin::Contents(_)
+            | LoanOrigin::Pointer(_)
+            | LoanOrigin::Static
+            | LoanOrigin::Outside => BorrowLimit::Declaration,
         },
         storage: made.unwrap_or(definition.source_anchor()),
         input: match storage.kind() {

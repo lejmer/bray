@@ -1,4 +1,4 @@
-use bray_source::{TextRange, TextSize};
+use bray_source::{SourceLayoutBuilder, TextRange, TextSize};
 use bray_symbols::{ModuleOwnerId, ModuleSymbolId, SymbolOrigin};
 use bray_syntax::{PathSyntax, SyntaxKind, SyntaxToken};
 use bray_testing::{test_source_at, test_source_store};
@@ -21,6 +21,15 @@ pub(super) fn source_module<C: BindingQueryContext + ?Sized>(binding_context: &C
 pub(super) fn path(text: &str) -> PathSyntax {
     let sources = test_source_store([text]);
     let snapshot = test_source_at(&sources, 0).clone();
+
+    // A path alone is no source that the parser accepts, so its text is one token.
+    snapshot.publish_layout(|| {
+        let mut layout = SourceLayoutBuilder::default();
+
+        layout.push_token(text_range(0, text.len()), snapshot.text_len());
+
+        layout.build()
+    });
 
     let mut builder = PathSyntax::builder(snapshot);
     let mut segment_start = 0;

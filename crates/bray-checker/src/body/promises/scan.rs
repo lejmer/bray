@@ -423,6 +423,7 @@ impl<'body> PromiseScan<'body> {
                 LoanOrigin::Lent(position) | LoanOrigin::Contents(position) | LoanOrigin::Pointer(position) => {
                     loans.changes_part(loan).unwrap_or_else(|| permitted.includes(position))
                 }
+                LoanOrigin::Outside => permitted.includes_external(),
                 LoanOrigin::Borrow(_) | LoanOrigin::Default(_) | LoanOrigin::Static => {
                     let place = loans.loan(loan).place();
 

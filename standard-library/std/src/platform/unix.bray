@@ -262,6 +262,49 @@ trusted internal func read_process_file(pos path: DataPointer<u8>) -> std.memory
     return internal read_descriptor_to_end(owner.value);
 }
 
+/// Reads the start of a file, as far as one read returns it. Returns how many bytes it read, which is 0 when the file
+/// can't be read.
+trusted internal func read_file_start(pos path: DataPointer<u8>, pos destination: &mut [u8]) -> usize
+    ensures(result <= destination.length())
+{
+    let descriptor: i32 = std.os.unix.open_file(path, flags = std.os.unix.O_RDONLY | std.os.unix.O_CLOEXEC, mode = 0);
+
+    if descriptor < 0
+    {
+        return 0;
+    }
+
+    let owner: TemporaryDescriptor =
+    {
+        value = descriptor,
+    };
+
+    let available: usize = destination.length();
+
+    loop
+    {
+        let result: isize = trusted std.os.unix.read(
+            owner.value,
+            destination = internal std.memory.slice_pointer_mut(destination, count = available),
+            length = available,
+        );
+
+        if result >= 0
+        {
+            let count: usize = std.numeric.truncate_to<usize>(result);
+
+            assert(count <= available, "native read exceeds its destination");
+
+            return count;
+        }
+
+        if internal unix_error_code() != 4
+        {
+            return 0;
+        }
+    }
+}
+
 trusted internal func read_descriptor_to_end(pos descriptor: i32) -> std.memory.RawBuffer<u8>
     uses(unchecked_init)
 {

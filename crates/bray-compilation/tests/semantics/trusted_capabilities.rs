@@ -85,7 +85,7 @@ fn an_unused_capability_points_at_its_declaration() {
 
     let span = diagnostic.primary_span().expect("an unused capability keeps its declaration");
 
-    assert_eq!(span.range().len().bytes(), 12);
+    assert_eq!(compilation.text_span(span).range().len().bytes(), 12);
 }
 
 #[test]

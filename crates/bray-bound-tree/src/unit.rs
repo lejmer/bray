@@ -2,7 +2,6 @@ use std::cmp::Ordering;
 use std::sync::Arc;
 
 use bray_declarations::SyntaxAnchor;
-use bray_source::SourceVersion;
 use bray_symbols::{SymbolKey, SymbolKind};
 use bray_syntax::SyntaxKind;
 
@@ -136,38 +135,11 @@ impl<'unit> BoundUnitIdentity<'unit> {
     }
 }
 
-/// Stable source correlation for a bound unit or bound node.
-///
-/// The syntax anchor identifies the source construct within a parsed snapshot. The source
-/// version prevents equivalent ranges in different logical revisions from sharing a key.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct BoundSourceAnchor {
-    syntax: SyntaxAnchor,
-    source_version: SourceVersion,
-}
-
-impl BoundSourceAnchor {
-    /// Creates a versioned source anchor.
-    pub const fn new(syntax: SyntaxAnchor, source_version: SourceVersion) -> Self {
-        Self { syntax, source_version }
-    }
-
-    /// Returns the stable declaration-level syntax anchor.
-    pub const fn syntax(self) -> SyntaxAnchor {
-        self.syntax
-    }
-
-    /// Returns the logical source revision containing the syntax anchor.
-    pub const fn source_version(self) -> SourceVersion {
-        self.source_version
-    }
-}
-
 /// Stable identity data shared by declared bound-unit categories.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct DeclaredBoundUnitKey {
     owner: SymbolKey,
-    source: BoundSourceAnchor,
+    source: SyntaxAnchor,
 }
 
 impl DeclaredBoundUnitKey {
@@ -177,11 +149,11 @@ impl DeclaredBoundUnitKey {
     }
 
     /// Returns the exact source construct checked by the unit.
-    pub const fn source(&self) -> BoundSourceAnchor {
+    pub const fn source(&self) -> SyntaxAnchor {
         self.source
     }
 
-    const fn new(owner: SymbolKey, source: BoundSourceAnchor) -> Self {
+    const fn new(owner: SymbolKey, source: SyntaxAnchor) -> Self {
         Self { owner, source }
     }
 }
@@ -190,7 +162,7 @@ impl DeclaredBoundUnitKey {
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct AnonymousCallableUnitKey {
     enclosing: BoundUnitKey,
-    source: BoundSourceAnchor,
+    source: SyntaxAnchor,
 }
 
 impl AnonymousCallableUnitKey {
@@ -200,11 +172,11 @@ impl AnonymousCallableUnitKey {
     }
 
     /// Returns the anonymous callable's exact source construct.
-    pub const fn source(&self) -> BoundSourceAnchor {
+    pub const fn source(&self) -> SyntaxAnchor {
         self.source
     }
 
-    const fn new(enclosing: BoundUnitKey, source: BoundSourceAnchor) -> Self {
+    const fn new(enclosing: BoundUnitKey, source: SyntaxAnchor) -> Self {
         Self { enclosing, source }
     }
 }
@@ -233,7 +205,7 @@ pub enum BoundUnitKeyData {
         /// The lexical declaration and exact clause source.
         declaration: DeclaredBoundUnitKey,
         /// The callable header supplying parameter and result types.
-        callable: BoundSourceAnchor,
+        callable: SyntaxAnchor,
     },
     /// A module contribution target-selection expression.
     TargetGate(DeclaredBoundUnitKey),
@@ -256,7 +228,7 @@ impl BoundUnitKeyData {
     }
 
     /// Returns the exact source construct checked by the unit.
-    pub const fn source(&self) -> BoundSourceAnchor {
+    pub const fn source(&self) -> SyntaxAnchor {
         match self {
             Self::CallableBody(key)
             | Self::RuntimeDefault(key)
@@ -297,12 +269,12 @@ impl BoundUnitKey {
     /// Creates a key for a declared callable or lifecycle body.
     ///
     /// Returns `None` when the owner category cannot have an executable body.
-    pub fn callable_body(owner: SymbolKey, source: BoundSourceAnchor) -> Option<Self> {
+    pub fn callable_body(owner: SymbolKey, source: SyntaxAnchor) -> Option<Self> {
         Self::declared(BoundUnitKind::CallableBody, BoundUnitKeyData::CallableBody, owner, source)
     }
 
     /// Creates a key for an anonymous callable nested in another semantic unit.
-    pub fn anonymous_callable(enclosing: BoundUnitKey, source: BoundSourceAnchor) -> Self {
+    pub fn anonymous_callable(enclosing: BoundUnitKey, source: SyntaxAnchor) -> Self {
         Self(Arc::new(BoundUnitKeyData::AnonymousCallable(AnonymousCallableUnitKey::new(
             enclosing, source,
         ))))
@@ -311,14 +283,14 @@ impl BoundUnitKey {
     /// Creates a key for a parameter, field, or payload runtime default.
     ///
     /// Returns `None` unless the owner is a synthesized runtime-default provider.
-    pub fn runtime_default(owner: SymbolKey, source: BoundSourceAnchor) -> Option<Self> {
+    pub fn runtime_default(owner: SymbolKey, source: SyntaxAnchor) -> Option<Self> {
         Self::declared(BoundUnitKind::RuntimeDefault, BoundUnitKeyData::RuntimeDefault, owner, source)
     }
 
     /// Creates a key for a constant definition template.
     ///
     /// Returns `None` when the owner category cannot define a constant template.
-    pub fn constant_template(owner: SymbolKey, source: BoundSourceAnchor) -> Option<Self> {
+    pub fn constant_template(owner: SymbolKey, source: SyntaxAnchor) -> Option<Self> {
         Self::declared(
             BoundUnitKind::ConstantTemplate,
             BoundUnitKeyData::ConstantTemplate,
@@ -330,7 +302,7 @@ impl BoundUnitKey {
     /// Creates a key for a constant expression embedded in a declaration surface.
     ///
     /// Returns `None` when the owner cannot contain source-backed constant expressions.
-    pub fn embedded_constant(owner: SymbolKey, source: BoundSourceAnchor) -> Option<Self> {
+    pub fn embedded_constant(owner: SymbolKey, source: SyntaxAnchor) -> Option<Self> {
         Self::declared(
             BoundUnitKind::EmbeddedConstant,
             BoundUnitKeyData::EmbeddedConstant,
@@ -344,20 +316,19 @@ impl BoundUnitKey {
         // The two units share the Arc-backed owner identity.
         Self(Arc::new(BoundUnitKeyData::EmbeddedConstant(DeclaredBoundUnitKey::new(
             self.declared_owner().clone(),
-            BoundSourceAnchor::new(declaration, self.source().source_version()),
+            declaration,
         ))))
     }
 
     /// Returns whether this unit holds the initializer of a constant that a block declares.
     pub fn is_block_constant(&self) -> bool {
-        self.kind() == BoundUnitKind::EmbeddedConstant
-            && self.source().syntax().syntax_kind() == SyntaxKind::ConstantDeclaration
+        self.kind() == BoundUnitKind::EmbeddedConstant && self.source().syntax_kind() == SyntaxKind::ConstantDeclaration
     }
 
     /// Creates a key for a predicate definition.
     ///
     /// Returns `None` when the owner category cannot define a predicate.
-    pub fn predicate_definition(owner: SymbolKey, source: BoundSourceAnchor) -> Option<Self> {
+    pub fn predicate_definition(owner: SymbolKey, source: SyntaxAnchor) -> Option<Self> {
         Self::declared(
             BoundUnitKind::PredicateDefinition,
             BoundUnitKeyData::PredicateDefinition,
@@ -369,19 +340,19 @@ impl BoundUnitKey {
     /// Creates a key for a declaration constraint expression.
     ///
     /// Returns `None` unless the owner can be introduced by a source declaration.
-    pub fn constraint(owner: SymbolKey, source: BoundSourceAnchor) -> Option<Self> {
+    pub fn constraint(owner: SymbolKey, source: SyntaxAnchor) -> Option<Self> {
         Self::declared(BoundUnitKind::Constraint, BoundUnitKeyData::Constraint, owner, source)
     }
 
     /// Creates a key for a callable contract clause.
     ///
     /// Returns `None` when the owner category cannot declare a callable contract clause.
-    pub fn contract_clause(owner: SymbolKey, source: BoundSourceAnchor) -> Option<Self> {
+    pub fn contract_clause(owner: SymbolKey, source: SyntaxAnchor) -> Option<Self> {
         Self::declared(BoundUnitKind::ContractClause, BoundUnitKeyData::ContractClause, owner, source)
     }
 
     /// Creates a contract unit whose inputs come from an independently bound callable header.
-    pub fn callable_type_clause(owner: SymbolKey, callable: BoundSourceAnchor, source: BoundSourceAnchor) -> Self {
+    pub fn callable_type_clause(owner: SymbolKey, callable: SyntaxAnchor, source: SyntaxAnchor) -> Self {
         Self(Arc::new(BoundUnitKeyData::CallableTypeClause {
             declaration: DeclaredBoundUnitKey::new(owner, source),
             callable,
@@ -389,7 +360,7 @@ impl BoundUnitKey {
     }
 
     /// Returns the callable header supplying this clause's local inputs.
-    pub fn callable_type_header(&self) -> Option<BoundSourceAnchor> {
+    pub fn callable_type_header(&self) -> Option<SyntaxAnchor> {
         match self.data() {
             BoundUnitKeyData::CallableTypeClause { callable, .. } => Some(*callable),
             _ => None,
@@ -414,7 +385,7 @@ impl BoundUnitKey {
     /// Creates a key for a module contribution target-selection expression.
     ///
     /// Returns `None` unless the owner is a logical module.
-    pub fn target_gate(owner: SymbolKey, source: BoundSourceAnchor) -> Option<Self> {
+    pub fn target_gate(owner: SymbolKey, source: SyntaxAnchor) -> Option<Self> {
         Self::declared(BoundUnitKind::TargetGate, BoundUnitKeyData::TargetGate, owner, source)
     }
 
@@ -443,7 +414,7 @@ impl BoundUnitKey {
     }
 
     /// Returns the exact source construct checked by the unit.
-    pub fn source(&self) -> BoundSourceAnchor {
+    pub fn source(&self) -> SyntaxAnchor {
         self.0.source()
     }
 
@@ -467,7 +438,7 @@ impl BoundUnitKey {
         kind: BoundUnitKind,
         variant: impl FnOnce(DeclaredBoundUnitKey) -> BoundUnitKeyData,
         owner: SymbolKey,
-        source: BoundSourceAnchor,
+        source: SyntaxAnchor,
     ) -> Option<Self> {
         if !kind.accepts_owner(owner.kind()) {
             return None;
@@ -588,25 +559,6 @@ mod tests {
             BoundUnitKey::predicate_definition(symbol_key(SymbolKind::Function, 2), source),
             None
         );
-    }
-
-    #[test]
-    fn source_version_participates_in_unit_identity() {
-        let source = source_anchor();
-
-        let next_source = crate::BoundSourceAnchor::new(
-            source.syntax(),
-            bray_source::SourceVersion::new(source.source_version().raw() + 1),
-        );
-
-        let first = valid_key(BoundUnitKey::predicate_definition(symbol_key(SymbolKind::Predicate, 4), source));
-
-        let next = valid_key(BoundUnitKey::predicate_definition(
-            symbol_key(SymbolKind::Predicate, 4),
-            next_source,
-        ));
-
-        assert_ne!(first, next);
     }
 
     #[test]

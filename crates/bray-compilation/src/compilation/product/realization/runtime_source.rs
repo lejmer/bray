@@ -329,25 +329,25 @@ mod tests {
             include_str!("../../../../../../runtime/bootstrap/src/host/product/abi.bray"),
             include_str!("../../../../../../runtime/bootstrap/src/host/product/state.bray"),
             r#"
-            trusted internal module bray.runtime.bootstrap.provider;
+            internal module bray.runtime.bootstrap.provider;
 
             internal struct Reference {}
             internal struct Callbacks {}
             "#,
             r#"
-            trusted internal module bray.runtime.bootstrap.domain;
+            internal module bray.runtime.bootstrap.domain;
 
             internal struct View {}
             "#,
             r#"
-            trusted internal module bray.runtime.bootstrap;
+            internal module bray.runtime.bootstrap;
 
             internal struct ReportOutcome
             {
             }
             "#,
             r#"
-            trusted internal module bray.runtime.bootstrap.report;
+            internal module bray.runtime.bootstrap.report;
             "#,
             r#"
             trusted internal module bray.runtime.bootstrap.report.incident;

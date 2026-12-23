@@ -317,6 +317,10 @@ define_diagnostic_categories! {
     RedundantTrustBoundary,
     /// Label for a split module declaration with a conflicting surface.
     ConflictingModuleDeclaration,
+    /// Label for a trusted declaration of a module that is not declared trusted.
+    TrustedDeclaration,
+    /// Label for a trusted module that contains no trusted declaration.
+    ModuleWithoutTrustedDeclaration,
 }
 
 impl DiagnosticLabelKind {
@@ -451,6 +455,8 @@ impl DiagnosticLabelKind {
             Self::UncoveredTrustedOperation => "uncovered_trusted_operation",
             Self::RedundantTrustBoundary => "redundant_trust_boundary",
             Self::ConflictingModuleDeclaration => "conflicting_module_declaration",
+            Self::TrustedDeclaration => "trusted_declaration",
+            Self::ModuleWithoutTrustedDeclaration => "module_without_trusted_declaration",
         }
     }
 }
@@ -483,7 +489,7 @@ mod tests {
 
     #[test]
     fn labels_carry_span_style_kind_and_typed_args() {
-        let span = SourceSpan::new(SourceId::new(2), TextRange::new(TextSize::new(8), TextSize::new(9)));
+        let span = SourceSpan::from_text(SourceId::new(2), TextRange::new(TextSize::new(8), TextSize::new(9)));
 
         let label = DiagnosticLabel::primary(DiagnosticLabelKind::InvalidCharacter, span).with_arg(DiagnosticArg::new(
             DiagnosticArgName::Character,

@@ -1,4 +1,4 @@
-module std.collection.slot;
+trusted module std.collection.slot;
 
 using std.memory;
 

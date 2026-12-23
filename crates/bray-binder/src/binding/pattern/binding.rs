@@ -80,7 +80,7 @@ macro_rules! define_pattern_binder {
                 .iter()
                 .map(|(name, binding)| {
                     let anchor = self.unit().local_symbol_syntax_anchor((*binding).into());
-                    (name.clone(), bray_source::SourceSpan::new(anchor.source_id(), anchor.range()))
+                    (name.clone(), anchor.span())
                 })
                 .collect::<BTreeMap<_, _>>();
 
@@ -274,7 +274,7 @@ where
         }
 
         // The pending-name set and local symbol independently retain shared name text.
-        let span = bray_source::SourceSpan::new(syntax.source().source_id(), token.range());
+        let span = syntax.source().span(token.range());
 
         if let Some(prior) = state.pending_names.get(&name).copied() {
             report_name_already_defined(self, &name, span, [prior]);
@@ -334,7 +334,7 @@ where
                 continue;
             };
 
-            let span = bray_source::SourceSpan::new(first_anchor.source_id(), first_anchor.range());
+            let span = first_anchor.span();
 
             if !name_text_is_available(self, context, &name, span) {
                 continue;
@@ -505,7 +505,7 @@ where
     }
 
     fn report_incoherent_alternative_pattern(&mut self, syntax: &impl SourceSyntaxNode) {
-        let span = bray_source::SourceSpan::new(syntax.source().source_id(), syntax.range());
+        let span = syntax.source().span(syntax.range());
 
         let diagnostic = Diagnostic::new(DiagnosticKind::BindingIncoherentAlternativePattern, SeverityKind::Error)
             .with_primary_span(span)

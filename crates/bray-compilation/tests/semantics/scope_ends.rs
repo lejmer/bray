@@ -1,5 +1,5 @@
 use crate::test_support::compilation;
-use bray_diagnostics::DiagnosticKind;
+use bray_diagnostics::{DiagnosticKind, SeverityKind};
 use bray_testing::assert_goal_state_diagnostic_kind;
 
 const DECLARATIONS: &str = r#"
@@ -49,10 +49,10 @@ fn assert_outlives(statements: &str, outlives: bool) {
     for diagnostic in diagnostics.by_kind(kind) {
         let primary = diagnostic.primary_span().expect("the error has a source");
 
-        assert_eq!(text(primary.range()), Some("&inner"), "{statements}");
+        assert_eq!(text(application.text_span(primary).range()), Some("&inner"), "{statements}");
 
         assert_eq!(
-            text(diagnostic.related_locations()[0].span().range()),
+            text(application.text_span(diagnostic.related_locations()[0].span()).range()),
             Some("inner"),
             "{statements}"
         );
@@ -152,4 +152,155 @@ fn storage_with_a_destructor_ends_with_its_block_too() {
             assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
         }
     }
+}
+
+#[test]
+fn a_destructor_can_store_one_borrow_of_its_value_behind_another() {
+    let source = |statements: &str| {
+        format!(
+            r#"{DECLARATIONS}
+            struct Holder {{ mut item: &Item; }}
+
+            struct Store {{ holder: &mut Holder; item: &Item; }}
+            impl Store {{ destruct() {{ self.holder.item = self.item; }} }}
+
+            func caller() -> i32
+            {{
+                let first: Item = {{ id = 1 }};
+                let mut holder: Holder = {{ item = &first }};
+
+                {statements}
+
+                return holder.item.id;
+            }}"#
+        )
+    };
+
+    let inner =
+        source("{ let second: Item = { id = 2 }; let store: Store = { holder = &mut holder, item = &second }; }");
+
+    let outer =
+        source("let second: Item = { id = 2 }; { let store: Store = { holder = &mut holder, item = &second }; }");
+
+    assert_goal_state_diagnostic_kind(
+        compilation(&inner).check_diagnostics(),
+        DiagnosticKind::CheckingEscapingStorageDependency,
+    );
+
+    let accepted = compilation(&outer);
+    let diagnostics = accepted.check_diagnostics();
+
+    assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
+}
+
+#[test]
+fn a_destructor_stores_a_borrow_also_when_a_declaration_hides_the_type_of_its_value() {
+    let source = |statements: &str| {
+        format!(
+            r#"{DECLARATIONS}
+            struct Holder {{ mut item: &Item; }}
+
+            struct Store {{ mut holder: &mut Holder; mut item: &Item; }}
+            impl Store {{ destruct() {{ self.holder.item = self.item; }} }}
+
+            func discard<T>(pos value: T) with(disposable<T>()) {{}}
+
+            trait Finish {{ consume func finish(); }}
+            impl Store(Finish) {{ consume func finish() {{}} }}
+            impl Holder(Finish) {{ consume func finish() {{}} }}
+
+            struct Job {{ mut job: box view Finish; }}
+
+            trait Give
+            {{
+                consume func give(pos holder: &mut Holder);
+                func lend(pos holder: &mut Holder);
+            }}
+
+            impl Holder(Give)
+            {{
+                consume func give(pos holder: &mut Holder) {{ holder.item = self.item; }}
+                func lend(pos holder: &mut Holder) {{ holder.item = self.item; }}
+            }}
+
+            func caller(pos flag: bool) -> i32
+            {{
+                let first: Item = {{ id = 1 }};
+                let mut holder: Holder = {{ item = &first }};
+
+                {statements}
+
+                return holder.item.id;
+            }}"#
+        )
+    };
+
+    let errors = |statements: &str| {
+        compilation(&source(statements))
+            .check_diagnostics()
+            .iter()
+            .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
+            .map(|diagnostic| diagnostic.kind())
+            .collect::<Vec<_>>()
+    };
+
+    let store = "box(Store { holder = &mut holder, item = &second })";
+    let plain = "box(Holder { item = &second })";
+
+    for statements in [
+        "discard<Store>({ holder = &mut holder, item = &second });",
+        &format!("let store: box view Finish = {store}; store.finish();"),
+        &format!("let store: box view Finish = {store}; if flag {{ store.finish(); }} else {{ store.finish(); }}"),
+        &format!("let store: box box view Finish = box({store}); store.finish();"),
+        &format!("let job: Job = {{ job = {store} }}; job.job.finish();"),
+        &format!("let job: box view Give = {plain}; job.give(&mut holder);"),
+        &format!("let job: box view Give = {plain}; job.lend(&mut holder);"),
+        "let own: Holder = { item = &second }; let job: &view Give = &own; job.lend(&mut holder);",
+    ] {
+        assert_eq!(
+            errors(&format!("{{ let second: Item = {{ id = 2 }}; {statements} }}")),
+            [DiagnosticKind::CheckingEscapingStorageDependency],
+            "{statements}"
+        );
+    }
+
+    for statements in [
+        "let second: Item = { id = 2 }; discard<Store>({ holder = &mut holder, item = &second });",
+        "{ let second: Item = { id = 2 }; discard<Holder>({ item = &second }); }",
+        &format!("let second: Item = {{ id = 2 }}; {{ let store: box view Finish = {store}; store.finish(); }}"),
+        "{ let second: Item = { id = 2 }; let own: box view Finish = box(Holder { item = &second }); own.finish(); }",
+        "{ let store: box view Finish = box(Store { holder = &mut holder, item = &first }); store.finish(); }",
+    ] {
+        assert_eq!(errors(statements), [], "{statements}");
+    }
+}
+
+#[test]
+fn the_end_of_a_value_of_an_unknown_type_can_store_a_borrow_that_it_took_in() {
+    let source = |statements: &str| {
+        format!(
+            r#"{DECLARATIONS}
+            struct Holder {{ mut item: &Item; }}
+
+            trait Put {{ mut func put(pos given: Holder); }}
+
+            func fill<T>(pos value: T, pos given: Holder) with(T: Put, disposable<T>())
+            {{
+                let second: Item = {{ id = 2 }};
+                let mut own: T = value;
+
+                {statements}
+            }}"#
+        )
+    };
+
+    assert_goal_state_diagnostic_kind(
+        compilation(&source("own.put({ item = &second });")).check_diagnostics(),
+        DiagnosticKind::CheckingEscapingStorageDependency,
+    );
+
+    let accepted = compilation(&source("own.put(given);"));
+    let diagnostics = accepted.check_diagnostics();
+
+    assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
 }
