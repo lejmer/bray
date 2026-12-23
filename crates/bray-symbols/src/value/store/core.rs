@@ -13,7 +13,7 @@ use super::{
         CallableInstanceData, CallableInstanceId, ConstantTermData, ConstantTermId, ConstantValueData, ConstantValueId,
         ConstantValueKind, GenericSubstitutionData, GenericSubstitutionId, ImplementationInstanceData,
         ImplementationInstanceId, IntegerConstant, SemanticValueStoreCreateError, SemanticValueStoreError,
-        SemanticValueStoreId, TraitApplicationData, TraitApplicationId, TypeData, TypeId,
+        SemanticValueStoreId, TargetSizedIntegerType, TraitApplicationData, TraitApplicationId, TypeData, TypeId,
     },
     table::SemanticTables,
 };
@@ -245,6 +245,26 @@ impl SemanticValueStore {
             }
             _ => None,
         }
+    }
+
+    /// Returns the form of a constant that a generic argument has. The length of an array type is a literal, but an
+    /// argument is a value of type `usize`, wherever it comes from. Equal arguments then have one identity.
+    pub fn constant_argument(
+        &self,
+        term: ConstantTermId,
+        usize: TypeId,
+    ) -> Result<ConstantTermId, SemanticValueStoreError> {
+        let ConstantTermData::IntegerLiteral { ty: TargetSizedIntegerType::Usize, value } =
+            self.constant_term_data(term)
+        else {
+            return Ok(term);
+        };
+
+        // IntegerConstant shares its immutable arbitrary-precision value.
+        let value =
+            self.intern_constant_value(ConstantValueData::new(usize, ConstantValueKind::Integer(value.clone())))?;
+
+        self.intern_constant_term(ConstantTermData::Value(value))
     }
 
     /// Interns the full specialization and target of one selected static.

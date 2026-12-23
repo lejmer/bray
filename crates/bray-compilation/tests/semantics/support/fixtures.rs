@@ -31,6 +31,14 @@ pub(crate) fn source_errors(source: &str) -> Vec<(DiagnosticKind, String)> {
     errors.into_iter().map(|(_, kind, text)| (kind, text)).collect()
 }
 
+/// Compares the errors of some source with the expected ones, and names `case` when they differ.
+pub(crate) fn assert_source_errors(source: &str, expected: &[(DiagnosticKind, &str)], case: &str) {
+    let errors = source_errors(source);
+    let errors = errors.iter().map(|(kind, text)| (*kind, text.as_str())).collect::<Vec<_>>();
+
+    assert_eq!(errors, expected, "{case}");
+}
+
 pub(crate) fn custom_index_storage_compilation(body: &str) -> Compilation {
     compilation(&format!(
         r#"module app;

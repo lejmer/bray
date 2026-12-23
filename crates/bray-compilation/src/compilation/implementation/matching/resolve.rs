@@ -1,4 +1,5 @@
-use bray_checker::TypeNormalizer;
+use bray_checker::{TypeNormalizer, representation_type_for_context};
+use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
     GenericParameterSymbolId, GenericSubstitutionId, ImplementationSymbolId, TraitApplicationId, TypeId,
 };
@@ -88,8 +89,11 @@ impl Compilation {
     ) -> Result<HeaderMatch, FactQueryError> {
         let values = self.semantic_value_store()?;
 
+        let usize =
+            representation_type_for_context(&self.checker_context(cancellation)?, RepresentationRole::ScalarUsize);
+
         let matched = |pattern, actual| {
-            match_header(implementation, parameters, pattern, actual, values)
+            match_header(implementation, parameters, pattern, actual, values, usize)
                 .map_err(|error| implementation_match_query_error(implementation, error))
         };
 

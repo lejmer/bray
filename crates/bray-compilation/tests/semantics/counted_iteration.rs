@@ -243,3 +243,32 @@ fn the_cursor_of_a_mutable_slice_starts_with_the_length_of_the_slice() {
 
     assert_goal_state_diagnostic_outcome(compilation(source).check_diagnostics(), None, source);
 }
+
+#[test]
+fn an_array_of_written_length_fills_another_array() {
+    for function in [
+        "func moved(pos numbers: [i32; 2]) -> [i64; 2]
+        {
+            return [each number in move numbers { yield number as i64; }];
+        }",
+        "func moved<T>(pos values: [T; 3]) -> [T?; 3]
+            with(disposable<T>())
+        {
+            return [each value in move values { yield value; }];
+        }",
+        "async func moved(pos tasks: [Task<i32>; 2]) -> [RunResult<i32>; 2]
+        {
+            return [each task in move tasks { yield await task.join(); }];
+        }",
+        "const LENGTH: usize = 2;
+
+        func moved(pos numbers: [i32; LENGTH + 1]) -> [i64; 3]
+        {
+            return [each number in move numbers { yield number as i64; }];
+        }",
+    ] {
+        let source = format!("module app; {function}");
+
+        assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), None, &source);
+    }
+}

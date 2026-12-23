@@ -89,11 +89,7 @@ trusted func assert_binary_real_format(
     let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
 
     std.testing.assert_ok<unit, std.format.FixedSinkError>(
-        internal std.format.write_real_rendering<std.format.FixedSink, std.format.FixedSinkError>(
-            &mut sink,
-            &value,
-            &options
-        )
+        internal std.format.write_real_rendering<std.format.FixedSink>(&mut sink, &value, &options)
     );
 
     let length: usize = sink.finish();
@@ -364,11 +360,7 @@ trusted func every_ieee_width_formats_finite_decimal_and_radix_values()
     let mut sink: std.format.CountingSink = std.format.CountingSink();
 
     std.testing.assert_ok<unit, std.format.CountingSinkError>(
-        internal std.format.write_real_rendering<std.format.CountingSink, std.format.CountingSinkError>(
-            &mut sink,
-            &rendering,
-            &options
-        )
+        internal std.format.write_real_rendering<std.format.CountingSink>(&mut sink, &rendering, &options)
     );
 
     assert(sink.length() == 122);
