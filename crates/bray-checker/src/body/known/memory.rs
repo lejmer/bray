@@ -642,7 +642,13 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
                 let mut changed = Origins::new();
 
                 writes.for_each_operand(kind, |operand, _| {
-                    if self.leads_to_memory(self.type_of(operand)) {
+                    let ty = self.type_of(operand);
+
+                    // Code that keeps what shared borrows lead to changes no memory that only they lead to, and the
+                    // origins don't tell which pointers those are. A raw pointer itself is none of them.
+                    if self.leads_to_memory(ty)
+                        && (writes.passes_shared_borrows() || self.premises.terms.loans().is_raw_pointer(ty))
+                    {
                         changed.extend(self.changed_through(operand, terms));
                     }
                 });
