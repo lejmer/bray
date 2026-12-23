@@ -1007,7 +1007,7 @@ impl DiagnosticKind {
             Self::CheckingMutuallyBorrowingOwners => 7159,
             Self::CheckingValueKeptAcrossAwait => 7160,
             Self::CheckingUnendingFiniteIterator => 7167,
-            Self::CheckingInexactRemainingCount => 7196,
+            Self::CheckingInexactRemainingCount => 7230,
             Self::CheckingFiniteIteratorWithoutIterator => 7168,
             Self::CheckingFoldElementNotBool => 7169,
             Self::CheckingFoldCursorNotFinite => 7170,
