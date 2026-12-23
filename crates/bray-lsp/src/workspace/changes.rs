@@ -371,7 +371,10 @@ mod tests {
 
         let errors = opened.compilation.check_diagnostics();
 
-        assert!(!errors.has_errors(), "a dependency gives the bodies of its const functions: {errors:?}");
+        assert!(
+            !errors.has_errors(),
+            "a dependency gives the bodies of its const functions: {errors:?}"
+        );
 
         let dependency_uri = SourceOrigin::file_uri_from_path(&vendor.join("src").join("math.bray"))
             .unwrap_or_else(|error| panic!("dependency source URI should form: {error:?}"));
