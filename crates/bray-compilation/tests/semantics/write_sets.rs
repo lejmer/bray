@@ -365,20 +365,33 @@ fn a_write_through_a_raw_pointer_counts_for_where_the_pointer_came_from() {
                 change_behind(&mut slot);
             }
 
+            func lends_named(pos input: DataPointer<u32>, pos other: &Slot) writes(input)
+            {
+                let mut slot: Slot = { address = input, value = other.value };
+
+                change_behind(&mut slot);
+            }
+
             // Behind a shared borrow, a `const` function changes nothing.
-            const func looks(pos slot: &Slot) {}
+            const func inspects(pos slot: &Slot) {}
             func shares(pos input: DataPointer<u32>) writes()
             {
                 let slot: Slot = { address = input, value = 0 };
 
-                looks(&slot);
+                inspects(&slot);
             }
 
-            func iterates(pos inputs: &[DataPointer<u32>]) writes() { for input in inputs { let kept = input.*; } }
+            func iterates(pos inputs: &[DataPointer<u32>]) writes()
+            {
+                for input in inputs.*
+                {
+                    let kept = input.*;
+                }
+            }
 
             trusted const func change_stored(pos pointer: DataPointer<DataPointer<u32>>) {}
 
-            trusted func stores(pos input: DataPointer<u32>) writes() uses(raw_memory, unchecked_init)
+            func stores(pos input: DataPointer<u32>) writes()
             {
                 let mut stored = input;
                 let pointer = core.memory.address_of_mut(&mut stored);

@@ -242,7 +242,17 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             }
 
             for (_, held) in parts.iter() {
-                self.add_term(held, into);
+                // A number copied from somewhere doesn't lead there.
+                let leads_nowhere = self
+                    .premises
+                    .groups
+                    .types()
+                    .type_of(held)
+                    .is_some_and(|ty| !self.leads_to_memory(ty) && self.borrow_kind(ty).is_none());
+
+                if !leads_nowhere {
+                    self.add_term(held, into);
+                }
             }
 
             return;
@@ -649,10 +659,12 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
         }
 
         writes.for_each_operand(call, |operand, _| {
-            if writes.passes_shared_borrows() {
-                given.extend(self.changed_through(operand, terms));
-            } else if !self.premises.trusted.kept_by_const.contains(&self.type_of(operand)) {
+            let ty = self.type_of(operand);
+
+            if !writes.passes_shared_borrows() && !self.premises.trusted.kept_by_const.contains(&ty) {
                 given.extend(self.of_values(operand, terms));
+            } else if writes.passes_shared_borrows() && self.leads_to_memory(ty) {
+                given.extend(self.changed_through(operand, terms));
             }
         });
 
