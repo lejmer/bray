@@ -116,9 +116,9 @@ fn assert_open_types_rejected(declarations: &[(&str, &str)]) {
 #[test]
 fn an_argument_that_stands_for_any_type_has_to_meet_the_clause() {
     assert_open_types_rejected(&[
-        ("func f<T>(pos set: &Set<T>) {}", "pos set: &Set<T>"),
-        ("struct Page<T> { set: Set<T>; }", "set: Set<T>;"),
-        ("func f<const N: u32>(pos few: &Few<u32, N>) {}", "pos few: &Few<u32, N>"),
+        ("func f<T>(pos set: &Set<T>) {}", "&Set<T>"),
+        ("struct Page<T> { set: Set<T>; }", "Set<T>"),
+        ("func f<const N: u32>(pos few: &Few<u32, N>) {}", "&Few<u32, N>"),
         (
             "func f<T>(pos value: T) with(disposable<T>()) { let few = Few<T, 15> { value = value }; }",
             "Few<T, 15>",
@@ -148,13 +148,10 @@ fn known_arguments_decide_a_predicate_whatever_the_others_are() {
     ]);
 
     assert_open_types_rejected(&[
-        ("func f<T>(pos few: &Few<T, 15>) {}", "pos few: &Few<T, 15>"),
-        ("func f<T>(pos few: &Fewer<T, 15>) {}", "pos few: &Fewer<T, 15>"),
-        ("func f<T>(pos chosen: &Chosen<T, 2>) {}", "pos chosen: &Chosen<T, 2>"),
-        (
-            "func f<T>(pos few: &FewShown<T, 15>) with(T: Shown) {}",
-            "pos few: &FewShown<T, 15>",
-        ),
+        ("func f<T>(pos few: &Few<T, 15>) {}", "&Few<T, 15>"),
+        ("func f<T>(pos few: &Fewer<T, 15>) {}", "&Fewer<T, 15>"),
+        ("func f<T>(pos chosen: &Chosen<T, 2>) {}", "&Chosen<T, 2>"),
+        ("func f<T>(pos few: &FewShown<T, 15>) with(T: Shown) {}", "&FewShown<T, 15>"),
         (
             "impl Few<T, 15> { func odd() -> u32 { return 1; } }",
             "impl Few<T, 15> { func odd() -> u32 { return 1; } }",
@@ -204,7 +201,7 @@ fn a_view_does_not_have_to_meet_what_a_trait_asks_of_its_implementations() {
 
     assert_open_types_rejected(&[(
         &format!("{declarations} func f<T>(pos kept: &view Kept<T>) {{}}"),
-        "pos kept: &view Kept<T>",
+        "&view Kept<T>",
     )]);
 }
 

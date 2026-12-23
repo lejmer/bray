@@ -7,6 +7,7 @@ mod plan;
 mod projection;
 mod protocol;
 
+pub use authority::takes_place_value;
 pub use diagnostic::{
     ArgumentChange, MisalignedBorrow, argument_change_diagnostics, escaping_borrow_diagnostics,
     hidden_callable_store_diagnostics, incomplete_end_diagnostics, kept_value_diagnostics,
