@@ -58,7 +58,10 @@ pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
         Ok(_) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("{error}");
-            eprintln!("{USAGE}");
+
+            if error.is_wrong_usage() {
+                eprintln!("{USAGE}");
+            }
 
             ExitCode::FAILURE
         }

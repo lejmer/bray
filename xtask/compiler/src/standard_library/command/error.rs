@@ -69,6 +69,19 @@ pub(in crate::standard_library) enum BuildError {
 }
 
 impl BuildError {
+    /// Returns whether the arguments were wrong, so that the usage text helps.
+    pub(super) const fn is_wrong_usage(&self) -> bool {
+        matches!(
+            self,
+            Self::Usage
+                | Self::UnexpectedArgument(_)
+                | Self::MissingValue(_)
+                | Self::MissingRequiredOption { .. }
+                | Self::InvalidProfileMode(_)
+                | Self::BuildOptions(_)
+        )
+    }
+
     pub(in crate::standard_library) fn compilation_failed<'diagnostic>(
         target: TargetIdentity,
         internal: String,
@@ -240,6 +253,13 @@ mod tests {
     use bray_target::TargetIdentity;
 
     use super::BuildError;
+
+    #[test]
+    fn only_wrong_arguments_show_the_usage_text() {
+        assert!(BuildError::UnexpectedArgument("--fast".to_owned()).is_wrong_usage());
+
+        assert!(!BuildError::NativeArchive("the C++ compiler is missing".to_owned()).is_wrong_usage());
+    }
 
     #[test]
     fn compilation_failure_retains_cause_and_structured_diagnostics() {
