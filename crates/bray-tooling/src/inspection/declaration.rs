@@ -539,9 +539,6 @@ mod tests {
     fn compilation<const N: usize>(sources: [&str; N]) -> Compilation {
         let inputs = test_source_inputs("source", sources);
 
-        match Compilation::load_sources(package_identity(), inputs) {
-            Ok(compilation) => compilation,
-            Err(_) => panic!("test compilation should load"),
-        }
+        Compilation::load_sources(package_identity(), inputs)
     }
 }

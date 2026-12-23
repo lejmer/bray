@@ -12,8 +12,8 @@ use bray_checker::{
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticResult, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticResult, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -234,7 +234,7 @@ impl Compilation {
         let checker = self.checker_context(cancellation)?;
         let ty = bray_checker::diagnostic_type(&checker, ty).map_err(FactQueryError::from)?;
 
-        let error = Diagnostic::new(DiagnosticId::new(span.start().bytes()), kind, SeverityKind::Error)
+        let error = Diagnostic::new(kind, SeverityKind::Error)
             .with_arg(DiagnosticArg::actual_type(ty))
             .with_primary_span(span)
             .with_label(DiagnosticLabel::primary(label, span));

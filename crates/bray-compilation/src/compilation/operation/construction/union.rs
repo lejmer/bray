@@ -5,8 +5,7 @@ use bray_bound_tree::{
 };
 use bray_checker::{ConstructionInputSurface, OperationCandidate};
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::DefaultValueProvider;
@@ -313,7 +312,7 @@ pub(super) fn unqualified_variant_diagnostic(
     let anchor = variant.origin().source_anchor().syntax();
     let span = SourceSpan::new(anchor.source_id(), anchor.range());
 
-    Diagnostic::new(DiagnosticId::new(anchor.range().start().bytes()), kind, SeverityKind::Error)
+    Diagnostic::new(kind, SeverityKind::Error)
         .with_primary_span(span)
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
         .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(

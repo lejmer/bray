@@ -1,6 +1,6 @@
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm, DiagnosticBag,
-    DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind,
+    DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind,
     DiagnosticRuntimeAbiVersion, DiagnosticStandardLibraryManifestProblem, SeverityKind,
 };
 use bray_package_interface::{ExecutableTemplateDecodeError, InterfaceProductIdentity, InterfaceValidationError};
@@ -13,19 +13,15 @@ pub(super) fn validation_diagnostics(
     error: InterfaceValidationError,
     input: &DependencyInterfaceInput,
 ) -> DiagnosticBag {
-    DiagnosticBag::single(with_dependency_context(error.into_diagnostic(DiagnosticId::new(0)), input))
+    DiagnosticBag::single(with_dependency_context(error.into_diagnostic(), input))
 }
 
 pub(in crate::compilation) fn native_artifact_diagnostics(
     error: bray_package_interface::PackageNativeArtifactError,
     input: &DependencyInterfaceInput,
 ) -> DiagnosticBag {
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::InterfaceValidationFailed,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::interface_validation_failure(error.into_diagnostic_failure()));
+    let diagnostic = Diagnostic::new(DiagnosticKind::InterfaceValidationFailed, SeverityKind::Error)
+        .with_arg(DiagnosticArg::interface_validation_failure(error.into_diagnostic_failure()));
 
     DiagnosticBag::single(with_dependency_context_path(
         diagnostic,
@@ -39,7 +35,7 @@ pub(in crate::compilation) fn implementation_validation_diagnostics(
     input: &DependencyInterfaceInput,
 ) -> DiagnosticBag {
     let diagnostic = with_dependency_context_path(
-        error.into_diagnostic(DiagnosticId::new(0)),
+        error.into_diagnostic(),
         input,
         input.implementation_artifact_path().unwrap_or_else(|| input.artifact_path()),
     );
@@ -61,10 +57,10 @@ pub(super) fn dependency_artifact_diagnostics(
 ) -> DiagnosticBag {
     let diagnostic = match error {
         // A read failure names the path it could not read.
-        bray_package_interface::PackageArtifactLoadError::Read { .. } => error.into_diagnostic(DiagnosticId::new(0)),
-        bray_package_interface::PackageArtifactLoadError::Validation(_) => error
-            .into_diagnostic(DiagnosticId::new(0))
-            .with_arg(DiagnosticArg::file_path(path)),
+        bray_package_interface::PackageArtifactLoadError::Read { .. } => error.into_diagnostic(),
+        bray_package_interface::PackageArtifactLoadError::Validation(_) => {
+            error.into_diagnostic().with_arg(DiagnosticArg::file_path(path))
+        }
     };
 
     DiagnosticBag::single(with_dependency_context_path(diagnostic, input, path))
@@ -91,19 +87,15 @@ fn standard_library_failure_diagnostic(error: StandardLibraryLoadError) -> (Diag
     match error {
         StandardLibraryLoadError::Read { path, kind } => {
             // The diagnostic argument and dependency context independently own the path.
-            let diagnostic = bray_package_interface::PackageArtifactLoadError::Read { path: path.clone(), kind }
-                .into_diagnostic(DiagnosticId::new(0));
+            let diagnostic =
+                bray_package_interface::PackageArtifactLoadError::Read { path: path.clone(), kind }.into_diagnostic();
 
             (diagnostic, Some(path))
         }
         StandardLibraryLoadError::Manifest { path, error } => {
-            let diagnostic = Diagnostic::new(
-                DiagnosticId::new(0),
-                DiagnosticKind::StandardLibraryManifestInvalid,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::file_path(path.clone()))
-            .with_arg(DiagnosticArg::standard_library_manifest_problem(manifest_problem(&error)));
+            let diagnostic = Diagnostic::new(DiagnosticKind::StandardLibraryManifestInvalid, SeverityKind::Error)
+                .with_arg(DiagnosticArg::file_path(path.clone()))
+                .with_arg(DiagnosticArg::standard_library_manifest_problem(manifest_problem(&error)));
 
             let diagnostic = match error {
                 StandardLibraryManifestError::Malformed(failure) => diagnostic.with_json_decode_location(failure),
@@ -113,54 +105,38 @@ fn standard_library_failure_diagnostic(error: StandardLibraryLoadError) -> (Diag
             (diagnostic, Some(path))
         }
         StandardLibraryLoadError::ArtifactLengthMismatch { path, expected, actual } => {
-            let diagnostic = Diagnostic::new(
-                DiagnosticId::new(0),
-                DiagnosticKind::StandardLibraryArtifactLengthMismatch,
-                SeverityKind::Error,
-            )
-            // The diagnostic argument and dependency context independently own the path.
-            .with_arg(DiagnosticArg::file_path(path.clone()))
-            .with_arg(DiagnosticArg::expected_byte_count(expected))
-            .with_arg(DiagnosticArg::actual_byte_count(actual));
+            let diagnostic =
+                Diagnostic::new(DiagnosticKind::StandardLibraryArtifactLengthMismatch, SeverityKind::Error)
+                    // The diagnostic argument and dependency context independently own the path.
+                    .with_arg(DiagnosticArg::file_path(path.clone()))
+                    .with_arg(DiagnosticArg::expected_byte_count(expected))
+                    .with_arg(DiagnosticArg::actual_byte_count(actual));
 
             (diagnostic, Some(path))
         }
         StandardLibraryLoadError::ArtifactDigestMismatch { path, expected, actual } => {
-            let diagnostic = Diagnostic::new(
-                DiagnosticId::new(0),
-                DiagnosticKind::StandardLibraryArtifactDigestMismatch,
-                SeverityKind::Error,
-            )
-            // The diagnostic argument and dependency context independently own the path.
-            .with_arg(DiagnosticArg::file_path(path.clone()))
-            .with_arg(DiagnosticArg::expected_artifact_digest(diagnostic_digest(expected)))
-            .with_arg(DiagnosticArg::actual_artifact_digest(diagnostic_digest(actual)));
+            let diagnostic =
+                Diagnostic::new(DiagnosticKind::StandardLibraryArtifactDigestMismatch, SeverityKind::Error)
+                    // The diagnostic argument and dependency context independently own the path.
+                    .with_arg(DiagnosticArg::file_path(path.clone()))
+                    .with_arg(DiagnosticArg::expected_artifact_digest(diagnostic_digest(expected)))
+                    .with_arg(DiagnosticArg::actual_artifact_digest(diagnostic_digest(actual)));
 
             (diagnostic, Some(path))
         }
         StandardLibraryLoadError::TargetUnavailable(target) => (
-            Diagnostic::new(
-                DiagnosticId::new(0),
-                DiagnosticKind::StandardLibraryTargetUnavailable,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(&target))),
+            Diagnostic::new(DiagnosticKind::StandardLibraryTargetUnavailable, SeverityKind::Error)
+                .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(&target))),
             None,
         ),
         StandardLibraryLoadError::RuntimeAbiMismatch { target, expected, actual } => (
-            Diagnostic::new(
-                DiagnosticId::new(0),
-                DiagnosticKind::StandardLibraryRuntimeAbiMismatch,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(&target)))
-            .with_arg(DiagnosticArg::expected_runtime_abi(diagnostic_runtime_abi(expected)))
-            .with_arg(DiagnosticArg::actual_runtime_abi(diagnostic_runtime_abi(actual))),
+            Diagnostic::new(DiagnosticKind::StandardLibraryRuntimeAbiMismatch, SeverityKind::Error)
+                .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(&target)))
+                .with_arg(DiagnosticArg::expected_runtime_abi(diagnostic_runtime_abi(expected)))
+                .with_arg(DiagnosticArg::actual_runtime_abi(diagnostic_runtime_abi(actual))),
             None,
         ),
-        StandardLibraryLoadError::Implementation { path, cause } => {
-            (cause.into_diagnostic(DiagnosticId::new(0)), Some(path))
-        }
+        StandardLibraryLoadError::Implementation { path, cause } => (cause.into_diagnostic(), Some(path)),
     }
 }
 
@@ -275,7 +251,7 @@ pub(super) fn executable_template_decode_diagnostics(
     error: ExecutableTemplateDecodeError,
 ) -> DiagnosticBag {
     let diagnostic = match error {
-        ExecutableTemplateDecodeError::Validation(error) => error.into_diagnostic(DiagnosticId::new(0)),
+        ExecutableTemplateDecodeError::Validation(error) => error.into_diagnostic(),
         ExecutableTemplateDecodeError::Semantic(error) => super::construction::semantic_content_diagnostic(error),
     };
 
@@ -287,7 +263,7 @@ pub(super) fn executable_template_decode_diagnostics(
 }
 
 fn implementation_artiquery_diagnostics(input: &DependencyInterfaceInput, kind: DiagnosticKind) -> DiagnosticBag {
-    implementation_artifact_diagnostics(Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error), input)
+    implementation_artifact_diagnostics(Diagnostic::new(kind, SeverityKind::Error), input)
 }
 
 /// Places a diagnostic about the dependency's implementation artifact in its dependency context.

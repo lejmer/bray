@@ -291,7 +291,7 @@ fn packed_read_diagnostic_supplies_the_message_protocol_arguments() {
         path: path.clone(),
         kind: std::io::ErrorKind::NotFound,
     }
-    .into_diagnostic(bray_diagnostics::DiagnosticId::new(1));
+    .into_diagnostic();
 
     assert_eq!(diagnostic.kind(), bray_diagnostics::DiagnosticKind::PackageArtifactReadFailed);
 

@@ -24,7 +24,7 @@ pub(super) fn try_for_each_native_target_compilation(
 
             scope.spawn(move || {
                 let (selected, compilation) =
-                    target_compilation(product, version, source_paths, target, worker_budget, operation)?;
+                    target_compilation(product, version, source_paths, target, worker_budget)?;
 
                 run_target_check(operation, target, &selected, &compilation, check)
             })
@@ -58,15 +58,12 @@ fn target_compilation(
     source_paths: &[PathBuf],
     target: NativeTarget,
     worker_budget: WorkerBudget,
-    operation: &'static str,
 ) -> Result<(SelectedTarget, Compilation), BuildError> {
     let selected = SelectedTarget::for_native(target);
 
     let request = standard_library_source_request(product, version, source_paths, &selected, worker_budget)?;
 
-    let compilation = Compilation::load(request).map_err(|error| {
-        BuildError::conformance(operation, format!("{} could not load: {error:?}", target.as_str()))
-    })?;
+    let compilation = Compilation::load(request);
 
     Ok((selected, compilation))
 }

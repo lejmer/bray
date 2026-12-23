@@ -6,8 +6,8 @@ use bray_symbols::{
 };
 
 use crate::{
-    CancellationToken, Compilation, CompilationLoadError, CompilationOptions, CompilationRequest, FactQueryError,
-    SymbolCompletionError, WorkerBudget, WorkerBudgetError,
+    CancellationToken, Compilation, CompilationOptions, CompilationRequest, FactQueryError, SymbolCompletionError,
+    WorkerBudget, WorkerBudgetError,
 };
 
 /// Deterministic result of checking generated compiler-known semantic data.
@@ -63,7 +63,7 @@ fn check_compiler_known_catalog_with(
     // only semantic roots.
     let request = CompilationRequest::with_options(package, Vec::new(), options);
 
-    let compilation = Compilation::load(request).map_err(CompilerKnownCatalogCheckError::CompilationLoad)?;
+    let compilation = Compilation::load(request);
 
     if !compilation.declaration_diagnostics().is_empty() {
         return Err(CompilerKnownCatalogCheckError::DeclarationDiagnostics);
@@ -116,8 +116,6 @@ pub enum CompilerKnownCatalogCheckError {
     InvalidPackageIdentity,
     /// An empty declaration table unexpectedly produced diagnostics.
     DeclarationDiagnostics,
-    /// The private catalog-validation compilation could not be loaded.
-    CompilationLoad(CompilationLoadError),
     /// A compiler query required by catalog validation failed.
     Query(FactQueryError),
     /// The compiler-known semantic audit found an inconsistent identity or role.
@@ -141,9 +139,6 @@ impl std::fmt::Display for CompilerKnownCatalogCheckError {
             Self::DeclarationDiagnostics => {
                 formatter.write_str("empty compiler-known validation package produced declarations")
             }
-            Self::CompilationLoad(error) => {
-                write!(formatter, "compiler-known validation compilation failed: {error}")
-            }
             Self::Query(error) => write!(formatter, "compiler-known query failed: {error}"),
             Self::Audit(error) => write!(formatter, "compiler-known audit failed: {error}"),
             Self::Completion(error) => {
@@ -163,7 +158,6 @@ impl std::fmt::Display for CompilerKnownCatalogCheckError {
 impl std::error::Error for CompilerKnownCatalogCheckError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::CompilationLoad(error) => Some(error),
             Self::Query(error) => Some(error),
             Self::Audit(error) => Some(error),
             Self::Completion(error) => Some(error),

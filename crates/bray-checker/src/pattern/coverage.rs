@@ -19,7 +19,7 @@ use bray_symbols::{
 
 use super::check::{PatternChecker, available_dependency, effective_pattern_kind};
 use crate::constant::constant_values_equal;
-use crate::diagnostic::{diagnostic_id, diagnostic_type, expression_span, pattern_span};
+use crate::diagnostic::{diagnostic_type, expression_span, pattern_span};
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView};
 
 impl<C> PatternChecker<'_, '_, C>
@@ -122,14 +122,10 @@ where
             );
 
             self.diagnostics.push(
-                Diagnostic::new(
-                    diagnostic_id(self.diagnostics.len()),
-                    DiagnosticKind::CheckingNonExhaustiveMatch,
-                    SeverityKind::Error,
-                )
-                .with_primary_span(span)
-                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::MatchCoverage, span))
-                .with_arg(DiagnosticArg::pattern_coverage(coverage)),
+                Diagnostic::new(DiagnosticKind::CheckingNonExhaustiveMatch, SeverityKind::Error)
+                    .with_primary_span(span)
+                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::MatchCoverage, span))
+                    .with_arg(DiagnosticArg::pattern_coverage(coverage)),
             );
         }
 
@@ -213,7 +209,7 @@ where
     ) -> Result<(), CheckerQueryError<C::UpstreamError>> {
         let span = pattern_span(self.request, pattern);
 
-        let mut diagnostic = Diagnostic::new(diagnostic_id(self.diagnostics.len()), kind, SeverityKind::Warning)
+        let mut diagnostic = Diagnostic::new(kind, SeverityKind::Warning)
             .with_primary_span(span)
             .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::PatternFailure, span))
             .with_arg(DiagnosticArg::pattern_unreachability(reason));

@@ -1431,8 +1431,7 @@ fn native_nul_guarantees_follow_the_selected_pointer_null_guard() {
                 options,
             )
             .with_standard_library_source_authority(),
-        )
-        .expect("native directory contract must load");
+        );
 
         if valid {
             assert!(
@@ -1821,8 +1820,7 @@ fn returned_tuple_and_array_components_retain_initialized_storage_contracts() {
                 test_source_inputs("consumer", [&consumer_source]),
             )
             .with_dependency_interfaces([dependency]),
-        )
-        .expect("consumer of the initialized-prefix contract must load");
+        );
 
         assert!(
             !consumer.check_diagnostics().has_errors(),
@@ -2777,8 +2775,7 @@ fn built_in_string_and_real_comparisons_satisfy_source_and_imported_generic_cons
         CompilationRequest::new(consumer_package, vec![source])
             .with_dependency_interfaces([dependency])
             .with_standard_library_source_authority(),
-    )
-    .unwrap_or_else(|error| panic!("consumer compilation must load: {error:?}"));
+    );
 
     assert!(
         consumer.check_diagnostics().is_empty(),
@@ -3187,8 +3184,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
     let request = CompilationRequest::with_options(consumer_package, vec![source], options)
         .with_dependency_interfaces([dependency]);
 
-    let consumer =
-        Compilation::load(request).unwrap_or_else(|error| panic!("consumer compilation must load: {error:?}"));
+    let consumer = Compilation::load(request);
 
     assert!(
         consumer.imported_diagnostics().is_empty(),

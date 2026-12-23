@@ -2,8 +2,8 @@ use bray_bound_tree::{BoundBlockItem, BoundUnit, BoundUnitKey, CheckedExpression
 use bray_checker::CheckerRequestContext;
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticResult, DiagnosticSourceEdit, DiagnosticSuggestion,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticResult, DiagnosticSourceEdit, DiagnosticSuggestion,
     DiagnosticSuggestionApplicability, DiagnosticSuggestionKind, SeverityKind,
 };
 use bray_source::SourceSpan;
@@ -126,16 +126,12 @@ impl Compilation {
                 let actual = bray_checker::diagnostic_type(&context, ty)?;
 
                 diagnostics.add(
-                    Diagnostic::new(
-                        DiagnosticId::new(span.start().bytes()),
-                        DiagnosticKind::CheckingIgnoredExpressionResult,
-                        SeverityKind::Warning,
-                    )
-                    .with_primary_span(span)
-                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::IgnoredExpressionResult, span))
-                    .with_arg(DiagnosticArg::actual_type(actual))
-                    .with_note(DiagnosticNote::new(DiagnosticNoteKind::ExplicitDiscardAcknowledgesResult))
-                    .with_suggestion(discard_suggestion(&syntax, &expression)),
+                    Diagnostic::new(DiagnosticKind::CheckingIgnoredExpressionResult, SeverityKind::Warning)
+                        .with_primary_span(span)
+                        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::IgnoredExpressionResult, span))
+                        .with_arg(DiagnosticArg::actual_type(actual))
+                        .with_note(DiagnosticNote::new(DiagnosticNoteKind::ExplicitDiscardAcknowledgesResult))
+                        .with_suggestion(discard_suggestion(&syntax, &expression)),
                 );
             }
         }

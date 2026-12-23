@@ -133,7 +133,5 @@ impl<'project> ProjectCompiler<'project> {
 }
 
 pub(super) fn storage_diagnostics(error: bray_emitter::StorageError) -> DiagnosticBag {
-    DiagnosticBag::single(
-        error.into_diagnostic(bray_diagnostics::DiagnosticId::new(0), bray_diagnostics::SeverityKind::Error),
-    )
+    DiagnosticBag::single(error.into_diagnostic(bray_diagnostics::SeverityKind::Error))
 }

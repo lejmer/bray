@@ -1,6 +1,6 @@
 use bray_codegen::{ArtifactDigest, ArtifactDigestAlgorithm};
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArgName, DiagnosticArgValue, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind,
+    Diagnostic, DiagnosticArgName, DiagnosticArgValue, DiagnosticBag, DiagnosticKind, SeverityKind,
 };
 use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -337,7 +337,6 @@ fn prior_error_diagnostics_discard_a_completed_generation() {
     assert!(outcome.generation().is_some());
 
     let prior = DiagnosticBag::single(Diagnostic::new(
-        DiagnosticId::new(0),
         DiagnosticKind::CodegenBackendLibraryFailed,
         SeverityKind::Error,
     ));

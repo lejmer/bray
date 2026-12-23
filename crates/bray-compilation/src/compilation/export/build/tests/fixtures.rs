@@ -175,7 +175,7 @@ pub(super) fn compilation_from_sources_for_product_with_platform_services_and_wo
         None => request,
     };
 
-    Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"))
+    Compilation::load(request)
 }
 
 pub(super) use crate::test_support::source_constant_value;
@@ -228,5 +228,5 @@ pub(super) fn standard_library_compilation_with_options(
         .with_standard_library_source_authority()
         .with_package_interface_export(export);
 
-    Compilation::load(request).unwrap_or_else(|error| panic!("standard-library compilation must load: {error:?}"))
+    Compilation::load(request)
 }

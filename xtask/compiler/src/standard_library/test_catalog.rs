@@ -75,8 +75,7 @@ impl SourceTestInventory {
         )
         .with_standard_library_source_authority();
 
-        let compilation =
-            Compilation::load(request).map_err(|error| failure(format!("could not load source facts: {error:?}")))?;
+        let compilation = Compilation::load(request);
 
         let inventory = Self::from_compilation(&compilation, product.identity().clone())?;
 
@@ -452,8 +451,7 @@ mod tests {
             package,
             sources,
             CompilationOptions::new(WorkerBudget::default(), ProductKind::Test, SelectedTarget::for_native(target)),
-        ))
-        .expect("source compilation loads");
+        ));
 
         (compilation, product)
     }

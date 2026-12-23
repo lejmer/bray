@@ -3,8 +3,8 @@ use std::path::Path;
 
 use bray_base::{FileReplacementMode, StagedFile};
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticSnippet, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticBag, DiagnosticIoErrorKind, DiagnosticKind, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticSnippet, SeverityKind,
 };
 use bray_project::{
     PACKAGE_MANIFEST_FILE_NAME, ProjectLoadError, WORKSPACE_MANIFEST_FILE_NAME, canonicalize_package_manifest,
@@ -219,13 +219,9 @@ fn publication_failed(path: &Path, kind: io::ErrorKind) -> DiagnosticBag {
 }
 
 fn invalid_identity(identity: DiagnosticSnippet) -> DiagnosticBag {
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::ProjectInitializationIdentityInvalid,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, identity))
-    .with_note(DiagnosticNote::new(DiagnosticNoteKind::PackageIdentityMustBeValid));
+    let diagnostic = Diagnostic::new(DiagnosticKind::ProjectInitializationIdentityInvalid, SeverityKind::Error)
+        .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, identity))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::PackageIdentityMustBeValid));
 
     DiagnosticBag::single(diagnostic)
 }
@@ -255,10 +251,9 @@ fn diagnostic<const ARGUMENT_COUNT: usize>(
     kind: DiagnosticKind,
     arguments: [DiagnosticArg; ARGUMENT_COUNT],
 ) -> DiagnosticBag {
-    let diagnostic = arguments.into_iter().fold(
-        Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error),
-        Diagnostic::with_arg,
-    );
+    let diagnostic = arguments
+        .into_iter()
+        .fold(Diagnostic::new(kind, SeverityKind::Error), Diagnostic::with_arg);
 
     DiagnosticBag::single(diagnostic)
 }

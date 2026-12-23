@@ -901,7 +901,7 @@ fn dependency_reexports_keep_the_defining_visibility_and_identity() {
     .with_dependency_interfaces([super::fixtures::execution_dependency(&provider)])
     .with_package_interface_export(PackageInterfaceExportRequest::new(identity, InterfaceLanguageRevision::new(0)));
 
-    let proxy = Compilation::load(request).expect("fixture input must load");
+    let proxy = Compilation::load(request);
 
     assert!(proxy.check_diagnostics().is_empty(), "{:?}", proxy.check_diagnostics());
 

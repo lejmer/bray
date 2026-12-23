@@ -4,16 +4,14 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use bray_base::write_file_atomically;
-use bray_compilation::{Compilation, CompilationLoadError, CompilationProfileReport, CompilationRequest};
-use bray_diagnostics::{
-    Diagnostic, DiagnosticArtifactKind, DiagnosticBag, DiagnosticId, DiagnosticProjectCommandFailure,
-};
+use bray_compilation::{Compilation, CompilationProfileReport, CompilationRequest};
+use bray_diagnostics::{Diagnostic, DiagnosticArtifactKind, DiagnosticBag, DiagnosticProjectCommandFailure};
 use bray_messages::DiagnosticRenderer;
 use bray_tooling::{
     InspectionError, InspectionOutput, OutputFormat, ProductCompilationInputs, SourceInputError,
-    exit_code_from_diagnostics, load_compilation, render_bound_inspection, render_declaration_inspection,
-    render_lowered_inspection, render_mir_inspection, render_source_inspection, render_symbol_inspection,
-    render_syntax_inspection, render_token_inspection, source_inputs_from_file_arguments,
+    exit_code_from_diagnostics, render_bound_inspection, render_declaration_inspection, render_lowered_inspection,
+    render_mir_inspection, render_source_inspection, render_symbol_inspection, render_syntax_inspection,
+    render_token_inspection, source_inputs_from_file_arguments,
 };
 
 use crate::command::{DriverCommand, DriverCommandKind, DriverInvocation, DriverOptions};
@@ -357,10 +355,7 @@ fn run_check_command(
     output_format: OutputFormat,
     product: &bray_symbols::ProductIdentity,
 ) -> DriverRunResult {
-    let compilation = match load_compilation(request) {
-        Ok(compilation) => compilation,
-        Err(error) => return compilation_load_failure_result(error, output_format),
-    };
+    let compilation = Compilation::load(request);
 
     let mut diagnostics = compilation.check_diagnostics().clone();
 
@@ -368,24 +363,19 @@ fn run_check_command(
         return diagnostic_result_from_compilation(compilation, diagnostics, output_format).with_only_memory();
     };
 
-    if !diagnostics.has_errors() {
-        let diagnostic_id = DiagnosticId::from_index(diagnostics.len());
+    if !diagnostics.has_errors()
+        && let Err(error) = publish_package_interface(&compilation, &path, product)
+    {
+        diagnostics.add_range(error);
 
-        if let Err(error) = publish_package_interface(&compilation, &path, diagnostic_id, product) {
-            diagnostics.add_range(error);
-
-            return driver_result_from_compilation(compilation, diagnostics, output_format, ExitCode::FAILURE);
-        }
+        return driver_result_from_compilation(compilation, diagnostics, output_format, ExitCode::FAILURE);
     }
 
     diagnostic_result_from_compilation(compilation, diagnostics, output_format)
 }
 
 fn run_inspect_source_command(request: CompilationRequest, output_format: OutputFormat) -> DriverRunResult {
-    let compilation = match load_compilation(request) {
-        Ok(compilation) => compilation,
-        Err(error) => return compilation_load_failure_result(error, output_format),
-    };
+    let compilation = Compilation::load(request);
 
     if !compilation.source_diagnostics().is_empty() {
         let diagnostics = compilation.source_diagnostics().clone();
@@ -412,10 +402,7 @@ fn run_inspection_command(
     output_format: OutputFormat,
     render: impl FnOnce(&Compilation, OutputFormat) -> Result<InspectionOutput, InspectionError>,
 ) -> DriverRunResult {
-    let compilation = match load_compilation(request) {
-        Ok(compilation) => compilation,
-        Err(error) => return compilation_load_failure_result(error, output_format),
-    };
+    let compilation = Compilation::load(request);
 
     if !compilation.source_diagnostics().is_empty() {
         let diagnostics = compilation.source_diagnostics().clone();
@@ -454,10 +441,6 @@ pub(super) fn driver_result_from_compilation(
     DriverRunResult::with_compilation(exit_code, diagnostics, output_format, compilation)
 }
 
-fn compilation_load_failure_result(error: CompilationLoadError, output_format: OutputFormat) -> DriverRunResult {
-    DriverRunResult::new(ExitCode::FAILURE, DiagnosticBag::single(error.diagnostic()), output_format)
-}
-
 fn inspection_failure_result(error: InspectionError, output_format: OutputFormat) -> DriverRunResult {
     project_command_failure_result(DiagnosticProjectCommandFailure::Inspection(error), output_format)
 }
@@ -466,7 +449,7 @@ fn project_command_failure_result(
     failure: DiagnosticProjectCommandFailure,
     output_format: OutputFormat,
 ) -> DriverRunResult {
-    let diagnostic = failure.diagnostic(DiagnosticId::new(0));
+    let diagnostic = failure.diagnostic();
 
     DriverRunResult::new(ExitCode::FAILURE, DiagnosticBag::single(diagnostic), output_format)
 }
@@ -534,7 +517,6 @@ pub(super) fn compilation_request(
 fn publish_package_interface(
     compilation: &Compilation,
     destination: &Path,
-    diagnostic_id: DiagnosticId,
     product: &bray_symbols::ProductIdentity,
 ) -> Result<(), DiagnosticBag> {
     use bray_compilation::ProductEmissionErrorKind;
@@ -559,13 +541,8 @@ fn publish_package_interface(
     )
     .map_err(|error| failure(ProductEmissionErrorKind::from(error)))?;
 
-    publish_artifact(
-        DiagnosticArtifactKind::PackageInterface,
-        destination,
-        artifact.bytes(),
-        diagnostic_id,
-    )
-    .map_err(|diagnostic| DiagnosticBag::single(*diagnostic))?;
+    publish_artifact(DiagnosticArtifactKind::PackageInterface, destination, artifact.bytes())
+        .map_err(|diagnostic| DiagnosticBag::single(*diagnostic))?;
 
     implementation
         .verify_all()
@@ -578,19 +555,13 @@ fn publish_package_interface(
         &implementation_destination,
         &implementation
             .shared_bytes()
-            .map_err(|error| DiagnosticBag::single(error.into_diagnostic(diagnostic_id)))?,
-        diagnostic_id,
+            .map_err(|error| DiagnosticBag::single(error.into_diagnostic()))?,
     )
     .map_err(|diagnostic| DiagnosticBag::single(*diagnostic))
 }
-fn publish_artifact(
-    artifact: DiagnosticArtifactKind,
-    destination: &Path,
-    bytes: &[u8],
-    diagnostic_id: DiagnosticId,
-) -> Result<(), Box<Diagnostic>> {
+fn publish_artifact(artifact: DiagnosticArtifactKind, destination: &Path, bytes: &[u8]) -> Result<(), Box<Diagnostic>> {
     write_file_atomically(destination, bytes)
-        .map_err(|error| Box::new(artifact_write_failure(diagnostic_id, artifact, destination, error.kind())))
+        .map_err(|error| Box::new(artifact_write_failure(artifact, destination, error.kind())))
 }
 
 fn invalid_invocation(error: crate::command::DriverCliError) -> DriverRunResult {
@@ -744,18 +715,12 @@ mod tests {
             ProductIdentity::try_new(package.clone(), "library").expect("fixture product identity must be valid");
 
         let compilation =
-            bray_compilation::Compilation::load(bray_compilation::CompilationRequest::new(package, Vec::new()))
-                .expect("fixture input must load");
+            bray_compilation::Compilation::load(bray_compilation::CompilationRequest::new(package, Vec::new()));
 
         let destination = TemporaryFile::write("output.brayi", b"unchanged");
 
-        let diagnostics = super::publish_package_interface(
-            &compilation,
-            destination.path(),
-            bray_diagnostics::DiagnosticId::new(0),
-            &product,
-        )
-        .expect_err("failed interface publication must retain diagnostics");
+        let diagnostics = super::publish_package_interface(&compilation, destination.path(), &product)
+            .expect_err("failed interface publication must retain diagnostics");
 
         assert!(
             diagnostics
@@ -787,7 +752,6 @@ mod tests {
             bray_diagnostics::DiagnosticArtifactKind::PackageImplementation,
             &destination,
             b"payload",
-            bray_diagnostics::DiagnosticId::new(0),
         )
         .expect_err("a destination without a parent directory must fail");
 

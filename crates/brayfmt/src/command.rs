@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use bray_diagnostics::{
-    DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
+    DiagnosticBag, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
 };
 use bray_formatter::{FormatMode, FormatterConfiguration};
 use bray_messages::DiagnosticRenderer;
@@ -124,7 +124,7 @@ fn stream_failure(operation: DiagnosticProjectOperation, error: &io::Error) -> D
             operation,
             error: DiagnosticIoErrorKind::from(error.kind()),
         }
-        .diagnostic(DiagnosticId::new(0)),
+        .diagnostic(),
     )
 }
 

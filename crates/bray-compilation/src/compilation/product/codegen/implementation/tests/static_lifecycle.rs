@@ -728,7 +728,7 @@ fn a_build_reports_a_static_whose_type_is_not_disposable() {
         CompilationOptions::new(WorkerBudget::serial(), ProductKind::Executable, SelectedTarget::baseline()),
     );
 
-    let compilation = crate::Compilation::load_with_codegen(request, codegen).expect("the test compilation loads");
+    let compilation = crate::Compilation::load_with_codegen(request, codegen);
 
     let archive = TemporaryFile::write("libbray_runtime.a", b"!<arch>\n");
     let runtime = runtime_artifact(&compilation, archive.path());

@@ -13,7 +13,7 @@ use bray_symbols::{
 };
 use bray_target::TargetAtomicRepresentation;
 
-use crate::diagnostic::{diagnostic_id, expression_span};
+use crate::diagnostic::expression_span;
 use crate::{CheckerOutcome, CheckerRequestContext, CheckerUnitView};
 
 pub(crate) const fn atomic_hook(hook: ImplementationHook) -> bool {
@@ -455,14 +455,10 @@ where
     let span = expression_span(request, expression);
 
     diagnostics.add(
-        Diagnostic::new(
-            diagnostic_id(diagnostics.len()),
-            DiagnosticKind::CheckingInvalidAtomicMemoryOrder,
-            SeverityKind::Error,
-        )
-        .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::MemoryOperationFailure, span))
-        .with_arg(DiagnosticArg::memory_operation(operation)),
+        Diagnostic::new(DiagnosticKind::CheckingInvalidAtomicMemoryOrder, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::MemoryOperationFailure, span))
+            .with_arg(DiagnosticArg::memory_operation(operation)),
     );
 
     Ok(())

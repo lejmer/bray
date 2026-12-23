@@ -1,6 +1,6 @@
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    Diagnostic, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
     DiagnosticNoteKind, DiagnosticResult, SeverityKind,
 };
 use bray_source::SourceSpan;
@@ -134,12 +134,8 @@ fn directive_argument_is_malformed(syntax: &DirectiveArgumentSyntax) -> bool {
 
 /// Creates the diagnostic for one malformed directive argument surface.
 pub fn malformed_directive_argument_diagnostic(span: SourceSpan) -> Diagnostic {
-    Diagnostic::new(
-        DiagnosticId::new(span.range().start().bytes()),
-        DiagnosticKind::BindingMalformedDirectiveArgument,
-        SeverityKind::Error,
-    )
-    .with_primary_span(span)
-    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::DirectiveArgument, span))
-    .with_note(DiagnosticNote::new(DiagnosticNoteKind::DirectiveArgumentMustHaveCompleteForm))
+    Diagnostic::new(DiagnosticKind::BindingMalformedDirectiveArgument, SeverityKind::Error)
+        .with_primary_span(span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::DirectiveArgument, span))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::DirectiveArgumentMustHaveCompleteForm))
 }

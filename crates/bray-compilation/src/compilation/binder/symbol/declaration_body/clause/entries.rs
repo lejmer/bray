@@ -206,7 +206,7 @@ fn unmarked_trusted_predicates(
     };
 
     use bray_diagnostics::{
-        Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
+        Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
         DiagnosticNote, DiagnosticNoteKind, SeverityKind,
     };
 
@@ -303,15 +303,11 @@ fn unmarked_trusted_predicates(
             .expect("a selected predicate has a name");
 
         diagnostics.add(
-            Diagnostic::new(
-                DiagnosticId::new(span.start().bytes()),
-                DiagnosticKind::CheckingTrustedPredicateNotMarked,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
-            .with_arg(DiagnosticArg::declaration_name(DiagnosticName::of(&name)))
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::MarkTrustedPredicate)),
+            Diagnostic::new(DiagnosticKind::CheckingTrustedPredicateNotMarked, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
+                .with_arg(DiagnosticArg::declaration_name(DiagnosticName::of(&name)))
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::MarkTrustedPredicate)),
         );
     }
 

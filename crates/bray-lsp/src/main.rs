@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use bray_compilation::WorkerBudget;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
-    DiagnosticProjectCommandFailure, DiagnosticProjectOperation, DiagnosticProjectSelectionProblem, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticIoErrorKind, DiagnosticKind, DiagnosticProjectCommandFailure,
+    DiagnosticProjectOperation, DiagnosticProjectSelectionProblem, SeverityKind,
 };
 use bray_lsp::LanguageServer;
 use bray_messages::DiagnosticRenderer;
@@ -63,16 +63,11 @@ fn main() -> ExitCode {
     let Some(target) = target else {
         return write_failure(
             DiagnosticBag::single(
-                Diagnostic::new(
-                    DiagnosticId::new(0),
-                    DiagnosticKind::ProjectCommandSelectionInvalid,
-                    SeverityKind::Error,
-                )
-                .with_arg(DiagnosticArg::project_selection_problem(
-                    DiagnosticProjectSelectionProblem::UnknownTarget(bray_diagnostics::DiagnosticSnippet::of(
-                        &cli.target,
+                Diagnostic::new(DiagnosticKind::ProjectCommandSelectionInvalid, SeverityKind::Error).with_arg(
+                    DiagnosticArg::project_selection_problem(DiagnosticProjectSelectionProblem::UnknownTarget(
+                        bray_diagnostics::DiagnosticSnippet::of(&cli.target),
                     )),
-                )),
+                ),
             ),
             renderer,
         );
@@ -105,7 +100,7 @@ fn main() -> ExitCode {
                     operation: DiagnosticProjectOperation::LanguageServerProcess,
                     error: DiagnosticIoErrorKind::from(error.kind()),
                 }
-                .diagnostic(DiagnosticId::new(0)),
+                .diagnostic(),
             ),
             renderer,
         ),
@@ -122,7 +117,7 @@ fn workspace_root(workspace: &Path) -> Result<PathBuf, DiagnosticBag> {
                 path: workspace.to_path_buf(),
                 error: DiagnosticIoErrorKind::from(error.kind()),
             }
-            .diagnostic(DiagnosticId::new(0)),
+            .diagnostic(),
         )
     })?;
 
@@ -177,7 +172,7 @@ mod tests {
     use std::path::Path;
 
     use bray_diagnostics::{
-        DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
+        DiagnosticBag, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
     };
 
     use super::workspace_root;
@@ -194,7 +189,7 @@ mod tests {
                     path: Path::new("").to_path_buf(),
                     error: DiagnosticIoErrorKind::from(error.kind()),
                 }
-                .diagnostic(DiagnosticId::new(0))
+                .diagnostic()
             ))
         );
     }

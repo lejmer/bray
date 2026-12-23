@@ -10,8 +10,7 @@ pub(in super::super) fn codegen_compilation(
 ) -> (Arc<bray_codegen_llvm::LlvmCodeGenerator>, crate::Compilation) {
     let (backend, codegen) = codegen_configuration();
 
-    let compilation = crate::Compilation::load_with_codegen(request, codegen)
-        .unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
+    let compilation = crate::Compilation::load_with_codegen(request, codegen);
 
     assert!(
         compilation.check_diagnostics().is_empty(),

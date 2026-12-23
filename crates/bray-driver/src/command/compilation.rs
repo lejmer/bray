@@ -2,8 +2,7 @@ use std::path::{Path, PathBuf};
 
 use bray_base::NonEmptySharedStr;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticProjectSelectionProblem,
-    SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticProjectSelectionProblem, SeverityKind,
 };
 use bray_messages::command_help as help;
 use bray_package_interface::{InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationPolicy};
@@ -368,12 +367,8 @@ fn parse_platform_service_binding(value: &str) -> Option<PlatformServiceBinding>
 
 fn invalid_selection(problem: DiagnosticProjectSelectionProblem) -> DiagnosticBag {
     DiagnosticBag::single(
-        Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::ProjectCommandSelectionInvalid,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::project_selection_problem(problem)),
+        Diagnostic::new(DiagnosticKind::ProjectCommandSelectionInvalid, SeverityKind::Error)
+            .with_arg(DiagnosticArg::project_selection_problem(problem)),
     )
 }
 

@@ -12,7 +12,7 @@ use crate::constant::{
     ConstantEvaluationLimits, ConstantLiteralError, check_byte_string_literal, check_constant_literal,
     check_negated_integer_operand_literal, literal_diagnostic_kind,
 };
-use crate::diagnostic::{diagnostic_id, diagnostic_type, expression_span};
+use crate::diagnostic::{diagnostic_type, expression_span};
 use crate::representation::type_representation;
 use crate::unit::assert_unit_inputs;
 use crate::{CheckerOutcome, CheckerQueryError, CheckerRequestContext, CheckerUnitView};
@@ -86,13 +86,9 @@ where
                 Err(error) => {
                     let span = expression_span(request, expression);
 
-                    let mut produced = Diagnostic::new(
-                        diagnostic_id(diagnostics.len()),
-                        literal_diagnostic_kind(error),
-                        SeverityKind::Error,
-                    )
-                    .with_primary_span(span)
-                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidConstantExpression, span));
+                    let mut produced = Diagnostic::new(literal_diagnostic_kind(error), SeverityKind::Error)
+                        .with_primary_span(span)
+                        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidConstantExpression, span));
 
                     produced = match error {
                         ConstantLiteralError::Invalid => produced

@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticResult,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticResult,
     DiagnosticStoredTypeProblem, SeverityKind,
 };
 use bray_source::SourceSpan;
@@ -647,34 +647,23 @@ where
             return Ok(());
         };
 
-        let id = u32::try_from(self.diagnostics.len()).unwrap_or(u32::MAX);
-
         self.diagnostics.add(
-            Diagnostic::new(
-                DiagnosticId::new(id),
-                DiagnosticKind::CheckingRangeElementTypeMustBeInteger,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidRangeElementType, span))
-            .with_arg(DiagnosticArg::actual_type(actual)),
+            Diagnostic::new(DiagnosticKind::CheckingRangeElementTypeMustBeInteger, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidRangeElementType, span))
+                .with_arg(DiagnosticArg::actual_type(actual)),
         );
 
         Ok(())
     }
 
     fn add_invalid_stored_type_diagnostic(&mut self, span: SourceSpan, problem: DiagnosticStoredTypeProblem) {
-        let id = u32::try_from(self.diagnostics.len()).unwrap_or(u32::MAX);
-
-        self.diagnostics
-            .add(super::invalid_stored_type_diagnostic(DiagnosticId::new(id), span, problem));
+        self.diagnostics.add(super::invalid_stored_type_diagnostic(span, problem));
     }
 
     fn add_growing_type_diagnostic(&mut self, span: SourceSpan) {
-        let id = u32::try_from(self.diagnostics.len()).unwrap_or(u32::MAX);
-
         self.diagnostics.add(
-            Diagnostic::new(DiagnosticId::new(id), DiagnosticKind::CheckingGrowingType, SeverityKind::Error)
+            Diagnostic::new(DiagnosticKind::CheckingGrowingType, SeverityKind::Error)
                 .with_primary_span(span)
                 .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::GrowingType, span))
                 .with_note(DiagnosticNote::new(DiagnosticNoteKind::ContainSameOrSmallerTypes)),
@@ -682,19 +671,13 @@ where
     }
 
     fn add_recursive_representation_diagnostic(&mut self, primary_span: SourceSpan, cycle: &RepresentationCycle) {
-        let id = u32::try_from(self.diagnostics.len()).unwrap_or(u32::MAX);
-
-        let mut diagnostic = Diagnostic::new(
-            DiagnosticId::new(id),
-            DiagnosticKind::CheckingRecursiveTypeRepresentation,
-            SeverityKind::Error,
-        )
-        .with_primary_span(primary_span)
-        .with_label(DiagnosticLabel::primary(
-            DiagnosticLabelKind::InvalidTypeRepresentationContract,
-            primary_span,
-        ))
-        .with_note(DiagnosticNote::new(DiagnosticNoteKind::StoreRecursiveFieldIndirectly));
+        let mut diagnostic = Diagnostic::new(DiagnosticKind::CheckingRecursiveTypeRepresentation, SeverityKind::Error)
+            .with_primary_span(primary_span)
+            .with_label(DiagnosticLabel::primary(
+                DiagnosticLabelKind::InvalidTypeRepresentationContract,
+                primary_span,
+            ))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::StoreRecursiveFieldIndirectly));
 
         for location in cycle.locations.iter().copied().filter(|location| *location != primary_span) {
             diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(

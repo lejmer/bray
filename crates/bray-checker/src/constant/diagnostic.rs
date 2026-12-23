@@ -97,7 +97,6 @@ impl ConstantDiagnostic {
     pub(super) fn render<C: crate::CheckerRequestContext + ?Sized>(
         self,
         context: &C,
-        id: bray_diagnostics::DiagnosticId,
         span: Option<SourceSpan>,
         result_type: impl FnOnce() -> Result<bray_symbols::TypeId, crate::CheckerQueryError<C::UpstreamError>>,
     ) -> Result<Diagnostic, crate::CheckerQueryError<C::UpstreamError>> {
@@ -106,10 +105,10 @@ impl ConstantDiagnostic {
         };
 
         if let Self::InvalidExpression(Some(category)) = self {
-            return Ok(invalid_expression_diagnostic(id, span, category, false));
+            return Ok(invalid_expression_diagnostic(span, category, false));
         }
 
-        let mut diagnostic = Diagnostic::new(id, self.kind(), SeverityKind::Error);
+        let mut diagnostic = Diagnostic::new(self.kind(), SeverityKind::Error);
 
         // The caller anchors a contract failure at its call.
         let span = if matches!(self, Self::Precondition { .. }) {
@@ -263,7 +262,6 @@ pub(crate) const fn diagnostic_operation(operation: BoundOperator) -> Diagnostic
 /// Reports a constant expression in a written type whose value depends on that same type.
 pub fn constant_cycle_diagnostic(span: SourceSpan) -> Diagnostic {
     Diagnostic::new(
-        bray_diagnostics::DiagnosticId::new(span.start().bytes()),
         DiagnosticKind::CheckingCyclicConstantDefinition,
         bray_diagnostics::SeverityKind::Error,
     )
@@ -278,7 +276,6 @@ pub fn constant_cycle_diagnostic(span: SourceSpan) -> Diagnostic {
 }
 
 fn invalid_expression_diagnostic(
-    id: bray_diagnostics::DiagnosticId,
     span: Option<SourceSpan>,
     category: bray_diagnostics::DiagnosticExpressionCategory,
     in_default: bool,
@@ -291,7 +288,6 @@ fn invalid_expression_diagnostic(
     };
 
     let mut diagnostic = Diagnostic::new(
-        id,
         DiagnosticKind::CheckingInvalidConstantExpression,
         bray_diagnostics::SeverityKind::Error,
     )
@@ -311,11 +307,7 @@ fn invalid_expression_diagnostic(
 }
 
 /// Reports a checked initializer's eligibility failure at its most specific source expression.
-pub fn constant_eligibility_diagnostic(
-    id: bray_diagnostics::DiagnosticId,
-    unit: &bray_bound_tree::BoundUnit,
-    cause: SourceSpan,
-) -> Diagnostic {
+pub fn constant_eligibility_diagnostic(unit: &bray_bound_tree::BoundUnit, cause: SourceSpan) -> Diagnostic {
     use bray_bound_tree::{AnyBoundNodeId, BoundWalkControl, BoundWalkEvent};
 
     let mut expression = None;
@@ -350,7 +342,7 @@ pub fn constant_eligibility_diagnostic(
     );
 
     let in_default = unit.key().kind() == bray_bound_tree::BoundUnitKind::RuntimeDefault;
-    let mut diagnostic = invalid_expression_diagnostic(id, Some(span), category, in_default);
+    let mut diagnostic = invalid_expression_diagnostic(Some(span), category, in_default);
 
     if span != cause {
         diagnostic = diagnostic.with_label(bray_diagnostics::DiagnosticLabel::secondary(

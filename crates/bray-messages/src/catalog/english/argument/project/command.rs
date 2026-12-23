@@ -292,12 +292,6 @@ pub(crate) fn format_english_project_command_failure(
             "could not {} because its compact count range was exceeded",
             format_english_project_operation(*operation)
         ),
-        Failure::CompilationDiagnosticCapacityExceeded { count } => format!(
-            "could not load the compilation because {count} diagnostics already occupy every compact diagnostic identity"
-        ),
-        Failure::CompilationDiagnosticCountUnrepresentable => String::from(
-            "could not load the compilation because the host diagnostic count exceeds the compiler protocol range",
-        ),
         Failure::Inspection(failure) => format!(
             "could not construct the compiler inspection report because {}",
             format_english_inspection_failure(failure)

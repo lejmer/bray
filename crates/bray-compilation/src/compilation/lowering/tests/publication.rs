@@ -23,7 +23,7 @@ fn lowering_results_are_computed_lazily_and_published_once() {
     let request = lowering_request(LOWERING_SOURCE, 0, CompilationOptions::default())
         .with_profile(CompilationProfileConfiguration::new(CompilationProfileMode::Summary));
 
-    let compilation = Compilation::load(request).expect("the profiled source must load");
+    let compilation = Compilation::load(request);
     let key = source_callable_body_key(&compilation);
 
     assert_eq!(compilation.state.lowered_units.is_published(&key), Ok(false));
@@ -194,13 +194,11 @@ fn updated_snapshots_reuse_only_target_and_source_compatible_mir() {
 
     let parallel = WorkerBudget::new(2).unwrap_or_else(|error| panic!("parallel worker budget must build: {error:?}"));
 
-    let worker_update = previous
-        .updated(lowering_request(
-            LOWERING_SOURCE,
-            0,
-            CompilationOptions::new(parallel, ProductKind::Library, SelectedTarget::baseline()),
-        ))
-        .unwrap_or_else(|error| panic!("worker-budget update must load: {error:?}"));
+    let worker_update = previous.updated(lowering_request(
+        LOWERING_SOURCE,
+        0,
+        CompilationOptions::new(parallel, ProductKind::Library, SelectedTarget::baseline()),
+    ));
 
     let worker_mir = worker_update
         .lowered_unit(key.clone())
@@ -212,13 +210,11 @@ fn updated_snapshots_reuse_only_target_and_source_compatible_mir() {
 
     let revised_target = SelectedTarget::new(baseline.profile().clone(), RuntimeAbiVersion::new(1, 1));
 
-    let target_update = previous
-        .updated(lowering_request(
-            LOWERING_SOURCE,
-            0,
-            CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, revised_target),
-        ))
-        .unwrap_or_else(|error| panic!("target update must load: {error:?}"));
+    let target_update = previous.updated(lowering_request(
+        LOWERING_SOURCE,
+        0,
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, revised_target),
+    ));
 
     let target_mir = target_update
         .lowered_unit(key)
@@ -226,9 +222,7 @@ fn updated_snapshots_reuse_only_target_and_source_compatible_mir() {
 
     assert!(!Arc::ptr_eq(&previous_mir, &target_mir));
 
-    let source_update = previous
-        .updated(lowering_request(UPDATED_LOWERING_SOURCE, 1, CompilationOptions::default()))
-        .unwrap_or_else(|error| panic!("source update must load: {error:?}"));
+    let source_update = previous.updated(lowering_request(UPDATED_LOWERING_SOURCE, 1, CompilationOptions::default()));
 
     let source_key = source_callable_body_key(&source_update);
 

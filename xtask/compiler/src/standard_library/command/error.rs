@@ -233,7 +233,7 @@ impl fmt::Display for BuildError {
 #[cfg(test)]
 mod tests {
     use bray_diagnostics::{
-        Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind,
+        Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind,
         DiagnosticSourceInput, DiagnosticSourceInputOrigin, SeverityKind,
     };
     use bray_source::{SourceInputKind, SourceStore, TextSize};
@@ -243,7 +243,7 @@ mod tests {
 
     #[test]
     fn compilation_failure_retains_cause_and_structured_diagnostics() {
-        let diagnostic = Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error)
+        let diagnostic = Diagnostic::new(DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error)
             .with_arg(DiagnosticArg::source_input(DiagnosticSourceInput::new(
                 0,
                 SourceInputKind::File,

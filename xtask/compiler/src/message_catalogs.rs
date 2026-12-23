@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use bray_diagnostics::{DiagnosticBag, DiagnosticId};
+use bray_diagnostics::DiagnosticBag;
 use bray_messages::{DiagnosticLocale, MessageCatalogExport, TranslationProgress};
 use bray_source::SourceStore;
 
@@ -54,9 +54,7 @@ fn export(directory: &Path, locales: Vec<DiagnosticLocale>) -> Result<Vec<Transl
     let export = MessageCatalogExport::new(directory, locales).map_err(|failure| {
         failure_detail(
             format!("could not export messages to {}", directory.display()),
-            [&DiagnosticBag::single(
-                failure.diagnostic(DiagnosticId::new(0)),
-            )],
+            [&DiagnosticBag::single(failure.diagnostic())],
             &SourceStore::default(),
         )
     })?;

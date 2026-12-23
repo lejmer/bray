@@ -6,8 +6,8 @@ use std::sync::Arc;
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{BoundUnitKey, CheckedTemplateKind, SemanticSelection};
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticResult, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticResult, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -95,16 +95,12 @@ fn bind_static_instance_template(
         let span = SourceSpan::new(directive.syntax().source_id(), directive.syntax().range());
 
         diagnostics.add(
-            Diagnostic::new(
-                DiagnosticId::new(span.start().bytes()),
-                DiagnosticKind::CheckingThreadLocalStaticUnavailable,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidDeclaration, span))
-            .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(
-                &context.compilation().requested_target().profile().identity(),
-            ))),
+            Diagnostic::new(DiagnosticKind::CheckingThreadLocalStaticUnavailable, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidDeclaration, span))
+                .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(
+                    &context.compilation().requested_target().profile().identity(),
+                ))),
         );
     }
 
@@ -407,7 +403,7 @@ fn static_source_diagnostic(key: &BoundUnitKey, kind: DiagnosticKind, hint: Diag
     let syntax = key.source().syntax();
     let span = SourceSpan::new(syntax.source_id(), syntax.range());
 
-    Diagnostic::new(DiagnosticId::new(span.start().bytes()), kind, SeverityKind::Error)
+    Diagnostic::new(kind, SeverityKind::Error)
         .with_primary_span(span)
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidConstantExpression, span))
         .with_note(DiagnosticNote::new(hint))

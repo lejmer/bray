@@ -1,74 +1,26 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind,
-    DiagnosticProjectCommandFailure, DiagnosticSourceInput, DiagnosticSourceInputOrigin, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticSourceInput,
+    DiagnosticSourceInputOrigin, SeverityKind,
 };
 use bray_source::{SourceInput, SourceInputKind, SourceLoadError, SourceUtf8Error, TextSizeOverflow};
 use bray_symbols::PackageIdentity;
 
 use crate::PackageSourceAuthority;
 
-/// Error returned when loading durable compilation state.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub enum CompilationLoadError {
-    /// The compiler cannot assign another compact diagnostic ID.
-    TooManyDiagnostics {
-        /// Number of diagnostics already assigned.
-        count: usize,
-    },
-}
-
-impl std::fmt::Display for CompilationLoadError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::TooManyDiagnostics { count } => {
-                write!(formatter, "cannot assign a diagnostic after {count} diagnostics")
-            }
-        }
-    }
-}
-
-impl std::error::Error for CompilationLoadError {}
-
-impl CompilationLoadError {
-    /// Converts this terminal load failure into a locale-neutral diagnostic.
-    pub fn diagnostic(self) -> Diagnostic {
-        let failure = match self {
-            Self::TooManyDiagnostics { count } => match u64::try_from(count) {
-                Ok(count) => DiagnosticProjectCommandFailure::CompilationDiagnosticCapacityExceeded { count },
-                Err(_) => DiagnosticProjectCommandFailure::CompilationDiagnosticCountUnrepresentable,
-            },
-        };
-
-        failure.diagnostic(DiagnosticId::new(0))
-    }
-}
-
-pub(super) fn next_diagnostic_id(diagnostics: &DiagnosticBag) -> Result<DiagnosticId, CompilationLoadError> {
-    let raw = match u32::try_from(diagnostics.len()) {
-        Ok(raw) => raw,
-        Err(_) => {
-            return Err(CompilationLoadError::TooManyDiagnostics { count: diagnostics.len() });
-        }
-    };
-
-    Ok(DiagnosticId::new(raw))
-}
-
-pub(super) fn missing_source_input_diagnostic(id: DiagnosticId) -> Diagnostic {
-    Diagnostic::new(id, DiagnosticKind::RequestMissingSourceInput, SeverityKind::Error)
+pub(super) fn missing_source_input_diagnostic() -> Diagnostic {
+    Diagnostic::new(DiagnosticKind::RequestMissingSourceInput, SeverityKind::Error)
         .with_arg(DiagnosticArg::source_count(0))
         .with_note(DiagnosticNote::new(DiagnosticNoteKind::SourceInputRequired))
 }
 
-pub(super) fn duplicate_source_input_diagnostic(id: DiagnosticId, context: SourceInputDiagnosticContext) -> Diagnostic {
+pub(super) fn duplicate_source_input_diagnostic(context: SourceInputDiagnosticContext) -> Diagnostic {
     with_source_input_context_args(
-        Diagnostic::new(id, DiagnosticKind::RequestDuplicateSourceInput, SeverityKind::Error),
+        Diagnostic::new(DiagnosticKind::RequestDuplicateSourceInput, SeverityKind::Error),
         context,
     )
 }
 
 pub(super) fn package_source_authority_diagnostic(
-    id: DiagnosticId,
     package: &PackageIdentity,
     authority: PackageSourceAuthority,
 ) -> Diagnostic {
@@ -77,7 +29,7 @@ pub(super) fn package_source_authority_diagnostic(
         PackageSourceAuthority::StandardLibrary => DiagnosticKind::RequestStandardLibraryPackageIdentityRequired,
     };
 
-    Diagnostic::new(id, kind, SeverityKind::Error)
+    Diagnostic::new(kind, SeverityKind::Error)
         .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&package)))
 }
 
@@ -100,15 +52,11 @@ impl SourceInputDiagnosticContext {
     }
 }
 
-pub(super) fn source_load_diagnostic(
-    id: DiagnosticId,
-    context: SourceInputDiagnosticContext,
-    error: SourceLoadError,
-) -> Diagnostic {
+pub(super) fn source_load_diagnostic(context: SourceInputDiagnosticContext, error: SourceLoadError) -> Diagnostic {
     let diagnostic = match error {
-        SourceLoadError::TooManySources { count } => too_many_sources_diagnostic(id, count),
-        SourceLoadError::InvalidUtf8(error) => invalid_utf8_diagnostic(id, error),
-        SourceLoadError::TextTooLarge(error) => text_too_large_diagnostic(id, error),
+        SourceLoadError::TooManySources { count } => too_many_sources_diagnostic(count),
+        SourceLoadError::InvalidUtf8(error) => invalid_utf8_diagnostic(error),
+        SourceLoadError::TextTooLarge(error) => text_too_large_diagnostic(error),
     };
 
     with_source_input_context_args(diagnostic, context)
@@ -118,14 +66,14 @@ fn with_source_input_context_args(diagnostic: Diagnostic, context: SourceInputDi
     diagnostic.with_arg(DiagnosticArg::source_input(context.into_diagnostic_input()))
 }
 
-fn too_many_sources_diagnostic(id: DiagnosticId, count: u64) -> Diagnostic {
-    Diagnostic::new(id, DiagnosticKind::SourceTooManyInputs, SeverityKind::Error)
+fn too_many_sources_diagnostic(count: u64) -> Diagnostic {
+    Diagnostic::new(DiagnosticKind::SourceTooManyInputs, SeverityKind::Error)
         .with_arg(DiagnosticArg::source_count(count))
         .with_note(DiagnosticNote::new(DiagnosticNoteKind::SourceIdsAreCompact))
 }
 
-fn text_too_large_diagnostic(id: DiagnosticId, error: TextSizeOverflow) -> Diagnostic {
-    let mut diagnostic = Diagnostic::new(id, DiagnosticKind::SourceTextTooLarge, SeverityKind::Error)
+fn text_too_large_diagnostic(error: TextSizeOverflow) -> Diagnostic {
+    let mut diagnostic = Diagnostic::new(DiagnosticKind::SourceTextTooLarge, SeverityKind::Error)
         .with_note(DiagnosticNote::new(DiagnosticNoteKind::SourceTextOffsetsAreCompact));
 
     if let Some(byte_count) = DiagnosticArg::byte_count(error.bytes()) {
@@ -135,8 +83,8 @@ fn text_too_large_diagnostic(id: DiagnosticId, error: TextSizeOverflow) -> Diagn
     diagnostic
 }
 
-fn invalid_utf8_diagnostic(id: DiagnosticId, error: SourceUtf8Error) -> Diagnostic {
-    let mut diagnostic = Diagnostic::new(id, DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error)
+fn invalid_utf8_diagnostic(error: SourceUtf8Error) -> Diagnostic {
+    let mut diagnostic = Diagnostic::new(DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error)
         .with_arg(DiagnosticArg::text_offset(error.valid_up_to()))
         .with_note(DiagnosticNote::new(DiagnosticNoteKind::SourceMustBeUtf8));
 
@@ -156,8 +104,8 @@ fn invalid_utf8_byte_count(error: SourceUtf8Error) -> Option<DiagnosticArg> {
 #[cfg(test)]
 mod tests {
     use bray_diagnostics::{
-        DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticBag, DiagnosticId, DiagnosticKind,
-        DiagnosticNote, DiagnosticNoteKind, DiagnosticSourceInput, DiagnosticSourceInputOrigin,
+        DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticBag, DiagnosticKind, DiagnosticNote,
+        DiagnosticNoteKind, DiagnosticSourceInput, DiagnosticSourceInputOrigin,
     };
     use bray_source::{SourceInputKind, SourceLoadError, SourceUtf8Error, TextSize, TextSizeOverflow};
 
@@ -166,7 +114,6 @@ mod tests {
     #[test]
     fn source_load_errors_convert_to_source_diagnostics() {
         let too_many = source_load_diagnostic(
-            DiagnosticId::new(7),
             SourceInputDiagnosticContext {
                 input_index: 9,
                 kind: SourceInputKind::VirtualText,
@@ -196,7 +143,6 @@ mod tests {
         );
 
         let too_large = source_load_diagnostic(
-            DiagnosticId::new(8),
             SourceInputDiagnosticContext {
                 input_index: 3,
                 kind: SourceInputKind::LspOpenDocument,
@@ -227,7 +173,6 @@ mod tests {
         }
 
         let invalid_utf8 = source_load_diagnostic(
-            DiagnosticId::new(9),
             SourceInputDiagnosticContext {
                 input_index: 4,
                 kind: SourceInputKind::File,

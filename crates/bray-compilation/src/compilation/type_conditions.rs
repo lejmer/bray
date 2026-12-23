@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use bray_binder::SymbolQueryProvider;
 use bray_compiler_known::{ImplementationHook, RepresentationRole};
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticName, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
+    DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -207,7 +207,6 @@ impl Compilation {
             }
 
             let span = SourceSpan::new(unit.source_id(), unit.range());
-            let id = DiagnosticId::from_index(diagnostics.len());
             let checker = self.checker_context(cancellation)?;
 
             let diagnostic = match self.blocking_field(*condition, definition, &premises, cancellation)? {
@@ -215,7 +214,7 @@ impl Compilation {
                     let symbols = self.symbol_graph()?;
                     let name = symbols.member_name(field).expect("a field has a name");
 
-                    Diagnostic::new(id, DiagnosticKind::CheckingTypeConditionFieldNotSatisfied, SeverityKind::Error)
+                    Diagnostic::new(DiagnosticKind::CheckingTypeConditionFieldNotSatisfied, SeverityKind::Error)
                         .with_arg(DiagnosticArg::declaration_name(DiagnosticName::of(&condition)))
                         .with_arg(DiagnosticArg::referenced_name(DiagnosticName::of(name)))
                         .with_arg(DiagnosticArg::actual_type(
@@ -223,7 +222,7 @@ impl Compilation {
                         ))
                         .with_note(DiagnosticNote::new(DiagnosticNoteKind::ChangeFieldTypeOrStateCondition))
                 }
-                _ => Diagnostic::new(id, DiagnosticKind::CheckingTypeConditionNotSatisfied, SeverityKind::Error)
+                _ => Diagnostic::new(DiagnosticKind::CheckingTypeConditionNotSatisfied, SeverityKind::Error)
                     .with_arg(DiagnosticArg::actual_type(
                         bray_checker::diagnostic_type(&checker, ty).map_err(FactQueryError::from)?,
                     ))
@@ -284,18 +283,14 @@ impl Compilation {
             let checker = self.checker_context(cancellation)?;
 
             diagnostics.add(
-                Diagnostic::new(
-                    DiagnosticId::from_index(diagnostics.len()),
-                    DiagnosticKind::CheckingTypeConditionNotSatisfied,
-                    SeverityKind::Error,
-                )
-                .with_arg(DiagnosticArg::actual_type(
-                    bray_checker::diagnostic_type(&checker, ty).map_err(FactQueryError::from)?,
-                ))
-                .with_arg(DiagnosticArg::declaration_name(DiagnosticName::of(&condition)))
-                .with_primary_span(span)
-                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnsatisfiedTypeCondition, span))
-                .with_note(DiagnosticNote::new(DiagnosticNoteKind::ImplementForSatisfyingTypes)),
+                Diagnostic::new(DiagnosticKind::CheckingTypeConditionNotSatisfied, SeverityKind::Error)
+                    .with_arg(DiagnosticArg::actual_type(
+                        bray_checker::diagnostic_type(&checker, ty).map_err(FactQueryError::from)?,
+                    ))
+                    .with_arg(DiagnosticArg::declaration_name(DiagnosticName::of(&condition)))
+                    .with_primary_span(span)
+                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnsatisfiedTypeCondition, span))
+                    .with_note(DiagnosticNote::new(DiagnosticNoteKind::ImplementForSatisfyingTypes)),
             );
         }
 

@@ -4,7 +4,7 @@ use std::sync::Arc;
 use bray_bound_tree::BoundSourceAnchor;
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticAlignmentKind, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel,
+    Diagnostic, DiagnosticAlignmentKind, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel,
     DiagnosticLabelKind, DiagnosticTargetRepresentation, SeverityKind,
 };
 use bray_symbols::CallableAbi;
@@ -231,7 +231,7 @@ where
 
     let source = context.source(request.source());
 
-    let diagnostic = violation.diagnostic(DiagnosticId::new(0), context.selected_target().identity(), source.span());
+    let diagnostic = violation.diagnostic(context.selected_target().identity(), source.span());
 
     CheckerOutcome::complete(TargetValidity::Invalid, DiagnosticBag::single(diagnostic))
 }
@@ -376,30 +376,23 @@ enum TargetViolation {
 }
 
 impl TargetViolation {
-    fn diagnostic(
-        self,
-        id: DiagnosticId,
-        target: &bray_target::TargetIdentity,
-        span: bray_source::SourceSpan,
-    ) -> Diagnostic {
+    fn diagnostic(self, target: &bray_target::TargetIdentity, span: bray_source::SourceSpan) -> Diagnostic {
         let diagnostic = match self {
             Self::Representation(scalar) => {
-                Diagnostic::new(id, DiagnosticKind::CheckingTargetRepresentationUnavailable, SeverityKind::Error)
+                Diagnostic::new(DiagnosticKind::CheckingTargetRepresentationUnavailable, SeverityKind::Error)
                     .with_arg(DiagnosticArg::target_representation(diagnostic_scalar(scalar)))
             }
             Self::CallableAbi(abi) => {
-                Diagnostic::new(id, DiagnosticKind::CheckingTargetCallableAbiUnavailable, SeverityKind::Error)
+                Diagnostic::new(DiagnosticKind::CheckingTargetCallableAbiUnavailable, SeverityKind::Error)
                     .with_arg(DiagnosticArg::callable_abi(bray_symbols::diagnostic_callable_abi(abi)))
             }
-            Self::AbiRepresentation { abi, value } => Diagnostic::new(
-                id,
-                DiagnosticKind::CheckingTargetAbiRepresentationUnsupported,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::callable_abi(bray_symbols::diagnostic_callable_abi(abi)))
-            .with_arg(DiagnosticArg::target_representation(diagnostic_abi_value(value))),
+            Self::AbiRepresentation { abi, value } => {
+                Diagnostic::new(DiagnosticKind::CheckingTargetAbiRepresentationUnsupported, SeverityKind::Error)
+                    .with_arg(DiagnosticArg::callable_abi(bray_symbols::diagnostic_callable_abi(abi)))
+                    .with_arg(DiagnosticArg::target_representation(diagnostic_abi_value(value)))
+            }
             Self::Alignment { kind, required, maximum } => {
-                Diagnostic::new(id, DiagnosticKind::CheckingTargetAlignmentUnsupported, SeverityKind::Error)
+                Diagnostic::new(DiagnosticKind::CheckingTargetAlignmentUnsupported, SeverityKind::Error)
                     .with_arg(DiagnosticArg::alignment_kind(kind))
                     .with_arg(DiagnosticArg::required_alignment(required))
                     .with_arg(DiagnosticArg::maximum_alignment(maximum))

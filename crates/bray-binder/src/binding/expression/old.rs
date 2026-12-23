@@ -2,8 +2,8 @@ use std::borrow::Cow;
 
 use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundNameExpression, BoundReferenceTarget, EntryInput};
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticSnippet, DiagnosticSnippetSource, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticSnippet, DiagnosticSnippetSource, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::LocalScopeId;
@@ -244,5 +244,5 @@ where
 }
 
 fn old_diagnostic(span: SourceSpan, kind: DiagnosticKind) -> Diagnostic {
-    Diagnostic::new(DiagnosticId::new(span.start().bytes()), kind, SeverityKind::Error).with_primary_span(span)
+    Diagnostic::new(kind, SeverityKind::Error).with_primary_span(span)
 }

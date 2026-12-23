@@ -1,5 +1,5 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticDocumentParseKind, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
+    Diagnostic, DiagnosticArg, DiagnosticDocumentParseKind, DiagnosticIoErrorKind, DiagnosticKind,
     DiagnosticLinkOptimizationReportProblem, DiagnosticLinkerDriverIdentity, DiagnosticLinkerDriverKind,
     DiagnosticName, SeverityKind,
 };
@@ -26,14 +26,9 @@ pub(super) fn diagnostic_driver_identity(driver: &LinkerDriverIdentity) -> Diagn
 }
 
 pub(super) fn optimization_report_diagnostic(problem: &LinkOptimizationReportProblem) -> Diagnostic {
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::LinkerOptimizationReportInvalid,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::link_optimization_report_problem(
-        diagnostic_optimization_report_problem(problem),
-    ));
+    let diagnostic = Diagnostic::new(DiagnosticKind::LinkerOptimizationReportInvalid, SeverityKind::Error).with_arg(
+        DiagnosticArg::link_optimization_report_problem(diagnostic_optimization_report_problem(problem)),
+    );
 
     match problem {
         LinkOptimizationReportProblem::Inaccessible(kind) => {

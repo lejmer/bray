@@ -103,7 +103,7 @@ fn build_production_sync(caller: &str, target: crate::SelectedTarget) -> Compila
     )
     .with_standard_library_source_authority();
 
-    let compilation = Compilation::load(request).expect("fixture input must load");
+    let compilation = Compilation::load(request);
 
     assert!(
         !compilation.syntax_tree_result().diagnostics().has_errors(),
@@ -387,7 +387,7 @@ fn build_production_host(
     )
     .with_standard_library_source_authority();
 
-    let compilation = Compilation::load(request).expect("actual production host declarations must load");
+    let compilation = Compilation::load(request);
 
     assert!(
         !compilation.syntax_tree_result().diagnostics().has_errors(),
