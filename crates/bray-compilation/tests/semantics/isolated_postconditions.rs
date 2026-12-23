@@ -654,4 +654,14 @@ fn only_a_postcondition_of_a_trusted_declaration_can_vouch_for_isolation() {
             DiagnosticKind::CheckingMisplacedTrustedIsolation,
         );
     }
+
+    // The error is there also when the group has no other clause.
+    assert_goal_state_diagnostic_kind(
+        checked(
+            "func keep(pos holder: &mut Holder, pos item: &Number, flag: bool)
+                when(flag) { ensures(trusted isolated(storage = item.*, from = holder)) } {}",
+        )
+        .check_diagnostics(),
+        DiagnosticKind::CheckingMisplacedTrustedIsolation,
+    );
 }

@@ -9,8 +9,8 @@ use bray_symbols::{
     SymbolGraph,
 };
 use bray_syntax::{
-    CallableDirectivesSyntax, CallableResultClauseSyntax, FunctionDirectivesSyntax, ParameterListSyntax, SyntaxKind,
-    SyntaxNodeView, SyntaxWalkControl, TypeExpressionSyntax, walk_direct_child_nodes,
+    CallableDirectivesSyntax, CallableResultClauseSyntax, EnsuresClauseSyntax, FunctionDirectivesSyntax,
+    ParameterListSyntax, SyntaxKind, SyntaxNodeView, SyntaxWalkControl, TypeExpressionSyntax, walk_direct_child_nodes,
 };
 
 use super::super::context::CompilationBindingContext;
@@ -114,7 +114,8 @@ fn callable_surface(root: SyntaxNodeView<'_>, symbol: AnySymbolId) -> BindingQue
     })
 }
 
-/// Returns the `when(...)` groups below a node that have a `borrows(...)` or a `writes(...)` clause of their own.
+/// Returns the `when(...)` groups below a node that have a `borrows(...)` or a `writes(...)` clause or an `isolated(...)`
+/// postcondition of their own.
 fn limiting_groups(node: SyntaxNodeView<'_>) -> Vec<SyntaxAnchor> {
     let mut groups = Vec::new();
 
@@ -123,7 +124,10 @@ fn limiting_groups(node: SyntaxNodeView<'_>) -> Vec<SyntaxAnchor> {
             let mut limits = false;
 
             walk_direct_child_nodes(&child, |clause| {
-                limits |= matches!(clause.kind(), SyntaxKind::BorrowsClause | SyntaxKind::WritesClause);
+                limits |= matches!(clause.kind(), SyntaxKind::BorrowsClause | SyntaxKind::WritesClause)
+                    || clause.cast::<EnsuresClauseSyntax>().is_some_and(|clause| {
+                        clause.expressions().any(|condition| bray_binder::is_isolation(&condition))
+                    });
 
                 SyntaxWalkControl::SkipChildren
             });
