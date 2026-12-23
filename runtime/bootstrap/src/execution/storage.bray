@@ -14,18 +14,14 @@ using internal bray.runtime.bootstrap.scheduler;
 using internal bray.runtime.bootstrap.heap;
 
 trusted internal func initialize_domain(
-    pos allocation: std.memory.RawAllocation,
+    pos memory: core.memory.OwnedPointer<Domain>,
     pos scheduler: bray.runtime.bootstrap.scheduler.Reference,
     pos arena: bray.runtime.bootstrap.task.ArenaReference,
     pos configuration: Configuration
 ) -> Owner
     requires(
-        allocation.bytes == std.memory.stride_of<Domain>(),
-        allocation.align == std.memory.align_of<Domain>(),
-        trusted core.memory.valid_write<u8>(
-            pointer = allocation.pointer.address,
-            count = std.memory.stride_of<Domain>()
-        ),
+        trusted core.memory.valid_write<Domain>(pointer = memory.address, count = 1),
+        trusted core.memory.aligned_for<Domain>(pointer = memory.address),
         trusted bray.runtime.bootstrap.scheduler.retained(owner = &scheduler),
         trusted bray.runtime.bootstrap.scheduler.owned_reference(owner = &scheduler),
         trusted native_configuration(owner = &configuration),
@@ -38,7 +34,7 @@ trusted internal func initialize_domain(
     )
     uses(raw_memory, unchecked_init)
 {
-    let pointer = trusted bray.runtime.bootstrap.heap.value_memory<Domain>(allocation);
+    let pointer = memory.address;
 
     let identity: u64 =
     {

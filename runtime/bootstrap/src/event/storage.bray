@@ -16,33 +16,27 @@ using internal bray.runtime.bootstrap.host.product;
 trusted internal func allocate_domain() -> Reference?
     ensures(trusted optional_reference(owner = &result))
 {
-    let allocation = match consume bray.runtime.bootstrap.heap.try_allocation(
-        std.memory.stride_of<Domain>(),
-        align = std.memory.align_of<Domain>()
-    )
-    {
-        case ?owner { yield owner; }
-        case none { return none; }
-    };
+    let memory = bray.runtime.bootstrap.heap.value_memory<Domain>();
 
-    return trusted initialize_domain(allocation);
+    if std.memory.is_null<Domain>(memory.address)
+    {
+        return none;
+    }
+
+    return trusted initialize_domain(memory);
 }
 
 trusted internal predicate optional_reference(owner: &(Reference?));
 
-trusted internal func initialize_domain(pos allocation: std.memory.RawAllocation) -> Reference
+trusted internal func initialize_domain(pos memory: core.memory.OwnedPointer<Domain>) -> Reference
     requires(
-        allocation.bytes == std.memory.stride_of<Domain>(),
-        allocation.align == std.memory.align_of<Domain>(),
-        trusted core.memory.valid_write<u8>(
-            pointer = allocation.pointer.address,
-            count = std.memory.stride_of<Domain>()
-        )
+        trusted core.memory.valid_write<Domain>(pointer = memory.address, count = 1),
+        trusted core.memory.aligned_for<Domain>(pointer = memory.address)
     )
     ensures(trusted retained(owner = &result), trusted owned_reference(owner = &result))
     uses(raw_memory, unchecked_init)
 {
-    let pointer = trusted bray.runtime.bootstrap.heap.value_memory<Domain>(allocation);
+    let pointer = memory.address;
 
     trusted std.memory.write<Domain>(
         pointer,
@@ -113,7 +107,7 @@ trusted internal func release_event(pos owner: Reference)
 {
     if trusted release_count(&owner)
     {
-        _ = bray.runtime.bootstrap.heap.value_allocation<Domain>(owner.pointer.address);
+        bray.runtime.bootstrap.heap.free_value_memory<Domain>(owner.pointer.address);
     }
 }
 

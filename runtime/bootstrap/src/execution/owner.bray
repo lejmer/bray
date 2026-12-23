@@ -70,22 +70,18 @@ trusted internal func root_context(pos attachment: bray.runtime.bootstrap.host.a
 }
 
 trusted internal func initialize_context(
-    pos allocation: std.memory.RawAllocation,
+    pos memory: core.memory.OwnedPointer<Context>,
     pos owner: Context
 ) -> bray.runtime.bootstrap.host.ExecutionOwner
     requires(
-        allocation.bytes == std.memory.stride_of<Context>(),
-        allocation.align == std.memory.align_of<Context>(),
-        trusted core.memory.valid_write<u8>(
-            pointer = allocation.pointer.address,
-            count = std.memory.stride_of<Context>()
-        ),
+        trusted core.memory.valid_write<Context>(pointer = memory.address, count = 1),
+        trusted core.memory.aligned_for<Context>(pointer = memory.address),
         trusted context_owned(owner = &owner)
     )
     ensures(trusted bray.runtime.bootstrap.host.execution_owned(owner = &result))
     uses(raw_memory, unchecked_init)
 {
-    let pointer = trusted bray.runtime.bootstrap.heap.value_memory<Context>(allocation);
+    let pointer = memory.address;
 
     trusted std.memory.write<Context>(pointer, owner);
 

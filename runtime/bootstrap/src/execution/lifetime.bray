@@ -307,7 +307,6 @@ trusted internal func destroy_domain(pos owner: &Reference)
             std.sync.Once<bray.runtime.bootstrap.worker.Reference>,
             std.sync.Once<bray.runtime.bootstrap.deadline.Reference>,
             std.sync.SpinLock<bray.runtime.bootstrap.worker.Failure>,
-            std.memory.RawAllocation,
             bray.runtime.bootstrap.task.ArenaReference
         )
         requires(trusted retained(owner = owner), trusted retiring(owner = owner))
@@ -317,7 +316,7 @@ trusted internal func destroy_domain(pos owner: &Reference)
             trusted std.sync.spin_lock.valid(&result.3.instance),
             trusted bray.runtime.bootstrap.scheduler.retained(owner = &result.0),
             trusted bray.runtime.bootstrap.scheduler.owned_reference(owner = &result.0),
-            trusted bray.runtime.bootstrap.task.arena_retained(owner = &result.5)
+            trusted bray.runtime.bootstrap.task.arena_retained(owner = &result.4)
         )
         uses(raw_memory)
     {
@@ -355,7 +354,6 @@ trusted internal func destroy_domain(pos owner: &Reference)
             trusted std.memory.read<std.sync.SpinLock<bray.runtime.bootstrap.worker.Failure>>(
                 std.memory.address_of<std.sync.SpinLock<bray.runtime.bootstrap.worker.Failure>>(&value.failure)
             ),
-            bray.runtime.bootstrap.heap.value_allocation<Domain>(owner.pointer.address),
             trusted std.memory.read<bray.runtime.bootstrap.task.ArenaReference>(
                 std.memory.address_of<bray.runtime.bootstrap.task.ArenaReference>(&value.arena)
             )
@@ -364,7 +362,7 @@ trusted internal func destroy_domain(pos owner: &Reference)
 
     let arena =
     {
-        let (queue_owner, worker_cell, deadline_cell, failure_state, allocation, arena) = trusted take(owner);
+        let (queue_owner, worker_cell, deadline_cell, failure_state, arena) = trusted take(owner);
 
         {
             _ = worker_cell;
@@ -373,6 +371,7 @@ trusted internal func destroy_domain(pos owner: &Reference)
         }
 
         trusted bray.runtime.bootstrap.scheduler.destroy_reference(queue_owner);
+        bray.runtime.bootstrap.heap.free_value_memory<Domain>(owner.pointer.address);
 
         yield arena;
     };

@@ -20,63 +20,53 @@ trusted internal func allocate(pos bytes: usize, align: usize) -> DataPointer<u8
     return internal std.runtime.memory.try_allocate(bytes, align);
 }
 
-// Preserve the actual standard allocation owner across fallible startup. The
-// native allocation boundary keeps its null convention outside this owner.
-trusted internal func try_allocation(pos bytes: usize, align: usize) -> std.memory.RawAllocation?
+// Memory for one value of `T`, or null. The caller stores the value there, and calls `free_value_memory` when it ended.
+// A `RawAllocation` would need a report record for its cleanup, which can run out.
+trusted internal func value_memory<T>() -> core.memory.OwnedPointer<T>
     ensures(
-        result matches none || allocation_value(&result).bytes == bytes,
-        result matches none || allocation_value(&result).align == align,
-        result matches none || trusted core.memory.valid_write<u8>(
-            pointer = allocation_value(&result).pointer.address,
-            count = bytes
-        )
+        std.memory.is_null<T>(result.address) || trusted core.memory.valid_write<T>(
+            pointer = result.address,
+            count = 1
+        ),
+        std.memory.is_null<T>(result.address) || trusted core.memory.aligned_for<T>(pointer = result.address)
     )
 {
-    let pointer = allocate(bytes, align = align);
+    let allocation = allocate(std.memory.stride_of<T>(), align = std.memory.align_of<T>());
 
-    if std.memory.is_null<u8>(pointer)
+    // Nothing else owns a null pointer either.
+    let typed = trusted lambda(pos allocation: DataPointer<u8>) -> DataPointer<T>
+        requires(
+            std.memory.is_null<u8>(allocation) || trusted core.memory.valid_write<u8>(
+                pointer = allocation,
+                count = std.memory.stride_of<T>()
+            ),
+            std.memory.is_null<u8>(allocation) || trusted core.memory.owned_allocation(
+                pointer = allocation,
+                bytes = std.memory.stride_of<T>(),
+                align = std.memory.align_of<T>()
+            ),
+            std.memory.is_null<u8>(allocation) || trusted core.memory.sole_ownership<u8>(pointer = allocation)
+        )
+        ensures(
+            std.memory.is_null<T>(result) || trusted core.memory.valid_write<T>(pointer = result, count = 1),
+            std.memory.is_null<T>(result) || trusted core.memory.aligned_for<T>(pointer = result),
+            trusted core.memory.sole_ownership<T>(pointer = result)
+        )
+        uses(layout_reinterpret)
     {
-        return none;
-    }
-
-    let allocation: std.memory.RawAllocation =
-    {
-        pointer =
-        {
-            address = pointer
-        },
-        bytes = bytes,
-        align = align
+        return trusted std.memory.reinterpret<T, u8>(allocation);
     };
 
-    return allocation;
+    return
+    {
+        address = trusted typed(allocation)
+    };
 }
 
-// The memory gets a value of `T` next. From then on the memory has no owner, and `value_allocation` takes it back when
-// the value has ended.
-trusted internal func value_memory<T>(pos allocation: std.memory.RawAllocation) -> DataPointer<T>
-    requires(
-        allocation.bytes == std.memory.stride_of<T>(),
-        allocation.align == std.memory.align_of<T>(),
-        trusted core.memory.valid_write<u8>(pointer = allocation.pointer.address, count = std.memory.stride_of<T>())
-    )
-    ensures(
-        trusted core.memory.valid_write<T>(pointer = result, count = 1),
-        trusted core.memory.aligned_for<T>(pointer = result)
-    )
-    uses(layout_reinterpret)
-{
-    let pointer = trusted std.memory.reinterpret<T, u8>(allocation.pointer.address);
-
-    _ = internal std.memory.store_without_cleanup<std.memory.RawAllocation>(allocation);
-
-    return pointer;
-}
-
-// The caller vouches that nobody else reaches the memory of `value_memory` anymore, and that the value in it has moved
-// out.
-trusted internal func value_allocation<T>(pos pointer: DataPointer<T>) -> std.memory.RawAllocation
-    ensures(result.bytes == std.memory.stride_of<T>(), result.align == std.memory.align_of<T>())
+// The caller vouches that the pointer comes from `value_memory`, that its value has ended or moved out, and that nobody
+// else reaches the memory anymore.
+trusted internal func free_value_memory<T>(pos pointer: DataPointer<T>)
+    uses(manual_alloc)
 {
     let claim = trusted lambda(pos pointer: DataPointer<u8>)
         ensures(
@@ -85,8 +75,7 @@ trusted internal func value_allocation<T>(pos pointer: DataPointer<T>) -> std.me
                 bytes = std.memory.stride_of<T>(),
                 align = std.memory.align_of<T>()
             ),
-            trusted core.memory.cleanup_resolved<u8>(pointer = pointer, count = std.memory.stride_of<T>()),
-            trusted core.memory.sole_ownership<u8>(pointer = pointer)
+            trusted core.memory.cleanup_resolved<u8>(pointer = pointer, count = std.memory.stride_of<T>())
         )
         executes(pure, total) {};
 
@@ -94,26 +83,7 @@ trusted internal func value_allocation<T>(pos pointer: DataPointer<T>) -> std.me
 
     claim(address);
 
-    return
-    {
-        pointer =
-        {
-            address = address
-        },
-        bytes = std.memory.stride_of<T>(),
-        align = std.memory.align_of<T>()
-    };
-}
-
-internal const func allocation_value(pos owner: &(std.memory.RawAllocation?)) -> &std.memory.RawAllocation
-    requires(owner matches ?_)
-    executes(pure, total)
-{
-    return match owner
-    {
-        case ?value { yield &value; }
-        case none { panic("missing allocation owner"); }
-    };
+    trusted core.memory.deallocate(address, bytes = std.memory.stride_of<T>(), align = std.memory.align_of<T>());
 }
 
 // Adopt the actual allocation into the standard buffer owner. Failure leaves no

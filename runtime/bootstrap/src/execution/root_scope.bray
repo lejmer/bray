@@ -71,21 +71,16 @@ trusted internal func root_scope() -> EntryScope
         return scope;
     }
 
-    let allocation = match consume bray.runtime.bootstrap.heap.try_allocation(
-        std.memory.stride_of<Context>(),
-        align = std.memory.align_of<Context>()
-    )
+    let memory = bray.runtime.bootstrap.heap.value_memory<Context>();
+
+    if std.memory.is_null<Context>(memory.address)
     {
-        case ?owner { yield owner; }
-        case none
-        {
-            scope.status = 4;
+        scope.status = 4;
 
-            return scope;
-        }
-    };
+        return scope;
+    }
 
-    scope.status = trusted commit_driver(allocation, trusted nested_context(&scope.current, attachment));
+    scope.status = trusted commit_driver(memory, trusted nested_context(&scope.current, attachment));
 
     if scope.status == 0
     {

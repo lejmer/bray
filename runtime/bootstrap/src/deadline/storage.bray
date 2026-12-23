@@ -128,40 +128,31 @@ internal func create(
         return Error(rejected);
     }
 
-    let allocation = match consume bray.runtime.bootstrap.heap.try_allocation(
-        std.memory.stride_of<Domain>(),
-        align = std.memory.align_of<Domain>()
-    )
+    let memory = bray.runtime.bootstrap.heap.value_memory<Domain>();
+
+    if std.memory.is_null<Domain>(memory.address)
     {
-        case ?owner { yield owner; }
-        case none
-        {
-            let rejected: (
-                bray.runtime.bootstrap.scheduler.Reference,
-                bray.runtime.bootstrap.execution.Reference?,
-                u32
-            ) = (scheduler, execution, 1);
+        let rejected: (bray.runtime.bootstrap.scheduler.Reference, bray.runtime.bootstrap.execution.Reference?, u32) = (
+            scheduler,
+            execution,
+            1
+        );
 
-            return Error(rejected);
-        }
-    };
+        return Error(rejected);
+    }
 
-    return Ok(trusted initialize(allocation, scheduler, execution, limit));
+    return Ok(trusted initialize(memory, scheduler, execution, limit));
 }
 
 trusted internal func initialize(
-    pos allocation: std.memory.RawAllocation,
+    pos memory: core.memory.OwnedPointer<Domain>,
     pos scheduler: bray.runtime.bootstrap.scheduler.Reference,
     pos execution: bray.runtime.bootstrap.execution.Reference?,
     pos limit: usize
 ) -> Reference
     requires(
-        allocation.bytes == std.memory.stride_of<Domain>(),
-        allocation.align == std.memory.align_of<Domain>(),
-        trusted core.memory.valid_write<u8>(
-            pointer = allocation.pointer.address,
-            count = std.memory.stride_of<Domain>()
-        ),
+        trusted core.memory.valid_write<Domain>(pointer = memory.address, count = 1),
+        trusted core.memory.aligned_for<Domain>(pointer = memory.address),
         trusted bray.runtime.bootstrap.scheduler.retained(owner = &scheduler),
         trusted bray.runtime.bootstrap.scheduler.owned_reference(owner = &scheduler),
         trusted bray.runtime.bootstrap.execution.optional_pin(owner = &execution)
@@ -169,7 +160,7 @@ trusted internal func initialize(
     ensures(trusted retained(owner = &result))
     uses(raw_memory, unchecked_init)
 {
-    let pointer = trusted bray.runtime.bootstrap.heap.value_memory<Domain>(allocation);
+    let pointer = memory.address;
 
     trusted std.memory.write<Domain>(
         pointer,
@@ -318,10 +309,10 @@ trusted internal func destroy_storage(pos owner: Reference)
     requires(trusted retained(owner = &owner), trusted retiring(owner = &owner))
     uses(intrinsic)
 {
-    // Only the actual retiring reference can transfer allocation ownership.
+    // Only the actual retiring reference can move the parts out.
     let take = trusted lambda(
         pos owner: Reference
-    ) -> (bray.runtime.bootstrap.scheduler.Reference, std.sync.SpinLock<State>, std.memory.RawAllocation)
+    ) -> (bray.runtime.bootstrap.scheduler.Reference, std.sync.SpinLock<State>)
         requires(trusted retained(owner = &owner), trusted retiring(owner = &owner))
         ensures(
             trusted std.sync.spin_lock.valid(&result.1.instance),
@@ -362,12 +353,12 @@ trusted internal func destroy_storage(pos owner: Reference)
             ),
             trusted std.memory.read<std.sync.SpinLock<State>>(
                 std.memory.address_of<std.sync.SpinLock<State>>(&value.state)
-            ),
-            bray.runtime.bootstrap.heap.value_allocation<Domain>(owner.pointer.address)
+            )
         );
     };
 
-    let (scheduler, owned_state, allocation) = trusted take(owner);
+    let pointer = owner.pointer.address;
+    let (scheduler, owned_state) = trusted take(owner);
 
     {
         let mut guard = owned_state.lock();
@@ -384,6 +375,7 @@ trusted internal func destroy_storage(pos owner: Reference)
     }
 
     trusted bray.runtime.bootstrap.scheduler.destroy_reference(scheduler);
+    bray.runtime.bootstrap.heap.free_value_memory<Domain>(pointer);
 }
 
 // The selected provider owns the backing pin. Its native entry carries the
