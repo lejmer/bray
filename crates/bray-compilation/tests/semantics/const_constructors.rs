@@ -186,3 +186,63 @@ fn a_fulfillment_keeps_the_promises_of_its_member() {
         &[DiagnosticKind::CheckingExecutionGuaranteeNotProven],
     );
 }
+
+#[test]
+fn a_const_lambda_returns_an_owner() {
+    assert_valid(
+        "const func build(pos value: i32) -> Guard
+        {
+            let create = const lambda(pos v: i32) -> Guard { return Guard(v); };
+
+            return create(value);
+        }",
+    );
+}
+
+#[test]
+fn a_const_lambda_with_an_owner_in_its_result_promises_only_what_it_states() {
+    // Securing the capacity for the result can fail while the program runs.
+    assert_kinds(
+        "func build() -> Guard executes(total)
+        {
+            let create = const lambda(pos v: i32) -> Guard { return Guard(v); };
+
+            return create(1);
+        }",
+        &[DiagnosticKind::CheckingExecutionGuaranteeNotProven],
+    );
+
+    assert_valid(
+        "func build() -> i32 executes(total)
+        {
+            let create = const lambda(pos v: i32) -> i32 { return v; };
+
+            return create(1);
+        }",
+    );
+}
+
+#[test]
+fn constant_evaluation_does_not_drop_an_owner_in_a_default() {
+    let quiet = "struct Quiet
+        {
+            value: i32;
+
+            const construct(pos value: i32) -> Self { return { value = value }; }
+
+            destruct() executes(pure) { panic(\"cleanup\"); }
+        }
+
+        const func quiet(pos value: i32) -> Quiet { return Quiet(value); }
+
+        struct Digit { value: i32 = quiet(1).value; }";
+
+    for declaration in ["static HIDDEN: Digit = {};", "const HIDDEN: Digit = {};"] {
+        assert_kinds(
+            &format!("{quiet} {declaration}"),
+            &[DiagnosticKind::CheckingInvalidConstantExpression],
+        );
+    }
+
+    assert_valid(&format!("{quiet} func build() -> Digit {{ return {{}}; }}"));
+}

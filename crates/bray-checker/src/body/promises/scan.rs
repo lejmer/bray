@@ -125,7 +125,7 @@ impl<'body> PromiseScan<'body> {
     }
 
     /// Whether every end of a value in the body keeps a limit.
-    fn ends_keep<E>(&self, effect: &PromisedEffect, rule: &mut EndingRule<'_, E>) -> Result<bool, E> {
+    pub fn ends_keep<E>(&self, effect: &PromisedEffect, rule: &mut EndingRule<'_, E>) -> Result<bool, E> {
         let reached = self.reached_blocks(effect).into_iter().collect::<BTreeSet<_>>();
 
         for id in self.unit.cleanup_candidates() {

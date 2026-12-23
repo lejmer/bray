@@ -273,7 +273,7 @@ impl Compilation {
                 Some(callable) => self
                     .implied_execution_properties(definition(callable), cancellation)?
                     .is_empty(),
-                None => false,
+                None => self.holds_owner_with_capacity(self.lambda_type(key, cancellation)?.result(), cancellation)?,
             };
 
             let effects = if returns_owner {
@@ -444,7 +444,9 @@ impl Compilation {
                 }
             }
 
-            let is_constant = !broken.contains(&PromisedEffect::Constant);
+            let is_constant =
+                !broken.contains(&PromisedEffect::Constant) && scan.ends_keep(&PromisedEffect::Constant, rule)?;
+
             let needs_capacity = broken.contains(&PromisedEffect::Capacity);
 
             Ok(facts
