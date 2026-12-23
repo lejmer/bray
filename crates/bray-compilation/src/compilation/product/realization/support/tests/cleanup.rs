@@ -10,7 +10,7 @@ use super::targets::codegen_target;
 use crate::test_support::compilation;
 
 #[test]
-fn string_release_collects_deallocation_failure_before_returning() {
+fn string_release_needs_no_outcome_check() {
     let compilation = compilation("module app; func main() {}");
     let target = codegen_target(&compilation);
 
@@ -27,28 +27,14 @@ fn string_release_collects_deallocation_failure_before_returning() {
 
     assert_eq!(generated.validate(), Ok(()));
 
-    let release = generated
-        .blocks()
-        .iter()
-        .find(|block| {
-            block.operations().last().is_some_and(|id| {
-                matches!(
-                    generated.operation(*id).map(|operation| operation.kind()),
-                    Some(MirOperationKind::Text(operation))
-                        if operation.kind() == bray_ir::MirTextOperationKind::Release
-                )
-            })
-        })
-        .expect("string destruction must release its backing");
-
-    assert!(matches!(
-        release.terminator().kind(),
-        MirTerminatorKind::CheckCallOutcome { .. }
-    ));
+    assert!(generated.operations().iter().any(|operation| matches!(operation.kind(),
+        MirOperationKind::Text(text) if text.kind() == bray_ir::MirTextOperationKind::Release)));
 
     assert!(generated.blocks().iter().all(|block| !matches!(
         block.terminator().kind(),
-        MirTerminatorKind::PropagatePanic { .. } | MirTerminatorKind::PropagateCancellation { .. }
+        MirTerminatorKind::CheckCallOutcome { .. }
+            | MirTerminatorKind::PropagatePanic { .. }
+            | MirTerminatorKind::PropagateCancellation { .. }
     )));
 }
 
