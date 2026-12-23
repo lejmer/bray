@@ -79,8 +79,11 @@ pub struct ExecutionDomain {
     pub properties: Vec<DeclaredExecutionProperty>,
     /// Normal-completion predicates in this group.
     pub postconditions: Vec<bray_declarations::SyntaxAnchor>,
-    /// The first `borrows(...)` or `writes(...)` clause of the group. The declaration states its unconditional ones.
+    /// The first `borrows(...)` or `writes(...)` clause or `isolated(...)` postcondition of the group. The declaration
+    /// states its unconditional ones.
     pub access_clause: Option<SourceSpan>,
+    /// The first `writes(...)` clause of the group.
+    pub write_set: Option<SourceSpan>,
 }
 
 impl ExecutionDomain {

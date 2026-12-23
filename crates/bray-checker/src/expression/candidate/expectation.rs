@@ -200,10 +200,14 @@ fn viable_candidates<'candidate, C>(
     candidates: &'candidate [CallableCandidate],
 ) -> Result<Option<Vec<&'candidate CallableCandidate>>, CheckerQueryError<C::UpstreamError>>
 where
-    C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized,
+    C: CheckerRequestContext
+        + CheckerSemanticQueryProvider<CallableSignatureQuery>
+        + CheckerSemanticQueryProvider<GenericConstraintsQuery>
+        + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
+        + ?Sized,
 {
     // The probe borrows the prepared candidates while owning only the source call surface.
-    let input = match call_selection_request(request, types, prepared, member_targets, []) {
+    let input = match call_selection_request(request, types, prepared, member_targets, candidates) {
         Ok(input) => input,
         Err(CheckerQueryError::Cancelled) => return Ok(None),
         Err(CheckerQueryError::Upstream(error)) => {

@@ -1,7 +1,7 @@
 use crate::node::define_source_syntax_node;
 use crate::{
-    AccessExpressionSyntax, ExpressionSyntax, PathSyntax, SyntaxKind, SyntaxToken, TraitApplicationSyntax,
-    TypeExpressionSyntax,
+    AccessExpressionSyntax, CallOperationSyntax, ExpressionSyntax, PathSyntax, SourceSyntaxNode, SyntaxKind,
+    SyntaxToken, SyntaxWalkControl, TraitApplicationSyntax, TypeExpressionSyntax, walk_direct_child_nodes,
 };
 
 /// A trait-satisfaction constraint retained inside a static predicate expression.
@@ -104,6 +104,47 @@ impl ExpressionSyntax {
         };
 
         Some(TypeEqualityConstraintSyntax { left, equals_token, right })
+    }
+
+    /// Returns whether this predicate expression is a call of the built-in storage predicate `isolated`. Its arguments are
+    /// access paths, so the declaration's clauses bind it, not the predicate expressions.
+    pub fn is_isolation(&self) -> bool {
+        self.isolation_call().is_some()
+    }
+
+    /// Returns whether this predicate expression is a call of `isolated` with `trusted` in front of it. The author of the
+    /// declaration vouches for such a condition.
+    pub fn is_vouched_isolation(&self) -> bool {
+        self.vouched_condition().is_some_and(|condition| condition.is_isolation())
+    }
+
+    /// Returns the condition behind `trusted`.
+    fn vouched_condition(&self) -> Option<Self> {
+        let boundary = self.primary_expression()?.trust_boundary_expressions().next()?;
+
+        Some(boundary.expression())
+    }
+
+    /// Returns the call operation of a call of `isolated`, also behind `trusted`.
+    pub fn isolation_call(&self) -> Option<CallOperationSyntax> {
+        if let Some(condition) = self.vouched_condition() {
+            return condition.isolation_call();
+        }
+
+        let call = self.call_operations().next()?;
+        let callee = self.expressions().next()?.primary_expression()?.access_expression()?;
+
+        let mut steps = 0;
+
+        walk_direct_child_nodes(&callee, |_| {
+            steps += 1;
+
+            SyntaxWalkControl::Stop
+        });
+
+        let name = callee.identifier_token()?;
+
+        (steps == 0 && name.text(callee.source().text()) == Some("isolated")).then_some(call)
     }
 }
 

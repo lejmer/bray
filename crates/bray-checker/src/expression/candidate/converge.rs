@@ -23,6 +23,7 @@ use super::expectation::add_candidate_expectations;
 use super::materialize::{dependency_progress, materialize_call_candidates};
 use super::prepare::{PreparedCall, SelectedExpressions};
 use super::receiver::{is_qualifier, receiver_capability};
+use super::view::formed_views;
 
 pub(in crate::expression) fn converge<C>(
     request: CheckerUnitView<'_, C>,
@@ -439,9 +440,13 @@ fn select_prepared_call<C>(
     is_final: bool,
 ) -> CheckerOutcome<CandidateSelection<bray_bound_tree::SelectedCall>, C::UpstreamError>
 where
-    C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized,
+    C: CheckerRequestContext
+        + CheckerSemanticQueryProvider<CallableSignatureQuery>
+        + CheckerSemanticQueryProvider<GenericConstraintsQuery>
+        + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
+        + ?Sized,
 {
-    let input = match call_selection_request(request, types, prepared, member_targets, []) {
+    let input = match call_selection_request(request, types, prepared, member_targets, candidates) {
         Ok(input) => input.with_final_types(is_final),
         Err(CheckerQueryError::Cancelled) => return CheckerOutcome::Cancelled,
         Err(CheckerQueryError::Upstream(error)) => {
@@ -452,15 +457,20 @@ where
     crate::selection::select_callable_candidates(request, types, &input, candidates)
 }
 
+/// Returns what the selection of one of `candidates` needs. The candidates themselves stay outside the request.
 pub(super) fn call_selection_request<C>(
     request: CheckerUnitView<'_, C>,
     types: &bray_bound_tree::CheckedExpressionTypes,
     prepared: &PreparedCall,
     member_targets: &BTreeMap<BoundExpressionId, bray_bound_tree::MemberTarget>,
-    candidates: impl IntoIterator<Item = CallableCandidate>,
+    candidates: &[CallableCandidate],
 ) -> CheckerQueryResult<CallableSelectionRequest, C::UpstreamError>
 where
-    C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized,
+    C: CheckerRequestContext
+        + CheckerSemanticQueryProvider<CallableSignatureQuery>
+        + CheckerSemanticQueryProvider<GenericConstraintsQuery>
+        + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
+        + ?Sized,
 {
     let Some(BoundExpression::Call(call)) = request.view().expression(prepared.expression) else {
         panic!(
@@ -493,6 +503,7 @@ where
         receiver,
         call.generic_arguments().iter().copied(),
         call.arguments().iter().cloned(),
-        candidates,
-    ))
+        [],
+    )
+    .with_formed_views(formed_views(request, types, call.arguments(), candidates)?))
 }

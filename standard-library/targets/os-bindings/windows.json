@@ -1169,6 +1169,27 @@
           ]
         },
         {
+          "name": "get_process_id",
+          "native": "GetProcessId",
+          "abi": "system",
+          "parameters": [
+            {
+              "name": "process",
+              "type": "DataPointer<u8>",
+              "native_type": "HANDLE"
+            }
+          ],
+          "result": "u32",
+          "native_result": "DWORD",
+          "link": "Kernel32",
+          "error_state": "returns zero and records GetLastError state",
+          "ownership": "the caller retains process handle ownership",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call"
+          ]
+        },
+        {
           "name": "get_environment_strings_w",
           "native": "GetEnvironmentStringsW",
           "abi": "system",

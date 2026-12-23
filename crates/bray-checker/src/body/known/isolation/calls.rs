@@ -44,7 +44,7 @@ impl<'body> BodyPremises<'body> {
                 let call = ContractCall::of(operation).expect("a call that requires something has a contract");
                 let arguments = call.arguments();
 
-                let isolations = isolations.get_or_insert_with(|| Isolations::new(self));
+                let isolations = isolations.get_or_insert_with(|| Isolations::new(self, None));
 
                 for required in &declared.required {
                     if !isolations.holds(*id, &arguments, required) {
@@ -104,7 +104,7 @@ impl Isolations<'_, '_> {
         };
 
         let owns_memory = (loans.rules.end_changes)(target) != EndChanges::Nothing;
-        let reached = self.names.may_reach(location, from);
+        let reached = self.names.may_reach(location, from, self.paths);
         let is_published = || from.is_none() && self.publishes_pointers(location);
 
         // What the required storage is behind the argument's own target, when its path goes on through a reference, a raw

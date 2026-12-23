@@ -7,11 +7,95 @@ using std.numeric;
 using std.time;
 using std.os.linux;
 
-trusted internal func process_identity() -> u64
+internal const PROCESS_STATUS_START_FIELD: u32 = 22;
+
+trusted internal func process_identity() -> ProcessIdentity
     uses(foreign_call)
 {
     // POSIX getpid always succeeds and returns the positive identity of the calling process.
-    return std.numeric.truncate_to<u64>(trusted internal std.os.linux.getpid());
+    return child_identity(std.numeric.truncate_to<u64>(trusted internal std.os.linux.getpid()));
+}
+
+/// Returns the identity of a process that nobody has reaped yet.
+trusted internal func child_identity(pos number: u64) -> ProcessIdentity
+{
+    let path: bytes<32> = process_status_path(number);
+    let mut content: bytes<1024> = [0; 1024];
+    let length: usize = internal read_file_start(std.memory.address_of<u8>(&path[0]), &mut content[..]);
+
+    return
+    {
+        number = number,
+        started = process_start_time(&content[..length]),
+    };
+}
+
+/// Returns `/proc/<number>/stat` with a terminator.
+internal func process_status_path(pos number: u64) -> bytes<32>
+{
+    let prefix: bytes = b"/proc/";
+    let suffix: bytes = b"/stat";
+    let mut path: bytes<32> = [0; 32];
+
+    for index in 0..prefix.length()
+    {
+        path[index] = prefix[index];
+    }
+
+    let mut digits: usize = 1;
+    let mut rest: u64 = number / 10;
+
+    while rest > 0
+    {
+        digits += 1;
+        rest /= 10;
+    }
+
+    let end: usize = prefix.length() + digits;
+
+    rest = number;
+
+    for offset in 0..digits
+    {
+        path[end - 1 - offset] = b"0"[0] + std.numeric.truncate_to<u8>(rest % 10);
+        rest /= 10;
+    }
+
+    for index in 0..suffix.length()
+    {
+        path[end + index] = suffix[index];
+    }
+
+    return path;
+}
+
+/// Reads the start time from the status line of a process. The name of the process is in parentheses and can contain
+/// any byte, so the fields are counted from its end.
+internal func process_start_time(pos line: &[u8]) -> u64
+{
+    let mut field: u32 = 0;
+    let mut started: u64 = 0;
+
+    for entry in line.*
+    {
+        let byte: u8 = entry.*;
+
+        if byte == b")"[0]
+        {
+            field = 2;
+            started = 0;
+        }
+        else if byte == b" "[0]
+        {
+            field += 1;
+        }
+        else if field == PROCESS_STATUS_START_FIELD && byte >= b"0"[0] && byte <= b"9"[0]
+        {
+            started = started * 10 + (byte - b"0"[0]) as u64;
+        }
+    }
+
+    return started;
 }
 
 trusted internal func environment_storage_address() -> DataPointer<DataPointer<DataPointer<u8>>>

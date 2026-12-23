@@ -304,7 +304,7 @@ fn following(behaviors: CallablePhaseBehaviors, restated: &CallablePhaseBehavior
     if !more.is_empty() {
         promises.push(
             CallableExecutionPromise::new(more, restated.execution_properties().iter().copied())
-                .with_clauses(clauses.clone().without_isolated()),
+                .with_clauses(clauses.clone()),
         );
 
         return behaviors.with_execution_promises(promises);

@@ -13,10 +13,11 @@ use crate::ExecutionCondition;
 use crate::body::dataflow::BodyLocation;
 use crate::body::facts::{BodyFacts, block_index};
 use crate::body::filled_arrays::SourceCount;
-use crate::body::obligations::{BodyClauses, UnprovenPostcondition, UnprovenRequirement};
+use crate::body::obligations::BodyClauses;
 use crate::body::suspension::ObservedTask;
 use crate::body::terms::BodyTerms;
 use crate::body::types::TrustedTypes;
+use crate::body::unproven::{UnprovenPostcondition, UnprovenRequirement};
 use crate::execution_guarantees::{ExecutionCallResult, FactGroups, Facts};
 
 /// A condition and whether it holds or fails.
