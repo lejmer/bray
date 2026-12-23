@@ -48,6 +48,7 @@ where
 
     let inferable = parameters.iter().copied().collect::<BTreeSet<_>>();
     let mut inference = GenericArgumentInference::new(request, inferable);
+    let mut without_value = Vec::new();
 
     for (argument, parameter_index) in call.arguments().iter().zip(parameter_indices) {
         let Some(parameter_index) = parameter_index else {
@@ -60,19 +61,26 @@ where
             );
         };
 
-        for actual in argument_types(request, types, argument.expression(), is_final) {
-            let expected = match request.semantic_values().type_data(parameter.ty()) {
-                TypeData::Nullable(contained)
-                    if !matches!(request.semantic_values().type_data(actual), TypeData::Nullable(_)) =>
-                {
-                    *contained
-                }
-                _ => parameter.ty(),
-            };
+        let actual_types = argument_types(request, types, argument.expression(), is_final);
 
-            if !inference.infer_type(expected, actual) {
+        if let Some(actual) = types.expression(argument.expression())
+            && actual_types.is_empty()
+            && is_never(request, actual)
+        {
+            without_value.push((parameter.ty(), actual.ty()));
+        }
+
+        for actual in actual_types {
+            if !inference.infer_argument(parameter.ty(), actual) {
                 return None;
             }
+        }
+    }
+
+    // An argument that never returns fits whatever the other arguments select, so it only selects what they leave open.
+    if is_final {
+        for (expected, never) in without_value {
+            inference.infer_argument(expected, never);
         }
     }
 
@@ -100,20 +108,16 @@ where
     let values = possible_values(request, types, argument);
 
     if actual.is_recovered() || is_never(request, actual) {
-        let types = values
+        // The other values, such as `none`, have no type by themselves, and one that never returns selects nothing.
+        return values
             .into_iter()
             .filter(|(value, ty)| {
-                !ty.is_recovered() && (!actual.is_recovered() || takes_callable_type(request, *value))
+                !ty.is_recovered()
+                    && !is_never(request, *ty)
+                    && (!actual.is_recovered() || takes_callable_type(request, *value))
             })
             .map(|(_, ty)| ty.ty())
-            .collect::<Vec<_>>();
-
-        // The other values, such as `none`, have no type by themselves.
-        if types.is_empty() && is_final && !actual.is_recovered() {
-            return vec![actual.ty()];
-        }
-
-        return types;
+            .collect();
     }
 
     let is_open = !is_final
@@ -143,6 +147,18 @@ where
 {
     fn new(request: CheckerUnitView<'request, C>, inferable: BTreeSet<GenericParameterSymbolId>) -> Self {
         Self { request, inferable, arguments: BTreeMap::new() }
+    }
+
+    /// Infers what an argument selects for its parameter. A present value can fill a nullable parameter.
+    fn infer_argument(&mut self, parameter: TypeId, actual: TypeId) -> bool {
+        let values = self.request.semantic_values();
+
+        let expected = match values.type_data(parameter) {
+            TypeData::Nullable(contained) if !matches!(values.type_data(actual), TypeData::Nullable(_)) => *contained,
+            _ => parameter,
+        };
+
+        self.infer_type(expected, actual)
     }
 
     fn infer_type(&mut self, expected: TypeId, actual: TypeId) -> bool {

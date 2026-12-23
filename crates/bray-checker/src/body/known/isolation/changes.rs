@@ -10,7 +10,7 @@ use bray_symbols::{BorrowKind, TypeId};
 use super::storage::Isolations;
 use crate::body::dataflow::BodyLocation;
 use crate::body::known::operations::ContractCall;
-use crate::body::loans::is_behind_reference;
+use crate::body::loans::{EndChanges, is_behind_reference};
 
 impl Isolations<'_, '_> {
     /// Whether terms show each borrow that the body or another thread may have stored, up to a location, in what a value
@@ -39,6 +39,14 @@ impl Isolations<'_, '_> {
     pub(super) fn changes_targets(&self, location: BodyLocation, is_relevant: &dyn Fn(TypeId) -> bool) -> bool {
         self.may_run(location, |operation| self.changes_behind(operation, |_, ty| is_relevant(ty)))
             || self.hands_over(location, &|ty| self.loans().carries_borrows(ty))
+    }
+
+    /// Whether the body itself may have replaced, up to a location, a value that owns memory behind a reference or a raw
+    /// pointer.
+    pub(super) fn replaces_owned(&self, location: BodyLocation) -> bool {
+        let owns_memory = |ty| (self.loans().rules.end_changes)(ty) != EndChanges::Nothing;
+
+        self.may_run(location, |operation| self.changes_behind(operation, |_, ty| owns_memory(ty)))
     }
 
     /// Whether the body may have given code or memory that loans don't follow an address in some storage of the body, up

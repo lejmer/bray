@@ -13,7 +13,8 @@ mod points;
 mod slices;
 
 pub(super) use breaks::{EarlierValue, PathPoint, UnprovenGoal};
-pub(super) use changed::{MayBreak, ValueTerms};
+pub(super) use changed::{MayBreak, OtherChanges};
 pub(super) use goals::{DecidedValues, ValueChecks};
 pub(in crate::body) use implied::ImpliedFacts;
-pub(super) use points::{ValuePoint, ValuePoints};
+pub(super) use implied::or;
+pub(super) use points::ValuePoint;

@@ -284,6 +284,11 @@ impl Graph {
 
             let quotient = self.terms.operation(operator, operands);
 
+            if operator == BoundOperator::Divide {
+                self.add_reduced_quotient(&quotient, &value, &divisor);
+                self.relate_quotients(&quotient, &value, &divisor);
+            }
+
             // The smallest divisor, and the smallest one that makes the quotient smaller.
             let (some, smaller) = if operator == BoundOperator::Divide {
                 (1, 2)
@@ -299,6 +304,93 @@ impl Graph {
 
                 let smaller = self.comparison(&quotient, &value, strict, true);
                 let rule = self.any(conditions.map(|condition| !condition).into_iter().chain([smaller]));
+
+                self.establish(rule);
+            }
+        }
+    }
+
+    /// `(a + c) / c` is the same as `a / c + 1` when `a` isn't negative and `c` is a constant of at least 1. So each
+    /// quotient equals the one whose dividend adds less than `c` to its values, plus a constant.
+    fn add_reduced_quotient(&mut self, quotient: &Term, value: &Term, divisor: &Term) {
+        let zero = Terms::constant(BigInt::ZERO);
+
+        if divisor.sum != zero.sum || divisor.constant <= zero.constant {
+            return;
+        }
+
+        let step = &divisor.constant;
+
+        let reduced = Term {
+            sum: value.sum,
+            constant: (&value.constant % step + step) % step,
+        };
+
+        let steps = (&value.constant - &reduced.constant) / step;
+
+        if steps == zero.constant {
+            return;
+        }
+
+        // The rule applies step by step, and the smaller dividend is the last one that has to satisfy it.
+        let least = value.min(&reduced).clone();
+        let rest = self.terms.operation(BoundOperator::Divide, vec![reduced, divisor.clone()]);
+        let expected = Term { sum: rest.sum, constant: steps };
+
+        let equal = [
+            self.comparison(quotient, &expected, false, true),
+            self.comparison(&expected, quotient, false, true),
+        ];
+
+        let equal = self.all(equal.into());
+        let applies = self.comparison(&zero, &least, false, true);
+        let rule = self.any([!applies, equal]);
+
+        self.establish(rule);
+    }
+
+    /// The same rule for two values that the facts relate: where `x == y + c` and `y` isn't negative, `x / c` is the same
+    /// as `y / c + 1`.
+    fn relate_quotients(&mut self, quotient: &Term, value: &Term, divisor: &Term) {
+        if divisor.sum != Terms::constant(BigInt::ZERO).sum || divisor.constant < BigInt::from(1) {
+            return;
+        }
+
+        let divided = [value.clone(), divisor.clone(), quotient.clone()];
+
+        if self.quotients.contains(&divided) {
+            return;
+        }
+
+        let others = self
+            .quotients
+            .iter()
+            .filter(|[_, other, _]| other == divisor)
+            .cloned()
+            .collect::<Vec<_>>();
+
+        self.quotients.push(divided.clone());
+
+        let shifted = |term: &Term, by: &BigInt| Term { sum: term.sum, constant: &term.constant + by };
+
+        for other in &others {
+            for ([greater, _, more], [lesser, _, less]) in [(&divided, other), (other, &divided)] {
+                let raised = shifted(lesser, &divisor.constant);
+                let next = shifted(less, &1.into());
+
+                let conditions = [
+                    self.comparison(&Terms::constant(BigInt::ZERO), lesser, false, true),
+                    self.comparison(greater, &raised, false, true),
+                    self.comparison(&raised, greater, false, true),
+                ];
+
+                let equal = [
+                    self.comparison(more, &next, false, true),
+                    self.comparison(&next, more, false, true),
+                ];
+
+                let equal = self.all(equal.into());
+                let rule = self.any(conditions.map(|condition| !condition).into_iter().chain([equal]));
 
                 self.establish(rule);
             }

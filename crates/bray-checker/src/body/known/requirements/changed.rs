@@ -23,16 +23,38 @@ pub(in crate::body::known) struct ChangedValue {
 /// Whether a body may break what the type of a value requires of the memory that the value leads to.
 pub(in crate::body::known) type MayBreak<'find> = &'find dyn Fn(&ExecutionCondition, TypeId) -> bool;
 
+/// What a search counts as a change of a value besides a change of what it contains.
+#[derive(Clone, Copy)]
+pub(in crate::body::known) enum OtherChanges<'find> {
+    None,
+    /// The body may have changed the memory that a value leads to, although it didn't change the value itself.
+    Memory(MayBreak<'find>),
+    /// A reference in a value leads to other storage, which can contain the same. The terms of owners name storage then.
+    Storage,
+}
+
+impl<'find> OtherChanges<'find> {
+    pub(super) const fn may_break(self) -> Option<MayBreak<'find>> {
+        match self {
+            Self::Memory(may_break) => Some(may_break),
+            Self::None | Self::Storage => None,
+        }
+    }
+
+    pub(super) const fn is_storage(self) -> bool {
+        matches!(self, Self::Storage)
+    }
+}
+
 /// The changed values that a search found.
 pub(in crate::body::known) struct ChangedValues<'find> {
     pub(super) values: Vec<ChangedValue>,
-    /// Finds the values that the body didn't change themselves, but whose memory it may have changed.
-    pub(super) may_break: Option<MayBreak<'find>>,
+    pub(super) others: OtherChanges<'find>,
 }
 
 impl<'find> ChangedValues<'find> {
-    pub(super) const fn new(may_break: Option<MayBreak<'find>>) -> Self {
-        Self { values: Vec::new(), may_break }
+    pub(super) const fn new(others: OtherChanges<'find>) -> Self {
+        Self { values: Vec::new(), others }
     }
 
     pub(super) fn add(&mut self, value: ChangedValue) {
@@ -138,6 +160,47 @@ impl Seen {
         })
     }
 
+    /// Whether the terms of owners tell that the body changed the value.
+    fn is_moved(&self, others: OtherChanges<'_>) -> bool {
+        others.is_storage()
+            && self.owner.as_ref().is_some_and(|owner| {
+                matches!(
+                    owner.kind(),
+                    ExecutionConditionKind::Constructed(..)
+                        | ExecutionConditionKind::Present(_)
+                        | ExecutionConditionKind::Updated { .. }
+                )
+            })
+    }
+
+    /// Returns the parts that only the terms of owners tell to be changed, with the terms of each.
+    fn moved_parts(&self, others: OtherChanges<'_>) -> Vec<(StorageProjection, Self)> {
+        let Some(owner) = self.owner.as_ref().filter(|_| others.is_storage()) else {
+            return Vec::new();
+        };
+
+        let seen = |part, owner: &ExecutionCondition| {
+            let term = part_of(&self.term, part);
+
+            (part, Self { term, owner: Some(owner.clone()) })
+        };
+
+        match (owner.kind(), self.term.kind()) {
+            (ExecutionConditionKind::Present(_), ExecutionConditionKind::Present(_)) => Vec::new(),
+            (ExecutionConditionKind::Present(held), _) => vec![seen(StorageProjection::NullableValue, held)],
+            _ => {
+                let known = overlay(&self.term).1;
+
+                overlay(owner)
+                    .1
+                    .iter()
+                    .filter(|(part, _)| known.iter().all(|(known, _)| known != part))
+                    .map(|(part, held)| seen(*part, held))
+                    .collect()
+            }
+        }
+    }
+
     /// Returns the terms of the value where another term says what the value contains.
     fn with_term(&self, term: &ExecutionCondition, part: StorageProjection) -> Self {
         Self {
@@ -215,7 +278,7 @@ impl BodyPremises<'_> {
 
         self.add_broken(seen, reached, &[], place, &mut Vec::new(), found);
 
-        let mut add = || {
+        let add = |found: &mut ChangedValues<'_>| {
             let changed = ChangedValue {
                 term: term.clone(),
                 owner: seen.owner.clone(),
@@ -234,9 +297,11 @@ impl BodyPremises<'_> {
             return;
         }
 
+        let moved = seen.moved_parts(found.others);
+
         match term.kind() {
             ExecutionConditionKind::Constructed(_, parts) => {
-                add();
+                add(found);
 
                 if let Some(before) = seen.updated_before() {
                     self.add_changed(&before, ty, place, found);
@@ -251,8 +316,12 @@ impl BodyPremises<'_> {
 
                 self.add_changed_part(&seen.with_term(held, part), reached, part, place, found);
             }
-            _ if self.is_own_value(term) => add(),
+            _ if self.is_own_value(term) || !moved.is_empty() => add(found),
             _ => {}
+        }
+
+        for (part, seen) in moved {
+            self.add_changed_part(&seen, reached, part, place, found);
         }
     }
 
@@ -291,7 +360,7 @@ impl BodyPremises<'_> {
         around: &mut Vec<TypeId>,
         found: &mut ChangedValues<'_>,
     ) {
-        let Some(may_break) = found.may_break else {
+        let Some(may_break) = found.others.may_break() else {
             return;
         };
 
@@ -387,7 +456,7 @@ impl BodyPremises<'_> {
     ) {
         // A part that holds a part of a value with a name keeps what that value held, so it isn't changed. The part can
         // be one that the body doesn't name itself, such as one that a call keeps.
-        if matches!(seen.term.kind(), ExecutionConditionKind::Projection(..)) {
+        if matches!(seen.term.kind(), ExecutionConditionKind::Projection(..)) && !seen.is_moved(found.others) {
             return;
         }
 
@@ -456,10 +525,11 @@ impl BodyPremises<'_> {
                     self.add_changed_behind(&before, ty, projections, found);
                 }
 
-                for (part, held) in overlay(&seen.term).1 {
-                    let held = seen.with_term(held, *part);
+                let parts = overlay(&seen.term).1.iter();
+                let parts = parts.map(|(part, held)| (*part, seen.with_term(held, *part)));
 
-                    if *part == StorageProjection::AnyElement {
+                for (part, held) in parts.chain(seen.moved_parts(found.others)) {
+                    if part == StorageProjection::AnyElement {
                         self.add_changed_behind(&held, ty, projections, found);
                     } else {
                         self.add_changed_behind(&held, next, rest, found);
