@@ -8,6 +8,7 @@ use bray_ir::{
 use super::dataflow::{BodyLocation, ForwardAnalysis, ForwardResults};
 use super::dense::DenseSet;
 use super::facts::BodyFacts;
+use super::losses::LossState;
 use super::paths::{MovePathId, MovePaths, PathReach};
 
 /// Whether a move path holds a value at one point of a body.
@@ -29,14 +30,18 @@ pub struct InitializationState {
     /// The paths that may hold a value while the path directly around them doesn't, or the other way around. Two paths
     /// that may each be initialized and uninitialized can still always agree, which the other sets don't tell.
     maybe_apart: DenseSet<MovePathId>,
+    losses: LossState,
 }
 
 impl InitializationState {
-    fn unreached(paths: &MovePaths) -> Self {
+    fn unreached(facts: &BodyFacts) -> Self {
+        let paths = facts.move_paths();
+
         Self {
             maybe_initialized: DenseSet::empty(paths.len()),
             maybe_uninitialized: DenseSet::empty(paths.len()),
             maybe_apart: DenseSet::empty(paths.len()),
+            losses: LossState::unreached(facts.losses(), paths),
         }
     }
 
@@ -116,32 +121,6 @@ impl InitializationState {
         self.gain_own(path, initialized);
     }
 
-    /// Gives the path for any element of each array around `path` its value back once every element has one. This needs
-    /// arrays that lose only elements the body names, because no other write says which element it puts back.
-    fn restore_elements(&mut self, paths: &MovePaths, path: MovePathId) {
-        let mut inner = path;
-
-        while let Some(around) = paths.parent(inner) {
-            inner = around;
-
-            let Some(elements) = paths.elements(around) else {
-                continue;
-            };
-
-            let is_whole = self.own_state(around) == (true, false)
-                && paths
-                    .children(around)
-                    .iter()
-                    .all(|part| *part == elements || self.status(paths, *part) == InitializationStatus::Initialized);
-
-            if !is_whole {
-                return;
-            }
-
-            self.replace(paths, elements, true);
-        }
-    }
-
     fn gain_own(&mut self, path: MovePathId, initialized: bool) {
         if initialized {
             self.maybe_initialized.insert(path);
@@ -186,6 +165,16 @@ impl<'body> InitializationAnalysis<'body> {
         effect: MirPlaceEffect,
     ) {
         let paths = self.facts.move_paths();
+        let losses = self.facts.losses();
+
+        let (named, parts) = paths.named(storage, projections);
+
+        if matches!(
+            effect,
+            MirPlaceEffect::Initialize | MirPlaceEffect::Assign | MirPlaceEffect::Update
+        ) {
+            state.losses.change(losses, paths, named);
+        }
 
         let initialized = match effect {
             MirPlaceEffect::Move | MirPlaceEffect::End => false,
@@ -195,13 +184,8 @@ impl<'body> InitializationAnalysis<'body> {
             }
         };
 
-        let mut written = None;
-
         let tracked = paths.reach(storage, projections, |path, reach| match reach {
-            PathReach::Exactly => {
-                state.replace(paths, path, initialized);
-                written = initialized.then_some(path);
-            }
+            PathReach::Exactly => state.replace(paths, path, initialized),
             PathReach::Maybe => state.gain(paths, path, initialized),
             PathReach::MaybeInside => state.gain_inside(paths, path, initialized),
         });
@@ -216,10 +200,16 @@ impl<'body> InitializationAnalysis<'body> {
             "moving out of a slice of {storage:?} has no value to move"
         );
 
-        if let Some(written) = written
-            && !paths.loses_any_element(paths.named(storage, projections).0)
+        if !tracked {
+            return;
+        }
+
+        if !initialized {
+            state.losses.lose(losses, paths, named, &parts);
+        } else if let Some(around) = state.losses.fill(losses, paths, named, &parts)
+            && let Some(whole) = paths.exact(named, &parts[..around])
         {
-            state.restore_elements(paths, written);
+            state.replace(paths, whole, true);
         }
     }
 }
@@ -228,15 +218,21 @@ impl ForwardAnalysis for InitializationAnalysis<'_> {
     type State = InitializationState;
 
     fn unreached(&self) -> Self::State {
-        InitializationState::unreached(self.facts.move_paths())
+        InitializationState::unreached(self.facts)
     }
 
     fn entry(&self) -> Self::State {
         let paths = self.facts.move_paths();
-        let mut state = InitializationState::unreached(paths);
+        let mut state = InitializationState::unreached(self.facts);
 
         for (storage, data) in self.unit.storages_with_ids() {
-            state.replace(paths, paths.root(storage), starts_initialized(data.kind()));
+            let initialized = starts_initialized(data.kind());
+
+            state.replace(paths, paths.root(storage), initialized);
+
+            if !initialized {
+                state.losses.lose(self.facts.losses(), paths, storage, &[]);
+            }
         }
 
         state
@@ -261,8 +257,9 @@ impl ForwardAnalysis for InitializationAnalysis<'_> {
         let initialized = state.maybe_initialized.union_with(&incoming.maybe_initialized);
         let uninitialized = state.maybe_uninitialized.union_with(&incoming.maybe_uninitialized);
         let apart = state.maybe_apart.union_with(&incoming.maybe_apart);
+        let losses = state.losses.join(&incoming.losses);
 
-        initialized || uninitialized || apart
+        initialized || uninitialized || apart || losses
     }
 }
 

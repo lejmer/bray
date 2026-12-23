@@ -24,6 +24,7 @@ mod isolation_diagnostic;
 mod known;
 mod liveness;
 mod loans;
+mod losses;
 mod moves;
 mod obligations;
 mod operators;
