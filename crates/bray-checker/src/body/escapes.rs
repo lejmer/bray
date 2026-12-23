@@ -146,10 +146,7 @@ pub fn escaping_borrows(
 
     let stored = stored
         .iter()
-        .filter(|loan| {
-            (!loans.may_store_outside(*loan) || loans.changeable_static(*loan).is_some())
-                && !conflicts.outliving.contains(loan)
-        })
+        .filter(|loan| !loans.may_store_outside(*loan) && !conflicts.outliving.contains(loan))
         .collect::<Vec<_>>();
 
     if !stored.is_empty() {

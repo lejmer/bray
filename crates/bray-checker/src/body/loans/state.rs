@@ -610,8 +610,9 @@ impl LoanState {
             self.note_unseen(loans, &written.own, loan);
 
             if loans.is_outside(loan) {
-                self.stored_outside
-                    .union_with(&loans.taken_in(&written.own, target.takes_named()));
+                let taken = loans.taken_in(&written.own, target.takes_named());
+                loans.log_statics(loan, &taken);
+                self.stored_outside.union_with(&taken);
             }
 
             self.hold_in_borrowed(loans, loan, written);

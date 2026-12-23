@@ -28,6 +28,28 @@ pub(super) struct CallStatic {
 }
 
 impl Loans<'_> {
+    /// Experiment: logs the borrows of changeable statics that get into other storage outside the body.
+    pub(super) fn log_statics(&self, target: LoanId, taken: &super::super::dense::DenseSet<LoanId>) {
+        for loan in taken.iter() {
+            if self.changeable_static(loan).is_some()
+                && self.loan(loan).place().storage() != self.loan(target).place().storage()
+            {
+                eprintln!(
+                    "G7STORE {:?} | target {:?} {:?} | loan {:?} {:?}",
+                    self.unit
+                        .storage(self.loan(loan).place().storage())
+                        .map(|storage| storage.source()),
+                    self.loan(target).origin(),
+                    self.unit
+                        .storage(self.loan(target).place().storage())
+                        .map(|storage| (storage.kind(), storage.source())),
+                    self.loan(loan).origin(),
+                    self.loan(loan).place().ty(),
+                );
+            }
+        }
+    }
+
     /// Returns the static that a loan leads to when code can change what it finds there, also with only a shared borrow.
     pub(in crate::body) fn changeable_static(&self, loan: LoanId) -> Option<&StaticReferenceSelection> {
         let loan = self.loan(loan);
