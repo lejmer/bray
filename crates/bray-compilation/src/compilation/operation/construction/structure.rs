@@ -1,6 +1,6 @@
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{ConstructionInputId, ConstructionTarget};
-use bray_checker::{ConstructionInputSurface, OperationCandidate, OperationCandidateState};
+use bray_checker::{ConstructionInputSurface, OperationCandidate};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::DefaultValueProvider;
 use bray_symbols::{
@@ -87,7 +87,7 @@ impl Compilation {
             return Ok(None);
         };
 
-        let is_recovered = inputs.iter().any(|(_, is_recovered)| *is_recovered);
+        let state = self.declared_inputs_state(&inputs, diagnostics)?;
         let inputs = inputs.into_iter().map(|(input, _)| input);
 
         let key = binding_context
@@ -103,11 +103,7 @@ impl Compilation {
             ConstructionTarget::Struct(*structure),
             result_type,
             inputs,
-            if is_recovered {
-                OperationCandidateState::Recovered
-            } else {
-                OperationCandidateState::Available
-            },
+            state,
         )))
     }
 

@@ -464,3 +464,26 @@ impl Compilation {
         self.declared_unit_key(definition.callable_symbol().into_any(), BoundUnitKind::CallableBody)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use bray_diagnostics::DiagnosticKind;
+
+    use crate::test_support::{compilation, diagnostic_kinds};
+
+    #[test]
+    fn code_that_uses_a_constant_with_an_unknown_type_reports_only_that_type() {
+        for source in [
+            "const MASK: Missing = 2;\nconst OTHER: u32 = MASK;\n",
+            "const MASK: Missing? = 2;\nfunc is_absent() -> bool { return MASK matches none; }\n",
+        ] {
+            let compilation = compilation(&format!("module app;\n{source}"));
+
+            assert_eq!(
+                diagnostic_kinds(compilation.check_diagnostics()),
+                [DiagnosticKind::BindingUnresolvedName],
+                "{source}"
+            );
+        }
+    }
+}

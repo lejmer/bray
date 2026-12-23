@@ -435,13 +435,20 @@ where
             return Ok(self.intern_value(target, ConstantValueKind::Callable(callable.clone())));
         }
 
-        // The declaration that gives the target its type reports the error.
-        if matches!(target_data, bray_symbols::TypeData::Error) {
-            return Err(TemplateEvaluationFailure::Diagnosed);
-        }
-
         let Some(representation) = type_representation_for_context(self.context, target) else {
-            panic!("checked constant conversion must have a scalar target representation, target: {target:?}");
+            let values = self.context.semantic_values();
+
+            let error = values
+                .intern_type(bray_symbols::TypeData::Error)
+                .expect("the error type is always available");
+
+            assert!(
+                values.names_type(target, error),
+                "checked constant conversion must have a scalar target representation, target: {target:?}"
+            );
+
+            // The declaration that gives the target its type reports the error.
+            return Err(TemplateEvaluationFailure::Diagnosed);
         };
 
         if representation.complex_component().is_some()
