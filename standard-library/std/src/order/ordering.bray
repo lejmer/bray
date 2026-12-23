@@ -1,0 +1,96 @@
+module std.order;
+
+impl OrderingEquatable = Ordering(Equatable<Ordering>)
+{
+    func equals(pos rhs: &Ordering) -> bool
+    {
+        return match self
+        {
+            case Ordering.Less
+            {
+                yield match rhs
+                {
+                    case Ordering.Less { yield true; }
+                    case Ordering.Equal { yield false; }
+                    case Ordering.Greater { yield false; }
+                };
+            }
+            case Ordering.Equal
+            {
+                yield match rhs
+                {
+                    case Ordering.Less { yield false; }
+                    case Ordering.Equal { yield true; }
+                    case Ordering.Greater { yield false; }
+                };
+            }
+            case Ordering.Greater
+            {
+                yield match rhs
+                {
+                    case Ordering.Less { yield false; }
+                    case Ordering.Equal { yield false; }
+                    case Ordering.Greater { yield true; }
+                };
+            }
+        };
+    }
+}
+
+func reverse(pos ordering: Ordering) -> Ordering
+{
+    return match ordering
+    {
+        case Ordering.Less { yield Ordering.Greater; }
+        case Ordering.Equal { yield Ordering.Equal; }
+        case Ordering.Greater { yield Ordering.Less; }
+    };
+}
+
+func then(pos first: Ordering, pos second: Ordering) -> Ordering
+{
+    return match first
+    {
+        case Ordering.Less { yield Ordering.Less; }
+        case Ordering.Equal { yield second; }
+        case Ordering.Greater { yield Ordering.Greater; }
+    };
+}
+
+func minimum<Value>(pos left: Value, pos right: Value) -> Value
+    with(Value: Comparable<Value>, disposable<Value>())
+{
+    if left <= right
+    {
+        return left;
+    }
+
+    return right;
+}
+
+func maximum<Value>(pos left: Value, pos right: Value) -> Value
+    with(Value: Comparable<Value>, disposable<Value>())
+{
+    if left >= right
+    {
+        return left;
+    }
+
+    return right;
+}
+
+func clamp<Value>(pos value: Value, pos minimum: Value, pos maximum: Value) -> Value
+    with(Value: Comparable<Value>, disposable<Value>())
+{
+    if value < minimum
+    {
+        return minimum;
+    }
+
+    if value > maximum
+    {
+        return maximum;
+    }
+
+    return value;
+}

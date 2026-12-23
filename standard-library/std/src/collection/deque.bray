@@ -1,6 +1,7 @@
 module std.collection;
 
 using std.memory;
+using std.order;
 using internal std.collection.ring;
 using internal std.collection.slot;
 
@@ -224,6 +225,33 @@ trusted internal func borrow_deque_element_mut<T>(pos deque: &mut Deque<T>, logi
     return internal std.collection.slot.get_mut<T>(&mut deque.storage, index = index);
 }
 
+trusted internal func swap_deque_elements<T>(pos deque: &mut Deque<T>, left: usize, right: usize)
+    uses(raw_memory)
+{
+    assert(left < deque.count && right < deque.count);
+
+    let storage_capacity: usize = deque.capacity();
+
+    let left_index: usize = internal std.collection.ring.index(
+        head = deque.head,
+        storage_capacity = storage_capacity,
+        logical_index = left,
+    );
+
+    let right_index: usize = internal std.collection.ring.index(
+        head = deque.head,
+        storage_capacity = storage_capacity,
+        logical_index = right,
+    );
+
+    // The slots of a deque are always initialized, because an empty slot holds `none`.
+    internal std.memory.swap_elements<(T?)>(
+        trusted std.memory.initialized_slice_mut<(T?)>(&mut deque.storage),
+        left = left_index,
+        right = right_index,
+    );
+}
+
 trusted internal func take_deque_front<T>(pos deque: &mut Deque<T>) -> T
 {
     let index: usize = deque.head;
@@ -353,6 +381,33 @@ impl DequeElementIndex = Deque<T>(ElementIndex<usize>)
         assert(index < self.count);
 
         return borrow_deque_element<T>(&self, logical_index = index);
+    }
+}
+
+/// Searches and sorts the values of a deque in their logical order.
+impl DequeOrderedSequence = Deque<T>(std.order.OrderedSequence)
+    with(T: TotalOrder<T>)
+{
+    type Element = T;
+
+    func order_length() -> usize
+    {
+        return self.length();
+    }
+
+    func compare_indices(pos left: usize, pos right: usize) -> Ordering
+    {
+        return self.compare_value(left, borrow_deque_element<T>(&self, logical_index = right));
+    }
+
+    func compare_value(pos index: usize, pos value: &T) -> Ordering
+    {
+        return borrow_deque_element<T>(&self, logical_index = index).compare(value);
+    }
+
+    mut func swap_indices(pos left: usize, pos right: usize)
+    {
+        swap_deque_elements<T>(&mut self, left = left, right = right);
     }
 }
 
