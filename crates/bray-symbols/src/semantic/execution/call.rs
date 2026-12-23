@@ -3,7 +3,7 @@ use std::sync::Arc;
 use bray_base::sorted_unique_shared_slice;
 use bray_symbols_derive::SemanticValue;
 
-use crate::{ExecutionProperty, SemanticIds, SymbolIds};
+use crate::{AccessPath, ExecutionProperty, SemanticIds, SymbolIds};
 
 /// What holds after every call to a `const` function, because its body or its declaration says so. A default value is a
 /// call whose inputs are the arguments before it, and a static holds the result of a call without inputs.
@@ -18,6 +18,7 @@ pub struct CallFacts<I: SemanticIds = SymbolIds> {
     properties: Arc<[ExecutionProperty]>,
     lent: Option<Arc<[u32]>>,
     handed_on: Option<Arc<[u32]>>,
+    statics: Arc<[AccessPath<I>]>,
 }
 
 impl<I: SemanticIds> CallFacts<I> {
@@ -33,6 +34,7 @@ impl<I: SemanticIds> CallFacts<I> {
             properties: Arc::default(),
             lent: None,
             handed_on: None,
+            statics: Arc::default(),
         }
     }
 
@@ -52,6 +54,12 @@ impl<I: SemanticIds> CallFacts<I> {
             handed_on: Some(handed_on.into()),
             ..self
         }
+    }
+
+    /// Records the parts of statics that code can change through the result of a default value, as entries of a
+    /// `borrows(...)` clause.
+    pub fn with_statics(self, statics: impl Into<Arc<[AccessPath<I>]>>) -> Self {
+        Self { statics: statics.into(), ..self }
     }
 
     /// Records whether the compiler can evaluate the body.
@@ -105,6 +113,11 @@ impl<I: SemanticIds> CallFacts<I> {
     /// Returns the inputs whose borrows the result of a default value can hold, or nothing when it can be any.
     pub fn handed_on_inputs(&self) -> Option<&[u32]> {
         self.handed_on.as_deref()
+    }
+
+    /// Returns the parts of statics that code can change through the result of a default value.
+    pub fn statics(&self) -> &[AccessPath<I>] {
+        &self.statics
     }
 
     /// Whether the result of a default value can borrow the storage of the input at a position.

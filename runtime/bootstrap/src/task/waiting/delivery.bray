@@ -1,6 +1,7 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.task;
 
+using internal bray.runtime.bootstrap.domain;
 using internal bray.runtime.bootstrap.scheduler;
 using core.target;
 using std.memory;
@@ -50,6 +51,11 @@ trusted internal func take_waiters(pos owner: &Dispatch, pos retirement: u8) -> 
 }
 
 trusted internal func delivery_access(pos owner: &Delivery) -> bray.runtime.bootstrap.host.HostLease
+    borrows(
+        &bray.runtime.bootstrap.domain.BINDING,
+        &bray.runtime.bootstrap.host.HOST_OWNER,
+        &bray.runtime.bootstrap.host.SYNCHRONIZATION
+    )
     requires(trusted delivery_owned(owner = owner))
     ensures(
         trusted delivery_owned(owner = owner),

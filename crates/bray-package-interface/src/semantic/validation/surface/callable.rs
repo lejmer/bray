@@ -2,7 +2,8 @@ use std::collections::BTreeSet;
 
 use bray_diagnostics::{DiagnosticInterfaceDeclarationRule as Rule, DiagnosticInterfaceSemanticSubject as Subject};
 use bray_symbols::{
-    CallableContractClauseKind, CallablePhaseBehaviors, CheckedConstraintKind, PredicateSemanticSummary, SymbolKind,
+    AccessPathRoot, CallableContractClauseKind, CallablePhaseBehaviors, CheckedConstraintKind,
+    PredicateSemanticSummary, SemanticIds, StaticSymbolId, SymbolKind,
 };
 
 use crate::semantic::codec::broken_declaration_rule;
@@ -264,6 +265,19 @@ impl InterfaceSemantics {
             ));
         }
 
+        for entry in facts.statics() {
+            let names_static = match entry.root() {
+                AccessPathRoot::Static(declaration, arguments) => {
+                    has_own_arguments(self, declaration, arguments.as_ref())?
+                }
+                _ => false,
+            };
+
+            if !names_static {
+                return Err(broken_declaration_rule(Rule::SignatureAccessPathRoot, None));
+            }
+        }
+
         Ok(())
     }
 
@@ -476,19 +490,12 @@ pub(super) fn validate_clause_roots(
 
     for (entry, is_isolated, is_storage) in entries.chain(isolated) {
         let is_valid = match entry.root() {
-            bray_symbols::AccessPathRoot::Receiver => has_receiver,
-            bray_symbols::AccessPathRoot::Parameter(ordinal) => {
-                ordinal.to_index().is_some_and(|ordinal| ordinal < parameters)
-            }
+            AccessPathRoot::Receiver => has_receiver,
+            AccessPathRoot::Parameter(ordinal) => ordinal.to_index().is_some_and(|ordinal| ordinal < parameters),
             // Storage outside the program has no parts.
-            bray_symbols::AccessPathRoot::External => !is_storage && entry.steps().is_empty(),
-            bray_symbols::AccessPathRoot::Static(declaration, arguments) => {
-                let has_own_arguments = match arguments {
-                    Some(arguments) => semantics.substitution_at(*arguments)?.owner() == *declaration,
-                    None => true,
-                };
-
-                !is_isolated && has_own_arguments
+            AccessPathRoot::External => !is_storage && entry.steps().is_empty(),
+            AccessPathRoot::Static(declaration, arguments) => {
+                !is_isolated && has_own_arguments(semantics, declaration, arguments.as_ref())?
             }
         };
 
@@ -498,6 +505,18 @@ pub(super) fn validate_clause_roots(
     }
 
     Ok(())
+}
+
+/// Returns whether the arguments that an entry gives to a static are arguments for that static.
+fn has_own_arguments(
+    semantics: &InterfaceSemantics,
+    declaration: &<InterfaceIds as SemanticIds>::Symbol<StaticSymbolId>,
+    arguments: Option<&<InterfaceIds as SemanticIds>::Substitution>,
+) -> Result<bool, InterfaceValidationError> {
+    Ok(match arguments {
+        Some(arguments) => semantics.substitution_at(*arguments)?.owner() == *declaration,
+        None => true,
+    })
 }
 
 fn validate_callable_parameter_default(

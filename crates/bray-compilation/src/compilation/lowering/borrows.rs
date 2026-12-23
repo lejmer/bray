@@ -383,6 +383,7 @@ impl Compilation {
                         | Content::LentReference
                         | Content::Behind
                         | Content::UnknownPart
+                        | Content::UnknownPartOrPointer
                         | Content::Place { .. }
                 ) && let Some((basic, content)) = self.basic_content_of(*definition, *substitution)?
                     && basic.owns_address() =>

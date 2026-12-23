@@ -39,6 +39,7 @@ trusted internal func complete_attachment_exit(pos owner: AttachmentExit) -> u32
         pos native_thread: u64,
         pos retired_domains: &mut(std.memory.RawBuffer<bray.runtime.bootstrap.host.product.ThreadDomain>?)
     ) -> AttachmentRetirement
+        borrows(retired_domains, &bray.runtime.bootstrap.domain.BINDING, &HOST_OWNER, &SYNCHRONIZATION)
         requires(
             trusted bray.runtime.bootstrap.host.product.native_host(),
             trusted bray.runtime.bootstrap.pool.protocol_access()
@@ -231,6 +232,7 @@ trusted internal predicate attachment_exit_request_live(scope: &AttachmentExitRe
 trusted internal func request_attachment_exit(
     pos scope: &bray.runtime.bootstrap.thread.destruction.ExitScope
 ) -> (HostLease, AttachmentExitRequest)
+    borrows(&bray.runtime.bootstrap.domain.BINDING, &HOST_OWNER, &SYNCHRONIZATION)
     requires(trusted bray.runtime.bootstrap.thread.destruction.exit_scope_live(owner = scope))
     ensures(
         trusted host_access_live(owner = &result.0.acquisition),

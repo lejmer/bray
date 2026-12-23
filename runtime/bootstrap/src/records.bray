@@ -1,6 +1,7 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap;
 
+using internal bray.runtime.bootstrap.domain;
 using core.target;
 using core.memory;
 using internal std.memory;
@@ -407,6 +408,7 @@ trusted internal func exchange_primary(pos handle: usize, pos value: ReportPrima
 }
 
 trusted internal func exchange_record(pos handle: usize, pos value: StoredReportPrimary) -> StoredReportPrimary
+    borrows(value, &bray.runtime.bootstrap.domain.BINDING, &bray.runtime.bootstrap.pool.STORAGE)
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();

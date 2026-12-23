@@ -299,6 +299,7 @@ trusted internal func anchor<T>(pos binding: &Binding, pos pointer: DataPointer<
 }
 
 trusted internal func host_storage() -> &Uninit<bray.runtime.bootstrap.host.HostOwner>
+    borrows(&BINDING, &bray.runtime.bootstrap.host.HOST_OWNER)
 {
     let selection = selected();
 
@@ -324,6 +325,7 @@ trusted internal func host_storage() -> &Uninit<bray.runtime.bootstrap.host.Host
 }
 
 trusted internal func synchronization_storage() -> &Uninit<bray.runtime.bootstrap.host.Synchronization>
+    borrows(&BINDING, &bray.runtime.bootstrap.host.SYNCHRONIZATION)
     executes(total)
 {
     let selection = selected();
@@ -353,6 +355,7 @@ trusted internal func synchronization_storage() -> &Uninit<bray.runtime.bootstra
 }
 
 trusted internal func pool_storage() -> &Uninit<bray.runtime.bootstrap.pool.ReportDomain>
+    borrows(&BINDING, &bray.runtime.bootstrap.pool.STORAGE)
 {
     let selection = selected();
 
