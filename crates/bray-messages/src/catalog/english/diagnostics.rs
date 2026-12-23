@@ -1125,6 +1125,11 @@ const CHECKING_INACTIVE_UNION_PAYLOAD: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::StorageAccess),
 ];
 
+const CHECKING_ABSENT_NULLABLE_VALUE: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("value that may be absent: "),
+    MessageTemplatePart::Arg(DiagnosticArgName::StorageAccess),
+];
+
 const CHECKING_ESCAPING_STORAGE_DEPENDENCY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "a value leaving this scope depends on storage owned by the scope",
 )];
@@ -2142,6 +2147,10 @@ const NOTE_BOX_DISPOSABLE_VALUE_IN_VIEW: &[MessageTemplatePart] = &[MessageTempl
     "a box of a trait view hides the type of its value, so nothing can wait for the end of the value or handle an error of it. Store a value whose finalizer, if it has one, is synchronous and returns no error. Generic code can state `with(disposable<T>())`",
 )];
 
+const NOTE_CONSUME_OWNED_VIEW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "a borrow only lends the value of a trait view, and this method takes the value for itself. Call it on a box that owns the value, such as `let owned: box view Trait = box(value)`, and take the box itself instead of a borrow where a function needs to call it",
+)];
+
 const NOTE_SHRINK_RECURSIVE_ARGUMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Make each call that leads back to this function pass a smaller argument, such as a part of a value that it received, or an unsigned integer that is one less.",
 )];
@@ -2277,6 +2286,10 @@ const NOTE_TAKE_OWNERSHIP_OR_COPY: &[MessageTemplatePart] = &[MessageTemplatePar
 
 const NOTE_CHECK_ACTIVE_VARIANT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Check which variant is active first, with `match` or `if let`, and use the payload only where that check holds.",
+)];
+
+const NOTE_CHECK_VALUE_PRESENCE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Check that the nullable holds a value first, with `match` or `if let`, and use the value only where that check holds.",
 )];
 
 const NOTE_FINISH_BEFORE_SYNCHRONOUS_END: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2530,6 +2543,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::TakeOwnershipOrCopy
         | DiagnosticNoteKind::BorrowUnsizedStorage
         | DiagnosticNoteKind::CheckActiveVariant
+        | DiagnosticNoteKind::CheckValuePresence
         | DiagnosticNoteKind::FinishBeforeSynchronousEnd
         | DiagnosticNoteKind::RestoreMovedPart
         | DiagnosticNoteKind::StoreCleanupValueElsewhere
@@ -2602,6 +2616,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::BlockEndGivesUnit
         | DiagnosticNoteKind::ImplementTraitOfView
         | DiagnosticNoteKind::BoxDisposableValueInView
+        | DiagnosticNoteKind::ConsumeOwnedView
         | DiagnosticNoteKind::ConstantExpressionMustBeEvaluable
         | DiagnosticNoteKind::ConstantReadsOnlyConstants
         | DiagnosticNoteKind::ConstantDefaultMustBeEvaluable
@@ -2616,6 +2631,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ConstructArrayElementsIndividually
         | DiagnosticNoteKind::PredicateControlFlowRequiresConstHelper
         | DiagnosticNoteKind::TrustedObligationEvidenceRequired
+        | DiagnosticNoteKind::ReachedValueRequirement
         | DiagnosticNoteKind::RequirementEvidenceRequired
         | DiagnosticNoteKind::CompileTimeRequirementEvidenceRequired
         | DiagnosticNoteKind::ExecutionRequirementEvidenceRequired
@@ -3028,6 +3044,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingMissingStorageOwnership => MessageTemplate::new(CHECKING_MISSING_STORAGE_OWNERSHIP),
         DiagnosticKind::CheckingUnsizedValue => MessageTemplate::new(CHECKING_UNSIZED_VALUE),
         DiagnosticKind::CheckingInactiveUnionPayload => MessageTemplate::new(CHECKING_INACTIVE_UNION_PAYLOAD),
+        DiagnosticKind::CheckingAbsentNullableValue => MessageTemplate::new(CHECKING_ABSENT_NULLABLE_VALUE),
         DiagnosticKind::CheckingEscapingStorageDependency => MessageTemplate::new(CHECKING_ESCAPING_STORAGE_DEPENDENCY),
         DiagnosticKind::CheckingUndeclaredResultBorrow => MessageTemplate::new(CHECKING_UNDECLARED_RESULT_BORROW),
         DiagnosticKind::CheckingStoredLentBorrow => MessageTemplate::new(CHECKING_STORED_LENT_BORROW),
@@ -3589,6 +3606,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::BlockEndGivesUnit => MessageTemplate::new(NOTE_BLOCK_END_GIVES_UNIT),
         DiagnosticNoteKind::ImplementTraitOfView => MessageTemplate::new(NOTE_IMPLEMENT_TRAIT_OF_VIEW),
         DiagnosticNoteKind::BoxDisposableValueInView => MessageTemplate::new(NOTE_BOX_DISPOSABLE_VALUE_IN_VIEW),
+        DiagnosticNoteKind::ConsumeOwnedView => MessageTemplate::new(NOTE_CONSUME_OWNED_VIEW),
         DiagnosticNoteKind::ConstantExpressionMustBeEvaluable
         | DiagnosticNoteKind::ConstantReadsOnlyConstants
         | DiagnosticNoteKind::ConstantDefaultMustBeEvaluable
@@ -3629,6 +3647,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::ExecutionRequirementEvidenceRequired
         | DiagnosticNoteKind::StorageEvidenceRequired
         | DiagnosticNoteKind::TrustedObligationEvidenceRequired
+        | DiagnosticNoteKind::ReachedValueRequirement
         | DiagnosticNoteKind::LifecycleRequirementFromType
         | DiagnosticNoteKind::RequireConditionOfSubjectType
         | DiagnosticNoteKind::RequirementEvidenceRequired
@@ -3742,6 +3761,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::TakeOwnershipOrCopy => MessageTemplate::new(NOTE_TAKE_OWNERSHIP_OR_COPY),
         DiagnosticNoteKind::BorrowUnsizedStorage => MessageTemplate::new(NOTE_BORROW_UNSIZED_STORAGE),
         DiagnosticNoteKind::CheckActiveVariant => MessageTemplate::new(NOTE_CHECK_ACTIVE_VARIANT),
+        DiagnosticNoteKind::CheckValuePresence => MessageTemplate::new(NOTE_CHECK_VALUE_PRESENCE),
         DiagnosticNoteKind::FinishBeforeSynchronousEnd => MessageTemplate::new(NOTE_FINISH_BEFORE_SYNCHRONOUS_END),
         DiagnosticNoteKind::RestoreMovedPart => MessageTemplate::new(NOTE_RESTORE_MOVED_PART),
         DiagnosticNoteKind::StoreCleanupValueElsewhere => MessageTemplate::new(NOTE_STORE_CLEANUP_VALUE_ELSEWHERE),
@@ -3914,6 +3934,9 @@ const fn requirement_note_template(kind: DiagnosticNoteKind) -> MessageTemplate 
         )]),
         DiagnosticNoteKind::TrustedObligationEvidenceRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
             "establish the condition with a live trusted producer, or expose the matching requirement in the enclosing declaration",
+        )]),
+        DiagnosticNoteKind::ReachedValueRequirement => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Memory that a value of this type leads to may have changed through a pointer. Establish the condition again afterwards, or make the change in a function that gets only the pointer.",
         )]),
         DiagnosticNoteKind::LifecycleRequirementFromType => MessageTemplate::new(&[MessageTemplatePart::Text(
             "A finalizer or destructor can require only what its type requires of every value, so that a value can end wherever it exists. State this condition in the `requires(...)` of the type, or remove it.",

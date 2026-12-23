@@ -58,6 +58,19 @@ impl ExpectedType {
         Self { ty, origin: ExpectationOrigin::Place }
     }
 
+    /// Creates the type that a value needs because another value has it.
+    pub(super) const fn of_value(value: SourcedType) -> Self {
+        Self {
+            ty: value.ty,
+            origin: ExpectationOrigin::Value(value.site),
+        }
+    }
+
+    /// Whether another value, and not a place, needs the type.
+    pub(super) const fn is_of_value(self) -> bool {
+        matches!(self.origin, ExpectationOrigin::Value(_))
+    }
+
     /// Returns what the same origin expects of a part of the value.
     pub(super) const fn part(self, ty: TypeId) -> Self {
         Self { ty, origin: self.origin }
@@ -108,6 +121,10 @@ pub(super) struct TypeInferenceContext {
     place_conflicts: BTreeSet<PlaceConflict>,
     /// Each is the type of an expression that can take another type from its context.
     own_types: BTreeMap<BoundExpressionId, TypeId>,
+    /// Whether calls already see the own types of their arguments.
+    shows_own_types: bool,
+    /// Whether an expression that has no type by now never gets one.
+    is_final: bool,
     /// Each with the variable that needs one type, when that is not one of the values.
     value_conflicts: BTreeSet<(ValueConflict, Option<InferenceTypeId>)>,
     revision: u64,
@@ -122,6 +139,8 @@ impl TypeInferenceContext {
             implicit_compatibilities: BTreeSet::new(),
             place_conflicts: BTreeSet::new(),
             own_types: BTreeMap::new(),
+            shows_own_types: false,
+            is_final: false,
             value_conflicts: BTreeSet::new(),
             revision: 0,
         }
@@ -236,6 +255,38 @@ impl TypeInferenceContext {
         self.own_types.get(&expression).copied()
     }
 
+    /// Lets calls see the own types of arguments that nothing gave a type, and returns whether that is new.
+    pub(super) fn show_own_types(&mut self) -> bool {
+        if self.shows_own_types || self.own_types.is_empty() {
+            return false;
+        }
+
+        self.shows_own_types = true;
+        self.revision = self.revision.saturating_add(1);
+
+        true
+    }
+
+    /// Lets calls stop waiting for the types that their arguments don't have by now, and returns whether that is new.
+    pub(super) fn make_final(&mut self) -> bool {
+        if self.is_final {
+            return false;
+        }
+
+        self.is_final = true;
+        self.revision = self.revision.saturating_add(1);
+
+        true
+    }
+
+    pub(super) const fn is_final(&self) -> bool {
+        self.is_final
+    }
+
+    pub(super) fn shown_own_type(&self, expression: BoundExpressionId) -> Option<TypeId> {
+        self.own_type(expression).filter(|_| self.shows_own_types)
+    }
+
     pub(super) fn take_own_types(&mut self) -> BTreeMap<BoundExpressionId, TypeId> {
         std::mem::take(&mut self.own_types)
     }
@@ -316,7 +367,7 @@ impl TypeInferenceContext {
     }
 
     /// Returns the one matching type that is expected of a variable. What a place expects decides before what other
-    /// values need.
+    /// values need, and the nullable type of another value decides before the type that it contains.
     pub(super) fn unique_matching_expectation(
         &mut self,
         id: InferenceTypeId,
@@ -344,8 +395,11 @@ impl TypeInferenceContext {
                         selected = Some(expectation);
                     }
                 }
-                Some(current) if current.ty != expectation.ty => return None,
-                Some(_) => {}
+                Some(current) if current.ty == expectation.ty => {}
+                Some(current) if !current.is_of_value() || !expectation.is_of_value() => return None,
+                Some(current) if self.accepts(expectation.ty, current.ty) => selected = Some(expectation),
+                Some(current) if self.accepts(current.ty, expectation.ty) => {}
+                Some(_) => return None,
             }
         }
 
@@ -408,7 +462,12 @@ impl TypeInferenceContext {
         self.value_conflicts.insert((ValueConflict::new(left, right), None));
     }
 
-    pub(super) fn check_expectations(&mut self, expressions: &[(BoundExpressionId, InferenceTypeId)]) {
+    /// Reports each value whose type is not the expected one. `contained_type` returns the type `T` that `T?` contains.
+    pub(super) fn check_expectations(
+        &mut self,
+        expressions: &[(BoundExpressionId, InferenceTypeId)],
+        contained_type: impl Fn(TypeId) -> Option<TypeId>,
+    ) {
         let mut checked = vec![false; self.nodes.len()];
 
         for &(_, id) in expressions {
@@ -442,6 +501,8 @@ impl TypeInferenceContext {
 
                 match expectation.origin {
                     ExpectationOrigin::Place => self.add_place_conflict(actual, expectation.ty),
+                    // A value of type `T?` next to a value of type `T` makes the common type nullable.
+                    ExpectationOrigin::Value(_) if contained_type(actual.ty) == Some(expectation.ty) => continue,
                     ExpectationOrigin::Value(site) => {
                         self.add_value_conflict(SourcedType { site, ty: expectation.ty }, actual);
                     }
@@ -458,12 +519,13 @@ impl TypeInferenceContext {
     pub(super) fn finish(
         mut self,
         expressions: &[(BoundExpressionId, InferenceTypeId)],
+        contained_type: impl Fn(TypeId) -> Option<TypeId>,
     ) -> (
         Vec<(BoundExpressionId, ExpressionTypeResult)>,
         TypeConflicts,
         Vec<BoundExpressionId>,
     ) {
-        self.check_expectations(expressions);
+        self.check_expectations(expressions, contained_type);
 
         let conflicts = self.reported_conflicts();
 

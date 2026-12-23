@@ -165,6 +165,14 @@ pub enum MirAsyncOperation {
         /// Selected synchronous lifecycle ABI role.
         runtime: MirRuntimeReference,
     },
+    /// Run an inactive computation to its end while the calling thread waits. Synchronous code uses it for an end that
+    /// can wait, so the wait is no suspension point of the enclosing body.
+    RunInactiveFrame {
+        /// Inactive owner consumed exactly once with its backing and providers.
+        frame: MirOperand,
+        /// Selected execution ABI role.
+        runtime: MirRuntimeReference,
+    },
     /// Destroy quiescent captures and release their inactive computation's storage.
     DestroyInactiveFrame {
         /// Quiescent owner consumed exactly once.

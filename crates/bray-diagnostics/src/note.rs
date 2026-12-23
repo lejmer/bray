@@ -121,6 +121,8 @@ define_diagnostic_categories! {
     ImplementTraitOfView,
     /// A box of a trait view can store only a value that can end anywhere.
     BoxDisposableValueInView,
+    /// A method that consumes the value of a trait view needs the box that owns the value.
+    ConsumeOwnedView,
     /// Explicit acknowledgement of an intentionally unused expression result.
     ExplicitDiscardAcknowledgesResult,
     /// Compile-time expression recovery guidance.
@@ -241,6 +243,8 @@ define_diagnostic_categories! {
     ResolveFinalization,
     /// Supply or expose a trusted condition at its callable boundary.
     TrustedObligationEvidenceRequired,
+    /// Establish what a type requires again after a change of memory that a value of the type may lead to.
+    ReachedValueRequirement,
     /// Establish an ordinary requirement before the call or require it in the enclosing declaration.
     RequirementEvidenceRequired,
     /// Establish a requirement without a runtime check, because the body is evaluated at compile time.
@@ -334,6 +338,7 @@ define_diagnostic_categories! {
     TakeOwnershipOrCopy,
     BorrowUnsizedStorage,
     CheckActiveVariant,
+    CheckValuePresence,
     FinishBeforeSynchronousEnd,
     RestoreMovedPart,
     StoreCleanupValueElsewhere,
@@ -428,6 +433,7 @@ impl DiagnosticNoteKind {
             Self::BlockEndGivesUnit => "block_end_gives_unit",
             Self::ImplementTraitOfView => "implement_trait_of_view",
             Self::BoxDisposableValueInView => "box_disposable_value_in_view",
+            Self::ConsumeOwnedView => "consume_owned_view",
             Self::ExplicitDiscardAcknowledgesResult => "explicit_discard_acknowledges_result",
             Self::ConstantExpressionMustBeEvaluable => "constant_expression_must_be_evaluable",
             Self::ConstantReadsOnlyConstants => "constant_reads_only_constants",
@@ -487,6 +493,7 @@ impl DiagnosticNoteKind {
             Self::UseBuiltInImplementation => "use_built_in_implementation",
             Self::ResolveFinalization => "resolve_finalization",
             Self::TrustedObligationEvidenceRequired => "trusted_obligation_evidence_required",
+            Self::ReachedValueRequirement => "reached_value_requirement",
             Self::RequirementEvidenceRequired => "requirement_evidence_required",
             Self::CompileTimeRequirementEvidenceRequired => "compile_time_requirement_evidence_required",
             Self::ExecutionRequirementEvidenceRequired => "execution_requirement_evidence_required",
@@ -537,6 +544,7 @@ impl DiagnosticNoteKind {
             Self::TakeOwnershipOrCopy => "take_ownership_or_copy",
             Self::BorrowUnsizedStorage => "borrow_unsized_storage",
             Self::CheckActiveVariant => "check_active_variant",
+            Self::CheckValuePresence => "check_value_presence",
             Self::FinishBeforeSynchronousEnd => "finish_before_synchronous_end",
             Self::RestoreMovedPart => "restore_moved_part",
             Self::StoreCleanupValueElsewhere => "store_cleanup_value_elsewhere",

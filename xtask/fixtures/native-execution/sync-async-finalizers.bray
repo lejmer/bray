@@ -1,0 +1,253 @@
+module sync_async_finalizers;
+
+using core.atomic;
+using std.collection;
+using std.memory;
+using std.task;
+
+// Each async finalizer that a failing exit of synchronous code runs, from its start to its end.
+internal static STARTED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+internal static FINISHED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+internal static DESTROYED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+@thread_local
+internal static OWNING: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+struct Session
+{
+    async finalize()
+    {
+        assert(core.atomic.load<usize, 0>(&OWNING) == 1, "finalizer started on another thread");
+
+        _ = core.atomic.fetch_add<usize, 0>(&STARTED, value = 1);
+
+        await std.task.yield_now();
+
+        assert(core.atomic.load<usize, 0>(&OWNING) == 1, "finalizer continued on another thread");
+
+        _ = core.atomic.fetch_add<usize, 0>(&FINISHED, value = 1);
+    }
+
+    destruct()
+    {
+        let finished = core.atomic.load<usize, 0>(&FINISHED);
+        let destroyed = core.atomic.fetch_add<usize, 0>(&DESTROYED, value = 1);
+
+        assert(finished == destroyed + 1, "value ended before its finalizer");
+    }
+}
+
+struct Pair
+{
+    first: Session;
+    second: Session;
+}
+
+struct Guard
+{
+    session: Session;
+
+    destruct() {}
+}
+
+union Choice
+{
+    Empty;
+    Held(session: Session);
+}
+
+struct Rejecting
+{
+    async finalize() -> Result<unit, i32>
+    {
+        await std.task.yield_now();
+
+        _ = core.atomic.fetch_add<usize, 0>(&FINISHED, value = 1);
+
+        return Error(5);
+    }
+
+    destruct()
+    {
+        _ = core.atomic.fetch_add<usize, 0>(&DESTROYED, value = 1);
+    }
+}
+
+struct Panicking
+{
+    async finalize()
+    {
+        await std.task.yield_now();
+
+        _ = core.atomic.fetch_add<usize, 0>(&FINISHED, value = 1);
+
+        panic("finalizer");
+    }
+
+    destruct()
+    {
+        _ = core.atomic.fetch_add<usize, 0>(&DESTROYED, value = 1);
+    }
+}
+
+func fail<T>(pos value: T)
+{
+    panic("");
+}
+
+func fail_with_list() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut sessions: std.collection.List<Session> = try std.collection.List<Session>();
+
+    try sessions.push(Session {});
+    try sessions.push(Session {});
+
+    panic("");
+}
+
+// The value is absent, so its end has nothing to wait for.
+func hold_nothing<T>()
+{
+    let value: T? = none;
+}
+
+func return_error(pos session: Session) -> Result<unit, i32>
+{
+    return Error(3);
+}
+
+func verify(ended: usize)
+{
+    assert(core.atomic.exchange<usize, 0>(&FINISHED, value = 0) == ended, "finalizer did not run to its end once");
+    assert(core.atomic.exchange<usize, 0>(&DESTROYED, value = 0) == ended, "value was not destroyed once");
+}
+
+func main()
+{
+    core.atomic.store<usize, 0>(&OWNING, 1);
+
+    _ = catch
+    {
+        fail(Session {});
+
+        yield unit;
+    };
+
+    verify(ended = 1);
+
+    _ = catch
+    {
+        fail(
+            Pair
+            {
+                first = Session {},
+                second = Session {}
+            }
+        );
+
+        yield unit;
+    };
+
+    verify(ended = 2);
+
+    _ = catch
+    {
+        fail(
+            Guard
+            {
+                session = Session {}
+            }
+        );
+
+        yield unit;
+    };
+
+    verify(ended = 1);
+
+    _ = catch
+    {
+        fail(Choice.Held(session = Session {}));
+
+        yield unit;
+    };
+
+    verify(ended = 1);
+
+    _ = catch
+    {
+        fail(Choice.Empty);
+
+        yield unit;
+    };
+
+    verify(ended = 0);
+
+    let present: Session? = Session {};
+
+    _ = catch
+    {
+        fail(present);
+
+        yield unit;
+    };
+
+    verify(ended = 1);
+
+    let absent: Session? = none;
+
+    _ = catch
+    {
+        fail(absent);
+
+        yield unit;
+    };
+
+    verify(ended = 0);
+
+    _ = catch
+    {
+        fail([Session {}, Session {}]);
+
+        yield unit;
+    };
+
+    verify(ended = 2);
+
+    _ = catch
+    {
+        _ = fail_with_list();
+
+        yield unit;
+    };
+
+    verify(ended = 2);
+
+    hold_nothing<Session>();
+    verify(ended = 0);
+
+    _ = return_error(Session {});
+
+    verify(ended = 1);
+
+    // Its error is reported, and the panic goes on.
+    _ = catch
+    {
+        fail(Rejecting {});
+
+        yield unit;
+    };
+
+    verify(ended = 1);
+
+    // Its panic joins the one that ended the value.
+    _ = catch
+    {
+        fail(Panicking {});
+
+        yield unit;
+    };
+
+    verify(ended = 1);
+}

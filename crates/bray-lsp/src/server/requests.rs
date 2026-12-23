@@ -2,7 +2,9 @@ use bray_compilation::CancellationToken;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use crate::model::{DocumentParams, ReferenceParams, TextDocumentPositionParams};
+use crate::model::{
+    DocumentParams, ReferenceParams, SemanticTokenDeltaParams, SemanticTokenRangeParams, TextDocumentPositionParams,
+};
 use crate::query::Query;
 use crate::workspace::{DocumentSnapshot, Workspace, WorkspaceError};
 
@@ -77,6 +79,28 @@ pub(super) fn prepare_request(
             (
                 params.text_document.uri,
                 Query::SemanticTokens { multiline_support: multiline_semantic_tokens },
+            )
+        }
+        "textDocument/semanticTokens/full/delta" => {
+            let params = parameters::<SemanticTokenDeltaParams>(params)?;
+
+            (
+                params.text_document.uri,
+                Query::SemanticTokenChanges {
+                    previous: params.previous_result_id,
+                    multiline_support: multiline_semantic_tokens,
+                },
+            )
+        }
+        "textDocument/semanticTokens/range" => {
+            let params = parameters::<SemanticTokenRangeParams>(params)?;
+
+            (
+                params.text_document.uri,
+                Query::SemanticTokensInRange {
+                    range: params.range,
+                    multiline_support: multiline_semantic_tokens,
+                },
             )
         }
         "textDocument/diagnostic" => {

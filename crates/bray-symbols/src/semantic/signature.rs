@@ -25,6 +25,11 @@ pub enum ReceiverMode {
 }
 
 impl ReceiverMode {
+    /// Returns whether a call gives the value itself to the callable.
+    pub const fn consumes(self) -> bool {
+        matches!(self, Self::Consuming | Self::ConsumingMutable)
+    }
+
     /// Returns the value passed for a receiver, including its borrow mode.
     pub fn input_type(
         self,

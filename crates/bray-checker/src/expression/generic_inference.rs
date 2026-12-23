@@ -6,6 +6,7 @@ use bray_symbols::{
     TypeId,
 };
 
+use crate::type_check::{is_absence, is_never, makes_present_value, possible_values, takes_callable_type};
 use crate::{CallableCandidate, CheckerRequestContext, CheckerUnitView};
 
 pub(super) fn infer_call_generic_arguments<C>(
@@ -14,6 +15,7 @@ pub(super) fn infer_call_generic_arguments<C>(
     candidate: &CallableCandidate,
     parameters: &[GenericParameterSymbolId],
     types: &CheckedExpressionTypes,
+    is_final: bool,
 ) -> Option<Vec<GenericArgument>>
 where
     C: CheckerRequestContext + ?Sized,
@@ -50,31 +52,25 @@ where
             continue;
         };
 
-        let Some(actual) = types.expression(argument.expression()) else {
-            continue;
-        };
-
-        if actual.is_recovered() {
-            continue;
-        }
-
         let Some(parameter) = callable.parameters().get(parameter_index) else {
             panic!(
                 "Semantic-selection inputs do not describe the requested bound unit or operation category. in infer_call_generic_arguments"
             );
         };
 
-        let expected = match request.semantic_values().type_data(parameter.ty()) {
-            TypeData::Nullable(contained)
-                if !matches!(request.semantic_values().type_data(actual.ty()), TypeData::Nullable(_)) =>
-            {
-                *contained
-            }
-            _ => parameter.ty(),
-        };
+        for actual in argument_types(request, types, argument.expression(), is_final) {
+            let expected = match request.semantic_values().type_data(parameter.ty()) {
+                TypeData::Nullable(contained)
+                    if !matches!(request.semantic_values().type_data(actual), TypeData::Nullable(_)) =>
+                {
+                    *contained
+                }
+                _ => parameter.ty(),
+            };
 
-        if !inference.infer_type(expected, actual.ty()) {
-            return None;
+            if !inference.infer_type(expected, actual) {
+                return None;
+            }
         }
     }
 
@@ -82,6 +78,52 @@ where
         .iter()
         .map(|parameter| inference.arguments.get(parameter).copied())
         .collect::<Option<Vec<_>>>()
+}
+
+/// Returns the type of an argument, or the types of the function names and lambdas that it can have as its value while it
+/// has no type itself. The type is open while a value can still get a nullable type, which ends once types are final.
+fn argument_types<C>(
+    request: CheckerUnitView<'_, C>,
+    types: &CheckedExpressionTypes,
+    argument: BoundExpressionId,
+    is_final: bool,
+) -> Vec<TypeId>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let Some(actual) = types.expression(argument) else {
+        return Vec::new();
+    };
+
+    let values = possible_values(request, types, argument);
+
+    if actual.is_recovered() || is_never(request, actual) {
+        let types = values
+            .into_iter()
+            .filter(|(value, ty)| {
+                !ty.is_recovered() && (!actual.is_recovered() || takes_callable_type(request, *value))
+            })
+            .map(|(_, ty)| ty.ty())
+            .collect::<Vec<_>>();
+
+        // The other values, such as `none`, have no type by themselves.
+        if types.is_empty() && is_final && !actual.is_recovered() {
+            return vec![actual.ty()];
+        }
+
+        return types;
+    }
+
+    let is_open = !is_final
+        && values.into_iter().any(|(value, ty)| {
+            ty.is_recovered() && !is_absence(request, value) && !makes_present_value(request, value)
+        });
+
+    if is_open {
+        Vec::new()
+    } else {
+        vec![actual.ty()]
+    }
 }
 
 struct GenericArgumentInference<'request, C>

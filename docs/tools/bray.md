@@ -73,7 +73,8 @@ inferred from the compiler executable or host environment.
 
 Debug builds use inexpensive optimization, emit source line tables, preserve otherwise unused linked content, and
 request any debug companion required by the target. Release builds use the production optimization pipeline, omit debug
-information, and permit dead-code and section removal. Both configurations preserve Bray language semantics.
+information, and permit dead-code and section removal. Release programs and shared libraries also omit symbol names that
+linking no longer needs. Both configurations preserve Bray language semantics.
 
 Published product artifacts use one invariant directory beneath `output_root`:
 

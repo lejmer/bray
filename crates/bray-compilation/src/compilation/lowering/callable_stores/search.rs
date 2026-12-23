@@ -274,7 +274,7 @@ impl StoreSearch<'_> {
     fn function_source(&self, selection: &MirCallableSelection) -> Result<ValueSource<'static>, FactQueryError> {
         Ok(self
             .compilation
-            .function_type(selection, self.cancellation)?
+            .function_type(selection.reference().instance(), selection.trait_dispatch(), self.cancellation)?
             .map_or(ValueSource::Unknown, ValueSource::Callable))
     }
 }

@@ -62,6 +62,22 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             LifecycleAction::Call(callable) => self
                 .push_checked_lifecycle_call(builder, block, source, place, callable)
                 .map(|(block, _)| block),
+            LifecycleAction::Resolve
+                if self.frame.is_none() && super::frame::synchronous_resolution_waits(self.context, place.ty())? =>
+            {
+                // The frame reports its outcome instead of unwinding, so nothing else can end this owner again.
+                if let Some(retirement) = retirement {
+                    self.push_lifecycle_operation(builder, block, source, retirement)?;
+                }
+
+                self.push_lifecycle_frame(
+                    builder,
+                    block,
+                    source,
+                    bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::LifecycleResolution),
+                    place,
+                )
+            }
             LifecycleAction::Resolve => self.push_owner_resolution(builder, block, source, place, retirement),
             LifecycleAction::Future => {
                 let outcome = self.cleanup_outcome(builder, block, source)?;
@@ -161,22 +177,13 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                     builder, block, source, role, place, storage, target, borrow, release,
                 ),
             LifecycleAction::Hidden => {
-                let outcome = self.cleanup_outcome(builder, block, source)?;
+                let abandoned = self.abandoned.clone();
 
-                // The generated destruction of a box of a trait view is the one place that destroys its own subject: the
-                // view says which destruction that is.
-                self.push_lifecycle_operation(
-                    builder,
-                    block,
-                    source,
-                    MirOperationKind::Destroy {
-                        place,
-                        collection: Some(Box::new(outcome.collection())),
-                        abandoned: self.abandoned.clone(),
-                    },
-                )?;
-
-                self.finish_cleanup_outcome(builder, block, source, &outcome, &mut None)
+                self.push_hidden_end(builder, block, source, |collection| MirOperationKind::Destroy {
+                    place,
+                    collection,
+                    abandoned,
+                })
             }
             action @ (LifecycleAction::Generator(_)
             | LifecycleAction::RawBuffer(_)

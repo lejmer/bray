@@ -9,6 +9,7 @@ use bray_symbols::TypeId;
 use super::lent::lent_operands;
 use super::memory::MemoryOrigins;
 use super::origins::{Extent, Origin, Origins};
+use super::pointed::PointedMemory;
 use crate::body::loans::is_behind_reference;
 use crate::body::terms::{TermsAt, evaluates_default};
 
@@ -24,6 +25,8 @@ pub(super) struct MemoryChange {
     /// Whether it changes a storage of the body, or a place that an input borrows. The body never owns an allocation
     /// there: a storage is none, and what someone else borrows can't move to the body.
     pub(super) is_lent: bool,
+    /// What the body knows about the memory, when it changes the memory through a pointer.
+    pub(super) pointed: PointedMemory,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -42,7 +45,7 @@ pub(super) enum MemoryChangeKind {
 }
 
 impl MemoryOrigins<'_, '_> {
-    /// Returns what an operation does to raw memory.
+    /// Returns what an operation does to raw memory, without what the code that it runs can find in there.
     pub(super) fn changes(
         &self,
         id: MirOperationId,
@@ -70,6 +73,7 @@ impl MemoryOrigins<'_, '_> {
             shared: Origins::new(),
             reached: None,
             is_lent: true,
+            pointed: PointedMemory::default(),
         })
     }
 
@@ -87,6 +91,7 @@ impl MemoryOrigins<'_, '_> {
                     shared: self.of_operands(memory.operands(), terms),
                     reached: None,
                     is_lent: false,
+                    pointed: PointedMemory::default(),
                 });
             }
 
@@ -104,6 +109,7 @@ impl MemoryOrigins<'_, '_> {
                 shared: self.of_operand(value, terms),
                 reached: None,
                 is_lent: false,
+                pointed: PointedMemory::default(),
             });
         }
 
@@ -115,6 +121,7 @@ impl MemoryOrigins<'_, '_> {
                 shared: Origins::new(),
                 reached: None,
                 is_lent: false,
+                pointed: PointedMemory::default(),
             });
         }
 
@@ -162,6 +169,7 @@ impl MemoryOrigins<'_, '_> {
             changed,
             reached: None,
             is_lent: false,
+            pointed: PointedMemory::default(),
         })
     }
 
@@ -195,6 +203,7 @@ impl MemoryOrigins<'_, '_> {
         Some(MemoryChange {
             kind,
             is_lent: self.is_lent(&pointed),
+            pointed: PointedMemory::default(),
             changed: self.of_operand(&operands[pointer], terms),
             shared: self.of_operands(stored, terms),
             reached: Some(Extent {
@@ -204,7 +213,8 @@ impl MemoryOrigins<'_, '_> {
         })
     }
 
-    /// Returns what happens to raw memory between a terminator and its successors.
+    /// Returns what happens to raw memory between a terminator and its successors, without what other code can find in
+    /// there.
     pub(super) fn change_between(&self, terminator: &MirTerminatorKind, terms: &TermsAt<'_>) -> Option<MemoryChange> {
         let changed = match terminator {
             MirTerminatorKind::Suspend { .. } => Origins::new(),
@@ -218,6 +228,7 @@ impl MemoryOrigins<'_, '_> {
             changed,
             reached: None,
             is_lent: false,
+            pointed: PointedMemory::default(),
         })
     }
 }
@@ -263,4 +274,60 @@ const fn leaves_memory(operation: &CheckedMemoryOperationKind) -> bool {
             | Kind::SpinLoopHint
             | Kind::AtomicLoad { .. }
     )
+}
+
+/// Whether an operation may take a pointer out of raw memory, instead of only making or checking one or storing a value.
+pub(super) const fn loads_memory(operation: &CheckedMemoryOperationKind) -> bool {
+    use CheckedMemoryOperationKind as Kind;
+
+    !matches!(
+        operation,
+        Kind::UninitNew { .. }
+            | Kind::UninitFrom { .. }
+            | Kind::UninitPointer { .. }
+            | Kind::Address { .. }
+            | Kind::Null { .. }
+            | Kind::IsNull { .. }
+            | Kind::Offset { .. }
+            | Kind::ByteAddress { .. }
+            | Kind::Reinterpret { .. }
+            | Kind::CallableFromPointer { .. }
+            | Kind::PointerFromCallable { .. }
+            | Kind::Write { .. }
+            | Kind::VolatileWrite { .. }
+            | Kind::LayoutQuery { .. }
+            | Kind::RawAllocate
+            | Kind::RawDeallocate
+            | Kind::Allocate
+            | Kind::Deallocate
+            | Kind::RawBufferAllocate
+            | Kind::RawBufferCapacity
+            | Kind::RawBufferInitializedCount
+            | Kind::RawBufferPointer
+            | Kind::RawBufferSparePointer { .. }
+            | Kind::ExposeAddress { .. }
+            | Kind::FromExposedAddress { .. }
+            | Kind::CompareAddress { .. }
+    )
+}
+
+/// Whether an operation only makes a pointer to the place at its first operand.
+pub(super) const fn makes_pointer(operation: &CheckedMemoryOperationKind) -> bool {
+    use CheckedMemoryOperationKind as Kind;
+
+    matches!(
+        operation,
+        Kind::UninitPointer { .. }
+            | Kind::Address { .. }
+            | Kind::Offset { .. }
+            | Kind::ByteAddress { .. }
+            | Kind::Reinterpret { .. }
+    )
+}
+
+/// Whether an operation takes a value of its own out of the memory at its first operand.
+pub(super) const fn reads_value(operation: &CheckedMemoryOperationKind) -> bool {
+    use CheckedMemoryOperationKind as Kind;
+
+    matches!(operation, Kind::Read { .. } | Kind::VolatileRead { .. })
 }

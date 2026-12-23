@@ -68,6 +68,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                                     callable,
                                     provider: self.exact_symbol()?,
                                 },
+                                2 => bray_ir::MirTraitViewEntry::Consuming(callable),
                                 other => return Err(unknown_tag(ExecutableTemplateField::TraitViewEntry, other)),
                             })
                         } else {

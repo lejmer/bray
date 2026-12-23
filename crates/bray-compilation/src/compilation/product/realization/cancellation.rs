@@ -56,7 +56,7 @@ fn selects_hidden_value(mir: &MirUnit, owner: &ConcreteCodegenInstance, values: 
     mir.operations()
         .iter()
         .flat_map(|operation| operation.kind().helper_references())
-        .any(|helper| owner.destroys_hidden_value(&helper, values))
+        .any(|helper| owner.ends_hidden_box(&helper, values))
 }
 
 /// Returns whether a unit may observe or propagate current-run cancellation by itself,

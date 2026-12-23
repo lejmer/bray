@@ -334,13 +334,15 @@ trusted internal func run_owned_native_thread_start<State, T>(pos context: usize
             address = context
         );
 
-    let owner: &TransferredThreadValue<NativeThreadStart<State, T>> = trusted internal transferred_shared_value<
-        TransferredThreadValue<NativeThreadStart<State, T>>
-    >(pointer);
+    // The borrow of the start value ends before the thread takes the value out of its memory.
+    let storage: DataPointer<TransferredThreadValue<ThreadStorage<T>>> =
+    {
+        let owner: &TransferredThreadValue<NativeThreadStart<State, T>> = trusted internal transferred_shared_value<
+            TransferredThreadValue<NativeThreadStart<State, T>>
+        >(pointer);
 
-    let native: &NativeThreadStart<State, T> = &owner.value;
-
-    let storage: DataPointer<TransferredThreadValue<ThreadStorage<T>>> = native.storage;
+        yield owner.value.storage;
+    };
 
     let outcome: Result<u32, PanicReport> = catch internal execute_owned_native_thread<State, T>(
         internal take_transferred_value<NativeThreadStart<State, T>>(pointer)

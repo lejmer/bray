@@ -141,6 +141,16 @@ impl<'body> TermAnalysis<'body> {
             return None;
         }
 
+        // Without a name, the term of the borrow itself says what the code changed.
+        if self
+            .body
+            .loans
+            .created_by(result)
+            .is_some_and(|loan| self.reach().is_unclear(loan))
+        {
+            return self.place(state, place).filter(|held| !held.is_unknown());
+        }
+
         let paths = self.facts.move_paths();
 
         if let Some(path) = paths.exact(place.storage(), place.projections()) {
@@ -216,7 +226,7 @@ impl<'body> TermAnalysis<'body> {
 
         let is_input = projections.is_empty() && is_mutable_input(self.unit, self.constants, storage);
 
-        (is_input && borrow_name(held).is_none())
+        (is_input && borrow_name(held).is_none() && !self.reach().is_unclear_input(&self.body.loans, storage))
             .then(|| body_value(BodyValueName::MovedInput(paths.root(storage)), place.ty()))
     }
 

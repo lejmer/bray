@@ -37,14 +37,10 @@ impl Lowerer<'_> {
             };
         }
 
-        let finalizer = self.input.cleanup_type(owner).and_then(|ty| ty.finalizer());
+        let cleanup = self.input.cleanup_type(owner);
+        let finalizer = cleanup.and_then(|ty| ty.finalizer());
 
-        // A finalizer that completes for every valid value needs no call.
-        if phase == MirCleanupPhase::LifecycleResolution
-            && finalizer.as_ref().is_some_and(|callable| {
-                callable.always_completes(self.input.semantic_values(), self.input.available_compiler_known_symbols())
-            })
-        {
+        if phase == MirCleanupPhase::LifecycleResolution && cleanup.is_some_and(|ty| ty.completes_without_finalizer()) {
             return self.resolve_structural_cleanup(
                 block,
                 source,

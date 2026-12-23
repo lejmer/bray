@@ -353,6 +353,7 @@ pub struct CallableSelectionRequest {
     pub(in crate::selection) generic_arguments: Arc<[BoundGenericArgument]>,
     pub(in crate::selection) arguments: Arc<[BoundArgument]>,
     pub(in crate::selection) candidates: Vec<CallableCandidate>,
+    pub(in crate::selection) is_final: bool,
 }
 
 impl CallableSelectionRequest {
@@ -374,7 +375,15 @@ impl CallableSelectionRequest {
             generic_arguments: shared_slice(generic_arguments),
             arguments: shared_slice(arguments),
             candidates,
+            is_final: false,
         }
+    }
+
+    /// Sets whether an argument that has no type by now never gets one.
+    pub(crate) const fn with_final_types(mut self, is_final: bool) -> Self {
+        self.is_final = is_final;
+
+        self
     }
 
     pub(crate) fn canonical_candidates(

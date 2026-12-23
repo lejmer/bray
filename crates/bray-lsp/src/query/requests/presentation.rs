@@ -1,7 +1,8 @@
 use bray_bound_tree::BoundSourceAnchor;
 use bray_declarations::{DeclarationKind, DeclarationName, DeclarationRecord};
-use bray_source::{LineIndex, LspPosition, SourceSnapshot, TextRange, TextSize};
+use bray_source::{LineIndex, LspPosition, SourceId, SourceSnapshot, TextRange, TextSize};
 use bray_symbols::SymbolKind;
+use std::collections::BTreeMap;
 
 use crate::model::{Location, Position, Range};
 use crate::workspace::DocumentSnapshot;
@@ -9,12 +10,13 @@ use crate::workspace::DocumentSnapshot;
 use super::QueryError;
 
 pub(super) fn location_for_anchor(
+    lines: &mut LineIndexes,
     compilation: &bray_compilation::Compilation,
     anchor: BoundSourceAnchor,
 ) -> Option<Location> {
     let source = source_for_anchor(compilation, anchor).ok()?;
     let uri = source.origin().document_uri().ok().flatten()?;
-    let range = lsp_range(source, anchor.syntax().range())?;
+    let range = lines.range(source, anchor.syntax().range())?;
 
     Some(Location { uri, range })
 }
@@ -39,12 +41,24 @@ pub(in crate::query) fn source(document: &DocumentSnapshot) -> Result<&SourceSna
         .ok_or(QueryError::MissingSource { source: document.source_id, expected_version: None })
 }
 
-pub(in crate::query) fn lsp_range(source: &SourceSnapshot, range: TextRange) -> Option<Range> {
-    let index = LineIndex::new(source.text()).ok()?;
-    let start = index.lsp_position(range.start())?;
-    let end = index.lsp_position(range.end())?;
+/// Converts source ranges for the editor. Each source's lines are indexed once, when its first range is converted.
+#[derive(Default)]
+pub(in crate::query) struct LineIndexes {
+    sources: BTreeMap<SourceId, LineIndex>,
+}
 
-    Some(Range { start: position(start), end: position(end) })
+impl LineIndexes {
+    /// Returns the editor range of `range` in `source`, or `None` when it does not lie on character boundaries.
+    pub(in crate::query) fn range(&mut self, source: &SourceSnapshot, range: TextRange) -> Option<Range> {
+        let index = self.sources.entry(source.source_id()).or_insert_with(|| {
+            LineIndex::new(source.text()).expect("a source snapshot is small enough for its offsets")
+        });
+
+        Some(Range {
+            start: position(index.lsp_position(range.start())?),
+            end: position(index.lsp_position(range.end())?),
+        })
+    }
 }
 
 const fn position(position: LspPosition) -> Position {

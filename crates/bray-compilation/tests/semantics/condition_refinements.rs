@@ -1,5 +1,6 @@
 use crate::test_support::{compilation, source_callable_body_key};
 use bray_diagnostics::DiagnosticKind;
+use bray_testing::assert_goal_state_diagnostic_outcome;
 
 #[test]
 fn payload_field_access_accepts_a_proven_active_variant() {
@@ -49,6 +50,93 @@ fn payload_field_access_requires_a_proven_active_variant() {
         let compilation = compilation(&shape_source(body));
 
         bray_testing::assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), expected);
+    }
+}
+
+#[test]
+fn pattern_bindings_end_when_the_matched_storage_no_longer_holds_the_value() {
+    for (body, expected) in [
+        ("if let ?item = holder.boxed { return item.id; } return 0;", None),
+        (
+            "if let ?item = holder.boxed { let id = item.id; holder.boxed = none; return id; } return 0;",
+            None,
+        ),
+        (
+            "if let ?item = holder.boxed { holder.other = none; return item.id; } return 0;",
+            None,
+        ),
+        (
+            "if let ?item = holder.direct { holder.direct = none; return item.id; } return 0;",
+            Some(DiagnosticKind::CheckingAbsentNullableValue),
+        ),
+        (
+            "if let ?item = holder.boxed { holder.boxed = none; return item.id; } return 0;",
+            Some(DiagnosticKind::CheckingAbsentNullableValue),
+        ),
+        (
+            "if let ?item = holder.boxed { clear(holder); return item.id; } return 0;",
+            Some(DiagnosticKind::CheckingAbsentNullableValue),
+        ),
+        (
+            "while let ?item = holder.boxed { holder.boxed = none; item.id = 1; } return 0;",
+            Some(DiagnosticKind::CheckingAbsentNullableValue),
+        ),
+        (
+            "if let ?item = holder.boxed { item.id = { holder.boxed = none; yield 1; }; } return 0;",
+            Some(DiagnosticKind::CheckingAbsentNullableValue),
+        ),
+        (
+            "if let .Boxed(item = item) = holder.content { return item.id; } return 0;",
+            None,
+        ),
+        (
+            "if let .Boxed(item = item) = holder.content { holder.content = .Empty; return item.id; } return 0;",
+            Some(DiagnosticKind::CheckingInactiveUnionPayload),
+        ),
+        (
+            "if let .Boxed(item = item) = holder.content { clear(holder); return item.id; } return 0;",
+            Some(DiagnosticKind::CheckingInactiveUnionPayload),
+        ),
+    ] {
+        let source = format!(
+            r"
+            module app;
+
+            struct Item
+            {{
+                mut id: i32;
+            }}
+
+            union Content
+            {{
+                Boxed(mut item: box Item);
+                Empty;
+            }}
+
+            struct Holder
+            {{
+                mut direct: Item?;
+                mut boxed: (box Item)?;
+                mut other: (box Item)?;
+                mut content: Content;
+            }}
+
+            func clear(pos holder: &mut Holder)
+            {{
+                holder.boxed = none;
+                holder.content = .Empty;
+            }}
+
+            func read(pos holder: &mut Holder) -> i32
+            {{
+                {body}
+            }}
+            "
+        );
+
+        let compilation = compilation(&source);
+
+        assert_goal_state_diagnostic_outcome(compilation.check_diagnostics(), expected, body);
     }
 }
 

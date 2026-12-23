@@ -203,8 +203,8 @@ distinct implemented cost boundary. Prefer increasing the scale of a focused wor
 operations in one source file. Check the [corpus inventory](../../xtask/compiler/src/performance/corpus.rs) for existing
 coverage.
 
-Representative stream-only and file-only workloads also enforce required and forbidden logical optimization provenance,
-so resource capability boundaries remain independently retainable. See the [report
+Representative stream-only and file-only workloads also reject forbidden logical optimization provenance, so resource
+capability boundaries remain independently retainable. See the [report
 reference](performance-reference.md#report-measurements) when changing these expectations.
 
 Keep [timing and memory observations](performance-reference.md#timing-and-memory-observation) separate, and preserve

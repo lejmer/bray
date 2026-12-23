@@ -1,8 +1,14 @@
-use bray_symbols::{GenericArgument, GenericSubstitutionId, TypeData, TypeExpressionTemplate, TypeId};
+use std::collections::BTreeMap;
+
+use bray_checker::{TypeNormalizer, resolve_type_expression_template};
+use bray_symbols::{GenericSubstitutionId, TypeData, TypeExpressionTemplate, TypeId};
 
 use super::check::CompatibilityContext;
+use crate::compilation::checker::CompilationCheckerContext;
 use crate::fact::FactQueryError;
 
+/// Whether a member of an implementation has the type that its trait asks for. Both declarations can write the same type
+/// in different ways, such as an array length, `Self` or a type member, so the types they mean are compared.
 pub(super) fn type_templates_are_compatible(
     context: &CompatibilityContext<'_, '_>,
     fulfillment_context: Option<bray_symbols::SelfTypeContext>,
@@ -10,201 +16,98 @@ pub(super) fn type_templates_are_compatible(
     requirement: &TypeExpressionTemplate,
     fulfillment: &TypeExpressionTemplate,
 ) -> Result<bool, FactQueryError> {
-    let values = context.values;
-    let subject = context.subject;
-    let type_bindings = context.type_bindings;
-
-    let normalized_fulfillment;
-
-    let fulfillment = match (fulfillment, fulfillment_context) {
-        (TypeExpressionTemplate::Resolved(ty), Some(context)) => {
-            normalized_fulfillment = TypeExpressionTemplate::Resolved(
-                values
-                    .substitute_contextual_self(*ty, context, subject)
-                    .map_err(FactQueryError::SemanticValueStore)?,
-            );
-
-            &normalized_fulfillment
-        }
-        _ => fulfillment,
+    let own_type = |ty: TypeId| match fulfillment_context {
+        Some(implementation) => context
+            .values
+            .substitute_contextual_self(ty, implementation, context.subject)
+            .map_err(FactQueryError::SemanticValueStore),
+        None => Ok(ty),
     };
 
-    match requirement {
-        TypeExpressionTemplate::Resolved(requirement) => {
-            let requirement = substitute_requirement_type(context, generic_substitution, *requirement)?;
+    let (Some(requirement), Some(fulfillment)) =
+        (computed_type(context, requirement)?, computed_type(context, fulfillment)?)
+    else {
+        // A constant that can't be computed has an error of its own.
+        return Ok(true);
+    };
 
-            let requirement_data = values.type_data(requirement);
+    let requirement = substitute_requirement_type(context, generic_substitution, requirement)?;
+    let fulfillment = own_type(fulfillment)?;
 
-            if let TypeData::Named {
-                definition: required_definition,
-                substitution: required_substitution,
-            } = requirement_data
-            {
-                let Some(fulfillment) = fulfillment.resolved_type() else {
-                    return Ok(false);
-                };
-
-                let fulfillment_data = values.type_data(fulfillment);
-
-                let TypeData::Named {
-                    definition: provided_definition,
-                    substitution: provided_substitution,
-                } = fulfillment_data
-                else {
-                    return Ok(false);
-                };
-
-                if required_definition != provided_definition {
-                    return Ok(false);
-                }
-
-                let required = values.generic_substitution_data(*required_substitution);
-                let provided = values.generic_substitution_data(*provided_substitution);
-
-                if required.bindings().len() != provided.bindings().len() {
-                    return Ok(false);
-                }
-
-                for (required, provided) in required.bindings().iter().zip(provided.bindings()) {
-                    match (required.argument(), provided.argument()) {
-                        (GenericArgument::Type(required), GenericArgument::Type(provided)) => {
-                            if !type_templates_are_compatible(
-                                context,
-                                fulfillment_context,
-                                generic_substitution,
-                                &TypeExpressionTemplate::Resolved(required),
-                                &TypeExpressionTemplate::Resolved(provided),
-                            )? {
-                                return Ok(false);
-                            }
-                        }
-                        (required, provided) if required == provided => {}
-                        _ => return Ok(false),
-                    }
-                }
-
-                return Ok(true);
-            }
-
-            if let TypeData::Nullable(requirement) = requirement_data {
-                let Some(fulfillment) = fulfillment.resolved_type() else {
-                    return Ok(false);
-                };
-
-                let fulfillment_data = values.type_data(fulfillment);
-
-                let TypeData::Nullable(fulfillment) = fulfillment_data else {
-                    return Ok(false);
-                };
-
-                return type_templates_are_compatible(
-                    context,
-                    fulfillment_context,
-                    generic_substitution,
-                    &TypeExpressionTemplate::Resolved(*requirement),
-                    &TypeExpressionTemplate::Resolved(*fulfillment),
-                );
-            }
-
-            if let TypeData::Borrow { kind: requirement_kind, target: requirement } = requirement_data {
-                let Some(fulfillment) = fulfillment.resolved_type() else {
-                    return Ok(false);
-                };
-
-                let fulfillment_data = values.type_data(fulfillment);
-
-                let TypeData::Borrow { kind: fulfillment_kind, target: fulfillment } = fulfillment_data else {
-                    return Ok(false);
-                };
-
-                if requirement_kind != fulfillment_kind {
-                    return Ok(false);
-                }
-
-                return type_templates_are_compatible(
-                    context,
-                    fulfillment_context,
-                    generic_substitution,
-                    &TypeExpressionTemplate::Resolved(*requirement),
-                    &TypeExpressionTemplate::Resolved(*fulfillment),
-                );
-            }
-
-            if let TypeData::TypeValuedMemberProjection { subject: owner, application, member } = requirement_data
-                && *owner == subject
-                && *application == context.trait_application
-                // A trait refinement gives the member no type of its own, so it names the same one.
-                && let Some(bound) = type_bindings.get(member)
-            {
-                return type_templates_are_compatible(
-                    context,
-                    fulfillment_context,
-                    generic_substitution,
-                    bound,
-                    fulfillment,
-                );
-            }
-
-            // A member of another type, such as the cursor of a field, names the same type only as the same member.
-            Ok(fulfillment.resolved_type() == Some(requirement))
-        }
-        TypeExpressionTemplate::TypeValuedMemberProjection { subject: owner, member, .. } => {
-            let owner = match owner.resolved_type() {
-                Some(owner) => Some(substitute_requirement_type(context, generic_substitution, owner)?),
-                None => None,
-            };
-
-            if owner != Some(subject) {
-                return Ok(requirement == fulfillment);
-            }
-
-            let Some(requirement) = type_bindings.get(member) else {
-                return Ok(false);
-            };
-
-            type_templates_are_compatible(context, fulfillment_context, generic_substitution, requirement, fulfillment)
-        }
-        TypeExpressionTemplate::Nullable(requirement) => nullable_templates_are_compatible(
-            context,
-            fulfillment_context,
-            generic_substitution,
-            requirement,
-            fulfillment,
-        ),
-        _ => Ok(requirement == fulfillment),
+    if requirement == fulfillment {
+        return Ok(true);
     }
+
+    let members = bound_members(context, own_type)?;
+    let requirement = with_bound_members(context, &members, requirement)?;
+    let fulfillment = with_bound_members(context, &members, fulfillment)?;
+
+    if requirement == fulfillment {
+        return Ok(true);
+    }
+
+    // Only an evaluated length says that a named constant and a number are the same.
+    let checker = CompilationCheckerContext::new(*context.binding_context);
+    let mut normalizer = TypeNormalizer::new(&checker, None);
+
+    let requirement = normalizer.normalize_type(requirement).map_err(FactQueryError::from)?;
+    let fulfillment = normalizer.normalize_type(fulfillment).map_err(FactQueryError::from)?;
+
+    Ok(requirement == fulfillment)
 }
 
-fn nullable_templates_are_compatible(
+/// Returns the type that a template means, or `None` when it contains a constant with an error.
+fn computed_type(
     context: &CompatibilityContext<'_, '_>,
-    fulfillment_context: Option<bray_symbols::SelfTypeContext>,
-    generic_substitution: Option<GenericSubstitutionId>,
-    requirement: &TypeExpressionTemplate,
-    fulfillment: &TypeExpressionTemplate,
-) -> Result<bool, FactQueryError> {
-    let values = context.values;
+    template: &TypeExpressionTemplate,
+) -> Result<Option<TypeId>, FactQueryError> {
+    let constants = context.binding_context.compilation().checked_constant_terms(template)?;
 
-    match fulfillment {
-        TypeExpressionTemplate::Nullable(fulfillment) => {
-            type_templates_are_compatible(context, fulfillment_context, generic_substitution, requirement, fulfillment)
-        }
-        TypeExpressionTemplate::Resolved(fulfillment) => {
-            let data = values.type_data(*fulfillment);
-
-            let TypeData::Nullable(fulfillment) = data else {
-                return Ok(false);
-            };
-
-            type_templates_are_compatible(
-                context,
-                fulfillment_context,
-                generic_substitution,
-                requirement,
-                &TypeExpressionTemplate::Resolved(*fulfillment),
-            )
-        }
-        _ => Ok(false),
+    if constants.diagnostics().has_errors() {
+        return Ok(None);
     }
+
+    Ok(resolve_type_expression_template(context.values, template, constants.value()))
+}
+
+/// Returns the type that the implementation gives each type member of its trait. A trait refinement gives the members no
+/// types of its own.
+fn bound_members(
+    context: &CompatibilityContext<'_, '_>,
+    own_type: impl Fn(TypeId) -> Result<TypeId, FactQueryError>,
+) -> Result<BTreeMap<TypeId, TypeId>, FactQueryError> {
+    let mut members = BTreeMap::new();
+
+    for (member, bound) in context.type_bindings {
+        let member = context
+            .values
+            .intern_type(TypeData::TypeValuedMemberProjection {
+                subject: context.subject,
+                application: context.trait_application,
+                member: *member,
+            })
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        if let Some(bound) = computed_type(context, bound)? {
+            members.insert(member, own_type(bound)?);
+        }
+    }
+
+    Ok(members)
+}
+
+/// Replaces the type members in a type, also where the type of one member names another.
+fn with_bound_members(
+    context: &CompatibilityContext<'_, '_>,
+    members: &BTreeMap<TypeId, TypeId>,
+    ty: TypeId,
+) -> Result<TypeId, FactQueryError> {
+    (0..members.len()).try_fold(ty, |ty, _| {
+        context
+            .values
+            .replace_types(ty, members)
+            .map_err(FactQueryError::SemanticValueStore)
+    })
 }
 
 pub(super) fn substitute_requirement_type(

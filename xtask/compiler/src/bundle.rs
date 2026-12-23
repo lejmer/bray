@@ -293,7 +293,7 @@ pub(crate) fn rename_directory(source: &Path, destination: &Path) -> std::io::Re
 }
 
 struct PublicationLock {
-    _file: File,
+    file: File,
 }
 
 impl PublicationLock {
@@ -319,10 +319,18 @@ impl PublicationLock {
             .map_err(|error| DirectoryPublicationError::write(&path, error))?;
 
         match file.try_lock() {
-            Ok(()) => Ok(Self { _file: file }),
+            Ok(()) => Ok(Self { file }),
             Err(TryLockError::WouldBlock) => Err(DirectoryPublicationError::InProgress(path)),
             Err(TryLockError::Error(error)) => Err(DirectoryPublicationError::write(&path, error)),
         }
+    }
+}
+
+impl Drop for PublicationLock {
+    /// Closing the file isn't enough: a process that is just starting can still share it and would keep the lock.
+    fn drop(&mut self) {
+        // The lock ends with the last copy of the file at the latest, so a failure only delays the next publication.
+        let _ = self.file.unlock();
     }
 }
 
@@ -528,6 +536,28 @@ mod tests {
             DirectoryPublication::begin(&output, "bray-publication-test-"),
             Err(DirectoryPublicationError::InProgress(path)) if path == lock_path
         ));
+
+        drop(publication);
+
+        DirectoryPublication::begin(&output, "bray-publication-test-")
+            .unwrap_or_else(|error| panic!("publication must resume after release: {error}"));
+    }
+
+    #[test]
+    fn directory_publication_resumes_while_a_starting_process_holds_the_lock_file() {
+        let directory = xtask::workspace::temporary_directory();
+
+        let output = directory.path().join("bundle");
+
+        let publication = DirectoryPublication::begin(&output, "bray-publication-test-")
+            .unwrap_or_else(|error| panic!("first publication must begin: {error}"));
+
+        // A process that starts on Unix shares the open files of its parent until it runs its own program.
+        let _shared = publication
+            ._lock
+            .file
+            .try_clone()
+            .unwrap_or_else(|error| panic!("the lock file must be shared: {error}"));
 
         drop(publication);
 

@@ -268,6 +268,7 @@ fn remap_async_operation(operation: &mut MirAsyncOperation, mappings: &impl MirL
         MirAsyncOperation::BroadcastInactiveFrame { frame, .. }
         | MirAsyncOperation::ResolveInactiveFrame { frame, .. }
         | MirAsyncOperation::QuiesceInactiveFrame { frame, .. }
+        | MirAsyncOperation::RunInactiveFrame { frame, .. }
         | MirAsyncOperation::DestroyInactiveFrame { frame, .. } => frame.remap_local_ids(mappings),
     }
 }

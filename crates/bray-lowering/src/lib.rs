@@ -44,5 +44,5 @@ pub use result::{CompileTimeUnit, LoweredUnit};
 pub use synthetic::{
     DestructionBody, HeapStorageLoweringInput, HeapStorageMethod, SyntheticLoweringContext, SyntheticLoweringError,
     TypeFormPart, expand_lifecycle_continuations, expand_sequence_calls, lower_heap_storage, lower_iteration_callable,
-    lower_lifecycle, lower_numeric_callable, lower_type_form_comparison,
+    lower_lifecycle, lower_numeric_callable, lower_type_form_comparison, synchronous_resolution_waits,
 };

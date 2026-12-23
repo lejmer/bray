@@ -11,14 +11,15 @@ use bray_diagnostics::{
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, CallableExecution, CallableExecutionDomain, CheckedConstraintKind, ExecutionProperty,
-    GenericConstraintTemplate, GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionId,
-    GenericTypeConstraintsQuery, ImplementationSymbolId, NamedTypeSymbolId, ProofOutcome, SelfTypeContext,
-    SymbolQueryRequest, TraitApplicationId, TypeAssociatedLifecycleSlot, TypeCondition, TypeData, TypeId, TypeWalk,
+    AnySymbolId, CallableExecution, CheckedConstraintKind, GenericConstraintTemplate, GenericDeclarationTemplateQuery,
+    GenericOwnerId, GenericSubstitutionId, GenericTypeConstraintsQuery, ImplementationSymbolId, NamedTypeSymbolId,
+    ProofOutcome, SelfTypeContext, SymbolQueryRequest, TraitApplicationId, TypeAssociatedLifecycleSlot, TypeCondition,
+    TypeData, TypeId, TypeWalk,
 };
 
 use super::Compilation;
 use super::binder::binding_query_error;
+use super::lifecycle::finalizer_has_nothing_to_do;
 use super::stated_conditions::stated_conditions;
 use super::substitution::open_named_type;
 use super::type_parts::TypePart;
@@ -561,7 +562,7 @@ impl<'compilation> ConditionSearch<'compilation> {
     }
 
     /// Returns the ways in which the finalizer of a type, if it has one, can run anywhere: it is synchronous and returns no
-    /// error, or it promises not to wait where the types of a way are disposable.
+    /// error, or it promises to have nothing to do where the types of a way are disposable.
     fn ways_to_end(&self, ty: TypeId) -> Result<NeededTypes, FactQueryError> {
         let compilation = self.compilation;
 
@@ -591,41 +592,31 @@ impl<'compilation> ConditionSearch<'compilation> {
             panic!("a finalizer has a callable type");
         };
 
-        let returns_error = compilation
-            .available_compiler_known_symbols()
-            .type_representation(values, callable.result())
-            == Some(RepresentationRole::Result);
+        let symbols = compilation.available_compiler_known_symbols();
+        let result = callable.result();
 
-        let waits = callable.execution() == CallableExecution::Asynchronous;
+        let fails = self.obstacles != EndObstacles::Waits
+            && symbols.type_representation(values, result) == Some(RepresentationRole::Result);
 
-        if returns_error {
-            return Ok(holds_alone(self.obstacles == EndObstacles::Waits && !waits));
-        }
+        let waits = self.obstacles != EndObstacles::Errors && callable.execution() == CallableExecution::Asynchronous;
 
-        if self.obstacles == EndObstacles::Errors || !waits {
+        if !fails && !waits {
             return Ok(holds_alone(true));
         }
 
-        // An async finalizer that always promises to be pure and total has nothing to wait for, so its graceful step is
-        // discharged without running it.
-        let never_waits = |domains: &[CallableExecutionDomain]| {
-            domains.iter().any(|domain| {
-                domain.entry.is_empty()
-                    && [ExecutionProperty::Pure, ExecutionProperty::Total]
-                        .iter()
-                        .all(|property| domain.properties.contains(property))
-            })
-        };
+        let common = compilation.common_execution_contract(finalizer, self.cancellation)?;
 
-        if never_waits(&compilation.common_execution_contract(finalizer, self.cancellation)?.domains) {
+        if finalizer_has_nothing_to_do(values, symbols, &common.domains, result)? {
             return Ok(holds_alone(true));
         }
 
         let contracts = compilation.reliable_contracts(finalizer.definition().callable_symbol(), self.cancellation)?;
         let mut ways = Vec::new();
 
-        for contract in contracts.iter().filter(|contract| never_waits(&contract.domains)) {
-            ways.extend(self.types_needed_by_guards(&contract.conditions, finalizer.substitution())?);
+        for contract in contracts.iter() {
+            if finalizer_has_nothing_to_do(values, symbols, &contract.domains, result)? {
+                ways.extend(self.types_needed_by_guards(&contract.conditions, finalizer.substitution())?);
+            }
         }
 
         Ok(ways)

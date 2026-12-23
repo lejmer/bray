@@ -233,6 +233,7 @@ fn collect_async_values(operation: &MirAsyncOperation, demands: &mut ConstantDem
         MirAsyncOperation::BroadcastInactiveFrame { frame, .. }
         | MirAsyncOperation::ResolveInactiveFrame { frame, .. }
         | MirAsyncOperation::QuiesceInactiveFrame { frame, .. }
+        | MirAsyncOperation::RunInactiveFrame { frame, .. }
         | MirAsyncOperation::DestroyInactiveFrame { frame, .. } => {
             collect_operand_value(frame, demands);
         }

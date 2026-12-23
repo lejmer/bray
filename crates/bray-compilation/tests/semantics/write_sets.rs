@@ -339,12 +339,22 @@ fn a_write_through_a_raw_pointer_counts_for_where_the_pointer_came_from() {
         source.push_str(&function(name, inputs, clause, pointer, value));
     }
 
+    // A `const` function changes what a raw pointer leads to as well.
+    source.push_str(
+        r#"
+            trusted const func change(pos pointer: DataPointer<u32>) {}
+            func passes_named(pos input: DataPointer<u32>) writes(input) { change(input); }
+            func passes_unnamed(pos input: DataPointer<u32>) writes() { change(input); }
+        "#,
+    );
+
     assert_exceeded(
         &source,
         &[
             "core.memory.write<u32>(pointer, 1)",
             "core.memory.write<u32>(pointer, 3)",
             "core.memory.write<u32>(pointer, 5)",
+            "change(input)",
         ],
     );
 }

@@ -80,6 +80,7 @@ pub(super) fn materialize_call_candidates<'prepared, C>(
     types: &bray_bound_tree::CheckedExpressionTypes,
     prepared: &'prepared PreparedCall,
     member_targets: &BTreeMap<BoundExpressionId, bray_bound_tree::MemberTarget>,
+    is_final: bool,
 ) -> CheckerQueryResult<Option<MaterializedCallCandidates<'prepared>>, C::UpstreamError>
 where
     C: CheckerRequestContext
@@ -168,7 +169,8 @@ where
             );
         };
 
-        let Some(inferred) = infer_call_generic_arguments(request, prepared.expression, &open, parameters, types)
+        let Some(inferred) =
+            infer_call_generic_arguments(request, prepared.expression, &open, parameters, types, is_final)
         else {
             continue;
         };

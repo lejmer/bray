@@ -173,10 +173,11 @@ pub enum EndChanges {
     Anything,
 }
 
-/// What stays the same in a struct when code that gets a value of another type writes to it through a mutable borrow.
+/// What stays the same in a value when code that gets a value of another type, which can't replace the whole one, writes
+/// to it through a mutable borrow.
 #[derive(Clone, Debug)]
 pub enum KeptParts {
-    /// These immutable fields, which only a write to the whole value changes.
+    /// These immutable fields of a struct, which only a write to the whole value changes. There can be none.
     Fields(Arc<[StorageProjection]>),
     /// The whole value, because every field is such a field. Only what its references reach can change.
     Whole,
@@ -233,7 +234,7 @@ pub struct BorrowRules<'body> {
     /// known declaration the callee may return and store whatever it gets.
     pub declared: &'body dyn Fn(&MirOperationKind) -> Option<Arc<DeclaredInputs>>,
     /// What stays as it is in a value of the first type when code that gets a value of the second type writes to it
-    /// through a mutable borrow.
+    /// through a mutable borrow. `None` when that code may replace the whole value.
     pub kept_parts: &'body dyn Fn(TypeId, TypeId) -> Option<KeptParts>,
     /// The paths to the parts of a struct that code can change through a shared borrow. Only they hold atomic or guarded
     /// storage. `None` for every other type, whose values change whole.

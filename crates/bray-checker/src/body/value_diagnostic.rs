@@ -15,12 +15,10 @@ pub fn unproven_value_diagnostics<C: CheckerRequestContext + ?Sized>(
     context: &C,
     unproven: &[UnprovenValue],
 ) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
-    unproven_type_requirements(context, unproven, |trusted| {
-        if trusted {
-            DiagnosticNoteKind::TrustedObligationEvidenceRequired
-        } else {
-            DiagnosticNoteKind::RequirementEvidenceRequired
-        }
+    unproven_type_requirements(context, unproven, |value| match value {
+        UnprovenValue { is_only_reached: true, .. } => DiagnosticNoteKind::ReachedValueRequirement,
+        UnprovenValue { trusted: true, .. } => DiagnosticNoteKind::TrustedObligationEvidenceRequired,
+        UnprovenValue { .. } => DiagnosticNoteKind::RequirementEvidenceRequired,
     })
 }
 
@@ -32,21 +30,22 @@ pub fn unproven_subject_diagnostics<C: CheckerRequestContext + ?Sized>(
     unproven_type_requirements(context, unproven, |_| DiagnosticNoteKind::RequireConditionOfSubjectType)
 }
 
-/// Creates one error for each requirement. `hint` says how to fix one, given whether it is trusted.
+/// Creates one error for each requirement. `hint` says how to fix one.
 fn unproven_type_requirements<C: CheckerRequestContext + ?Sized>(
     context: &C,
     unproven: &[UnprovenValue],
-    hint: impl Fn(bool) -> DiagnosticNoteKind,
+    hint: impl Fn(&UnprovenValue) -> DiagnosticNoteKind,
 ) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
     let mut diagnostics = DiagnosticBag::new();
-    let value = [Some(DiagnosticName::keyword(SyntaxKind::SelfValueKeyword))];
+    let subject = [Some(DiagnosticName::keyword(SyntaxKind::SelfValueKeyword))];
 
-    for UnprovenValue { source, declaration, condition, trusted } in unproven {
+    for value in unproven {
+        let UnprovenValue { source, declaration, condition, trusted, .. } = value;
         let source = source.expect("a requirement of a type is checked at a place in the source");
         let span = context.source(source).span();
 
         let condition = condition
-            .map(|condition| portable_condition(context, condition, &value))
+            .map(|condition| portable_condition(context, condition, &subject))
             .transpose()?
             .unwrap_or(DiagnosticCondition::Unknown);
 
@@ -65,7 +64,7 @@ fn unproven_type_requirements<C: CheckerRequestContext + ?Sized>(
         let mut diagnostic = Diagnostic::new(DiagnosticId::from_index(diagnostics.len()), kind, SeverityKind::Error)
             .with_primary_span(span)
             .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnestablishedCondition, span))
-            .with_note(DiagnosticNote::new(hint(*trusted)))
+            .with_note(DiagnosticNote::new(hint(value)))
             .with_arg(DiagnosticArg::contract_obligation(obligation))
             .with_arg(DiagnosticArg::execution_proof_failure(
                 DiagnosticExecutionProofFailure::Unproven,

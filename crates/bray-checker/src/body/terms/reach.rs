@@ -14,7 +14,7 @@ use super::ends::{changes_at_end, made_futures};
 use super::exposed::ExposedPlaces;
 use super::solved::BodyTerms;
 use super::supports::is_mutable_input;
-use super::written::{GivenLoans, WrittenLoan, find_routes};
+use super::written::{GivenLoans, Giver, WrittenLoan, find_routes};
 use crate::ExecutionCondition;
 use crate::body::dataflow::{BodyLocation, body_operation, solve_backward};
 use crate::body::dense::DenseSet;
@@ -34,6 +34,8 @@ pub(super) struct Reach {
     exposed: ExposedPlaces,
     /// The loans that each location may write through, with the parts of the borrowed place that stay the same.
     written: HashMap<BodyLocation, Box<[WrittenLoan]>>,
+    /// The written loans for which some location doesn't tell whether its code gets them.
+    unclear: HashSet<LoanId>,
     /// What the other code that each operation runs may change, for those that may change something.
     others: HashMap<MirOperationId, WriteSet>,
     /// The operations that may change the exposed places.
@@ -107,7 +109,11 @@ impl<'body> MutableInputs<'body> {
     }
 
     /// Returns the loans of these inputs that code may write through when it gets what holds the loans in `given`.
-    fn written(&self, state: &LoanState, moved: &[MirStorageId], given: &DenseSet<LoanId>) -> Vec<WrittenLoan> {
+    fn written(&self, state: &LoanState, moved: &[MirStorageId], given: &DenseSet<LoanId>) -> Vec<LoanId> {
+        if moved.is_empty() {
+            return Vec::new();
+        }
+
         let mut reached = state.mutable(self.loans, given);
 
         reached.union_with(given);
@@ -121,7 +127,6 @@ impl<'body> MutableInputs<'body> {
                     !loan.is_made_by_body() && loan.place().storage() == *input
                 })
             })
-            .map(WrittenLoan::reached)
             .collect()
     }
 }
@@ -211,17 +216,19 @@ impl Reach {
                                         return;
                                     }
 
-                                    let into = given.with(unit.operand_type(operand));
+                                    let ty = unit.operand_type(operand);
 
                                     // A call whose declaration names parts of an input changes only those.
-                                    if !position
-                                        .is_some_and(|position| analysis.add_written_parts(state, id, position, into))
-                                    {
+                                    if !position.is_some_and(|position| {
+                                        let into = given.by(Giver { ty, call: Some(id) });
+
+                                        analysis.add_written_parts(state, id, position, into)
+                                    }) {
                                         analysis.add_written_loans(
                                             state,
                                             operand,
                                             writes.passes_shared_borrows(),
-                                            into,
+                                            given.with(ty),
                                         );
                                     }
                                 });
@@ -274,16 +281,11 @@ impl Reach {
                     }
                 };
 
-                let mut loans = given.written(state, loans);
+                let moved = moved.get(&location).map_or(&[][..], Vec::as_slice);
+                let mut loans = given.written(state, loans, |given| inputs.written(state, moved, given));
 
                 if let Some(receiver) = loans.iter_mut().find(|written| Some(written.loan) == settled) {
                     receiver.is_settled = true;
-                }
-
-                if let Some(moved) = moved.get(&location) {
-                    let of_inputs = inputs.written(state, moved, &given.all());
-
-                    loans = loans.into_iter().chain(of_inputs).collect();
                 }
 
                 if !loans.is_empty() {
@@ -294,9 +296,17 @@ impl Reach {
 
         find_routes(unit, facts, body, &mut written);
 
+        let unclear = written
+            .values()
+            .flatten()
+            .filter(|written| written.is_unclear)
+            .map(|written| written.loan)
+            .collect();
+
         Self {
             exposed: ExposedPlaces::find(unit, facts, body, &exposing),
             written,
+            unclear,
             others,
             exposing,
             ambient,
@@ -341,6 +351,20 @@ impl Reach {
     /// Whether an operation releases memory that the value which it ends owns.
     pub(super) fn releases_owned(&self, operation: MirOperationId) -> bool {
         self.releasing.contains(&operation)
+    }
+
+    /// Whether some code may get a loan, or only another one that goes through it, and the types don't tell which.
+    pub(super) fn is_unclear(&self, loan: LoanId) -> bool {
+        self.unclear.contains(&loan)
+    }
+
+    /// Whether `is_unclear` holds for the loan of an input.
+    pub(super) fn is_unclear_input(&self, loans: &Loans<'_>, input: MirStorageId) -> bool {
+        self.unclear.iter().any(|loan| {
+            let loan = loans.loan(*loan);
+
+            !loan.is_made_by_body() && loan.place().storage() == input
+        })
     }
 
     /// Returns the loans that a location may write through.

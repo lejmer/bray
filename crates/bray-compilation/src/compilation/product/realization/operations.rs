@@ -156,7 +156,7 @@ impl Compilation {
             return Ok(CodegenHelperMapping::lowered(reference));
         }
 
-        if owner_realization.destroys_hidden_value(&concrete_reference, self.semantic_value_store()?) {
+        if owner_realization.ends_hidden_box(&concrete_reference, self.semantic_value_store()?) {
             return Ok(CodegenHelperMapping::hidden(reference));
         }
 
@@ -195,7 +195,8 @@ impl Compilation {
             }
 
             if let MirHelperReference::TraitViewEntry(entry) = &reference
-                && let bray_ir::MirTraitViewEntry::Callable(selection) = entry.as_ref()
+                && let bray_ir::MirTraitViewEntry::Callable(selection)
+                | bray_ir::MirTraitViewEntry::Consuming(selection) = entry.as_ref()
             {
                 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 
@@ -304,7 +305,7 @@ impl Compilation {
             | MirHelperReference::Cleanup { .. }
             | MirHelperReference::LifecycleFrame { .. } => {
                 if self.codegen_lifecycle_is_trivial(&concrete_reference, cancellation)?
-                    || owner.destroys_hidden_value(&concrete_reference, self.semantic_value_store()?)
+                    || owner.ends_hidden_box(&concrete_reference, self.semantic_value_store()?)
                 {
                     return Ok(None);
                 }

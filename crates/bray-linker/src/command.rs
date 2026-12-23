@@ -8,7 +8,7 @@ use crate::LldFlavor;
 use crate::SystemLinkerFamily;
 use crate::{
     DeadStripPolicy, DebugLinkPolicy, LinkInput, LinkInputKind, LinkInputMode, LinkInputSource, LinkModel, LinkPlan,
-    LinkSearchPathKind, LinkSubsystem, LinkTimeOptimizationPolicy, LinkedArtifactKind, LinkedProductKind,
+    LinkPolicy, LinkSearchPathKind, LinkSubsystem, LinkTimeOptimizationPolicy, LinkedArtifactKind, LinkedProductKind,
     PlannedLinkedArtifact, SectionGarbageCollectionPolicy,
 };
 
@@ -199,7 +199,7 @@ fn apple_compiler_arguments(
                 value();
             }
             "-dylib" => arguments.push("-dynamiclib".into()),
-            "-no_uuid" | "-dead_strip" => {
+            "-no_uuid" | "-dead_strip" | "-S" | "-x" => {
                 arguments.push(OsString::from(format!("-Wl,{text}")));
             }
             text if text.starts_with("--thinlto-") => {
@@ -238,7 +238,7 @@ fn arguments_for_with_directory(plan: &LinkPlan, flavor: LldFlavor, current_dire
     push_determinism_arguments(&mut arguments, flavor);
     push_target_arguments(&mut arguments, plan, flavor);
     push_output_arguments(&mut arguments, plan, flavor, current_directory);
-    push_policy_arguments(&mut arguments, plan, flavor);
+    push_policy_arguments(&mut arguments, plan.policy(), flavor);
     push_symbol_arguments(&mut arguments, plan, flavor);
     push_search_paths(&mut arguments, plan, flavor, current_directory);
 
@@ -412,9 +412,7 @@ fn push_companion_output(
     }
 }
 
-fn push_policy_arguments(arguments: &mut Vec<OsString>, plan: &LinkPlan, flavor: LldFlavor) {
-    let policy = plan.policy();
-
+fn push_policy_arguments(arguments: &mut Vec<OsString>, policy: LinkPolicy, flavor: LldFlavor) {
     let remove_unreachable = policy.dead_strip() == DeadStripPolicy::RemoveUnreachable
         || policy.section_garbage_collection() == SectionGarbageCollectionPolicy::RemoveUnreferenced;
 
@@ -429,8 +427,11 @@ fn push_policy_arguments(arguments: &mut Vec<OsString>, plan: &LinkPlan, flavor:
     }
 
     match (flavor, policy.debug()) {
+        // COFF links keep symbol names only in a companion.
         (LldFlavor::Coff, DebugLinkPolicy::None | DebugLinkPolicy::Companion)
-        | (LldFlavor::Elf | LldFlavor::MachO, DebugLinkPolicy::None | DebugLinkPolicy::Embedded) => {}
+        | (LldFlavor::Elf | LldFlavor::MachO, DebugLinkPolicy::Embedded) => {}
+        (LldFlavor::Elf, DebugLinkPolicy::None) => arguments.push("--strip-all".into()),
+        (LldFlavor::MachO, DebugLinkPolicy::None) => arguments.extend(["-S".into(), "-x".into()]),
         (LldFlavor::Elf | LldFlavor::MachO, DebugLinkPolicy::Companion)
         | (LldFlavor::Coff, DebugLinkPolicy::Embedded) => {
             panic!("capability validation admits only the debug policies of the {flavor:?} object format")
@@ -961,6 +962,7 @@ mod tests {
                 OsString::from("--pie"),
                 OsString::from("-o"),
                 OsString::from("application.stage"),
+                OsString::from("--strip-all"),
                 OsString::from("--entry=_bray_host_start"),
                 OsString::from("--export-dynamic-symbol=bray_export"),
                 OsString::from("--undefined=bray_keep"),
@@ -973,7 +975,25 @@ mod tests {
         );
     }
 
-    // Needs cc, GNU ld, ar, nm and native process execution.
+    #[test]
+    fn programs_with_embedded_debug_information_keep_their_symbol_names() {
+        for flavor in [LldFlavor::Elf, LldFlavor::MachO] {
+            let mut arguments = Vec::new();
+
+            let policy = LinkPolicy::new(
+                crate::DeadStripPolicy::Preserve,
+                crate::SectionGarbageCollectionPolicy::Preserve,
+                DebugLinkPolicy::Embedded,
+                None,
+            );
+
+            super::push_policy_arguments(&mut arguments, policy, flavor);
+
+            assert!(arguments.is_empty(), "{flavor:?}: {arguments:?}");
+        }
+    }
+
+    // Needs cc, GNU ld, ar and native process execution.
     #[test]
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     #[ignore = "tier:native"]
@@ -988,7 +1008,10 @@ mod tests {
             ("first", "int second(void); int first(void) { return second(); }"),
             ("second", "int tail(void); int second(void) { return tail(); }"),
             ("tail", "int tail(void) { return 42; }"),
-            ("unused", "int bray_unused_archive_member(void) { return 99; }"),
+            (
+                "unused",
+                "const char bray_unused_archive_member[] = \"bray unused archive member\";",
+            ),
         ] {
             let source = bray_testing::TemporaryFile::write(&format!("{name}.c"), source.as_bytes());
 
@@ -1072,18 +1095,10 @@ mod tests {
                 .success()
         );
 
-        let symbols = Command::new("nm")
-            .arg(output.path())
-            .output()
-            .expect("inspect retained archive members");
+        let image = std::fs::read(output.path()).expect("read linked archive fixture");
+        let unused = b"bray unused archive member";
 
-        assert!(symbols.status.success());
-
-        assert!(
-            !String::from_utf8(symbols.stdout)
-                .expect("fixture symbol listing must be valid UTF-8")
-                .contains("bray_unused_archive_member")
-        );
+        assert!(!image.windows(unused.len()).any(|bytes| bytes == unused));
     }
 
     #[test]
@@ -1166,6 +1181,8 @@ mod tests {
                     OsString::from("arm64"),
                     OsString::from("-o"),
                     OsString::from("library.dylib"),
+                    OsString::from("-S"),
+                    OsString::from("-x"),
                     OsString::from("crt/start.o"),
                     OsString::from("member.o"),
                 ],
@@ -1234,6 +1251,8 @@ mod tests {
                 OsString::from("arm64"),
                 OsString::from("-o"),
                 OsString::from("-u"),
+                OsString::from("-Wl,-S"),
+                OsString::from("-Wl,-x"),
                 directory.join("-e").into_os_string(),
             ])
         );
@@ -1330,6 +1349,8 @@ mod tests {
                     OsString::from("arm64"),
                     OsString::from("-o"),
                     OsString::from("application"),
+                    OsString::from("-Wl,-S"),
+                    OsString::from("-Wl,-x"),
                     OsString::from("main.o"),
                 ],
             ),

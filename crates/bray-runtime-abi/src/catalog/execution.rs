@@ -1862,6 +1862,16 @@ macro_rules! runtime_role_catalog {
                 owner: Host, availability: All, bootstrap: ("activation.inactive.destroy"), host_control: false,
                 capabilities: [CooperativeExecution], effects: []
             }
+            InactiveFrameExecution {
+                "Run one inactive computation to its end while the calling thread waits.", "inactive_frame_execution",
+                native: (INACTIVE_FRAME_EXECUTION_SYMBOL = "bray_runtime_inactive_frame_execution", [Usize, Pointer] -> U32),
+                service: Execution,
+                call_hook: (),
+                compiler: Bray [] -> Void,
+                owner: Bootstrap, availability: All, bootstrap: ("execution.inactive_execution"), host_control: false,
+                capabilities: [CooperativeExecution],
+                effects: [AcquireTerminalState, EstablishVisibility]
+            }
             AwaitedFrameComposition {
                 "Compose one erased directly awaited frame into its parent.", "awaited_frame_composition",
                 native: (AWAITED_FRAME_COMPOSITION_SYMBOL = "bray_runtime_awaited_frame_composition", [InactiveFrame, U32, Usize, U8] -> Void),

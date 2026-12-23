@@ -967,6 +967,34 @@ fn admitted_synchronous_generic_cleanup_emits_native_units() {
 
 #[test]
 #[ignore = "tier:native"]
+fn synchronous_failing_exits_of_async_finalizers_emit_native_units() {
+    const SOURCE: &str = r#"
+        module app;
+        struct Session { async finalize() {} }
+        struct Pair { first: Session; second: Session; }
+        union Choice { Empty; Held(session: Session); }
+        func fail<T>(pos value: T) { panic("stop"); }
+        func hold_nothing<T>() { let value: T? = none; }
+        func root() {
+            fail<Session>(Session {});
+            fail<Pair>(Pair { first = Session {}, second = Session {} });
+            fail<Choice>(Choice.Held(session = Session {}));
+            fail<Session?>(Session {});
+            fail<[Session; 2]>([Session {}, Session {}]);
+            hold_nothing<Session>();
+        }
+    "#;
+
+    for configuration in [
+        crate::BuildConfiguration::Development,
+        crate::BuildConfiguration::Release,
+    ] {
+        assert_source_emits_valid_native_units(SOURCE, configuration);
+    }
+}
+
+#[test]
+#[ignore = "tier:native"]
 fn inactive_generic_captures_retain_synchronous_disposal_in_source_and_imports() {
     const SOURCE: &str = r#"
         module app;

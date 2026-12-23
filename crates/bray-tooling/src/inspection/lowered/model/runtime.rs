@@ -147,6 +147,12 @@ pub(super) fn async_operation(
 
             "quiesce_inactive_frame"
         }
+        MirAsyncOperation::RunInactiveFrame { frame, runtime } => {
+            parts.operand("frame", frame, context)?;
+            runtime_reference("runtime", *runtime, parts);
+
+            "run_inactive_frame"
+        }
         MirAsyncOperation::DestroyInactiveFrame { frame, runtime } => {
             parts.operand("frame", frame, context)?;
             runtime_reference("runtime", *runtime, parts);

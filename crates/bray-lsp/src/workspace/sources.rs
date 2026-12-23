@@ -1,8 +1,8 @@
 use super::WorkspaceError;
-use crate::model::{ContentChange, Position};
+use crate::model::{ContentChange, Position, Range};
 use bray_source::{
     LineIndex, LspPosition, SourceEdit, SourceId, SourceIdentity, SourceInput, SourceOrigin, SourceSnapshot,
-    SourceVersion,
+    SourceVersion, TextRange, TextSize,
 };
 use std::path::{Path, PathBuf};
 
@@ -93,10 +93,7 @@ pub(super) fn apply_changes(
         let index = LineIndex::new(&source.text).map_err(WorkspaceError::SourceTooLarge)?;
 
         let range = index
-            .text_range_for_lsp_range(
-                LspPosition::new(range.start.line, range.start.character),
-                LspPosition::new(range.end.line, range.end.character),
-            )
+            .text_range_for_lsp_range(lsp_position(range.start), lsp_position(range.end))
             .ok_or(WorkspaceError::InvalidEdit)?;
 
         let snapshot = SourceSnapshot::new(
@@ -145,12 +142,20 @@ impl WorkspaceSource {
     }
 }
 
-pub(crate) fn offset_for_position(
-    source: &SourceSnapshot,
-    position: Position,
-) -> Result<bray_source::TextSize, WorkspaceError> {
+pub(crate) fn offset_for_position(source: &SourceSnapshot, position: Position) -> Result<TextSize, WorkspaceError> {
     LineIndex::new(source.text())
         .map_err(WorkspaceError::SourceTooLarge)?
-        .offset_for_lsp_position(LspPosition::new(position.line, position.character))
+        .offset_for_lsp_position(lsp_position(position))
         .ok_or(WorkspaceError::InvalidEdit)
+}
+
+pub(crate) fn text_range(source: &SourceSnapshot, range: Range) -> Result<TextRange, WorkspaceError> {
+    LineIndex::new(source.text())
+        .map_err(WorkspaceError::SourceTooLarge)?
+        .text_range_for_lsp_range(lsp_position(range.start), lsp_position(range.end))
+        .ok_or(WorkspaceError::InvalidEdit)
+}
+
+const fn lsp_position(position: Position) -> LspPosition {
+    LspPosition::new(position.line, position.character)
 }

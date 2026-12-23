@@ -103,7 +103,14 @@ where
                 _ => None,
             };
 
-            types.push(ty.with_finalizer(finalizer));
+            let always_completes = match &finalizer {
+                Some(finalizer) => request
+                    .context()
+                    .finalizer_always_completes(finalizer.callable, finalizer.result.completion_type())?,
+                None => false,
+            };
+
+            types.push(ty.with_finalizer(finalizer, always_completes));
         }
 
         Ok(bray_bound_tree::CheckedStorageCleanup::new(
