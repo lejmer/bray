@@ -66,9 +66,20 @@ impl Compilation {
                 }
             };
 
-            let Some(substitution) =
-                self.named_reference_substitution(binding_context, owner, symbol, *name, unit, &mut diagnostics)?
-            else {
+            let mut signature_diagnostics = DiagnosticBag::new();
+
+            let substitution = self.named_reference_substitution(
+                binding_context,
+                owner,
+                symbol,
+                *name,
+                unit,
+                &mut signature_diagnostics,
+            )?;
+
+            diagnostics = diagnostics.merged(&signature_diagnostics);
+
+            let Some(substitution) = substitution else {
                 if name.generic_argument_list().is_none() && !bound.view().is_callee(expression) {
                     let generic_owner =
                         GenericOwnerId::try_new(symbol).expect("checked named reference retains its generic owner");
@@ -142,9 +153,17 @@ impl Compilation {
                     binding_context,
                     *instance,
                     &KnownConditions::of_unit(key),
-                    &mut diagnostics,
+                    &mut signature_diagnostics,
                 )?
             {
+                diagnostics = diagnostics.merged(&signature_diagnostics);
+
+                // A signature with an error doesn't show whether the function has the expected type.
+                if signature_diagnostics.has_errors() {
+                    entries.push(SemanticSelectionEntry::new(expression, selection));
+                    continue;
+                }
+
                 let values = binding_context.semantic_values();
                 let mut actual = actual;
                 let expected_type = values.type_data(expected.ty());
@@ -266,6 +285,10 @@ impl Compilation {
                 continue;
             };
 
+            if reported.has_errors() {
+                continue;
+            }
+
             let function = CallableInstanceData::new(definition, substitution);
 
             types.extend(self.function_type(function, cancellation)?.map(|ty| (expression, ty)));
@@ -291,6 +314,10 @@ impl Compilation {
         else {
             return Ok(None);
         };
+
+        if reported.has_errors() {
+            return Ok(None);
+        }
 
         self.with_declared_clauses(&context, signature, instance, cancellation)
             .map(|signature| Some(signature.callable_type()))
