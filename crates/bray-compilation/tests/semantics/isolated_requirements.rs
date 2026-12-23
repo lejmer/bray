@@ -309,12 +309,16 @@ fn a_borrow_of_a_moved_box_reaches_what_the_box_contained_before() {
         format!(
             "struct Positive requires(self.count > 0) {{ count: usize; }}
 
-            func pass(pos given: box Bytes, pos positive: &Positive, pos slot: &Slot)
+            func use_it(pos positive: &Positive) {{}}
+
+            func pass(pos given: box Bytes)
             {{
+                let positive: Positive = {{ count = 1 }};
                 let spare: box Bytes = box(Bytes {{ count = 1 }});
                 let local = given;
                 let other: Slot = {{ item = {borrowed} }};
 
+                use_it(&positive);
                 apart(&local.*, &other);
             }}"
         )
