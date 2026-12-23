@@ -103,7 +103,7 @@ impl Isolations<'_, '_> {
             return false;
         };
 
-        let owns_memory = (loans.rules.end_changes)(target) != EndChanges::Nothing;
+        let owns_memory = named.is_owned || (loans.rules.end_changes)(target) != EndChanges::Nothing;
         let reached = self.names.may_reach(location, from, self.paths);
         let is_published = || from.is_none() && self.publishes_pointers(location);
 
@@ -141,7 +141,19 @@ impl Isolations<'_, '_> {
         };
 
         let steps = [&named.steps, nested.unwrap_or_default()].concat();
-        let isolated = IsolatedStorage { position, steps: &steps };
+
+        let isolated = IsolatedStorage {
+            position,
+            steps: &steps,
+            behind: match nested {
+                // The path of a declaration doesn't tell a box from a reference.
+                Some(_) => steps
+                    .iter()
+                    .rposition(|step| *step == AccessPathStep::Target)
+                    .map_or(0, |last| last + 1),
+                None => named.behind,
+            },
+        };
 
         if let Some(from) = from
             && nested.is_none()
@@ -177,16 +189,16 @@ impl Isolations<'_, '_> {
     }
 
     /// Whether an operand only leads to storage of the body, which nothing from elsewhere can lead to. A raw pointer may
-    /// lead to memory that the storage owns.
+    /// lead to memory that the storage owns, or that the body got in a box.
     fn leads_into_body_only(&self, location: BodyLocation, operand: &MirOperand, by_address: bool) -> bool {
         self.target_type(self.type_of(operand))
             .is_some_and(|target| !self.can_lead(target, by_address))
             && self
                 .named_storage(operand, &self.target_name(location, operand))
-                .is_some_and(|named| !named.is_behind())
+                .is_some_and(|named| !named.is_behind() && !(named.is_owned && by_address))
     }
 
-    /// Whether a loan borrows storage of the body that overlaps what the operand `storage` borrows of it.
+    /// Whether a loan borrows storage of the body that overlaps what the operand `storage` borrows, which `named` names.
     fn reaches_place(
         &self,
         loans: &Loans<'_>,
@@ -197,21 +209,15 @@ impl Isolations<'_, '_> {
     ) -> bool {
         let own = self.names.reached_at(location, storage);
 
-        let places = own
-            .iter()
-            .filter(|place| place.storage() == named)
-            .map(|place| place.projections())
-            .collect::<Vec<_>>();
+        // A name can stand for what a box contained before it moved to where the operand reaches it now.
+        let is_named = own.iter().any(|place| place.storage() == named);
 
-        reached
-            .iter()
-            .map(|loan| loans.loan(*loan).place())
-            .filter(|place| place.storage() == named)
-            .any(|reached| {
-                places.is_empty()
-                    || places
-                        .iter()
-                        .any(|place| overlap_by_shape(place, reached.projections()) != Overlap::Apart)
-            })
+        reached.iter().map(|loan| loans.loan(*loan).place()).any(|reached| {
+            !is_named && reached.storage() == named
+                || own.iter().any(|place| {
+                    place.storage() == reached.storage()
+                        && overlap_by_shape(place.projections(), reached.projections()) != Overlap::Apart
+                })
+        })
     }
 }

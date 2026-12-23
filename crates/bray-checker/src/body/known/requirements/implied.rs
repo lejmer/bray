@@ -286,7 +286,7 @@ impl BodyPremises<'_> {
 
     /// Whether a storage may hold a value where paths meet. Nothing uses a value again that ended on every path, so the
     /// body neither proves nor assumes there what its type requires. Everywhere else, each storage counts.
-    fn may_hold_at(&self, point: NamePoint, storage: MirStorageId) -> bool {
+    pub(in crate::body::known) fn may_hold_at(&self, point: NamePoint, storage: MirStorageId) -> bool {
         let NamePoint::Meeting(block) = point else {
             return true;
         };
@@ -321,7 +321,7 @@ impl BodyPremises<'_> {
 
     /// Returns the conditions under which a term names no value, because it is a part that the value around it needn't
     /// have. `None` means that no condition says it.
-    pub(super) fn missing(&self, value: &ExecutionCondition) -> Option<Vec<ExecutionCondition>> {
+    pub(in crate::body::known) fn missing(&self, value: &ExecutionCondition) -> Option<Vec<ExecutionCondition>> {
         let mut missing = Vec::new();
         let mut value = value;
 
@@ -419,7 +419,10 @@ fn with_name(value: &ExecutionCondition, name: &ExecutionCondition) -> Execution
 }
 
 /// Returns that one of some conditions holds, or the last one.
-pub(super) fn or(mut others: Vec<ExecutionCondition>, condition: ExecutionCondition) -> ExecutionCondition {
+pub(in crate::body::known) fn or(
+    mut others: Vec<ExecutionCondition>,
+    condition: ExecutionCondition,
+) -> ExecutionCondition {
     if others.is_empty() {
         return condition;
     }

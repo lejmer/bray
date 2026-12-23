@@ -314,7 +314,7 @@ impl Compilation {
 }
 
 /// Returns the types of the parts that a body reaches inside its storage, and of the constants in its operations.
-pub(super) fn accessed_types(mir: &MirUnit) -> BTreeSet<TypeId> {
+fn accessed_types(mir: &MirUnit) -> BTreeSet<TypeId> {
     let mut types = BTreeSet::new();
 
     for operation in mir.operations() {

@@ -5,10 +5,9 @@ use bray_bound_tree::BoundUnitKey;
 use bray_checker::body::{DeclaredIsolation, InputPath, unproven_isolation_promise_diagnostics};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticBag;
-use bray_ir::{MirOperationKind, MirUnit};
-use bray_symbols::{AccessPath, CallableSignatureQuery, Isolation, SymbolQueryRequest, TypeData, TypeId};
+use bray_ir::{MirOperationKind, MirPlaceEffect, MirProjection, MirUnit};
+use bray_symbols::{AccessPath, BorrowKind, CallableSignatureQuery, Isolation, SymbolQueryRequest, TypeData, TypeId};
 
-use super::super::borrow_types::accessed_types;
 use super::super::callees::called;
 use super::super::limited::BodyScope;
 use super::callable::{Callee, CalleeInputs, input_position};
@@ -19,7 +18,8 @@ use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
     /// Returns the types of the storage that a body may have to show is isolated, for the inputs of its calls and for its
-    /// own inputs of the types `isolated`, and of the places in the body that can lead to such storage.
+    /// own inputs of the types `isolated`. The types of the inputs and of what the body changes behind references count too,
+    /// because the memory that they own can be that storage.
     pub(in crate::compilation::lowering) fn isolated_types(
         &self,
         mir: &MirUnit,
@@ -34,8 +34,10 @@ impl Compilation {
             _ => raw_pointer_target(self, values, ty),
         };
 
-        let mut types = isolated.iter().copied().filter_map(target).collect::<BTreeSet<_>>();
-        let mut has_conditions = !isolated.is_empty();
+        let mut types = BTreeSet::new();
+        let mut add = |ty| types.extend(std::iter::once(ty).chain(target(ty)));
+
+        isolated.iter().copied().for_each(&mut add);
 
         for operation in mir.operations() {
             let (Some(callee), Some(call)) = (callee(operation.kind()), called(operation.kind())) else {
@@ -46,15 +48,27 @@ impl Compilation {
                 continue;
             }
 
-            has_conditions = true;
-
-            types.extend(call.arguments().iter().filter_map(|argument| {
-                target(mir.operand_type(argument.value()).expect("an argument belongs to its body"))
-            }));
+            for argument in call.arguments() {
+                add(mir.operand_type(argument.value()).expect("an argument belongs to its body"));
+            }
         }
 
-        if has_conditions {
-            types.extend(accessed_types(mir));
+        if types.is_empty() {
+            return Ok(types);
+        }
+
+        for operation in mir.operations() {
+            operation.kind().for_each_place_effect(|_, projections, effect| {
+                let changes = matches!(
+                    effect,
+                    MirPlaceEffect::Initialize
+                        | MirPlaceEffect::Assign
+                        | MirPlaceEffect::Update
+                        | MirPlaceEffect::Borrow(BorrowKind::Mutable)
+                );
+
+                types.extend(projections.last().filter(|_| changes).map(MirProjection::result_type));
+            });
         }
 
         Ok(types)

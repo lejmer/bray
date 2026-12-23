@@ -16,7 +16,7 @@ use crate::body::known::find::BodyPremises;
 use crate::body::known::inputs::BodyInput;
 use crate::body::known::origins::{Extent, Origin, Origins};
 use crate::body::known::promises::{compare, integer};
-use crate::body::known::requirements::{MayBreak, UnprovenGoal, ValuePoint, ValuePoints, ValueTerms};
+use crate::body::known::requirements::{MayBreak, OtherChanges, UnprovenGoal, ValuePoint};
 use crate::body::terms::{BodyTerms, BodyValueName, NamePoint, value_name};
 use crate::execution_guarantees::Facts;
 use crate::execution_guarantees::parts::{original, part_of};
@@ -152,36 +152,15 @@ impl TrustedConditions<'_, '_> {
         };
 
         let may_break = |value: &ExecutionCondition, ty| !breakable(value, ty).is_empty();
-        let may_break = (!changes.is_empty() || may_deny).then_some(&may_break as MayBreak<'_>);
 
-        let mut points = Vec::<(BodyLocation, ValuePoint)>::new();
+        let others = if !changes.is_empty() || may_deny {
+            OtherChanges::Memory(&may_break as MayBreak<'_>)
+        } else {
+            OtherChanges::None
+        };
 
         // The ordinary parts of a condition speak of what a value contains, and the trusted parts of its owners.
-        for block in premises.facts.order() {
-            let mut values = ValuePoints::new(premises, *block, may_break);
-
-            premises
-                .terms
-                .visit_block_with_owners(owners, *block, |location, contents, owned| {
-                    let terms = ValueTerms { contents, owners: Some(owned) };
-
-                    // A goal speaks of what holds before its location, which is after what the last operation did.
-                    points.extend(values.at(location, terms).into_iter().map(|point| (location, point)));
-                });
-
-            // Where paths meet, the terms of owners name the values, and each edge says what they contain.
-            for target in premises.meeting_targets(*block) {
-                let named = premises.owned_at(NamePoint::Meeting(target));
-                let contents = Some(premises.terms);
-                let changed = premises.meeting_values(owners, &named, *block, target, contents, may_break);
-
-                points.extend(
-                    changed
-                        .into_iter()
-                        .map(|value| (BodyLocation::Terminator(*block), ValuePoint::concerned(value))),
-                );
-            }
-        }
+        let mut points = premises.changed_values(owners, |point| premises.owned_at(point), others);
 
         // The body can't rely on the requirement that it states itself, and trusted evidence can't prove it either.
         points.retain(|(_, ValuePoint { value, .. })| {

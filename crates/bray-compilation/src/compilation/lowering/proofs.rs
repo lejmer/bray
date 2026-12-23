@@ -249,6 +249,9 @@ impl Compilation {
             || clauses
                 .state_trusted_entry(constants)
                 .map_err(FactQueryError::SemanticValueStore)?
+            || clauses
+                .require_storage_of_values(constants)
+                .map_err(FactQueryError::SemanticValueStore)?
             || limits_writes(clauses.promises)
             || gets_trusted_evidence(mir, &callees)
         {
