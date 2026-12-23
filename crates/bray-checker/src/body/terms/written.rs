@@ -9,6 +9,7 @@ use bray_ir::{
 };
 use bray_symbols::{BorrowKind, TypeData, TypeId};
 
+use super::indices::indices;
 use super::reach::changes;
 use super::renaming::Route;
 use crate::body::dataflow::{BodyLocation, solve_backward};
@@ -26,7 +27,7 @@ pub(in crate::body) struct WrittenLoan {
     pub(in crate::body) is_settled: bool,
     /// Whether the write goes through a shared borrow, so that it changes only atomic and guarded storage.
     pub(super) is_shared: bool,
-    /// Whether the loan is a shared borrow of a reference, so that the write changes what the reference reaches.
+    /// Whether the loan is of a reference, and the write changes what the reference reaches.
     is_reached: bool,
     /// The paths to the parts that the write changes, when the loan is shared and they aren't all of the value. Only
     /// they hold atomic or guarded storage.
@@ -45,6 +46,11 @@ impl WrittenLoan {
             changed: None,
             route: Route::Borrowed,
         }
+    }
+
+    /// Returns the write to what an input reaches, whose loan is of the storage of the input.
+    pub(super) fn reached(loan: LoanId) -> Self {
+        Self { is_reached: true, ..Self::new(loan, None) }
     }
 
     /// Returns the write through a shared loan, which changes only the atomic and guarded storage that it reaches.
@@ -77,7 +83,7 @@ pub(super) struct GivenLoans {
     len: usize,
     by_type: Vec<(Option<TypeId>, DenseSet<LoanId>)>,
     /// Whether the code can change what a shared borrow leads to, where its storage allows that.
-    passes_shared: bool,
+    pub(super) passes_shared: bool,
     /// Whether the code can reach storage outside the body, and so other borrows of what the inputs reach.
     outside: bool,
 }
@@ -187,7 +193,7 @@ pub(super) fn find_routes(
         .values()
         .flatten()
         .map(|written| written.loan)
-        .filter(|loan| indices(loans, *loan).next().is_some())
+        .filter(|loan| indices(loans.loan(*loan).place().projections()).next().is_some())
         .collect::<BTreeSet<_>>();
 
     if chosen.is_empty() {
@@ -218,7 +224,7 @@ pub(super) fn find_routes(
 
     let current = chosen
         .into_iter()
-        .filter(|loan| indices(loans, *loan).all(|index| is_current(*loan, index)))
+        .filter(|loan| indices(loans.loan(*loan).place().projections()).all(|index| is_current(*loan, index)))
         .collect::<HashSet<_>>();
 
     for written in written.values_mut().flatten() {
@@ -226,19 +232,6 @@ pub(super) fn find_routes(
             written.route = Route::Direct;
         }
     }
-}
-
-/// Returns the indices that chose the elements on the way to the place of a loan.
-fn indices<'loans>(loans: &'loans Loans<'_>, loan: LoanId) -> impl Iterator<Item = &'loans MirOperand> {
-    loans
-        .loan(loan)
-        .place()
-        .projections()
-        .iter()
-        .filter_map(|projection| match projection.kind() {
-            MirProjectionKind::Index(index) => Some(index),
-            _ => None,
-        })
 }
 
 /// Returns the block that writes each storage which gets a value in only one place. An input gets its value where the body

@@ -16,6 +16,7 @@ use bray_symbols::{
 use super::super::Compilation;
 use super::reports::{EndEffects, ReachedByEnd};
 use crate::compilation::binder::binding_query_error;
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -72,6 +73,9 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
         let context = self.binding_context(cancellation)?;
+
+        // A declaration tells its callers the same as its body, so the answer can't depend on what either one knows.
+        let known = KnownConditions::default();
         let mut seen = BTreeSet::from([ty]);
         let mut pending = vec![ty];
 
@@ -81,7 +85,7 @@ impl Compilation {
             // The declaration of an implementation reports what is wrong with its subject.
             let ty = self.resolve_contextual_self_type(&context, ty, &mut DiagnosticBag::new())?;
             let mut reached = ReachedByEnd::default();
-            let effects = self.own_end_effects(ty, ValueEnding::Whole, &mut reached, cancellation)?;
+            let effects = self.own_end_effects(ty, ValueEnding::Whole, &mut reached, &known, cancellation)?;
 
             if !reached.lifecycle.is_empty() && matches(&effects) {
                 return Ok(true);

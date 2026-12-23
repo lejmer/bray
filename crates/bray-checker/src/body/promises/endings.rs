@@ -124,7 +124,8 @@ impl PromiseScan<'_> {
         let mut found = BTreeSet::new();
 
         for value in values {
-            let Some(path) = paths.exact(value.storage(), value.projections()) else {
+            // The body may never name a part that ends.
+            let Some(path) = paths.registered(value.storage(), value.projections()) else {
                 return BTreeSet::from([exit]);
             };
 

@@ -200,12 +200,6 @@ define_source_syntax_node! {
 }
 
 impl WhenClauseSyntax {
-    /// Whether the guard is a static trait condition, such as `T: TotalOrder<T>`, which holds or not for each type
-    /// rather than for each call.
-    pub fn is_static(&self) -> bool {
-        self.condition().trait_satisfaction_constraint().is_some()
-    }
-
     /// Whether the group promises `ensures(result matches ?_)`, that every normal completion produces a value.
     pub fn promises_present_result(&self) -> bool {
         self.ensures_clauses()

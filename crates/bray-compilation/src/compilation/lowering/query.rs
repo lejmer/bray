@@ -8,6 +8,7 @@ use bray_lowering::{CompileTimeUnit, LoweredUnit, LoweringError, LoweringInput, 
 use bray_symbols::{AnyLocalSymbolId, AnySymbolId, ConstantTermData, StaticInstanceTemplateId};
 
 use super::super::Compilation;
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, QueryPriority};
 
 type LoweredUnitComputation = (DiagnosticResult<Option<LoweredUnit>>, Box<[bray_binder::BinderDependency]>);
@@ -301,7 +302,7 @@ impl Compilation {
         let mir =
             self.remove_empty_admissions(result.map_err(lowering_error)?, cleanup.result().value(), cancellation)?;
 
-        let mir = self.with_stated_refinements(mir, unit.result().value(), cancellation)?;
+        let mir = self.with_known_promises(mir, &KnownConditions::of_unit(key), cancellation)?;
 
         Ok(Ok((mir, diagnostics)))
     }

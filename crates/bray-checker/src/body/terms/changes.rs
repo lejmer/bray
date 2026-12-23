@@ -1,8 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
 use bray_ir::{
-    MirBlockId, MirOperand, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId,
-    MirTerminatorKind, MirValueId,
+    MirBlockId, MirOperand, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection, MirStorageId, MirTerminatorKind,
+    MirValueId,
 };
 use bray_symbols::BorrowKind;
 
@@ -160,15 +160,29 @@ impl BodyTerms<'_> {
                 .filter(|id| live.is_storage_live(*id))
                 .collect::<HashSet<_>>();
 
-            for (id, through) in &through {
-                let is_used = through.iter().any(|borrow| match borrow {
-                    Through::Loan(loan) => state.holders(loans, *loan).iter().any(|holder| live.is_live(holder)),
-                    Through::Lowered(holders) => holders.iter().any(|holder| live.is_live(holder)),
-                });
+            // A borrow in a reference that is in use is in use too, so each new one can lead to more.
+            loop {
+                let is_used = |holder: &Holder| {
+                    live.is_live(holder) || matches!(holder, Holder::Storage(storage) if used.contains(storage))
+                };
 
-                if is_used {
-                    used.insert(*id);
+                let more = through
+                    .iter()
+                    .filter(|(id, _)| !used.contains(id))
+                    .filter(|(_, through)| {
+                        through.iter().any(|borrow| match borrow {
+                            Through::Loan(loan) => state.holders(loans, *loan).iter().any(is_used),
+                            Through::Lowered(holders) => holders.iter().any(is_used),
+                        })
+                    })
+                    .map(|(id, _)| *id)
+                    .collect::<Vec<_>>();
+
+                if more.is_empty() {
+                    break;
                 }
+
+                used.extend(more);
             }
 
             in_use.insert(location, used);
@@ -210,7 +224,7 @@ impl TermsAt<'_> {
             });
         };
 
-        let contents = |term| analysis.contents(self.state, term);
+        let contents = |term| analysis.contents(term);
 
         let others_write = match location {
             BodyLocation::Operation(id) => {
@@ -285,26 +299,14 @@ impl TermsAt<'_> {
     /// Returns what a value holds after a write to a part of it, where `before` is the number of projections that lead
     /// to the value.
     pub(in crate::body) fn with_written(&self, written: &WrittenPlace, before: usize) -> ExecutionCondition {
-        let mut steps = Vec::new();
-        let mut is_named = true;
+        let projections = &written.projections[before..];
 
-        for projection in &written.projections[before..] {
-            match self.analysis.step(self.state, projection, written.route) {
-                Some(step) => steps.push(step),
-                // The term of a reference stands for what it reaches.
-                None if *projection.kind() == MirProjectionKind::Dereference => {}
-                None => {
-                    is_named = false;
-
-                    break;
-                }
-            }
-        }
+        let (steps, covered) = self.analysis.steps(self.state, projections, written.route.outdated());
 
         let stored = written
             .stored
             .clone()
-            .filter(|_| is_named)
+            .filter(|_| covered == projections.len())
             .unwrap_or_else(ExecutionCondition::unknown);
 
         with_step(&self.place(&written.before(self, before)), &steps, stored)

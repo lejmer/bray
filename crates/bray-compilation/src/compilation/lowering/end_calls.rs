@@ -14,6 +14,7 @@ use bray_lowering::{EndCall, EndCalls, EndedPart, TypeEndCalls};
 use bray_symbols::{BorrowKind, CallablePhaseBehaviors, TypeAssociatedLifecycleSlot, TypeData, TypeId};
 
 use super::super::Compilation;
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -52,6 +53,7 @@ impl Compilation {
         calls: &EndCalls,
         others: BTreeSet<TypeId>,
         key: &BoundUnitKey,
+        known: &KnownConditions,
         cancellation: &CancellationToken,
     ) -> Result<BTreeMap<TypeId, EndChanges>, FactQueryError> {
         let mut changes = BTreeMap::new();
@@ -77,7 +79,7 @@ impl Compilation {
             .chain(others)
         {
             if let Entry::Vacant(entry) = changes.entry(ty) {
-                let effects = self.end_effects_besides(calls, ty, ValueEnding::Whole, checked, cancellation)?;
+                let effects = self.end_effects_besides(calls, ty, ValueEnding::Whole, checked, known, cancellation)?;
 
                 entry.insert(if effects.changes_outside {
                     EndChanges::Anything
@@ -229,7 +231,7 @@ impl Compilation {
     ) -> Result<Option<EndCall>, FactQueryError> {
         let values = self.semantic_value_store()?;
         let symbols = self.available_compiler_known_symbols();
-        let selected = self.selected_lifecycle_signature(ty, slot, cancellation)?;
+        let selected = self.selected_lifecycle_signature(ty, slot, &KnownConditions::default(), cancellation)?;
 
         let Some((callable, signature)) = selected.value() else {
             return Ok(None);

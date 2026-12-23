@@ -105,11 +105,11 @@ pub(super) fn export_callable_semantics(
     };
 
     // Only the declaration's own package evaluates an assertion under a static guard, which holds for some types.
-    let static_groups = crate::compilation::binder::static_guard_groups(binder, callable)
-        .map_err(super::super::binding_query_export_error)?
-        .into_iter()
-        .filter_map(|chain| chain.last().map(|(group, ..)| group.range()))
-        .collect::<Vec<_>>();
+    let static_groups = crate::compilation::binder::static_groups(
+        binder,
+        crate::compilation::binder::ContractOwner::declaration(symbol),
+    )
+    .map_err(super::super::binding_query_export_error)?;
 
     // Only the callable's own body evaluates the guards of its `when` groups.
     for expression in template.expressions() {
@@ -118,7 +118,7 @@ pub(super) fn export_callable_semantics(
             DeclarationPredicateClauseKind::Static | DeclarationPredicateClauseKind::Guard
         ) || static_groups
             .iter()
-            .any(|group| group.contains_range(expression.unit_syntax().range()))
+            .any(|group| group.range().contains_range(expression.unit_syntax().range()))
         {
             continue;
         }

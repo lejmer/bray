@@ -8,7 +8,7 @@ use super::super::promises::{compare, integer};
 use super::implied::or;
 use crate::body::dataflow::BodyLocation;
 use crate::body::terms::{BodyValueName, TermsAt};
-use crate::execution_guarantees::ExecutionCallee;
+use crate::execution_guarantees::{ExecutionCallee, array_length};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 impl BodyPremises<'_> {
@@ -76,13 +76,17 @@ impl BodyPremises<'_> {
             sequence = value.computed_value();
         }
 
-        let ExecutionConditionKind::Slice { sequence, start, end } = sequence.kind() else {
-            return None;
-        };
-
         let (_, returned) = self.length?;
 
-        let ty = self.constants.unborrowed_type(self.groups.types().type_of(sequence)?);
+        let type_of = |sequence: &_| Some(self.constants.unborrowed_type(self.groups.types().type_of(sequence)?));
+
+        // The slice of a whole array is that array.
+        let ExecutionConditionKind::Slice { sequence, start, end } = sequence.kind() else {
+            return array_length(self.constants, type_of(sequence)?, returned.ty)
+                .map(|whole| ExecutionCondition::value_alias(length.clone(), whole));
+        };
+
+        let ty = type_of(sequence)?;
         let whole = self.length(sequence, ty)?;
 
         let start = start.as_deref().cloned().unwrap_or_else(|| integer(returned.ty, BigInt::ZERO));

@@ -9,14 +9,16 @@ pub(in crate::compilation) use error::{
     semantic_contract_binding_error, symbol_query_contract_binding_error,
 };
 pub(in crate::compilation) use symbol::{
-    ClauseInputs, CompilationSymbolSemantics, ContractClauseEntries, PermittedCapabilities, bind_clause_unit,
-    bind_declared_execution_requirements, bind_module_part_directives_for_selection, binder_error,
-    callable_clause_conditions, callable_postcondition_sources, callable_requirement_source, clause_header,
-    clauses_in_force, compiler_known_type_requirements, contract_entry_predicate, contract_target_inputs,
-    generic_parameter_ids, guarded_access_clauses, has_visible_generic_parameters, imported_call_facts,
-    imported_declaration_template, imported_declaration_template_at, imported_implementation, imported_target_inputs,
-    imported_type_requirements, own_entry_count, present_result_guards, static_group_predicate_clauses,
-    static_guard_groups, symbol_ancestry, target_mismatch, trusted_capability_use_errors, type_binder,
-    type_group_clauses, type_scope, using_path_candidates, visible_generic_parameters, with_declaration_root,
+    ClauseInputs, CompilationSymbolSemantics, ContractClauseEntries, ContractOwner, PermittedCapabilities,
+    bind_clause_unit, bind_declared_clause_unit, bind_declared_execution_requirements,
+    bind_module_part_directives_for_selection, binder_error, callable_clause_conditions,
+    callable_postcondition_sources, callable_requirement_source, clause_header, clauses_in_force,
+    compiler_known_type_requirements, contract_entry_predicate, contract_target_inputs, enclosing_static_guards,
+    generic_parameter_ids, guarded_access_clauses, has_visible_generic_parameters, implied_constraints,
+    imported_call_facts, imported_declaration_template, imported_declaration_template_at, imported_implementation,
+    imported_target_inputs, imported_type_requirements, own_entry_count, present_result_guards,
+    static_group_predicate_clauses, static_groups, static_guard_groups, symbol_ancestry, target_mismatch,
+    trusted_capability_use_errors, type_binder, type_group_clauses, type_scope, using_path_candidates,
+    visible_generic_parameters, with_declaration_root,
 };
 pub(in crate::compilation) use value_type::bind_declared_value_type_templates;

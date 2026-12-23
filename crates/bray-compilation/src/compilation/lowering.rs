@@ -17,6 +17,7 @@ mod guarded;
 mod implementations;
 mod index_checks;
 mod kept_fields;
+mod known_promises;
 mod limited;
 mod packed_borrows;
 mod promises;

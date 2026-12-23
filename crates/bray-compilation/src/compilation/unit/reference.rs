@@ -13,6 +13,7 @@ use bray_syntax::GenericArgumentListSyntax;
 use super::support::unit_contract_failure;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error, type_binder};
 use crate::compilation::checker::{CompilationCheckerContext, checker_result};
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::state::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -139,8 +140,12 @@ impl Compilation {
                 && !bound.view().is_callee(expression)
                 && let Some(expected) = types.expression(expression)
                 && !expected.is_recovered()
-                && let Some(actual) =
-                    self.resolve_callable_instance_signature(binding_context, *instance, &mut diagnostics)?
+                && let Some(actual) = self.resolve_callable_instance_signature(
+                    binding_context,
+                    *instance,
+                    &KnownConditions::of_unit(key),
+                    &mut diagnostics,
+                )?
             {
                 let values = binding_context.semantic_values();
                 let mut actual = actual;
@@ -167,11 +172,17 @@ impl Compilation {
                         expected.ty(),
                     )?
                 {
-                    let promises = self.callable_declared_execution_promises(
+                    let mut promises = self.callable_declared_execution_promises(
                         instance.definition().symbol(),
                         &mut diagnostics,
                         cancellation,
                     )?;
+
+                    if !binding_context.is_guard() {
+                        promises.extend(
+                            self.conditional_execution_promises(instance.definition().callable_symbol(), cancellation)?,
+                        );
+                    }
 
                     actual = actual
                         .with_execution_promises(values, &promises, instance.substitution())
@@ -229,7 +240,9 @@ impl Compilation {
         // The check of the declaration reports what is wrong with it.
         let mut reported = DiagnosticBag::new();
 
-        let Some(signature) = self.resolve_callable_instance_signature(&context, instance, &mut reported)? else {
+        let Some(signature) =
+            self.resolve_callable_instance_signature(&context, instance, &KnownConditions::default(), &mut reported)?
+        else {
             return Ok(None);
         };
 

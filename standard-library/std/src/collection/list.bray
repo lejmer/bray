@@ -21,21 +21,24 @@ struct List<T>
     }
 
     trusted const func as_slice() -> &[T]
+        ensures(result.length() == self.length())
         uses(raw_memory)
     {
         return trusted std.memory.initialized_slice<T>(&self.storage);
     }
 
     trusted mut func as_slice_mut() -> &mut [T]
+        ensures(result.length() == self.length(), self.length() == old.self.length())
         uses(raw_memory)
     {
         return trusted std.memory.initialized_slice_mut<T>(&mut self.storage);
     }
 
     /// Returns the number of elements.
-    func length() -> usize
+    const func length() -> usize
+        executes(pure, total)
     {
-        return std.memory.initialized_count<T>(&self.storage);
+        return self.storage.initialized;
     }
 
     /// Returns the number of elements that fit without reallocating.
@@ -82,6 +85,11 @@ struct List<T>
 
     /// Removes and returns the last element, or returns `none` for an empty list.
     trusted mut func pop() -> T?
+        ensures(
+            old.self.length() > 0 || result matches none,
+            old.self.length() == 0 || result matches ?_,
+            old.self.length() == 0 || self.length() == old.self.length() - 1,
+        )
     {
         if self.storage.initialized == 0
         {
@@ -163,11 +171,11 @@ struct List<T>
     }
 
     /// Reverses the order of the elements in place.
-    mut func reverse() -> unit
+    trusted mut func reverse() -> unit
+        ensures(self.length() == old.self.length())
+        uses(raw_memory)
     {
-        let count: usize = self.storage.initialized;
-
-        reverse_values<T>(&mut self, count = count);
+        reverse_values<T>(trusted std.memory.initialized_slice_mut<T>(&mut self.storage));
     }
 }
 
@@ -177,11 +185,13 @@ trusted internal func push_available<T>(pos list: &mut List<T>, pos value: T) ->
 }
 
 trusted internal func take_last<T>(pos list: &mut List<T>) -> T
+    ensures(list.length() == old.list.length() - 1)
 {
     return internal std.memory.take_last<T>(&mut list.storage);
 }
 
 trusted internal func swap_at<T>(pos list: &mut List<T>, left: usize, right: usize) -> unit
+    ensures(list.length() == old.list.length())
     uses(raw_memory)
 {
     internal std.memory.swap_elements<T>(
@@ -198,10 +208,10 @@ trusted internal func swap_at<T>(pos list: &mut List<T>, left: usize, right: usi
     authorize(list.storage.pointer.address, list.storage.initialized);
 }
 
-trusted internal func reverse_values<T>(pos list: &mut List<T>, count: usize) -> unit
+trusted internal func reverse_values<T>(pos values: &mut [T])
 {
     let mut left: usize = 0;
-    let mut right: usize = count;
+    let mut right: usize = values.length();
 
     while left < right
     {
@@ -209,7 +219,7 @@ trusted internal func reverse_values<T>(pos list: &mut List<T>, count: usize) ->
 
         if left < right
         {
-            swap_at<T>(&mut list.*, left = left, right = right);
+            internal std.memory.swap_elements<T>(values, left = left, right = right);
         }
 
         left += 1;
@@ -297,107 +307,33 @@ impl ListOrderedSequence = List<T>(std.order.OrderedSequence)
     }
 }
 
-struct ReadCursor<T>
-{
-    internal values: &[T];
-    internal mut index: usize = 0;
-}
-
-impl ReadCursorIterator = ReadCursor<T>(Iterator)
-{
-    type Element = &T;
-
-    const mut func next() -> (&T)?
-        borrows(self)
-    {
-        let index: usize = self.index;
-
-        if index >= self.values.length()
-        {
-            return none;
-        }
-
-        self.index = index + 1;
-
-        let value: &T = &self.values[index];
-        let mut result: (&T)? = none;
-
-        result = value;
-
-        return result;
-    }
-}
-
-impl ReadCursorFinite = ReadCursor<T>(FiniteIterator) {}
-
 impl ListReadIterable = &List<T>(Iterable)
 {
     type Element = &T;
-    type Cursor = ReadCursor<T>;
+    type Cursor = (&[T])(Iterable).Cursor;
 
-    const consume func iterate() -> ReadCursor<T>
+    const consume func iterate() -> (&[T])(Iterable).Cursor
+        ensures(result.remaining() == self.length())
     {
-        let cursor: ReadCursor<T> =
-        {
-            values = self.as_slice(),
-        };
-
-        return cursor;
+        return self.as_slice().iterate();
     }
 }
-
-struct WriteCursor<T>
-{
-    internal mut values: &mut [T];
-    internal mut index: usize = 0;
-}
-
-impl WriteCursorIterator = WriteCursor<T>(Iterator)
-{
-    type Element = &mut T;
-
-    mut func next() -> (&mut T)?
-    {
-        let index: usize = self.index;
-
-        if index >= self.values.length()
-        {
-            return none;
-        }
-
-        self.index = index + 1;
-
-        let value: &mut T = &mut self.values[index];
-        let mut result: (&mut T)? = none;
-
-        result = value;
-
-        return result;
-    }
-}
-
-impl WriteCursorFinite = WriteCursor<T>(FiniteIterator) {}
 
 impl ListWriteIterable = &mut List<T>(Iterable)
 {
     type Element = &mut T;
-    type Cursor = WriteCursor<T>;
+    type Cursor = (&mut [T])(Iterable).Cursor;
 
-    consume func iterate() -> WriteCursor<T>
+    consume func iterate() -> (&mut [T])(Iterable).Cursor
+        ensures(result.remaining() == old.self.length())
     {
-        let cursor: WriteCursor<T> =
-        {
-            values = self.as_slice_mut(),
-        };
-
-        return cursor;
+        return self.as_slice_mut().iterate();
     }
 }
 
 struct MoveCursor<T>
 {
     internal mut values: List<T>;
-    internal mut left: usize;
 }
 
 impl MoveCursorIterator = MoveCursor<T>(Iterator)
@@ -407,18 +343,17 @@ impl MoveCursorIterator = MoveCursor<T>(Iterator)
     mut func next() -> T?
         borrows(self)
     {
-        if self.left == 0
-        {
-            return none;
-        }
-
-        self.left -= 1;
-
         return self.values.pop();
     }
 }
 
-impl MoveCursorFinite = MoveCursor<T>(FiniteIterator) {}
+impl MoveCursorFinite = MoveCursor<T>(FiniteIterator)
+{
+    const func remaining() -> usize
+    {
+        return self.values.length();
+    }
+}
 
 impl ListMoveIterable = List<T>(Iterable)
 {
@@ -426,17 +361,15 @@ impl ListMoveIterable = List<T>(Iterable)
     type Cursor = MoveCursor<T>;
 
     consume func iterate() -> MoveCursor<T>
+        ensures(result.remaining() == old.self.length())
     {
         let mut values: List<T> = self;
 
         values.reverse();
 
-        let left: usize = values.length();
-
         let cursor: MoveCursor<T> =
         {
             values = values,
-            left = left,
         };
 
         return cursor;

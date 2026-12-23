@@ -185,7 +185,7 @@ impl Compilation {
             .chain(body_parts.iter())
             .flat_map(|part| part.path.iter().map(MirProjection::result_type));
 
-        let types = self.body_borrow_types(&mir, part_types, key, cancellation)?;
+        let types = self.body_borrow_types(&mir, part_types, key, scope, cancellation)?;
         let kept = self.kept_fields(&mir, &types, cancellation)?;
 
         let pointers = self.written_pointers(&mir, &callee, &declared)?;
@@ -198,7 +198,7 @@ impl Compilation {
         };
 
         let isolated = self.isolated_types(&mir, &callee, &declared)?;
-        let ends = self.end_changes(&mir, calls, isolated, key, cancellation)?;
+        let ends = self.end_changes(&mir, calls, isolated, key, &scope.known(key), cancellation)?;
         let thread_bound = self.thread_bound_statics(&mir, key)?;
 
         let hidden_inputs = match own {
@@ -383,7 +383,7 @@ impl Compilation {
             return Ok(Err(terminal));
         }
 
-        let kept = self.untransferable_kept_values(key, ownership, mir, cancellation)?;
+        let kept = self.untransferable_kept_values(key, analysis.scope.guards(), ownership, mir, cancellation)?;
 
         if !kept.is_empty() {
             return self
@@ -391,10 +391,10 @@ impl Compilation {
                 .map(Err);
         }
 
-        let (plan, unfinished) = self.planned_cleanup(key, mir, proofs, cancellation)?.unzip();
+        let (plan, unfinished) = self.planned_cleanup(key, analysis, proofs, cancellation)?.unzip();
 
         if let Some(unfinished) = unfinished.filter(|unfinished| !unfinished.is_empty()) {
-            let unfinished = self.unfinished_end_causes(key, unfinished, cancellation)?;
+            let unfinished = self.unfinished_end_causes(key, analysis.scope, unfinished, cancellation)?;
 
             return self
                 .check_unit(key, cancellation, |request| {

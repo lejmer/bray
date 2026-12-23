@@ -143,6 +143,7 @@ extern trusted func initialized_slice_mut<T>(pos buffer: &mut RawBuffer<T>) -> &
     ensures(result.length() == buffer.initialized)
     executes(pure, total)
     borrows(&mut buffer.pointer.address[0..buffer.initialized])
+    writes()
     uses(raw_memory);
 
 extern trusted func spare_pointer<T>(pos buffer: &mut RawBuffer<T>) -> DataPointer<T>

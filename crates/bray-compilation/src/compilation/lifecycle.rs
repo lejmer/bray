@@ -2,15 +2,17 @@ use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{CallableInstanceData, CallableSignature, TypeAssociatedLifecycleSlot, TypeData, TypeId};
 
 use super::{Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
-    pub(in crate::compilation) fn selected_lifecycle_signature(
+    /// Returns the lifecycle member that a type declares for `slot`, if it has one.
+    pub(in crate::compilation) fn selected_lifecycle_callable(
         &self,
         ty: TypeId,
         slot: TypeAssociatedLifecycleSlot,
         cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<Option<(CallableInstanceData, CallableSignature)>>, FactQueryError> {
+    ) -> Result<DiagnosticResult<Option<CallableInstanceData>>, FactQueryError> {
         let values = self.semantic_value_store()?;
 
         let data = values.type_data(ty);
@@ -63,7 +65,26 @@ impl Compilation {
 
         let callable = CallableInstanceData::new(callable.definition(), substitution);
 
-        let resolved = self.resolve_callable_instance_signature(&binding, callable, &mut diagnostics)?;
+        Ok(DiagnosticResult::new(Some(callable), diagnostics))
+    }
+
+    /// Returns the lifecycle member that a type declares for `slot`, if it has one, with its signature.
+    pub(in crate::compilation) fn selected_lifecycle_signature(
+        &self,
+        ty: TypeId,
+        slot: TypeAssociatedLifecycleSlot,
+        known: &KnownConditions,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticResult<Option<(CallableInstanceData, CallableSignature)>>, FactQueryError> {
+        let (selected, mut diagnostics) = self.selected_lifecycle_callable(ty, slot, cancellation)?.into_parts();
+
+        let Some(callable) = selected else {
+            return Ok(DiagnosticResult::new(None, diagnostics));
+        };
+
+        let binding = self.binding_context(cancellation)?;
+
+        let resolved = self.resolve_callable_instance_signature(&binding, callable, known, &mut diagnostics)?;
 
         if resolved.is_none() && diagnostics.has_errors() {
             return Ok(DiagnosticResult::new(None, diagnostics));

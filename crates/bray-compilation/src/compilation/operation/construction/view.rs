@@ -75,7 +75,7 @@ impl Compilation {
         };
 
         // Nothing that ends the box later knows which type the view hides.
-        let premises = self.stated_type_conditions(unit.key(), cancellation)?;
+        let premises = self.stated_type_conditions(unit.key(), &[], cancellation)?;
 
         if !self.type_condition_holds(TypeCondition::Disposable, stored, &premises, cancellation)? {
             let checker = self.checker_context(cancellation)?;

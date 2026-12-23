@@ -14,7 +14,9 @@ use bray_symbols::{
 
 use super::super::Compilation;
 use super::elaboration::is_plain;
+use super::limited::BodyScope;
 use crate::compilation::basic_types::ContentLocation;
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::type_cycles::TELLING_VERSIONS;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -36,6 +38,7 @@ impl Compilation {
         mir: &MirUnit,
         facts: &BodyFacts,
         can_wait: bool,
+        known: &KnownConditions,
         cancellation: &CancellationToken,
     ) -> Result<EndedTypes, FactQueryError> {
         // A value that ends by its parts is a destructor's receiver or one the body moves parts out of, so only those
@@ -93,7 +96,7 @@ impl Compilation {
         let mut finalizers = HashMap::new();
 
         for ty in &owners {
-            if let Some(finalizer) = self.completable_finalizer(*ty, can_wait, cancellation)? {
+            if let Some(finalizer) = self.completable_finalizer(*ty, can_wait, known, cancellation)? {
                 finalizers.insert(*ty, finalizer);
             }
         }
@@ -163,17 +166,20 @@ impl Compilation {
         &self,
         ty: TypeId,
         can_wait: bool,
+        known: &KnownConditions,
         cancellation: &CancellationToken,
     ) -> Result<Option<FinalizerPromise>, FactQueryError> {
         let values = self.semantic_value_store()?;
         let symbols = self.available_compiler_known_symbols();
-        let selected = self.selected_lifecycle_signature(ty, TypeAssociatedLifecycleSlot::Finalizer, cancellation)?;
+
+        let selected =
+            self.selected_lifecycle_signature(ty, TypeAssociatedLifecycleSlot::Finalizer, known, cancellation)?;
 
         let Some((callable, signature)) = selected.value() else {
             return Ok(None);
         };
 
-        let contract = self.declared_execution_contract(*callable, cancellation)?;
+        let contract = self.declared_execution_contract(*callable, known, cancellation)?;
 
         let finalizer = LifecycleCallable::from_signature(values, symbols, *callable, signature)
             .map_err(FactQueryError::SemanticValueStore)?;
@@ -236,11 +242,12 @@ impl Compilation {
     pub(super) fn unfinished_end_causes(
         &self,
         key: &BoundUnitKey,
+        scope: BodyScope<'_>,
         unfinished: Vec<UnfinishedEnd>,
         cancellation: &CancellationToken,
     ) -> Result<Vec<(UnfinishedEnd, bool)>, FactQueryError> {
         let can_wait = self.can_wait(key, cancellation)?;
-        let premises = self.stated_type_conditions(key, cancellation)?;
+        let premises = self.stated_type_conditions(key, scope.guards(), cancellation)?;
 
         unfinished
             .into_iter()

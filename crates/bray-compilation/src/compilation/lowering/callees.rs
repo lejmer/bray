@@ -26,14 +26,28 @@ impl CalledDeclaration {
         values: &SemanticValueStore,
         conditions: &Arc<[ConstantTermId]>,
     ) -> Result<Arc<[ConstantTermId]>, SemanticValueStoreError> {
-        let Some((context, receiver)) = self.receiver else {
+        if self.receiver.is_none() {
             return Ok(Arc::clone(conditions));
-        };
+        }
 
         conditions
             .iter()
-            .map(|condition| values.substitute_contextual_self_in_constant_term(*condition, context, receiver))
+            .map(|condition| self.condition_for_its_receiver(values, *condition))
             .collect()
+    }
+
+    /// Writes a condition of the declaration for the type of the call's receiver.
+    pub(super) fn condition_for_its_receiver(
+        &self,
+        values: &SemanticValueStore,
+        condition: ConstantTermId,
+    ) -> Result<ConstantTermId, SemanticValueStoreError> {
+        match self.receiver {
+            Some((context, receiver)) => {
+                values.substitute_contextual_self_in_constant_term(condition, context, receiver)
+            }
+            None => Ok(condition),
+        }
     }
 }
 

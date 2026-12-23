@@ -1,3 +1,4 @@
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::test_support::CLEANUP_TAKEOVER_SOURCE;
 use bray_bound_tree::CheckedTemplateKind;
 use bray_checker::ConstantEvaluationLimits;
@@ -939,7 +940,7 @@ fn source_and_imported_scope_lifecycle_self_matches_the_concrete_generic_subject
             bray_symbols::TypeAssociatedLifecycleSlot::ScopeExit,
         ] {
             let selected = compilation
-                .selected_lifecycle_signature(ty, slot, &cancellation)
+                .selected_lifecycle_signature(ty, slot, &KnownConditions::default(), &cancellation)
                 .expect("fixture `selected_lifecycle_signature` call must succeed");
 
             assert!(selected.diagnostics().is_empty(), "{:?}", selected.diagnostics());

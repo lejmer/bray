@@ -8,7 +8,6 @@ using std.collection.DequeOrderedSequence;
 using std.collection.ListElementIndex;
 using std.collection.ListOrderedSequence;
 using std.collection.ListReadIterable;
-using std.collection.ReadCursorIterator;
 using std.memory;
 using std.numeric;
 using std.order;

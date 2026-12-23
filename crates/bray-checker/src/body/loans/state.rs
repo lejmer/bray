@@ -1,5 +1,5 @@
 use bray_ir::{MirProjection, MirProjectionKind, MirStorageId};
-use bray_symbols::BorrowKind;
+use bray_symbols::{BorrowKind, TypeId};
 
 use super::super::dense::{DenseRows, DenseSet};
 use super::held::{Held, HeldValue};
@@ -162,7 +162,7 @@ impl LoanState {
             let reaches_target = self.reachable(loans, &leads_to, Loan::is_made_by_body).iter().any(|loan| {
                 self.referent_loans(loans, loan, &mut referents);
 
-                referents.contains(target)
+                referents.contains(target) || referents.iter().any(|loan| loans.lies_behind(loan, target))
             });
 
             if reaches_target && let Some(unseen) = &mut self.unseen {
@@ -345,9 +345,33 @@ impl LoanState {
 
     /// Returns what the storage that a loan borrows may hold, or what the first reference on the way to it may.
     pub(super) fn borrowed(&self, loans: &Loans<'_>, loan: LoanId) -> Held {
-        loans
-            .reached_rows(loan)
-            .map_or_else(|| Held::nothing(loans), |place| self.at(loans, place).flat())
+        let Some(place) = loans.reached_rows(loan) else {
+            return Held::nothing(loans);
+        };
+
+        let mut held = self.at(loans, place).flat();
+        let place = loans.loan(loan).place();
+
+        for held in [&mut held.own, &mut held.inside] {
+            if loans.is_reference_behind(loan) {
+                loans.narrow_to(loan, held);
+            } else {
+                loans.narrow_to_reference(place.storage(), place.projections(), held);
+            }
+        }
+
+        held
+    }
+
+    /// Adds the loans through which code that gets the value of a storage may write, as `Held::add_written` does.
+    pub(in crate::body) fn add_written_storage_loans(
+        &self,
+        loans: &Loans<'_>,
+        (storage, ty): (MirStorageId, TypeId),
+        passes_shared: bool,
+        into: &mut DenseSet<LoanId>,
+    ) {
+        self.storage(loans, storage).add_written(loans, Some(ty), passes_shared, into);
     }
 
     /// Adds the loans a storage may hold to `into`.
@@ -570,6 +594,7 @@ impl LoanState {
         if reference_depth(projections) > 1 {
             reached.union_with(&held.inside);
             self.close_over_referents(loans, &mut reached);
+            loans.narrow_to_reference(storage, projections, &mut reached);
         }
 
         self.hold_in_place(loans, storage, projections, true, written);
