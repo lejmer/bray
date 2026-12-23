@@ -172,6 +172,10 @@ impl SemanticValueStore {
         term: ConstantTermId,
         substitution: &Substitution<'_>,
     ) -> Result<ConstantTermId, SemanticValueStoreError> {
+        if let Some(replacement) = substitution.constant_replacement(term) {
+            return Ok(replacement);
+        }
+
         let data = self.constant_term_data(term);
 
         if let ConstantTermData::Parameter(parameter) = data

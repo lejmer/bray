@@ -265,11 +265,12 @@ impl ConstantTemplateResolver for CompilationConstantTemplateResolver<'_> {
     fn resolve_constant(
         &self,
         instance: bray_symbols::ConstantInstanceKey,
+        call_depth: u32,
     ) -> CheckerQueryResult<DiagnosticResult<ConstantReferenceResolution>> {
         match self
             .calls
             .compilation
-            .constant_instance_with_cancellation(instance, self.calls.cancellation)
+            .constant_instance_with_call_depth(instance, call_depth, self.calls.cancellation)
         {
             Ok(result) => Ok(DiagnosticResult::new(
                 ConstantReferenceResolution::Evaluated(result.value().clone()),
@@ -293,6 +294,7 @@ impl ConstantTemplateResolver for CompilationConstantTemplateResolver<'_> {
         requirement: bray_symbols::ImplementationRequirementKey,
         member: bray_symbols::TraitConstantMemberSymbolId,
         selected_implementation: Option<bray_symbols::ImplementationInstanceId>,
+        call_depth: u32,
     ) -> CheckerQueryResult<DiagnosticResult<ConstantReferenceResolution>> {
         let context = self
             .calls
@@ -341,7 +343,13 @@ impl ConstantTemplateResolver for CompilationConstantTemplateResolver<'_> {
         let result = self
             .calls
             .compilation
-            .resolve_constant_term_reference(term, selected_implementation, self.calls.cancellation, &mut diagnostics)
+            .resolve_constant_term_reference(
+                term,
+                selected_implementation,
+                call_depth,
+                self.calls.cancellation,
+                &mut diagnostics,
+            )
             .map_err(checker_call_query_error)?;
 
         Ok(DiagnosticResult::new(result, diagnostics))

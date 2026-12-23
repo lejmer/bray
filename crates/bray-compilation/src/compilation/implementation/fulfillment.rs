@@ -6,7 +6,7 @@ use bray_symbols::{
     ImplementationCoherenceQuery, ImplementationInstanceId, ImplementationRequirementKey, ImplementationSymbolId,
     SymbolKeyData, SymbolQueryRequest, TraitApplicationData, TraitCallableFulfillmentSymbolId,
     TraitCallableMemberSymbolId, TraitSymbolId, TraitTypeFulfillmentSymbolId, TraitTypeFulfillmentValueQuery,
-    TraitTypeMemberSymbolId, TypeId,
+    TraitTypeMemberSymbolId, TypeData, TypeId,
 };
 
 use super::super::binder::{CompilationBindingContext, binding_query_error};
@@ -110,6 +110,39 @@ pub(in crate::compilation) fn selected_type_valued_member(
     member: TraitTypeMemberSymbolId,
     diagnostics: &mut DiagnosticBag,
 ) -> Result<TypeValuedMemberResolution, FactQueryError> {
+    let Some(fulfillment) = selected_type_fulfillment(binding_context, fulfillments, member)? else {
+        return Ok(TypeValuedMemberResolution::Invalid);
+    };
+
+    let ty = match fulfilled_type(binding_context, fulfillment, diagnostics)? {
+        TypeValuedMemberResolution::Resolved(ty) => ty,
+        unresolved => return Ok(unresolved),
+    };
+
+    let values = binding_context.semantic_values();
+
+    if binding_context
+        .compilation()
+        .type_member_names_itself(binding_context, fulfillment, ty)?
+    {
+        return values
+            .intern_type(TypeData::Error)
+            .map(TypeValuedMemberResolution::Resolved)
+            .map_err(FactQueryError::SemanticValueStore);
+    }
+
+    values
+        .substitute_type(ty, substitution)
+        .map(TypeValuedMemberResolution::Resolved)
+        .map_err(FactQueryError::SemanticValueStore)
+}
+
+/// Returns the declaration in an implementation that gives a type member of the trait its type.
+pub(in crate::compilation) fn selected_type_fulfillment(
+    binding_context: &CompilationBindingContext<'_>,
+    fulfillments: &[TraitTypeFulfillmentSymbolId],
+    member: TraitTypeMemberSymbolId,
+) -> Result<Option<TraitTypeFulfillmentSymbolId>, FactQueryError> {
     let expected_name = fulfillment_name(binding_context, member.into())?.ok_or_else(|| {
         crate::compilation::SemanticQueryFailure::contract(
             crate::compilation::SemanticQueryContext::Symbol(member.into()),
@@ -117,10 +150,15 @@ pub(in crate::compilation) fn selected_type_valued_member(
         )
     })?;
 
-    let Some(fulfillment) = matching_fulfillment(binding_context, fulfillments, expected_name)? else {
-        return Ok(TypeValuedMemberResolution::Invalid);
-    };
+    matching_fulfillment(binding_context, fulfillments, expected_name)
+}
 
+/// Returns the type that an implementation writes for a type member, with its generic parameters still open.
+pub(in crate::compilation) fn fulfilled_type(
+    binding_context: &CompilationBindingContext<'_>,
+    fulfillment: TraitTypeFulfillmentSymbolId,
+    diagnostics: &mut DiagnosticBag,
+) -> Result<TypeValuedMemberResolution, FactQueryError> {
     let result = binding_context
         .resolve_symbol_query(SymbolQueryRequest::<TraitTypeFulfillmentValueQuery>::new(fulfillment))
         .map_err(binding_query_error)?;
@@ -135,19 +173,12 @@ pub(in crate::compilation) fn selected_type_valued_member(
 
     *diagnostics = diagnostics.merged(checked.diagnostics());
 
-    let Some(ty) = bray_checker::resolve_type_expression_template(
+    Ok(bray_checker::resolve_type_expression_template(
         binding_context.semantic_values(),
         result.value(),
         checked.value(),
-    ) else {
-        return Ok(TypeValuedMemberResolution::Deferred);
-    };
-
-    binding_context
-        .semantic_values()
-        .substitute_type(ty, substitution)
-        .map(TypeValuedMemberResolution::Resolved)
-        .map_err(FactQueryError::SemanticValueStore)
+    )
+    .map_or(TypeValuedMemberResolution::Deferred, TypeValuedMemberResolution::Resolved))
 }
 
 pub(in crate::compilation) fn implementation_fulfillments<'binding_context>(
@@ -456,6 +487,22 @@ pub(in crate::compilation) fn callable_instance(
     let substitution = super::super::substitution::substitution_for_owner(values, callable, substitutions)?;
 
     Ok(CallableInstanceData::new(definition, substitution))
+}
+
+/// Returns an implementation for its own generic parameters.
+pub(in crate::compilation) fn own_implementation_instance(
+    context: &CompilationBindingContext<'_>,
+    implementation: ImplementationSymbolId,
+) -> Result<ImplementationInstanceId, FactQueryError> {
+    let values = context.semantic_values();
+    let symbol = implementation.into_any();
+    let owner = bray_symbols::GenericOwnerId::try_new(symbol).expect("an implementation can have generic parameters");
+    let parameters = crate::compilation::binder::visible_generic_parameters(context.symbols(), symbol);
+    let substitution = crate::compilation::substitution::identity_substitution(values, owner, &parameters)?;
+
+    values
+        .intern_implementation_instance(bray_symbols::ImplementationInstanceData::new(implementation, substitution))
+        .map_err(FactQueryError::SemanticValueStore)
 }
 
 pub(in crate::compilation) fn implementation_constant_instance(

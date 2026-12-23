@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    CallableSymbolId, ConstantTermData, GenericArgument, GenericConstParameterDeclaredTypeQuery,
+    CallableSymbolId, ConstantTermData, ConstantTermId, GenericArgument, GenericConstParameterDeclaredTypeQuery,
     GenericConstraintsQuery, GenericDeclarationTemplateQuery, GenericOwnerId, GenericParameterSymbolId,
     GenericSubstitutionData, GenericSubstitutionId, PredicateDefinitionSymbolId, PredicateSignatureTemplateQuery,
     SymbolQueryRequest, TraitApplicationId, TraitMemberFulfillmentId, TraitMemberRequirementId,
@@ -40,26 +40,29 @@ pub(in crate::compilation::implementation::conformance) struct CompatibilityCont
     pub(super) subject: bray_symbols::TypeId,
     pub(super) trait_application: TraitApplicationId,
     pub(super) type_bindings: &'binding_context BTreeMap<bray_symbols::TraitTypeMemberSymbolId, TypeExpressionTemplate>,
+    /// Other forms of the constants that the implementation has for the trait, with the names that the trait gives them.
+    pub(super) constant_names: &'binding_context BTreeMap<ConstantTermId, ConstantTermId>,
 }
 
 impl<'binding_context, 'compilation> CompatibilityContext<'binding_context, 'compilation> {
     pub(in crate::compilation::implementation::conformance) fn new(
         symbols: &'binding_context bray_symbols::SymbolGraph,
         imported: Option<&'binding_context bray_symbols::ImportedSymbolSkeleton>,
-        values: &'binding_context bray_symbols::SemanticValueStore,
         binding_context: &'binding_context CompilationBindingContext<'compilation>,
         subject: bray_symbols::TypeId,
         trait_application: TraitApplicationId,
         type_bindings: &'binding_context BTreeMap<bray_symbols::TraitTypeMemberSymbolId, TypeExpressionTemplate>,
+        constant_names: &'binding_context BTreeMap<ConstantTermId, ConstantTermId>,
     ) -> Self {
         Self {
             symbols,
             imported,
-            values,
+            values: binding_context.semantic_values(),
             binding_context,
             subject,
             trait_application,
             type_bindings,
+            constant_names,
         }
     }
 }

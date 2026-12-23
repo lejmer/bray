@@ -53,7 +53,16 @@ pub(super) fn type_templates_are_compatible(
     let requirement = normalizer.normalize_type(requirement).map_err(FactQueryError::from)?;
     let fulfillment = normalizer.normalize_type(fulfillment).map_err(FactQueryError::from)?;
 
-    Ok(requirement == fulfillment)
+    // A type member without a valid type has an error of its own.
+    let error = context
+        .values
+        .intern_type(TypeData::Error)
+        .map_err(FactQueryError::SemanticValueStore)?;
+
+    Ok(requirement == fulfillment
+        || [requirement, fulfillment]
+            .iter()
+            .any(|ty| context.values.contains_type(*ty, error)))
 }
 
 /// Returns the type that a template means, or `None` when it contains a constant with an error.
@@ -96,16 +105,17 @@ fn bound_members(
     Ok(members)
 }
 
-/// Replaces the type members in a type, also where the type of one member names another.
+/// Replaces the type members in a type, also where the type of one member names another, and names each constant of the
+/// implementation as the trait does.
 fn with_bound_members(
     context: &CompatibilityContext<'_, '_>,
     members: &BTreeMap<TypeId, TypeId>,
     ty: TypeId,
 ) -> Result<TypeId, FactQueryError> {
-    (0..members.len()).try_fold(ty, |ty, _| {
+    (0..=members.len()).try_fold(ty, |ty, _| {
         context
             .values
-            .replace_types(ty, members)
+            .replace_members(ty, members, context.constant_names)
             .map_err(FactQueryError::SemanticValueStore)
     })
 }

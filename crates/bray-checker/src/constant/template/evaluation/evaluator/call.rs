@@ -112,9 +112,11 @@ where
             self.selected_implementation,
         );
 
+        let call_depth = self.nested_limits()?.call_depth();
+
         let result = self
             .resolver
-            .resolve_constant(instance)
+            .resolve_constant(instance, call_depth)
             .map_err(|error| self.record_query_failure(error))?;
 
         let value = super::super::term::evaluate_reference_result(self, None, result, ty)?;
@@ -330,7 +332,10 @@ where
         Ok(ordered.into_iter().map(|(_, value)| value).collect())
     }
 
-    fn nested_limits(&self) -> Result<crate::ConstantEvaluationLimits, TemplateEvaluationFailure> {
+    /// Returns the limits of a call or a constant that this evaluation needs.
+    pub(in crate::constant::template::evaluation) fn nested_limits(
+        &self,
+    ) -> Result<crate::ConstantEvaluationLimits, TemplateEvaluationFailure> {
         self.budget.remaining_limits(self.limits).nested_call().ok_or_else(|| {
             TemplateEvaluationFailure::Diagnostic(ConstantDiagnostic::limit(ConstantLimitKind::EvaluationSteps, 1, 0))
         })
