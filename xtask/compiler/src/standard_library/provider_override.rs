@@ -36,6 +36,11 @@ const OVERRIDES: &[PlatformServiceRole] = &[
     PlatformServiceRole::DirectoryOpen,
     PlatformServiceRole::DirectoryNext,
     PlatformServiceRole::DirectoryClose,
+    PlatformServiceRole::ProcessPipeClose,
+    PlatformServiceRole::ChildWait,
+    PlatformServiceRole::ChildTerminate,
+    PlatformServiceRole::ChildReap,
+    PlatformServiceRole::ChildDispose,
     PlatformServiceRole::DynamicLibraryOpenSystem,
     PlatformServiceRole::DynamicLibraryClose,
 ];

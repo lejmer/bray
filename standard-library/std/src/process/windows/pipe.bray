@@ -13,6 +13,7 @@ trusted internal func platform_process_pipe_read(
     pos transferred: DataPointer<u64>,
 ) -> std.platform.PlatformStatus
     requires(
+        trusted pipe_handle_live(handle = handle),
         length == 0 || trusted core.memory.valid_write<u8>(pointer = destination, count = length as usize),
         trusted core.memory.valid_write<u64>(pointer = transferred, count = 1),
         trusted core.memory.aligned_for<u64>(pointer = transferred),
@@ -41,6 +42,7 @@ trusted internal func platform_process_pipe_write(
     pos transferred: DataPointer<u64>,
 ) -> std.platform.PlatformStatus
     requires(
+        trusted pipe_handle_live(handle = handle),
         length == 0 || trusted core.memory.valid_read<u8>(pointer = source, count = length as usize),
         length == 0 || trusted core.memory.initialized_range_as<u8>(pointer = source, count = length as usize),
         trusted core.memory.valid_write<u64>(pointer = transferred, count = 1),
@@ -57,6 +59,7 @@ trusted internal func platform_process_pipe_write(
 
 @abi(c)
 trusted internal func platform_process_pipe_flush(pos handle: u64) -> std.platform.PlatformStatus
+    requires(trusted pipe_handle_live(handle = handle))
     uses(foreign_call)
 {
     if trusted std.os.windows.flush_file_buffers(internal std.platform.handle_pointer(handle)) == 0
@@ -69,6 +72,7 @@ trusted internal func platform_process_pipe_flush(pos handle: u64) -> std.platfo
 
 @abi(c)
 trusted internal func platform_process_pipe_close(pos handle: u64) -> std.platform.PlatformStatus
+    requires(trusted pipe_handle_live(handle = handle))
 {
-    return (internal std.platform.resource.close(handle)).0;
+    return internal std.platform.resource.close(handle);
 }

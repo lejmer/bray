@@ -13,6 +13,10 @@ const FILE: Owner = Owner { module: "std.fs", name: "File" };
 
 const DIRECTORY: Owner = Owner { module: "std.fs", name: "Directory" };
 
+const CHILD_INPUT: Owner = Owner { module: "std.process", name: "ChildInput" };
+
+const CHILD_OUTPUT: Owner = Owner { module: "std.process", name: "ChildOutput" };
+
 const LIBRARY: Owner = Owner { module: "std.dynamic", name: "DynamicLibrary" };
 
 /// Returns the kinds of the errors in a trusted function of the standard library with these parameters and this body.
@@ -110,6 +114,43 @@ fn a_directory_cannot_be_built_around_another_handle() {
 fn a_directory_handle_without_an_owner_cannot_be_closed_or_read() {
     assert_requires_an_owner("std.fs", "_ = trusted internal std.fs.platform_directory_close(5);");
     assert_requires_an_owner("std.fs", "_ = trusted internal std.fs.directory_next(5);");
+}
+
+#[test]
+fn a_whole_child_pipe_moves_with_its_ownership() {
+    assert_moves_with_its_ownership(&CHILD_INPUT);
+    assert_moves_with_its_ownership(&CHILD_OUTPUT);
+}
+
+#[test]
+fn a_child_pipe_cannot_be_built_around_another_handle() {
+    assert_rejects_other_handles(&CHILD_INPUT);
+    assert_rejects_other_handles(&CHILD_OUTPUT);
+}
+
+#[test]
+fn a_child_process_cannot_be_built_around_another_child() {
+    for body in [
+        "let forged: std.process.SpawnedChild = { handle = 5 };",
+        "let forged: std.process.SpawnedChild = { handle = child.handle };",
+        "child.handle = 5;",
+    ] {
+        assert_eq!(
+            errors("std.process", "pos mut child: std.process.SpawnedChild", body),
+            [DiagnosticKind::CheckingTrustedObligationNotProven],
+            "{body}"
+        );
+    }
+}
+
+#[test]
+fn a_process_handle_without_an_owner_cannot_be_used() {
+    assert_requires_an_owner(
+        "std.process",
+        "_ = trusted internal std.process.platform_process_pipe_close(5);",
+    );
+
+    assert_requires_an_owner("std.process", "_ = trusted internal std.process.platform_child_dispose(5);");
 }
 
 #[test]

@@ -234,9 +234,7 @@ trusted internal func prepare_path_metadata(
 trusted internal func platform_file_close(pos handle: u64) -> std.platform.PlatformStatus
     requires(trusted file_handle_live(handle = handle))
 {
-    let (status, _) = internal std.platform.resource.close(handle);
-
-    return status;
+    return internal std.platform.resource.close(handle);
 }
 
 internal func platform_path(pos path: &std.path.Path) -> PlatformPath
