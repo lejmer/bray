@@ -160,7 +160,7 @@ pub(in crate::body) fn stepped_cursor<'unit>(
 }
 
 /// Returns the value that a storage holds for the one operation that uses it.
-fn only_value(unit: &MirUnit, storage: MirStorageId) -> Option<MirValueId> {
+pub(in crate::body) fn only_value(unit: &MirUnit, storage: MirStorageId) -> Option<MirValueId> {
     let mut stored = None;
     let mut uses = 0;
 

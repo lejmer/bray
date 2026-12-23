@@ -166,7 +166,7 @@ trusted internal func exchange(
     )
     ensures(trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition))
     executes(total)
-    uses(raw_memory, unchecked_init, intrinsic)
+    uses(intrinsic)
 {
     let destination = trusted lambda(pos pointer: DataPointer<NativeCallbacks>) -> DataPointer<NativeCallbacks>
         requires(trusted native_provider())
@@ -177,6 +177,18 @@ trusted internal func exchange(
         executes(pure, total)
     {
         return pointer;
+    };
+
+    // The write gets only the pointer, so it leaves the borrowed host storage alone.
+    let store = trusted lambda(pos destination: DataPointer<NativeCallbacks>, pos callbacks: NativeCallbacks)
+        requires(
+            trusted core.memory.valid_write<NativeCallbacks>(pointer = destination, count = 1),
+            trusted core.memory.aligned_for<NativeCallbacks>(pointer = destination)
+        )
+        executes(total)
+        uses(raw_memory, unchecked_init)
+    {
+        trusted std.memory.write<NativeCallbacks>(destination, callbacks);
     };
 
     let host = trusted bray.runtime.bootstrap.host.host_value(lease, anchor);
@@ -237,7 +249,7 @@ trusted internal func exchange(
             attachment.context_bridge = selected;
             attachment.report_observer = observer;
 
-            trusted std.memory.write<NativeCallbacks>(
+            trusted store(
                 trusted destination(previous),
                 {
                     context = trusted core.target.from_exposed_address<u8>(address = old),

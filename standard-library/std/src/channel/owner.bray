@@ -46,9 +46,13 @@ struct Owner<T>
 
         authorize(&self.instance);
 
-        let shared = trusted internal std.channel.channel_core<T>(&self);
+        // The borrow of the core ends before the last owner takes the core out of its memory.
+        let owners: usize =
+        {
+            let shared = trusted internal std.channel.channel_core<T>(&self);
 
-        let owners: usize = core.atomic.fetch_sub<usize, 3>(&shared.owners, 1);
+            yield core.atomic.fetch_sub<usize, 3>(&shared.owners, 1);
+        };
 
         if owners == 1
         {

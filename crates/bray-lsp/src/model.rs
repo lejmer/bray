@@ -188,6 +188,20 @@ pub(crate) struct DocumentParams {
 }
 
 #[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SemanticTokenRangeParams {
+    pub(crate) text_document: TextDocumentIdentifier,
+    pub(crate) range: Range,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SemanticTokenDeltaParams {
+    pub(crate) text_document: TextDocumentIdentifier,
+    pub(crate) previous_result_id: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
 pub(crate) struct CancellationParams {
     pub(crate) id: serde_json::Value,
 }
@@ -275,7 +289,31 @@ pub(crate) struct DocumentSymbol {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct SemanticTokens {
+    /// Names the answer in a later request for its changes. An answer for a range has no name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) result_id: Option<String>,
+    pub(crate) data: Vec<u32>,
+}
+
+/// The answer to a request for the changes since an earlier answer.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(untagged, rename_all_fields = "camelCase")]
+pub(crate) enum SemanticTokenChanges {
+    All(SemanticTokens),
+    Edits {
+        result_id: String,
+        edits: Vec<SemanticTokensEdit>,
+    },
+}
+
+/// Replaces `delete_count` numbers of the earlier answer from `start` with `data`.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SemanticTokensEdit {
+    pub(crate) start: usize,
+    pub(crate) delete_count: usize,
     pub(crate) data: Vec<u32>,
 }
 

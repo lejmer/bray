@@ -206,7 +206,8 @@ pub(super) fn initialize_result() -> Value {
                     ],
                     "tokenModifiers": [],
                 },
-                "full": true,
+                "range": true,
+                "full": { "delta": true },
             },
         },
         "serverInfo": {

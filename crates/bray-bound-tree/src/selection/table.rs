@@ -546,11 +546,22 @@ fn call_matches_expression(
         crate::BoundCallableTarget::Declaration(_) | crate::BoundCallableTarget::TraitView { .. }
     );
 
-    let source_receiver = declaration_backed
+    let mut source_receiver = declaration_backed
         .then(|| source_call_receiver(unit, selections, source.callee()))
         .flatten();
 
-    if call.receiver().map(crate::SelectedReceiver::expression) != source_receiver {
+    let selected_receiver = call.receiver().map(crate::SelectedReceiver::expression);
+
+    // A call that consumes the value of a box can take the whole box, which `job` gives in `job.*.run()`.
+    while source_receiver != selected_receiver
+        && let Some(BoundExpression::MemberAccess(access)) =
+            source_receiver.and_then(|receiver| unit.view().expression(receiver))
+        && access.selector() == Some(&crate::BoundMemberSelector::Target)
+    {
+        source_receiver = Some(access.receiver());
+    }
+
+    if selected_receiver != source_receiver {
         return false;
     }
 

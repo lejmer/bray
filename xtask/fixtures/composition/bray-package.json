@@ -30,6 +30,10 @@
       "path": "inactive-futures"
     },
     {
+      "name": "consumed-views",
+      "path": "consumed-views"
+    },
+    {
       "name": "selected-entry",
       "path": "selected-entry"
     },
@@ -119,6 +123,20 @@
       "tested_library": "library",
       "source_roots": [
         "inactive-futures"
+      ],
+      "targets": [
+        "native"
+      ],
+      "outputs": [
+        "executable"
+      ]
+    },
+    {
+      "name": "consumed-views",
+      "kind": "test",
+      "tested_library": "library",
+      "source_roots": [
+        "consumed-views"
       ],
       "targets": [
         "native"

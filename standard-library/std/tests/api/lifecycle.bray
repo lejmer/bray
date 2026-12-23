@@ -421,3 +421,98 @@ trusted func every_owner_ends_once()
     assert(core.atomic.load<usize, 1>(&read.finalized) == 67);
     assert(core.atomic.load<usize, 1>(&read.destroyed) == 67);
 }
+
+struct SettledFault {}
+
+// Has a finalizer with nothing to do when SETTLED is true, so the value can end anywhere.
+struct SettledAsync<const SETTLED: bool>
+{
+    count: &core.atomic.Atomic<usize>;
+
+    async finalize()
+        when(SETTLED)
+        {
+            executes(pure, total)
+        } {}
+
+    destruct()
+    {
+        _ = core.atomic.fetch_add<usize, 3>(self.count, 1);
+    }
+}
+
+// Has a finalizer that never returns an error and never waits.
+struct SettledResult
+{
+    count: &core.atomic.Atomic<usize>;
+
+    async finalize() -> Result<unit, SettledFault>
+        executes(pure, total)
+        ensures(result matches Ok(_))
+    {
+        return Ok(unit);
+    }
+
+    destruct()
+    {
+        _ = core.atomic.fetch_add<usize, 3>(self.count, 10);
+    }
+}
+
+func end_here<T>(pos value: T)
+    with(disposable<T>()) {}
+
+@test
+func generic_code_ends_values_whose_finalizer_has_nothing_to_do()
+{
+    let count = core.atomic.initialize<usize>(0);
+
+    end_here<SettledAsync<true>>(
+        SettledAsync<true>
+        {
+            count = &count
+        }
+    );
+
+    end_here<SettledResult>(
+        SettledResult
+        {
+            count = &count
+        }
+    );
+
+    end_here<(SettledAsync<true>, SettledResult)>(
+        (
+            SettledAsync<true>
+            {
+                count = &count
+            },
+            SettledResult
+            {
+                count = &count
+            },
+        )
+    );
+
+    assert(core.atomic.load<usize, 1>(&count) == 22);
+}
+
+@test
+func values_whose_finalizer_has_nothing_to_do_end_in_synchronous_code()
+{
+    let count = core.atomic.initialize<usize>(0);
+
+    {
+        let first = SettledAsync<true>
+        {
+            count = &count
+        };
+
+        let second = SettledResult
+        {
+            count = &count
+        };
+    };
+
+    assert(core.atomic.load<usize, 1>(&count) == 11);
+}

@@ -13,6 +13,7 @@ mod guards;
 mod kept;
 mod model;
 mod parts;
+mod pointed;
 mod proof;
 mod result;
 mod tested;

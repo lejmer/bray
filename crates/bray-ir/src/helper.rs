@@ -152,7 +152,9 @@ impl MirHelperReference {
         match self {
             Self::DeclaredCallable(callable) => callable.reference().abi(),
             Self::TraitViewEntry(entry) => match entry.as_ref() {
-                crate::MirTraitViewEntry::Callable(callable) => callable.reference().abi(),
+                crate::MirTraitViewEntry::Callable(callable) | crate::MirTraitViewEntry::Consuming(callable) => {
+                    callable.reference().abi()
+                }
                 crate::MirTraitViewEntry::DefaultValue { .. } => CallableAbi::Bray,
             },
             Self::AnonymousCallable(_)
@@ -248,6 +250,7 @@ impl MirOperationKind {
                     }));
 
                     helpers.push(MirHelperReference::Destroy(owner.ty, MirDestructionDisposition::Dynamic));
+                    helpers.push(MirHelperReference::ReleaseOwnedStorage(owner.ty));
                 }
 
                 helpers.extend(

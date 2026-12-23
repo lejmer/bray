@@ -42,6 +42,11 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
                         let subject = self.request.semantic_values().unborrowed_type(receiver.target_type());
 
                         self.plan_receiver_input(occurrence, source, purpose, Some(subject))?;
+
+                        // The value leaves the box through the storage policy after the whole box has moved into the call.
+                        if self.request.semantic_values().is_owned_view(subject) {
+                            self.plan_owned_borrows(subject)?;
+                        }
                     }
                     SelectedInput::Argument(SelectedArgument::Explicit { reborrow: Some(kind), .. }) => {
                         self.plan_call_reborrow(source, *kind)?;

@@ -280,7 +280,8 @@ impl CodegenHelperMapping {
         }
     }
 
-    /// Creates the destruction that a box of a trait view selects at run time from what it keeps about its value.
+    /// Creates the destruction or the storage release that a box of a trait view selects at run time from what it keeps
+    /// about its value.
     pub const fn hidden(reference: MirHelperReference) -> Self {
         Self {
             reference,

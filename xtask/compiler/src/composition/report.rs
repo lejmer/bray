@@ -74,6 +74,13 @@ fn validate_structure(report: &NativeTestReport, case: &str, no_build: bool, suc
         1
     };
 
+    // Each failing exit of this case leaves one error that no code receives.
+    let cleanup_reports = if case == "inactive-futures" {
+        2
+    } else {
+        0
+    };
+
     if report.duration_nanoseconds.is_some_and(|duration| duration > 60_000_000_000)
         || report.format != 1
         || succeeded == expects_error
@@ -103,7 +110,8 @@ fn validate_structure(report: &NativeTestReport, case: &str, no_build: bool, suc
         || product.package != "composition"
         || product.product != case
         || test.identity != format!("composition/{case}::composition.{module}.run")
-        || ![&test.stdout, &test.stderr].iter().all(|stream| stream.captured_exactly(&[]))
+        || !test.stdout.captured_exactly(&[])
+        || !test.stderr.holds_cleanup_reports(cleanup_reports)
     {
         return Err(failure());
     }

@@ -216,10 +216,8 @@ fn require_cleanup_reports(
     stream: &NativeStream,
     reports: usize,
 ) -> Result<(), BuildError> {
-    let written = std::str::from_utf8(&stream.bytes).unwrap_or_default();
-
-    if written.lines().count() == reports && written.lines().all(|line| line.starts_with("cleanup failed: error ")) {
-        return require_stream(plan, identity, "stderr", stream, &stream.bytes);
+    if stream.holds_cleanup_reports(reports) {
+        return Ok(());
     }
 
     Err(BuildError::conformance(

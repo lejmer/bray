@@ -18,11 +18,13 @@ mod operations;
 mod origins;
 mod owners;
 mod paths;
+mod pointed;
 mod promises;
 mod requirements;
 mod results;
 mod sizes;
 mod storages;
+mod stored;
 mod trusted;
 
 pub use calls::predicate_facts;
