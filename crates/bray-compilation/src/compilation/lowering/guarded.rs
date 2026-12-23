@@ -4,21 +4,23 @@
 use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
-use bray_bound_tree::{BoundUnitKey, StoragePlan};
+use bray_bound_tree::{BoundUnitKey, BoundUnitKind, StoragePlan};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticBag;
 use bray_ir::MirUnit;
 use bray_lowering::EndCalls;
 use bray_symbols::{
-    AccessClauses, CallableSignatureQuery, CallableSymbolId, ProofOutcome, SymbolQueryRequest, TraitCondition,
+    AccessClauses, CallablePhaseBehaviors, CallableSignatureQuery, CallableSymbolId, CheckedConstraintKind,
+    ProofOutcome, SymbolQueryRequest,
 };
 
 use super::super::Compilation;
 use super::clauses::source_span;
 use super::limited::{BodyScope, EntryLimit, limiting_domains};
 use crate::compilation::binder::{
-    CompilationBindingContext, binding_query_error, guarded_access_clauses, static_guard_groups,
+    CompilationBindingContext, ContractOwner, binding_query_error, guarded_access_clauses, static_guard_groups,
 };
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// A `when(...)` group with a static guard that limits a body.
@@ -26,12 +28,12 @@ pub(super) struct StaticGuardScope {
     /// The groups with static guards on the way to the group, outermost first. The last is the group itself. There are
     /// none for a group of the trait member that the declaration fulfills.
     pub(super) chain: Vec<SyntaxAnchor>,
+    /// What the body knows about its generic parameters in the group.
+    pub(super) known: KnownConditions,
     /// What a call of the declaration can keep and change in the group.
     pub(super) clauses: AccessClauses,
     /// What the trait member that the declaration fulfills lets a call keep and change in its group.
     pub(super) inherited: Vec<EntryLimit>,
-    /// What the guards say about types.
-    conditions: Vec<TraitCondition>,
 }
 
 impl Compilation {
@@ -47,15 +49,8 @@ impl Compilation {
     ) -> Result<DiagnosticBag, FactQueryError> {
         let mut errors = DiagnosticBag::new();
 
-        let Some(own) = self.body_callable(key)? else {
-            return Ok(errors);
-        };
-
-        for scope in self.static_guard_scopes(own, key, cancellation)? {
-            let mir = self.with_refined_calls(mir.clone(), &scope.conditions, cancellation)?;
-
-            let checked_as = BodyScope { guard: Some(&scope), limit: None };
-            let mir = self.with_limited_calls(mir, key, checked_as, cancellation)?;
+        for scope in self.static_guard_scopes(key, cancellation)? {
+            let (mir, checked_as) = self.body_in_scope(mir, key, Some(&scope), cancellation)?;
 
             // What a trait member states in a group is a limit of its own.
             let checked = if scope.chain.is_empty() {
@@ -90,33 +85,82 @@ impl Compilation {
         Ok(errors)
     }
 
-    /// Returns the `when(...)` groups with static guards that limit the body of `own`: those of its declaration, and those
-    /// of the trait member that it fulfills with what they let a call keep and change.
-    fn static_guard_scopes(
+    /// Returns a body as the check of a `when(...)` group with a static guard sees it, or as the check of the whole
+    /// declaration does.
+    pub(super) fn body_in_scope<'a>(
         &self,
-        own: CallableSymbolId,
+        mir: &MirUnit,
+        key: &BoundUnitKey,
+        group: Option<&'a StaticGuardScope>,
+        cancellation: &CancellationToken,
+    ) -> Result<(MirUnit, BodyScope<'a>), FactQueryError> {
+        let Some(group) = group else {
+            return Ok((mir.clone(), BodyScope::default()));
+        };
+
+        let checked_as = BodyScope::of_group(group);
+        let mir = self.with_known_promises(mir.clone(), &group.known, cancellation)?;
+
+        Ok((self.with_limited_calls(mir, key, checked_as, cancellation)?, checked_as))
+    }
+
+    /// Returns what a call of a lambda requires and promises where some of the static guards of its groups hold.
+    pub(super) fn scoped_lambda_behaviors(
+        &self,
+        key: &BoundUnitKey,
+        guards: &[CheckedConstraintKind],
+        cancellation: &CancellationToken,
+    ) -> Result<CallablePhaseBehaviors, FactQueryError> {
+        let phases = self.lambda_type(key, cancellation)?.phase_behaviors();
+
+        phases.clone().with_held_conditions(|condition| Ok(guards.contains(&condition)))
+    }
+
+    /// Returns the `when(...)` groups with static guards that limit a body: those of its declaration or its lambda, and those
+    /// of the trait member that it fulfills with what they let a call keep and change. Only a function has any.
+    pub(super) fn static_guard_scopes(
+        &self,
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<Vec<StaticGuardScope>, FactQueryError> {
+        let own = self.body_callable(key)?;
+
+        if own.is_none() && key.kind() != BoundUnitKind::AnonymousCallable {
+            return Ok(Vec::new());
+        }
+
         let context = self.binding_context(cancellation)?;
-        let groups = static_guard_groups(&context, own).map_err(binding_query_error)?;
+
+        let groups =
+            static_guard_groups(&context, ContractOwner::of_unit(&context, key)).map_err(binding_query_error)?;
+
         let mut scopes = Vec::with_capacity(groups.len());
 
         for chain in groups {
-            let conditions = chain
-                .iter()
-                .map(|&(_, subject, application)| TraitCondition { subject, application })
-                .collect::<Vec<_>>();
+            let conditions = chain.iter().map(|&(_, condition)| condition).collect::<Vec<_>>();
 
-            let chain = chain.iter().map(|(group, ..)| *group).collect::<Vec<_>>();
+            let chain = chain.iter().map(|(group, _)| *group).collect::<Vec<_>>();
+
+            let clauses = match own {
+                Some(own) => self.static_group_clauses(&context, own, &chain, cancellation)?,
+                None => self
+                    .scoped_lambda_behaviors(key, &conditions, cancellation)?
+                    .body()
+                    .clauses()
+                    .clone(),
+            };
 
             scopes.push(StaticGuardScope {
-                clauses: self.static_group_clauses(&context, own, &chain)?,
+                clauses,
                 chain,
+                known: KnownConditions::of_unit(key).with_guards(conditions),
                 inherited: Vec::new(),
-                conditions,
             });
         }
+
+        let Some(own) = own else {
+            return Ok(scopes);
+        };
 
         let inherited = self.inherited_contracts(own, cancellation)?;
 
@@ -138,7 +182,7 @@ impl Compilation {
             let mut is_possible = true;
 
             for condition in contract.conditions.iter() {
-                let outcome = self.trait_condition_outcome(condition.subject, condition.application, cancellation)?;
+                let outcome = self.static_condition_outcome(*condition, &KnownConditions::default(), cancellation)?;
 
                 is_possible = is_possible && outcome != ProofOutcome::Disproven;
             }
@@ -157,9 +201,9 @@ impl Compilation {
 
             scopes.push(StaticGuardScope {
                 chain: Vec::new(),
+                known: KnownConditions::of_unit(key).with_guards(contract.conditions.iter().copied()),
                 clauses: declared.clone(),
                 inherited,
-                conditions: contract.conditions.to_vec(),
             });
         }
 
@@ -173,12 +217,13 @@ impl Compilation {
         context: &CompilationBindingContext<'_>,
         own: CallableSymbolId,
         chain: &[SyntaxAnchor],
+        cancellation: &CancellationToken,
     ) -> Result<AccessClauses, FactQueryError> {
         let owner = self
             .execution_contract_owner(own.into_any())?
             .expect("a declaration with groups has its own contract");
 
-        let declaration = self.execution_declaration(owner.source().syntax())?;
+        let declaration = self.execution_declaration(&owner, cancellation)?;
 
         let group = declaration
             .value()

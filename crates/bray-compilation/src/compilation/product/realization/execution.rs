@@ -9,6 +9,7 @@ use bray_runtime_interface::ExecutionLaneRequirement;
 use bray_symbols::TypeCondition;
 
 use super::super::specialization::ConcreteCodegenInstance;
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::{CodegenPreparationError, Compilation};
 use crate::fact::CancellationToken;
 
@@ -347,7 +348,12 @@ impl Compilation {
         let binding = self.binding_context(cancellation)?;
         let mut diagnostics = bray_diagnostics::DiagnosticBag::new();
 
-        let signature = self.resolve_callable_instance_signature(&binding, callable, &mut diagnostics)?;
+        let signature = self.resolve_callable_instance_signature(
+            &binding,
+            callable,
+            &KnownConditions::default(),
+            &mut diagnostics,
+        )?;
 
         if diagnostics.has_errors() {
             return Err(CodegenPreparationError::Diagnostics(diagnostics));

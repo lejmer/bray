@@ -278,28 +278,15 @@ fn condition_premises<C>(context: &C, constraints: &BTreeSet<CheckedConstraintKi
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let copyable = CompilerKnownDeclarationKey::try_new("Copyable").and_then(|key| {
-        context
-            .available_compiler_known_symbols()
-            .declaration_symbol::<TraitSymbolId>(&key)
+    let stated = constraints.iter().filter_map(|constraint| match *constraint {
+        CheckedConstraintKind::Condition { condition, subject } => Some((condition, subject)),
+        _ => None,
     });
 
-    let mut premises = Vec::new();
+    // A copyable type declares no finalizer or destructor, so it can end anywhere.
+    let copyable = copyable_subjects(context, constraints).map(|subject| (TypeCondition::Disposable, subject));
 
-    for constraint in constraints {
-        match *constraint {
-            CheckedConstraintKind::Condition { condition, subject } => premises.push((condition, subject)),
-            // A copyable type declares no finalizer or destructor, so it can end anywhere.
-            CheckedConstraintKind::TraitSatisfaction { subject, application }
-                if Some(context.semantic_values().trait_application_data(application).definition()) == copyable =>
-            {
-                premises.push((TypeCondition::Disposable, subject));
-            }
-            _ => {}
-        }
-    }
-
-    premises
+    stated.chain(copyable).collect()
 }
 
 /// Proves the constraints of a generic declaration where a unit uses it.
@@ -404,133 +391,118 @@ where
 
     let mut normalizer = crate::TypeNormalizer::new(context, None);
     let active = surrounding(&mut normalizer, diagnostics)?;
-    let evidence = active.iter().copied().collect::<Vec<_>>();
 
     for constraint in required.value().constraints() {
         if constrains_implementing_type(context.semantic_values(), obligation.owner(), constraint.kind()) {
             continue;
         }
 
-        let (subject, application) = match constraint.kind() {
-            CheckedConstraintKind::TraitSatisfaction { subject, application } => (subject, application),
-            CheckedConstraintKind::Predicate(predicate) => {
-                let Some(condition) = predicate.condition() else {
-                    return Ok(false);
-                };
-
-                let condition = context
-                    .semantic_values()
-                    .substitute_constant_term(condition, obligation.substitution())
-                    .expect("checked generic predicate substitution belongs to its semantic store");
-
-                let predicate =
-                    normalizer.normalize_predicate(predicate.with_condition(Some(condition), predicate.domain()))?;
-
-                diagnostics.extend(normalizer.take_diagnostics());
-
-                let condition = predicate
-                    .condition()
-                    .expect("normalized static predicate retains its condition");
-
-                if active.iter().any(|constraint| {
-                    matches!(constraint,
-                    CheckedConstraintKind::Predicate(candidate)
-                        if candidate.domain() == predicate.domain() && candidate.condition() == Some(condition))
-                }) {
-                    continue;
-                }
-
-                // A predicate about arguments that are known holds or fails, whatever the other arguments are.
-                let decided = context.generic_constraint(obligation, constraint.ordinal())?;
-
-                diagnostics.extend(decided.diagnostics().iter().cloned());
-
-                if *decided.value() == ProofOutcome::Proven {
-                    continue;
-                }
-
-                return Ok(false);
-            }
-            CheckedConstraintKind::TypeEquality { left, right } => {
-                let values = context.semantic_values();
-
-                let left = values
-                    .substitute_type(left, obligation.substitution())
-                    .expect("checked equality substitution is valid");
-
-                let right = values
-                    .substitute_type(right, obligation.substitution())
-                    .expect("checked equality substitution is valid");
-
-                let equal = normalizer.normalize_type(left)? == normalizer.normalize_type(right)?;
-
-                diagnostics.extend(normalizer.take_diagnostics());
-
-                if !equal {
-                    return Ok(false);
-                }
-
-                continue;
-            }
-            CheckedConstraintKind::Condition { condition, subject } => {
-                let subject = context
-                    .semantic_values()
-                    .substitute_type(subject, obligation.substitution())
-                    .expect("checked condition substitution is valid");
-
-                let subject = normalizer.normalize_type(subject)?;
-
-                diagnostics.extend(normalizer.take_diagnostics());
-
-                let premises = condition_premises(context, &active);
-
-                if !context.type_condition_holds(condition, subject, &premises)? {
-                    return Ok(false);
-                }
-
-                continue;
-            }
-        };
-
-        let subject = context
+        let required = context
             .semantic_values()
-            .substitute_type(subject, obligation.substitution())
-            .unwrap_or_else(|error| {
-                panic!("surrounding_constraints_prove must satisfy its checked construction contract: {error:?}")
-            });
+            .substitute_value(&constraint.kind(), obligation.substitution())
+            .expect("a checked constraint belongs to its semantic store");
 
-        let application = context
-            .semantic_values()
-            .substitute_trait_application(application, obligation.substitution())
-            .unwrap_or_else(|error| {
-                panic!("surrounding_constraints_prove must satisfy its checked construction contract: {error:?}")
-            });
-
-        let subject = normalizer.normalize_type(subject)?;
-        let application = normalizer.normalize_trait_application(application)?;
-
-        diagnostics.extend(normalizer.take_diagnostics());
-
-        if active.contains(&CheckedConstraintKind::TraitSatisfaction { subject, application }) {
+        if constraint_follows(context, required, &active, diagnostics)? {
             continue;
         }
 
-        if crate::is_built_in_conversion(context, subject, application)? {
-            continue;
+        // A predicate about arguments that are known holds or fails, whatever the other arguments are.
+        if constraint.predicate().is_some_and(|predicate| predicate.condition().is_some()) {
+            let decided = context.generic_constraint(obligation, constraint.ordinal())?;
+
+            diagnostics.extend(decided.diagnostics().iter().cloned());
+
+            if *decided.value() == ProofOutcome::Proven {
+                continue;
+            }
         }
 
-        let requirement = ImplementationRequirementKey::new(subject, application);
-
-        let selection = context.implementation_selection_with_constraint_evidence(requirement, &evidence)?;
-
-        diagnostics.extend(selection.diagnostics().iter().cloned());
-
-        if !matches!(selection.value(), ImplementationSelection::Selected(_)) {
-            return Ok(false);
-        }
+        return Ok(false);
     }
 
     Ok(true)
+}
+
+/// Whether a constraint follows from the `known` ones, which are normalized. A constant predicate follows only when one
+/// of them states it.
+pub fn constraint_follows<C>(
+    context: &C,
+    constraint: CheckedConstraintKind,
+    known: &BTreeSet<CheckedConstraintKind>,
+    diagnostics: &mut DiagnosticBag,
+) -> CheckerQueryResult<bool, C::UpstreamError>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let mut normalizer = crate::TypeNormalizer::new(context, None);
+
+    let constraint = normalizer.normalize_constraint_types(constraint)?;
+
+    diagnostics.extend(normalizer.take_diagnostics());
+
+    if known.contains(&constraint) {
+        return Ok(true);
+    }
+
+    match constraint {
+        CheckedConstraintKind::Predicate(predicate) => Ok(predicate.condition().is_some()
+            && known.iter().any(|candidate| {
+                matches!(candidate, CheckedConstraintKind::Predicate(candidate)
+                    if candidate.domain() == predicate.domain() && candidate.condition() == predicate.condition())
+            })),
+        CheckedConstraintKind::TypeEquality { left, right } => Ok(left == right),
+        CheckedConstraintKind::Condition { condition, subject } => {
+            context.type_condition_holds(condition, subject, &condition_premises(context, known))
+        }
+        CheckedConstraintKind::TraitSatisfaction { subject, application } => {
+            if crate::is_built_in_conversion(context, subject, application)? {
+                return Ok(true);
+            }
+
+            let definition = context.semantic_values().trait_application_data(application).definition();
+
+            if Some(definition) == copyable_trait(context) {
+                let copyable = copyable_subjects(context, known).collect::<Vec<_>>();
+
+                return crate::storage::type_is_copyable_with(context, &copyable, subject, diagnostics);
+            }
+
+            let selection = context.implementation_selection_with_constraint_evidence(
+                ImplementationRequirementKey::new(subject, application),
+                &known.iter().copied().collect::<Vec<_>>(),
+            )?;
+
+            diagnostics.extend(selection.diagnostics().iter().cloned());
+
+            Ok(matches!(selection.value(), ImplementationSelection::Selected(_)))
+        }
+    }
+}
+
+fn copyable_trait<C>(context: &C) -> Option<TraitSymbolId>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let key = CompilerKnownDeclarationKey::try_new("Copyable")?;
+
+    context.available_compiler_known_symbols().declaration_symbol(&key)
+}
+
+/// Returns the types that some constraints say are copyable.
+fn copyable_subjects<C>(context: &C, constraints: &BTreeSet<CheckedConstraintKind>) -> impl Iterator<Item = TypeId>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let copyable = copyable_trait(context);
+
+    constraints.iter().filter_map(move |constraint| match *constraint {
+        CheckedConstraintKind::TraitSatisfaction { subject, application }
+            if Some(context.semantic_values().trait_application_data(application).definition()) == copyable =>
+        {
+            Some(subject)
+        }
+        _ => None,
+    })
 }
 
 /// Whether a constraint of a trait is about the type that implements the trait. Each implementation proves such a

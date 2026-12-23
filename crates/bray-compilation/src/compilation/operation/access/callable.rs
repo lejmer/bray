@@ -10,6 +10,7 @@ use bray_syntax::GenericArgumentSyntax;
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error, type_scope};
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::substitution::substitution_for_owner;
 use crate::compilation::{SemanticDataKind, SemanticQueryViolation, SemanticSymbolCategory};
 use crate::fact::FactQueryError;
@@ -242,7 +243,7 @@ impl Compilation {
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<ResolvedCallableMember>, FactQueryError> {
         Ok(self
-            .resolve_callable_instance_signature(binding_context, instance, diagnostics)?
+            .resolve_callable_instance_signature(binding_context, instance, &KnownConditions::default(), diagnostics)?
             .map(|signature| ResolvedCallableMember { signature, instance, template: None }))
     }
 }

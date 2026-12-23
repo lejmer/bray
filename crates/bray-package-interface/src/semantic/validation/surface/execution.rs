@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use bray_symbols::{SemanticReference, SemanticValue};
+use bray_symbols::{CheckedConstraintKind, SemanticReference, SemanticValue};
 
 use bray_diagnostics::{DiagnosticInterfaceSemanticRule as Rule, DiagnosticInterfaceSemanticSubject as Subject};
 
@@ -67,6 +67,10 @@ impl InterfaceSemantics {
             self.validate_execution_domains(domains, signature.input_count(), surface)?;
         }
 
+        for contract in execution.conditional.iter() {
+            self.validate_static_conditions(&contract.conditions, surface)?;
+        }
+
         for clause in execution.conditional.iter().flat_map(|contract| contract.postconditions.iter()) {
             let predicate = clause
                 .predicate()
@@ -77,6 +81,27 @@ impl InterfaceSemantics {
         }
 
         validate_promise_domains(contract, execution, subject)
+    }
+
+    /// Checks that the conditions of a group with static guards speak of no input and no result.
+    pub(super) fn validate_static_conditions(
+        &self,
+        conditions: &[CheckedConstraintKind<crate::InterfaceIds>],
+        surface: &PackageInterfaceSurface,
+    ) -> Result<(), InterfaceValidationError> {
+        for condition in conditions {
+            let CheckedConstraintKind::Predicate(predicate) = condition else {
+                continue;
+            };
+
+            self.validate_predicate_summary(*predicate)?;
+
+            if let Some(term) = predicate.condition() {
+                self.validate_execution_term(term, 0, false, surface)?;
+            }
+        }
+
+        Ok(())
     }
 
     /// Validates the declared domains in ordinal order.

@@ -21,6 +21,7 @@ use super::super::super::Compilation;
 use super::super::super::operation::trait_declaration;
 use super::super::reports::ReachedByEnd;
 use crate::compilation::binder::binding_query_error;
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::implementation::{
     ConstraintRequirement, implementation_callable_instance, implementation_fulfillments,
     implementation_instance_requirement, matching_implementation_witness, witness_callable,
@@ -633,7 +634,7 @@ impl Compilation {
 
             let mut own = ReachedByEnd::default();
 
-            self.own_end_effects(ty, ending, &mut own, cancellation)?;
+            self.own_end_effects(ty, ending, &mut own, &KnownConditions::default(), cancellation)?;
 
             for callable in own.release {
                 self.add_callable(callable, &[], Inputs::Anything, reached, cancellation)?;

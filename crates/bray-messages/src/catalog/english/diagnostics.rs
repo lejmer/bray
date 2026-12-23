@@ -3602,9 +3602,6 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
                 "move this control flow into a const function and call it from the predicate",
             )])
         }
-        DiagnosticNoteKind::ConstructArrayElementsIndividually => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "use an element-list array or an array generator to construct each non-copyable element separately",
-        )]),
         DiagnosticNoteKind::CopyContractRequirements => MessageTemplate::new(NOTE_COPY_CONTRACT_REQUIREMENTS),
         DiagnosticNoteKind::ExecutionRequirementEvidenceRequired
         | DiagnosticNoteKind::StorageEvidenceRequired
@@ -3617,7 +3614,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::FalseAssertedCondition => requirement_note_template(kind),
         DiagnosticNoteKind::SelectionMustBeDisambiguated => MessageTemplate::new(NOTE_SELECTION_MUST_BE_DISAMBIGUATED),
         DiagnosticNoteKind::PropagationBoundaryMustMatch => MessageTemplate::new(NOTE_PROPAGATION_BOUNDARY_MUST_MATCH),
-        DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement
+        DiagnosticNoteKind::ConstructArrayElementsIndividually
+        | DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement
         | DiagnosticNoteKind::ArrayGeneratorMustNotBreak
         | DiagnosticNoteKind::ArrayGeneratorNeedsCountedSource
         | DiagnosticNoteKind::ArrayGeneratorSourceMustMatchLength => array_generator_note_template(kind),
@@ -3848,6 +3846,9 @@ const fn lexical_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
 /// Returns the notes about array generators.
 const fn array_generator_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
     match kind {
+        DiagnosticNoteKind::ConstructArrayElementsIndividually => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "use an element-list array or an array generator to construct each non-copyable element separately",
+        )]),
         DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement => {
             MessageTemplate::new(NOTE_ARRAY_GENERATOR_MUST_YIELD_ONCE_PER_ELEMENT)
         }

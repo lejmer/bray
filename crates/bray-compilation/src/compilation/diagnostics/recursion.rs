@@ -27,7 +27,9 @@ impl Compilation {
 
         let mut edges = BTreeMap::<BoundUnitKey, BTreeSet<BoundUnitKey>>::new();
         let mut checking_cycles = BTreeSet::new();
-        let mut pending = conditions.values().flatten().cloned().collect::<Vec<_>>();
+
+        let guards = self.declared_unit_keys()?.iter().filter(|key| is_guard(key));
+        let mut pending = conditions.values().flatten().chain(guards).cloned().collect::<Vec<_>>();
 
         while let Some(key) = pending.pop() {
             if edges.contains_key(&key) {
@@ -35,7 +37,8 @@ impl Compilation {
             }
 
             // Checking a condition can need the contracts it calls, so checking the units of a cycle can need
-            // themselves. Each condition on such a cycle depends on itself.
+            // themselves. Each condition on such a cycle depends on itself. A guard can call its own declaration, but it
+            // can't be a part of the type that it is checked with.
             let targets = match self.condition_dependencies(&key, &conditions, cancellation) {
                 Ok(targets) => targets,
                 Err(FactQueryError::Cycle(cycle)) => {
@@ -44,7 +47,7 @@ impl Compilation {
                             .facts()
                             .iter()
                             .filter_map(|fact| fact.bound_unit_key())
-                            .filter(|unit| is_condition(unit))
+                            .filter(|unit| is_condition(unit) || is_guard(unit))
                             .cloned(),
                     );
 
@@ -61,7 +64,7 @@ impl Compilation {
         let mut diagnostics = DiagnosticBag::new();
 
         for key in self.declared_unit_keys()? {
-            if (recursive.contains(key) || checking_cycles.contains(key)) && is_condition(key) {
+            if checking_cycles.contains(key) || recursive.contains(key) && is_condition(key) {
                 diagnostics.add(self.recursive_condition_diagnostic(key, cancellation)?);
             }
         }
@@ -137,6 +140,11 @@ fn is_condition(key: &BoundUnitKey) -> bool {
         ),
         _ => false,
     }
+}
+
+fn is_guard(key: &BoundUnitKey) -> bool {
+    key.kind() == BoundUnitKind::ContractClause
+        && key.source().syntax().syntax_kind() == bray_syntax::SyntaxKind::WhenClause
 }
 
 /// Returns the units that lie on a cycle of `edges`: those in a strongly connected component with more than one unit,

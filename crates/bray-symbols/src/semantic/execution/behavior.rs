@@ -147,6 +147,12 @@ impl<I: SemanticIds> CallablePhaseBehavior<I> {
         self
     }
 
+    /// Returns the promises that calls rely on when they establish the entry predicates, without those that still depend on
+    /// static conditions.
+    pub fn settled_promises(&self) -> impl Iterator<Item = &CallableExecutionPromise<I>> {
+        self.execution_promises.iter().filter(|promise| promise.conditions().is_empty())
+    }
+
     /// Returns conditional execution promises in portable callable input coordinates.
     pub fn execution_promises(&self) -> &[CallableExecutionPromise<I>] {
         &self.execution_promises
@@ -261,6 +267,64 @@ impl<I: SemanticIds> CallablePhaseBehaviors<I> {
         let body = self.deferred_execution.as_mut().unwrap_or(&mut self.invocation);
 
         Arc::make_mut(body).execution_promises = sorted_unique_shared_slice(promises);
+
+        self
+    }
+
+    /// Turns the promises whose static conditions all hold into promises for every call, or for every call that
+    /// establishes their entry predicates.
+    pub fn with_held_conditions<E>(
+        mut self,
+        mut holds: impl FnMut(crate::CheckedConstraintKind<I>) -> Result<bool, E>,
+    ) -> Result<Self, E> {
+        let mut kept = Vec::new();
+        let mut held = Vec::new();
+
+        for promise in self.body().execution_promises.iter() {
+            let mut is_held = !promise.conditions().is_empty();
+
+            for condition in promise.conditions() {
+                is_held = is_held && holds(*condition)?;
+            }
+
+            if is_held {
+                held.push(promise.clone().with_conditions([]));
+            } else {
+                kept.push(promise.clone());
+            }
+        }
+
+        if held.is_empty() {
+            return Ok(self);
+        }
+
+        self = self.with_execution_promises(kept);
+
+        for promise in held {
+            self = self.with_promise(promise);
+        }
+
+        Ok(self)
+    }
+
+    /// Adds a promise that depends on no static condition.
+    pub fn with_promise(mut self, promise: CallableExecutionPromise<I>) -> Self {
+        let body = Arc::make_mut(self.deferred_execution.as_mut().unwrap_or(&mut self.invocation));
+
+        body.predicate_guarantees =
+            sorted_unique_shared_slice(body.predicate_guarantees.iter().chain(promise.guarantees()).cloned());
+
+        if promise.entry().is_empty() {
+            body.execution_properties =
+                sorted_unique_shared_slice(body.execution_properties.iter().chain(promise.properties()).copied());
+
+            body.clauses = body.clauses.narrowed_by(promise.clauses());
+        } else {
+            let promise = promise.with_guarantees([]);
+
+            body.execution_promises =
+                sorted_unique_shared_slice(body.execution_promises.iter().cloned().chain([promise]));
+        }
 
         self
     }

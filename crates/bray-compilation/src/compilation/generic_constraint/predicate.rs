@@ -184,11 +184,33 @@ impl Compilation {
         span: Option<SourceSpan>,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<ProofOutcome>, FactQueryError> {
-        let values = self.semantic_value_store()?;
-
-        let condition = values
+        let condition = self
+            .semantic_value_store()?
             .substitute_constant_term(condition, substitution)
             .map_err(FactQueryError::SemanticValueStore)?;
+
+        self.closed_term_outcome(SemanticQueryContext::Symbol(owner), condition, span, cancellation)
+    }
+
+    /// Decides the condition of a predicate that is written for the arguments it is about.
+    pub(super) fn closed_predicate_outcome(
+        &self,
+        condition: bray_symbols::ConstantTermId,
+        cancellation: &CancellationToken,
+    ) -> Result<ProofOutcome, FactQueryError> {
+        let context = SemanticQueryContext::Fact(crate::fact::CompilationFactKey::CheckDiagnostics);
+
+        Ok(*self.closed_term_outcome(context, condition, None, cancellation)?.value())
+    }
+
+    fn closed_term_outcome(
+        &self,
+        query_context: SemanticQueryContext,
+        condition: bray_symbols::ConstantTermId,
+        span: Option<SourceSpan>,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticResult<ProofOutcome>, FactQueryError> {
+        let values = self.semantic_value_store()?;
 
         if !values.constant_term_is_closed(condition) {
             return Ok(DiagnosticResult::without_diagnostics(ProofOutcome::Unknown));
@@ -206,7 +228,7 @@ impl Compilation {
             return Ok(DiagnosticResult::new(ProofOutcome::Recovered, evaluated.diagnostics().clone()));
         };
 
-        let outcome = constant_predicate_outcome(values, value.value(), SemanticQueryContext::Symbol(owner))?;
+        let outcome = constant_predicate_outcome(values, value.value(), query_context)?;
 
         Ok(DiagnosticResult::new(outcome, evaluated.diagnostics().clone()))
     }

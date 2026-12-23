@@ -9,6 +9,7 @@ use super::super::Compilation;
 use super::super::substitution::open_named_type;
 use super::borrows::{TypeContents, declared_calls};
 use super::declared_inputs::raw_pointer_target;
+use super::limited::BodyScope;
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// What the body check needs to know about the types in a body.
@@ -45,10 +46,11 @@ impl Compilation {
         mir: &MirUnit,
         parts: impl Iterator<Item = TypeId>,
         key: &BoundUnitKey,
+        scope: BodyScope<'_>,
         cancellation: &CancellationToken,
     ) -> Result<BodyBorrowTypes, FactQueryError> {
         let values = self.semantic_value_store()?;
-        let premises = self.stated_type_conditions(key, cancellation)?.into();
+        let premises = self.stated_type_conditions(key, scope.guards(), cancellation)?.into();
         let mut any = TypeContents::borrows().with_premises(&premises);
         let mut references = TypeContents::references().with_premises(&premises);
         let mut named = TypeContents::places();

@@ -36,7 +36,7 @@ impl Compilation {
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticBag, FactQueryError> {
-        let premises = self.stated_type_conditions(key, cancellation)?.into();
+        let premises = self.stated_type_conditions(key, &[], cancellation)?.into();
 
         let mut uses = CallableUses {
             search: StoreSearch {

@@ -188,6 +188,19 @@ pub trait CheckerRequestContext: Sync {
         Ok(DiagnosticResult::without_diagnostics(signature))
     }
 
+    /// Decides a condition on types or constants where the unit of the context and some `given` conditions hold.
+    fn static_condition_outcome(
+        &self,
+        condition: bray_symbols::CheckedConstraintKind,
+        given: &[bray_symbols::CheckedConstraintKind],
+    ) -> CheckerQueryResult<bray_symbols::ProofOutcome, Self::UpstreamError> {
+        Ok(if given.contains(&condition) {
+            bray_symbols::ProofOutcome::Proven
+        } else {
+            bray_symbols::ProofOutcome::Unknown
+        })
+    }
+
     /// Resolves an abstract method using captured witnesses before the active context.
     fn witness_callable(
         &self,

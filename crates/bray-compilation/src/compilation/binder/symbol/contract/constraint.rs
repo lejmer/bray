@@ -3,8 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_binder::{BindingQueryContext, BindingQueryError, PredicateClauseBindingContext, SymbolQueryProvider};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    AnySymbolId, CheckedConstraint, GenericConstraintSet, GenericConstraintsQuery, GenericDeclarationTemplateQuery,
-    GenericOwnerId, GenericTypeConstraintsQuery, SymbolOrdinal, SymbolQueryContract, SymbolQueryRequest,
+    AnySymbolId, CheckedConstraint, GenericConstraintSet, GenericConstraintTemplate, GenericConstraintsQuery,
+    GenericDeclarationTemplateQuery, GenericOwnerId, GenericTypeConstraintsQuery, SymbolOrdinal, SymbolQueryContract,
+    SymbolQueryRequest,
 };
 use bray_syntax::{ExpressionSyntax, SyntaxWalkControl, WithClauseSyntax, syntax_node_view, walk_direct_child_nodes};
 
@@ -57,29 +58,7 @@ fn bind_generic_type_constraints(
     let mut diagnostics = template.diagnostics().clone();
 
     for source in template.value().constraints() {
-        let constraint = match source {
-            bray_symbols::GenericConstraintTemplate::TraitSatisfaction { .. } => {
-                resolve_trait_satisfaction_constraint(context, source, &mut diagnostics)?
-            }
-            bray_symbols::GenericConstraintTemplate::TypeEquality { .. } => {
-                resolve_type_equality_constraint(context, source, &mut diagnostics)?
-            }
-            bray_symbols::GenericConstraintTemplate::Condition { condition, subject, .. } => {
-                let subject = resolve_type_template(context, subject, constraint_context(source), &mut diagnostics)?;
-
-                CheckedConstraint::condition(source.ordinal(), *condition, subject)
-            }
-            bray_symbols::GenericConstraintTemplate::Source { .. } => continue,
-            bray_symbols::GenericConstraintTemplate::Resolved(constraint) => {
-                if matches!(constraint.kind(), bray_symbols::CheckedConstraintKind::Predicate(_)) {
-                    continue;
-                }
-
-                *constraint
-            }
-        };
-
-        constraints.push(constraint);
+        constraints.extend(resolve_type_constraint(context, source, &mut diagnostics)?);
     }
 
     let implied = implied_constraints(context, &constraints, template.value().constraints().len())?;
@@ -89,9 +68,32 @@ fn bind_generic_type_constraints(
     Ok(DiagnosticResult::new(GenericConstraintSet::new(constraints), diagnostics))
 }
 
+/// Resolves the types of a constraint. A constraint on a value has no meaning until its expression is checked.
+pub(super) fn resolve_type_constraint(
+    context: &CompilationBindingContext<'_>,
+    source: &GenericConstraintTemplate,
+    diagnostics: &mut DiagnosticBag,
+) -> BindingQueryResult<Option<CheckedConstraint>> {
+    Ok(match source {
+        GenericConstraintTemplate::TraitSatisfaction { .. } => {
+            Some(resolve_trait_satisfaction_constraint(context, source, diagnostics)?)
+        }
+        GenericConstraintTemplate::TypeEquality { .. } => {
+            Some(resolve_type_equality_constraint(context, source, diagnostics)?)
+        }
+        GenericConstraintTemplate::Condition { condition, subject, .. } => {
+            let subject = resolve_type_template(context, subject, constraint_context(source), diagnostics)?;
+
+            Some(CheckedConstraint::condition(source.ordinal(), *condition, subject))
+        }
+        GenericConstraintTemplate::Source { .. } => None,
+        GenericConstraintTemplate::Resolved(constraint) => constraint.predicate().is_none().then_some(*constraint),
+    })
+}
+
 /// Returns what `constraints` establish beyond what they say, numbered from `first`. A type that meets a refinement
 /// implements the refined trait. The cursor of an `Iterable` type implements `Iterator` with the same elements.
-fn implied_constraints(
+pub(in crate::compilation) fn implied_constraints(
     context: &CompilationBindingContext<'_>,
     constraints: &[CheckedConstraint],
     first: usize,
@@ -183,7 +185,7 @@ fn bind_generic_constraints(
             .value()
             .constraints()
             .iter()
-            .any(|constraint| matches!(constraint, bray_symbols::GenericConstraintTemplate::Source { .. }))
+            .any(|constraint| matches!(constraint, GenericConstraintTemplate::Source { .. }))
     {
         with_declaration_root(context, owner, |root| {
             let mut sources = BTreeMap::new();
@@ -215,7 +217,7 @@ fn bind_generic_constraints(
 
     for source in template.value().constraints() {
         let constraint = match source {
-            bray_symbols::GenericConstraintTemplate::Source { ordinal, unit, expression } => {
+            GenericConstraintTemplate::Source { ordinal, unit, expression } => {
                 let (unit, expression) = if context.symbols.declaration_syntax_anchor(owner).is_some() {
                     (
                         syntax_node_for_anchor(context, *unit)?,
@@ -281,7 +283,7 @@ fn bind_generic_constraints(
 
 fn resolve_trait_satisfaction_constraint(
     context: &CompilationBindingContext<'_>,
-    constraint: &bray_symbols::GenericConstraintTemplate,
+    constraint: &GenericConstraintTemplate,
     diagnostics: &mut DiagnosticBag,
 ) -> BindingQueryResult<CheckedConstraint> {
     let query_context = constraint_context(constraint);
@@ -305,7 +307,7 @@ fn resolve_trait_satisfaction_constraint(
 
 fn resolve_type_equality_constraint(
     context: &CompilationBindingContext<'_>,
-    constraint: &bray_symbols::GenericConstraintTemplate,
+    constraint: &GenericConstraintTemplate,
     diagnostics: &mut DiagnosticBag,
 ) -> BindingQueryResult<CheckedConstraint> {
     let query_context = constraint_context(constraint);
@@ -348,7 +350,7 @@ fn resolve_type_template(
         .ok_or_else(|| missing_semantic_data(query_context, SemanticDataKind::Type))
 }
 
-pub(super) fn resolve_trait_satisfaction_templates(
+fn resolve_trait_satisfaction_templates(
     context: &CompilationBindingContext<'_>,
     subject: &bray_symbols::TypeExpressionTemplate,
     application: &bray_symbols::TraitApplicationTemplate,
@@ -390,7 +392,7 @@ fn checked_constant_terms_binding_error(
     panic!("checked constant terms must have unique occurrences: {cause:?}")
 }
 
-fn constraint_context(constraint: &bray_symbols::GenericConstraintTemplate) -> SemanticQueryContext {
+fn constraint_context(constraint: &GenericConstraintTemplate) -> SemanticQueryContext {
     constraint
         .unit_syntax()
         .map(|unit| SemanticQueryContext::Source(unit.source_id()))

@@ -1,11 +1,9 @@
-use bray_binder::{
-    BindingError, BindingQueryContext, BindingQueryError, PredicateClauseBindingContext, SymbolQueryProvider,
-};
+use bray_binder::{BindingQueryContext, BindingQueryError, PredicateClauseBindingContext, SymbolQueryProvider};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    AnySymbolId, CallableContractClause, CallableContractClauseKind, CallableContractsQuery,
-    CallableExecutionRequirement, CallablePredicateContractsQuery, CallableSymbolId, PredicateSemanticSummary,
-    SymbolOrdinal, SymbolOrigin, SymbolQueryContract, SymbolQueryRequest,
+    AnySymbolId, CallableContractClause, CallableContractClauseKind, CallableExecutionRequirement,
+    CallablePredicateContractsQuery, CallableSymbolId, PredicateSemanticSummary, SymbolOrdinal, SymbolOrigin,
+    SymbolQueryRequest,
 };
 use bray_syntax::{
     EnsuresClauseSyntax, ExpressionSyntax, RequiresClauseSyntax, SyntaxKind, SyntaxNodeView, SyntaxWalkControl,
@@ -18,10 +16,8 @@ use super::super::declaration_body::{
     CheckedSourcePredicateSequence, checked_bound_predicates, checked_source_predicate_sequence,
 };
 use super::super::surface::with_declaration_root;
-use crate::compilation::binder::{
-    BindingQueryResult, CompilationBindingContext, symbol_query_contract_binding_error as query_contract,
-};
-use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryViolation};
+use super::guard::{ContractOwner, StaticGroups, static_groups};
+use crate::compilation::binder::{BindingQueryResult, CompilationBindingContext};
 use crate::fact::SymbolQueryCache;
 
 impl CompilationSymbolQueryEvaluator<CallablePredicateContractsQuery> for CompilationSymbolSemantics {
@@ -89,7 +85,7 @@ fn bind_callable_predicate_contracts(
         }
     }
 
-    let groups = with_declaration_root(context, owner.into_any(), |root| Ok(conditional_postconditions(root)))?;
+    let groups = guarded_postconditions(context, owner)?;
 
     bind_postcondition_groups(context, owner, groups, &mut predicates, &mut execution, &mut diagnostics)?;
 
@@ -120,157 +116,6 @@ fn bind_callable_predicate_contracts(
     }
 
     Ok(DiagnosticResult::new(predicates.into(), diagnostics))
-}
-
-/// The static conditions of a guarded promise: each pair is a type and a trait application that it must meet.
-pub(in crate::compilation) type StaticGuard =
-    Vec<(bray_symbols::TypeExpressionTemplate, bray_symbols::TraitApplicationTemplate)>;
-
-/// A `when(...)` group with a static guard, and each group with a static guard on the way to it with the trait
-/// condition of that guard, outermost first. The last of them is the group itself.
-pub(in crate::compilation) type StaticGuardGroup = Vec<(
-    bray_declarations::SyntaxAnchor,
-    bray_symbols::TypeId,
-    bray_symbols::TraitApplicationId,
-)>;
-
-/// Returns, for each `when(...)` group of a declaration whose guard is a static condition, the group and the trait
-/// conditions of the static guards on the way to it, outermost first. A body is checked once more for each.
-pub(in crate::compilation) fn static_guard_groups(
-    context: &CompilationBindingContext<'_>,
-    callable: CallableSymbolId,
-) -> BindingQueryResult<Vec<StaticGuardGroup>> {
-    type Guards = Vec<(bray_declarations::SyntaxAnchor, bray_syntax::TraitSatisfactionConstraintSyntax)>;
-
-    fn visit(node: &SyntaxNodeView<'_>, guards: &mut Guards, output: &mut Vec<Guards>) {
-        walk_direct_child_nodes(node, |child| {
-            let Some(clause) = child.cast::<bray_syntax::WhenClauseSyntax>() else {
-                return SyntaxWalkControl::SkipChildren;
-            };
-
-            let guard = clause.condition().trait_satisfaction_constraint();
-            let is_static = guard.is_some();
-
-            if let Some(guard) = guard {
-                guards.push((bray_declarations::SyntaxAnchor::from_node(&child), guard));
-                output.push(guards.clone());
-            }
-
-            visit(&child, guards, output);
-
-            if is_static {
-                guards.pop();
-            }
-
-            SyntaxWalkControl::SkipChildren
-        });
-    }
-
-    let symbol = callable.into_any();
-
-    with_declaration_root(context, symbol, |root| {
-        let mut groups = Vec::new();
-
-        visit(&root, &mut Vec::new(), &mut groups);
-
-        let binder = || super::super::environment::type_binder(context, symbol);
-
-        groups
-            .into_iter()
-            .map(|guards| {
-                guards
-                    .into_iter()
-                    .map(|(anchor, guard)| {
-                        let subject = binder()?.bind_type_expression(guard.subject())?;
-
-                        let application = binder()?
-                            .bind_trait_application(guard.application())?
-                            .value()
-                            .clone()
-                            .expect("a static guard names a trait");
-
-                        let mut diagnostics = DiagnosticBag::new();
-
-                        // The base check reports what is wrong with a guard.
-                        let (subject, application) = super::constraint::resolve_trait_satisfaction_templates(
-                            context,
-                            subject.value(),
-                            &application,
-                            SemanticQueryContext::Symbol(symbol),
-                            &mut diagnostics,
-                        )?;
-
-                        Ok((anchor, subject, application))
-                    })
-                    .collect()
-            })
-            .collect()
-    })
-}
-
-/// Returns, for each `when(...)` group of a built-in declaration that promises `ensures(result matches ?_)` under
-/// static guards, the trait conditions of those guards. The promise holds for a type that meets all of them.
-pub(in crate::compilation) fn present_result_guards(
-    context: &CompilationBindingContext<'_>,
-    callable: CallableSymbolId,
-) -> BindingQueryResult<Vec<StaticGuard>> {
-    fn visit(
-        clause: bray_syntax::WhenClauseSyntax,
-        guards: &mut Vec<bray_syntax::TraitSatisfactionConstraintSyntax>,
-        output: &mut Vec<Vec<bray_syntax::TraitSatisfactionConstraintSyntax>>,
-    ) {
-        let Some(guard) = clause.condition().trait_satisfaction_constraint() else {
-            return;
-        };
-
-        guards.push(guard);
-
-        if clause.promises_present_result() {
-            output.push(guards.clone());
-        }
-
-        for nested in clause.when_clauses() {
-            visit(nested, guards, output);
-        }
-
-        guards.pop();
-    }
-
-    let symbol = callable.into_any();
-
-    with_declaration_root(context, symbol, |root| {
-        let mut groups = Vec::new();
-
-        walk_direct_child_nodes(&root, |node| {
-            if let Some(clause) = node.cast::<bray_syntax::WhenClauseSyntax>() {
-                visit(clause, &mut Vec::new(), &mut groups);
-            }
-
-            SyntaxWalkControl::SkipChildren
-        });
-
-        let binder = || super::super::environment::type_binder(context, symbol);
-
-        groups
-            .into_iter()
-            .map(|guards| {
-                guards
-                    .into_iter()
-                    .map(|guard| {
-                        let subject = binder()?.bind_type_expression(guard.subject())?;
-
-                        let application = binder()?
-                            .bind_trait_application(guard.application())?
-                            .value()
-                            .clone()
-                            .expect("a built-in guard names a trait");
-
-                        Ok((subject.value().clone(), application))
-                    })
-                    .collect()
-            })
-            .collect()
-    })
 }
 
 /// Returns how many entries a callable's own contract has, which is one past the ordinal of its last entry.
@@ -399,7 +244,11 @@ pub(in crate::compilation) fn static_group_predicate_clauses(
     owner: CallableSymbolId,
     group: bray_declarations::SyntaxAnchor,
 ) -> BindingQueryResult<DiagnosticResult<Vec<CallableContractClause>>> {
-    let groups = with_declaration_root(context, owner.into_any(), |root| Ok(static_group_postconditions(root, group)))?;
+    let static_groups = static_groups(context, ContractOwner::declaration(owner.into_any()))?;
+
+    let groups = with_declaration_root(context, owner.into_any(), |root| {
+        Ok(static_group_postconditions(root, &static_groups, group))
+    })?;
 
     let mut predicates = Vec::new();
     let mut diagnostics = DiagnosticBag::new();
@@ -415,10 +264,12 @@ pub(in crate::compilation) fn static_group_predicate_clauses(
 /// the guards of the ordinary groups on the way to each, outermost first.
 fn static_group_postconditions(
     root: SyntaxNodeView<'_>,
+    static_groups: &StaticGroups,
     group: bray_declarations::SyntaxAnchor,
 ) -> Vec<(Vec<bray_syntax::WhenClauseSyntax>, EnsuresClauseSyntax)> {
     fn visit(
         clause: bray_syntax::WhenClauseSyntax,
+        static_groups: &StaticGroups,
         group: bray_declarations::SyntaxAnchor,
         within: bool,
         guards: &mut Vec<bray_syntax::WhenClauseSyntax>,
@@ -426,7 +277,7 @@ fn static_group_postconditions(
     ) {
         let on_the_way = clause.range().contains_range(group.range());
 
-        if clause.is_static() {
+        if static_groups.contains(&bray_declarations::SyntaxAnchor::from_node(&clause)) {
             // Another static guard can hold without this one.
             if !on_the_way {
                 return;
@@ -435,7 +286,7 @@ fn static_group_postconditions(
             output.extend(clause.ensures_clauses().map(|post| (guards.clone(), post)));
 
             for nested in clause.when_clauses() {
-                visit(nested, group, true, guards, output);
+                visit(nested, static_groups, group, true, guards, output);
             }
 
             return;
@@ -453,7 +304,7 @@ fn static_group_postconditions(
         }
 
         for nested in clause.when_clauses() {
-            visit(nested, group, within, guards, output);
+            visit(nested, static_groups, group, within, guards, output);
         }
 
         guards.pop();
@@ -463,7 +314,7 @@ fn static_group_postconditions(
 
     walk_direct_child_nodes(&root, |node| {
         if let Some(clause) = node.cast::<bray_syntax::WhenClauseSyntax>() {
-            visit(clause, group, false, &mut Vec::new(), &mut output);
+            visit(clause, static_groups, group, false, &mut Vec::new(), &mut output);
         }
 
         SyntaxWalkControl::SkipChildren
@@ -472,16 +323,31 @@ fn static_group_postconditions(
     output
 }
 
-pub(in crate::compilation::binder::symbol) fn conditional_postconditions(
+/// Returns the `ensures(...)` clauses in the groups of a declaration that no static guard limits, with the guards on the way
+/// to each, outermost first.
+fn guarded_postconditions(
+    context: &CompilationBindingContext<'_>,
+    owner: CallableSymbolId,
+) -> BindingQueryResult<Vec<(Vec<bray_syntax::WhenClauseSyntax>, EnsuresClauseSyntax)>> {
+    let static_groups = static_groups(context, ContractOwner::declaration(owner.into_any()))?;
+
+    with_declaration_root(context, owner.into_any(), |root| {
+        Ok(conditional_postconditions(root, &static_groups))
+    })
+}
+
+fn conditional_postconditions(
     root: SyntaxNodeView<'_>,
+    static_groups: &StaticGroups,
 ) -> Vec<(Vec<bray_syntax::WhenClauseSyntax>, EnsuresClauseSyntax)> {
     fn collect(
         clause: bray_syntax::WhenClauseSyntax,
+        static_groups: &StaticGroups,
         guards: &mut Vec<bray_syntax::WhenClauseSyntax>,
         output: &mut Vec<(Vec<bray_syntax::WhenClauseSyntax>, EnsuresClauseSyntax)>,
     ) {
         // A static guard holds for some types and not others, so its group is no condition on a call.
-        if clause.is_static() {
+        if static_groups.contains(&bray_declarations::SyntaxAnchor::from_node(&clause)) {
             return;
         }
 
@@ -490,7 +356,7 @@ pub(in crate::compilation::binder::symbol) fn conditional_postconditions(
         output.extend(clause.ensures_clauses().map(|post| (guards.clone(), post)));
 
         for nested in clause.when_clauses() {
-            collect(nested, guards, output);
+            collect(nested, static_groups, guards, output);
         }
 
         guards.pop();
@@ -500,7 +366,7 @@ pub(in crate::compilation::binder::symbol) fn conditional_postconditions(
 
     walk_direct_child_nodes(&root, |node| {
         if let Some(clause) = node.cast::<bray_syntax::WhenClauseSyntax>() {
-            collect(clause, &mut Vec::new(), &mut output);
+            collect(clause, static_groups, &mut Vec::new(), &mut output);
         }
 
         SyntaxWalkControl::SkipChildren
@@ -622,7 +488,7 @@ fn checked_callable_predicates(
 ) -> BindingQueryResult<CheckedSourcePredicateSequence> {
     checked_source_predicate_sequence(
         context,
-        contract_clause_key(context, owner, bray_declarations::SyntaxAnchor::from_node(&syntax))?,
+        ContractOwner::declaration(owner).clause_key(context, bray_declarations::SyntaxAnchor::from_node(&syntax))?,
     )
 }
 
@@ -639,12 +505,13 @@ pub(in crate::compilation) fn contract_target_inputs(
 
     let clauses = with_declaration_root(context, owner.into_any(), |root| Ok(direct_contract_clauses(root)))?;
 
-    let groups = with_declaration_root(context, owner.into_any(), |root| Ok(conditional_postconditions(root)))?;
+    let contract = ContractOwner::declaration(owner.into_any());
+    let groups = guarded_postconditions(context, owner)?;
 
     let mut targets = bray_symbols::TargetInputs::EMPTY;
 
     let mut include = |syntax: SyntaxNodeView<'_>| -> BindingQueryResult<()> {
-        let key = contract_clause_key(context, owner.into_any(), bray_declarations::SyntaxAnchor::from_node(&syntax))?;
+        let key = contract.clause_key(context, bray_declarations::SyntaxAnchor::from_node(&syntax))?;
 
         let unit = context
             .compilation()
@@ -696,35 +563,13 @@ pub(in crate::compilation) fn contract_entry_predicate(
 
     let checked = checked_source_predicate_sequence(
         context,
-        contract_clause_key(context, owner.into_any(), entry.unit_syntax())?,
+        ContractOwner::declaration(owner.into_any()).clause_key(context, entry.unit_syntax())?,
     )?;
 
     Ok(DiagnosticResult::new(
         checked.predicates.get(index).copied(),
         checked.diagnostics,
     ))
-}
-
-fn contract_clause_key(
-    context: &CompilationBindingContext<'_>,
-    owner: AnySymbolId,
-    syntax: bray_declarations::SyntaxAnchor,
-) -> BindingQueryResult<bray_bound_tree::BoundUnitKey> {
-    let owner_key = context.symbols.symbol_key(owner).cloned().ok_or_else(|| {
-        query_contract(
-            owner,
-            CallableContractsQuery::KIND,
-            SemanticQueryViolation::Missing(SemanticDataKind::SymbolKey),
-        )
-    })?;
-
-    let source = context
-        .compilation()
-        .bound_source(syntax)
-        .map_err(super::super::binding::binder_error)?;
-
-    bray_bound_tree::BoundUnitKey::contract_clause(owner_key, source)
-        .ok_or(BindingQueryError::Binding(BindingError::InvalidUnitKey { source, owner }))
 }
 
 /// Returns what a compiler-known type or trait requires of every value, bound from its catalog declaration.

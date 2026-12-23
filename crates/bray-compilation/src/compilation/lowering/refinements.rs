@@ -6,69 +6,50 @@
 use std::sync::Arc;
 
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
-use bray_bound_tree::BoundUnit;
-use bray_checker::semantic_unit_context;
 use bray_diagnostics::DiagnosticBag;
 use bray_ir::{MirCall, MirCallTarget, MirOperationId, MirUnit};
 use bray_symbols::{
     AnySymbolId, CallableExecutionPromise, CallableInstanceData, CallablePhaseBehavior, CallablePhaseBehaviors,
     CallableSignatureQuery, CallableSymbolId, CheckedConstraintKind, ConstantBinaryOperation, ConstantTermData,
-    ConstantValueData, ConstantValueKind, MemberLookupResult, PredicateDomain, PredicateSemanticSummary,
-    SelfTypeContext, SymbolOrdinal, SymbolQueryRequest, TraitCallableMemberSymbolId, TraitCondition, TypeData, TypeId,
+    ConstantValueData, ConstantValueKind, ImplementationRequirementKey, MemberLookupResult, PredicateDomain,
+    PredicateSemanticSummary, SelfTypeContext, SymbolOrdinal, SymbolQueryRequest, TraitCallableMemberSymbolId,
+    TypeData, TypeId,
 };
 
 use super::super::Compilation;
 use super::borrows::called;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::implementation::{callable_instance, instantiate_implementation_member, is_nullable_template};
 use crate::compilation::operation::substitute_callable_self;
 use crate::compilation::trait_refinement::{applied_refined_trait_application, trait_member_name};
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
-    /// Returns the body of `unit` with calls that follow the trait refinements that the constraints around it state.
-    pub(super) fn with_stated_refinements(
+    /// Returns a body whose calls follow the trait refinements that types meet where some conditions are
+    /// known.
+    pub(super) fn with_refined_calls(
         &self,
         mir: MirUnit,
-        unit: &BoundUnit,
+        known: &KnownConditions,
         cancellation: &CancellationToken,
     ) -> Result<MirUnit, FactQueryError> {
         if refinable_calls(&mir).next().is_none() {
             return Ok(mir);
         }
 
-        let checker = self.checker_context_for(unit.key(), cancellation)?;
-        let context = semantic_unit_context(checker.symbols(), unit);
-
-        // The check of the declaration reports the errors of its constraints.
-        let conditions = bray_checker::active_constraint_evidence(&checker, &context, &mut DiagnosticBag::new())?
-            .iter()
-            .filter_map(|constraint| match constraint {
-                CheckedConstraintKind::TraitSatisfaction { subject, application } => {
-                    Some(TraitCondition { subject: *subject, application: *application })
-                }
-                _ => None,
-            })
-            .collect::<Vec<_>>();
-
-        self.with_refined_calls(mir, &conditions, cancellation)
-    }
-
-    /// Returns a body whose calls follow the trait refinements that types meet when some conditions hold.
-    pub(super) fn with_refined_calls(
-        &self,
-        mir: MirUnit,
-        conditions: &[TraitCondition],
-        cancellation: &CancellationToken,
-    ) -> Result<MirUnit, FactQueryError> {
         let context = self.binding_context(cancellation)?;
         let mut refinements = Vec::new();
 
-        for condition in conditions {
+        for constraint in known.constraints(self, cancellation)? {
+            let CheckedConstraintKind::TraitSatisfaction { subject, application } = constraint.kind() else {
+                continue;
+            };
+
             if let Some(refined) =
-                applied_refined_trait_application(&context, condition.application).map_err(binding_query_error)?
+                applied_refined_trait_application(&context, application).map_err(binding_query_error)?
             {
-                refinements.push((*condition, refined));
+                refinements.push((ImplementationRequirementKey::new(subject, application), refined));
             }
         }
 
@@ -96,14 +77,16 @@ impl Compilation {
 
             for (condition, refined) in &refinements {
                 // The call has the promises of the member that it selects already.
-                if condition.subject != dispatch.subject()
+                if condition.subject() != dispatch.subject()
                     || *refined != application
-                    || condition.application == dispatch.trait_application()
+                    || condition.trait_application() == dispatch.trait_application()
                 {
                     continue;
                 }
 
-                let Some(restated) = self.restated_behaviors(&context, *condition, callee, seen, cancellation)? else {
+                let Some(restated) =
+                    self.restated_behaviors(&context, *condition, callee, seen, known, cancellation)?
+                else {
                     continue;
                 };
 
@@ -148,9 +131,10 @@ impl Compilation {
     fn restated_behaviors(
         &self,
         context: &CompilationBindingContext<'_>,
-        condition: TraitCondition,
+        condition: ImplementationRequirementKey,
         callee: CallableInstanceData,
         seen: TypeId,
+        known: &KnownConditions,
         cancellation: &CancellationToken,
     ) -> Result<Option<CallablePhaseBehaviors>, FactQueryError> {
         let CallableSymbolId::TraitMember(member) = callee.definition().callable_symbol() else {
@@ -158,7 +142,7 @@ impl Compilation {
         };
 
         let values = context.semantic_values();
-        let refinement = values.trait_application_data(condition.application);
+        let refinement = values.trait_application_data(condition.trait_application());
         let name = trait_member_name(context, member)?;
 
         let MemberLookupResult::Found(AnySymbolId::TraitCallableMember(restated)) = context
@@ -176,11 +160,16 @@ impl Compilation {
 
         let mut diagnostics = DiagnosticBag::new();
 
-        let Some(signature) = self.resolve_callable_instance_signature(context, instance, &mut diagnostics)? else {
+        let Some(signature) =
+            self.resolve_callable_instance_signature(context, instance, &KnownConditions::default(), &mut diagnostics)?
+        else {
             return Ok(None);
         };
 
-        let promises = self.callable_declared_execution_promises(restated.into(), &mut diagnostics, cancellation)?;
+        let mut promises =
+            self.callable_declared_execution_promises(restated.into(), &mut diagnostics, cancellation)?;
+
+        promises.extend(self.conditional_execution_promises(restated.into(), cancellation)?);
 
         let declared = |member: TraitCallableMemberSymbolId| {
             context
@@ -201,7 +190,7 @@ impl Compilation {
             context,
             signature,
             SelfTypeContext::Trait(refinement.definition()),
-            condition.subject,
+            condition.subject(),
         )?;
 
         let TypeData::Callable(callable) = values.type_data(signature.callable_type()) else {
@@ -213,6 +202,8 @@ impl Compilation {
         let behaviors = behaviors
             .clone()
             .with_clauses(self.normalized_clauses(behaviors.body().clauses(), cancellation)?);
+
+        let behaviors = self.settled_behaviors(&behaviors, known, cancellation)?;
 
         let is_narrowed = is_nullable_template(values, declared(member)?.value().result())
             && !is_nullable_template(values, declared_restated.value().result())
@@ -295,7 +286,7 @@ fn following(behaviors: CallablePhaseBehaviors, restated: &CallablePhaseBehavior
         .copied()
         .collect::<Vec<_>>();
 
-    let conditional = restated.execution_promises().iter().map(|promise| {
+    let conditional = restated.settled_promises().map(|promise| {
         CallableExecutionPromise::new(
             promise.entry().iter().chain(&more).copied(),
             promise.properties().iter().copied(),
