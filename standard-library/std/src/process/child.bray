@@ -145,29 +145,55 @@ struct ChildCommand
     }
 }
 
-internal struct ChildProcessState
+/// Evidence that the handle belongs to a child that nobody has reaped yet.
+trusted internal predicate child_handle_live(handle: u64);
+
+/// The part of a child process that owns the child itself, apart from its pipes.
+internal struct SpawnedChild
+    requires(SpawnedChild.reaped(value = &self) || trusted SpawnedChild.owned(value = &self))
 {
-    handle: u64;
-    mut is_open: bool;
-    mut standard_input: u64;
-    mut standard_output: u64;
-    mut standard_error: u64;
+    /// The handle of the child, or `none` when there is no child to reap.
+    mut handle: u64?;
+
+    /// Evidence that this owner alone reaps its child.
+    trusted predicate owned(value: &SpawnedChild);
+
+    predicate reaped(value: &SpawnedChild) = value.handle matches none;
+
+    // Ends a child that nobody reaped.
+    trusted destruct()
+    {
+        if let Ok(handle) = open_child_handle(&self, kind = Reaping)
+        {
+            _ = trusted internal platform_child_dispose(handle);
+        }
+    }
 }
 
 struct ChildProcess
 {
-    internal mut state: ChildProcessState;
+    internal mut child: SpawnedChild;
+    internal mut standard_input: ChildInput;
+    internal mut standard_output: ChildOutput;
+    internal mut standard_error: ChildOutput;
+
     /// Whether the process and every retained pipe have completed cleanup.
-    predicate complete(value: &ChildProcess) = !value.state.is_open && value.state.standard_input == 0 &&
-        value.state.standard_output == 0 && value.state.standard_error == 0;
+    predicate complete(value: &ChildProcess) = SpawnedChild.reaped(value = &value.child) && ChildInput.complete(
+        value = &value.standard_input
+    ) && ChildOutput.complete(value = &value.standard_output) && ChildOutput.complete(value = &value.standard_error);
 
     /// Reports whether this owner retains any process or pipe resource.
     func is_complete() -> bool
         executes(pure, total)
         ensures(result == ChildProcess.complete(value = &self))
     {
-        return !self.state.is_open && self.state.standard_input == 0 && self.state.standard_output == 0 &&
-            self.state.standard_error == 0;
+        if !(self.child.handle matches none) || !(self.standard_input.handle matches none) ||
+            !(self.standard_output.handle matches none)
+        {
+            return false;
+        }
+
+        return self.standard_error.handle matches none;
     }
 
     trusted finalize() -> Result<unit, ChildError>
@@ -183,47 +209,35 @@ struct ChildProcess
             return Ok(unit);
         }
 
-        try close_retained_pipes(&mut self.state);
+        // An error of a pipe must not keep the child running.
+        let closed: Result<unit, ChildError> = close_retained_pipes(&mut self);
 
-        if !self.state.is_open
+        if !(self.child.handle matches none)
         {
-            return Ok(unit);
+            _ = try force_child_termination(&mut self);
         }
 
-        _ = try force_child_termination(&mut self);
-
-        return Ok(unit);
-    }
-
-    trusted destruct()
-    {
-        let mut state = self.state;
-        _ = close_retained_pipes(&mut state);
-
-        if state.is_open
-        {
-            _ = internal platform_child_dispose(state.handle);
-        }
+        return closed;
     }
 
     mut func take_standard_input() -> ChildInput?
     {
-        return internal std.process.child_input(handle = &mut self.state.standard_input);
+        return internal std.process.take_open_input(&mut self.standard_input);
     }
 
     mut func take_standard_output() -> ChildOutput?
     {
-        return internal std.process.child_output(handle = &mut self.state.standard_output);
+        return internal std.process.take_open_output(&mut self.standard_output);
     }
 
     mut func take_standard_error() -> ChildOutput?
     {
-        return internal std.process.child_output(handle = &mut self.state.standard_error);
+        return internal std.process.take_open_output(&mut self.standard_error);
     }
 
     mut func request_termination() -> Result<unit, ChildError>
     {
-        return request_child_termination(&mut self);
+        return terminate_child(&self, mode = 0);
     }
 
     mut func wait() -> Result<ExitStatus, ChildError>
@@ -386,7 +400,10 @@ trusted internal func spawn_child_request(
     standard_error: ChildStreamPolicy,
 ) -> Result<ChildProcess, ChildError>
 {
-    let mut child: u64 = 0;
+    // Admit the cleanup of the child before the platform hands over its handles.
+    let mut process: ChildProcess = empty_child_process();
+
+    let mut handle: u64 = 0;
     let mut input: u64 = 0;
     let mut output: u64 = 0;
     let mut error: u64 = 0;
@@ -399,7 +416,7 @@ trusted internal func spawn_child_request(
         standard_input_policy = internal std.process.stream_policy_value(policy = standard_input),
         standard_output_policy = internal std.process.stream_policy_value(policy = standard_output),
         standard_error_policy = internal std.process.stream_policy_value(policy = standard_error),
-        child = &mut child,
+        child = &mut handle,
         standard_input = &mut input,
         standard_output = &mut output,
         standard_error = &mut error,
@@ -407,18 +424,61 @@ trusted internal func spawn_child_request(
 
     try internal std.process.child_status(status, kind = Creation);
 
-    return Ok(
+    adopt_child_process(&mut process, handle = handle, input = input, output = output, error = error);
+
+    return Ok(process);
+}
+
+trusted internal func empty_child_process() -> ChildProcess
+    ensures(ChildProcess.complete(value = &result))
+{
+    return
+    {
+        child =
         {
-            state =
-            {
-                handle = child,
-                is_open = true,
-                standard_input = input,
-                standard_output = output,
-                standard_error = error,
-            }
-        }
-    );
+            handle = none
+        },
+        standard_input = internal std.process.empty_input(),
+        standard_output = internal std.process.empty_output(),
+        standard_error = internal std.process.empty_output(),
+    };
+}
+
+// The platform has just handed over these handles, so no other owner releases them. A pipe handle of zero says that
+// the child has no such pipe.
+trusted internal func adopt_child_process(
+    pos process: &mut ChildProcess,
+    handle: u64,
+    input: u64,
+    output: u64,
+    error: u64,
+)
+    requires(ChildProcess.complete(value = &process.*))
+{
+    adopt_child(&mut process.child, handle = handle);
+
+    if input != 0
+    {
+        internal std.process.adopt_input(&mut process.standard_input, handle = input);
+    }
+
+    if output != 0
+    {
+        internal std.process.adopt_output(&mut process.standard_output, handle = output);
+    }
+
+    if error != 0
+    {
+        internal std.process.adopt_output(&mut process.standard_error, handle = error);
+    }
+}
+
+// The platform has just handed over this handle, so no other owner reaps the child.
+trusted internal func adopt_child(pos child: &mut SpawnedChild, handle: u64)
+    requires(SpawnedChild.reaped(value = &child.*))
+    ensures(trusted SpawnedChild.owned(value = &child.*))
+{
+    child.handle = handle;
 }
 
 trusted internal func argument_spans(
@@ -462,23 +522,44 @@ trusted internal func environment_spans(
     return Ok(spans);
 }
 
-trusted internal func wait_for_child(pos child: &mut ChildProcess) -> Result<ExitStatus, ChildError>
-    ensures(result matches Error(_) || ChildProcess.complete(value = &child.*))
+trusted internal func open_child_handle(pos child: &SpawnedChild, kind: ChildErrorKind) -> Result<u64, ChildError>
+    ensures(
+        result matches Error(_) || trusted child_handle_live(handle = obtained_child_handle(&result)),
+        result matches Ok(_) || SpawnedChild.reaped(value = child),
+    )
 {
-    try close_retained_pipes(&mut child.state);
-
-    if !child.state.is_open
+    match child.handle
     {
-        return Error(internal std.process.invalid_child_error(kind = Waiting));
+        case ?handle { return Ok(handle); }
+        case none { return Error(internal std.process.invalid_child_error(kind = kind)); }
     }
+}
 
+internal const func obtained_child_handle(pos result: &Result<u64, ChildError>) -> u64
+    requires(result matches Ok(_))
+    executes(pure, total)
+{
+    match result
+    {
+        case Ok(handle) { return handle; }
+        case Error(_) { panic("missing child handle"); }
+    }
+}
+
+/// Waits for the end of the child and reaps it. An error before the child is reaped keeps the handle in the owner.
+trusted internal func wait_for_child(pos process: &mut ChildProcess) -> Result<ExitStatus, ChildError>
+    ensures(result matches Error(_) || ChildProcess.complete(value = &process.*))
+{
+    try close_retained_pipes(&mut process.*);
+
+    let handle: u64 = try open_child_handle(&process.child, kind = Waiting);
     let mut terminal: u32 = 0;
     let mut status: PlatformExitStatus = internal std.process.empty_exit_status();
 
     let waited: std.platform.PlatformStatus = with _ = std.run.blocking()
     {
         yield trusted internal std.process.platform_child_wait(
-            child = child.state.handle,
+            child = handle,
             terminal = std.memory.address_of_mut(&mut terminal),
             status = std.memory.address_of_mut(&mut status),
         );
@@ -491,109 +572,61 @@ trusted internal func wait_for_child(pos child: &mut ChildProcess) -> Result<Exi
         return Error(internal std.process.invalid_child_error(kind = Waiting));
     }
 
-    let reaped: std.platform.PlatformStatus = internal std.process.platform_child_reap(
-        child = child.state.handle,
+    let reaped: std.platform.PlatformStatus = trusted internal std.process.platform_child_reap(
+        child = handle,
         status = std.memory.address_of_mut(&mut status),
     );
 
     try internal std.process.child_status(reaped, kind = Reaping);
 
-    child.state =
-    {
-        handle = 0,
-        is_open = false,
-        standard_input = 0,
-        standard_output = 0,
-        standard_error = 0,
-    };
+    process.child.handle = none;
 
+    // The child is gone now, so an unknown exit status is an error that leaves nothing to clean up.
     return internal std.process.exit_status(status);
 }
 
-trusted internal func request_child_termination(pos child: &mut ChildProcess) -> Result<unit, ChildError>
+trusted internal func terminate_child(pos process: &ChildProcess, mode: u32) -> Result<unit, ChildError>
 {
-    if !child.state.is_open
-    {
-        return Error(internal std.process.invalid_child_error(kind = Termination));
-    }
+    let handle: u64 = try open_child_handle(&process.child, kind = Termination);
 
-    let status: std.platform.PlatformStatus = internal std.process.platform_child_terminate(
-        child = child.state.handle,
-        mode = 0,
+    let status: std.platform.PlatformStatus = trusted internal std.process.platform_child_terminate(
+        child = handle,
+        mode = mode,
     );
 
     return internal std.process.child_status(status, kind = Termination);
 }
 
-trusted internal func force_child_termination(pos child: &mut ChildProcess) -> Result<ExitStatus, ChildError>
-    ensures(result matches Error(_) || ChildProcess.complete(value = &child.*))
+trusted internal func force_child_termination(pos process: &mut ChildProcess) -> Result<ExitStatus, ChildError>
+    ensures(result matches Error(_) || ChildProcess.complete(value = &process.*))
 {
-    if !child.state.is_open
-    {
-        return Error(internal std.process.invalid_child_error(kind = Termination));
-    }
+    try terminate_child(&process.*, mode = 1);
 
-    let terminated: std.platform.PlatformStatus = internal std.process.platform_child_terminate(
-        child = child.state.handle,
-        mode = 1,
+    return wait_for_child(&mut process.*);
+}
+
+/// Closes the pipes that nobody took. None is left afterwards, also when the platform returns an error.
+trusted internal func close_retained_pipes(pos process: &mut ChildProcess) -> Result<unit, ChildError>
+    ensures(
+        ChildInput.complete(value = &process.standard_input),
+        ChildOutput.complete(value = &process.standard_output),
+        ChildOutput.complete(value = &process.standard_error),
+    )
+{
+    let input_closed: Result<unit, std.io.IoError> = internal std.process.close_child_input(
+        &mut process.standard_input
     );
 
-    try internal std.process.child_status(terminated, kind = Termination);
+    let output_closed: Result<unit, std.io.IoError> = internal std.process.close_child_output(
+        &mut process.standard_output
+    );
 
-    return wait_for_child(&mut child.*);
-}
+    let error_closed: Result<unit, std.io.IoError> = internal std.process.close_child_output(
+        &mut process.standard_error
+    );
 
-trusted internal func close_retained_pipes(pos state: &mut ChildProcessState) -> Result<unit, ChildError>
-    ensures(
-        result matches Error(_) || state.standard_input == 0 && state.standard_output == 0 && state.standard_error == 0
-    )
-    when(state.standard_input == 0 && state.standard_output == 0 && state.standard_error == 0)
-    {
-        executes(pure, total)
-        ensures(result matches Ok(_))
-    }
-{
-    if state.standard_input == 0 && state.standard_output == 0 && state.standard_error == 0
-    {
-        return Ok(unit);
-    }
+    try internal std.process.child_result(input_closed, kind = Reaping);
+    try internal std.process.child_result(output_closed, kind = Reaping);
 
-    let (input_status, input) = close_retained_pipe(state.standard_input);
-
-    state.standard_input = input;
-
-    let (output_status, output) = close_retained_pipe(state.standard_output);
-
-    state.standard_output = output;
-
-    let (error_status, error) = close_retained_pipe(state.standard_error);
-
-    state.standard_error = error;
-
-    try internal std.process.child_status(input_status, kind = Reaping);
-    try internal std.process.child_status(output_status, kind = Reaping);
-    try internal std.process.child_status(error_status, kind = Reaping);
-
-    state.standard_input = 0;
-    state.standard_output = 0;
-    state.standard_error = 0;
-
-    return Ok(unit);
-}
-
-trusted internal func close_retained_pipe(pos handle: u64) -> (std.platform.PlatformStatus, u64)
-{
-    if handle == 0
-    {
-        return (internal std.platform.success_status(), 0);
-    }
-
-    let (status, released) = internal std.platform.resource.close(handle);
-
-    if released
-    {
-        return (status, 0);
-    }
-
-    return (status, handle);
+    return internal std.process.child_result(error_closed, kind = Reaping);
 }

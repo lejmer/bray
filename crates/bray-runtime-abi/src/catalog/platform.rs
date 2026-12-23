@@ -191,7 +191,7 @@ macro_rules! platform_role_catalog {
                 Process, [U64] -> Status, bootstrap: ()
             }
             ProcessPipeClose {
-                "Closes an owned child-process pipe owner.", 0x0304, "platform.process_pipe.close",
+                "Consumes an owned child-process pipe, also when it returns an error.", 0x0304, "platform.process_pipe.close",
                 PLATFORM_PROCESS_PIPE_CLOSE_SYMBOL = "bray_platform_process_pipe_close",
                 Process, [U64] -> Status, bootstrap: ()
             }

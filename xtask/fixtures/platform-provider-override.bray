@@ -7,6 +7,7 @@ using std.fs;
 using std.io;
 using std.io.StandardOutputWriter;
 using std.path;
+using std.process;
 using std.string;
 using std.testing;
 
@@ -202,12 +203,30 @@ async func exercise() -> i32
     assert(directory_close_calls() == 1);
 
     check_libraries();
+    check_child_pipes();
+    check_children();
     await check_standard_output();
 
     return 0;
 }
 
 const LIBRARY_CLOSE: u32 = 0;
+
+const PIPE_CLOSE: u32 = 1;
+
+const CHILD_WAIT: u32 = 2;
+
+const CHILD_TERMINATE: u32 = 3;
+
+const CHILD_REAP: u32 = 4;
+
+const CHILD_DISPOSE: u32 = 5;
+
+/// A handle whose operations succeed.
+const WORKING_HANDLE: u64 = 28672;
+
+/// A handle whose operations fail.
+const FAILING_HANDLE: u64 = 28673;
 
 @abi(c)
 @symbol(name = "resource_calls_reset")
@@ -217,7 +236,7 @@ extern trusted func resource_calls_reset()
 @abi(c)
 @symbol(name = "resource_call_count")
 extern trusted func resource_call_count(pos operation: u32) -> u32
-    requires(operation < 1)
+    requires(operation < 6)
     uses(foreign_call);
 
 func library(policy: std.dynamic.LoadPolicy) -> std.dynamic.DynamicLibrary
@@ -255,6 +274,117 @@ trusted func check_libraries()
     _ = std.testing.assert_error<unit, PanicReport>(abandoned);
 
     assert(trusted resource_call_count(LIBRARY_CLOSE) == 3);
+}
+
+trusted func child_input(handle: u64) -> std.process.ChildInput
+{
+    let mut input: std.process.ChildInput = internal std.process.empty_input();
+
+    internal std.process.adopt_input(&mut input, handle = handle);
+
+    return input;
+}
+
+trusted func check_child_pipes()
+    uses(foreign_call)
+{
+    trusted resource_calls_reset();
+
+    let mut working = child_input(handle = WORKING_HANDLE);
+
+    std.testing.assert_ok<unit, std.io.IoError>(working.close());
+
+    assert(trusted resource_call_count(PIPE_CLOSE) == 1);
+
+    let mut failing = child_input(handle = FAILING_HANDLE);
+
+    _ = std.testing.assert_error<unit, std.io.IoError>(failing.close());
+
+    // A failed close is final, so nothing closes the handle a second time.
+    assert(trusted resource_call_count(PIPE_CLOSE) == 2);
+
+    let abandoned: Result<unit, PanicReport> = catch
+    {
+        let unfinished = child_input(handle = WORKING_HANDLE);
+
+        panic("abandon an open pipe");
+    };
+
+    _ = std.testing.assert_error<unit, PanicReport>(abandoned);
+
+    assert(trusted resource_call_count(PIPE_CLOSE) == 3);
+}
+
+/// A child with this handle and three pipes, of which the last fails to close.
+trusted func child_process(handle: u64) -> std.process.ChildProcess
+{
+    let mut process: std.process.ChildProcess = internal std.process.empty_child_process();
+
+    internal std.process.adopt_child_process(
+        &mut process,
+        handle = handle,
+        input = WORKING_HANDLE,
+        output = WORKING_HANDLE,
+        error = FAILING_HANDLE,
+    );
+
+    return process;
+}
+
+trusted func check_children()
+    uses(foreign_call)
+{
+    trusted resource_calls_reset();
+
+    let mut waited = child_process(handle = WORKING_HANDLE);
+
+    // The failing pipe makes the first attempt fail. The owner still has the child, so the second one succeeds.
+    _ = std.testing.assert_error<std.process.ExitStatus, std.process.ChildError>(waited.wait());
+
+    assert(!waited.is_complete());
+    assert(trusted resource_call_count(CHILD_WAIT) == 0);
+
+    let status = std.testing.assert_ok<std.process.ExitStatus, std.process.ChildError>(waited.wait());
+
+    assert(status matches Code(7));
+    assert(trusted resource_call_count(PIPE_CLOSE) == 3);
+    assert(trusted resource_call_count(CHILD_WAIT) == 1);
+    assert(trusted resource_call_count(CHILD_REAP) == 1);
+
+    trusted resource_calls_reset();
+
+    let finished: Result<unit, PanicReport> = catch
+    {
+        let unfinished = child_process(handle = WORKING_HANDLE);
+
+        panic("abandon a running child");
+    };
+
+    _ = std.testing.assert_error<unit, PanicReport>(finished);
+
+    // The error of the pipe doesn't keep the finalizer from ending the child.
+    assert(trusted resource_call_count(PIPE_CLOSE) == 3);
+
+    assert(trusted resource_call_count(CHILD_TERMINATE) == 1);
+    assert(trusted resource_call_count(CHILD_REAP) == 1);
+    assert(trusted resource_call_count(CHILD_DISPOSE) == 0);
+
+    trusted resource_calls_reset();
+
+    let disposed: Result<unit, PanicReport> = catch
+    {
+        let unfinished = child_process(handle = FAILING_HANDLE);
+
+        panic("abandon a child that can't be ended");
+    };
+
+    _ = std.testing.assert_error<unit, PanicReport>(disposed);
+
+    // The finalizer couldn't end the child, so the destructor disposes of it.
+    assert(trusted resource_call_count(PIPE_CLOSE) == 3);
+
+    assert(trusted resource_call_count(CHILD_REAP) == 0);
+    assert(trusted resource_call_count(CHILD_DISPOSE) == 1);
 }
 
 @abi(c)

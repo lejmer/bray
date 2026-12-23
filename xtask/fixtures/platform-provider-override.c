@@ -28,11 +28,18 @@ typedef struct
     uint32_t modified_nanoseconds;
     uint32_t reserved;
 } Metadata;
+typedef struct
+{
+    uint32_t tag;
+    uint32_t reserved;
+    int64_t payload;
+} ExitStatus;
 
 _Static_assert(sizeof(Path) == 24, "path ABI layout");
 _Static_assert(sizeof(Options) == 16, "file options ABI layout");
 _Static_assert(sizeof(Metadata) == 32, "metadata ABI layout");
 _Static_assert(sizeof(Status) == 16, "status ABI layout");
+_Static_assert(sizeof(ExitStatus) == 16, "exit status ABI layout");
 
 static unsigned file_close_calls;
 static unsigned directory_close_calls;
@@ -265,10 +272,15 @@ Status bray_platform_directory_close(uint64_t handle)
     return success();
 }
 
-// The operations that the fixture counts. The Bray source has the same numbers.
+// The operations on libraries, pipes and children that the fixture counts. The Bray source has the same numbers.
 enum
 {
     LIBRARY_CLOSE,
+    PIPE_CLOSE,
+    CHILD_WAIT,
+    CHILD_TERMINATE,
+    CHILD_REAP,
+    CHILD_DISPOSE,
     RESOURCE_OPERATIONS
 };
 
@@ -307,6 +319,43 @@ Status bray_platform_dynamic_library_open_system(uint32_t identity, uint32_t pol
 Status bray_platform_dynamic_library_close(uint64_t handle)
 {
     return resource_call(LIBRARY_CLOSE, handle);
+}
+
+Status bray_platform_process_pipe_close(uint64_t handle)
+{
+    return resource_call(PIPE_CLOSE, handle);
+}
+
+Status bray_platform_child_wait(uint64_t child, uint32_t* terminal, ExitStatus* status)
+{
+    Status result = resource_call(CHILD_WAIT, child);
+
+    if (result.category != 0)
+        return result;
+
+    *terminal = 1;
+    *status = (ExitStatus){0, 0, 7};
+
+    return result;
+}
+
+Status bray_platform_child_terminate(uint64_t child, uint32_t mode)
+{
+    (void)mode;
+
+    return resource_call(CHILD_TERMINATE, child);
+}
+
+Status bray_platform_child_reap(uint64_t child, ExitStatus* status)
+{
+    (void)status;
+
+    return resource_call(CHILD_REAP, child);
+}
+
+Status bray_platform_child_dispose(uint64_t child)
+{
+    return resource_call(CHILD_DISPOSE, child);
 }
 
 static uint32_t output_writes;

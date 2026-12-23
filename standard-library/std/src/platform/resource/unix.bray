@@ -4,20 +4,20 @@ trusted internal module std.platform.resource;
 using internal std.os.unix;
 using internal std.platform;
 
-/// Closes an ordinary file or pipe descriptor and reports whether it was released.
-trusted internal func close(pos handle: u64) -> (std.platform.PlatformStatus, bool)
+/// Closes an ordinary file or pipe descriptor.
+trusted internal func close(pos handle: u64) -> std.platform.PlatformStatus
 {
     let descriptor: i32 = match internal std.platform.checked_descriptor(handle)
     {
         case Ok(value) { yield value; }
-        case Error(status) { return (status, false); }
+        case Error(status) { return status; }
     };
 
     // Linux and Darwin remove these unguarded descriptors before reporting close errors.
     if std.os.unix.close(descriptor) != 0
     {
-        return (internal std.platform.unix_error_status(), true);
+        return internal std.platform.unix_error_status();
     }
 
-    return (internal std.platform.success_status(), true);
+    return internal std.platform.success_status();
 }

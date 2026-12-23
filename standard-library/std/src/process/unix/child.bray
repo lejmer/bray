@@ -200,6 +200,7 @@ trusted internal func platform_child_wait(
     pos status: DataPointer<PlatformExitStatus>,
 ) -> std.platform.PlatformStatus
     requires(
+        trusted child_handle_live(handle = child),
         trusted core.memory.valid_write<u32>(pointer = terminal, count = 1),
         trusted core.memory.aligned_for<u32>(pointer = terminal),
         trusted core.memory.valid_write<PlatformExitStatus>(pointer = status, count = 1),
@@ -232,6 +233,7 @@ trusted internal func prepare_child_wait(
     pos status: DataPointer<PlatformExitStatus>,
 ) -> Result<PlatformExitStatus, std.platform.PlatformStatus>
     requires(
+        trusted child_handle_live(handle = child),
         trusted core.memory.valid_write<u32>(pointer = terminal, count = 1),
         trusted core.memory.aligned_for<u32>(pointer = terminal),
         trusted core.memory.valid_write<PlatformExitStatus>(pointer = status, count = 1),
@@ -274,6 +276,7 @@ trusted internal func prepare_child_wait(
 
 @abi(c)
 trusted internal func platform_child_terminate(pos child: u64, pos mode: u32) -> std.platform.PlatformStatus
+    requires(trusted child_handle_live(handle = child))
 {
     if mode > 1
     {
@@ -299,6 +302,7 @@ trusted internal func platform_child_reap(
     pos child: u64,
     pos status: DataPointer<PlatformExitStatus>,
 ) -> std.platform.PlatformStatus
+    requires(trusted child_handle_live(handle = child))
 {
     match internal std.platform.checked_descriptor(child)
     {
@@ -316,6 +320,7 @@ trusted internal func platform_child_reap(
 
 @abi(c)
 trusted internal func platform_child_dispose(pos child: u64) -> std.platform.PlatformStatus
+    requires(trusted child_handle_live(handle = child))
 {
     let process: i32 = match internal std.platform.checked_descriptor(child)
     {
