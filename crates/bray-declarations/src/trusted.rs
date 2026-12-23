@@ -338,8 +338,15 @@ mod tests {
     }
 
     fn text_at(text: &str, span: SourceSpan) -> &str {
-        let offset = |bytes| usize::try_from(bytes).expect("a test source is small");
+        let sources = source_store([text]);
+        let source = source(&sources, 0);
 
-        &text[offset(span.start().bytes())..offset(span.end().bytes())]
+        // A source knows its places once it is parsed.
+        parse_source_unit_for_test(source);
+
+        span.resolve(source)
+            .range()
+            .slice_str(text)
+            .expect("the error lies in the source")
     }
 }
