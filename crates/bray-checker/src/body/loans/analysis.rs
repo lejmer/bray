@@ -16,6 +16,7 @@ use super::super::paths::MovePaths;
 use super::super::terms::evaluates_default;
 use super::super::writes::WriteSet;
 use super::declared::{BorrowRules, InputBorrows, StoredBorrows};
+use super::ends::EmptyEnds;
 use super::handed::HandedInput;
 use super::held::{Held, HeldValue};
 use super::model::LoanId;
@@ -39,11 +40,14 @@ impl<'body> BodyLoans<'body> {
         values: &'body SemanticValueStore,
         rules: BorrowRules<'body>,
     ) -> Self {
-        let loans = Loans::new(unit, facts, values, rules);
+        let initialized = solve_forward(unit, facts, &InitializationAnalysis::new(unit, facts));
+        let mut loans = Loans::new(unit, facts, values, rules);
+
+        loans.empty_ends = EmptyEnds::new(unit, facts, &initialized);
 
         Self {
             held: solve_forward(unit, facts, &LoanAnalysis::new(unit, facts, &loans)),
-            initialized: solve_forward(unit, facts, &InitializationAnalysis::new(unit, facts)),
+            initialized,
             loans,
         }
     }
@@ -679,7 +683,7 @@ impl ForwardAnalysis for LoanAnalysis<'_> {
         state.split.union_with(&incoming.repeated(self.loans));
 
         if let Some(place) = operation.kind().ended_place() {
-            self.end_value(state, place);
+            self.end_value(state, id, place);
         }
 
         self.apply_effects(state, &incoming, |visit| operation.kind().for_each_place_effect(visit));

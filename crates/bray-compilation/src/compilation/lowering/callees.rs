@@ -125,7 +125,7 @@ impl Compilation {
     }
 
     /// Returns the receivers of the calls whose method comes from a trait view, with the type of a borrow of that view
-    /// that is as exclusive as the receiver.
+    /// that is as exclusive as the receiver, or of the view itself when the method consumes the value.
     pub(super) fn viewed_receivers(&self, mir: &MirUnit) -> Result<HashMap<MirOperand, TypeId>, FactQueryError> {
         let values = self.semantic_value_store()?;
         let mut receivers = HashMap::new();
@@ -147,17 +147,18 @@ impl Compilation {
                 continue;
             };
 
-            let type_of = |operand| values.type_data(mir.operand_type(operand).expect("a trait view has a type"));
+            let type_of = |operand| mir.operand_type(operand).expect("a trait view has a type");
+            let view = type_of(operand);
 
-            let (TypeData::Borrow { kind, .. }, TypeData::Borrow { target, .. }) =
-                (type_of(receiver), type_of(operand))
-            else {
-                panic!("a method of a trait view gets its receiver by borrow from a borrowed view");
+            let viewed = match (values.type_data(type_of(receiver)), values.type_data(view)) {
+                (TypeData::Borrow { kind, .. }, TypeData::Borrow { target, .. }) => values
+                    .intern_type(TypeData::Borrow { kind: *kind, target: *target })
+                    .map_err(FactQueryError::SemanticValueStore)?,
+                (_, TypeData::TraitView(_)) => view,
+                types => {
+                    panic!("a method of a trait view gets a borrow of the value or takes it out of its box: {types:?}")
+                }
             };
-
-            let viewed = values
-                .intern_type(TypeData::Borrow { kind: *kind, target: *target })
-                .map_err(FactQueryError::SemanticValueStore)?;
 
             receivers.insert(receiver.clone(), viewed);
         }

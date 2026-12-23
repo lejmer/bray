@@ -19,7 +19,7 @@ use crate::ExecutionCondition;
 use crate::body::dataflow::{BodyLocation, body_operation, solve_backward};
 use crate::body::dense::DenseSet;
 use crate::body::facts::BodyFacts;
-use crate::body::initialization::{InitializationAnalysis, InitializationStatus};
+use crate::body::initialization::InitializationAnalysis;
 use crate::body::liveness::{LivenessAnalysis, LivenessState};
 use crate::body::loans::{BodyLoans, EndChanges, LoanAnalysis, LoanId, LoanState, Loans};
 use crate::body::paths::MovePathId;
@@ -42,8 +42,6 @@ pub(super) struct Reach {
     exposing: HashSet<MirOperationId>,
     /// The operations that run code which may hand out what lies outside the body.
     ambient: HashSet<MirOperationId>,
-    /// The cleanups of places that hold no value there on any path.
-    idle: HashSet<MirOperationId>,
     /// The operations that release memory that a value owns when they end it, and change nothing else.
     releasing: HashSet<MirOperationId>,
 }
@@ -135,7 +133,6 @@ impl Reach {
     pub(super) fn new(unit: &MirUnit, facts: &BodyFacts, body: &BodyLoans<'_>) -> Self {
         let BodyLoans { loans, held, .. } = body;
         let analysis = LoanAnalysis::new(unit, facts, loans);
-        let idle = idle_cleanups(unit, facts, body);
         let futures = made_futures(unit, loans);
 
         let runs_code = |(id, operation): &(MirOperationId, &MirOperation)| {
@@ -146,7 +143,7 @@ impl Reach {
                     .get(id)
                     .is_some_and(|facts| facts.keeps(ExecutionProperty::Pure));
 
-            !is_pure_default && !idle.contains(id)
+            !is_pure_default && !loans.empty_ends.values.contains(id)
         };
 
         let ambient = unit
@@ -310,7 +307,6 @@ impl Reach {
             others,
             exposing,
             ambient,
-            idle,
             releasing,
         }
     }
@@ -341,11 +337,6 @@ impl Reach {
     /// Whether an operation runs code that may hand out what lies outside the body.
     pub(super) fn uses_outside(&self, operation: MirOperationId) -> bool {
         self.ambient.contains(&operation)
-    }
-
-    /// Whether an operation cleans up a place that never holds a value there.
-    pub(super) fn is_idle(&self, operation: MirOperationId) -> bool {
-        self.idle.contains(&operation)
     }
 
     /// Whether an operation releases memory that the value which it ends owns.
@@ -399,38 +390,6 @@ fn live_at_stops(unit: &MirUnit, facts: &BodyFacts, loans: &Loans<'_>) -> HashMa
     }
 
     states
-}
-
-/// Returns the cleanups of places that hold no value on any path to them.
-fn idle_cleanups(unit: &MirUnit, facts: &BodyFacts, body: &BodyLoans<'_>) -> HashSet<MirOperationId> {
-    let analysis = InitializationAnalysis::new(unit, facts);
-    let paths = facts.move_paths();
-
-    let cleaned = |id: MirOperationId| match unit.operation(id).map(MirOperation::kind) {
-        Some(MirOperationKind::Cleanup { place, .. }) => paths.exact(place.storage(), place.projections()),
-        _ => None,
-    };
-
-    let mut idle = HashSet::new();
-
-    for block in facts.order() {
-        let operations = unit.block(*block).expect("an ordered block belongs to its body").operations();
-
-        if operations.iter().all(|id| cleaned(*id).is_none()) {
-            continue;
-        }
-
-        body.initialized.replay(&analysis, unit, *block, |location, state| {
-            if let BodyLocation::Operation(id) = location
-                && let Some(path) = cleaned(id)
-                && state.status(paths, path) == InitializationStatus::Uninitialized
-            {
-                idle.insert(id);
-            }
-        });
-    }
-
-    idle
 }
 
 /// Returns the borrow of its receiver that the call of a destructor gets, when the destructor promises something about

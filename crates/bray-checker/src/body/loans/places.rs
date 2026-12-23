@@ -14,6 +14,7 @@ use super::super::apart::selects_elements;
 use super::super::dense::{DenseIndex, DenseSet};
 use super::super::facts::BodyFacts;
 use super::declared::{BorrowRules, InputBorrows, SharedChanges, StoredBorrows};
+use super::ends::EmptyEnds;
 use super::model::{Loan, LoanId, LoanOrigin};
 use super::parts::{CallPart, Parts};
 use super::rows::{PlaceRows, Rows, array_position};
@@ -60,6 +61,8 @@ pub struct Loans<'body> {
     /// The loans of the references behind a borrow in an input that have loans of their own.
     pub(super) behind: Range<usize>,
     borrowed: HashMap<MirStorageId, Box<[LoanId]>>,
+    /// The ends of places that hold no value there.
+    pub(in crate::body) empty_ends: EmptyEnds,
     /// The storages and values that can hold borrows, and their parts.
     pub(super) rows: Rows,
 }
@@ -292,6 +295,7 @@ impl<'body> Loans<'body> {
                 .into_iter()
                 .map(|(storage, loans)| (storage, loans.into_boxed_slice()))
                 .collect(),
+            empty_ends: EmptyEnds::default(),
             rows,
         }
     }
