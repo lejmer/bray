@@ -317,6 +317,16 @@ macro_rules! runtime_role_catalog {
                 capabilities: [],
                 effects: [EstablishRootRun, ExecuteCallbackRoot]
             }
+            UnattachedRootExecution {
+                "Execute one synchronous entry callback behind the product panic boundary without attaching its thread.", "unattached_root_execution",
+                native: (UNATTACHED_ROOT_EXECUTION_SYMBOL = "bray_runtime_unattached_root_execution", [Pointer, Usize, Pointer] -> U32),
+                service: Report,
+                call_hook: (),
+                compiler: Bray [] -> Void,
+                owner: Bootstrap, availability: All, bootstrap: ("entry.unattached_root"), host_control: false,
+                capabilities: [],
+                effects: [EstablishRootRun, ExecuteCallbackRoot]
+            }
             ForeignCallbackExecution {
                 "Execute one foreign callback behind a thread-entry and panic boundary.", "foreign_callback_execution",
                 native: (FOREIGN_CALLBACK_EXECUTION_SYMBOL = "bray_runtime_foreign_callback_execution", [Pointer, Usize, Pointer] -> U32),
@@ -1309,7 +1319,7 @@ macro_rules! runtime_role_catalog {
             CurrentRunCancellationObservation {
                 "Observe cancellation requested for the current run.", "current_run_cancellation_observation",
                 native: (CURRENT_RUN_CANCELLATION_OBSERVATION_SYMBOL = "bray_runtime_current_run_cancellation_observation", [] -> U8),
-                service: Host,
+                service: Report,
                 call_hook: (),
                 compiler: Bray [] -> Bool,
                 owner: Bootstrap, availability: All, bootstrap: ("entry.control.observe"), host_control: false,
@@ -1319,7 +1329,7 @@ macro_rules! runtime_role_catalog {
             CleanupShieldEnter {
                 "Defer cancellation delivery during current-run cleanup.", "cleanup_shield_enter",
                 native: (CLEANUP_SHIELD_ENTER_SYMBOL = "bray_runtime_cleanup_shield_enter", [] -> Void),
-                service: Host,
+                service: Report,
                 call_hook: (),
                 compiler: Bray [] -> Void,
                 owner: Bootstrap, availability: All, bootstrap: ("entry.control.enter_cleanup"), host_control: false,
@@ -1329,7 +1339,7 @@ macro_rules! runtime_role_catalog {
             CleanupShieldLeave {
                 "Restore current-run cancellation delivery after cleanup.", "cleanup_shield_leave",
                 native: (CLEANUP_SHIELD_LEAVE_SYMBOL = "bray_runtime_cleanup_shield_leave", [] -> Void),
-                service: Host,
+                service: Report,
                 call_hook: (),
                 compiler: Bray [] -> Void,
                 owner: Bootstrap, availability: All, bootstrap: ("entry.control.leave_cleanup"), host_control: false,
@@ -1339,7 +1349,7 @@ macro_rules! runtime_role_catalog {
             BlockingAnnouncement {
                 "Announce that the current thread starts or stops blocking, so that another thread continues its tasks.", "blocking_announcement",
                 native: (BLOCKING_ANNOUNCEMENT_SYMBOL = "bray_runtime_blocking_announcement", [U8] -> Void),
-                service: Host,
+                service: Report,
                 call_hook: (BlockingAnnouncement),
                 compiler: Bray [Bool] -> Void,
                 owner: Bootstrap, availability: All, bootstrap: ("entry.control.announce_blocking"), host_control: false,
@@ -1515,7 +1525,7 @@ macro_rules! runtime_role_catalog {
             PanicReporting {
                 "Report and resolve one root panic payload.", "panic_reporting",
                 native: (PANIC_REPORTING_SYMBOL = "bray_runtime_panic_reporting", [PanicReportPointer] -> U32),
-                service: Host,
+                service: Report,
                 call_hook: (NativeThreadPanicReporting),
                 compiler: Bray [PanicReport] -> U32,
                 owner: Bootstrap, availability: All, bootstrap: ("panic_reporting"), host_control: true,
@@ -1525,7 +1535,7 @@ macro_rules! runtime_role_catalog {
             PanicReportDestruction {
                 "Destroy one handled panic report without reporting it.", "panic_report_destruction",
                 native: (PANIC_REPORT_DESTRUCTION_SYMBOL = "bray_runtime_panic_report_destruction", [PanicReportPointer] -> U32),
-                service: Host,
+                service: Report,
                 call_hook: (),
                 compiler: Bray [PanicReport] -> U32,
                 owner: Bootstrap, availability: All, bootstrap: ("panic_report_destruction"), host_control: false,
@@ -1591,7 +1601,7 @@ macro_rules! runtime_role_catalog {
             OutgoingAdmission {
                 "Reserve local outgoing records before accepting an owner.", "outgoing_admission",
                 native: (OUTGOING_ADMISSION_SYMBOL = "bray_runtime_outgoing_admission", [Pointer, Pointer] -> Void),
-                service: Host,
+                service: Report,
                 call_hook: (),
                 compiler: C [Pointer, Pointer] -> Void,
                 owner: Host, availability: All, bootstrap: ("outgoing.admission"), host_control: false,
@@ -1601,7 +1611,7 @@ macro_rules! runtime_role_catalog {
             OutgoingDischarge {
                 "Discharge a consumed owner without reclaiming transferred records.", "outgoing_discharge",
                 native: (OUTGOING_DISCHARGE_SYMBOL = "bray_runtime_outgoing_discharge", [Pointer] -> Void),
-                service: Host,
+                service: Report,
                 call_hook: (),
                 compiler: C [Pointer] -> Void,
                 owner: Host, availability: All, bootstrap: ("outgoing.discharge"), host_control: false,
@@ -1611,7 +1621,7 @@ macro_rules! runtime_role_catalog {
             OutgoingActivation {
                 "Activate an admitted outgoing record before entering a local cleanup action.", "outgoing_activation",
                 native: (OUTGOING_ACTIVATION_SYMBOL = "bray_runtime_outgoing_activation", [Pointer, Pointer] -> Usize),
-                service: Host,
+                service: Report,
                 call_hook: (),
                 compiler: C [Pointer, Pointer] -> Usize,
                 owner: Host, availability: All, bootstrap: ("outgoing.activation"), host_control: false,
@@ -1621,7 +1631,7 @@ macro_rules! runtime_role_catalog {
             OutgoingRetirement {
                 "Retire an action record or transfer it with its outgoing report.", "outgoing_retirement",
                 native: (OUTGOING_RETIREMENT_SYMBOL = "bray_runtime_outgoing_retirement", [Usize, Pointer, Pointer] -> Void),
-                service: Host,
+                service: Report,
                 call_hook: (),
                 compiler: C [Usize, Pointer, Pointer] -> Void,
                 owner: Host, availability: All, bootstrap: ("outgoing.retirement"), host_control: false,
@@ -1631,7 +1641,7 @@ macro_rules! runtime_role_catalog {
             PanicReportSuppression {
                 "Attach an owned cleanup incident to the primary panic report in place and empty the incident slot.", "panic_report_suppression",
                 native: (PANIC_REPORT_SUPPRESSION_SYMBOL = "bray_runtime_panic_report_suppression", [PanicReportPointer, PanicReportPointer] -> Void),
-                service: Host,
+                service: Report,
                 call_hook: (),
                 compiler: Bray [Pointer, Pointer] -> Void,
                 owner: Host, availability: All, bootstrap: ("panic_report_suppression"), host_control: false,
@@ -1641,7 +1651,7 @@ macro_rules! runtime_role_catalog {
             EntryFailureReporting {
                 "Report one recoverable entrypoint failure value before host resolution.", "entry_failure_reporting",
                 native: (ENTRY_FAILURE_REPORTING_SYMBOL = "bray_runtime_entry_failure_reporting", [Usize, Usize] -> U32),
-                service: Host,
+                service: Report,
                 call_hook: (),
                 compiler: Bray [] -> Void,
                 owner: Bootstrap, availability: All, bootstrap: ("report.output.entry_failure"), host_control: true,
@@ -1665,6 +1675,15 @@ macro_rules! runtime_role_catalog {
                 owner: TestHost, availability: Test, bootstrap: (), host_control: false,
                 capabilities: [],
                 effects: []
+            }
+            ReportShutdown {
+                "Return the report storage of a program that formed no host.", "report_shutdown",
+                native: (REPORT_SHUTDOWN_SYMBOL = "bray_runtime_report_shutdown", [] -> U32),
+                call_hook: (),
+                compiler: C [] -> U32,
+                owner: Bootstrap, availability: All, bootstrap: ("report_shutdown"), host_control: false,
+                capabilities: [],
+                effects: [StructuredShutdown]
             }
             StructuredShutdown {
                 "Shut runtime and product-host infrastructure down in checked order.", "structured_shutdown",
@@ -1723,7 +1742,7 @@ macro_rules! runtime_role_catalog {
             PanicPropagation {
                 "Report and terminate an uncaught native-boundary failure.", "panic_propagation",
                 native: (PANIC_PROPAGATION_SYMBOL = "bray_runtime_panic_propagation", [PanicReportPointer] -> Never),
-                service: Host,
+                service: Report,
                 call_hook: (),
                 compiler: Bray [PanicReport] -> Void,
                 owner: Bootstrap, availability: All, bootstrap: ("panic_propagation"), host_control: false,

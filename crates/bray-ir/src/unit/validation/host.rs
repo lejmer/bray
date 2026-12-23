@@ -69,15 +69,7 @@ pub(super) fn validate_host_operation(
                     .about(MirValidationSubject::HostEntry(entry.slot())));
             }
 
-            let role = if *execution == bray_runtime_interface::RootExecution::Synchronous
-                && host.requirements().requires_role(RuntimeAbiRole::SynchronousRootExecution)
-            {
-                RuntimeAbiRole::SynchronousRootExecution
-            } else {
-                RuntimeAbiRole::RootExecution
-            };
-
-            validate_runtime_role(unit, *runtime, role, site)
+            validate_runtime_role(unit, *runtime, host.requirements().root_role(*execution), site)
         }
         MirHostOperation::ObserveRootTerminal { entry, runtime } => {
             host.entry(*entry).ok_or_else(|| unknown_entry(*entry))?;
@@ -114,7 +106,7 @@ pub(super) fn validate_host_operation(
                 validate_runtime_role(unit, *execution, RuntimeAbiRole::ExecutionShutdown, site)?;
             }
 
-            validate_runtime_role(unit, *runtime, RuntimeAbiRole::StructuredShutdown, site)
+            validate_runtime_role(unit, *runtime, host.requirements().shutdown_role(), site)
         }
     }
 }

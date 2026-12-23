@@ -129,13 +129,7 @@ pub fn lower_executable_host(input: ExecutableHostLoweringInput) -> Result<MirUn
 
         let execution = contract_entry.root();
 
-        let root_role = if execution == bray_runtime_interface::RootExecution::Synchronous
-            && contract.requirements().requires_role(RuntimeAbiRole::SynchronousRootExecution)
-        {
-            RuntimeAbiRole::SynchronousRootExecution
-        } else {
-            RuntimeAbiRole::RootExecution
-        };
+        let root_role = contract.requirements().root_role(execution);
 
         let entry_error = match contract_entry.result() {
             bray_runtime_interface::ExecutableEntryResult::Fallible { error, .. } => Some(error),
@@ -193,7 +187,7 @@ pub fn lower_executable_host(input: ExecutableHostLoweringInput) -> Result<MirUn
                 .requirements()
                 .requires_role(RuntimeAbiRole::ExecutionShutdown)
                 .then(|| runtime_reference(RuntimeAbiRole::ExecutionShutdown, runtime_abi)),
-            runtime: runtime_reference(RuntimeAbiRole::StructuredShutdown, runtime_abi),
+            runtime: runtime_reference(contract.requirements().shutdown_role(), runtime_abi),
         }),
         None,
     )?;

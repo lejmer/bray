@@ -86,7 +86,8 @@ owning runtime components and their dependencies. Unselected archives need not b
 
 Host, scheduler, cancellation, event, and observation support have separate retention boundaries. Test products select a
 coherent test-host adapter, while ordinary adapters have no test protocol dependency. Synchronous host cleanup and
-native-thread support do not require an async scheduler. A product with no runtime demand has no runtime selection.
+native-thread support do not require an async scheduler. A synchronous product that only reports failures runs its entry
+behind the same panic boundary without forming a host. A product with no runtime demand has no runtime selection.
 
 Optional service operation bindings live with their retained service domains. Common root driving and cleanup use
 those bindings without statically reaching concrete worker or timer policy. Forming a demanded service selects its

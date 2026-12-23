@@ -21,6 +21,14 @@ unsafe extern "C" {
         destination: usize,
         outcome: &mut RunOutcome,
     ) -> u32;
+
+    safe fn bray_runtime_unattached_root_execution(
+        callback: extern "C" fn(usize, *mut RunOutcome, *mut ()),
+        destination: usize,
+        outcome: &mut RunOutcome,
+    ) -> u32;
+
+    safe fn bray_runtime_report_shutdown() -> u32;
 }
 
 extern "C" fn root(destination: usize, outcome: *mut RunOutcome, _: *mut ()) {
@@ -45,6 +53,16 @@ fn main() {
 
     for _ in 0..1_000 {
         assert_eq!(bray_runtime_synchronous_root_execution(root, 17, &mut outcome), 0);
+    }
+
+    // The shutdown returns the report pool, so the next entry has to admit its records again.
+    for _ in 0..2 {
+        outcome.payload = 4;
+
+        assert_eq!(bray_runtime_unattached_root_execution(root, 17, &mut outcome), 0);
+        assert!(outcome.state == RunState::COMPLETED);
+        assert_eq!(outcome.payload, 17);
+        assert_eq!(bray_runtime_report_shutdown(), 0);
     }
 
     let begin = std::time::Instant::now();

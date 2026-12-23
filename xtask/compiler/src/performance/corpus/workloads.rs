@@ -447,6 +447,9 @@ func main()
                 "bray_platform_standard_output_unlock",
             ],
             forbidden_symbols: &[
+                // Writing text needs no host, so the program must not attach its thread to one.
+                "bray_runtime_synchronous_root_execution",
+                "bray_runtime_structured_shutdown",
                 "bray_runtime_foreign_callback_execution",
                 "bray_platform_standard_input_read",
                 "bray_platform_file_read",
@@ -731,6 +734,8 @@ func main()
         retention: RetentionContract {
             required_symbols: &[],
             forbidden_symbols: &[
+                "bray_runtime_synchronous_root_execution",
+                "bray_runtime_structured_shutdown",
                 "bray_platform_context_argument",
                 "bray_platform_context_argument_count",
                 "bray_platform_context_environment_entry",

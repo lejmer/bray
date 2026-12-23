@@ -156,22 +156,35 @@ impl Compilation {
             }
         }
 
-        let synchronous_host_runtime = entries.iter().any(|entry| entry.root() == RootExecution::Synchronous)
-            && (kind == ProductKind::Test
-                || runtime_roles
-                    .iter()
-                    .any(|role| role.service_class() == Some(RuntimeServiceClass::Host))
+        if entries.iter().any(|entry| entry.root() == RootExecution::Synchronous) {
+            let class = runtime_roles.iter().filter_map(|role| role.service_class()).max();
+
+            // Only a program that uses its host attaches the entry thread and shuts the host down afterwards.
+            let attached = kind == ProductKind::Test || class > Some(RuntimeServiceClass::Report);
+
+            let reporting = class.is_some()
                 || entries
                     .iter()
-                    .any(|entry| matches!(entry.result(), ExecutableEntryResult::Fallible { .. })));
+                    .any(|entry| matches!(entry.result(), ExecutableEntryResult::Fallible { .. }));
 
-        if synchronous_host_runtime {
-            runtime_roles.extend([
-                RuntimeAbiRole::SynchronousRootExecution,
-                RuntimeAbiRole::PanicReporting,
-                RuntimeAbiRole::EntryFailureReporting,
-                RuntimeAbiRole::StructuredShutdown,
-            ]);
+            if attached {
+                runtime_roles.extend([
+                    RuntimeAbiRole::SynchronousRootExecution,
+                    RuntimeAbiRole::StructuredShutdown,
+                ]);
+            } else if reporting {
+                runtime_roles.extend([
+                    RuntimeAbiRole::UnattachedRootExecution,
+                    RuntimeAbiRole::ReportShutdown,
+                ]);
+            }
+
+            if attached || reporting {
+                runtime_roles.extend([
+                    RuntimeAbiRole::PanicReporting,
+                    RuntimeAbiRole::EntryFailureReporting,
+                ]);
+            }
         }
 
         let mut capabilities: BTreeSet<_> = required_capabilities.into_iter().collect();
@@ -195,6 +208,7 @@ impl Compilation {
             self.product_runtime_requirements(runtime, target, &runtime_roles, capabilities, reachability)?;
 
         let requires_runtime = requirements.requires_implementation();
+        let root_role = requirements.root_role(RootExecution::Synchronous);
 
         let native_entry = BinarySymbolName::try_new("main").expect("executable native entry name must be valid");
 
@@ -214,12 +228,6 @@ impl Compilation {
         if let Some(runtime) = runtime_contract.filter(|_| requires_runtime) {
             builder.select_runtime(runtime.clone());
         }
-
-        let root_role = if runtime_roles.contains(&RuntimeAbiRole::SynchronousRootExecution) {
-            RuntimeAbiRole::SynchronousRootExecution
-        } else {
-            RuntimeAbiRole::RootExecution
-        };
 
         for role in std::iter::once(root_role)
             .chain(RuntimeAbiRole::host_controls())

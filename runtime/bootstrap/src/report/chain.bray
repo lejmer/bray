@@ -88,7 +88,7 @@ trusted internal func admit(pos count: usize) -> Owner
 trusted internal func invoke(
     pos attachment: &bray.runtime.bootstrap.host.attachment.Owner,
     pos scope: &bray.runtime.bootstrap.execution.EntryScope,
-    pos mut owner: Owner,
+    pos owner: Owner,
     pos callback: bray.runtime.bootstrap.entry.Callback,
     pos context: usize,
     pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
@@ -104,13 +104,24 @@ trusted internal func invoke(
         trusted bray.runtime.bootstrap.host.attachment.acquired(owner = attachment),
         trusted bray.runtime.bootstrap.execution.entry_scope_owned(owner = scope)
     )
-    uses(raw_memory, foreign_call)
 {
     if scope.status != bray.runtime.bootstrap.STATUS_SUCCESS
     {
         return scope.status;
     }
 
+    return trusted run(owner, callback, context, outcome);
+}
+
+trusted internal func run(
+    pos mut owner: Owner,
+    pos callback: bray.runtime.bootstrap.entry.Callback,
+    pos context: usize,
+    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+) -> u32
+    requires(trusted owned(owner = &owner), trusted bray.runtime.bootstrap.entry.native_entry())
+    uses(raw_memory, foreign_call)
+{
     let permit = trusted lambda(pos owner: &Owner)
         requires(trusted owned(owner = owner))
         ensures(trusted bray.runtime.bootstrap.pool.protocol_access())
