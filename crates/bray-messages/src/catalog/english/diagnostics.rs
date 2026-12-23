@@ -1110,9 +1110,27 @@ const CHECKING_MISSING_MUTATION_AUTHORITY: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::StorageAccess),
 ];
 
+const CHECKING_ABSENT_VALUE_WITHOUT_NULLABLE_TYPE: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("a value of type "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ExpectedType),
+    MessageTemplatePart::Text(" can't be `none`"),
+];
+
+const NOTE_NULLABLE_TYPE_REQUIRED: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("Only a type with `?` can be `none`. Write "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ExpectedType),
+    MessageTemplatePart::Text(" as the type when the value can be missing."),
+];
+
+const NOTE_TEST_ENTRY_REQUIREMENTS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Nothing calls a test function with values. Write it without parameters and without a result type, or with the result type `Result<unit, E>`. It can be `async`.",
+)];
+
 const CHECKING_UNSIZED_VALUE: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("value without a fixed size: "),
-    MessageTemplatePart::Arg(DiagnosticArgName::StorageAccess),
+    MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
+    MessageTemplatePart::Text(" has the type "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+    MessageTemplatePart::Text(", which has no fixed size"),
 ];
 
 const CHECKING_MISSING_STORAGE_OWNERSHIP: &[MessageTemplatePart] = &[
@@ -1378,7 +1396,7 @@ const CHECKING_ENTRYPOINT_NOT_ALLOWED: &[MessageTemplatePart] = &[
 ];
 
 const CHECKING_MISSING_ENTRYPOINT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "executable product requires an entry point",
+    "a program needs a function to start with",
 )];
 
 const CHECKING_DUPLICATE_ENTRYPOINT: &[MessageTemplatePart] = &[
@@ -1387,25 +1405,21 @@ const CHECKING_DUPLICATE_ENTRYPOINT: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" entry points"),
 ];
 
-const CHECKING_ENTRY_CANNOT_BE_GENERIC: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("product entry function declares "),
-    MessageTemplatePart::Arg(DiagnosticArgName::ActualCount),
-    MessageTemplatePart::Text(" generic parameters"),
-];
+const CHECKING_ENTRY_CANNOT_BE_GENERIC: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "an entry function can't have generic parameters",
+)];
 
-const CHECKING_ENTRY_CANNOT_TAKE_PARAMETERS: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("product entry function requires "),
-    MessageTemplatePart::Arg(DiagnosticArgName::ActualCount),
-    MessageTemplatePart::Text(" caller-supplied parameters"),
-];
+const CHECKING_ENTRY_CANNOT_TAKE_PARAMETERS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "an entry function can't have parameters",
+)];
 
 const CHECKING_INVALID_ENTRYPOINT_RESULT: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("entry point has unsupported result type "),
+    MessageTemplatePart::Text("an entry function can't return "),
     MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
 ];
 
 const CHECKING_INVALID_TEST_RESULT: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("test entry has unsupported result type "),
+    MessageTemplatePart::Text("a test function can't return "),
     MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
 ];
 
@@ -1429,11 +1443,11 @@ const CHECKING_DUPLICATE_TEST_IDENTITY: &[MessageTemplatePart] = &[
 ];
 
 const CHECKING_ENTRY_CANNOT_BE_CONSTANT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "product entry function cannot be constant",
+    "an entry function can't be `const`",
 )];
 
 const CHECKING_ENTRY_CANNOT_REQUIRE_TRUST: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "product entry function requires a trusted caller",
+    "an entry function can't require a trusted condition from its caller",
 )];
 
 const CHECKING_EXPORT_DEPENDS_ON_INTERNAL_DECLARATION: &[MessageTemplatePart] = &[
@@ -2104,7 +2118,7 @@ const NOTE_ASYNCHRONOUS_CALLABLE_REQUIRED: &[MessageTemplatePart] = &[MessageTem
 )];
 
 const NOTE_EXECUTABLE_ENTRYPOINT_REQUIRED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "declare one valid module-level main function or mark one function with @entrypoint",
+    "Declare one function `main` in a module, such as `func main()`, or mark the function that starts the program with `@entrypoint`.",
 )];
 
 const NOTE_ENTRYPOINT_DIRECTIVE_REQUIRES_EXECUTABLE_PRODUCT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2112,7 +2126,7 @@ const NOTE_ENTRYPOINT_DIRECTIVE_REQUIRES_EXECUTABLE_PRODUCT: &[MessageTemplatePa
 )];
 
 const NOTE_PRODUCT_ENTRY_REQUIREMENTS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "use a non-generic, non-constant function without parameters or trusted caller requirements and with a supported result type",
+    "Nothing calls an entry function with values. Write it as `func main()`, or with the result type `i32` or `Result<unit, E>`. It can be `async`.",
 )];
 
 const NOTE_TEST_DIRECTIVE_REQUIREMENTS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2542,6 +2556,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::WriteThroughBorrow
         | DiagnosticNoteKind::TakeOwnershipOrCopy
         | DiagnosticNoteKind::BorrowUnsizedStorage
+        | DiagnosticNoteKind::NullableTypeRequired
         | DiagnosticNoteKind::CheckActiveVariant
         | DiagnosticNoteKind::CheckValuePresence
         | DiagnosticNoteKind::FinishBeforeSynchronousEnd
@@ -2672,6 +2687,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ExecutableEntrypointRequired
         | DiagnosticNoteKind::EntrypointDirectiveRequiresExecutableProduct
         | DiagnosticNoteKind::ProductEntryRequirements
+        | DiagnosticNoteKind::TestEntryRequirements
         | DiagnosticNoteKind::TestDirectiveRequirements
         | DiagnosticNoteKind::UniqueTestIdentityRequired
         | DiagnosticNoteKind::PublicDependencyRequired
@@ -3043,6 +3059,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingMissingMutationAuthority => MessageTemplate::new(CHECKING_MISSING_MUTATION_AUTHORITY),
         DiagnosticKind::CheckingMissingStorageOwnership => MessageTemplate::new(CHECKING_MISSING_STORAGE_OWNERSHIP),
         DiagnosticKind::CheckingUnsizedValue => MessageTemplate::new(CHECKING_UNSIZED_VALUE),
+        DiagnosticKind::CheckingAbsentValueWithoutNullableType => {
+            MessageTemplate::new(CHECKING_ABSENT_VALUE_WITHOUT_NULLABLE_TYPE)
+        }
         DiagnosticKind::CheckingInactiveUnionPayload => MessageTemplate::new(CHECKING_INACTIVE_UNION_PAYLOAD),
         DiagnosticKind::CheckingAbsentNullableValue => MessageTemplate::new(CHECKING_ABSENT_NULLABLE_VALUE),
         DiagnosticKind::CheckingEscapingStorageDependency => MessageTemplate::new(CHECKING_ESCAPING_STORAGE_DEPENDENCY),
@@ -3690,6 +3709,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             MessageTemplate::new(NOTE_ENTRYPOINT_DIRECTIVE_REQUIRES_EXECUTABLE_PRODUCT)
         }
         DiagnosticNoteKind::ProductEntryRequirements => MessageTemplate::new(NOTE_PRODUCT_ENTRY_REQUIREMENTS),
+        DiagnosticNoteKind::TestEntryRequirements => MessageTemplate::new(NOTE_TEST_ENTRY_REQUIREMENTS),
         DiagnosticNoteKind::TestDirectiveRequirements => MessageTemplate::new(NOTE_TEST_DIRECTIVE_REQUIREMENTS),
         DiagnosticNoteKind::UniqueTestIdentityRequired => MessageTemplate::new(NOTE_UNIQUE_TEST_IDENTITY_REQUIRED),
         DiagnosticNoteKind::PublicDependencyRequired => MessageTemplate::new(NOTE_PUBLIC_DEPENDENCY_REQUIRED),
@@ -3752,6 +3772,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::WriteThroughBorrow => MessageTemplate::new(NOTE_WRITE_THROUGH_BORROW),
         DiagnosticNoteKind::TakeOwnershipOrCopy => MessageTemplate::new(NOTE_TAKE_OWNERSHIP_OR_COPY),
         DiagnosticNoteKind::BorrowUnsizedStorage => MessageTemplate::new(NOTE_BORROW_UNSIZED_STORAGE),
+        DiagnosticNoteKind::NullableTypeRequired => MessageTemplate::new(NOTE_NULLABLE_TYPE_REQUIRED),
         DiagnosticNoteKind::CheckActiveVariant => MessageTemplate::new(NOTE_CHECK_ACTIVE_VARIANT),
         DiagnosticNoteKind::CheckValuePresence => MessageTemplate::new(NOTE_CHECK_VALUE_PRESENCE),
         DiagnosticNoteKind::FinishBeforeSynchronousEnd => MessageTemplate::new(NOTE_FINISH_BEFORE_SYNCHRONOUS_END),

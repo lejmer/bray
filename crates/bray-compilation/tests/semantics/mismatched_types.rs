@@ -295,3 +295,66 @@ fn a_function_that_only_promises_more_than_its_place_can_be_converted() {
         assert_eq!(notes, expected, "{lambda}");
     }
 }
+
+#[test]
+fn none_needs_a_place_whose_type_can_be_absent() {
+    assert_messages(
+        r#"
+            func returned() -> usize { return none; }
+
+            func local(pos flag: bool, pos place: &mut usize)
+            {
+                let count: usize = none;
+                let borrowed: &usize = none;
+                let chosen: usize = if flag { yield none; } else { yield none; };
+                let pair: (usize, usize) = (1, none);
+                let list: [bool; 2] = [true, none];
+                let holder = Holder { count = none, flag = true };
+
+                place.* = none;
+                takes(none);
+            }
+
+            func takes(pos count: usize) {}
+
+            func generic<T>() -> T { return none; }
+        "#,
+        &[
+            ("none", "a value of type usize can't be `none`"),
+            ("none", "a value of type usize can't be `none`"),
+            ("none", "a value of type &usize can't be `none`"),
+            ("none", "a value of type usize can't be `none`"),
+            ("none", "a value of type usize can't be `none`"),
+            ("none", "a value of type usize can't be `none`"),
+            ("none", "a value of type bool can't be `none`"),
+            ("none", "a value of type usize can't be `none`"),
+            ("none", "a value of type usize can't be `none`"),
+            ("none", "a value of type usize can't be `none`"),
+            ("none", "a value of type T can't be `none`"),
+        ],
+    );
+}
+
+#[test]
+fn the_error_about_none_says_which_type_can_be_absent() {
+    let compilation = compilation("module app; func run() { let count: &usize = none; }");
+    let diagnostics = compilation.check_diagnostics();
+
+    assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingAbsentValueWithoutNullableType);
+
+    let error = diagnostics.errors().next().expect("the program has an error");
+    let rendered = DiagnosticRenderer::english().render(error);
+
+    assert_eq!(
+        rendered.notes()[0].message(),
+        "Only a type with `?` can be `none`. Write (&usize)? as the type when the value can be missing."
+    );
+}
+
+#[test]
+fn none_adds_no_error_when_the_type_of_its_place_has_one() {
+    let compilation = compilation("module app; func run() { let count: Missing = none; }");
+    let errors = compilation.check_diagnostics().errors().map(|error| error.kind());
+
+    assert_eq!(Vec::from_iter(errors), [DiagnosticKind::BindingUnresolvedName]);
+}

@@ -7,6 +7,7 @@ use bray_diagnostics::{
 };
 
 use crate::diagnostic::{expression_category, expression_snippet, expression_span};
+use crate::type_representation::is_unsized;
 use crate::{CheckerRequestContext, CheckerUnitView};
 
 /// Reports each expression whose type nothing decides. The declarations of the variables that `untyped_names` name have an
@@ -58,6 +59,13 @@ pub(super) fn add_unresolved_diagnostics<C>(
         has_reported_error.remove(expression);
     }
 
+    // Storage planning reports each argument without a fixed size, which leaves its call without a type.
+    let is_unsized_argument = |expression| {
+        results
+            .iter()
+            .any(|(result, ty)| *result == expression && is_unsized(request.semantic_values(), ty.ty()))
+    };
+
     has_reported_error.extend(untyped_names);
 
     // A part with an error leaves the whole without a type, and so on outwards.
@@ -81,6 +89,7 @@ pub(super) fn add_unresolved_diagnostics<C>(
             || call_of(request, expression).is_some_and(|call| {
                 call.arguments().iter().map(|argument| argument.expression()).any(|argument| {
                     has_reported_error.contains(&argument)
+                        || is_unsized_argument(argument)
                         || wholes.contains(&argument)
                         || reportable.contains(&argument)
                         || is_unknown_variant(argument)

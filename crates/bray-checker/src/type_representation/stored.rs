@@ -5,6 +5,11 @@ use bray_diagnostics::{
 use bray_source::SourceSpan;
 use bray_symbols::{SemanticValueStore, TypeData, TypeId};
 
+/// Whether a type is a slice or a trait view, which has no fixed size.
+pub(crate) fn is_unsized(values: &SemanticValueStore, ty: TypeId) -> bool {
+    matches!(values.type_data(ty), TypeData::Slice(_) | TypeData::TraitView(_))
+}
+
 /// Returns why no place can hold a value of a type: the type is or contains a slice or a trait view, whose size is only
 /// known behind a borrow or a box. The fields of named types are checked where those types are declared.
 pub fn stored_type_problem(values: &SemanticValueStore, ty: TypeId) -> Option<DiagnosticStoredTypeProblem> {
