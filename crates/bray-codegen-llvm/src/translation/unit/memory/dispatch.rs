@@ -617,7 +617,10 @@ mod tests {
         assert_eq!(after_deallocations.len(), 4);
 
         for next in after_deallocations {
-            assert!(!next.contains("outcome"), "freeing memory never fails, but its outcome is read: {next}");
+            assert!(
+                !next.contains("outcome"),
+                "freeing memory never fails, but its outcome is read: {next}"
+            );
         }
 
         assert!(
