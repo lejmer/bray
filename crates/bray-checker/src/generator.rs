@@ -1,11 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    BoundBlockItem, BoundExpression, BoundReferenceTarget, BoundStructuredExpressionKind, CheckedExpressionSemantics,
-    SemanticSelection,
+    BoundBlockItem, BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundStructuredExpressionKind,
+    CheckedExpressionSemantics, SemanticSelection,
 };
 use bray_compiler_known::{ImplementationHook, RepresentationRole};
-use bray_symbols::{BorrowKind, TypeData};
+use bray_symbols::{AnyLocalSymbolId, BorrowKind, LocalBindingSymbolId, TypeData};
 
 use crate::{CheckerRequestContext, CheckerUnitView};
 
@@ -88,7 +88,7 @@ pub fn generator_observations<C: CheckerRequestContext + ?Sized>(
                 break;
             };
 
-            let BoundReferenceTarget::Local(bray_symbols::AnyLocalSymbolId::Binding(binding)) = name.target() else {
+            let BoundReferenceTarget::Local(AnyLocalSymbolId::Binding(binding)) = name.target() else {
                 break;
             };
 
@@ -108,6 +108,7 @@ pub fn generator_observations<C: CheckerRequestContext + ?Sized>(
     // A fold observes a generator it consumes, or one it reads through a shared borrow.
     let mut observed = BTreeSet::new();
     let mut folds = BTreeMap::new();
+    let mut moved = initializers.values().copied().collect::<Vec<_>>();
 
     for (id, expression) in request.unit().tree().expressions() {
         let BoundExpression::Structured(fold) = expression else {
@@ -158,8 +159,21 @@ pub fn generator_observations<C: CheckerRequestContext + ?Sized>(
         if let Some(producer) = aliases.get(&alias) {
             observed.extend([(id, source), (source, alias)]);
             folds.insert(id, *producer);
+
+            if alias == source {
+                moved.push(source);
+            }
         }
     }
+
+    // A generator whose binding is used again after a move keeps its storage, so that the use is an error.
+    invalid.extend(
+        moved
+            .into_iter()
+            .filter_map(|moved| Some((moved, *aliases.get(&moved)?)))
+            .filter(|(moved, _)| !is_only_use(request, &initializers, *moved))
+            .map(|(_, producer)| producer),
+    );
 
     for (id, expression) in request.unit().tree().expressions() {
         for child in expression.child_expressions() {
@@ -209,4 +223,56 @@ pub fn generator_observations<C: CheckerRequestContext + ?Sized>(
         .collect();
 
     bray_bound_tree::GeneratorObservations::from_checked_parts(aliases, bindings, folds, members)
+}
+
+/// Whether a body uses the binding that an expression names only there, and only once each time that it makes the
+/// binding's value. An expression that names no binding makes its value anew.
+fn is_only_use<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    initializers: &BTreeMap<LocalBindingSymbolId, BoundExpressionId>,
+    used: BoundExpressionId,
+) -> bool {
+    let expression = |id| request.view().expression(id).expect("a checked body has its expressions");
+
+    let named = |expression: &BoundExpression| match expression {
+        BoundExpression::Name(name) => match name.target() {
+            BoundReferenceTarget::Local(AnyLocalSymbolId::Binding(binding)) => Some(binding),
+            _ => None,
+        },
+        _ => None,
+    };
+
+    let Some(binding) = named(expression(used)) else {
+        return true;
+    };
+
+    let uses = request
+        .unit()
+        .tree()
+        .expressions()
+        .filter(|(_, expression)| named(expression) == Some(binding));
+
+    let range = |id| expression(id).origin().source_anchor().syntax().full_range();
+
+    let (used, made) = (range(used), range(initializers[&binding]));
+
+    let is_repeated = request.unit().tree().expressions().any(|(_, repeated)| {
+        let repeated_range = repeated.origin().source_anchor().syntax().full_range();
+
+        is_loop(repeated) && repeated_range.contains_range(used) && !repeated_range.contains_range(made)
+    });
+
+    uses.count() == 1 && !is_repeated
+}
+
+/// Whether an expression can evaluate what is inside of it more than once.
+fn is_loop(expression: &BoundExpression) -> bool {
+    match expression {
+        BoundExpression::For(_) | BoundExpression::Generator(_) => true,
+        BoundExpression::Structured(expression) => matches!(
+            expression.kind(),
+            BoundStructuredExpressionKind::While | BoundStructuredExpressionKind::Loop
+        ),
+        _ => false,
+    }
 }
