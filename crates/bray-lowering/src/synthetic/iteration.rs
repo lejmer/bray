@@ -44,10 +44,9 @@ impl IterationLowerer<'_> {
             ImplementationHook::RangeMoveIterate => Ok((block, MirOperand::Move(input))),
             ImplementationHook::RangeNext => self.range_next(block, &cursor(), result),
             ImplementationHook::RangeRemaining => self.range_remaining(block, &cursor(), result),
-            ImplementationHook::UnknownRemaining => Ok((
-                block,
-                Self::immediate_operand(result, MirImmediateValue::NullableAbsent),
-            )),
+            ImplementationHook::UnknownRemaining => {
+                Ok((block, Self::immediate_operand(result, MirImmediateValue::NullableAbsent)))
+            }
             ImplementationHook::GeneratorSharedIterate | ImplementationHook::GeneratorMoveIterate => {
                 let generator = values.unborrowed_type(input.ty());
 
@@ -64,10 +63,10 @@ impl IterationLowerer<'_> {
             }
             ImplementationHook::SequenceIterate => Ok((block, self.sequence_cursor(block, input, result)?)),
             ImplementationHook::SequenceNext => self.sequence_next(block, &cursor(), result),
-            ImplementationHook::SequenceRemaining => Ok((block, self.sequence_remaining(block, &cursor())?)),
+            ImplementationHook::SequenceRemaining => Ok((block, self.sequence_remaining(block, &cursor(), result)?)),
             ImplementationHook::ArrayMoveIterate => self.array_cursor(block, &input, result),
             ImplementationHook::ArrayMoveNext => self.array_next(block, &cursor(), result),
-            ImplementationHook::ArrayMoveRemaining => Ok((block, self.array_remaining(block, &cursor())?)),
+            ImplementationHook::ArrayMoveRemaining => Ok((block, self.array_remaining(block, &cursor(), result)?)),
             _ => panic!("only the operations of built-in cursors have an iteration body, not {hook:?}"),
         }
     }

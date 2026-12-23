@@ -231,11 +231,12 @@ impl IterationLowerer<'_> {
         })
     }
 
-    /// Counts the elements that a cursor over borrowed elements still gives.
+    /// Counts the elements that a cursor over borrowed elements still gives, as a present value of type `result`.
     pub(super) fn sequence_remaining(
         &mut self,
         block: MirBlockId,
         cursor: &MirPlace,
+        result: TypeId,
     ) -> Result<MirOperand, LoweringError> {
         let TypeData::Named { definition, substitution } = *self.values.type_data(cursor.ty()) else {
             panic!("the cursor over a sequence is a built-in struct");
@@ -271,33 +272,37 @@ impl IterationLowerer<'_> {
         let index = self.cursor_part(cursor, index, integer);
         let length = self.sequence_length(block, &values, integer)?;
 
-        self.elements_after(block, index, length)
+        self.elements_after(block, index, length, result)
     }
 
-    /// Counts the elements that a cursor which owns the elements of an array still gives.
+    /// Counts the elements that a cursor which owns the elements of an array still gives, as a present value of type
+    /// `result`.
     pub(super) fn array_remaining(
         &mut self,
         block: MirBlockId,
         cursor: &MirPlace,
+        result: TypeId,
     ) -> Result<MirOperand, LoweringError> {
         let integer = self.representation_type(RepresentationRole::ScalarUsize)?;
         let index = self.cursor_part(cursor, "ArrayMoveCursorIndex", integer);
 
         let length = MirOperand::ConstantTerm { term: self.cursor_length(cursor), ty: integer };
 
-        self.elements_after(block, index, length)
+        self.elements_after(block, index, length, result)
     }
 
-    /// Counts the elements from the position of a cursor on. The position never passes the length.
+    /// Counts the elements from the position of a cursor on. The position never passes the length. The declarations say
+    /// `usize`, so the function presents the number as the `usize?` of `FiniteIterator`.
     fn elements_after(
         &mut self,
         block: MirBlockId,
         index: MirPlace,
         length: MirOperand,
+        result: TypeId,
     ) -> Result<MirOperand, LoweringError> {
         let integer = index.ty();
 
-        self.push_typed_value_operation(
+        let count = self.push_typed_value_operation(
             block,
             self.source.clone(),
             MirOperationKind::Binary {
@@ -306,7 +311,9 @@ impl IterationLowerer<'_> {
                 right: MirOperand::Copy(index),
             },
             integer,
-        )
+        )?;
+
+        self.push_nullable_present(block, self.source.clone(), count, result)
     }
 
     /// Returns the length of the array whose elements a cursor owns.
