@@ -1,6 +1,7 @@
 use crate::test_support::{compilation, source_function_body_key};
 use bray_diagnostics::DiagnosticKind;
 use bray_ir::{MirOperationKind, MirTerminatorKind};
+use bray_testing::assert_goal_state_diagnostic_outcome;
 
 #[test]
 fn box_construction_transfers_its_noncopyable_input_storage() {
@@ -388,5 +389,135 @@ fn a_box_of_an_unresolved_type_adds_no_error() {
         );
 
         assert_eq!(compilation.check_diagnostics().errors().count(), 1, "{declaration}");
+    }
+}
+
+const BOXED_COUNTERS: &str = r"
+    module app;
+
+    struct Counter
+    {
+        mut value: i32;
+        mut other: i32;
+
+        mut func add() -> i32
+        {
+            self.value += 1;
+
+            return self.value;
+        }
+
+        consume func finish() -> i32
+        {
+            return self.value;
+        }
+    }
+
+    struct Holder
+    {
+        mut counter: box Counter;
+        mut spare: box Counter;
+
+        mut func renew() -> i32
+        {
+            self.counter = make();
+
+            return 1;
+        }
+
+        func current() -> i32
+        {
+            return self.counter.value;
+        }
+    }
+
+    struct Row
+    {
+        mut cells: [i32; 2];
+    }
+
+    func make() -> box Counter
+    {
+        return box({ value = 1, other = 2 });
+    }
+";
+
+#[test]
+fn a_consuming_method_moves_the_target_out_of_its_box() {
+    for (body, expected) in [
+        ("return counter.finish();", None),
+        ("return make().finish();", None),
+        ("return box(counter).finish();", None),
+        (
+            "let first = counter.finish(); return first + counter.finish();",
+            Some(DiagnosticKind::CheckingUseOfMovedStorage),
+        ),
+        (
+            "let first = counter.finish(); return first + counter.value;",
+            Some(DiagnosticKind::CheckingUseOfMovedStorage),
+        ),
+    ] {
+        let compilation = compilation(&format!(
+            "{BOXED_COUNTERS} func finish(pos counter: box Counter) -> i32 {{ {body} }}"
+        ));
+
+        assert_goal_state_diagnostic_outcome(compilation.check_diagnostics(), expected, body);
+    }
+}
+
+#[test]
+fn a_place_in_a_box_keeps_the_box_until_it_was_used() {
+    for (body, valid) in [
+        // The right side can read the box and change what is in it.
+        ("counter.value = counter.other + counter.add();", true),
+        ("counter.value += { counter.other = 3; counter.* = make().*; yield 1; };", true),
+        ("holder.counter.value = holder.current();", true),
+        ("holder.counter.value = { holder.spare = make(); yield 1; };", true),
+        ("holder.counter = make(); holder.counter.value = 1;", true),
+        ("row.cells[{ row.cells[1] = 2; yield 0; }] = 3;", true),
+        (
+            "holders[index].counter.value = { holders[index].spare = make(); yield 1; };",
+            true,
+        ),
+        // It can't replace the box that the place lies in.
+        ("counter.value = { counter = make(); yield 1; };", false),
+        ("counter.value += { counter = make(); yield 1; };", false),
+        ("counter.value = { if choose { counter = make(); } yield 1; };", false),
+        ("row.cells[{ row = box({ cells = [3, 4] }); yield 0; }] = 3;", false),
+        ("let cell = row.cells[{ row = box({ cells = [3, 4] }); yield 0; }];", false),
+        ("holder.counter.value = holder.renew();", false),
+        (
+            "holders[index].counter.value = { holders[index].counter = make(); yield 1; };",
+            false,
+        ),
+        ("let lent = &mut counter; counter.value = { lent.* = make(); yield 1; };", false),
+        // A reference on the way must stay for the same reason.
+        (
+            "let mut chosen = holder; chosen.counter.value = { chosen = other; yield 1; };",
+            false,
+        ),
+    ] {
+        let compilation = compilation(&format!(
+            "{BOXED_COUNTERS}
+            func change(
+                mut pos counter: box Counter,
+                mut pos row: box Row,
+                pos holder: &mut Holder,
+                pos other: &mut Holder,
+                pos holders: &mut [Holder; 3],
+                pos index: usize,
+                pos choose: bool,
+            )
+                requires(index < 3)
+            {{
+                {body}
+            }}"
+        ));
+
+        assert_goal_state_diagnostic_outcome(
+            compilation.check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingConflictingBorrow),
+            body,
+        );
     }
 }

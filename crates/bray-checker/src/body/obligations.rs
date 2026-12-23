@@ -5,8 +5,8 @@ use std::sync::Arc;
 use bray_bound_tree::{BoundOperator, BoundSourceAnchor, PatternOperation};
 use bray_diagnostics::DiagnosticWitnessTransferKind;
 use bray_ir::{
-    MirAggregateKind, MirBlockId, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirProjection,
-    MirProjectionKind, MirRequiredProof, MirTerminatorKind, MirUnit, MirValueId,
+    MirAggregateKind, MirBlockId, MirOperand, MirOperationId, MirOperationKind, MirPatternPredicate, MirPlace,
+    MirProjection, MirProjectionKind, MirRequiredProof, MirTerminatorKind, MirUnit, MirValueId,
 };
 use bray_symbols::{
     AnySymbolId, CallFacts, CallableExecutionContract, CallableInstanceData, ConstantTermId,
@@ -513,16 +513,16 @@ impl<'body> Obligations<'body> {
         self.premises.vouches(known, vouched, location, predicate, places)
     }
 
-    /// Returns whether a union is known to hold a variant where a location reaches into its payload.
-    pub(super) fn holds_variant(
+    /// Returns whether the value in a place is known to match a pattern at a location.
+    pub(super) fn matches_pattern(
         &self,
         location: BodyLocation,
-        union: &MirPlace,
-        variant: UnionVariantSymbolId,
+        place: MirPlace,
+        pattern: MirPatternPredicate,
     ) -> Result<bool, SemanticValueStoreError> {
-        let held = self.premises.terms.operand_at(location, &MirOperand::Copy(union.clone()));
-
-        self.holds(location, &held.matches_variant(variant))
+        self.premises
+            .pattern_test(location, &MirOperand::Copy(place), pattern)
+            .map_or(Ok(false), |matches| self.holds(location, &matches))
     }
 
     /// Returns whether a value holds, at a location, the result of one of `results`. A nullable holds it when its

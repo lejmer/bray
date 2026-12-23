@@ -285,6 +285,8 @@ define_diagnostic_categories! {
     UnsizedValue,
     /// Label for an operation on a union payload whose variant may be inactive.
     InactiveUnionPayload,
+    /// Label for an operation on the value in a nullable that may be absent.
+    AbsentNullableValue,
     /// Label for a value whose dependency cannot leave its storage scope.
     EscapingStorageDependency,
     /// Label for a borrow that outlives the call that it was lent to.
@@ -426,6 +428,7 @@ impl DiagnosticLabelKind {
             Self::MissingStorageOwnership => "missing_storage_ownership",
             Self::UnsizedValue => "unsized_value",
             Self::InactiveUnionPayload => "inactive_union_payload",
+            Self::AbsentNullableValue => "absent_nullable_value",
             Self::EscapingStorageDependency => "escaping_storage_dependency",
             Self::OutlivingLentBorrow => "outliving_lent_borrow",
             Self::StoredBorrow => "stored_borrow",

@@ -1166,6 +1166,10 @@ impl DiagnosticKind {
                 &[StorageAccess],
                 note_components!(&[StorageAccess], DiagnosticNoteKind::CheckActiveVariant),
             ),
+            Self::CheckingAbsentNullableValue => Self::quality_source(
+                &[StorageAccess],
+                note_components!(&[StorageAccess], DiagnosticNoteKind::CheckValuePresence),
+            ),
             Self::CheckingConflictingBorrow => Self::quality_source(
                 &[StorageAccess],
                 related_note_components!(

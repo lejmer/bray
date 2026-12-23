@@ -84,6 +84,11 @@ pub fn rejected_access_diagnostics<C: CheckerRequestContext + ?Sized>(
                 DiagnosticRelatedLocationKind::MoveOrigin,
                 &[],
             ),
+            AccessRejection::AbsentValue => (
+                DiagnosticKind::CheckingAbsentNullableValue,
+                DiagnosticRelatedLocationKind::MoveOrigin,
+                &[],
+            ),
         };
 
         let mut diagnostic = storage_access_diagnostic(request, storage, kind, *access, effect_purpose(*effect))?;
@@ -610,6 +615,10 @@ fn storage_access_label_and_hint(kind: DiagnosticKind) -> (DiagnosticLabelKind, 
         DiagnosticKind::CheckingInactiveUnionPayload => (
             DiagnosticLabelKind::InactiveUnionPayload,
             Some(DiagnosticNoteKind::CheckActiveVariant),
+        ),
+        DiagnosticKind::CheckingAbsentNullableValue => (
+            DiagnosticLabelKind::AbsentNullableValue,
+            Some(DiagnosticNoteKind::CheckValuePresence),
         ),
         _ => unreachable!("a rejected storage access has a label: {kind:?}"),
     }

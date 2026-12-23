@@ -250,9 +250,12 @@ impl Lowerer<'_> {
         result_type: TypeId,
         source: bray_ir::MirSourceAnchor,
     ) -> Result<LoweredExpression, LoweringError> {
-        let plan = self.storage_access_plan(access_expression.into(), |purpose| {
-            purpose == StorageAccessPurpose::Borrow(kind)
-        });
+        let is_borrow = |purpose| purpose == StorageAccessPurpose::Borrow(kind);
+
+        // A receiver can be written as the borrow of a box, and the borrow of its target is another one.
+        let plan = self
+            .find_storage_plan_reaching(access_expression, result_type, is_borrow)
+            .unwrap_or_else(|| self.storage_access_plan(access_expression.into(), is_borrow));
 
         let storage = self.input.storage_plan();
 

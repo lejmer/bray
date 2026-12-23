@@ -1125,6 +1125,11 @@ const CHECKING_INACTIVE_UNION_PAYLOAD: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::StorageAccess),
 ];
 
+const CHECKING_ABSENT_NULLABLE_VALUE: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("value that may be absent: "),
+    MessageTemplatePart::Arg(DiagnosticArgName::StorageAccess),
+];
+
 const CHECKING_ESCAPING_STORAGE_DEPENDENCY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "a value leaving this scope depends on storage owned by the scope",
 )];
@@ -2283,6 +2288,10 @@ const NOTE_CHECK_ACTIVE_VARIANT: &[MessageTemplatePart] = &[MessageTemplatePart:
     "Check which variant is active first, with `match` or `if let`, and use the payload only where that check holds.",
 )];
 
+const NOTE_CHECK_VALUE_PRESENCE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Check that the nullable holds a value first, with `match` or `if let`, and use the value only where that check holds.",
+)];
+
 const NOTE_FINISH_BEFORE_SYNCHRONOUS_END: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Finish the value before this point with an operation that consumes it, such as `close()`, or make this function `async` so that the value can end here.",
 )];
@@ -2534,6 +2543,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::TakeOwnershipOrCopy
         | DiagnosticNoteKind::BorrowUnsizedStorage
         | DiagnosticNoteKind::CheckActiveVariant
+        | DiagnosticNoteKind::CheckValuePresence
         | DiagnosticNoteKind::FinishBeforeSynchronousEnd
         | DiagnosticNoteKind::RestoreMovedPart
         | DiagnosticNoteKind::StoreCleanupValueElsewhere
@@ -3034,6 +3044,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingMissingStorageOwnership => MessageTemplate::new(CHECKING_MISSING_STORAGE_OWNERSHIP),
         DiagnosticKind::CheckingUnsizedValue => MessageTemplate::new(CHECKING_UNSIZED_VALUE),
         DiagnosticKind::CheckingInactiveUnionPayload => MessageTemplate::new(CHECKING_INACTIVE_UNION_PAYLOAD),
+        DiagnosticKind::CheckingAbsentNullableValue => MessageTemplate::new(CHECKING_ABSENT_NULLABLE_VALUE),
         DiagnosticKind::CheckingEscapingStorageDependency => MessageTemplate::new(CHECKING_ESCAPING_STORAGE_DEPENDENCY),
         DiagnosticKind::CheckingUndeclaredResultBorrow => MessageTemplate::new(CHECKING_UNDECLARED_RESULT_BORROW),
         DiagnosticKind::CheckingStoredLentBorrow => MessageTemplate::new(CHECKING_STORED_LENT_BORROW),
@@ -3750,6 +3761,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::TakeOwnershipOrCopy => MessageTemplate::new(NOTE_TAKE_OWNERSHIP_OR_COPY),
         DiagnosticNoteKind::BorrowUnsizedStorage => MessageTemplate::new(NOTE_BORROW_UNSIZED_STORAGE),
         DiagnosticNoteKind::CheckActiveVariant => MessageTemplate::new(NOTE_CHECK_ACTIVE_VARIANT),
+        DiagnosticNoteKind::CheckValuePresence => MessageTemplate::new(NOTE_CHECK_VALUE_PRESENCE),
         DiagnosticNoteKind::FinishBeforeSynchronousEnd => MessageTemplate::new(NOTE_FINISH_BEFORE_SYNCHRONOUS_END),
         DiagnosticNoteKind::RestoreMovedPart => MessageTemplate::new(NOTE_RESTORE_MOVED_PART),
         DiagnosticNoteKind::StoreCleanupValueElsewhere => MessageTemplate::new(NOTE_STORE_CLEANUP_VALUE_ELSEWHERE),
