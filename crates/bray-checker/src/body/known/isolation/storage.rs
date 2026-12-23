@@ -66,13 +66,14 @@ impl<'a, 'body> Isolations<'a, 'body> {
     /// Returns the term that names the target of a reference or a raw pointer.
     pub(super) fn target_name(&self, location: BodyLocation, operand: &MirOperand) -> ExecutionCondition {
         let ty = self.type_of(operand);
-        let term = self.place_terms(ty).observed_at(location, operand);
+        let terms = self.place_terms(ty);
+        let term = terms.observed_at(location, operand);
 
         if self.loans().is_raw_pointer(ty) {
             part_of(&term, StorageProjection::AddressTarget)
         } else {
             // The term of a reference stands for its target.
-            term
+            self.premises.sliced(&term, terms).unwrap_or(term)
         }
     }
 
@@ -89,8 +90,14 @@ impl<'a, 'body> Isolations<'a, 'body> {
 
                     whole
                 }
-                K::Element(whole, _) | K::Slice { sequence: whole, .. } => {
+                K::Element(whole, _) => {
                     self.step_back(StorageProjection::AnyElement, whole, &mut steps);
+
+                    whole
+                }
+                // A slice is where the elements themselves lie, also when they are references.
+                K::Slice { sequence: whole, .. } => {
+                    steps.push(AccessPathStep::Element);
 
                     whole
                 }

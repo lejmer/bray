@@ -1,7 +1,10 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::CheckedMemoryOperationKind as Kind;
-use bray_ir::{MirMemoryOperation, MirOperationId, MirOperationKind, MirPlaceEffect, MirProjection, MirProjectionKind};
+use bray_ir::{
+    MirMemoryOperation, MirOperand, MirOperationId, MirOperationKind, MirPlaceEffect, MirProjection, MirProjectionKind,
+    MirStorageId,
+};
 use bray_symbols::{BorrowKind, TypeId};
 
 use super::storage::Isolations;
@@ -19,23 +22,59 @@ impl Isolations<'_, '_> {
 
         // Another thread can use what a shared borrow leads to.
         let is_hidden = is_open(ty)
-            && !(self.is_exclusive_borrow(ty)
+            && !(self.leads_only_here(ty)
                 && !self.hands_over(location, &|ty| is_open(ty) || (rules.leads_to_borrows)(ty)));
 
         !is_hidden && !((rules.leads_to_raw_borrows)(ty) && self.stores_raw_borrows(location))
     }
 
-    /// Whether the body may have changed, up to a location, something that a reference or a raw pointer leads to.
-    pub(super) fn changes_targets(&self, location: BodyLocation) -> bool {
-        self.may_run(location, |operation| self.changes_behind(operation, |_, _| true))
+    /// Whether a type is an exclusive borrow of a value whose open storage lies behind no shared borrow, so that nothing
+    /// else can change that storage.
+    pub(super) fn leads_only_here(&self, ty: TypeId) -> bool {
+        self.is_exclusive_borrow(ty) && !(self.loans().rules.shares_open_storage)(ty)
+    }
+
+    /// Whether the body may have changed, up to a location, something that a reference or a raw pointer leads to and whose
+    /// type `is_relevant` accepts.
+    pub(super) fn changes_targets(&self, location: BodyLocation, is_relevant: &dyn Fn(TypeId) -> bool) -> bool {
+        self.may_run(location, |operation| self.changes_behind(operation, |_, ty| is_relevant(ty)))
             || self.hands_over(location, &|ty| self.loans().carries_borrows(ty))
     }
 
-    /// Whether the body may have given code outside the program a raw pointer up to a location.
-    pub(super) fn publishes_pointers(&self, location: BodyLocation) -> bool {
+    /// Whether the body may have given code or memory that loans don't follow an address in some storage of the body, up
+    /// to a location.
+    pub(super) fn gives_address_of(&self, location: BodyLocation, storage: MirStorageId) -> bool {
+        let leads_there = |operation, operand: &MirOperand| {
+            self.names
+                .may_reach(BodyLocation::Operation(operation), Some(operand))
+                .into_iter()
+                .any(|loan| self.loans().loan(loan).place().storage() == storage)
+        };
+
         self.may_run(location, |operation| {
-            self.premises.terms.other_code(operation).includes_external()
-                && self.given_types(operation).any(self.loans().rules.leads_to_pointers)
+            let kind = self.premises.operation(operation).kind();
+            let mut gives = false;
+
+            if self.hands_operands_over(operation) || self.changes_behind(operation, |_, _| true) {
+                kind.for_each_operand(|operand| {
+                    gives =
+                        gives || self.loans().carries_borrows(self.type_of(operand)) && leads_there(operation, operand);
+                });
+            }
+
+            gives
+        })
+    }
+
+    /// Whether the body may have given code outside the program a raw pointer up to a location, or stored one behind a
+    /// reference or a raw pointer, which can lead outside.
+    pub(super) fn publishes_pointers(&self, location: BodyLocation) -> bool {
+        let leads_to_pointers = self.loans().rules.leads_to_pointers;
+
+        self.may_run(location, |operation| {
+            self.changes_behind(operation, |_, ty| leads_to_pointers(ty))
+                || self.premises.terms.other_code(operation).includes_external()
+                    && self.given_types(operation).any(leads_to_pointers)
         })
     }
 
@@ -86,17 +125,10 @@ impl Isolations<'_, '_> {
 
     /// Returns the types of the values that an operation gives to other code, ends or stores in raw memory.
     fn given_types(&self, operation: MirOperationId) -> impl Iterator<Item = TypeId> {
-        let data = self.premises.operation(operation);
-        let kind = data.kind();
-
-        let hands_over = match kind {
-            MirOperationKind::Memory(memory) => stores_in_memory(memory),
-            _ => ContractCall::of(data).is_some(),
-        };
-
+        let kind = self.premises.operation(operation).kind();
         let mut types = Vec::new();
 
-        if hands_over {
+        if self.hands_operands_over(operation) {
             kind.for_each_operand(|operand| types.push(self.type_of(operand)));
         }
 
@@ -104,6 +136,16 @@ impl Isolations<'_, '_> {
         let ended = kind.ended_type().filter(|_| !self.premises.terms.is_idle(operation));
 
         types.into_iter().chain(ended)
+    }
+
+    /// Whether an operation gives its operands to other code or stores them in raw memory.
+    fn hands_operands_over(&self, operation: MirOperationId) -> bool {
+        let operation = self.premises.operation(operation);
+
+        match operation.kind() {
+            MirOperationKind::Memory(memory) => stores_in_memory(memory),
+            _ => ContractCall::of(operation).is_some(),
+        }
     }
 
     fn is_raw(&self, projections: &[MirProjection]) -> bool {

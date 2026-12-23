@@ -75,6 +75,8 @@ enum Content {
     SharedChange,
     /// Atomic or guarded storage in the value itself.
     OpenStorage,
+    /// A shared borrow that leads to what `targets` looks for, in the value or behind an exclusive borrow in it.
+    Shared,
     /// A value of this struct, in the value or where code that gets the value can write. Any two instances of a generic
     /// struct count as the same one.
     Whole {
@@ -229,6 +231,14 @@ impl TypeContents {
     /// Answers whether a value has storage of its own that can change behind a shared borrow.
     pub(super) fn open_storage() -> Self {
         Self::of(Content::OpenStorage)
+    }
+
+    /// Answers whether a value leads to atomic or guarded storage behind a shared borrow.
+    pub(super) fn shared_open_storage() -> Self {
+        Self {
+            targets: Some(Box::new(Self::shared_changes())),
+            ..Self::of(Content::Shared)
+        }
     }
 
     /// Answers whether a value has guarded storage that can take in a borrow, in it or behind any borrow in it.
@@ -495,6 +505,7 @@ impl Compilation {
                 | Content::Reference
                 | Content::MutableBorrow
                 | Content::StoredBorrow
+                | Content::Shared
                 | Content::RawPointer => !self.type_condition_holds(
                     TypeCondition::SelfContained,
                     ty,
@@ -553,6 +564,12 @@ impl Compilation {
             }
             Content::Borrow | Content::Reference | Content::LentBorrow | Content::LentReference => true,
             Content::Behind => self.leads_to_contents(target, visiting, known)?,
+            Content::Shared if kind == BorrowKind::Mutable => self.may_contain_within(target, visiting, known)?,
+            Content::Shared => {
+                let targets = known.targets.as_mut().expect("a search behind borrows looks at their targets");
+
+                self.may_contain(target, targets)?
+            }
             Content::MutableBorrow => kind == BorrowKind::Mutable,
             // What lies behind a borrow is no part of the value.
             Content::Completion | Content::UnknownPart | Content::UnknownPartOrPointer | Content::OpenStorage => false,

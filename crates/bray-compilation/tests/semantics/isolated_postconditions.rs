@@ -242,24 +242,6 @@ fn an_isolation_postcondition_holds_from_a_value_without_borrows() {
 }
 
 #[test]
-fn a_method_of_a_trait_view_can_store_what_it_gets_behind_the_view() {
-    assert_unproven(
-        "trait Accept { mut func accept(pos given: Holder); }
-
-        impl Holder(Accept) { mut func accept(pos given: Holder) { self.item = given.item; } }
-
-        func keep(pos holder: &mut Holder, pos item: &Number, pos given: Holder)
-            requires(isolated(storage = item.*, from = holder))
-            ensures(isolated(storage = item.*, from = holder))
-        {
-            let acceptor: &mut view Accept = &mut holder.*;
-
-            acceptor.accept(given);
-        }",
-    );
-}
-
-#[test]
 fn a_store_behind_a_reference_in_an_owned_input_ends_its_isolation() {
     for (ty, store) in [
         ("Lent", "lent.holder.item = other;"),
@@ -421,19 +403,67 @@ fn a_raw_pointer_given_to_outside_code_ends_the_isolation_from_outside() {
 }
 
 #[test]
-fn a_generic_input_keeps_a_required_isolation_until_other_code_gets_it() {
-    let keep = |body: &str| {
+fn a_guarded_value_keeps_a_required_isolation_only_behind_an_exclusive_borrow() {
+    let keep = |holder: &str, body: &str| {
         format!(
-            "func change<T>(pos holder: &mut T) {{}}
+            "struct Guard {{ link: core.memory.Guarded<&Number>; }}
+            struct Owner {{ mut guard: &Guard; }}
+            struct Shelf {{ slot: core.memory.Guarded<box[Heap] Number>; }}
+            struct Rack {{ mut shelf: &Shelf; }}
 
-            func keep<T>(pos item: &Number, pos holder: &mut T, pos number: &mut usize)
+            func change(pos holder: {holder}) {{}}
+
+            func keep(pos item: &Number, pos holder: {holder}, pos number: &mut usize)
                 requires(isolated(storage = item.*, from = holder))
                 ensures(isolated(storage = item.*, from = holder)) {{ {body} }}"
         )
     };
 
-    assert_accepted(&keep("number.* = 1;"));
-    assert_unproven(&keep("change<T>(holder);"));
+    assert_accepted(&keep("&mut Guard", "number.* = 1;"));
+    assert_unproven(&keep("&mut Guard", "change(holder);"));
+
+    // Other code can hold the same guarded storage, so any call may change it.
+    assert_unproven(&keep("&mut Owner", ""));
+
+    // The same goes for the storage that a promise names.
+    assert_unproven(
+        "struct Raw { mut address: DataPointer<Number>; }
+        struct Shelf { slot: core.memory.Guarded<box[Heap] Number>; }
+        struct Rack { mut shelf: &Shelf; }
+
+        func keep(pos raw: &Raw, pos rack: &mut Rack, pos action: func())
+            requires(isolated(storage = rack.shelf.*, from = raw))
+            ensures(isolated(storage = rack.shelf.*, from = raw)) { action(); }",
+    );
+}
+
+#[test]
+fn a_method_of_a_trait_view_can_store_what_it_gets_behind_the_view() {
+    assert_unproven(
+        "trait Accept { mut func accept(pos given: Holder); }
+
+        impl Holder(Accept) { mut func accept(pos given: Holder) { self.item = given.item; } }
+
+        func keep(pos holder: &mut Holder, pos item: &Number, pos given: Holder)
+            requires(isolated(storage = item.*, from = holder))
+            ensures(isolated(storage = item.*, from = holder))
+        {
+            let acceptor: &mut view Accept = &mut holder.*;
+
+            acceptor.accept(given);
+        }",
+    );
+}
+
+#[test]
+fn a_store_of_a_number_keeps_the_isolation_from_an_input_taken_by_value() {
+    assert_accepted(
+        "struct Lent { mut holder: &mut Holder; }
+
+        func keep(pos lent: Lent, pos item: &Number, pos count: &mut usize)
+            requires(isolated(storage = item.*, from = lent))
+            ensures(isolated(storage = item.*, from = lent)) { count.* = 1; }",
+    );
 }
 
 #[test]

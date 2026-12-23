@@ -44,6 +44,8 @@ struct HandedOver {
     is_lent: bool,
     /// Whether the callee can store a borrow behind the borrows that are already inside the input.
     stores_behind: bool,
+    /// Whether the input can hold more than one borrow.
+    holds_several: bool,
     /// The loans that the callee may store in what it can change.
     passed_on: DenseSet<LoanId>,
     /// The loans of which the input may hold more than one borrow, such as the borrows of two parts of one value.
@@ -211,6 +213,7 @@ impl LoanAnalysis<'_> {
                 own,
                 is_lent: matches!(borrows, InputBorrows::Lent { .. }),
                 stores_behind: input.stores_behind,
+                holds_several: (self.loans.rules.holds_several)(ty),
                 passed_on: stored.unwrap_or(passed_on),
                 several,
                 changed,
@@ -280,9 +283,11 @@ impl LoanState {
             for (source, from) in inputs.iter().enumerate() {
                 let mut passed_on = loans.taken_in(&from.passed_on, into.stores_named);
 
-                if isolated
-                    .iter()
-                    .any(|isolation| isolation.is_between(from.position, into.position))
+                // A condition about one of several borrows in an input doesn't say what happened to the others.
+                if !from.holds_several
+                    && isolated
+                        .iter()
+                        .any(|isolation| isolation.isolates_borrow(from.position, into.position))
                 {
                     passed_on.to_mut().subtract(&from.own);
                 }

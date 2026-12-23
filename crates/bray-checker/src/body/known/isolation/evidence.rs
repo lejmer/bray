@@ -42,7 +42,8 @@ pub(super) struct Leads {
 /// The search for a part of a value that may lead to isolated storage.
 struct Search<'a, 'body> {
     isolations: &'a Isolations<'a, 'body>,
-    storage: IsolatedStorage<'a>,
+    /// The storage that an input of the body names, or none for storage of the body itself, where no input leads.
+    storage: Option<IsolatedStorage<'a>>,
     terms: &'a BodyTerms<'body>,
     /// What the inputs of calls lead to that promise the isolation from them.
     promised: Vec<ExecutionCondition>,
@@ -144,11 +145,11 @@ impl<'body> Isolations<'_, 'body> {
         // references in an input that it got by value.
         let is_open = (rules.guards_borrows)(ty) || (rules.changes_shared)(ty);
 
-        if is_open && !self.is_exclusive_borrow(ty) {
+        if is_open && !self.leads_only_here(ty) {
             return false;
         }
 
-        if (is_open || !is_reference || (rules.leads_to_pointers)(ty)) && self.changes_targets(location) {
+        if (is_open || !is_reference || (rules.leads_to_pointers)(ty)) && self.changes_targets(location, &|_| true) {
             return false;
         }
 
@@ -168,6 +169,16 @@ impl<'body> Isolations<'_, 'body> {
             return false;
         }
 
+        self.searches_apart(Some(storage), leads)
+    }
+
+    /// Whether each part of a value comes from an input as the body got it or from what the body made itself, with nothing
+    /// that other code may have put there.
+    pub(super) fn is_all_known(&self, location: BodyLocation, leads: &Leads) -> bool {
+        self.shows_borrows(location, leads.ty) && self.searches_apart(None, leads)
+    }
+
+    fn searches_apart(&self, storage: Option<IsolatedStorage<'_>>, leads: &Leads) -> bool {
         // What a target without borrows contains doesn't matter, only where it lies.
         let (terms, term) = if self.is_flat(leads.ty) {
             (self.place_terms(leads.ty), &leads.places)
@@ -179,7 +190,7 @@ impl<'body> Isolations<'_, 'body> {
             isolations: self,
             storage,
             terms,
-            promised: self.promised(storage, terms),
+            promised: storage.map_or_else(Vec::new, |storage| self.promised(storage, terms)),
             met: BTreeSet::new(),
         };
 
@@ -351,10 +362,14 @@ impl<'body> Search<'_, 'body> {
             return false;
         };
 
-        let constants = self.isolations.premises.constants;
-        let input = self.isolations.input_type(self.storage.position);
+        let Some(storage) = self.storage else {
+            return false;
+        };
 
-        if !self.storage.is_direct() || !matches!(constants.type_data(input), TypeData::Borrow { .. }) {
+        let constants = self.isolations.premises.constants;
+        let input = self.isolations.input_type(storage.position);
+
+        if !storage.is_direct() || !matches!(constants.type_data(input), TypeData::Borrow { .. }) {
             return false;
         }
 
@@ -387,8 +402,12 @@ impl<'body> Search<'_, 'body> {
     }
 
     fn is_input_apart(&self, position: u32) -> bool {
+        let Some(storage) = self.storage else {
+            return true;
+        };
+
         !self.isolations.loans().carries_borrows(self.isolations.input_type(position))
-            || self.isolations.is_declared(self.storage, Some(&InputPath::whole(position)))
+            || self.isolations.is_declared(storage, Some(&InputPath::whole(position)))
     }
 
     /// Whether a call promises that nothing it can store points into the storage: it promises that the storage is isolated
@@ -397,7 +416,9 @@ impl<'body> Search<'_, 'body> {
         let operation = self.isolations.premises.operation(id);
         let rules = &self.isolations.loans().rules;
 
-        let (Some(declared), Some(call)) = ((rules.declared)(operation.kind()), ContractCall::of(operation)) else {
+        let (Some(storage), Some(declared), Some(call)) =
+            (self.storage, (rules.declared)(operation.kind()), ContractCall::of(operation))
+        else {
             return false;
         };
 
@@ -406,9 +427,7 @@ impl<'body> Search<'_, 'body> {
                 || declared.isolated.iter().any(|isolation| {
                     isolation.is_whole()
                         && isolation.from == Some(InputPath::whole(position))
-                        && self
-                            .isolations
-                            .names_storage(id, &call, isolation.storage.position, self.storage)
+                        && self.isolations.names_storage(id, &call, isolation.storage.position, storage)
                 })
         })
     }

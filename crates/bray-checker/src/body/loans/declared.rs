@@ -123,9 +123,14 @@ impl DeclaredIsolation {
         })
     }
 
-    /// Whether the condition is about these two inputs or parts of them.
-    pub(in crate::body) fn is_between(&self, storage: u32, from: u32) -> bool {
-        self.storage.position == storage && self.from.as_ref().is_some_and(|path| path.position == from)
+    /// Whether the condition isolates everything that one borrow in the first input borrows from the whole second input.
+    pub(in crate::body) fn isolates_borrow(&self, storage: u32, from: u32) -> bool {
+        let is_target = matches!(
+            &*self.storage.steps,
+            [within @ .., AccessPathStep::Target] if !within.contains(&AccessPathStep::Target)
+        );
+
+        self.storage.position == storage && is_target && self.from == Some(InputPath::whole(from))
     }
 }
 
@@ -268,6 +273,9 @@ pub struct BorrowRules<'body> {
     /// Whether a result of a type holds a mutable borrow or a raw pointer, so code that gets it can change what it leads
     /// to. Only for the types of what the body returns.
     pub changes_target: &'body dyn Fn(TypeId) -> bool,
+    /// Whether a value of a type leads to atomic or guarded storage behind a shared borrow, in a body where an
+    /// `isolated(...)` condition has to be proven.
+    pub shares_open_storage: &'body dyn Fn(TypeId) -> bool,
     /// The type of the target of a raw pointer type, or nothing for any other type.
     pub raw_pointer_target: &'body dyn Fn(TypeId) -> Option<TypeId>,
     /// Whether a value of a type leads to raw memory, for the types that calls with a declared write set get, and for every
@@ -282,6 +290,9 @@ pub struct BorrowRules<'body> {
     /// What the callable that an operation runs declares, for a call and for an operation that replaces one. Without a
     /// known declaration the callee may return and store whatever it gets.
     pub declared: &'body dyn Fn(&MirOperationKind) -> Option<Arc<DeclaredInputs>>,
+    /// The borrow of a trait view that a receiver comes from, when the call reads its method from the view. The receiver
+    /// itself is only an address, so its own type doesn't say what the method can reach.
+    pub viewed_receiver: &'body dyn Fn(&MirOperand) -> Option<TypeId>,
     /// What stays as it is in a value of the first type when code that gets a value of the second type writes to it
     /// through a mutable borrow. `None` when that code may replace the whole value.
     pub kept_parts: &'body dyn Fn(TypeId, TypeId) -> Option<KeptParts>,
@@ -290,9 +301,6 @@ pub struct BorrowRules<'body> {
     pub shared_changes: &'body dyn Fn(TypeId) -> Option<SharedChanges>,
     /// What is known about the default value that an operation evaluates. One without facts may do anything.
     pub defaults: &'body BTreeMap<MirOperationId, CallFacts>,
-    /// The borrow of a trait view that a receiver comes from, when the call reads its method from the view. The receiver
-    /// itself is only an address, so its own type doesn't say what the method can reach.
-    pub viewed_receiver: &'body dyn Fn(&MirOperand) -> Option<TypeId>,
     /// The inputs that can borrow from an earlier input, because the default of their parameter does.
     pub default_borrows: &'body [DefaultBorrow],
     /// What the end of a value of a type may change. Calls that the body makes for the end don't count.
@@ -348,11 +356,13 @@ impl BorrowRules<'static> {
         guards_borrows: &|_| false,
         changes_shared: &|_| false,
         changes_target: &|_| false,
+        shares_open_storage: &|_| false,
         raw_pointer_target: &|_| None,
         leads_to_pointers: &|_| false,
         leads_to_raw_borrows: &|_| false,
         borrowing_parts: &BTreeMap::new(),
         declared: &|_| None,
+        viewed_receiver: &|_| None,
         kept_parts: &|_, _| None,
         shared_changes: &|_| None,
         defaults: &BTreeMap::new(),
@@ -363,7 +373,6 @@ impl BorrowRules<'static> {
         call_parts: &[],
         body_parts: &[],
         call_statics: &[],
-        viewed_receiver: &|_| None,
     };
 }
 

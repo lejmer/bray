@@ -225,11 +225,16 @@ impl Compilation {
 
         let storage = self.isolated_types(&body, &callee, &declared, &isolated)?;
         let mut raw_borrows = TypeContents::raw_borrows();
+
+        let mut shared_open =
+            TypeContents::shared_open_storage().with_premises(&self.stated_type_conditions(key, cancellation)?.into());
+
         let mut borrowing_parts = BTreeMap::new();
 
         if !storage.is_empty() || !isolated.is_empty() {
             for ty in types.any.asked() {
                 self.may_contain(ty, &mut raw_borrows)?;
+                self.may_contain(ty, &mut shared_open)?;
                 self.may_contain(ty, &mut pointers)?;
             }
 
@@ -261,18 +266,19 @@ impl Compilation {
             guards_borrows: &|ty| types.guarded.known(ty),
             changes_shared: &|ty| types.shared.known(ty),
             changes_target: &|ty| returned_targets[&ty],
+            shares_open_storage: &|ty| shared_open.known(ty),
             raw_pointer_target: &|ty| raw_pointer_target(self, constants, ty),
             leads_to_pointers: &|ty| pointers.known(ty),
             leads_to_raw_borrows: &|ty| raw_borrows.known(ty),
             borrowing_parts: &borrowing_parts,
             declared: &|operation| callee(operation).map(|callee| Arc::clone(&declared[&callee])),
+            viewed_receiver: &|operand| viewed.get(operand).copied(),
             kept_parts: &|whole, given| kept.kept(whole, given),
             shared_changes: &|whole| kept.shared_changes(whole),
             defaults: &defaults,
             default_borrows: &default_borrows,
             end_changes: &|ty| ends[&ty],
             stays_on_thread: &|declaration| thread_bound.contains(&declaration),
-            viewed_receiver: &|operand| viewed.get(operand).copied(),
             body: own_inputs.as_deref(),
             call_parts: &call_parts,
             body_parts: &body_parts,

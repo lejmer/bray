@@ -1,6 +1,6 @@
 use bray_bound_tree::BoundSourceAnchor;
 use bray_ir::{MirOperand, MirOperationId, MirStorageId};
-use bray_symbols::CallableInstanceData;
+use bray_symbols::{AccessPathStep, CallableInstanceData};
 
 use super::evidence::IsolatedStorage;
 use super::storage::Isolations;
@@ -104,13 +104,28 @@ impl Isolations<'_, '_> {
         let reached = self.names.may_reach(location, from);
         let is_published = || from.is_none() && self.publishes_pointers(location);
 
+        // What the required storage is behind the argument's own target, when its path goes on through a reference, a raw
+        // pointer or a box there. Only a condition can say something about that.
+        let nested = Some(&required.storage.steps[1..]).filter(|steps| steps.contains(&AccessPathStep::Target));
+
         if !named.is_behind() {
+            if nested.is_some() {
+                return false;
+            }
+
+            // An address in a value that other code may have changed or made can lead to storage whose address it got.
+            let picks_up_address = |from| {
+                self.gives_address_of(location, named.storage)
+                    && !self.is_all_known(location, &self.leads_of(location, from))
+            };
+
             // What owned memory a raw pointer addresses doesn't show in the storage that the pointer was made from.
             let follows_pointers = from.is_none_or(|from| (loans.rules.leads_to_pointers)(self.type_of(from)));
 
             return !(follows_pointers && owns_memory)
                 && !self.reaches_place(loans, &reached, named.storage, location, storage)
-                && !is_published();
+                && !is_published()
+                && !(follows_pointers && from.is_some_and(picks_up_address));
         }
 
         // Until a postcondition is evaluated, the declaration may have stored a borrow of what its inputs lead to.
@@ -122,9 +137,11 @@ impl Isolations<'_, '_> {
             return false;
         };
 
-        let isolated = IsolatedStorage { position, steps: &named.steps };
+        let steps = [&named.steps, nested.unwrap_or_default()].concat();
+        let isolated = IsolatedStorage { position, steps: &steps };
 
         if let Some(from) = from
+            && nested.is_none()
             && (self.is_exclusive(isolated, self.type_of(from), &reached) || self.leads_into_body_only(location, from))
         {
             return true;
@@ -134,7 +151,9 @@ impl Isolations<'_, '_> {
         let is_unchanged = || {
             let contents = self.premises.terms.observed_at(location, storage);
 
-            !contents.contains_unknown() && (self.loans().is_raw_pointer(self.type_of(storage)) || contents == name)
+            let is_address = nested.is_none() && self.loans().is_raw_pointer(self.type_of(storage));
+
+            !contents.contains_unknown() && (is_address || contents == name)
         };
 
         if !self.keeps_storage(location, isolated, owns_memory, is_unchanged) {

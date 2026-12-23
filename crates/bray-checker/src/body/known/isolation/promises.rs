@@ -134,7 +134,9 @@ impl Isolations<'_, '_> {
     /// Whether the body may have stored a borrow behind a reference in an input that it owns. The input can be gone by
     /// then, so no term says what its references lead to.
     fn changes_owned(&self, location: BodyLocation, ty: TypeId) -> bool {
-        self.target_type(ty).is_none() && (self.loans().rules.leads_to_borrows)(ty) && self.changes_targets(location)
+        self.target_type(ty).is_none()
+            && (self.loans().rules.leads_to_borrows)(ty)
+            && self.changes_targets(location, &|ty| self.loans().carries_borrows(ty))
     }
 
     /// Returns what an input leads to at a location. An input that the body owns can be gone by then, so it counts as it
