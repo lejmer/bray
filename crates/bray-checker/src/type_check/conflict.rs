@@ -11,7 +11,35 @@ use crate::diagnostic::{block_span, diagnostic_id, expression_span};
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView, callable_contract_conversion_is_valid};
 
 use super::check::diagnostic_type;
-use super::inference::{SourcedType, TypeConflicts, TypeSite};
+use super::inference::{PlaceConflict, SourcedType, TypeConflicts, TypeSite};
+use super::session::FinishedExpressionTypes;
+
+/// Adds a mismatch for each lambda whose own contract doesn't allow the type that its context gave it.
+pub(super) fn add_lambda_conflicts<C>(
+    request: CheckerUnitView<'_, C>,
+    finished: &mut FinishedExpressionTypes,
+) -> Result<(), CheckerQueryError<C::UpstreamError>>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    for (expression, result) in &finished.results {
+        let Some(own) = finished.lambda_types.get(expression).copied() else {
+            continue;
+        };
+
+        if !result.is_recovered()
+            && result.ty() != own
+            && !callable_contract_conversion_is_valid(request.context(), own, result.ty())?
+        {
+            finished.conflicts.places.push(PlaceConflict {
+                value: SourcedType { site: (*expression).into(), ty: own },
+                expected: result.ty(),
+            });
+        }
+    }
+
+    Ok(())
+}
 
 /// Reports each value that does not have the type that it needs, except where a value belongs to a `deferred`
 /// expression.

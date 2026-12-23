@@ -234,10 +234,10 @@ target without such a clause has the default, which covers any source.
 the [contract assertions](../contracts-and-trust/preconditions-and-postconditions.md#asserted-conditions) of that type.
 
 These are the [built-in conversion](../expressions/conversion-expressions.md#built-in-conversion) rules for two callable
-types. Contextual formation of a function value must also preserve its callable contract. Conversion does not certify
-an unchecked implementation body. [Execution
-guarantees](../contracts-and-trust/execution-guarantees.md#checking-and-interfaces) define certification and proof
-limits.
+types. A function name or a lambda that is written where a callable type is expected gets that type when this conversion
+allows it. Any other callable value needs an explicit conversion with `as`. Conversion does not certify an unchecked
+implementation body. [Execution guarantees](../contracts-and-trust/execution-guarantees.md#checking-and-interfaces)
+define certification and proof limits.
 
 ## Navigation
 

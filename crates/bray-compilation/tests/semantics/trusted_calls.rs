@@ -25,6 +25,12 @@ trusted func maybe_owned(pos is_owned: bool) -> DataPointer<u8>
     return core.memory.null<u8>();
 }
 
+trusted func resolve(pos pointer: DataPointer<u8>)
+    ensures(trusted core.memory.cleanup_resolved<u8>(pointer = pointer, count = 8))
+    executes(pure, total)
+{
+}
+
 trusted func fill(pos pointer: DataPointer<u8>)
     requires(trusted core.memory.valid_write<u8>(pointer = pointer, count = 8))
 {
@@ -37,6 +43,7 @@ trusted func kept() uses(manual_alloc)
     let region = take_region();
 
     unrelated();
+    resolve(region.pointer);
     trusted core.memory.deallocate(region.pointer, bytes = 8, align = 8);
 }
 

@@ -15,6 +15,7 @@ mod dependency_audit;
 mod diagnostic_output;
 mod input_identity;
 mod link_map;
+mod message_catalogs;
 mod native_archive;
 mod native_package;
 mod native_product;

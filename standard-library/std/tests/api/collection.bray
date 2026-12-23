@@ -379,12 +379,12 @@ func first_and_sum<I>(pos values: I) -> Result<(i32, i32), std.memory.MemoryLayo
     {
         first = value;
 
-        try std.collection.push<i32>(&mut seen, value);
+        try seen.push(value);
     }
 
     while let ?value = cursor.next()
     {
-        try std.collection.push<i32>(&mut seen, value);
+        try seen.push(value);
     }
 
     return Ok((first, sum(seen)));

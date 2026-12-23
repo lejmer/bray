@@ -19,14 +19,20 @@ func observe(pos owner: &Owner)
 }
 
 trusted func fresh() -> DataPointer<u8>
-    ensures(trusted core.memory.owned_allocation(pointer = result, bytes = 8, align = 8))
+    ensures(
+        trusted core.memory.owned_allocation(pointer = result, bytes = 8, align = 8),
+        trusted core.memory.cleanup_resolved(pointer = result, count = 8),
+    )
     uses(manual_alloc)
 {
     return trusted core.memory.allocate(bytes = 8, align = 8);
 }
 
 trusted func forward() -> DataPointer<u8>
-    ensures(trusted core.memory.owned_allocation(pointer = result, bytes = 8, align = 8))
+    ensures(
+        trusted core.memory.owned_allocation(pointer = result, bytes = 8, align = 8),
+        trusted core.memory.cleanup_resolved(pointer = result, count = 8),
+    )
 {
     return fresh();
 }

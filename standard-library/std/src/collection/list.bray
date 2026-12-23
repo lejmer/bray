@@ -2,6 +2,7 @@ module std.collection;
 
 using core.memory;
 using std.memory;
+using std.order;
 
 struct List<T>
 {
@@ -181,27 +182,13 @@ trusted internal func take_last<T>(pos list: &mut List<T>) -> T
 }
 
 trusted internal func swap_at<T>(pos list: &mut List<T>, left: usize, right: usize) -> unit
-    uses(raw_memory, unchecked_init)
+    uses(raw_memory)
 {
-    let values: &mut [T] = trusted std.memory.initialized_slice_mut<T>(&mut list.storage);
-
-    if left >= values.length() || right >= values.length()
-    {
-        panic("swap indexes must identify initialized elements");
-    }
-
-    if left == right
-    {
-        return unit;
-    }
-
-    // Each pointer borrows its element only for the one access, so the two never overlap.
-    let temporary: T = trusted std.memory.read<T>(std.memory.address_of_mut<T>(&mut values[left]));
-
-    let replacement: T = trusted std.memory.read<T>(std.memory.address_of_mut<T>(&mut values[right]));
-
-    trusted std.memory.write<T>(std.memory.address_of_mut<T>(&mut values[left]), replacement);
-    trusted std.memory.write<T>(std.memory.address_of_mut<T>(&mut values[right]), temporary);
+    internal std.memory.swap_elements<T>(
+        trusted std.memory.initialized_slice_mut<T>(&mut list.storage),
+        left = left,
+        right = right,
+    );
 
     // Both elements hold a value again, so the storage is initialized as before.
     let authorize = trusted lambda(pos pointer: DataPointer<T>, pos count: usize)
@@ -278,6 +265,35 @@ impl ListSliceIndex = List<T>(SliceIndex<usize>)
         let upper: usize = slice_end(end, self.storage.initialized);
 
         return &values[lower..upper];
+    }
+}
+
+/// Searches and sorts the elements of a list.
+impl ListOrderedSequence = List<T>(std.order.OrderedSequence)
+    with(T: TotalOrder<T>)
+{
+    type Element = T;
+
+    func order_length() -> usize
+    {
+        return self.length();
+    }
+
+    func compare_indices(pos left: usize, pos right: usize) -> Ordering
+    {
+        let values: &[T] = self.as_slice();
+
+        return values[left].compare(&values[right]);
+    }
+
+    func compare_value(pos index: usize, pos value: &T) -> Ordering
+    {
+        return self.as_slice()[index].compare(value);
+    }
+
+    mut func swap_indices(pos left: usize, pos right: usize)
+    {
+        swap_at<T>(&mut self, left = left, right = right);
     }
 }
 

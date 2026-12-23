@@ -16,7 +16,7 @@ use bray_symbols::TypeId;
 
 use super::array::{append_inferred_bytes_diagnostics, check_repeated_array_copyability};
 use super::cardinality::{array_generator_diagnostic, unproven_array_generators};
-use super::conflict::conflict_diagnostics;
+use super::conflict::{add_lambda_conflicts, conflict_diagnostics};
 use super::session::ExpressionTypeSession;
 use super::unresolved::add_unresolved_diagnostics;
 
@@ -64,7 +64,11 @@ pub(crate) fn finish_expression_types_with_deferred<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let finished = session.finish();
+    let mut finished = session.finish();
+
+    if let Err(error) = add_lambda_conflicts(request, &mut finished) {
+        return CheckerOutcome::from_query_error(error);
+    }
 
     let mut diagnostics = match conflict_diagnostics(request, finished.conflicts, deferred) {
         Ok(diagnostics) => diagnostics,

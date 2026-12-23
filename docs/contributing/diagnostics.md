@@ -77,18 +77,40 @@ and arguments in display order:
 [
     {
         "message": "diagnostic.binding_unresolved_name",
+        "english": ["could not resolve ", {"argument": "referenced_name"}],
         "text": [{"argument": "referenced_name"}, " konnte nicht aufgelöst werden"]
     }
 ]
 ```
 
-A translation must not be empty. It must show each argument of the English message at least once and no other argument. A locale request loads
-and validates every catalog in the bundle, so one incomplete translation makes the whole bundle invalid. A directory
-without a manifest has no installed locales.
+A translation must not be empty. It must show each argument of the English message at least once and no other argument.
+A locale request loads and validates every catalog in the bundle, so one incomplete translation makes the whole bundle
+invalid. A directory without a manifest has no installed locales. The `english` field shows the translator the English
+message and has no effect on the translation.
 
 `message_set` identifies the messages that the bundle translates. The revision covers every message key and the
 arguments of each message. It changes when you add, remove, or rename a message or change its arguments, and every
 installed translation must then be updated. A change to English wording alone does not change it.
+
+### Create or update a translation
+
+```console
+cargo xtask message-catalogs export <directory> [--locale <tag>]...
+```
+
+The command updates every translation in the bundle at `<directory>` and starts a new one for each `--locale` that the
+bundle does not have. It creates the bundle if the directory has none. It never replaces the text of a translation:
+
+- A new message gets an empty `text`. The bundle stays invalid until you translate it, so a translation can't be
+  forgotten.
+- A translation whose message has other arguments now keeps its text and counts as unfinished until you change it.
+- A message that no longer exists is left out, and the command prints its translation. A renamed message counts as a
+  new one, so copy the printed text to its new entry.
+
+The command then prints how many messages of each language still need a translation. It also updates the `english`
+fields, so the diff of a translation shows where the English wording changed.
+
+### What stays in English
 
 Translations cover diagnostics, including their labels, notes, and suggestions. Phrases that describe an argument,
 progress, reports, command help, and the language server's own notifications are always English.

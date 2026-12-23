@@ -1,0 +1,308 @@
+module std.order;
+
+/// Searches and sorts a sequence whose elements have a total order and can be reached by index.
+trait OrderedSequence
+{
+    type Element;
+
+    /// Returns the number of elements.
+    func order_length() -> usize;
+
+    /// Compares two elements of the sequence.
+    func compare_indices(pos left: usize, pos right: usize) -> Ordering;
+
+    /// Compares an element of the sequence with a value outside it.
+    func compare_value(pos index: usize, pos value: &Element) -> Ordering;
+
+    /// Exchanges two elements of the sequence.
+    mut func swap_indices(pos left: usize, pos right: usize) -> unit;
+
+    /// Finds the first element equal to the supplied value.
+    func find(pos value: &Element) -> usize?
+    {
+        let count: usize = self.order_length();
+
+        for index in 0..count
+        {
+            if self.compare_value(index, value) == Ordering.Equal
+            {
+                let mut result: usize? = none;
+
+                result = index;
+
+                return result;
+            }
+        }
+
+        return none;
+    }
+
+    /// Finds an equal element in an ascending sequence with a logarithmic number of comparisons.
+    func binary_search(pos value: &Element) -> usize?
+    {
+        let mut start: usize = 0;
+        let mut end: usize = self.order_length();
+
+        while start < end
+        {
+            let middle: usize = start + (end - start) / 2;
+
+            match self.compare_value(middle, value)
+            {
+                case Ordering.Less { start = middle + 1; }
+                case Ordering.Equal
+                {
+                    let mut result: usize? = none;
+
+                    result = middle;
+
+                    return result;
+                }
+                case Ordering.Greater { end = middle; }
+            }
+        }
+
+        return none;
+    }
+
+    /// Sorts the sequence while preserving the relative order of equal elements.
+    ///
+    /// Sorting `n` elements takes `O(n log n)` comparisons and `O(n log² n)` swaps, and no allocation. A sequence that
+    /// is already sorted takes `O(n)` comparisons.
+    mut func sort_stable() -> unit
+        with(Self: OrderedSequence)
+    {
+        let count: usize = self.order_length();
+        let mut start: usize = 0;
+
+        while start < count
+        {
+            let end: usize = internal run_end(start = start, width = SORTED_RUN_LENGTH, count = count);
+
+            internal sort_run<Self>(&mut self, start = start, end = end);
+            start = end;
+        }
+
+        let mut width: usize = SORTED_RUN_LENGTH;
+
+        while width < count
+        {
+            start = 0;
+
+            while start < count
+            {
+                let middle: usize = internal run_end(start = start, width = width, count = count);
+                let end: usize = internal run_end(start = middle, width = width, count = count);
+
+                internal merge_runs<Self>(&mut self, start = start, middle = middle, end = end);
+                start = end;
+            }
+
+            // The doubled width doesn't overflow, because it only grows while it is below the length.
+            width = internal run_end(start = width, width = width, count = count);
+        }
+    }
+
+    /// Sorts the sequence without preserving the relative order of equal elements.
+    ///
+    /// Sorting `n` elements takes `O(n log n)` comparisons and swaps, and no allocation.
+    mut func sort_unstable() -> unit
+        with(Self: OrderedSequence)
+    {
+        let count: usize = self.order_length();
+        let mut parent: usize = count / 2;
+
+        while parent > 0
+        {
+            parent -= 1;
+            internal sift_down<Self>(&mut self, start = parent, end = count);
+        }
+
+        let mut end: usize = count;
+
+        while end > 1
+        {
+            end -= 1;
+            self.swap_indices(0, end);
+            internal sift_down<Self>(&mut self, start = 0, end = end);
+        }
+    }
+}
+
+// Insertion sort is faster than merging for runs this short.
+internal const SORTED_RUN_LENGTH: usize = 16;
+
+/// Finds where a run of at most `width` elements ends in a sequence with `count` elements.
+internal func run_end(start: usize, width: usize, count: usize) -> usize
+{
+    if width >= count - start
+    {
+        return count;
+    }
+
+    return start + width;
+}
+
+/// Sorts a short run by insertion.
+internal func sort_run<S>(pos sequence: &mut S, start: usize, end: usize)
+    with(S: OrderedSequence)
+{
+    for index in start..end
+    {
+        let mut current: usize = index;
+
+        while current > start
+        {
+            if sequence(OrderedSequence).compare_indices(current - 1, current) != Ordering.Greater
+            {
+                break;
+            }
+
+            sequence(OrderedSequence).swap_indices(current - 1, current);
+            current -= 1;
+        }
+    }
+}
+
+/// Merges the sorted neighbors `start..middle` and `middle..end` in place.
+///
+/// Each step rotates the elements of both runs that belong in the other half, then merges the two halves. A step halves
+/// the merged range, so the recursion is at most logarithmically deep.
+internal func merge_runs<S>(pos sequence: &mut S, start: usize, middle: usize, end: usize)
+    with(S: OrderedSequence)
+{
+    if start == middle || middle == end
+    {
+        return;
+    }
+
+    if sequence(OrderedSequence).compare_indices(middle - 1, middle) != Ordering.Greater
+    {
+        return;
+    }
+
+    if end - start == 2
+    {
+        sequence(OrderedSequence).swap_indices(start, middle);
+
+        return;
+    }
+
+    let center: usize = start + (end - start) / 2;
+    let split: usize = merge_split<S>(&sequence.*, start = start, middle = middle, end = end, center = center);
+
+    // The elements `split..middle` move behind the elements `middle..mirrored`, which are smaller.
+    let mirrored: usize = center + (middle - split);
+
+    rotate<S>(&mut sequence.*, start = split, middle = middle, end = mirrored);
+
+    merge_runs<S>(&mut sequence.*, start = start, middle = split, end = center);
+    merge_runs<S>(&mut sequence.*, start = center, middle = mirrored, end = end);
+}
+
+/// Finds how many elements of the first run stay in the half before `center`.
+///
+/// The half fills up with the first elements of the second run. Equal elements of the first run stay in front.
+internal func merge_split<S>(pos sequence: &S, start: usize, middle: usize, end: usize, center: usize) -> usize
+    with(S: OrderedSequence)
+{
+    // The half can't take more elements from the second run than that run has, or more from the first than fit.
+    let mut lower: usize = if center - start > end - middle
+    {
+        yield center - (end - middle);
+    }
+    else
+    {
+        yield start;
+    };
+
+    let mut upper: usize = if middle < center
+    {
+        yield middle;
+    }
+    else
+    {
+        yield center;
+    };
+
+    while lower < upper
+    {
+        let candidate: usize = lower + (upper - lower) / 2;
+        let opposite: usize = middle + (center - candidate) - 1;
+
+        if sequence(OrderedSequence).compare_indices(candidate, opposite) == Ordering.Greater
+        {
+            upper = candidate;
+        }
+        else
+        {
+            lower = candidate + 1;
+        }
+    }
+
+    return lower;
+}
+
+/// Exchanges the neighbors `start..middle` and `middle..end` and keeps the order inside each.
+internal func rotate<S>(pos sequence: &mut S, start: usize, middle: usize, end: usize)
+    with(S: OrderedSequence)
+{
+    let mut first: usize = start;
+    let mut boundary: usize = middle;
+    let mut last: usize = end;
+
+    while first < boundary && boundary < last
+    {
+        let left: usize = boundary - first;
+        let right: usize = last - boundary;
+
+        if left <= right
+        {
+            // The first block reaches its final place at the end.
+            last -= left;
+
+            swap_blocks<S>(&mut sequence.*, left = first, right = last, count = left);
+        }
+        else
+        {
+            // The second block reaches its final place at the start.
+            swap_blocks<S>(&mut sequence.*, left = first, right = boundary, count = right);
+
+            first += right;
+        }
+    }
+}
+
+/// Exchanges two blocks that don't overlap.
+internal func swap_blocks<S>(pos sequence: &mut S, left: usize, right: usize, count: usize)
+    with(S: OrderedSequence)
+{
+    for offset in 0..count
+    {
+        sequence(OrderedSequence).swap_indices(left + offset, right + offset);
+    }
+}
+
+internal func sift_down<S>(pos sequence: &mut S, start: usize, end: usize)
+    with(S: OrderedSequence)
+{
+    let mut root: usize = start;
+
+    while root < end / 2
+    {
+        let mut child: usize = root * 2 + 1;
+
+        if child + 1 < end && sequence(OrderedSequence).compare_indices(child, child + 1) == Ordering.Less
+        {
+            child += 1;
+        }
+
+        if sequence(OrderedSequence).compare_indices(root, child) != Ordering.Less
+        {
+            return;
+        }
+
+        sequence(OrderedSequence).swap_indices(root, child);
+        root = child;
+    }
+}

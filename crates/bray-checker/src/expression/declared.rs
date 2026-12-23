@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, DeclaredValueTypeConstraintKind, DeclaredValueTypeEvidence,
-    DeclaredValueTypeTemplates, DeclaredValueTypeTerm,
+    BoundExpression, BoundExpressionId, DeclaredValueTypeConstraintKind, DeclaredValueTypeTemplates,
+    DeclaredValueTypeTerm,
 };
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::TypeId;
@@ -11,7 +11,7 @@ use super::template::{TemplateResolution, resolve_type_template};
 use crate::type_check::{SessionProgress, inferred_byte_array_type, inferred_byte_arrays};
 use crate::{
     CheckerQueryError, CheckerRequestContext, CheckerUnitView, ExpressionTypeEvidence, ExpressionTypeExpectation,
-    ExpressionTypeInput,
+    ExpressionTypeInput, NestedCallableEvidence,
 };
 
 pub(super) struct PreparedDeclaredTypes {
@@ -76,7 +76,7 @@ impl TypeTermComponents {
 pub(super) fn prepare_declared_types<C>(
     request: CheckerUnitView<'_, C>,
     declared: &DeclaredValueTypeTemplates,
-    supplemental: &[DeclaredValueTypeEvidence],
+    nested_callables: &[NestedCallableEvidence],
 ) -> Result<SessionProgress<PreparedDeclaredTypes>, CheckerQueryError<C::UpstreamError>>
 where
     C: CheckerRequestContext + ?Sized,
@@ -84,7 +84,7 @@ where
     let mut components = TypeTermComponents::default();
     let mut diagnostics = DiagnosticBag::new();
 
-    for evidence in declared.evidence().iter().chain(supplemental) {
+    for evidence in declared.evidence() {
         if request.is_cancelled() {
             return Ok(SessionProgress::Cancelled);
         }
@@ -108,7 +108,7 @@ where
     let mut component_types = BTreeMap::<DeclaredValueTypeTerm, BTreeSet<TypeId>>::new();
     let mut unsupported = BTreeSet::new();
 
-    for evidence in declared.evidence().iter().chain(supplemental) {
+    for evidence in declared.evidence() {
         if request.is_cancelled() {
             return Ok(SessionProgress::Cancelled);
         }
@@ -228,8 +228,20 @@ where
         );
     }
 
+    let mut lambda_types = Vec::with_capacity(nested_callables.len());
+
+    for lambda in nested_callables {
+        match resolve_type_template(request, lambda.callable_type(), &mut diagnostics)? {
+            TemplateResolution::Resolved(ty) => lambda_types.push((lambda.expression(), ty)),
+            TemplateResolution::Unsupported => {
+                deferred.insert(lambda.expression());
+            }
+        }
+    }
+
     let mut input = ExpressionTypeInput::new()
         .with_evidence(evidence)
+        .with_lambda_types(lambda_types)
         .with_box_storage_policies(box_storage_policies)
         .with_expectations(expectations);
 

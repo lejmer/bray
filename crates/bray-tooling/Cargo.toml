@@ -60,7 +60,7 @@ bray-syntax = { path = "../bray-syntax", optional = true }
 bray-target = { path = "../bray-target", optional = true }
 
 # Shared command surfaces use the same terminal palette and typed output mode.
-clap = { version = "4", default-features = false, features = ["color", "std"] }
+clap = { version = "4", default-features = false, features = ["color", "derive", "std"] }
 
 # Inspection and diagnostic reports use explicit local serialization DTOs.
 serde = { workspace = true }

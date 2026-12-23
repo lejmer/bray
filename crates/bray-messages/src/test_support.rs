@@ -20,3 +20,16 @@ pub(crate) fn snippet(text: &str) -> bray_diagnostics::DiagnosticSnippet {
 pub(crate) const fn fixture(name: &str) -> FixtureName<'_> {
     FixtureName(name)
 }
+
+/// Creates a test directory beneath `target/test-tmp` without depending on `bray-testing`, which depends on this crate.
+pub(crate) fn temporary_directory() -> tempfile::TempDir {
+    let parent = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .expect("bray-messages must live two levels beneath the repository root")
+        .join("target/test-tmp");
+
+    std::fs::create_dir_all(&parent).expect("test temporary root must be created");
+
+    tempfile::tempdir_in(parent).expect("test temporary directory must be created")
+}

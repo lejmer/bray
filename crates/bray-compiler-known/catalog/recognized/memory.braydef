@@ -429,6 +429,7 @@ scope StandardMemory at std.memory {
                         bytes = self.bytes,
                         align = self.align,
                     ),
+                    trusted core.memory.cleanup_resolved(pointer = self.pointer.address, count = self.bytes),
                 )
             {}
         }

@@ -87,6 +87,10 @@ struct Owner<T>
                         pointer = std.memory.byte_address<std.channel.ChannelCore<T>>(pointer),
                         bytes = internal std.memory.value_allocation_bytes<std.channel.ChannelCore<T>>(),
                         align = std.memory.align_of<std.channel.ChannelCore<T>>(),
+                    ),
+                    trusted core.memory.cleanup_resolved(
+                        pointer = std.memory.byte_address<std.channel.ChannelCore<T>>(pointer),
+                        count = internal std.memory.value_allocation_bytes<std.channel.ChannelCore<T>>(),
                     )
                 )
                 executes(pure, total) {};

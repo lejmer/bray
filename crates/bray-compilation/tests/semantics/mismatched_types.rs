@@ -275,7 +275,7 @@ fn different_values_point_at_the_first_one_and_explain_blocks_without_a_value() 
 
 #[test]
 fn a_function_that_only_promises_more_than_its_place_can_be_converted() {
-    for (value, expected) in [
+    for (lambda, expected) in [
         (
             "lambda(pos value: &mut Holder) writes() {}",
             &[DiagnosticNoteKind::ConvertCallableContract][..],
@@ -283,7 +283,7 @@ fn a_function_that_only_promises_more_than_its_place_can_be_converted() {
         ("lambda(pos value: &Holder) writes() {}", &[]),
     ] {
         let compilation = compilation(&format!(
-            "{DECLARATIONS}func check() {{ let shown: func(pos value: &mut Holder) -> unit = {value}; }}"
+            "{DECLARATIONS}func check() {{ let own = {lambda}; let shown: func(pos value: &mut Holder) = own; }}"
         ));
 
         let [diagnostic] = compilation.check_diagnostics().errors().collect::<Vec<_>>()[..] else {
@@ -292,6 +292,6 @@ fn a_function_that_only_promises_more_than_its_place_can_be_converted() {
 
         let notes = diagnostic.notes().iter().map(|note| note.kind()).collect::<Vec<_>>();
 
-        assert_eq!(notes, expected, "{value}");
+        assert_eq!(notes, expected, "{lambda}");
     }
 }

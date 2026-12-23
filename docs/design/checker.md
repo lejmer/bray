@@ -354,6 +354,10 @@ Values inside other values count too, whether or not the body names them. Memory
 counts as separate from what the body changes. Only trusted statements speak of what a pointer addresses, also one that
 owns or shares its memory, and of storage that may be empty, so a type says nothing about the values there.
 
+Freeing memory needs evidence that no value in there still needs cleanup. New memory comes with it, and only storing a
+value whose type may need cleanup ends it. The check never tracks which values a piece of raw memory holds, so moving
+the value out again doesn't bring the evidence back, and trusted code states it.
+
 What calls say later counts. When a call says that a trusted predicate is false, earlier evidence that it is true ends,
 and the other way around, so a lock that a call released isn't held anymore. That applies wherever the two statements
 may contradict each other: only values that the body owns separately, or numbers that are known to differ, keep them

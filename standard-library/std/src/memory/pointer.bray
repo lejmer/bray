@@ -139,6 +139,29 @@ trusted internal func swap_values<T>(pos left: &mut T, pos right: &mut T)
     trusted write<T>(address_of_mut<T>(left), replacement);
 }
 
+/// Exchanges two elements of a slice.
+trusted internal func swap_elements<T>(pos values: &mut [T], left: usize, right: usize)
+    uses(raw_memory, unchecked_init)
+{
+    if left >= values.length() || right >= values.length()
+    {
+        panic("swap indexes must identify initialized elements");
+    }
+
+    if left == right
+    {
+        return unit;
+    }
+
+    // Each pointer borrows its element only for the one access, so the two never overlap.
+    let temporary: T = trusted read<T>(address_of_mut<T>(&mut values[left]));
+
+    let replacement: T = trusted read<T>(address_of_mut<T>(&mut values[right]));
+
+    trusted write<T>(address_of_mut<T>(&mut values[left]), replacement);
+    trusted write<T>(address_of_mut<T>(&mut values[right]), temporary);
+}
+
 trusted internal func slice_pointer<T>(pos values: &[T], count: usize) -> DataPointer<T>
     requires(count <= values.length())
     ensures(

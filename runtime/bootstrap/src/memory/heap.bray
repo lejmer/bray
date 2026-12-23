@@ -13,6 +13,7 @@ trusted internal func allocate(pos bytes: usize, align: usize) -> DataPointer<u8
             align = align
         ),
         std.memory.is_null<u8>(result) || trusted core.memory.valid_write<u8>(pointer = result, count = bytes),
+        std.memory.is_null<u8>(result) || trusted core.memory.cleanup_resolved<u8>(pointer = result, count = bytes),
         std.memory.is_null<u8>(result) || trusted core.memory.sole_ownership<u8>(pointer = result),
     )
 {

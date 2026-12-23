@@ -208,6 +208,8 @@ trusted func through_a_choice(pos left: DataPointer<u8>, pos right: DataPointer<
     requires(
         trusted core.memory.owned_allocation(pointer = left, bytes = 8, align = 8),
         trusted core.memory.owned_allocation(pointer = right, bytes = 8, align = 8),
+        trusted core.memory.cleanup_resolved(pointer = left, count = 8),
+        trusted core.memory.cleanup_resolved(pointer = right, count = 8),
         trusted core.memory.valid_write<u8>(pointer = left, count = 1),
         trusted core.memory.aligned_for<u8>(pointer = left),
     )
@@ -453,6 +455,7 @@ trusted func release<T>(pos pointer: DataPointer<T>, pos bytes: usize)
             bytes = bytes,
             align = 8,
         ),
+        trusted core.memory.cleanup_resolved(pointer = core.memory.byte_address<T>(pointer), count = bytes),
     )
     uses(manual_alloc)
 {
@@ -466,6 +469,7 @@ trusted func release_twice<T>(pos pointer: DataPointer<T>)
             bytes = 64,
             align = 8,
         ),
+        trusted core.memory.cleanup_resolved(pointer = core.memory.byte_address<T>(pointer), count = 64),
     )
 {
     trusted release<T>(pointer, 64);

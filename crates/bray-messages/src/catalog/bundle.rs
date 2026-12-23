@@ -1,13 +1,13 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use bray_diagnostics::{
     DiagnosticArgName, DiagnosticDocumentParseKind, DiagnosticForeignText, DiagnosticMessageCatalogProblem,
     DiagnosticName, DiagnosticProjectCommandFailure, DiagnosticProjectOperation, DiagnosticSnippet,
 };
-use serde::Deserialize;
-use serde::de::DeserializeOwned;
+use serde::de::{DeserializeOwned, IgnoredAny};
+use serde::{Deserialize, Serialize};
 
 use crate::locale::DiagnosticLocale;
 
@@ -15,8 +15,8 @@ use super::message::message_set_revision;
 use super::{CatalogMessage, MessageTemplate, MessageTemplatePart};
 
 pub(super) const MANIFEST_FILE_NAME: &str = "bundle.json";
-const FORMAT: u32 = 1;
-const ENGLISH: &str = "en";
+pub(super) const FORMAT: u32 = 1;
+pub(super) const ENGLISH: &str = "en";
 
 /// Messages of one language.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -77,38 +77,42 @@ struct BundleManifest {
     locales: Vec<CatalogText>,
 }
 
+/// One entry of a catalog file.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct TranslatedMessage {
-    message: CatalogText,
-    text: Vec<TranslatedPart>,
+pub(super) struct TranslatedMessage {
+    pub(super) message: CatalogText,
+    /// The English message, which an export shows to the translator. It has no effect on the translation.
+    #[serde(default, rename = "english")]
+    _english: IgnoredAny,
+    pub(super) text: Vec<TranslatedPart>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(untagged)]
-enum TranslatedPart {
+pub(super) enum TranslatedPart {
     Text(String),
     Argument(TranslatedArgument),
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct TranslatedArgument {
-    argument: CatalogText,
+pub(super) struct TranslatedArgument {
+    pub(super) argument: CatalogText,
 }
 
 /// A validated translation of every message.
 type ValidatedCatalog = HashMap<CatalogMessage, Vec<ValidatedPart>>;
 
-enum ValidatedPart {
+pub(super) enum ValidatedPart {
     Text(String),
     Argument(DiagnosticArgName),
 }
 
 /// Text from a bundle file that is not yet known to name anything.
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(transparent)]
-struct CatalogText(String);
+pub(super) struct CatalogText(pub(super) String);
 
 impl bray_diagnostics::DiagnosticSnippetSource for CatalogText {
     fn diagnostic_snippet(&self) -> std::borrow::Cow<'_, str> {
@@ -123,33 +127,27 @@ fn installed_catalogs(directory: &Path) -> Result<HashMap<String, ValidatedCatal
         .iter()
         .map(|locale| {
             let tag = locale.as_str();
-            let catalog = load_catalog(&directory.join(format!("messages-{tag}.json")))?;
+            let path = catalog_path(directory, locale);
+
+            let catalog = validated_catalog(load_translations(&path)?).map_err(|cause| problem(&path, cause))?;
 
             Ok((tag.to_owned(), catalog))
         })
         .collect()
 }
 
-/// Reads the bundle manifest. A directory without a manifest has no installed locales.
+pub(super) fn catalog_path(directory: &Path, locale: &DiagnosticLocale) -> PathBuf {
+    directory.join(format!("messages-{}.json", locale.as_str()))
+}
+
+/// Returns the locales of a bundle that translates the messages of this toolchain.
 fn installed_locales(directory: &Path) -> Result<Vec<DiagnosticLocale>, DiagnosticProjectCommandFailure> {
     let path = directory.join(MANIFEST_FILE_NAME);
 
-    let bytes = match fs::read(&path) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        result => result.map_err(|error| read_failure(&path, &error))?,
+    let Some(manifest) = load_manifest(&path)? else {
+        return Ok(Vec::new());
     };
 
-    // The format comes first because the other fields can differ in another format.
-    let BundleVersion { format } = decode(&path, &bytes)?;
-
-    if format != FORMAT {
-        return Err(problem(
-            &path,
-            DiagnosticMessageCatalogProblem::UnsupportedFormat { expected: FORMAT, actual: format },
-        ));
-    }
-
-    let manifest: BundleManifest = decode(&path, &bytes)?;
     let message_set = message_set_revision();
 
     if manifest.message_set != message_set {
@@ -162,14 +160,51 @@ fn installed_locales(directory: &Path) -> Result<Vec<DiagnosticLocale>, Diagnost
         ));
     }
 
+    listed_locales(&path, &manifest)
+}
+
+/// Returns the locales of a bundle, which can translate the messages of another toolchain.
+pub(super) fn bundle_locales(directory: &Path) -> Result<Vec<DiagnosticLocale>, DiagnosticProjectCommandFailure> {
+    let path = directory.join(MANIFEST_FILE_NAME);
+
+    match load_manifest(&path)? {
+        Some(manifest) => listed_locales(&path, &manifest),
+        None => Ok(Vec::new()),
+    }
+}
+
+/// Reads the bundle manifest. A directory without a manifest has no installed locales.
+fn load_manifest(path: &Path) -> Result<Option<BundleManifest>, DiagnosticProjectCommandFailure> {
+    let bytes = match fs::read(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        result => result.map_err(|error| read_failure(path, &error))?,
+    };
+
+    // The format comes first because the other fields can differ in another format.
+    let BundleVersion { format } = decode(path, &bytes)?;
+
+    if format != FORMAT {
+        return Err(problem(
+            path,
+            DiagnosticMessageCatalogProblem::UnsupportedFormat { expected: FORMAT, actual: format },
+        ));
+    }
+
+    decode(path, &bytes).map(Some)
+}
+
+fn listed_locales(
+    path: &Path,
+    manifest: &BundleManifest,
+) -> Result<Vec<DiagnosticLocale>, DiagnosticProjectCommandFailure> {
     let mut locales = Vec::<DiagnosticLocale>::with_capacity(manifest.locales.len());
 
     for text in &manifest.locales {
-        let locale = installed_locale(text).map_err(|cause| problem(&path, cause))?;
+        let locale = installed_locale(text).map_err(|cause| problem(path, cause))?;
 
         if locale.as_str() == ENGLISH || locales.contains(&locale) {
             return Err(problem(
-                &path,
+                path,
                 DiagnosticMessageCatalogProblem::DuplicateLocale(DiagnosticName::of(&locale)),
             ));
         }
@@ -195,11 +230,11 @@ fn installed_locale(text: &CatalogText) -> Result<DiagnosticLocale, DiagnosticMe
     Ok(locale)
 }
 
-fn load_catalog(path: &Path) -> Result<ValidatedCatalog, DiagnosticProjectCommandFailure> {
+/// Reads the entries of a catalog file without checking that they translate the messages of this toolchain.
+pub(super) fn load_translations(path: &Path) -> Result<Vec<TranslatedMessage>, DiagnosticProjectCommandFailure> {
     let bytes = fs::read(path).map_err(|error| read_failure(path, &error))?;
-    let translations = decode(path, &bytes)?;
 
-    validated_catalog(translations).map_err(|cause| problem(path, cause))
+    decode(path, &bytes)
 }
 
 /// Gives the selected catalog the lifetime of the process, as [`MessageCatalog::Installed`] describes.
@@ -249,7 +284,7 @@ fn validated_catalog(
     }
 }
 
-fn validated_parts(
+pub(super) fn validated_parts(
     message: CatalogMessage,
     translated: Vec<TranslatedPart>,
 ) -> Result<Vec<ValidatedPart>, DiagnosticMessageCatalogProblem> {
@@ -310,7 +345,7 @@ fn read_failure(path: &Path, error: &std::io::Error) -> DiagnosticProjectCommand
     }
 }
 
-fn problem(path: &Path, problem: DiagnosticMessageCatalogProblem) -> DiagnosticProjectCommandFailure {
+pub(super) fn problem(path: &Path, problem: DiagnosticMessageCatalogProblem) -> DiagnosticProjectCommandFailure {
     DiagnosticProjectCommandFailure::MessageCatalog { path: path.to_path_buf(), problem }
 }
 
@@ -329,7 +364,7 @@ mod tests {
     use super::{CatalogMessage, MANIFEST_FILE_NAME, MessageCatalog, message_set_revision};
     use crate::catalog::fixture::{catalog_path, manifest, translated, write_catalog, write_translated_bundle};
     use crate::locale::DiagnosticLocale;
-    use crate::test_support::{name, snippet};
+    use crate::test_support::{name, snippet, temporary_directory};
 
     const READ_FAILED: CatalogMessage = CatalogMessage::Diagnostic(DiagnosticKind::SourceFileReadFailed);
 
@@ -715,19 +750,5 @@ mod tests {
             .expect("message must be translated");
 
         entry["text"] = text;
-    }
-
-    /// Creates a test directory beneath `target/test-tmp` without depending on `bray-testing`, which depends on this
-    /// crate.
-    fn temporary_directory() -> TempDir {
-        let parent = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .ancestors()
-            .nth(2)
-            .expect("bray-messages must live two levels beneath the repository root")
-            .join("target/test-tmp");
-
-        fs::create_dir_all(&parent).expect("test temporary root must be created");
-
-        tempfile::tempdir_in(parent).expect("test temporary directory must be created")
     }
 }

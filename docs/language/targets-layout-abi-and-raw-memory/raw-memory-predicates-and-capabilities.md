@@ -26,6 +26,8 @@ trusted predicate non_overlapping<T>(
 
 trusted predicate owned_allocation(pointer: DataPointer<u8>, bytes: usize, align: usize);
 
+trusted predicate cleanup_resolved<T>(pointer: DataPointer<T>, count: usize);
+
 trusted predicate same_allocation<T>(left: DataPointer<T>, right: DataPointer<T>);
 
 trusted predicate shared_alias_valid<T>(pointer: DataPointer<T>, count: usize);
@@ -77,6 +79,11 @@ per code unit, including the terminator. It does not grant ownership or extend t
 
 `owned_allocation` means the caller owns the allocation described by the pointer, byte count, and alignment.
 
+`cleanup_resolved` means that no value in the range still needs cleanup. A value needs cleanup when its end does
+something, such as running a destructor or a finalizer, for itself or for one of its parts. Each such value was moved
+out or destroyed in place, or trusted code has taken over its cleanup. Memory that never held a value satisfies the
+condition, and so does memory that holds only values that need no cleanup.
+
 `same_allocation` means both pointers are derived from the same allocation.
 
 `callable_address_valid` requires `F` to be an ABI-qualified capture-free callable type and means the pointer is
@@ -105,8 +112,9 @@ to its current allocation or mapping epoch. `synchronized_access` states that mu
 synchronization authority. `movement_stable` prevents relocation while a dependent borrow is active.
 `finalization_pending` prevents access after finalization or destruction begins.
 
-When trusted evidence shows that `valid_read`, `valid_write`, `initialized_range_as`, `device_valid_read`,
-`device_valid_write` or one of the six borrow state predicates holds for a pointer and a count `n`, it also shows it:
+When trusted evidence shows that `valid_read`, `valid_write`, `initialized_range_as`, `cleanup_resolved`,
+`device_valid_read`, `device_valid_write` or one of the six borrow state predicates holds for a pointer and a count `n`,
+it also shows it:
 
 - for the same pointer and any smaller count.
 - for the pointer `i` elements later and the count `n - i`, when `i <= n`.
@@ -134,6 +142,8 @@ A trusted raw memory condition ends only when an operation can change the proper
 - `valid_read`, `valid_write`, `aligned_for`, `owned_allocation` and `same_allocation` depend only on the allocation and
   its epoch. Deallocation, reallocation, device transfer and other operations that end the allocation or its epoch end
   them.
+- `cleanup_resolved` ends when a value whose type may need cleanup is written into the range. Moving that value out
+  again doesn't restore it, so trusted code states when the cleanup is resolved. It also ends with the allocation.
 - Alias predicates, such as `shared_alias_valid` and `exclusive_alias_valid`, depend on borrow and capability state.
 - Any other condition ends on an operation that can change the property it states.
 

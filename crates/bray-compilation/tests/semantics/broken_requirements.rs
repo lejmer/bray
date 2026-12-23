@@ -105,36 +105,46 @@ trusted func bytes(pos pointer: DataPointer<Node>) -> DataPointer<u32>
 fn errors(functions: &str) -> Vec<(DiagnosticKind, String, Option<String>)> {
     let source = format!("{HEADER}{functions}");
 
-    std_memory_diagnostics(&source)
+    errors_with(&source, |diagnostic, text| {
+        let required_at = diagnostic
+            .related_locations()
+            .iter()
+            .find(|related| {
+                matches!(
+                    related.kind(),
+                    DiagnosticRelatedLocationKind::TypeRequirementUse
+                        | DiagnosticRelatedLocationKind::TypeRequirementFailure
+                )
+            })
+            .map(|related| slice(&source, related.span()));
+
+        (diagnostic.kind(), text, required_at)
+    })
+}
+
+/// Returns the kind and the source of each error in a module that uses the library's memory modules.
+pub(crate) fn located_errors(source: &str) -> Vec<(DiagnosticKind, String)> {
+    errors_with(source, |diagnostic, text| (diagnostic.kind(), text))
+}
+
+/// Describes each error in a module that uses the library's memory modules by the error and its source.
+fn errors_with<T>(source: &str, describe: impl Fn(&bray_diagnostics::Diagnostic, String) -> T) -> Vec<T> {
+    std_memory_diagnostics(source)
         .iter()
         .filter(|diagnostic| diagnostic.severity() == bray_diagnostics::SeverityKind::Error)
         .map(|diagnostic| {
-            let text = |span: bray_source::SourceSpan| {
-                span.range()
-                    .slice_str(&source)
-                    .expect("the error lies in the test source")
-                    .to_owned()
-            };
+            let span = diagnostic.primary_span().expect("the error has a source");
 
-            let required_at = diagnostic
-                .related_locations()
-                .iter()
-                .find(|related| {
-                    matches!(
-                        related.kind(),
-                        DiagnosticRelatedLocationKind::TypeRequirementUse
-                            | DiagnosticRelatedLocationKind::TypeRequirementFailure
-                    )
-                })
-                .map(|related| text(related.span()));
-
-            (
-                diagnostic.kind(),
-                text(diagnostic.primary_span().expect("the error has a source")),
-                required_at,
-            )
+            describe(diagnostic, slice(source, span))
         })
         .collect()
+}
+
+fn slice(source: &str, span: bray_source::SourceSpan) -> String {
+    span.range()
+        .slice_str(source)
+        .expect("the error lies in the test source")
+        .to_owned()
 }
 
 /// Asserts that each function breaks what the type of a value requires, and reports the source that breaks it with the

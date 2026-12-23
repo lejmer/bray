@@ -1029,7 +1029,8 @@ result type, execution mode, callable ABI, contract clauses, and trusted obligat
 
 Lambdas are capture-free.
 
-A lambda can be used where an expected callable type accepts a callable value with the same visible callable contract.
+A lambda can be used where a callable type is expected when [callable contract
+conversion](../callables/callable-types-and-values.md#callable-contract-conversion) allows it to have that type.
 
 The call surface of a lambda is its visible callable contract.
 

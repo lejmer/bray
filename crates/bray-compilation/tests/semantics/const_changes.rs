@@ -148,6 +148,7 @@ fn a_constant_call_changes_what_its_caller_owns() {
         "if counter.value == 1 { place(&mut counter.value, 6); } return counter.value;",
         "for step in 0..5 { counter.add(1); } return counter.value;",
         "let add = const lambda(pos target: &mut usize) { target.* += 5; }; add(&mut counter.value); return counter.value;",
+        "let add: const func(pos target: &mut usize) = const lambda(pos target: &mut usize) writes(target) { target.* += 5; }; add(&mut counter.value); return counter.value;",
     ] {
         assert_returns_six(body);
     }
