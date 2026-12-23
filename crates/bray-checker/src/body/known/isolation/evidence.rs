@@ -21,12 +21,27 @@ use crate::{ExecutionCondition, ExecutionConditionKind as K};
 pub(super) struct IsolatedStorage<'a> {
     pub(super) position: u32,
     pub(super) steps: &'a [AccessPathStep],
+    /// How many of the steps lead through the last reference or raw pointer. The steps after them stay in the storage there
+    /// and in what it owns through boxes.
+    pub(super) behind: usize,
 }
 
-impl IsolatedStorage<'_> {
-    /// Whether the storage lies directly behind the input, and not behind another reference, raw pointer or box.
+impl<'a> IsolatedStorage<'a> {
+    /// Returns the storage that a declaration names. Its path doesn't tell a box from a reference, so each box counts as a
+    /// reference.
+    pub(super) fn declared(path: &'a InputPath) -> Self {
+        let last = path.steps.iter().rposition(|step| *step == AccessPathStep::Target);
+
+        Self {
+            position: path.position,
+            steps: &path.steps,
+            behind: last.map_or(0, |last| last + 1),
+        }
+    }
+
+    /// Whether the storage lies directly behind the input, and not behind another reference or raw pointer.
     fn is_direct(self) -> bool {
-        matches!(self.steps, [AccessPathStep::Target, within @ ..] if !within.contains(&AccessPathStep::Target))
+        self.behind == 1 && self.steps.first() == Some(&AccessPathStep::Target)
     }
 }
 
@@ -158,9 +173,10 @@ impl<'body> Isolations<'_, 'body> {
     pub(super) fn is_declared(&self, storage: IsolatedStorage<'_>, from: Option<&InputPath>) -> bool {
         self.loans().rules.body.is_some_and(|declared| {
             declared.required.iter().any(|required| {
+                // What isolates storage also isolates its parts and what they own through boxes.
                 let isolates = required.storage.position == storage.position
-                    && steps_within(&required.storage.steps, storage.steps)
-                        .is_some_and(|within| !within.contains(&AccessPathStep::Target));
+                    && required.storage.steps.len() >= storage.behind
+                    && steps_within(&required.storage.steps, storage.steps).is_some();
 
                 isolates
                     && match (&required.from, from) {
@@ -212,6 +228,11 @@ impl<'body> Isolations<'_, 'body> {
         let is_open = (rules.guards_borrows)(ty) || (rules.changes_shared)(ty);
 
         if is_open && !self.leads_only_here(ty) {
+            return false;
+        }
+
+        // Another box can contain the same as the one that it replaces.
+        if owns_memory && self.replaces_owned(location) {
             return false;
         }
 

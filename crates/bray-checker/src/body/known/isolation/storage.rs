@@ -1,5 +1,5 @@
 use std::cell::OnceCell;
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap};
 
 use bray_bound_tree::StorageProjection;
 use bray_ir::{MirBlockId, MirOperand, MirPlaceEffect, MirProjection, MirStorageId, MirStorageKind};
@@ -19,12 +19,17 @@ pub(super) struct NamedStorage {
     pub(super) storage: MirStorageId,
     /// The steps from the storage to the place. A part that no clause can name counts as an element.
     pub(super) steps: Vec<AccessPathStep>,
+    /// How many of the steps lead through the last reference or raw pointer. The steps after them stay in the storage there
+    /// and in what it owns through boxes.
+    pub(super) behind: usize,
+    /// Whether the place is memory that a value owns through a box.
+    pub(super) is_owned: bool,
 }
 
 impl NamedStorage {
     /// Whether the place lies behind a reference or a raw pointer, and not in the storage itself.
-    pub(super) fn is_behind(&self) -> bool {
-        self.steps.contains(&AccessPathStep::Target)
+    pub(super) const fn is_behind(&self) -> bool {
+        self.behind > 0
     }
 }
 
@@ -38,8 +43,8 @@ pub(super) struct Isolations<'a, 'body> {
     pub(super) premises: &'a BodyPremises<'body>,
     /// The terms that name storage.
     pub(super) names: BodyTerms<'body>,
-    /// The parts that the body selects and that aren't references, by the type that has each part.
-    values: HashSet<(TypeId, StorageProjection)>,
+    /// The types of the parts that the body selects, by the type that has each part.
+    parts: HashMap<(TypeId, StorageProjection), TypeId>,
     /// Whether an operation of the body can give it a reference to where a raw pointer leads.
     pub(super) gets_address_targets: OnceCell<bool>,
     /// The only paths that count, when not all of them do.
@@ -51,7 +56,7 @@ impl<'a, 'body> Isolations<'a, 'body> {
         Self {
             premises,
             names: premises.terms.of_storage(premises.groups.types()),
-            values: selected_values(premises),
+            parts: selected_parts(premises),
             gets_address_targets: OnceCell::new(),
             paths,
         }
@@ -102,28 +107,27 @@ impl<'a, 'body> Isolations<'a, 'body> {
     /// that names the target.
     pub(super) fn named_storage(&self, operand: &MirOperand, name: &ExecutionCondition) -> Option<NamedStorage> {
         let mut name = overlay(name).0;
-        let mut steps = Vec::new();
+        let mut way = WayBack::default();
 
         if self.loans().is_raw_pointer(self.type_of(operand)) {
-            steps.push(AccessPathStep::Target);
+            way.leave_reference();
         }
 
         loop {
             name = match name.kind() {
-                K::Projection(StorageProjection::OwnedTarget, _) => return None,
                 K::Projection(part, whole) => {
-                    self.step_back(*part, whole, &mut steps);
+                    self.step_back(*part, whole, &mut way);
 
                     whole
                 }
                 K::Element(whole, _) => {
-                    self.step_back(StorageProjection::AnyElement, whole, &mut steps);
+                    self.step_back(StorageProjection::AnyElement, whole, &mut way);
 
                     whole
                 }
                 // A slice is where the elements themselves lie, also when they are references.
                 K::Slice { sequence: whole, .. } => {
-                    steps.push(AccessPathStep::Element);
+                    way.steps.push(AccessPathStep::Element);
 
                     whole
                 }
@@ -142,12 +146,10 @@ impl<'a, 'body> Isolations<'a, 'body> {
                         self.premises.constants.type_data(self.storage_type(storage)),
                         TypeData::Borrow { .. }
                     ) {
-                        steps.push(AccessPathStep::Target);
+                        way.leave_reference();
                     }
 
-                    steps.reverse();
-
-                    return Some(NamedStorage { storage, steps });
+                    return Some(way.from(storage));
                 }
                 _ => return None,
             };
@@ -156,26 +158,44 @@ impl<'a, 'body> Isolations<'a, 'body> {
 
     /// Adds the steps to a part of a value, from the last one to the first one. A part that the body doesn't select itself
     /// may be a reference.
-    fn step_back(&self, part: StorageProjection, whole: &ExecutionCondition, steps: &mut Vec<AccessPathStep>) {
-        let owner = self.premises.groups.types().type_of(whole);
-
+    fn step_back(&self, part: StorageProjection, whole: &ExecutionCondition, way: &mut WayBack) {
         let is_value = part.is_raw_place()
-            || owner.is_some_and(|owner| self.values.contains(&(self.premises.constants.unborrowed_type(owner), part)));
+            || self
+                .part_type(part, whole)
+                .is_some_and(|ty| !matches!(self.premises.constants.type_data(ty), TypeData::Borrow { .. }));
 
         if !is_value {
-            steps.push(AccessPathStep::Target);
+            way.leave_reference();
         }
 
-        steps.push(match part {
-            StorageProjection::ProductField(field) => AccessPathStep::Field(field),
-            StorageProjection::TupleElement(position) => AccessPathStep::TupleElement(position),
-            StorageProjection::AddressTarget => AccessPathStep::Target,
-            _ => AccessPathStep::Element,
-        });
+        match part {
+            StorageProjection::ProductField(field) => way.steps.push(AccessPathStep::Field(field)),
+            StorageProjection::TupleElement(position) => way.steps.push(AccessPathStep::TupleElement(position)),
+            StorageProjection::AddressTarget => way.leave_reference(),
+            StorageProjection::OwnedTarget => way.leave_box(),
+            _ => way.steps.push(AccessPathStep::Element),
+        }
 
         // The elements that a raw pointer addresses lie behind it too.
         if part.is_raw_place() && part != StorageProjection::AddressTarget {
-            steps.push(AccessPathStep::Target);
+            way.leave_reference();
+        }
+    }
+
+    /// Returns the type of a part of what a term stands for, when the body shows it.
+    fn part_type(&self, part: StorageProjection, whole: &ExecutionCondition) -> Option<TypeId> {
+        let constants = self.premises.constants;
+
+        let owner = self.premises.groups.types().type_of(whole).or_else(|| match whole.kind() {
+            K::Projection(part, whole) => self.part_type(*part, whole),
+            _ => None,
+        })?;
+
+        let owner = constants.unborrowed_type(owner);
+
+        match constants.type_data(owner) {
+            TypeData::OwnedIndirection { target, .. } if part == StorageProjection::OwnedTarget => Some(*target),
+            _ => self.parts.get(&(owner, part)).copied(),
         }
     }
 
@@ -224,17 +244,48 @@ impl<'a, 'body> Isolations<'a, 'body> {
     }
 }
 
-/// Returns the parts that a body selects and that aren't references, by the type that has each part.
-fn selected_values(premises: &BodyPremises<'_>) -> HashSet<(TypeId, StorageProjection)> {
-    let mut values = HashSet::new();
+/// The way from a place back to the storage of the body where it starts.
+#[derive(Default)]
+struct WayBack {
+    /// The steps so far, from the last one to the first one.
+    steps: Vec<AccessPathStep>,
+    /// How many of them come after the last reference or raw pointer on the way.
+    within: Option<usize>,
+    /// Whether one of those leads into a box.
+    is_owned: bool,
+}
+
+impl WayBack {
+    fn leave_reference(&mut self) {
+        self.within.get_or_insert(self.steps.len());
+        self.steps.push(AccessPathStep::Target);
+    }
+
+    fn leave_box(&mut self) {
+        self.is_owned |= self.within.is_none();
+        self.steps.push(AccessPathStep::Target);
+    }
+
+    fn from(mut self, storage: MirStorageId) -> NamedStorage {
+        self.steps.reverse();
+
+        NamedStorage {
+            storage,
+            behind: self.within.map_or(0, |within| self.steps.len() - within),
+            steps: self.steps,
+            is_owned: self.is_owned,
+        }
+    }
+}
+
+/// Returns the types of the parts that a body selects, by the type that has each part.
+fn selected_parts(premises: &BodyPremises<'_>) -> HashMap<(TypeId, StorageProjection), TypeId> {
+    let mut parts = HashMap::new();
 
     let mut visit = |_: MirStorageId, projections: &[MirProjection], _: MirPlaceEffect| {
         for projection in projections {
-            let is_reference =
-                matches!(premises.constants.type_data(projection.result_type()), TypeData::Borrow { .. });
-
-            if let Some(part) = typed_component(projection.kind()).filter(|_| !is_reference) {
-                values.insert((projection.source_type(), part));
+            if let Some(part) = typed_component(projection.kind()) {
+                parts.insert((projection.source_type(), part), projection.result_type());
             }
         }
     };
@@ -249,7 +300,7 @@ fn selected_values(premises: &BodyPremises<'_>) -> HashSet<(TypeId, StorageProje
         block.terminator().kind().for_each_place_effect(&mut visit);
     }
 
-    values
+    parts
 }
 
 /// Whether a loan was made from the reference that an input holds. The body keeps the input in `storage`, when it uses

@@ -16,7 +16,7 @@ trusted internal func process_identity() -> ProcessIdentity
     return child_identity(std.numeric.truncate_to<u64>(trusted internal std.os.linux.getpid()));
 }
 
-/// Returns the identity of the process with this handle, which is its number. Nobody may have reaped it yet.
+/// Returns the identity of a process that nobody has reaped yet. Its handle is its number.
 trusted internal func child_identity(pos handle: u64) -> ProcessIdentity
 {
     let path: bytes<32> = process_status_path(handle);

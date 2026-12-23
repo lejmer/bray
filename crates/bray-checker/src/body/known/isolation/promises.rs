@@ -78,10 +78,7 @@ impl Isolations<'_, '_> {
             return true;
         }
 
-        let storage = IsolatedStorage {
-            position: promise.storage.position,
-            steps: &promise.storage.steps,
-        };
+        let storage = IsolatedStorage::declared(&promise.storage);
 
         if promise.leads_to_itself() {
             return false;

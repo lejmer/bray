@@ -7,7 +7,7 @@ const HELPERS: &str = r#"
 
     struct State { mut count: u32; }
     struct Machine { mut state: State; mut spare: State; }
-    struct View { mut state: &State; mut size: u32; }
+    struct Window { mut state: &State; mut size: u32; }
 
     func need_same(pos left: &State, pos right: &State)
         requires(same(left.*, right.*))
@@ -110,7 +110,7 @@ fn places_that_are_the_same_storage_are_known_to_be() {
         r#"
             func viewed(pos machine: &Machine)
             {
-                let window: View = { state = &machine.state, size = 1 };
+                let window: Window = { state = &machine.state, size = 1 };
 
                 need_same(window.state, &machine.state);
             }
@@ -204,7 +204,7 @@ fn equal_values_are_not_the_same_storage() {
             r#"
                 func turned(pos machine: &Machine)
                 {
-                    let mut window: View = { state = &machine.state, size = 1 };
+                    let mut window: Window = { state = &machine.state, size = 1 };
 
                     window.state = &machine.spare;
 
@@ -217,7 +217,7 @@ fn equal_values_are_not_the_same_storage() {
             r#"
                 func turned_whole(pos machine: &Machine)
                 {
-                    let mut window: View = { state = &machine.state, size = 1 };
+                    let mut window: Window = { state = &machine.state, size = 1 };
 
                     window = { state = &machine.spare, size = 1 };
 
@@ -253,6 +253,54 @@ fn equal_values_are_not_the_same_storage() {
         ),
     ] {
         assert_errors(body, &[(unproven, call)]);
+    }
+}
+
+#[test]
+fn the_body_of_a_const_function_tells_which_place_it_returns() {
+    let unproven = DiagnosticKind::CheckingRequirementNotProven;
+
+    let functions = r#"
+        const func state_of(pos machine: &Machine) -> &State borrows(machine) { return &machine.state; }
+
+        const func outer_state_of(pos machine: &Machine) -> &State borrows(machine) { return state_of(machine); }
+
+        const func chosen(pos machine: &Machine, flag: bool) -> &State
+            borrows(machine)
+        {
+            if flag { return &machine.state; }
+
+            return &machine.spare;
+        }
+
+        const func size_of(pos window: &Window) -> u32 { return window.size; }
+
+        func need_same_size(pos left: &u32, pos right: &u32) requires(same(left.*, right.*)) {}
+    "#;
+
+    for (body, wrong) in [
+        ("need_same(state_of(machine), &machine.state);", None),
+        ("need_same(outer_state_of(machine), &machine.state);", None),
+        (
+            "need_same(state_of(machine), &machine.spare);",
+            Some("need_same(state_of(machine), &machine.spare)"),
+        ),
+        (
+            "need_same(chosen(machine, flag = flag), &machine.state);",
+            Some("need_same(chosen(machine, flag = flag), &machine.state)"),
+        ),
+        // The function returns a copy, which has storage of its own.
+        (
+            "let size = size_of(&window); need_same_size(&size, &window.size);",
+            Some("need_same_size(&size, &window.size)"),
+        ),
+    ] {
+        let expected = wrong.map(|call| (unproven, call));
+
+        assert_errors(
+            &format!("{functions} func use_it(pos machine: &Machine, pos window: Window, flag: bool) {{ {body} }}"),
+            expected.as_slice(),
+        );
     }
 }
 
@@ -433,4 +481,190 @@ fn a_condition_can_mix_storage_with_trusted_facts() {
 
     assert_eq!(source_errors(&source("state")), []);
     assert_eq!(source_errors(&source("other")).len(), 1);
+}
+
+const PAIRS: &str = r#"
+    struct Pair
+        requires(same(self.left.*, self.right.*))
+    {
+        mut left: &State;
+        mut right: &State;
+    }
+
+    struct Pairs { mut first: Pair; mut second: Pair; }
+
+    struct Link
+        requires(!self.is_linked || same(self.left.*, self.right.*))
+    {
+        mut is_linked: bool;
+        mut left: &State;
+        mut right: &State;
+    }
+
+    struct Own<T>
+        requires(same(self.left.*, self.right.*))
+    {
+        mut left: &T;
+        mut right: &T;
+    }
+
+    func fill(pos pair: &mut Pair) {}
+"#;
+
+#[test]
+fn a_value_is_only_made_or_changed_when_its_places_are_the_storage_that_its_type_requires() {
+    let error = DiagnosticKind::CheckingRequirementNotProven;
+
+    for (body, wrong) in [
+        ("let made: Pair = { left = state, right = state };", None),
+        (
+            "let made: Pair = { left = state, right = other };",
+            Some("{ left = state, right = other }"),
+        ),
+        ("pair.left = given.left; pair.right = given.right;", None),
+        ("pair.left = given.left;", Some("pair.left = given.left")),
+        ("pair.* = { left = given.left, right = given.right };", None),
+        (
+            "pair.* = { left = given.left, right = state };",
+            Some("{ left = given.left, right = state }"),
+        ),
+        // The rest of a condition decides whether the places matter.
+        ("let link: Link = { is_linked = false, left = state, right = other };", None),
+        ("let link: Link = { is_linked = true, left = state, right = state };", None),
+        (
+            "let link: Link = { is_linked = true, left = state, right = other };",
+            Some("{ is_linked = true, left = state, right = other }"),
+        ),
+        ("let own: Own<State> = { left = state, right = state };", None),
+        (
+            "let own: Own<State> = { left = state, right = other };",
+            Some("{ left = state, right = other }"),
+        ),
+    ] {
+        let expected = wrong.map(|text| (error, text));
+
+        assert_errors(
+            &format!(
+                "{PAIRS} func change(pos state: &State, pos other: &State, pos pair: &mut Pair, pos given: Pair) {{ {body} }}"
+            ),
+            expected.as_slice(),
+        );
+    }
+}
+
+#[test]
+fn a_received_value_tells_that_its_places_are_the_storage_that_its_type_requires() {
+    let error = DiagnosticKind::CheckingRequirementNotProven;
+
+    for (input, body, wrong) in [
+        ("pair: &Pair", "need_same(pair.left, pair.right);", None),
+        ("pair: Pair", "need_same(pair.left, pair.right);", None),
+        ("own: Own<State>", "need_same(own.left, own.right);", None),
+        ("pairs: &Pairs", "need_same(pairs.first.left, pairs.first.right);", None),
+        (
+            "pairs: &Pairs",
+            "need_same(pairs.first.left, pairs.second.right);",
+            Some("need_same(pairs.first.left, pairs.second.right)"),
+        ),
+        // Another function that changes the value keeps to its type too.
+        ("pair: &mut Pair", "fill(pair); need_same(pair.left, pair.right);", None),
+        (
+            "pair: &mut Pair",
+            "let left = pair.left; fill(pair); need_same(left, pair.right);",
+            Some("need_same(left, pair.right)"),
+        ),
+    ] {
+        let expected = wrong.map(|call| (error, call));
+
+        assert_errors(&format!("{PAIRS} func read(pos {input}) {{ {body} }}"), expected.as_slice());
+    }
+}
+
+#[test]
+fn every_part_of_a_condition_about_storage_is_required_where_a_body_makes_or_changes_a_value() {
+    let error = DiagnosticKind::CheckingRequirementNotProven;
+
+    for (body, wrong) in [
+        ("let made: Sized = { size = 1, left = state, right = state };", None),
+        (
+            "let made: Sized = { size = 0, left = state, right = state };",
+            Some("{ size = 0, left = state, right = state }"),
+        ),
+        ("sized.size = 2;", None),
+        ("sized.size = 0;", Some("sized.size = 0")),
+        ("sized.left = state; sized.right = state;", None),
+        ("let mut kept = maybe; kept = none;", None),
+    ] {
+        let expected = wrong.map(|text| (error, text));
+
+        assert_errors(
+            &format!(
+                r#"
+                    struct Sized
+                        requires(self.size > 0 && same(self.left.*, self.right.*))
+                    {{
+                        mut size: u32;
+                        mut left: &State;
+                        mut right: &State;
+                    }}
+
+                    func change(pos state: &State, pos sized: &mut Sized, pos maybe: Sized?) {{ {body} }}
+                "#
+            ),
+            expected.as_slice(),
+        );
+    }
+}
+
+#[test]
+fn a_place_with_the_same_content_is_not_the_storage_that_a_type_requires() {
+    let numbers = r#"
+        struct Numbers
+            requires(same(self.left.*, self.right.*))
+        {
+            mut left: &u32;
+            mut right: &u32;
+        }
+
+        struct Outer { mut inner: Numbers; }
+
+        func use_it(pos numbers: &Numbers) {}
+        func use_all(pos numbers: &[Numbers; 2]) {}
+    "#;
+
+    let errors = |inputs: &str, body: &str| {
+        let errors = source_errors(&format!("{HELPERS}{numbers} func change({inputs}) {{ {body} }}"));
+
+        errors.into_iter().map(|(kind, _)| kind).collect::<Vec<_>>()
+    };
+
+    for (inputs, body) in [
+        (
+            "pos given: Numbers",
+            "let number = given.left.*; let mut mine = given; mine.left = &number; use_it(&mine);",
+        ),
+        (
+            "pos given: Outer",
+            "let number = given.inner.left.*; let mut mine = given; mine.inner.left = &number; use_it(&mine.inner);",
+        ),
+        (
+            "pos given: Numbers, flag: bool",
+            "let number = given.left.*; let mut mine = given; if flag { mine.left = &number; } use_it(&mine);",
+        ),
+        (
+            "pos given: Numbers",
+            "let number = given.left.*; let made: Numbers = { left = &number, right = given.right };",
+        ),
+        (
+            "pos given: [Numbers; 2]",
+            "let number = given[0].left.*; let mut mine = given; mine[0].left = &number; use_all(&mine);",
+        ),
+    ] {
+        assert_eq!(errors(inputs, body), [DiagnosticKind::CheckingRequirementNotProven], "{body}");
+    }
+
+    let restored =
+        "let number = given.left.*; let mut mine = given; mine.left = &number; mine.left = mine.right; use_it(&mine);";
+
+    assert_eq!(errors("pos given: Numbers", restored), []);
 }
