@@ -122,10 +122,16 @@ pub struct CodegenPartitionPolicy {
 }
 
 impl CodegenPartitionPolicy {
+    /// The most work that a group reaches by taking in functions with a single caller.
+    ///
+    /// It may exceed the bounds of a library unit, because whoever needs the caller needs these functions too. A
+    /// change needs a new revision of every policy.
+    pub(super) const SOLE_CALLER_BOUND: CodegenWork = Self::NATIVE_BALANCED.upper_bound;
+
     /// Policy used for balanced native compilation.
     pub const NATIVE_BALANCED: Self = Self {
         identity: 1,
-        revision: 2,
+        revision: 3,
         cost_model_revision: MIR_STRUCTURE_COST_MODEL_REVISION,
         lower_bound: CodegenWork::new(1_024),
         target_work: CodegenWork::new(2_048),
@@ -135,7 +141,7 @@ impl CodegenPartitionPolicy {
     /// Publishes bounded, independently selectable groups while preserving mandatory co-location.
     pub const NATIVE_LIBRARY_PUBLICATION: Self = Self {
         identity: 2,
-        revision: 4,
+        revision: 5,
         cost_model_revision: MIR_STRUCTURE_COST_MODEL_REVISION,
         lower_bound: CodegenWork::new(64),
         target_work: CodegenWork::new(128),

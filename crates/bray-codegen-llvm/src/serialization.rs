@@ -1,5 +1,6 @@
 use bray_codegen::{ArtifactContent, BackendArtifactKind, CodegenFailure};
-use inkwell::module::Module;
+use bray_target::ObjectFormat;
+use inkwell::module::{Linkage, Module};
 use inkwell::targets::FileType;
 
 use crate::bitcode::bitcode_bytes;
@@ -10,14 +11,12 @@ pub(crate) fn serialize_artifact(
     module: &Module<'_>,
     kind: BackendArtifactKind,
 ) -> Result<ArtifactContent, CodegenFailure> {
-    // Code generation rewrites the module it runs on, so machine code comes from a copy. The other artifacts of the
-    // module then still see it as optimized.
     let bytes = match kind {
         BackendArtifactKind::RelocatableObject => machine
-            .serialize(&module.clone(), FileType::Object)
+            .serialize(&machine_code_module(machine, module), FileType::Object)
             .map_err(|failure| artifact_serialization_failure(kind, failure))?,
         BackendArtifactKind::Assembly => machine
-            .serialize(&module.clone(), FileType::Assembly)
+            .serialize(&machine_code_module(machine, module), FileType::Assembly)
             .map_err(|failure| artifact_serialization_failure(kind, failure))?,
         // The caller selects the module state. Unoptimized IR is printed before the pipeline runs.
         BackendArtifactKind::BackendIr | BackendArtifactKind::UnoptimizedBackendIr => {
@@ -30,6 +29,39 @@ pub(crate) fn serialize_artifact(
     };
 
     ArtifactContent::try_memory(bytes).map_err(|cause| CodegenFailure::invalid_artifact_content(kind, cause))
+}
+
+/// Copies the module for machine code, with every function in its own section.
+///
+/// Code generation rewrites the module it runs on. The copy lets the other artifacts still see it as optimized.
+fn machine_code_module<'context>(machine: &LlvmTargetMachine, module: &Module<'context>) -> Module<'context> {
+    let module = module.clone();
+
+    for function in module.get_functions().filter(|function| function.count_basic_blocks() > 0) {
+        let value = function.as_global_value();
+
+        if value.get_section().is_some() {
+            continue;
+        }
+
+        let name = function.get_name().to_string_lossy();
+
+        match machine.object_format() {
+            ObjectFormat::Elf => value.set_section(Some(&format!(".text.{name}"))),
+            // COFF linkers drop and fold only COMDAT sections. Bray functions have no observable address identity, so
+            // identical ones may fold. LLVM rejects private COMDATs, and weak functions may have several definitions.
+            ObjectFormat::Coff
+                if value.get_comdat().is_none()
+                    && matches!(function.get_linkage(), Linkage::External | Linkage::Internal) =>
+            {
+                crate::comdat::attach_unique(&module, value, &name);
+            }
+            // Mach-O linkers drop single functions.
+            ObjectFormat::Coff | ObjectFormat::MachO | ObjectFormat::WebAssembly | ObjectFormat::Xcoff => {}
+        }
+    }
+
+    module
 }
 
 pub(crate) fn native_unit(
@@ -72,10 +104,10 @@ pub(crate) fn native_unit(
     // optimization and object emission, after the IR's declarations are known.
     // Retain the target runtime when this unit is imported independently.
     let runtime_library = match target.machine().object_format() {
-        bray_target::ObjectFormat::Elf => Some("c"),
-        bray_target::ObjectFormat::MachO => Some("System"),
-        bray_target::ObjectFormat::Coff => Some("msvcrt"),
-        bray_target::ObjectFormat::WebAssembly | bray_target::ObjectFormat::Xcoff => None,
+        ObjectFormat::Elf => Some("c"),
+        ObjectFormat::MachO => Some("System"),
+        ObjectFormat::Coff => Some("msvcrt"),
+        ObjectFormat::WebAssembly | ObjectFormat::Xcoff => None,
     };
 
     let native_link = runtime_library.map(|library| {
@@ -171,6 +203,44 @@ mod tests {
                     .collect::<Vec<_>>();
 
                 assert_eq!(libraries, [(library, bray_symbols::NativeLinkKind::System)]);
+            }
+        }
+    }
+
+    #[test]
+    fn functions_have_sections_that_linkers_can_drop() {
+        let context = Context::create();
+
+        let source = "define void @used() {\n  ret void\n}\n\ndefine void @unused() {\n  ret void\n}\n";
+        let buffer = MemoryBuffer::create_from_memory_range_copy(source.as_bytes(), "functions");
+        let module = context.create_module_from_ir(buffer).expect("fixture IR is valid");
+
+        let elf = [".text.used,", ".text.unused,"];
+
+        let coff = [
+            ".text,\"xr\",one_only,used\n",
+            ".text,\"xr\",one_only,unused\n",
+        ];
+
+        for (target, sections) in [
+            (NativeTarget::X86_64LinuxGnu, elf),
+            (NativeTarget::Aarch64LinuxGnu, elf),
+            (NativeTarget::X86_64WindowsMsvc, coff),
+            (NativeTarget::Aarch64WindowsMsvc, coff),
+        ] {
+            let target = CodegenTarget::for_native(target);
+            let machine = crate::machine::LlvmTargetMachine::create(&target).expect("native target is supported");
+
+            machine.configure_module(&module);
+
+            let content =
+                serialize_artifact(&machine, &module, BackendArtifactKind::Assembly).expect("LLVM emits the assembly");
+
+            let bytes = content.read_shared().expect("the assembly is readable");
+            let assembly = std::str::from_utf8(bytes.as_ref()).expect("the assembly is text");
+
+            for section in sections {
+                assert!(assembly.contains(&format!(".section\t{section}")), "{assembly}");
             }
         }
     }
