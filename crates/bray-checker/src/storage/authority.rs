@@ -66,6 +66,59 @@ pub(crate) fn borrowed_access(storage: &StoragePlan, plan: StorageAccessPlan) ->
     })
 }
 
+/// Returns whether an access takes the value of a place that it reaches through a borrow, a box, a field or an element.
+pub fn takes_place_value(storage: &StoragePlan, plan: StorageAccessPlan) -> bool {
+    let access = plan.access();
+
+    let takes_value = matches!(
+        storage.effective_purpose(plan),
+        StorageAccessPurpose::Move | StorageAccessPurpose::Copy
+    );
+
+    takes_value
+        && (path_borrow(storage, access).is_some()
+            || storage
+                .resolved_projections(access)
+                .is_some_and(|projections| !projections.is_empty()))
+}
+
+/// Returns the access that the borrows on a path give, or `None` when the path crosses no borrow. One shared
+/// borrow on the path makes the whole path shared.
+fn path_borrow(storage: &StoragePlan, access: StorageAccessId) -> Option<BorrowKind> {
+    let record = storage.access(access)?;
+
+    let read = storage.reference_route(access).and_then(|(_, route)| route.borrow_authority());
+
+    let Some(mut capability) = record.root().borrow_capability() else {
+        let StorageAccessRoot::Storage(_) = record.root() else {
+            return None;
+        };
+
+        return read;
+    };
+
+    // The route also reads the borrows stored in what the capability reaches.
+    if read == Some(BorrowKind::Shared) {
+        return read;
+    }
+
+    loop {
+        let borrow = storage
+            .borrow_capability(capability)
+            .expect("a borrowed access has a checked capability");
+
+        if borrow.kind() == BorrowKind::Shared {
+            return Some(BorrowKind::Shared);
+        }
+
+        let Some(parent) = borrow.parent() else {
+            return Some(BorrowKind::Mutable);
+        };
+
+        capability = parent;
+    }
+}
+
 struct AccessAuthority<'view, C>
 where
     C: CheckerRequestContext + ?Sized,
@@ -109,19 +162,9 @@ where
             return Ok(None);
         }
 
-        let is_place = self.path_borrow(plan.access()).is_some()
-            || self
-                .storage
-                .resolved_projections(plan.access())
-                .is_some_and(|projections| !projections.is_empty());
-
         // A slice or a trait view has no fixed size, so no storage can hold it as a value of its own. The value of a
         // block or a call takes it from an expression inside, which has the error.
-        if is_place
-            && matches!(
-                self.storage.effective_purpose(plan),
-                StorageAccessPurpose::Move | StorageAccessPurpose::Copy
-            )
+        if takes_place_value(self.storage, plan)
             && matches!(
                 self.request.semantic_values().type_data(record.reached_type()),
                 TypeData::Slice(_) | TypeData::TraitView(_)
@@ -144,7 +187,7 @@ where
             StorageAccessPurpose::Move => {
                 // Moving a borrow takes the borrow value alone, and leaves the storage that it reaches. A shared borrow
                 // can be copied as well, so it can leave storage that the program only shares.
-                let allowed = match (self.moved_borrow(plan.access()), self.path_borrow(plan.access())) {
+                let allowed = match (self.moved_borrow(plan.access()), path_borrow(self.storage, plan.access())) {
                     (Some(BorrowKind::Shared), _) => true,
                     (Some(BorrowKind::Mutable), path) => path != Some(BorrowKind::Shared),
                     (None, path) => path.is_none() && self.owns_root(plan.access()),
@@ -159,8 +202,8 @@ where
                 if let Some(operand) = operand
                     && let Some(reborrowed) = self.reborrowed(plan, operand)
                 {
-                    let allowed =
-                        reborrowed == BorrowKind::Mutable && self.path_borrow(operand) != Some(BorrowKind::Shared);
+                    let allowed = reborrowed == BorrowKind::Mutable
+                        && path_borrow(self.storage, operand) != Some(BorrowKind::Shared);
 
                     return Ok((!allowed).then_some(DiagnosticKind::CheckingMissingMutationAuthority));
                 }
@@ -212,47 +255,6 @@ where
         }
     }
 
-    /// Returns the access that the borrows on a path give, or `None` when the path crosses no borrow. One shared
-    /// borrow on the path makes the whole path shared.
-    fn path_borrow(&self, access: StorageAccessId) -> Option<BorrowKind> {
-        let record = self.storage.access(access)?;
-
-        let read = self
-            .storage
-            .reference_route(access)
-            .and_then(|(_, route)| route.borrow_authority());
-
-        let Some(mut capability) = record.root().borrow_capability() else {
-            let StorageAccessRoot::Storage(_) = record.root() else {
-                return None;
-            };
-
-            return read;
-        };
-
-        // The route also reads the borrows stored in what the capability reaches.
-        if read == Some(BorrowKind::Shared) {
-            return read;
-        }
-
-        loop {
-            let borrow = self
-                .storage
-                .borrow_capability(capability)
-                .expect("a borrowed access has a checked capability");
-
-            if borrow.kind() == BorrowKind::Shared {
-                return Some(BorrowKind::Shared);
-            }
-
-            let Some(parent) = borrow.parent() else {
-                return Some(BorrowKind::Mutable);
-            };
-
-            capability = parent;
-        }
-    }
-
     /// Returns the kind of the borrow that a move takes, or `None` when the value isn't a borrow.
     fn moved_borrow(&self, access: StorageAccessId) -> Option<BorrowKind> {
         let record = self.storage.access(access).expect("a checked access keeps its record");
@@ -272,7 +274,7 @@ where
     }
 
     fn root_allows_mutation(&mut self, access: StorageAccessId) -> CheckerQueryResult<bool, C::UpstreamError> {
-        if let Some(borrow) = self.path_borrow(access) {
+        if let Some(borrow) = path_borrow(self.storage, access) {
             return Ok(borrow == BorrowKind::Mutable);
         }
 
