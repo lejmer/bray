@@ -311,6 +311,6 @@ pub(super) fn leads_behind(loans: &Loans<'_>, loan: LoanId, storage: Option<MirS
     match loan.origin() {
         LoanOrigin::Lent(at) => at == position,
         LoanOrigin::Borrow(_) | LoanOrigin::Default(_) => Some(loan.place().storage()) == storage,
-        LoanOrigin::Contents(_) | LoanOrigin::Pointer(_) | LoanOrigin::Static | LoanOrigin::Outside => false,
+        LoanOrigin::Contents(_) | LoanOrigin::Pointer(_) | LoanOrigin::Static | LoanOrigin::Outside { .. } => false,
     }
 }

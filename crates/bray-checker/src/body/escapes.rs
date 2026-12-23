@@ -41,6 +41,8 @@ pub enum BorrowExit {
     Result,
     /// It is in storage that a caller can reach.
     Storage,
+    /// It came in with an input and is in storage outside the program.
+    External,
     /// It is in storage outside the body that it reaches itself.
     Circle,
     /// It is in storage behind another borrow that the declaration of the body hides.
@@ -61,13 +63,17 @@ pub enum BorrowLimit {
     Storage,
     /// The call only lent the borrow, and the declaration doesn't say that the result keeps it.
     Declaration,
-    /// Code can change a static through the borrow, and the declaration doesn't name the static.
+    /// Code can change a static through the borrow, and the declaration doesn't name the static. It never can for a borrow
+    /// that is stored in an input.
     Static {
         /// The static.
         declaration: StaticSymbolId,
         /// Whether an entry for it borrows the static. Otherwise it names the borrows that the static holds.
         is_borrowed: bool,
     },
+    /// Code can change storage outside the program through the borrow, and the declaration doesn't name `external`. It never
+    /// can for a borrow that is stored in an input.
+    External,
 }
 
 /// Finds the borrows that leave a body although the storage they reach ends with it, or although its declaration only
@@ -137,11 +143,11 @@ pub fn escaping_borrows(
     // Only a borrow of something behind an input can reach storage outside the body. A borrow that came in can't get into
     // storage that it reaches unless several borrows were made from it.
     let may_be_unseen = divided
-        || loans.has_hidden_inputs() && !stored.is_empty()
+        || (loans.has_hidden_inputs() || loans.names_external()) && !stored.is_empty()
         || stored.iter().any(|loan| {
             let borrow = loans.loan(loan);
 
-            borrow.is_made_by_body() && borrow.is_behind_reference()
+            borrow.is_made_by_body() && borrow.is_behind_reference() || loans.outside_entry(loan).is_some()
         });
 
     let stored = stored
@@ -157,9 +163,17 @@ pub fn escaping_borrows(
 
     if may_be_unseen {
         for (loan, (exit, location)) in first_unseen_stores(ownership, obligations)? {
+            // That the storage is outside the program says more than that the call only lent the borrow.
+            if exit == BorrowExit::External && escaping.get(&(loan, BorrowExit::Storage)) == Some(&location) {
+                escaping.remove(&(loan, BorrowExit::Storage));
+            }
+
             // One store is one error, whatever it does wrong and however many borrows it is about.
             let is_reported = escaping.iter().any(|((_, exit), at)| {
-                matches!(exit, BorrowExit::Storage | BorrowExit::Circle | BorrowExit::Hidden) && *at == location
+                matches!(
+                    exit,
+                    BorrowExit::Storage | BorrowExit::External | BorrowExit::Circle | BorrowExit::Hidden
+                ) && *at == location
             });
 
             if !is_reported {
@@ -207,7 +221,7 @@ fn undeclared_in_result(
     let unnamed = own
         .iter()
         .chain(behind.iter().filter(|loan| !own.contains(*loan)))
-        .filter(|loan| loans.may_return(*loan) && loans.leads_to_unnamed_static(*loan, ty));
+        .filter(|loan| loans.may_return(*loan) && loans.leads_to_unnamed_storage(*loan, ty));
 
     kept.chain(led_to).chain(unnamed).collect()
 }
@@ -318,8 +332,9 @@ pub struct DefaultResult {
     pub lent: Vec<u32>,
     /// The positions of the inputs whose borrows it can hold.
     pub handed_on: Vec<u32>,
-    /// The parts of statics that code can change through it, as entries of a `borrows(...)` clause.
-    pub statics: Vec<AccessPath>,
+    /// The parts of statics and the storage outside the program that code can change through it, as entries of a
+    /// `borrows(...)` clause.
+    pub outside: Vec<AccessPath>,
 }
 
 /// Returns what the result of the body of a default value can lead to.
@@ -339,7 +354,10 @@ pub fn default_result(unit: &MirUnit, facts: &BodyFacts, loans: &BodyLoans<'_>) 
 
     let (mut lent, mut handed_on) = (BTreeSet::new(), BTreeSet::new());
 
-    let statics = kept.iter().filter_map(|loan| loans.static_entry(loan)).collect::<BTreeSet<_>>();
+    let outside = kept
+        .iter()
+        .filter_map(|loan| loans.outside_entry(loan))
+        .collect::<BTreeSet<_>>();
 
     for loan in kept.iter().map(|loan| loans.loan(loan)) {
         let storage = unit
@@ -360,7 +378,7 @@ pub fn default_result(unit: &MirUnit, facts: &BodyFacts, loans: &BodyLoans<'_>) 
     DefaultResult {
         lent: lent.into_iter().collect(),
         handed_on: handed_on.into_iter().collect(),
-        statics: statics.into_iter().collect(),
+        outside: outside.into_iter().collect(),
     }
 }
 
@@ -397,7 +415,9 @@ fn drop_vouched_results(ownership: &BodyOwnership<'_>, escaping: &mut BTreeMap<(
 }
 
 /// Finds where each borrow first gets into storage outside the body where callers can't see it: storage that the borrow
-/// reaches itself, and storage behind another borrow that the declaration hides. Callers count on that not happening.
+/// reaches itself, storage behind another borrow that the declaration hides, storage outside the program for a borrow from
+/// an input, and all storage of the caller for one through which code can change a static or storage outside the program.
+/// Callers count on that not happening.
 fn first_unseen_stores(
     ownership: &BodyOwnership<'_>,
     obligations: &Obligations<'_>,
@@ -417,11 +437,18 @@ fn first_unseen_stores(
 
             let operation = unit.operation(id).expect("a block lists operations of its body");
 
-            let UnseenStores { circular, hidden } = analysis.unseen_stores(state, id, operation);
+            let UnseenStores { circular, hidden, changing, external } = analysis.unseen_stores(state, id, operation);
             let whole = |loan| loans.whole_input(loan);
 
             stores.extend(circular.iter().map(|loan| (whole(loan), BorrowExit::Circle, id)));
             stores.extend(hidden.iter().map(|loan| (whole(loan), BorrowExit::Hidden, id)));
+            stores.extend(external.iter().map(|loan| (whole(loan), BorrowExit::External, id)));
+
+            let changing = changing.iter().filter(|loan| {
+                loans.may_store_outside(*loan) && passes_change(unit, &analysis, state, operation, *loan)
+            });
+
+            stores.extend(changing.map(|loan| (loan, BorrowExit::Storage, id)));
         });
     }
 
@@ -429,12 +456,34 @@ fn first_unseen_stores(
 
     for (loan, exit, store) in stores {
         // What another element leads to is behind another borrow, as far as a caller sees it.
-        if exit == BorrowExit::Hidden || !stored_behind_other_element(ownership, obligations, loan, store)? {
+        if exit != BorrowExit::Circle || !stored_behind_other_element(ownership, obligations, loan, store)? {
             found.entry(loan).or_insert((exit, BodyLocation::Operation(store)));
         }
     }
 
     Ok(found)
+}
+
+/// Returns whether an operation gets a value that leads to a static or outside the program through a loan and lets code
+/// change what is there.
+fn passes_change(
+    unit: &MirUnit,
+    analysis: &LoanAnalysis<'_>,
+    state: &LoanState,
+    operation: &MirOperation,
+    loan: LoanId,
+) -> bool {
+    let mut passes = false;
+
+    operation.kind().for_each_operand(|operand| {
+        let ty = unit.operand_type(operand).expect("an operand belongs to its body");
+
+        passes |= analysis.loans().can_change(loan, ty)
+            && (analysis.operand(state, operand).contains(loan)
+                || analysis.reached_through_operand(state, operand).contains(loan));
+    });
+
+    passes
 }
 
 /// Finds where each of these loans is first stored outside the body.
@@ -511,7 +560,8 @@ pub(super) fn escaping_borrow(
     let declared = loans.mutably_borrows_shared_part(loan);
 
     let named = match exit {
-        BorrowExit::Result if loans.may_return(loan) => loans.static_entry(loan),
+        BorrowExit::Result if loans.may_return(loan) => loans.outside_entry(loan),
+        BorrowExit::Storage if loans.may_store_outside(loan) => loans.outside_entry(loan),
         _ => None,
     };
 
@@ -537,18 +587,19 @@ pub(super) fn escaping_borrow(
         source: source(unit, location).expect("a body that borrows has source"),
         exit,
         limit: match loan.origin() {
-            _ if let Some(entry) = &named
-                && let AccessPathRoot::Static(declaration, _) = *entry.root() =>
-            {
-                BorrowLimit::Static { declaration, is_borrowed: entry.borrow().is_some() }
-            }
+            _ if let Some(entry) = &named => match *entry.root() {
+                AccessPathRoot::Static(declaration, _) => {
+                    BorrowLimit::Static { declaration, is_borrowed: entry.borrow().is_some() }
+                }
+                _ => BorrowLimit::External,
+            },
             LoanOrigin::Borrow(_) if declared => BorrowLimit::Declaration,
             LoanOrigin::Borrow(_) | LoanOrigin::Default(_) => BorrowLimit::Storage,
             LoanOrigin::Lent(_)
             | LoanOrigin::Contents(_)
             | LoanOrigin::Pointer(_)
             | LoanOrigin::Static
-            | LoanOrigin::Outside => BorrowLimit::Declaration,
+            | LoanOrigin::Outside { .. } => BorrowLimit::Declaration,
         },
         storage: made.unwrap_or(definition.source_anchor()),
         input: match storage.kind() {

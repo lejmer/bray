@@ -32,6 +32,11 @@ pub(in crate::body) struct UnseenStores {
     pub(in crate::body) circular: DenseSet<LoanId>,
     /// The borrows in storage behind another borrow that the declaration of the body hides.
     pub(in crate::body) hidden: DenseSet<LoanId>,
+    /// The borrows through which code can change a static or storage outside the program, in storage of a caller. No clause
+    /// of a declaration says that they are there.
+    pub(in crate::body) changing: DenseSet<LoanId>,
+    /// The borrows that came in with an input, in storage outside the program.
+    pub(in crate::body) external: DenseSet<LoanId>,
 }
 
 impl LoanState {
@@ -129,6 +134,8 @@ impl LoanState {
             unseen: Some(UnseenStores {
                 circular: DenseSet::empty(loans.len()),
                 hidden: DenseSet::empty(loans.len()),
+                changing: DenseSet::empty(loans.len()),
+                external: DenseSet::empty(loans.len()),
             }),
             ..self.clone()
         }
@@ -142,7 +149,9 @@ impl LoanState {
     /// Records which of the borrows in `stored` get where the callers of the body can't see them when they are stored in
     /// what the loan `target` borrows: those of the body that reach that storage, and those that came in with an input
     /// when the declaration of the body hides the borrow that leads there. The storage behind a borrow that came in with
-    /// an input belongs to the caller, so the search ends there.
+    /// an input belongs to the caller, so the search ends there. A borrow through which code can change a static or storage
+    /// outside the program is one of them in all storage of a caller, and one from an input is one in storage outside the
+    /// program.
     pub(super) fn note_unseen(&mut self, loans: &Loans<'_>, stored: &DenseSet<LoanId>, target: LoanId) {
         if self.unseen.is_none() || !loans.is_outside(target) {
             return;
@@ -150,8 +159,29 @@ impl LoanState {
 
         let is_hidden = loans.is_hidden(target);
 
+        if loans.is_external(target)
+            && let Some(unseen) = &mut self.unseen
+        {
+            let came_in = |loan: &LoanId| {
+                matches!(
+                    loans.loan(*loan).origin(),
+                    LoanOrigin::Lent(_) | LoanOrigin::Contents(_) | LoanOrigin::Default(_)
+                )
+            };
+
+            let taken = loans.taken_in(stored, loans.loan(target).takes_named());
+
+            taken.iter().filter(came_in).for_each(|loan| unseen.external.insert(loan));
+        }
+
         for loan in stored.iter() {
             let made = loans.loan(loan);
+
+            if loans.stays_out_of(loan, target)
+                && let Some(unseen) = &mut self.unseen
+            {
+                unseen.changing.insert(loan);
+            }
 
             // Within the storage behind one borrow, what is stored there can move and be copied.
             if is_hidden

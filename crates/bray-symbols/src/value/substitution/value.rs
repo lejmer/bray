@@ -23,6 +23,17 @@ impl SemanticValueStore {
         self.substitute_constant_term_data(term, &Substitution::Types(types))
     }
 
+    /// Replaces constants throughout a constant term without evaluating it.
+    pub fn replace_term_constants(
+        &self,
+        term: crate::ConstantTermId,
+        constants: &std::collections::BTreeMap<crate::ConstantTermId, crate::ConstantTermId>,
+    ) -> Result<crate::ConstantTermId, SemanticValueStoreError> {
+        let types = std::collections::BTreeMap::new();
+
+        self.substitute_constant_term_data(term, &Substitution::Members { types: &types, constants })
+    }
+
     /// Rewrites predicate type identities without changing its domain or value subjects.
     pub fn replace_predicate_types(
         &self,

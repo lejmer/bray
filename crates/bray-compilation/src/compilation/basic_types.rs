@@ -75,6 +75,11 @@ impl BasicType {
         self.location == ContentLocation::Addressed && self.ends_content
     }
 
+    /// Whether the value holds the address of memory that belongs to something else.
+    pub(super) fn shares_address(self) -> bool {
+        self.location == ContentLocation::Addressed && !self.ends_content
+    }
+
     /// Whether storage in the value itself can change behind a shared borrow.
     pub(super) fn has_open_storage(self) -> bool {
         self.location == ContentLocation::Inside && self.is_open

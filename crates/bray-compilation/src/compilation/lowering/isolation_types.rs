@@ -1,10 +1,10 @@
 //! What the check of `isolated(...)` conditions needs to know about the types of a body.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{BoundUnitKey, StorageProjection};
 use bray_checker::body::DeclaredInputs;
-use bray_symbols::TypeId;
+use bray_symbols::{SymbolOrdinal, TypeData, TypeId};
 
 use super::super::Compilation;
 use super::borrow_types::BodyBorrowTypes;
@@ -74,5 +74,60 @@ impl Compilation {
             shared_open,
             borrowing_parts: self.borrowing_parts(types.any.asked(), cancellation)?,
         })
+    }
+
+    /// Returns the parts that can hold a borrow, for each tuple and for each struct whose structure is known, among
+    /// `types` or behind a reference among them.
+    fn borrowing_parts(
+        &self,
+        types: impl Iterator<Item = TypeId>,
+        cancellation: &CancellationToken,
+    ) -> Result<BTreeMap<TypeId, Vec<StorageProjection>>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let known = self.available_compiler_known_symbols();
+        let mut borrows = TypeContents::borrows();
+        let mut found = BTreeMap::new();
+
+        for ty in types.map(|ty| values.unborrowed_type(ty)).collect::<BTreeSet<_>>() {
+            let (definition, substitution) = match values.type_data(ty) {
+                TypeData::Named { definition, substitution } => (definition, substitution),
+                TypeData::Tuple(elements) => {
+                    let mut parts = Vec::new();
+
+                    for (position, element) in (0..).zip(elements.iter()) {
+                        if self.may_contain(*element, &mut borrows)? {
+                            parts.push(StorageProjection::TupleElement(SymbolOrdinal::new(position)));
+                        }
+                    }
+
+                    found.insert(ty, parts);
+
+                    continue;
+                }
+                _ => continue,
+            };
+
+            if known.type_representation(values, ty).is_some()
+                || self.basic_content_of(*definition, *substitution)?.is_some()
+            {
+                continue;
+            }
+
+            let Some(fields) = self.type_fields(*definition, *substitution, cancellation)? else {
+                continue;
+            };
+
+            let mut parts = Vec::new();
+
+            for field in fields {
+                if self.may_contain(field.ty, &mut borrows)? {
+                    parts.push(field.selector);
+                }
+            }
+
+            found.insert(ty, parts);
+        }
+
+        Ok(found)
     }
 }

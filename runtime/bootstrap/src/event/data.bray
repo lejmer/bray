@@ -71,8 +71,6 @@ internal struct DirectoryEntry
     mut owner: Reference?;
 }
 
-trusted internal predicate final_reference(owner: &Reference);
-
 trusted internal predicate registration_entry(
     event: &DataPointer<Reference>,
     task: &DataPointer<bray.runtime.bootstrap.task.Reference>,

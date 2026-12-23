@@ -328,6 +328,12 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
     ) -> CheckerQueryResult<DiagnosticResult<bray_symbols::ConstantTermId>> {
         let values = self.semantic_values();
 
+        let term = self
+            .binding_context
+            .compilation()
+            .with_fixed_constants(term, self.binding_context.cancellation())
+            .map_err(checker_query_error)?;
+
         if matches!(
             values.constant_term_data(term),
             bray_symbols::ConstantTermData::IntegerLiteral {
@@ -380,6 +386,12 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         term: bray_symbols::ConstantTermId,
     ) -> CheckerQueryResult<DiagnosticResult<bray_symbols::ConstantTermId>> {
         let values = self.semantic_values();
+
+        let term = self
+            .binding_context
+            .compilation()
+            .with_fixed_constants(term, self.binding_context.cancellation())
+            .map_err(checker_query_error)?;
 
         if matches!(values.constant_term_data(term), bray_symbols::ConstantTermData::Value(_))
             || !values.constant_term_is_closed(term)
@@ -596,10 +608,10 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             .map_err(bray_checker::CheckerQueryError::Upstream)
     }
 
-    fn names_changeable_static(&self, entry: &bray_symbols::AccessPath) -> CheckerQueryResult<bool> {
+    fn changes_outside(&self, entry: &bray_symbols::AccessPath, result: TypeId) -> CheckerQueryResult<bool> {
         self.binding_context
             .compilation()
-            .names_changeable_static(entry, self.binding_context.cancellation())
+            .changes_outside(entry, result, self.binding_context.cancellation())
             .map_err(bray_checker::CheckerQueryError::Upstream)
     }
 

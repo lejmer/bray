@@ -14,14 +14,13 @@ using internal bray.runtime.bootstrap.heap;
 
 trusted internal func origin_context(pos attachment: bray.runtime.bootstrap.host.attachment.Owner) -> Context
     requires(trusted bray.runtime.bootstrap.host.attachment.acquired(owner = &attachment), attachment.status == 0)
-    ensures(trusted context_owned(owner = &result), result.allocation matches none)
+    ensures(trusted context_owned(owner = &result))
 {
     let thread = attachment.identity;
     let acquired: bray.runtime.bootstrap.host.attachment.Owner? = attachment;
 
     return
     {
-        allocation = none,
         binding = internal std.memory.store_without_cleanup<(Binding?)>(none),
         attachment = internal std.memory.store_without_cleanup<(bray.runtime.bootstrap.host.attachment.Owner?)>(
             acquired
@@ -55,7 +54,7 @@ trusted internal func root_context(pos attachment: bray.runtime.bootstrap.host.a
         trusted bray.runtime.bootstrap.host.attachment.acquired(owner = &attachment),
         attachment.status == 0
     )
-    ensures(trusted context_owned(owner = &result), result.allocation matches none)
+    ensures(trusted context_owned(owner = &result))
 {
     let mut value = trusted origin_context(attachment);
 
@@ -71,35 +70,19 @@ trusted internal func root_context(pos attachment: bray.runtime.bootstrap.host.a
 }
 
 trusted internal func initialize_context(
-    pos allocation: std.memory.RawAllocation,
-    pos mut owner: Context
+    pos memory: core.memory.OwnedPointer<Context>,
+    pos owner: Context
 ) -> bray.runtime.bootstrap.host.ExecutionOwner
     requires(
-        owner.allocation matches none,
-        allocation.bytes == std.memory.stride_of<Context>(),
-        allocation.align == std.memory.align_of<Context>(),
-        trusted core.memory.valid_write<u8>(
-            pointer = allocation.pointer.address,
-            count = std.memory.stride_of<Context>()
-        ),
+        trusted core.memory.valid_write<Context>(pointer = memory.address, count = 1),
+        trusted core.memory.aligned_for<Context>(pointer = memory.address),
         trusted context_owned(owner = &owner)
     )
     ensures(trusted bray.runtime.bootstrap.host.execution_owned(owner = &result))
-    uses(raw_memory, unchecked_init, layout_reinterpret)
+    uses(raw_memory, unchecked_init)
 {
-    let pointer = trusted std.memory.reinterpret<Context, u8>(allocation.pointer.address);
+    let pointer = memory.address;
 
-    owner.allocation = allocation;
-
-    // The context had no allocation before, so storing this one released nothing.
-    let permit = trusted lambda(pos pointer: DataPointer<Context>)
-        ensures(
-            trusted core.memory.valid_write<Context>(pointer = pointer, count = 1),
-            trusted core.memory.aligned_for<Context>(pointer = pointer)
-        )
-        executes(pure, total) {};
-
-    permit(pointer);
     trusted std.memory.write<Context>(pointer, owner);
 
     let bind: bray.runtime.bootstrap.host.ExecutionEnter = enter_driver;

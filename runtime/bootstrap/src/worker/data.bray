@@ -79,7 +79,6 @@ internal struct Failure
 
 internal struct Domain
 {
-    allocation: std.memory.RawAllocation;
     scheduler: bray.runtime.bootstrap.scheduler.Reference;
     execution: bray.runtime.bootstrap.execution.Reference?;
     callback: Callback;

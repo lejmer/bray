@@ -54,7 +54,6 @@ internal predicate retiring(owner: &Reference) = domain_retiring(owner = &owner.
 
 internal struct Domain
 {
-    allocation: std.memory.RawAllocation;
     scheduler: bray.runtime.bootstrap.scheduler.Reference;
     identity: u64;
     arena: bray.runtime.bootstrap.task.ArenaReference;

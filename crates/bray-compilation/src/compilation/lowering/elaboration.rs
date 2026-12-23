@@ -207,13 +207,12 @@ impl Compilation {
             .chain(isolated.iter().copied())
             .chain(viewed.values().copied());
 
-        let types = self.body_borrow_types(&body, part_types, key, scope, cancellation)?;
+        let names_external = reached.outside.values().any(|result| result.is_named);
+        let types = self.body_borrow_types(&body, part_types, names_external, key, scope, cancellation)?;
         let kept = self.kept_fields(&body, &types, cancellation)?;
 
         let mut pointers =
             self.written_pointers(&mir, &callee, &declared, isolated.iter().chain(viewed.values()).copied())?;
-
-        let returned_targets = self.returned_targets(&mir)?;
 
         let default_borrows = match own {
             Some(own) => self.default_borrows(own, cancellation)?,
@@ -253,8 +252,9 @@ impl Compilation {
             hidden_inputs: &hidden_inputs,
             guards_borrows: &|ty| types.guarded.known(ty),
             changes_shared: &|ty| types.shared.known(ty),
-            changes_target: &|ty| returned_targets[&ty],
             shares_open_storage: &|ty| isolation.shared_open.known(ty),
+            leads_to_changes: &|ty| types.changing.known(ty),
+            changes_borrowed: &|ty| types.changing_references.known(ty),
             raw_pointer_target: &|ty| raw_pointer_target(self, constants, ty),
             leads_to_pointers: &|ty| pointers.known(ty),
             leads_to_raw_borrows: &|ty| isolation.raw_borrows.known(ty),

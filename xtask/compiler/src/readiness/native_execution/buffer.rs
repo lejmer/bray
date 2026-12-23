@@ -33,6 +33,7 @@ const STANDARD_FORMAT_SINK_SOURCE: &str = "standard-library/std/src/format/sink.
 const STANDARD_FORMAT_INTEGER_WIDTH_SOURCE: &str = "standard-library/std/src/format/integer_width.bray";
 const STANDARD_FORMAT_RENDERING_SOURCE: &str = "standard-library/std/src/format/rendering.bray";
 const STANDARD_FORMAT_FIXTURE: &str = "xtask/fixtures/native-execution/standard-format.bray";
+const STANDARD_PLATFORM_FIXTURE: &str = "xtask/fixtures/native-execution/standard-platform.bray";
 const STANDARD_STRING_SOURCE: &str = "standard-library/std/src/string.bray";
 const STANDARD_FORMAT_FIXTURES: &[&str] = &[
     STANDARD_ROOT_SOURCE,
@@ -48,12 +49,6 @@ const STANDARD_FORMAT_FIXTURES: &[&str] = &[
     STANDARD_FORMAT_SINK_SOURCE,
     STANDARD_FORMAT_INTEGER_WIDTH_SOURCE,
     STANDARD_FORMAT_RENDERING_SOURCE,
-    "standard-library/std/src/format/real_32.bray",
-    "standard-library/std/src/format/real_decimal.bray",
-    "standard-library/std/src/format/real_fixed.bray",
-    "standard-library/std/src/format/real_powers.bray",
-    "standard-library/std/src/format/real_radix.bray",
-    "standard-library/std/src/format/real_rendering.bray",
     STANDARD_FORMAT_FIXTURE,
 ];
 const STANDARD_MEMORY_RUNTIME_SOURCES: &[&str] = &[
@@ -180,17 +175,13 @@ pub(super) fn standard_library_compilation(
 const fn runtime_platform_sources(target: NativeTarget) -> &'static [&'static str] {
     if matches!(target, NativeTarget::X86_64WindowsMsvc | NativeTarget::Aarch64WindowsMsvc) {
         &[
-            "standard-library/std/src/platform.bray",
-            "standard-library/std/src/platform/representation.bray",
-            "standard-library/std/src/platform/status.bray",
+            STANDARD_PLATFORM_FIXTURE,
             "standard-library/std/src/platform/heap.bray",
             "standard-library/std/src/platform/heap/windows.bray",
         ]
     } else {
         &[
-            "standard-library/std/src/platform.bray",
-            "standard-library/std/src/platform/representation.bray",
-            "standard-library/std/src/platform/status.bray",
+            STANDARD_PLATFORM_FIXTURE,
             "standard-library/std/src/platform/heap.bray",
             "standard-library/std/src/platform/heap/unix.bray",
         ]

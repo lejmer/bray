@@ -266,12 +266,7 @@ fn access_clauses_are_compatible<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let names_static = source
-        .phase_behaviors()
-        .body()
-        .clauses()
-        .borrows()
-        .is_some_and(|entries| entries.iter().any(is_static_entry));
+    let leads_outside = source.phase_behaviors().body().clauses().outside_borrows().next().is_some();
 
     let body = target.phase_behaviors().body();
     let met = body.clauses().required();
@@ -291,8 +286,8 @@ where
     let limits = body.settled_promises().map(|promise| (promise.entry(), promise.clauses()));
 
     for (entry, limit) in std::iter::once((&[][..], body.clauses())).chain(limits) {
-        // Without clauses, only a static that the source names has to be named.
-        let limits_source = !limit.is_empty() || entry.is_empty() && names_static;
+        // Without clauses, only storage that no input leads to has to be named.
+        let limits_source = !limit.is_empty() || entry.is_empty() && leads_outside;
 
         if limits_source && !access_clauses_stay_within(request, source, target, entry, limit)? {
             return Ok(false);
@@ -304,7 +299,7 @@ where
 
 /// Checks that what the source's result can depend on and what a call of it can change stay within the clauses `limit`
 /// where the entry predicates `entry` and the target's requirements hold. A limit without a clause allows everything but
-/// a result that leads to a static that can change.
+/// a result through which code can change storage that no input leads to.
 fn access_clauses_stay_within<C>(
     request: &C,
     source: &CallableTypeData,
@@ -336,11 +331,11 @@ where
         entries.iter().all(|entry| limit.iter().any(|allowed| allowed.covers(entry)))
     };
 
-    // A result can lead to a static without naming it when nothing can change the static through it.
-    for entry in source_clauses.borrows().unwrap_or_default() {
-        let is_named = limit.borrows().is_some_and(|limit| within(std::slice::from_ref(entry), limit));
+    // A result can lead to storage that no input leads to without naming it when nothing can change it through the result.
+    for entry in source_clauses.outside_borrows() {
+        let is_named = limit.borrows().is_some_and(|limit| within(std::slice::from_ref(&entry), limit));
 
-        if is_static_entry(entry) && !is_named && request.names_changeable_static(entry)? {
+        if !is_named && request.changes_outside(&entry, source.result())? {
             return Ok(false);
         }
     }
@@ -349,7 +344,7 @@ where
         let is_within = match source_clauses.borrows() {
             Some(entries) => entries
                 .iter()
-                .all(|entry| is_static_entry(entry) || within(std::slice::from_ref(entry), limit)),
+                .all(|entry| entry.is_outside() || within(std::slice::from_ref(entry), limit)),
             None => !request.may_contain_borrow(source.result())? || within(&borrowing_inputs(request, source)?, limit),
         };
 
@@ -380,11 +375,6 @@ where
         .isolated()
         .iter()
         .all(|isolation| source_clauses.isolated().contains(isolation)))
-}
-
-/// Whether an entry of a clause names a static or a part of one.
-const fn is_static_entry(entry: &AccessPath) -> bool {
-    matches!(entry.root(), AccessPathRoot::Static(..))
 }
 
 /// Returns an entry for each whole input of a callable type that can contain a borrow. A result can depend on no other

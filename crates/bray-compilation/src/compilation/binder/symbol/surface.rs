@@ -28,6 +28,7 @@ pub(super) struct CallableSurface {
     /// down to it, outermost first.
     pub(super) group_access_paths: Vec<Vec<DiagnosticResult<AccessPathClauses>>>,
     pub(super) has_body: bool,
+    pub(super) is_foreign: bool,
 }
 
 pub(super) fn declaration_callable_surface(
@@ -83,6 +84,9 @@ fn callable_surface(root: SyntaxNodeView<'_>, symbol: AnySymbolId) -> BindingQue
     let has_receiver = receiver_mode(symbol, modifiers).is_some();
     let stated_properties = bray_binder::callable_execution_properties(root);
 
+    // The ABI decides whether a call leaves Bray code. An external body can also come from Bray code or the runtime.
+    let is_foreign = modifiers.is_extern && *abi.value() != CallableAbi::Bray;
+
     Ok(CallableSurface {
         group_access_paths: limiting_groups(root)
             .into_iter()
@@ -111,6 +115,7 @@ fn callable_surface(root: SyntaxNodeView<'_>, symbol: AnySymbolId) -> BindingQue
         }),
         stated_properties,
         has_body,
+        is_foreign,
     })
 }
 
@@ -231,6 +236,7 @@ fn collect_modifiers(node: SyntaxNodeView<'_>, modifiers: &mut CallableModifierP
             SyntaxKind::StaticKeyword => modifiers.is_static = true,
             SyntaxKind::ConsumeKeyword => modifiers.is_consuming = true,
             SyntaxKind::MutKeyword => modifiers.is_mutable = true,
+            SyntaxKind::ExternKeyword => modifiers.is_extern = true,
             _ => {}
         }
     }
@@ -244,6 +250,7 @@ struct CallableModifierPresence {
     is_static: bool,
     is_consuming: bool,
     is_mutable: bool,
+    is_extern: bool,
 }
 
 fn callable_qualifiers(

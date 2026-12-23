@@ -1212,6 +1212,30 @@ impl DiagnosticKind {
                     DiagnosticNoteKind::EscapingStorageDependencyResolution
                 ),
             ),
+            Self::CheckingStoredStaticBorrow => Self::quality_source(
+                &[ReferencedName],
+                &[
+                    DiagnosticComponentContract::PrimaryMessage { args: &[ReferencedName] },
+                    DiagnosticComponentContract::Note {
+                        kinds: &[DiagnosticNoteKind::ReturnStaticBorrow],
+                        args: &[ReferencedName],
+                    },
+                ],
+            ),
+            Self::CheckingUnnamedExternalInResult => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::NameExternalInBorrows))
+            }
+            Self::CheckingStoredExternalBorrow => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::ReturnExternalBorrow))
+            }
+            Self::CheckingInputBorrowStoredOutside => Self::quality_source(
+                &[],
+                related_note_components!(
+                    &[],
+                    DiagnosticRelatedLocationKind::DependencyStorageOrigin,
+                    DiagnosticNoteKind::StoreValueWithoutBorrows
+                ),
+            ),
             Self::CheckingUnnamedStaticInResult => Self::quality_source(
                 &[ReferencedName],
                 &[

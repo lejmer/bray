@@ -70,16 +70,14 @@ trusted internal func driver_startup() -> u32
         return prepared;
     }
 
-    let allocation = match consume bray.runtime.bootstrap.heap.try_allocation(
-        std.memory.stride_of<Context>(),
-        align = std.memory.align_of<Context>()
-    )
-    {
-        case ?owner { yield owner; }
-        case none { return 4; }
-    };
+    let memory = bray.runtime.bootstrap.heap.value_memory<Context>();
 
-    return trusted commit_driver(allocation, trusted root_context(attachment));
+    if std.memory.is_null<Context>(memory.address)
+    {
+        return 4;
+    }
+
+    return trusted commit_driver(memory, trusted root_context(attachment));
 }
 
 // Return an inactive owner only after the scoped view used to withdraw it ends.
@@ -157,16 +155,14 @@ trusted internal func origin_driver_startup() -> u32
         return prepared;
     }
 
-    let allocation = match consume bray.runtime.bootstrap.heap.try_allocation(
-        std.memory.stride_of<Context>(),
-        align = std.memory.align_of<Context>()
-    )
-    {
-        case ?owner { yield owner; }
-        case none { return 4; }
-    };
+    let memory = bray.runtime.bootstrap.heap.value_memory<Context>();
 
-    return trusted commit_driver(allocation, trusted origin_context(attachment));
+    if std.memory.is_null<Context>(memory.address)
+    {
+        return 4;
+    }
+
+    return trusted commit_driver(memory, trusted origin_context(attachment));
 }
 
 trusted internal func prepare_driver(pos attachment: &bray.runtime.bootstrap.host.attachment.Owner) -> u32
