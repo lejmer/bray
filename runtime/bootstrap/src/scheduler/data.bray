@@ -88,8 +88,6 @@ internal struct State
 
 internal struct Domain
 {
-    // Field destruction releases the allocation after the remaining fields.
-    allocation: std.memory.RawAllocation;
     references: core.atomic.Atomic<usize>;
     capabilities: u32;
     main: u64;

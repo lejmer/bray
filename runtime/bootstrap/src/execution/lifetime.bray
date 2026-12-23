@@ -355,9 +355,7 @@ trusted internal func destroy_domain(pos owner: &Reference)
             trusted std.memory.read<std.sync.SpinLock<bray.runtime.bootstrap.worker.Failure>>(
                 std.memory.address_of<std.sync.SpinLock<bray.runtime.bootstrap.worker.Failure>>(&value.failure)
             ),
-            trusted std.memory.read<std.memory.RawAllocation>(
-                std.memory.address_of<std.memory.RawAllocation>(&value.allocation)
-            ),
+            trusted bray.runtime.bootstrap.heap.value_allocation<Domain>(owner.pointer.address),
             trusted std.memory.read<bray.runtime.bootstrap.task.ArenaReference>(
                 std.memory.address_of<bray.runtime.bootstrap.task.ArenaReference>(&value.arena)
             )

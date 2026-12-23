@@ -107,8 +107,7 @@ trusted internal func nested_context(
     )
     ensures(
         trusted view_owned(owner = &parent.acquisition),
-        trusted context_owned(owner = &result),
-        result.allocation matches none
+        trusted context_owned(owner = &result)
     )
     uses(intrinsic)
 {
