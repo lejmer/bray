@@ -131,7 +131,7 @@ fn format_english_platform_service_role(role: bray_diagnostics::DiagnosticPlatfo
         Role::StandardErrorUnlock => "standard error unlock operation",
         Role::FileRead => "file read operation",
         Role::FileWrite => "file write operation",
-        Role::FileFlush => "file flush operation",
+        Role::FileSync => "file sync operation",
         Role::FileSeek => "file seek operation",
         Role::FileClose => "file close operation",
         Role::FileOpen => "file open operation",

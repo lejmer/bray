@@ -15,6 +15,7 @@ trusted internal func platform_file_read(
     pos transferred: DataPointer<u64>,
 ) -> std.platform.PlatformStatus
     requires(
+        trusted file_handle_live(handle = handle),
         length == 0 || trusted core.memory.valid_write<u8>(pointer = destination, count = length as usize),
         trusted core.memory.valid_write<u64>(pointer = transferred, count = 1),
         trusted core.memory.aligned_for<u64>(pointer = transferred),
@@ -36,6 +37,7 @@ trusted internal func platform_file_write(
     pos transferred: DataPointer<u64>,
 ) -> std.platform.PlatformStatus
     requires(
+        trusted file_handle_live(handle = handle),
         length == 0 || trusted core.memory.valid_read<u8>(pointer = source, count = length as usize),
         length == 0 || trusted core.memory.initialized_range_as<u8>(pointer = source, count = length as usize),
         trusted core.memory.valid_write<u64>(pointer = transferred, count = 1),
@@ -51,7 +53,8 @@ trusted internal func platform_file_write(
 }
 
 @abi(c)
-trusted internal func platform_file_flush(pos handle: u64) -> std.platform.PlatformStatus
+trusted internal func platform_file_sync(pos handle: u64) -> std.platform.PlatformStatus
+    requires(trusted file_handle_live(handle = handle))
     uses(foreign_call)
 {
     let native_handle: DataPointer<u8> = internal std.platform.handle_pointer(handle);
@@ -129,7 +132,7 @@ trusted internal func prepare_file_open(
     pos path: PlatformPath,
     pos options: PlatformFileOptions,
     pos opened: DataPointer<u64>,
-) -> Result<File, std.platform.PlatformStatus>
+) -> Result<u64, std.platform.PlatformStatus>
     requires(
         trusted core.memory.valid_read<u8>(pointer = path.address, count = path.length as usize),
         trusted core.memory.initialized_range_as<u8>(pointer = path.address, count = path.length as usize),
@@ -188,12 +191,6 @@ trusted internal func prepare_file_open(
     {
         case Ok(terminated_path)
         {
-            let mut owner: File =
-            {
-                handle = 0,
-                is_open = false,
-            };
-
             let native_handle: DataPointer<u8> = trusted std.os.windows.create_file_w(
                 trusted std.memory.reinterpret<u16, u8>(terminated_path.pointer),
                 access = access,
@@ -212,10 +209,7 @@ trusted internal func prepare_file_open(
                 return Error(internal std.platform.windows_error_status());
             }
 
-            owner.handle = native_value;
-            owner.is_open = true;
-
-            return Ok(owner);
+            return Ok(native_value);
         }
         case Error(status) { return Error(status); }
     }

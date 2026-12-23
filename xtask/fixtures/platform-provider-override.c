@@ -28,19 +28,22 @@ typedef struct
     uint32_t modified_nanoseconds;
     uint32_t reserved;
 } Metadata;
+typedef struct
+{
+    uint32_t tag;
+    uint32_t reserved;
+    int64_t payload;
+} ExitStatus;
 
 _Static_assert(sizeof(Path) == 24, "path ABI layout");
 _Static_assert(sizeof(Options) == 16, "file options ABI layout");
 _Static_assert(sizeof(Metadata) == 32, "metadata ABI layout");
 _Static_assert(sizeof(Status) == 16, "status ABI layout");
+_Static_assert(sizeof(ExitStatus) == 16, "exit status ABI layout");
 
-static unsigned file_close_attempts;
-static unsigned directory_close_attempts;
+static unsigned file_close_calls;
+static unsigned directory_close_calls;
 static unsigned directory_phase;
-static unsigned file_abandon_attempts;
-static unsigned file_terminal_calls;
-static unsigned directory_abandon_attempts;
-static unsigned directory_terminal_calls;
 
 static Status success(void)
 {
@@ -79,75 +82,20 @@ Status bray_platform_file_open(Path path, Options options, uint64_t* opened)
         return (Status){0, 1, 0};
     }
 
-    if (path.address[0] == 'z')
-    {
-        file_abandon_attempts = 0;
-        file_terminal_calls = 0;
-    }
-
-    *opened = path.address[0] == 'c' ? 0x2222 : path.address[0] == 'z' ? 0x7777 : 0x1111;
-    file_close_attempts = 0;
+    *opened = path.address[0] == 'c' ? 0x2222 : 0x1111;
+    file_close_calls = 0;
 
     return success();
 }
 
-Status bray_platform_file_close(uint64_t handle, uint32_t disposition, uint32_t* released)
+Status bray_platform_file_close(uint64_t handle)
 {
-    if (!released)
+    if (handle != 0x1111 && handle != 0x2222)
         return invalid();
 
-    if (disposition > 1)
-    {
-        *released = 0;
+    file_close_calls++;
 
-        return invalid();
-    }
-
-    *released = 0;
-
-    if (handle == 0x7777)
-    {
-        if (disposition == 0)
-        {
-            file_abandon_attempts++;
-            *released = 0;
-
-            return (Status){6, 0, 0};
-        }
-
-        file_terminal_calls++;
-        *released = 1;
-
-        return (Status){6, 0, 0};
-    }
-
-    if (handle == 0x2222)
-    {
-        *released = 1;
-
-        return (Status){6, 0, 0};
-    }
-
-    if (handle != 0x1111)
-        return invalid();
-
-    if (disposition == 1)
-    {
-        *released = 1;
-
-        return success();
-    }
-
-    if (file_close_attempts++ == 0)
-    {
-        *released = 0;
-
-        return (Status){6, 0, 0};
-    }
-
-    *released = 1;
-
-    return success();
+    return handle == 0x1111 ? success() : (Status){6, 0, 0};
 }
 
 Status bray_platform_file_metadata(uint64_t handle, Metadata* output)
@@ -167,20 +115,14 @@ Status bray_platform_path_metadata(Path path, Metadata* output)
 
     if (path.address[0] == 'f')
     {
-        if (!file_abandon_attempts || file_terminal_calls != 1)
-            return invalid();
-
-        *output = (Metadata){0, 0, file_abandon_attempts, 0, 0, 0};
+        *output = (Metadata){0, 0, file_close_calls, 0, 0, 0};
 
         return success();
     }
 
-    if (path.address[0] == 'g')
+    if (path.address[0] == 'd')
     {
-        if (!directory_abandon_attempts || directory_terminal_calls != 1)
-            return invalid();
-
-        *output = (Metadata){0, 0, directory_abandon_attempts, 0, 0, 0};
+        *output = (Metadata){0, 0, directory_close_calls, 0, 0, 0};
 
         return success();
     }
@@ -216,7 +158,7 @@ Status bray_platform_file_write(uint64_t handle, const uint8_t* source, uint64_t
     return success();
 }
 
-Status bray_platform_file_flush(uint64_t handle)
+Status bray_platform_file_sync(uint64_t handle)
 {
     return handle == 0x1111 ? success() : invalid();
 }
@@ -245,7 +187,7 @@ Status bray_platform_directory_open(Path path, uint64_t* opened)
         : path.address[0] == 'e'     ? 0x6666
                                      : 0x3333;
     directory_phase = 0;
-    directory_close_attempts = 0;
+    directory_close_calls = 0;
 
     return success();
 }
@@ -316,70 +258,104 @@ Status bray_platform_directory_next(
     return success();
 }
 
-Status bray_platform_directory_close(uint64_t handle, uint32_t disposition, uint32_t* released)
+Status bray_platform_directory_close(uint64_t handle)
 {
-    if (!released)
+    if (handle != 0x3333 && handle != 0x4444 && handle != 0x5555 && handle != 0x6666)
         return invalid();
 
-    if (disposition > 1)
-    {
-        *released = 0;
+    directory_close_calls++;
 
-        return invalid();
-    }
-
-    *released = 0;
-
-    if (handle == 0x6666)
-    {
-        if (disposition == 0)
-        {
-            directory_abandon_attempts++;
-            *released = 0;
-
-            return (Status){6, 0, 0};
-        }
-
-        directory_terminal_calls++;
-        *released = 1;
-
+    // The directory is gone after an error too, so a second close of the same handle is a defect.
+    if (handle == 0x4444 || handle == 0x6666)
         return (Status){6, 0, 0};
-    }
-
-    if (handle == 0x4444)
-    {
-        *released = 1;
-
-        return (Status){6, 0, 0};
-    }
-
-    if (handle == 0x5555)
-    {
-        *released = 1;
-
-        return success();
-    }
-
-    if (handle != 0x3333)
-        return invalid();
-
-    if (disposition == 1)
-    {
-        *released = 1;
-
-        return success();
-    }
-
-    if (directory_close_attempts++ == 0)
-    {
-        *released = 0;
-
-        return (Status){6, 0, 0};
-    }
-
-    *released = 1;
 
     return success();
+}
+
+// The operations on libraries, pipes and children that the fixture counts. The Bray source has the same numbers.
+enum
+{
+    LIBRARY_CLOSE,
+    PIPE_CLOSE,
+    CHILD_WAIT,
+    CHILD_TERMINATE,
+    CHILD_REAP,
+    CHILD_DISPOSE,
+    RESOURCE_OPERATIONS
+};
+
+static uint32_t resource_calls[RESOURCE_OPERATIONS];
+
+void resource_calls_reset(void)
+{
+    memset(resource_calls, 0, sizeof(resource_calls));
+}
+
+uint32_t resource_call_count(uint32_t operation)
+{
+    return resource_calls[operation];
+}
+
+// Every odd handle belongs to a resource whose operations fail.
+static Status resource_call(uint32_t operation, uint64_t handle)
+{
+    resource_calls[operation]++;
+
+    if (handle % 2 != 0)
+        return (Status){6, 0, 0};
+
+    return success();
+}
+
+Status bray_platform_dynamic_library_open_system(uint32_t identity, uint32_t policy, uint64_t* opened)
+{
+    (void)identity;
+
+    *opened = policy == 0 ? 0x9000 : 0x9001;
+
+    return success();
+}
+
+Status bray_platform_dynamic_library_close(uint64_t handle)
+{
+    return resource_call(LIBRARY_CLOSE, handle);
+}
+
+Status bray_platform_process_pipe_close(uint64_t handle)
+{
+    return resource_call(PIPE_CLOSE, handle);
+}
+
+Status bray_platform_child_wait(uint64_t child, uint32_t* terminal, ExitStatus* status)
+{
+    Status result = resource_call(CHILD_WAIT, child);
+
+    if (result.category != 0)
+        return result;
+
+    *terminal = 1;
+    *status = (ExitStatus){0, 0, 7};
+
+    return result;
+}
+
+Status bray_platform_child_terminate(uint64_t child, uint32_t mode)
+{
+    (void)mode;
+
+    return resource_call(CHILD_TERMINATE, child);
+}
+
+Status bray_platform_child_reap(uint64_t child, ExitStatus* status)
+{
+    (void)status;
+
+    return resource_call(CHILD_REAP, child);
+}
+
+Status bray_platform_child_dispose(uint64_t child)
+{
+    return resource_call(CHILD_DISPOSE, child);
 }
 
 static uint32_t output_writes;

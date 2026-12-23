@@ -9,10 +9,6 @@ using std.numeric;
 using std.os.darwin;
 using internal std.platform;
 
-const MAP_ANONYMOUS: i32 = std.os.darwin.MAP_ANONYMOUS;
-
-const MAP_PRIVATE: i32 = std.os.darwin.MAP_PRIVATE;
-
 const O_APPEND: i32 = std.os.darwin.O_APPEND;
 
 const O_CLOEXEC: i32 = std.os.darwin.O_CLOEXEC;
@@ -28,14 +24,6 @@ const O_RDWR: i32 = std.os.darwin.O_RDWR;
 const O_TRUNC: i32 = std.os.darwin.O_TRUNC;
 
 const O_WRONLY: i32 = std.os.darwin.O_WRONLY;
-
-const PROT_EXEC: i32 = std.os.darwin.PROT_EXEC;
-
-const PROT_NONE: i32 = std.os.darwin.PROT_NONE;
-
-const PROT_READ: i32 = std.os.darwin.PROT_READ;
-
-const PROT_WRITE: i32 = std.os.darwin.PROT_WRITE;
 
 const RTLD_GLOBAL: i32 = std.os.darwin.RTLD_GLOBAL;
 
@@ -121,23 +109,11 @@ trusted func dlsym(pos handle: DataPointer<u8>, pos name: DataPointer<u8>) -> Da
     return trusted std.os.darwin.dlsym(handle, name);
 }
 
-trusted func mmap(
-    pos address: DataPointer<u8>,
-    pos length: usize,
-    pos protection: i32,
-    pos flags: i32,
-    pos descriptor: i32,
-    pos offset: i64,
-) -> DataPointer<u8>
+// `fsync` leaves the data in the cache of the drive, so this asks the drive to write it too.
+trusted func synchronize(pos descriptor: i32) -> i32
     uses(foreign_call)
 {
-    return trusted std.os.darwin.mmap(address, length, protection, flags, descriptor, offset);
-}
-
-trusted func flush(pos descriptor: i32) -> i32
-    uses(foreign_call)
-{
-    return trusted std.os.darwin.fsync(descriptor);
+    return trusted std.os.darwin.fcntl(descriptor, std.os.darwin.F_FULLFSYNC);
 }
 
 trusted func file_status(pos descriptor: i32, pos status: DataPointer<u8>) -> i32
@@ -208,18 +184,6 @@ trusted func seek(pos descriptor: i32, offset: i64, origin: i32) -> i64
     uses(foreign_call)
 {
     return trusted std.os.darwin.lseek(descriptor, offset, origin);
-}
-
-trusted func mprotect(pos address: DataPointer<u8>, pos length: usize, pos protection: i32) -> i32
-    uses(foreign_call)
-{
-    return trusted std.os.darwin.mprotect(address, length, protection);
-}
-
-trusted func munmap(pos address: DataPointer<u8>, pos length: usize) -> i32
-    uses(foreign_call)
-{
-    return trusted std.os.darwin.munmap(address, length);
 }
 
 trusted func read(pos descriptor: i32, pos destination: DataPointer<u8>, pos length: usize) -> isize

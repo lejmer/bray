@@ -11,43 +11,28 @@ struct DirectoryEntry
     metadata: FileMetadata;
 }
 
+/// Evidence that the handle belongs to an open directory that outlives the operation.
+trusted internal predicate directory_handle_live(handle: u64);
+
 struct Directory
+    requires(Directory.complete(value = &self) || trusted Directory.owned(value = &self))
 {
-    internal handle: u64;
-    internal mut is_open: bool;
+    /// The open handle, or `none` when nothing is left to close.
+    internal mut handle: u64?;
 
-    trusted construct open(pos path: &std.path.Path) -> Result<Self, std.io.IoError>
+    /// Evidence that this directory alone closes its handle.
+    trusted predicate owned(value: &Directory);
+
+    construct open(pos path: &std.path.Path) -> Result<Self, std.io.IoError>
     {
-        let mut handle: u64 = 0;
-
-        let status: std.platform.PlatformStatus = trusted platform_directory_open(
-            platform_path(path),
-            std.memory.address_of_mut<u64>(&mut handle),
-        );
-
-        try checked_platform_status(status);
-
-        return Ok(
-            {
-                handle = handle,
-                is_open = true
-            }
-        );
+        return acquire_directory(path);
     }
 
     /// Whether this owner has no unresolved resource obligation.
-    predicate complete(value: &Directory) = !value.is_open;
-
-    /// Reports whether the resource obligation has been resolved, including after an error.
-    func is_complete() -> bool
-        executes(pure, total)
-        ensures(result == Directory.complete(value = &self))
-    {
-        return !self.is_open;
-    }
+    predicate complete(value: &Directory) = value.handle matches none;
 
     trusted finalize() -> Result<unit, std.io.IoError>
-        ensures(result matches Error(_) || Directory.complete(value = &self))
+        ensures(Directory.complete(value = &self))
         when(Directory.complete(value = &self))
         {
             executes(pure, total)
@@ -57,28 +42,18 @@ struct Directory
         return close_directory(&mut self);
     }
 
+    // Releases the handle of a directory whose finalizer didn't complete.
     trusted destruct()
     {
-        if self.is_open
+        if let Ok(handle) = open_directory_handle(&self)
         {
-            let mut released: u32 = 0;
-
-            _ = trusted platform_directory_close(
-                self.handle,
-                CLOSE_TERMINAL,
-                std.memory.address_of_mut<u32>(&mut released)
-            );
+            _ = trusted platform_directory_close(handle);
         }
     }
 
     trusted mut func next() -> Result<DirectoryEntry?, std.io.IoError>
     {
-        if !self.is_open
-        {
-            return Error(internal std.io.invalid_transfer_error());
-        }
-
-        return directory_next(self.handle);
+        return trusted directory_next(try open_directory_handle(&self));
     }
 
     mut async func next_async() -> Result<DirectoryEntry?, std.io.IoError>
@@ -88,9 +63,7 @@ struct Directory
 
     consume mut func close() -> Result<unit, std.io.IoError>
     {
-        try close_directory(&mut self);
-
-        return Ok(unit);
+        return close_directory(&mut self);
     }
 
     consume mut async func close_async() -> Result<unit, std.io.IoError>
@@ -99,47 +72,81 @@ struct Directory
     }
 }
 
+trusted internal func acquire_directory(pos path: &std.path.Path) -> Result<Directory, std.io.IoError>
+{
+    // Admit the cleanup of the directory before the platform hands over a handle.
+    let mut directory: Directory =
+    {
+        handle = none
+    };
+
+    let mut handle: u64 = 0;
+
+    let status: std.platform.PlatformStatus = trusted platform_directory_open(
+        platform_path(path),
+        std.memory.address_of_mut<u64>(&mut handle),
+    );
+
+    try checked_platform_status(status);
+
+    adopt_directory_handle(&mut directory, handle = handle);
+
+    return Ok(directory);
+}
+
+// The platform has just handed over this handle, so no other owner closes it.
+trusted internal func adopt_directory_handle(pos directory: &mut Directory, handle: u64)
+    requires(Directory.complete(value = &directory.*))
+    ensures(trusted Directory.owned(value = &directory.*))
+{
+    directory.handle = handle;
+}
+
+trusted internal func open_directory_handle(pos directory: &Directory) -> Result<u64, std.io.IoError>
+    ensures(
+        result matches Error(_) || trusted directory_handle_live(handle = obtained_handle(&result)),
+        result matches Ok(_) || Directory.complete(value = directory),
+    )
+{
+    match directory.handle
+    {
+        case ?handle { return Ok(handle); }
+        case none { return Error(internal std.io.unavailable_stream_error()); }
+    }
+}
+
+/// Closes the handle of a directory. The directory has no handle left afterwards, also when the platform returns an
+/// error.
 trusted internal func close_directory(pos directory: &mut Directory) -> Result<unit, std.io.IoError>
-    ensures(result matches Error(_) || Directory.complete(value = &directory.*))
+    ensures(Directory.complete(value = &directory.*))
     when(Directory.complete(value = &directory.*))
     {
         executes(pure, total)
         ensures(result matches Ok(_))
     }
 {
-    if !directory.is_open
+    if directory.handle matches none
     {
         return Ok(unit);
     }
 
-    let mut released: u32 = 0;
-
-    let status: std.platform.PlatformStatus = trusted platform_directory_close(
-        directory.handle,
-        CLOSE_RETRYABLE,
-        std.memory.address_of_mut<u32>(&mut released),
-    );
-
-    if released == 1
+    let handle: u64 = match open_directory_handle(&directory.*)
     {
-        directory.is_open = false;
-    }
+        case Ok(handle) { yield handle; }
+        case Error(_) { return Ok(unit); }
+    };
 
-    if released > 1 || status.category == 0 && released != 1
-    {
-        return Error(internal std.io.invalid_transfer_error());
-    }
+    directory.handle = none;
 
-    try checked_platform_status(status);
-    directory.is_open = false;
-
-    return Ok(unit);
+    return checked_platform_status(trusted platform_directory_close(handle));
 }
 
 trusted internal func read_directory_entry(
     pos handle: u64,
     pos buffer: &mut [u8]
 ) -> Result<(u32, usize, PlatformFileMetadata), std.io.IoError>
+    requires(trusted directory_handle_live(handle = handle))
+    ensures(trusted directory_handle_live(handle = handle))
 {
     let mut length: u64 = 0;
     let mut present: u32 = 0;
@@ -188,10 +195,11 @@ trusted internal func directory_entry_from_buffer(
 }
 
 trusted internal func directory_next(pos handle: u64) -> Result<DirectoryEntry?, std.io.IoError>
+    requires(trusted directory_handle_live(handle = handle))
     uses(raw_memory, unchecked_init)
 {
     let mut inline_bytes: [u8; 1024] = [0; 1024];
-    let initial: (u32, usize, PlatformFileMetadata) = try read_directory_entry(handle, &mut inline_bytes[..]);
+    let initial: (u32, usize, PlatformFileMetadata) = try trusted read_directory_entry(handle, &mut inline_bytes[..]);
 
     if initial.0 == 0
     {

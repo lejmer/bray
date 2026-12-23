@@ -29,13 +29,20 @@ const OVERRIDES: &[PlatformServiceRole] = &[
     PlatformServiceRole::FileClose,
     PlatformServiceRole::FileRead,
     PlatformServiceRole::FileWrite,
-    PlatformServiceRole::FileFlush,
+    PlatformServiceRole::FileSync,
     PlatformServiceRole::FileSeek,
     PlatformServiceRole::FileMetadata,
     PlatformServiceRole::PathMetadata,
     PlatformServiceRole::DirectoryOpen,
     PlatformServiceRole::DirectoryNext,
     PlatformServiceRole::DirectoryClose,
+    PlatformServiceRole::ProcessPipeClose,
+    PlatformServiceRole::ChildWait,
+    PlatformServiceRole::ChildTerminate,
+    PlatformServiceRole::ChildReap,
+    PlatformServiceRole::ChildDispose,
+    PlatformServiceRole::DynamicLibraryOpenSystem,
+    PlatformServiceRole::DynamicLibraryClose,
 ];
 
 pub(super) fn audit(

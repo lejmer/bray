@@ -7,10 +7,6 @@ using std.memory.function;
 using std.numeric;
 using std.os.linux;
 
-const MAP_ANONYMOUS: i32 = std.os.linux.MAP_ANONYMOUS;
-
-const MAP_PRIVATE: i32 = std.os.linux.MAP_PRIVATE;
-
 const O_APPEND: i32 = std.os.linux.O_APPEND;
 
 const O_CLOEXEC: i32 = std.os.linux.O_CLOEXEC;
@@ -26,14 +22,6 @@ const O_RDWR: i32 = std.os.linux.O_RDWR;
 const O_TRUNC: i32 = std.os.linux.O_TRUNC;
 
 const O_WRONLY: i32 = std.os.linux.O_WRONLY;
-
-const PROT_EXEC: i32 = std.os.linux.PROT_EXEC;
-
-const PROT_NONE: i32 = std.os.linux.PROT_NONE;
-
-const PROT_READ: i32 = std.os.linux.PROT_READ;
-
-const PROT_WRITE: i32 = std.os.linux.PROT_WRITE;
 
 const RTLD_GLOBAL: i32 = std.os.linux.RTLD_GLOBAL;
 
@@ -119,20 +107,7 @@ trusted func dlsym(pos handle: DataPointer<u8>, pos name: DataPointer<u8>) -> Da
     return trusted std.os.linux.dlsym(handle, name);
 }
 
-trusted func mmap(
-    pos address: DataPointer<u8>,
-    pos length: usize,
-    pos protection: i32,
-    pos flags: i32,
-    pos descriptor: i32,
-    pos offset: i64,
-) -> DataPointer<u8>
-    uses(foreign_call)
-{
-    return trusted std.os.linux.mmap(address, length, protection, flags, descriptor, offset);
-}
-
-trusted func flush(pos descriptor: i32) -> i32
+trusted func synchronize(pos descriptor: i32) -> i32
     uses(foreign_call)
 {
     return trusted std.os.linux.fsync(descriptor);
@@ -206,18 +181,6 @@ trusted func seek(pos descriptor: i32, offset: i64, origin: i32) -> i64
     uses(foreign_call)
 {
     return trusted std.os.linux.lseek(descriptor, offset, origin);
-}
-
-trusted func mprotect(pos address: DataPointer<u8>, pos length: usize, pos protection: i32) -> i32
-    uses(foreign_call)
-{
-    return trusted std.os.linux.mprotect(address, length, protection);
-}
-
-trusted func munmap(pos address: DataPointer<u8>, pos length: usize) -> i32
-    uses(foreign_call)
-{
-    return trusted std.os.linux.munmap(address, length);
 }
 
 trusted func read(pos descriptor: i32, pos destination: DataPointer<u8>, pos length: usize) -> isize

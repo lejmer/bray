@@ -62,18 +62,7 @@ func direct_environment_lookup_matches_the_process_snapshot()
 @test(serial)
 func child_processes_capture_output_and_reap_cleanly()
 {
-    let executable: std.path.Path = required_child_executable();
-    let mut command: std.process.ChildCommand = required_child_command(executable);
-    let input_policy: std.process.ChildStreamPolicy = std.process.ChildStreamPolicy.Null;
-    let output_policy: std.process.ChildStreamPolicy = std.process.ChildStreamPolicy.Piped;
-    let error_policy: std.process.ChildStreamPolicy = std.process.ChildStreamPolicy.Null;
-
-    required_argument(&mut command, "--help");
-    command.standard_input(policy = input_policy);
-    command.standard_output(policy = output_policy);
-    command.standard_error(policy = error_policy);
-
-    let mut child: std.process.ChildProcess = required_child(command);
+    let mut child: std.process.ChildProcess = required_child(piped_command());
     let mut output: std.process.ChildOutput = required_output(child.take_standard_output());
     let observed: usize = read_all(&mut output);
 
@@ -84,6 +73,56 @@ func child_processes_capture_output_and_reap_cleanly()
     assert(observed > 0);
 
     assert(status matches Code(0));
+}
+
+@test(serial)
+func child_pipe_can_be_taken_once()
+{
+    let mut child: std.process.ChildProcess = required_child(piped_command());
+    let output: std.process.ChildOutput = required_output(child.take_standard_output());
+
+    std.testing.assert_absent<std.process.ChildOutput>(child.take_standard_output());
+    required_close(output);
+
+    _ = required_wait(child);
+}
+
+@test(serial)
+func pipe_keeps_working_after_its_process_was_reaped()
+{
+    let mut child: std.process.ChildProcess = required_child(piped_command());
+    let mut output: std.process.ChildOutput = required_output(child.take_standard_output());
+
+    _ = required_wait(child);
+
+    assert(read_all(&mut output) > 0);
+    required_close(output);
+}
+
+@test(serial)
+func panic_ends_a_child_and_its_pipe_without_a_cleanup_error()
+{
+    let abandoned: Result<unit, PanicReport> = catch
+    {
+        let child: std.process.ChildProcess = required_child(piped_command());
+
+        panic("abandon a running child");
+    };
+
+    _ = std.testing.assert_error<unit, PanicReport>(abandoned);
+}
+
+/// A command that writes a short text to its piped output and ends.
+func piped_command() -> std.process.ChildCommand
+{
+    let mut command: std.process.ChildCommand = required_child_command(required_child_executable());
+
+    required_argument(&mut command, "--help");
+    command.standard_input(policy = Null);
+    command.standard_output(policy = Piped);
+    command.standard_error(policy = Null);
+
+    return command;
 }
 
 func required_child_executable() -> std.path.Path
