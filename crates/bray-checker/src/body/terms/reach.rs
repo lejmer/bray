@@ -3,17 +3,18 @@ use std::collections::{HashMap, HashSet};
 use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_ir::{
     MirAsyncOperation, MirBlockId, MirCall, MirCallTarget, MirCleanupPhase, MirOperand, MirOperation, MirOperationId,
-    MirOperationKind, MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorage, MirStorageId,
-    MirStorageKind, MirTerminatorKind, MirUnit,
+    MirOperationKind, MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId, MirTerminatorKind,
+    MirUnit,
 };
 use bray_symbols::{
-    AnySymbolId, BorrowKind, CallFacts, CallableConstness, CallablePhaseBehaviors, ExecutionProperty,
-    SemanticValueStore, TypeData, TypeId,
+    AnySymbolId, CallFacts, CallableConstness, CallablePhaseBehaviors, ExecutionProperty, SemanticValueStore, TypeData,
+    TypeId,
 };
 
 use super::ends::{changes_at_end, made_futures};
 use super::exposed::ExposedPlaces;
 use super::solved::BodyTerms;
+use super::supports::is_mutable_input;
 use super::written::{GivenLoans, WrittenLoan, find_routes};
 use crate::ExecutionCondition;
 use crate::body::dataflow::{BodyLocation, body_operation, solve_backward};
@@ -59,14 +60,9 @@ impl<'body> MutableInputs<'body> {
     fn new(unit: &'body MirUnit, facts: &'body BodyFacts, loans: &'body Loans<'body>) -> Self {
         let inputs = unit
             .storages_with_ids()
-            .filter(|(_, storage)| {
-                matches!(storage.kind(), MirStorageKind::Parameter(_))
-                    && matches!(
-                        loans.values().type_data(storage.ty()),
-                        TypeData::Borrow { kind: BorrowKind::Mutable, .. }
-                    )
-            })
-            .map(|(id, _)| (id, facts.move_paths().root(id)))
+            .map(|(id, _)| id)
+            .filter(|id| is_mutable_input(unit, loans.values(), *id))
+            .map(|id| (id, facts.move_paths().root(id)))
             .collect();
 
         Self { unit, facts, loans, inputs }
@@ -126,7 +122,7 @@ impl<'body> MutableInputs<'body> {
                     !loan.is_made_by_body() && loan.place().storage() == *input
                 })
             })
-            .map(|loan| WrittenLoan::new(loan, None))
+            .map(WrittenLoan::reached)
             .collect()
     }
 }
@@ -478,19 +474,26 @@ fn add_written(
         .map(MirProjection::source_type);
 
     let ty = match reference {
-        Some(reference) => Some(reference),
-        None if by_other_code => unit.storage(storage).map(MirStorage::ty),
+        Some(reference) => reference,
+        None if by_other_code => unit.storage(storage).expect("a place is in a storage of its body").ty(),
         None => return,
     };
 
     // Terms follow what a raw pointer addresses as an exposed place.
-    if ty.is_some_and(|ty| !body.loans.carries_references(ty)) {
+    if !body.loans.carries_references(ty) {
         return;
     }
 
     let (storage, _) = facts.move_paths().named(storage, projections);
 
-    state.add_storage_loans(&body.loans, storage, given.with(ty));
+    let passes_shared = given.passes_shared;
+    let into = given.with(Some(ty));
+
+    if reference.is_some() {
+        state.add_storage_loans(&body.loans, storage, into);
+    } else {
+        state.add_written_storage_loans(&body.loans, (storage, ty), passes_shared, into);
+    }
 }
 
 /// Whether an effect leaves another value in its place, or none.

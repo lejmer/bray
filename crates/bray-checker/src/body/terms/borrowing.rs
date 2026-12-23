@@ -5,13 +5,14 @@ use bray_ir::{
     MirMemoryOperation, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirProjection,
     MirProjectionKind, MirStorageId, MirValueId,
 };
-use bray_symbols::{BorrowKind, TypeData};
+use bray_symbols::{BorrowKind, TypeData, TypeId};
 
 use super::analysis::{TermAnalysis, TermState};
+use super::indices::indices;
 use super::names::{BodyValueName, body_value, borrow_name};
+use super::supports::{is_mutable_input, is_whole};
 use crate::body::loans::reference_depth;
 use crate::body::paths::MovePathId;
-use crate::body::shared::SharedList;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// What the borrows that were already followed stand for.
@@ -30,6 +31,37 @@ pub(super) fn leads_to_borrow(term: &ExecutionCondition) -> bool {
             }
             _ => false,
         }
+}
+
+/// Returns a term with other terms for the borrows in it.
+pub(super) fn map_borrows(
+    term: ExecutionCondition,
+    map: &mut dyn FnMut(BodyValueName, &ExecutionCondition) -> ExecutionCondition,
+) -> ExecutionCondition {
+    if let Some(borrow) = borrow_name(&term) {
+        return map(borrow, &term);
+    }
+
+    match term.kind() {
+        ExecutionConditionKind::Present(held) if leads_to_borrow(held) => {
+            map_borrows(held.as_ref().clone(), map).present()
+        }
+        ExecutionConditionKind::Constructed(base, parts) if leads_to_borrow(&term) => {
+            let parts = parts
+                .iter()
+                .map(|(part, held)| (*part, map_borrows(held.clone(), map)))
+                .collect();
+
+            ExecutionCondition::constructed(map_borrows(base.as_ref().clone(), map), parts)
+        }
+        ExecutionConditionKind::Updated { sequence, index, element } if leads_to_borrow(&term) => {
+            let sequence = map_borrows(sequence.as_ref().clone(), map);
+            let element = map_borrows(element.as_ref().clone(), map);
+
+            sequence.updated(index.as_ref().clone(), element)
+        }
+        _ => term,
+    }
 }
 
 impl<'body> TermAnalysis<'body> {
@@ -56,29 +88,11 @@ impl<'body> TermAnalysis<'body> {
         term: ExecutionCondition,
         followed: &mut Followed,
     ) -> ExecutionCondition {
-        let Some(borrow) = borrow_name(&term) else {
-            return match term.kind() {
-                ExecutionConditionKind::Present(held) if leads_to_borrow(held) => {
-                    self.follow(state, held.as_ref().clone(), followed).present()
-                }
-                ExecutionConditionKind::Constructed(base, parts) if leads_to_borrow(&term) => {
-                    let parts = parts
-                        .iter()
-                        .map(|(part, held)| (*part, self.follow(state, held.clone(), followed)))
-                        .collect();
+        map_borrows(term, &mut |borrow, _| self.reached_through(state, borrow, followed))
+    }
 
-                    ExecutionCondition::constructed(self.follow(state, base.as_ref().clone(), followed), parts)
-                }
-                ExecutionConditionKind::Updated { sequence, index, element } if leads_to_borrow(&term) => {
-                    let sequence = self.follow(state, sequence.as_ref().clone(), followed);
-                    let element = self.follow(state, element.as_ref().clone(), followed);
-
-                    sequence.updated(index.as_ref().clone(), element)
-                }
-                _ => term,
-            };
-        };
-
+    /// Returns what the place that a borrow names holds in `state`.
+    fn reached_through(&self, state: &TermState, borrow: BodyValueName, followed: &mut Followed) -> ExecutionCondition {
         // Only a body with borrow errors can have a value that leads back to itself.
         if let Some(held) = followed.get(&borrow) {
             return held.clone();
@@ -87,7 +101,8 @@ impl<'body> TermAnalysis<'body> {
         followed.insert(borrow, ExecutionCondition::unknown());
 
         let held = match borrow {
-            BodyValueName::Borrow(path) => self.read(state, path),
+            // The term of an input stands for what the input leads to.
+            BodyValueName::Borrow(path) | BodyValueName::MovedInput(path) => self.read(state, path),
             BodyValueName::Reborrow(operation) => self
                 .place_through(state, self.borrowed_place(operation), followed)
                 .expect("terms can name a place that a term borrows"),
@@ -106,6 +121,10 @@ impl<'body> TermAnalysis<'body> {
         let ty = self.unit.operand_type(operand).expect("an operand belongs to its body");
 
         matches!(self.constants.type_data(ty), TypeData::Borrow { .. })
+    }
+
+    fn is_mutable_borrow(&self, ty: TypeId) -> bool {
+        matches!(self.constants.type_data(ty), TypeData::Borrow { kind: BorrowKind::Mutable, .. })
     }
 
     /// Returns the term of a borrow of a place that terms can name. A raw pointer to the place isn't a borrow of it.
@@ -138,15 +157,14 @@ impl<'body> TermAnalysis<'body> {
 
         let held = self.place(state, place).filter(|held| !held.is_unknown())?;
 
-        let is_chosen = projections
-            .iter()
-            .any(|projection| matches!(projection.kind(), MirProjectionKind::Index(_)));
+        // The name would change its meaning with each further reference on the way to the place.
+        let is_named = reference_depth(&projections) <= 1
+            && indices(&projections).all(|index| self.is_mutable_borrow(ty) && is_whole(index));
 
-        // A name for the place would change its meaning with each reference on the way to it, and with each index.
-        Some(if is_chosen || reference_depth(&projections) > 1 {
-            held
-        } else {
+        Some(if is_named {
             body_value(BodyValueName::Reborrow(operation), ty)
+        } else {
+            held
         })
     }
 
@@ -189,54 +207,17 @@ impl<'body> TermAnalysis<'body> {
         paths.registered(referent.storage(), &rest)
     }
 
-    /// Returns the storage with the reference on the way to the place that a term borrows or points to, when there is
-    /// one.
-    pub(super) fn reborrowed_root(&self, term: &ExecutionCondition) -> Option<MovePathId> {
-        let ExecutionConditionKind::BodyValue(
-            BodyValueName::Reborrow(operation) | BodyValueName::ReborrowAddress(operation),
-            _,
-        ) = term.kind()
-        else {
-            return None;
-        };
-
-        let place = self.borrowed_place(*operation);
+    /// Returns the term of the mutable borrow that moves out of a whole input. The input keeps the term of what the borrow
+    /// leads to, so that the body still knows it wherever the borrow goes.
+    pub(super) fn moved_input(&self, place: &MirPlace, held: &ExecutionCondition) -> Option<ExecutionCondition> {
         let paths = self.facts.move_paths();
 
-        let (storage, _) = paths.named(place.storage(), place.projections());
+        let (storage, projections) = paths.named(place.storage(), place.projections());
 
-        Some(paths.root(storage))
-    }
+        let is_input = projections.is_empty() && is_mutable_input(self.unit, self.constants, storage);
 
-    /// Gives each borrow of a place behind a reference in a storage the term of what it reaches now. A term names the
-    /// place by way of the storage, which is about to change. Nothing names the place of a raw pointer after that.
-    pub(super) fn settle(&self, state: &mut TermState, root: MovePathId) {
-        if !self.reborrowed.contains(&root) {
-            return;
-        }
-
-        let settled = |terms: &SharedList<Option<ExecutionCondition>>| {
-            terms
-                .iter()
-                .enumerate()
-                .filter_map(|(index, term)| Some((index, term.as_ref()?)))
-                .filter(|(_, term)| self.reborrowed_root(term) == Some(root))
-                .map(|(index, term)| match borrow_name(term) {
-                    Some(_) => (index, self.observed(state, term.clone())),
-                    None => (index, ExecutionCondition::unknown()),
-                })
-                .collect::<Vec<_>>()
-        };
-
-        let (storages, values) = (settled(&state.storages), settled(&state.values));
-
-        for (index, term) in storages {
-            state.storages[index] = Some(term);
-        }
-
-        for (index, term) in values {
-            state.values[index] = Some(term);
-        }
+        (is_input && borrow_name(held).is_none())
+            .then(|| body_value(BodyValueName::MovedInput(paths.root(storage)), place.ty()))
     }
 
     /// Returns the term of a raw pointer made from a borrow of a place that terms can name, or from another pointer to
@@ -271,8 +252,13 @@ impl<'body> TermAnalysis<'body> {
 
         let name = match borrow_name(&operand)? {
             BodyValueName::Borrow(path) => BodyValueName::Address(path),
-            BodyValueName::Reborrow(operation) => BodyValueName::ReborrowAddress(operation),
-            _ => unreachable!("only a borrow names a place"),
+            // The address of an element stays the same when the body changes the index that chose it.
+            BodyValueName::Reborrow(operation)
+                if indices(self.borrowed_place(operation).projections()).next().is_none() =>
+            {
+                BodyValueName::ReborrowAddress(operation)
+            }
+            _ => return None,
         };
 
         Some(body_value(name, self.value_type(result)))

@@ -3696,18 +3696,16 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::IntegerPolicyNeedsIntegerType => MessageTemplate::new(&[MessageTemplatePart::Text(
             "The checked, wrapping and saturating operations of `std.numeric` take integer types only.",
         )]),
-        DiagnosticNoteKind::ShrinkRecursiveArgument => MessageTemplate::new(NOTE_SHRINK_RECURSIVE_ARGUMENT),
-        DiagnosticNoteKind::BoundLoopCounter => MessageTemplate::new(NOTE_BOUND_LOOP_COUNTER),
-        DiagnosticNoteKind::CheckBeforePanickingOperation => {
-            MessageTemplate::new(NOTE_CHECK_BEFORE_PANICKING_OPERATION)
-        }
-        DiagnosticNoteKind::CallPromisingDeclaration => MessageTemplate::new(NOTE_CALL_PROMISING_DECLARATION),
-        DiagnosticNoteKind::ReturnOnPromisedPaths => MessageTemplate::new(NOTE_RETURN_ON_PROMISED_PATHS),
-        DiagnosticNoteKind::ChangeLocalCopy => MessageTemplate::new(NOTE_CHANGE_LOCAL_COPY),
-        DiagnosticNoteKind::EstablishPostcondition => MessageTemplate::new(NOTE_ESTABLISH_POSTCONDITION),
-        DiagnosticNoteKind::PromiseWhatTraitPromises => MessageTemplate::new(NOTE_PROMISE_WHAT_TRAIT_PROMISES),
-        DiagnosticNoteKind::RemoveAssertionUnderTotal => MessageTemplate::new(NOTE_REMOVE_ASSERTION_UNDER_TOTAL),
-        DiagnosticNoteKind::RemoveUncheckableAssertion => MessageTemplate::new(NOTE_REMOVE_UNCHECKABLE_ASSERTION),
+        DiagnosticNoteKind::ShrinkRecursiveArgument
+        | DiagnosticNoteKind::BoundLoopCounter
+        | DiagnosticNoteKind::CheckBeforePanickingOperation
+        | DiagnosticNoteKind::CallPromisingDeclaration
+        | DiagnosticNoteKind::ReturnOnPromisedPaths
+        | DiagnosticNoteKind::ChangeLocalCopy
+        | DiagnosticNoteKind::EstablishPostcondition
+        | DiagnosticNoteKind::PromiseWhatTraitPromises
+        | DiagnosticNoteKind::RemoveAssertionUnderTotal
+        | DiagnosticNoteKind::RemoveUncheckableAssertion => promise_note_template(kind),
         DiagnosticNoteKind::StatePortableCondition => MessageTemplate::new(NOTE_STATE_PORTABLE_CONDITION),
         DiagnosticNoteKind::NameChangedStorage => MessageTemplate::new(NOTE_NAME_CHANGED_STORAGE),
         DiagnosticNoteKind::StateConditionWithoutCycle => MessageTemplate::new(NOTE_STATE_CONDITION_WITHOUT_CYCLE),
@@ -3756,6 +3754,25 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::ImplementRefinedTrait
         | DiagnosticNoteKind::DeclareCopyDirective
         | DiagnosticNoteKind::UseBuiltInImplementation => implementation_note_template(kind),
+    }
+}
+
+/// Returns the notes about what a body promises about its execution and its result.
+const fn promise_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
+    match kind {
+        DiagnosticNoteKind::ShrinkRecursiveArgument => MessageTemplate::new(NOTE_SHRINK_RECURSIVE_ARGUMENT),
+        DiagnosticNoteKind::BoundLoopCounter => MessageTemplate::new(NOTE_BOUND_LOOP_COUNTER),
+        DiagnosticNoteKind::CheckBeforePanickingOperation => {
+            MessageTemplate::new(NOTE_CHECK_BEFORE_PANICKING_OPERATION)
+        }
+        DiagnosticNoteKind::CallPromisingDeclaration => MessageTemplate::new(NOTE_CALL_PROMISING_DECLARATION),
+        DiagnosticNoteKind::ReturnOnPromisedPaths => MessageTemplate::new(NOTE_RETURN_ON_PROMISED_PATHS),
+        DiagnosticNoteKind::ChangeLocalCopy => MessageTemplate::new(NOTE_CHANGE_LOCAL_COPY),
+        DiagnosticNoteKind::EstablishPostcondition => MessageTemplate::new(NOTE_ESTABLISH_POSTCONDITION),
+        DiagnosticNoteKind::PromiseWhatTraitPromises => MessageTemplate::new(NOTE_PROMISE_WHAT_TRAIT_PROMISES),
+        DiagnosticNoteKind::RemoveAssertionUnderTotal => MessageTemplate::new(NOTE_REMOVE_ASSERTION_UNDER_TOTAL),
+        DiagnosticNoteKind::RemoveUncheckableAssertion => MessageTemplate::new(NOTE_REMOVE_UNCHECKABLE_ASSERTION),
+        _ => panic!("only a note about a promise has a template here"),
     }
 }
 

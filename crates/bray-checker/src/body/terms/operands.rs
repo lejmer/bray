@@ -25,9 +25,10 @@ impl TermAnalysis<'_> {
             MirOperand::Copy(place) => self
                 .place(state, place)
                 .map_or_else(ExecutionCondition::unknown, |term| self.copied(term, place.ty())),
-            MirOperand::Move(place) => self
-                .place(state, place)
-                .map_or_else(ExecutionCondition::unknown, |term| self.without_storage(place.ty(), term)),
+            MirOperand::Move(place) => self.place(state, place).map_or_else(ExecutionCondition::unknown, |term| {
+                self.moved_input(place, &term)
+                    .unwrap_or_else(|| self.without_storage(place.ty(), term))
+            }),
             _ if self.reading != Reading::Contents => ExecutionCondition::unknown(),
             constant => self.constant(constant),
         }
@@ -93,6 +94,12 @@ impl TermAnalysis<'_> {
                         let held = self.without_inner_borrows(state, held);
 
                         Some(held.element(self.index(state, index)))
+                    }
+                    MirProjectionKind::Slice { start, end } => {
+                        let held = self.without_inner_borrows(state, held);
+                        let bound = |bound: &Option<_>| bound.as_ref().map(|bound| self.index(state, bound));
+
+                        Some(held.slice(bound(start), bound(end)))
                     }
                     projection => Some(part_of(&held, component(projection)?)),
                 }

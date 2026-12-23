@@ -1,5 +1,5 @@
 use bray_ir::{MirProjection, MirProjectionKind, MirStorageId};
-use bray_symbols::BorrowKind;
+use bray_symbols::{BorrowKind, TypeId};
 
 use super::super::dense::{DenseRows, DenseSet};
 use super::held::{Held, HeldValue};
@@ -361,6 +361,17 @@ impl LoanState {
         }
 
         held
+    }
+
+    /// Adds the loans through which code that gets the value of a storage may write, as `Held::add_written` does.
+    pub(in crate::body) fn add_written_storage_loans(
+        &self,
+        loans: &Loans<'_>,
+        (storage, ty): (MirStorageId, TypeId),
+        passes_shared: bool,
+        into: &mut DenseSet<LoanId>,
+    ) {
+        self.storage(loans, storage).add_written(loans, Some(ty), passes_shared, into);
     }
 
     /// Adds the loans a storage may hold to `into`.
