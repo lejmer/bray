@@ -1,11 +1,10 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
-use bray_bound_tree::StorageProjection;
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
     BorrowKind, CallableAbi, DeclaredStorageShape, GenericArgument, GenericSubstitutionId, NamedTypeSymbolId,
-    SelfTypeContext, SemanticValueStore, SymbolOrdinal, TypeCondition, TypeData, TypeId,
+    SelfTypeContext, SemanticValueStore, TypeCondition, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -49,6 +48,13 @@ enum Content {
     UnknownPartOrPointer,
     /// A mutable borrow, so code that gets the value can change what the value leads to.
     MutableBorrow,
+    /// A place for a borrow or a raw pointer in the value through which code can change what it leads to: a mutable borrow,
+    /// a raw pointer, or a shared borrow or shared memory of a type that `targets` finds changes in. A type that the body
+    /// doesn't know can be one.
+    ChangingBorrow {
+        /// Whether raw pointers and the addresses of shared memory count.
+        pointers: bool,
+    },
     /// Code from elsewhere that may make a value of a type that the body doesn't know, in the value or behind it.
     OutsideCode,
     /// A callable whose result can contain a borrow, in the value or behind it.
@@ -187,6 +193,23 @@ impl TypeContents {
         Self::of(Content::MutableBorrow)
     }
 
+    /// Answers whether a value has a place for a borrow or a raw pointer through which code can change what it leads to.
+    pub(super) fn changing_borrows() -> Self {
+        Self {
+            targets: Some(Box::new(Self::shared_changes())),
+            ..Self::of(Content::ChangingBorrow { pointers: true })
+        }
+    }
+
+    /// Answers whether a value has a place for a borrow through which code can change what it leads to, without raw
+    /// pointers.
+    pub(super) fn changing_references() -> Self {
+        Self {
+            targets: Some(Box::new(Self::shared_changes())),
+            ..Self::of(Content::ChangingBorrow { pointers: false })
+        }
+    }
+
     /// Answers whether code that gets a value can store a borrow in what the value leads to.
     pub(super) fn stored_borrows() -> Self {
         Self::changing(Content::StoredBorrow, Self::borrows())
@@ -305,6 +328,11 @@ impl TypeContents {
         self.types.keys().copied()
     }
 
+    /// Returns the search for what code can change behind a shared borrow.
+    fn changed_targets(&mut self) -> &mut Self {
+        self.targets.as_mut().expect("a search for changes looks behind shared borrows")
+    }
+
     /// Returns the answer for a type that was asked about before.
     pub(super) fn known(&self, ty: TypeId) -> bool {
         self.types[&ty]
@@ -399,6 +427,14 @@ impl Compilation {
 
                 self.may_contain(content, targets)?
             }
+            // Shared memory can't be changed through its address, except for what its own type lets code change.
+            TypeData::Named { definition, substitution }
+                if matches!(known.content, Content::ChangingBorrow { pointers: true })
+                    && let Some((basic, content)) = self.basic_content_of(*definition, *substitution)?
+                    && basic.shares_address() =>
+            {
+                self.may_contain(content, known.changed_targets())?
+            }
             // Nobody lends memory that a value owns, so a pointer to it addresses no lent borrow.
             TypeData::Named { definition, substitution }
                 if matches!(
@@ -408,6 +444,7 @@ impl Compilation {
                         | Content::Behind
                         | Content::UnknownPart
                         | Content::UnknownPartOrPointer
+                        | Content::ChangingBorrow { .. }
                         | Content::Place { .. }
                 ) && let Some((basic, content)) = self.basic_content_of(*definition, *substitution)?
                     && basic.owns_address() =>
@@ -432,7 +469,11 @@ impl Compilation {
 
                         self.leads_to_contents(target, visiting, known)?
                     }
-                    Content::RawPointer | Content::UnknownPartOrPointer | Content::Borrow | Content::LentBorrow => true,
+                    Content::RawPointer
+                    | Content::UnknownPartOrPointer
+                    | Content::ChangingBorrow { pointers: true }
+                    | Content::Borrow
+                    | Content::LentBorrow => true,
                     // The pointer can address what a borrow of its target type borrows.
                     Content::Place { target, pointers, .. } => {
                         pointers && available.unary_representation_argument(values, role, ty) == Some(target)
@@ -440,7 +481,12 @@ impl Compilation {
                     _ => false,
                 },
                 Some(RepresentationRole::FunctionPointer | RepresentationRole::DevicePointer) => {
-                    matches!(known.content, Content::RawPointer | Content::UnknownPartOrPointer)
+                    matches!(
+                        known.content,
+                        Content::RawPointer
+                            | Content::UnknownPartOrPointer
+                            | Content::ChangingBorrow { pointers: true }
+                    )
                 }
                 Some(role) if is_plain(role) => false,
                 Some(role @ (RepresentationRole::Atomic | RepresentationRole::Uninit)) => {
@@ -463,6 +509,7 @@ impl Compilation {
                     | Content::Callable
                     | Content::UnknownPart
                     | Content::UnknownPartOrPointer
+                    | Content::ChangingBorrow { .. }
                     | Content::Guarded
                     | Content::SharedChange => {
                         let completion = available
@@ -498,9 +545,11 @@ impl Compilation {
             TypeData::TypeParameter(_)
             | TypeData::ContextualSelf(SelfTypeContext::Trait(_))
             | TypeData::TypeValuedMemberProjection { .. } => match known.content {
-                Content::SharedChange | Content::OpenStorage | Content::UnknownPart | Content::UnknownPartOrPointer => {
-                    true
-                }
+                Content::SharedChange
+                | Content::OpenStorage
+                | Content::UnknownPart
+                | Content::UnknownPartOrPointer
+                | Content::ChangingBorrow { .. } => true,
                 Content::Borrow
                 | Content::Reference
                 | Content::MutableBorrow
@@ -571,6 +620,9 @@ impl Compilation {
                 self.may_contain(target, targets)?
             }
             Content::MutableBorrow => kind == BorrowKind::Mutable,
+            Content::ChangingBorrow { .. } => {
+                kind == BorrowKind::Mutable || self.may_contain(target, known.changed_targets())?
+            }
             // What lies behind a borrow is no part of the value.
             Content::Completion | Content::UnknownPart | Content::UnknownPartOrPointer | Content::OpenStorage => false,
             Content::Whole { .. } => kind == BorrowKind::Mutable && self.may_contain_within(target, visiting, known)?,
@@ -638,61 +690,6 @@ impl Compilation {
             .map(|template| self.resolve_codegen_type(template, substitution, cancellation))
             .collect::<Result<_, _>>()
             .map(Some)
-    }
-
-    /// Returns the parts that can hold a borrow, for each tuple and for each struct whose structure is known, among
-    /// `types` or behind a reference among them.
-    pub(super) fn borrowing_parts(
-        &self,
-        types: impl Iterator<Item = TypeId>,
-        cancellation: &CancellationToken,
-    ) -> Result<BTreeMap<TypeId, Vec<StorageProjection>>, FactQueryError> {
-        let values = self.semantic_value_store()?;
-        let known = self.available_compiler_known_symbols();
-        let mut borrows = TypeContents::borrows();
-        let mut found = BTreeMap::new();
-
-        for ty in types.map(|ty| values.unborrowed_type(ty)).collect::<BTreeSet<_>>() {
-            let (definition, substitution) = match values.type_data(ty) {
-                TypeData::Named { definition, substitution } => (definition, substitution),
-                TypeData::Tuple(elements) => {
-                    let mut parts = Vec::new();
-
-                    for (position, element) in (0..).zip(elements.iter()) {
-                        if self.may_contain(*element, &mut borrows)? {
-                            parts.push(StorageProjection::TupleElement(SymbolOrdinal::new(position)));
-                        }
-                    }
-
-                    found.insert(ty, parts);
-
-                    continue;
-                }
-                _ => continue,
-            };
-
-            if known.type_representation(values, ty).is_some()
-                || self.basic_content_of(*definition, *substitution)?.is_some()
-            {
-                continue;
-            }
-
-            let Some(fields) = self.type_fields(*definition, *substitution, cancellation)? else {
-                continue;
-            };
-
-            let mut parts = Vec::new();
-
-            for field in fields {
-                if self.may_contain(field.ty, &mut borrows)? {
-                    parts.push(field.selector);
-                }
-            }
-
-            found.insert(ty, parts);
-        }
-
-        Ok(found)
     }
 
     /// Returns whether some field of a named type can contain it. A type reached again through its own fields has the same

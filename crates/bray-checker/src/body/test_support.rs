@@ -8,8 +8,8 @@ use bray_ir::{
     MirBinaryOperator, MirBlockId, MirBlockKind, MirCleanupCollection, MirCleanupEdge, MirCleanupPhase, MirEdge,
     MirFrameDescriptor, MirFrameRetention, MirFrameState, MirFrameStateId, MirOperand, MirOperationId,
     MirOperationKind, MirPlace, MirPredicateReference, MirProjectionKind, MirRuntimeReference, MirScopeEnd,
-    MirSourceAnchor, MirStorageId, MirStorageKind, MirStoreKind, MirSuspensionKind, MirTerminatorKind, MirUnit,
-    MirUnitBuilder, MirUnitKind, MirValueId,
+    MirSourceAnchor, MirStorageKind, MirStoreKind, MirSuspensionKind, MirTerminatorKind, MirUnit, MirUnitBuilder,
+    MirUnitKind, MirValueId,
 };
 use bray_runtime_interface::{ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiRole, RuntimeAbiVersion};
 use bray_symbols::{BorrowKind, CallFacts, ConstantTermData, SymbolOrdinal, TypeId};
@@ -18,7 +18,7 @@ use super::callees::KnownCallees;
 use super::dataflow::{BodyLocation, solve_forward};
 use super::facts::BodyFacts;
 use super::initialization::{InitializationAnalysis, InitializationState};
-use super::loans::{BorrowRules, EndChanges};
+use super::loans::{BorrowRules, EndChanges, OutsideResult};
 use super::obligations::BodyClauses;
 use super::paths::{MovePathId, MovePaths};
 use super::terms::PredicateCondition;
@@ -432,7 +432,7 @@ pub(super) fn values() -> bray_symbols::SemanticValueStore {
 
 static NO_DEFAULTS: BTreeMap<MirOperationId, CallFacts> = BTreeMap::new();
 static NO_PARTS: BTreeMap<TypeId, Vec<StorageProjection>> = BTreeMap::new();
-static NO_OUTSIDE: BTreeMap<MirOperationId, MirStorageId> = BTreeMap::new();
+static NO_OUTSIDE: BTreeMap<MirOperationId, OutsideResult> = BTreeMap::new();
 
 /// Returns the rules for a body whose callees have no known declaration.
 pub(super) fn rules(carries_borrows: &dyn Fn(TypeId) -> bool) -> BorrowRules<'_> {
@@ -449,8 +449,9 @@ pub(super) fn rules(carries_borrows: &dyn Fn(TypeId) -> bool) -> BorrowRules<'_>
         hidden_inputs: &[],
         guards_borrows: &|_| false,
         changes_shared: &|_| false,
-        changes_target: &|_| false,
         shares_open_storage: &|_| true,
+        leads_to_changes: &|_| false,
+        changes_borrowed: &|_| false,
         raw_pointer_target: &|_| None,
         leads_to_pointers: &|_| true,
         leads_to_raw_borrows: &|_| true,

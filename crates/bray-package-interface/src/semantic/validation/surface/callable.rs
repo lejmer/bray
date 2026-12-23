@@ -265,15 +265,16 @@ impl InterfaceSemantics {
             ));
         }
 
-        for entry in facts.statics() {
-            let names_static = match entry.root() {
+        for entry in facts.outside_borrows() {
+            let is_valid = match entry.root() {
                 AccessPathRoot::Static(declaration, arguments) => {
                     has_own_arguments(self, declaration, arguments.as_ref())?
                 }
-                _ => false,
+                AccessPathRoot::External => entry.steps().is_empty(),
+                AccessPathRoot::Receiver | AccessPathRoot::Parameter(_) => false,
             };
 
-            if !names_static {
+            if !is_valid {
                 return Err(broken_declaration_rule(Rule::SignatureAccessPathRoot, None));
             }
         }

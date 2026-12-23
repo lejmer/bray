@@ -179,7 +179,7 @@ fn owning_loans<E>(
             LoanOrigin::Borrow(_) if is_exact => true,
             LoanOrigin::Borrow(_) | LoanOrigin::Default(_) | LoanOrigin::Static => may_store(loan.place().ty(), moved)?,
             LoanOrigin::Lent(_) => may_store(loans.values().unborrowed_type(loan.place().ty()), moved)?,
-            LoanOrigin::Contents(_) | LoanOrigin::Pointer(_) | LoanOrigin::Outside => false,
+            LoanOrigin::Contents(_) | LoanOrigin::Pointer(_) | LoanOrigin::Outside { .. } => false,
         };
 
         if is_owner {
@@ -194,7 +194,9 @@ fn owning_loans<E>(
             .iter()
             .filter(|id| match loans.loan(*id).origin() {
                 // An input that has only raw pointers leads to no owner that a reference reaches.
-                LoanOrigin::Contents(_) | LoanOrigin::Outside => loans.carries_references(loans.loan(*id).place().ty()),
+                LoanOrigin::Contents(_) | LoanOrigin::Outside { .. } => {
+                    loans.carries_references(loans.loan(*id).place().ty())
+                }
                 LoanOrigin::Pointer(_) => false,
                 LoanOrigin::Borrow(_) | LoanOrigin::Default(_) | LoanOrigin::Static | LoanOrigin::Lent(_) => true,
             })

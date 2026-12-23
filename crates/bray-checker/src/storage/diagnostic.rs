@@ -10,13 +10,10 @@ use bray_diagnostics::{
     SeverityKind,
 };
 use bray_ir::MirPlaceEffect;
-use bray_source::SourceSpan;
-use bray_symbols::{AnySymbolId, BorrowKind, StaticSymbolId, TypeData};
+use bray_symbols::{AnySymbolId, BorrowKind, TypeData};
 
-use crate::body::{
-    AccessRejection, BorrowExit, BorrowLimit, EscapingBorrow, RejectedAccess, RejectionOrigin, UnrestoredMove,
-};
-use crate::diagnostic::{diagnostic_type, escaping_storage_dependency_diagnostic};
+use crate::body::{AccessRejection, RejectedAccess, RejectionOrigin, UnrestoredMove};
+use crate::diagnostic::diagnostic_type;
 use crate::{CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
 /// Creates the error for one access that the program may not make, at the source of that access.
@@ -124,118 +121,6 @@ pub fn rejected_access_diagnostics<C: CheckerRequestContext + ?Sized>(
     }
 
     Ok(diagnostics)
-}
-
-/// Creates the errors for the borrows that a body lets last longer than they may.
-///
-/// `input` returns the source of the input at a position, when the body belongs to a declaration. `is_unknown` says whether
-/// a value of a type holds borrows only where the body doesn't know its type.
-pub fn escaping_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
-    request: CheckerUnitView<'_, C>,
-    escaping: &[EscapingBorrow],
-    input: impl Fn(u32) -> Option<SourceSpan>,
-    is_unknown: impl Fn(bray_symbols::TypeId) -> bool,
-) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
-    let mut diagnostics = DiagnosticBag::new();
-
-    for EscapingBorrow {
-        source,
-        exit,
-        limit,
-        storage,
-        input: position,
-        stored,
-    } in escaping
-    {
-        let source = request.source(*source).span();
-        let storage = position.and_then(&input).unwrap_or_else(|| request.source(*storage).span());
-
-        let (kind, note) = match (limit, exit) {
-            (BorrowLimit::Static { declaration, is_borrowed }, _) => {
-                diagnostics.add(unnamed_static_diagnostic(request, source, *declaration, *is_borrowed)?);
-
-                continue;
-            }
-            (_, BorrowExit::Isolation) => (
-                DiagnosticKind::CheckingBrokenIsolation,
-                DiagnosticNoteKind::KeepIsolatedStorageUnreached,
-            ),
-            (_, BorrowExit::Part) => (
-                DiagnosticKind::CheckingBorrowedPartEndsFirst,
-                DiagnosticNoteKind::PutBorrowedPartFirst,
-            ),
-            (_, BorrowExit::Circle) => {
-                (DiagnosticKind::CheckingCircularBorrow, DiagnosticNoteKind::StoreBorrowElsewhere)
-            }
-            (_, BorrowExit::Hidden) if stored.is_some_and(&is_unknown) => (
-                DiagnosticKind::CheckingHiddenBorrowStore,
-                DiagnosticNoteKind::StateSelfContainedOrOwnStorage,
-            ),
-            (_, BorrowExit::Hidden) => (
-                DiagnosticKind::CheckingHiddenBorrowStore,
-                DiagnosticNoteKind::StoreCopyOrOwnStorage,
-            ),
-            (BorrowLimit::Storage, _) | (_, BorrowExit::Scope) => {
-                diagnostics.add(escaping_storage_dependency_diagnostic(source, storage));
-
-                continue;
-            }
-            (BorrowLimit::Declaration, BorrowExit::Result) => (
-                DiagnosticKind::CheckingUndeclaredResultBorrow,
-                DiagnosticNoteKind::ResultBorrowRequiresDeclaration,
-            ),
-            (BorrowLimit::Declaration, BorrowExit::Storage) => (
-                DiagnosticKind::CheckingStoredLentBorrow,
-                DiagnosticNoteKind::StoredBorrowRequiresOwnedInput,
-            ),
-        };
-
-        let (label, related) = match exit {
-            BorrowExit::Circle | BorrowExit::Hidden | BorrowExit::Part => (
-                DiagnosticLabelKind::StoredBorrow,
-                DiagnosticRelatedLocationKind::DependencyStorageOrigin,
-            ),
-            BorrowExit::Isolation => (DiagnosticLabelKind::StoredBorrow, DiagnosticRelatedLocationKind::LentInput),
-            _ => (
-                DiagnosticLabelKind::OutlivingLentBorrow,
-                DiagnosticRelatedLocationKind::LentInput,
-            ),
-        };
-
-        diagnostics.add(
-            Diagnostic::new(kind, SeverityKind::Error)
-                .with_primary_span(source)
-                .with_label(DiagnosticLabel::primary(label, source))
-                .with_related_location(DiagnosticRelatedLocation::new(related, storage))
-                .with_note(DiagnosticNote::new(note)),
-        );
-    }
-
-    Ok(diagnostics)
-}
-
-/// Creates the error for a result through which code can change a static that the declaration doesn't name.
-fn unnamed_static_diagnostic<C: CheckerRequestContext + ?Sized>(
-    request: CheckerUnitView<'_, C>,
-    source: SourceSpan,
-    declaration: StaticSymbolId,
-    is_borrowed: bool,
-) -> CheckerQueryResult<Diagnostic, C::UpstreamError> {
-    let name = diagnostic_symbol_name(request, declaration.into())?;
-
-    let note = if is_borrowed {
-        DiagnosticNoteKind::NameStaticInBorrows
-    } else {
-        DiagnosticNoteKind::NameStaticContentsInBorrows
-    };
-
-    Ok(
-        Diagnostic::new(DiagnosticKind::CheckingUnnamedStaticInResult, SeverityKind::Error)
-            .with_primary_span(source)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ChangeableStaticResult, source))
-            .with_arg(DiagnosticArg::referenced_name(name.clone()))
-            .with_note(DiagnosticNote::new(note).with_arg(DiagnosticArg::referenced_name(name))),
-    )
 }
 
 /// Creates the errors for owners that end at one point while they hold borrows of each other. The error points at the
@@ -722,7 +607,7 @@ fn diagnostic_storage_projection<C: CheckerRequestContext + ?Sized>(
     Ok(projection)
 }
 
-fn diagnostic_symbol_name<C: CheckerRequestContext + ?Sized>(
+pub(super) fn diagnostic_symbol_name<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     symbol: AnySymbolId,
 ) -> Result<DiagnosticName, CheckerQueryError<C::UpstreamError>> {
