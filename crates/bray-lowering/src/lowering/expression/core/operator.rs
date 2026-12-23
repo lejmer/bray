@@ -505,7 +505,7 @@ impl Lowerer<'_> {
         let destination_type = destination.ty();
 
         value = self
-            .adapt_nullable_present(
+            .adapt_to_place(
                 *value_id,
                 current,
                 Self::retained_source(&source),

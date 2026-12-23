@@ -1,4 +1,9 @@
-use super::{BoundUnitId, BoundUnitKind, CheckedExpressionTypes, CheckedLiteralValues, CheckedSemanticSelections};
+use std::collections::BTreeMap;
+
+use super::{
+    BoundExpressionId, BoundUnit, BoundUnitId, BoundUnitKind, CheckedExpressionTypes, CheckedLiteralValues,
+    CheckedSemanticSelections, SelectedTraitView,
+};
 
 /// Expression semantics established together for one bound semantic unit.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -30,6 +35,14 @@ impl CheckedExpressionSemantics {
         );
 
         Self { types, selections, literals }
+    }
+
+    /// Returns this snapshot with what each box needs that becomes a box of a trait view in its place.
+    pub fn with_box_views(self, unit: &BoundUnit, views: BTreeMap<BoundExpressionId, SelectedTraitView>) -> Self {
+        Self {
+            selections: self.selections.with_box_views(unit, views),
+            ..self
+        }
     }
 
     /// Returns the exact bound unit described by this snapshot.

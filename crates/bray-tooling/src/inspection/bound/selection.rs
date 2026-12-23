@@ -3,7 +3,7 @@
 use bray_bound_tree::{
     BoundCallableTarget, BoundReferenceTarget, CheckedSemanticSelections, ConstructionTarget, ConversionTarget,
     IndexTarget, OperatorTarget, SelectedConversion, SelectedIterationProtocolOperation, SelectedIterationSource,
-    SelectedOperation, SelectedPropagation, SelectedPropagationBoundary, SemanticSelection,
+    SelectedOperation, SelectedPropagation, SelectedPropagationBoundary, SelectedTraitView, SemanticSelection,
 };
 use bray_symbols::{
     AnyLocalSymbolId, CallableInstanceData, ImplementationInstanceId, ImplementationRequirementKey,
@@ -294,6 +294,13 @@ pub(super) fn selection_entries(
                 target: selection_target(entry.selection(), locals, symbols, semantic_values)?,
             })
         })
+        .chain(selections.box_views().map(|(expression, view)| {
+            Ok(InspectionSelectionEntry {
+                expression: expression.ordinal(),
+                selection_kind: "box_view",
+                target: Some(view_target(view, symbols, semantic_values)?),
+            })
+        }))
         .collect()
 }
 
@@ -402,23 +409,33 @@ fn callable_target(
     }
 }
 
+fn view_target(
+    view: &SelectedTraitView,
+    symbols: &SymbolGraph,
+    semantic_values: &SemanticValueStore,
+) -> Result<InspectionSelectionTarget, TypeInspectionError> {
+    let mut witnesses = view.witnesses().collect::<Vec<_>>();
+
+    witnesses.sort_unstable();
+    witnesses.dedup();
+
+    Ok(InspectionSelectionTarget::TraitViewFormation {
+        subject: InspectionType::from_type(semantic_values, symbols, view.requirement.subject())?,
+        view: InspectionType::from_type(semantic_values, symbols, view.result_type)?,
+        witnesses: witnesses
+            .into_iter()
+            .map(|witness| implementation_evidence(witness.requirement(), witness.witness(), symbols, semantic_values))
+            .collect::<Result<_, _>>()?,
+    })
+}
+
 fn operation_target(
     operation: &SelectedOperation,
     symbols: &SymbolGraph,
     semantic_values: &SemanticValueStore,
 ) -> Result<InspectionSelectionTarget, TypeInspectionError> {
     match operation {
-        SelectedOperation::TraitView(view) => Ok(InspectionSelectionTarget::TraitViewFormation {
-            subject: InspectionType::from_type(semantic_values, symbols, view.requirement.subject())?,
-            view: InspectionType::from_type(semantic_values, symbols, view.result_type)?,
-            witnesses: operation
-                .witnesses()
-                .into_iter()
-                .map(|witness| {
-                    implementation_evidence(witness.requirement(), witness.witness(), symbols, semantic_values)
-                })
-                .collect::<Result<_, _>>()?,
-        }),
+        SelectedOperation::TraitView(view) => view_target(view, symbols, semantic_values),
         SelectedOperation::Member(target) => Ok(InspectionSelectionTarget::Surface {
             symbol: InspectionSymbolIdentity::from_symbol(symbols, target.member()),
         }),
