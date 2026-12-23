@@ -7,7 +7,7 @@ use bray_symbols::PackageIdentity;
 #[test]
 fn in_place_write_returns_initialized_borrowed_storage() {
     let compilation = standard_memory_compilation(
-        r#"module std.test;
+        r#"trusted module std.test;
 
         using core.memory;
         using std.memory;
