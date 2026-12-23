@@ -123,7 +123,7 @@ trusted internal func worker_callback(
             let actual = trusted bray.runtime.bootstrap.worker.read_scope(&scope, scope);
             let selected = trusted worker_current(actual);
 
-            if !trusted driver_idle(&selected) || !trusted begin_driver_close(&selected)
+            if !(trusted driver_idle(&selected)) || !(trusted begin_driver_close(&selected))
             {
                 trusted core.target.abort();
             }

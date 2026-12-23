@@ -67,7 +67,7 @@ trusted internal func announce_blocking(pos entering: bool)
         return;
     }
 
-    if !trusted has_execution(&selected) || !(trusted context(&selected)).worker_attached
+    if !(trusted has_execution(&selected)) || !(trusted context(&selected)).worker_attached
     {
         return;
     }
