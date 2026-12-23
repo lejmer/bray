@@ -91,9 +91,11 @@ pub(super) fn member_selector(operation: &bray_syntax::MemberAccessOperationSynt
         return symbol_name(operation.source(), &token).map(BoundMemberSelector::Name);
     }
 
-    let token = operation.tuple_element_index_token()?;
+    let token = operation.tuple_element_index_token().filter(|token| !token.is_missing())?;
     let text = token.text(operation.source().text())?;
-    let index = text.trim_start_matches('.').parse().ok()?;
+
+    // No tuple has so many elements that a position doesn't fit, so the largest one is outside of every tuple too.
+    let index = text.trim_start_matches('.').parse().unwrap_or(u32::MAX);
 
     Some(BoundMemberSelector::TupleElement(index))
 }

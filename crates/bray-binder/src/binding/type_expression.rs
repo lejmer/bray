@@ -19,6 +19,6 @@ pub use access_paths::{
 pub use contract::{CallableTypeQualifiers, TypeExpressionScope, TypeParameterBinding};
 pub use core::{TypeExpressionBinder, TypeExpressionImports};
 pub(in crate::binding) use diagnostic::constant_argument_diagnostic;
-pub use diagnostic::generic_argument_count_diagnostic;
+pub use diagnostic::{cyclic_type_definition_diagnostic, generic_argument_count_diagnostic};
 pub use execution::callable_execution_properties;
 pub(in crate::binding) use forms::box_storage_policy;

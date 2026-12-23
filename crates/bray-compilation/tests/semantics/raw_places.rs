@@ -154,14 +154,16 @@ trusted func unproven(pos pointer: DataPointer<u32>) -> u32 uses(raw_memory, unc
 
 #[test]
 fn an_unproven_raw_borrow_in_an_argument_is_reported() {
-    let found = errors(
-        "trusted func unproven(pos pointer: DataPointer<u32>) uses(raw_memory, unchecked_alias) {
-    _ = core.memory.address_of<u32>(trusted &pointer.*);
-}
-",
-    );
+    for borrow in ["trusted &pointer.*", "&trusted(pointer.*)"] {
+        let found = errors(&format!(
+            "trusted func unproven(pos pointer: DataPointer<u32>) uses(raw_memory, unchecked_alias) {{
+    _ = core.memory.address_of<u32>({borrow});
+}}
+"
+        ));
 
-    assert_unproven(found, "trusted &pointer.*", &BORROW_CONDITIONS);
+        assert_unproven(found, borrow, &BORROW_CONDITIONS);
+    }
 }
 
 #[test]

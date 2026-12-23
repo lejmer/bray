@@ -2,11 +2,11 @@ use std::collections::BTreeSet;
 
 use bray_bound_tree::{BoundCallExpression, BoundExpression, BoundExpressionId, ExpressionTypeResult};
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
-    DiagnosticNoteKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    DiagnosticNameKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 
-use crate::diagnostic::{diagnostic_id, expression_category, expression_span};
+use crate::diagnostic::{diagnostic_id, expression_category, expression_snippet, expression_span};
 use crate::{CheckerRequestContext, CheckerUnitView};
 
 /// Reports each expression whose type nothing decides. The declarations of the variables that `untyped_names` name have an
@@ -21,6 +21,8 @@ pub(super) fn add_unresolved_diagnostics<C>(
 ) where
     C: CheckerRequestContext + ?Sized,
 {
+    add_misused_name_diagnostics(request, results, diagnostics);
+
     // A name that could be a variant is reported when no type is found that has the variant.
     let is_unknown_variant = |expression| {
         unresolved.contains(&expression)
@@ -38,7 +40,7 @@ pub(super) fn add_unresolved_diagnostics<C>(
                 panic!("expression {expression:?} must have a committed node and inference input");
             };
 
-            !deferred.contains(expression) && !is_compile_time_path_expression(bound)
+            !deferred.contains(expression) && !names_no_value(bound)
         })
         .collect::<BTreeSet<_>>();
 
@@ -116,6 +118,42 @@ pub(super) fn add_unresolved_diagnostics<C>(
     }
 }
 
+/// Reports each name of a type, a trait or a module that stands where a value belongs.
+fn add_misused_name_diagnostics<C>(
+    request: CheckerUnitView<'_, C>,
+    results: &[(BoundExpressionId, ExpressionTypeResult)],
+    diagnostics: &mut Vec<Diagnostic>,
+) where
+    C: CheckerRequestContext + ?Sized,
+{
+    for &(expression, _) in results {
+        let Some(bound) = request.view().expression(expression) else {
+            continue;
+        };
+
+        if !names_no_value(bound) || is_qualifier(request, expression) {
+            continue;
+        }
+
+        let span = expression_span(request, expression);
+
+        diagnostics.push(
+            Diagnostic::new(
+                diagnostic_id(diagnostics.len()),
+                DiagnosticKind::BindingWrongNameKind,
+                SeverityKind::Error,
+            )
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameReference, span))
+            .with_arg(DiagnosticArg::spelling(
+                DiagnosticArgName::ReferencedName,
+                expression_snippet(request, expression),
+            ))
+            .with_arg(DiagnosticArg::expected_name_kind(DiagnosticNameKind::Value)),
+        );
+    }
+}
+
 /// Whether an error about a part of the expression is reported: one of the given errors, or one from name binding.
 pub(crate) fn has_reported_part<'diagnostics, C>(
     request: CheckerUnitView<'_, C>,
@@ -160,10 +198,26 @@ where
     }
 }
 
-fn is_compile_time_path_expression(expression: &BoundExpression) -> bool {
-    let BoundExpression::Name(name) = expression else {
-        return false;
-    };
+/// Whether an expression names a type, a trait or a module instead of a value.
+fn names_no_value(expression: &BoundExpression) -> bool {
+    matches!(expression, BoundExpression::Name(name) if name.target().is_compile_time_qualifier())
+}
 
-    name.target().is_compile_time_qualifier()
+/// Whether a member access, a call or a construction uses what an expression names without its value.
+fn is_qualifier<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let parent = request
+        .view()
+        .expression_parent(expression)
+        .and_then(|parent| request.view().expression(parent));
+
+    match parent {
+        Some(BoundExpression::MemberAccess(member)) => member.receiver() == expression,
+        Some(BoundExpression::TraitQualifiedMember(member)) => member.receiver() == expression,
+        Some(BoundExpression::Call(call)) => call.callee() == expression,
+        Some(BoundExpression::StructConstruction(construction)) => construction.head() == Some(expression),
+        _ => false,
+    }
 }

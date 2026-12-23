@@ -220,8 +220,9 @@ fn inferred_constant_parameter_type(
         return Ok(DiagnosticResult::new(ty, diagnostics));
     }
 
+    // Types in a header with a syntax error can leave out the place where the parameter gets its type.
     assert!(
-        diagnostics.has_errors(),
+        diagnostics.has_errors() || context.symbols().symbol_is_recovered(owner.into_any()) == Some(true),
         "inferred constant parameter must retain a typed header occurrence"
     );
 

@@ -119,12 +119,16 @@ pub(crate) fn empty_braces_accept_type<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
+    let ty = match request.semantic_values().type_data(ty) {
+        TypeData::Nullable(contained) => *contained,
+        _ => ty,
+    };
+
     is_empty_braces(request, expression)
-        && match request.semantic_values().type_data(ty) {
-            TypeData::Named { definition: NamedTypeSymbolId::Struct(_), .. } => true,
-            TypeData::Nullable(contained) => empty_braces_accept_type(request, expression, *contained),
-            _ => false,
-        }
+        && matches!(
+            request.semantic_values().type_data(ty),
+            TypeData::Named { definition: NamedTypeSymbolId::Struct(_), .. }
+        )
 }
 
 fn is_empty_braces<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool

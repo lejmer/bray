@@ -53,11 +53,23 @@ impl Compilation {
             return Ok(DiagnosticResult::new(None, diagnostics));
         }
 
-        if body.result().value().is_recovered() {
-            assert!(kind.is_initializer(), "a checked body keeps its behavior: {key:?}");
+        let checked = semantics.result().value();
 
+        if body.result().value().is_recovered() {
             self.report_incomplete_initializer(bound.result().value(), &mut diagnostics);
 
+            return Ok(DiagnosticResult::new(None, diagnostics));
+        }
+
+        let view = bound.result().value().view();
+
+        // Code that uses a declaration with an error can have a type that nobody knows. The declaration has the report.
+        // The name that a call or a path starts with can do without a type of its own.
+        if checked.types().entries().iter().any(|entry| {
+            entry.result().is_recovered()
+                && !view.is_callee(entry.expression())
+                && !view.is_compile_time_qualifier(entry.expression(), Some(checked.selections()))
+        }) {
             return Ok(DiagnosticResult::new(None, diagnostics));
         }
 
@@ -101,7 +113,15 @@ impl Compilation {
             bray_bound_tree::BoundUnitKind::ConstantTemplate | bray_bound_tree::BoundUnitKind::EmbeddedConstant
         ) {
             match self.lowered_unit_with_cancellation(key.clone(), cancellation) {
-                Ok(lowered) => diagnostics.add_range(lowered.diagnostics().iter().cloned()),
+                Ok(lowered) => {
+                    diagnostics.add_range(lowered.diagnostics().iter().cloned());
+
+                    if lowered.value().is_none() && !diagnostics.has_errors() {
+                        self.report_incomplete_initializer(bound.result().value(), &mut diagnostics);
+
+                        return Ok(DiagnosticResult::new(None, diagnostics));
+                    }
+                }
                 // The check of a function that the initializer calls needs the value of the constant. The evaluation
                 // finds the same cycle and reports it.
                 Err(FactQueryError::Cycle(_)) => {}
@@ -121,8 +141,6 @@ impl Compilation {
             }
         }
 
-        let semantics = semantics.result().value();
-
         let declared_type = match key.kind() {
             bray_bound_tree::BoundUnitKind::ConstantTemplate
             | bray_bound_tree::BoundUnitKind::EmbeddedConstant
@@ -136,9 +154,9 @@ impl Compilation {
                 kind,
                 unit: bound.result().value(),
                 patterns: patterns.result().value(),
-                types: semantics.types(),
-                selections: semantics.selections(),
-                literals: semantics.literals(),
+                types: checked.types(),
+                selections: checked.selections(),
+                literals: checked.literals(),
                 storage: storage.result().value(),
                 expression,
                 declared_type,

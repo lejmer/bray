@@ -1,5 +1,5 @@
 use bray_bound_tree::{CheckedTemplateLoopBody, CheckedTemplateNodeId, CheckedTemplateOperation};
-use bray_symbols::{ConstantValueId, ConstantValueKind, TypeId};
+use bray_symbols::{ConstantTermId, ConstantValueId, ConstantValueKind, TypeData, TypeId};
 
 use super::evaluator::TemplateEvaluator;
 use super::support::{TemplateEvaluationFailure, template_index};
@@ -13,10 +13,25 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
         let value = self.evaluate_node(value)?;
 
-        let count = crate::constant::known_array_length(self.context.semantic_values(), ty)
-            .expect("instantiated repeated array has a closed extent");
+        let TypeData::Array { length, .. } = self.context.semantic_values().type_data(ty) else {
+            panic!("checked repeated array retains its array type");
+        };
+
+        let count = self.evaluate_element_count(*length)?;
 
         self.repeat_array_value(value, count, ty)
+    }
+
+    pub(super) fn evaluate_element_count(&mut self, count: ConstantTermId) -> Result<usize, TemplateEvaluationFailure> {
+        let usize_type = crate::representation::representation_type_for_context(
+            self.context,
+            bray_compiler_known::RepresentationRole::ScalarUsize,
+        );
+
+        let count = self.evaluate_term(count, usize_type)?;
+        let count = self.context.semantic_values().constant_value_data(count);
+
+        Ok(super::support::integer_index(count.kind()).expect("checked element count retains its usize value"))
     }
 
     pub(super) fn repeat_array_value(

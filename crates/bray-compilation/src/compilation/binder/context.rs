@@ -416,11 +416,15 @@ impl BindingQueryContext for CompilationBindingContext<'_> {
         super::symbol::checked_callable_type_contracts(self, owner, syntax, callable)
     }
 
+    fn is_cycle(error: &FactQueryError) -> bool {
+        matches!(error, FactQueryError::Cycle(_))
+    }
+
     fn type_definition_value(
         &self,
         definition: AnySymbolId,
-    ) -> BindingQueryResult<Option<Arc<DiagnosticResult<TypeExpressionTemplate>>>> {
-        let value = match definition {
+    ) -> BindingQueryResult<Arc<DiagnosticResult<TypeExpressionTemplate>>> {
+        match definition {
             AnySymbolId::CallableContract(definition) => {
                 self.resolve_symbol_query(SymbolQueryRequest::<CallableContractTypeQuery>::new(definition))
             }
@@ -431,12 +435,6 @@ impl BindingQueryContext for CompilationBindingContext<'_> {
                 bray_symbols::TraitTypeFulfillmentValueQuery,
             >::new(definition)),
             _ => panic!("type-definition lookup requires a checked type-valued declaration: {definition:?}"),
-        };
-
-        match value {
-            Ok(value) => Ok(Some(value)),
-            Err(BindingQueryError::Upstream(FactQueryError::Cycle(_))) => Ok(None),
-            Err(error) => Err(error),
         }
     }
 
@@ -445,12 +443,10 @@ impl BindingQueryContext for CompilationBindingContext<'_> {
         subject: &TypeExpressionTemplate,
         name: &str,
         reference: SourceSpan,
-    ) -> BindingQueryResult<Option<InherentTypeMemberLookup>> {
-        match self.compilation.inherent_type_member(self, subject, name, reference) {
-            Ok(member) => Ok(Some(member)),
-            Err(FactQueryError::Cycle(_)) => Ok(None),
-            Err(error) => Err(super::symbol::binder_error(error)),
-        }
+    ) -> BindingQueryResult<InherentTypeMemberLookup> {
+        self.compilation
+            .inherent_type_member(self, subject, name, reference)
+            .map_err(super::symbol::binder_error)
     }
 
     fn module_surface(

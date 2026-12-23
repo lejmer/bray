@@ -275,7 +275,7 @@ fn a_nullable_ends_when_what_it_may_contain_is_finished() {
         "let found = find() matches ?_;",
         "let session: Session? = { complete = true };",
         "let session: Session? = if wanted { yield { complete = true }; } else { yield none; };",
-        "let session: Session?? = { complete = true };",
+        "let session: Session? = { complete = true }; let kept: Session?? = session;",
     ] {
         assert_eq!(errors(&nullable(finished, body)), [], "{body}");
     }
