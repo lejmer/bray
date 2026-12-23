@@ -57,8 +57,6 @@ pub enum DiagnosticCodegenResource {
     FrameStorageFieldIndex,
     /// The field end offset.
     FieldEndOffset,
-    /// The named type count.
-    NamedTypeCount,
 }
 
 impl DiagnosticCodegenResource {
@@ -93,7 +91,6 @@ impl DiagnosticCodegenResource {
             Self::CallBrArgumentCount => "callbr_argument_count",
             Self::FrameStorageFieldIndex => "frame_storage_field_index",
             Self::FieldEndOffset => "field_end_offset",
-            Self::NamedTypeCount => "named_type_count",
         }
     }
 }

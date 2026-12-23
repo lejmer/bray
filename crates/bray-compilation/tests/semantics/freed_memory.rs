@@ -251,3 +251,63 @@ fn a_raw_allocation_never_frees_a_value_that_needs_cleanup() {
 
     assert_eq!(errors_with_owner(plain), []);
 }
+
+const BLOCK: &str = "struct Block { memory: std.memory.RawAllocation; count: u32; }";
+
+/// Returns the errors of a function that stores values which own raw allocations.
+fn errors_storing_owners(inputs: &str, statements: &str) -> Vec<(DiagnosticKind, String)> {
+    located_errors(&format!(
+        "{HEADER}{BLOCK}trusted func f({inputs}) uses(raw_memory, unchecked_init) {{ {statements} }}"
+    ))
+}
+
+#[test]
+fn a_raw_allocation_never_lies_in_its_own_memory() {
+    let cases = [
+        (
+            "memory: std.memory.RawAllocation",
+            "let pointer = typed<std.memory.RawAllocation>(memory.pointer.address);",
+            "core.memory.write<std.memory.RawAllocation>(pointer, memory)",
+        ),
+        (
+            "memory: std.memory.RawAllocation",
+            "let pointer = typed<Block>(memory.pointer.address); let block: Block = { memory = memory, count = 1 };",
+            "core.memory.write<Block>(pointer, block)",
+        ),
+        (
+            "block: Block",
+            "let pointer = typed<Block>(block.memory.pointer.address);",
+            "core.memory.write<Block>(pointer, block)",
+        ),
+    ];
+
+    for (inputs, before, write) in cases {
+        let statements = format!("{before} trusted {write};");
+
+        assert_eq!(errors_storing_owners(inputs, &statements), unproven(write), "{statements}");
+    }
+}
+
+#[test]
+fn a_raw_allocation_can_lie_in_other_memory() {
+    let cases = [
+        (
+            "memory: std.memory.RawAllocation, other: std.memory.RawAllocation",
+            "let pointer = typed<std.memory.RawAllocation>(other.pointer.address);
+            trusted core.memory.write<std.memory.RawAllocation>(pointer, memory);
+            resolve(other.pointer.address, other.bytes);",
+        ),
+        (
+            "memory: std.memory.RawAllocation, pointer: DataPointer<u8>",
+            "trusted core.memory.write<std.memory.RawAllocation>(typed<std.memory.RawAllocation>(pointer), memory);",
+        ),
+        (
+            "memory: std.memory.RawAllocation",
+            "trusted core.memory.write<u32>(typed<u32>(memory.pointer.address), 1);",
+        ),
+    ];
+
+    for (inputs, statements) in cases {
+        assert_eq!(errors_storing_owners(inputs, statements), [], "{statements}");
+    }
+}

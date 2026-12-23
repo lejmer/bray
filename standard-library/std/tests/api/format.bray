@@ -404,6 +404,37 @@ trusted func integer_width_boundaries_preserve_values() -> Result<unit, std.memo
 }
 
 @test
+func decimal_digits_name_every_number_below_a_thousand()
+{
+    let limit: u32 = 1000;
+
+    for number in 0..limit
+    {
+        let mut storage: bytes<3> = [0; 3];
+        let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
+
+        std.testing.assert_ok<unit, std.format.FixedSinkError>(
+            std.format.Argument<u32>(&number).write_to<std.format.FixedSink>(&mut sink)
+        );
+
+        let length: usize = sink.finish();
+        let mut named: u32 = 0;
+
+        for index in 0..length
+        {
+            let digit: u8 = storage[index] - b"0"[0];
+
+            assert(digit < 10);
+
+            named = named * 10 + digit as u32;
+        }
+
+        assert(named == number);
+        assert(length == 1 || storage[0] != b"0"[0]);
+    }
+}
+
+@test
 trusted func wide_integers_keep_the_zeroes_between_their_digits() -> Result<unit, std.memory.MemoryLayoutError>
 {
     let below: u128 = 9999999999999999999;

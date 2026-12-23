@@ -44,7 +44,8 @@ fn abnormal_bray_calls_leave_language_results_unobserved_and_native_results_defi
                 }}
                 {abi}
                 func forward(pos allowed: bool) -> Block {{
-                    return checked(allowed);
+                    let block: Block = checked(allowed);
+                    return {{ a = block.d, b = block.c, c = block.b, d = block.a }};
                 }}
                 "
             ),

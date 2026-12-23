@@ -26,7 +26,6 @@ pub(crate) struct LlvmTypeMappings<'context, 'mappings> {
     instance: Option<&'mappings CodegenInstanceKey>,
     mapped: BTreeMap<TypeId, Representation<'context>>,
     active: BTreeSet<TypeId>,
-    named_type_ordinal: u32,
 }
 
 impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
@@ -44,7 +43,6 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
             instance: None,
             mapped: BTreeMap::new(),
             active: BTreeSet::new(),
-            named_type_ordinal: 0,
         }
     }
 
@@ -352,9 +350,6 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
             .layout()
             .expect("LLVM type realization requires an established mapping or value");
 
-        let name = self.next_type_name("bray.type")?;
-        let structure = self.context.opaque_struct_type(&name);
-
         let mut current_offset = 0_u64;
         let mut elements = Vec::new();
         let mut field_elements = Vec::new();
@@ -411,7 +406,10 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
         }
 
         push_alignment_carrier(self.context, &mut elements, mapping)?;
-        structure.set_body(&elements, false);
+
+        // Without a name, equal structures are one type in every module. Link-time optimization cannot inline a call
+        // when it does not recognize the type that its module declares for the function.
+        let structure = self.context.struct_type(&elements, false);
 
         assert!(
             field_elements.iter().all(|(element, expected)| {
@@ -432,9 +430,6 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
         let layout = mapping
             .layout()
             .expect("LLVM type realization requires an established mapping or value");
-
-        let name = self.next_type_name("bray.union")?;
-        let structure = self.context.opaque_struct_type(&name);
 
         // Words as wide as the alignment allows let a small union travel in registers.
         let word = layout
@@ -458,22 +453,10 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
         let mut elements = vec![word_type.array_type(words).into()];
 
         push_alignment_carrier(self.context, &mut elements, mapping)?;
-        structure.set_body(&elements, false);
+
+        let structure = self.context.struct_type(&elements, false);
 
         Ok(structure.into())
-    }
-
-    fn next_type_name(&mut self, prefix: &str) -> Result<String, CodegenFailure> {
-        let ordinal = self.named_type_ordinal;
-
-        self.named_type_ordinal = ordinal.checked_add(1).ok_or_else(|| {
-            CodegenFailure::resource_limit(
-                bray_diagnostics::DiagnosticCodegenResource::NamedTypeCount,
-                u128::from(ordinal) + 1,
-            )
-        })?;
-
-        Ok(format!("{prefix}.{ordinal}"))
     }
 }
 
@@ -601,7 +584,7 @@ mod tests {
     }
 
     #[test]
-    fn identified_type_names_follow_stable_realization_order() {
+    fn equal_structures_are_the_same_type_whatever_a_module_maps_first() {
         let fixture = codegen_request();
         let request = fixture.request();
         let types = mapped_type_fixture();
@@ -613,19 +596,16 @@ mod tests {
 
         let target_data = machine.target_data();
         let context = Context::create();
-        let mut llvm = LlvmTypeMappings::new(&context, &mappings, request.target(), &target_data);
 
-        let aggregate = llvm
-            .map(types.aggregate)
-            .unwrap_or_else(|error| panic!("aggregate type must map: {error:?}"));
+        let mapped = |order: [bray_symbols::TypeId; 2]| {
+            let mut llvm = LlvmTypeMappings::new(&context, &mappings, request.target(), &target_data);
 
-        let union = llvm
-            .map(types.union)
-            .unwrap_or_else(|error| panic!("union type must map: {error:?}"));
+            order.map(|ty| llvm.map(ty).unwrap_or_else(|error| panic!("fixture type must map: {error:?}")))
+        };
 
-        assert!(aggregate.print_to_string().to_string().starts_with("%bray.type.0 = type"));
+        let [aggregate, union] = mapped([types.aggregate, types.union]);
 
-        assert!(union.print_to_string().to_string().starts_with("%bray.union.1 = type"));
+        assert_eq!(mapped([types.union, types.aggregate]), [union, aggregate]);
     }
 
     #[test]

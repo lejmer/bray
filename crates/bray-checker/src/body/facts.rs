@@ -62,6 +62,27 @@ impl BodyFacts {
 
         let move_paths = MovePaths::new(unit);
 
+        // A suspended frame can continue elsewhere from the middle of a block, which its terminator doesn't name.
+        let only_predecessor = |block: MirBlockId| {
+            let [before] = predecessors[block_index(block)][..] else {
+                return None;
+            };
+
+            let mut is_named = false;
+
+            unit.block(before)
+                .expect("a predecessor belongs to its body")
+                .terminator()
+                .kind()
+                .for_each_successor(|successor| is_named |= successor == block);
+
+            (is_named && entries[block_index(block)] == 1).then_some(before)
+        };
+
+        let blocks = order.iter().map(|block| (*block, only_predecessor(*block))).collect::<Vec<_>>();
+
+        let losses = Losses::new(unit, &move_paths, &blocks);
+
         Self {
             order,
             positions,
@@ -70,7 +91,7 @@ impl BodyFacts {
             operation_blocks,
             edges,
             predecessors: predecessors.into_iter().map(Vec::into_boxed_slice).collect(),
-            losses: Losses::new(unit, &move_paths),
+            losses,
             move_paths,
         }
     }

@@ -7,9 +7,7 @@ using internal std.platform;
 using std.atomic;
 using std.memory;
 
-trusted internal func await_thread_identity<T>(
-    pos pointer: DataPointer<TransferredThreadValue<ThreadStorage<T>>>
-) -> u64
+trusted internal func await_thread_identity<T>(pos pointer: DataPointer<ThreadStorage<T>>) -> u64
 {
     let value: &ThreadControl = internal thread_control<T>(pointer);
     let mut identity: u64 = value.identity.load(order = std.atomic.LoadOrder.Acquire);
@@ -28,16 +26,12 @@ trusted internal func await_thread_identity<T>(
     return identity;
 }
 
-trusted internal func thread_control<T>(
-    pos pointer: DataPointer<TransferredThreadValue<ThreadStorage<T>>>,
-) -> &ThreadControl
+trusted internal func thread_control<T>(pos pointer: DataPointer<ThreadStorage<T>>) -> &ThreadControl
     uses(raw_memory)
 {
-    let storage: &TransferredThreadValue<ThreadStorage<T>> = trusted internal transferred_shared_value<
-        TransferredThreadValue<ThreadStorage<T>>
-    >(pointer);
+    let storage: &ThreadStorage<T> = trusted internal transferred_shared_value<ThreadStorage<T>>(pointer);
 
-    return &storage.value.control;
+    return &storage.control;
 }
 
 trusted internal func control_from_address(address: usize) -> &ThreadControl
@@ -57,7 +51,7 @@ trusted internal func pointer_address<T>(pos pointer: DataPointer<T>) -> usize
 }
 
 trusted internal func thread_storage_control_pointer<T>(
-    pos pointer: DataPointer<TransferredThreadValue<ThreadStorage<T>>>,
+    pos pointer: DataPointer<ThreadStorage<T>>,
 ) -> DataPointer<ThreadControl>
 {
     let control: &ThreadControl = internal thread_control<T>(pointer);
@@ -80,54 +74,32 @@ internal func thread_name_contains_nul(pos name: &string) -> bool
     return false;
 }
 
-trusted internal func allocate_thread_value<T>(pos value: T) -> DataPointer<TransferredThreadValue<T>>
-    uses(manual_alloc, raw_memory, unchecked_init, layout_reinterpret)
+/// Moves a value out of memory that `std.memory.allocate_value` made, and releases that memory.
+trusted internal func take_transferred_value<T>(pos pointer: DataPointer<T>) -> T
+    uses(raw_memory)
 {
-    let bytes: usize = internal std.memory.value_allocation_bytes<TransferredThreadValue<T>>();
-    let align: usize = std.memory.align_of<TransferredThreadValue<T>>();
+    let storage: &mut T = trusted internal transferred_value<T>(pointer);
+    let value: T = trusted std.memory.read<T>(std.memory.address_of_mut<T>(storage));
 
-    let owner: TransferredThreadValue<T> =
-    {
-        value = value,
-        allocation = trusted std.memory.allocate(
-            {
-                bytes = bytes,
-                align = align
-            }
-        ),
-    };
-
-    let pointer: DataPointer<TransferredThreadValue<T>> = trusted std.memory.reinterpret<TransferredThreadValue<T>, u8>(
-        owner.allocation.pointer.address
-    );
-
-    let authorize = trusted lambda(pos destination: DataPointer<TransferredThreadValue<T>>)
+    let vouch = trusted lambda(pos pointer: DataPointer<T>)
         ensures(
-            trusted core.memory.valid_write<TransferredThreadValue<T>>(pointer = destination, count = 1),
-            trusted core.memory.aligned_for<TransferredThreadValue<T>>(pointer = destination),
+            trusted core.memory.owned_allocation(
+                pointer = std.memory.byte_address<T>(pointer),
+                bytes = internal std.memory.value_allocation_bytes<T>(),
+                align = std.memory.align_of<T>(),
+            ),
+            trusted core.memory.cleanup_resolved(
+                pointer = std.memory.byte_address<T>(pointer),
+                count = internal std.memory.value_allocation_bytes<T>(),
+            ),
         )
         executes(pure, total) {};
 
-    authorize(pointer);
+    vouch(pointer);
 
-    trusted std.memory.write<TransferredThreadValue<T>>(pointer, owner);
+    trusted internal std.memory.deallocate_value<T>(pointer);
 
-    return pointer;
-}
-
-trusted internal func take_transferred_value<T>(pos pointer: DataPointer<TransferredThreadValue<T>>) -> T
-    uses(raw_memory)
-{
-    let storage: &mut TransferredThreadValue<T> = trusted internal transferred_value<TransferredThreadValue<T>>(
-        pointer
-    );
-
-    let owner: TransferredThreadValue<T> = trusted std.memory.read<TransferredThreadValue<T>>(
-        std.memory.address_of_mut<TransferredThreadValue<T>>(storage)
-    );
-
-    // Moving the payload leaves its exact RawAllocation under this owner's cleanup.
-    return owner.value;
+    return value;
 }
 
 extern trusted internal func transferred_value<T>(pos pointer: DataPointer<T>) -> &mut T
@@ -152,7 +124,7 @@ extern internal func main_native_thread_identity() -> u64;
 extern trusted internal func report_native_thread_panic(pos report: PanicReport) -> u32;
 
 trusted internal func thread_report_destination<T>(
-    pos pointer: DataPointer<TransferredThreadValue<ThreadStorage<T>>>
+    pos pointer: DataPointer<ThreadStorage<T>>
 ) -> DataPointer<PanicReport>
     ensures(
         trusted core.memory.valid_write<PanicReport>(pointer = result, count = 1),
@@ -160,13 +132,9 @@ trusted internal func thread_report_destination<T>(
     )
     uses(raw_memory)
 {
-    let storage: &TransferredThreadValue<ThreadStorage<T>> = trusted internal transferred_shared_value<
-        TransferredThreadValue<ThreadStorage<T>>
-    >(pointer);
+    let storage: &ThreadStorage<T> = trusted internal transferred_shared_value<ThreadStorage<T>>(pointer);
 
-    let report_pointer: DataPointer<Uninit<PanicReport>> = std.memory.address_of<Uninit<PanicReport>>(
-        &storage.value.report
-    );
+    let report_pointer: DataPointer<Uninit<PanicReport>> = std.memory.address_of<Uninit<PanicReport>>(&storage.report);
 
     let report: &mut Uninit<PanicReport> = trusted internal transferred_value<Uninit<PanicReport>>(report_pointer);
     let destination: DataPointer<PanicReport> = std.memory.uninit_pointer_mut<PanicReport>(report);

@@ -777,7 +777,7 @@ func update(pos records: Records) -> Records
         .collect::<Vec<_>>()
         .join("\n");
 
-    assert!(ir.contains("= type { i32, %bray.type."), "{ir}");
+    assert!(ir.contains("alloca { i32, { i64, i64, i64"), "{ir}");
     assert!(ir.contains("@llvm.memmove"), "{ir}");
 
     assert!(

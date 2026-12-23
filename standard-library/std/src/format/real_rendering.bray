@@ -64,19 +64,17 @@ internal func decimal_real_body(pos value: RealDecimal) -> RealBody
     return RealBody.Decimal(value, digits, scientific);
 }
 
-internal func make_real_rendering<const LIMBS: usize>(
+internal func make_real_rendering<const FRACTION_BITS: u32, const EXPONENT_BITS: u32, const LIMBS: usize>(
     pos bits: u128,
-    pos fraction_bits: u32,
-    pos exponent_bits: u32,
     pos options: &Options,
     pos limbs: &mut RealLimbs,
 ) -> RealRendering
 {
     let one: u128 = 1;
-    let fraction: u128 = bits & (one << fraction_bits as u128) - 1;
-    let maximum_exponent: u128 = (one << exponent_bits as u128) - 1;
-    let exponent: u32 = std.numeric.truncate_to<u32>(bits >> fraction_bits as u128 & maximum_exponent);
-    let negative: bool = bits >> (fraction_bits + exponent_bits) as u128 & 1 != 0;
+    let fraction: u128 = bits & (one << FRACTION_BITS as u128) - 1;
+    let maximum_exponent: u128 = (one << EXPONENT_BITS as u128) - 1;
+    let exponent: u32 = std.numeric.truncate_to<u32>(bits >> FRACTION_BITS as u128 & maximum_exponent);
+    let negative: bool = bits >> (FRACTION_BITS + EXPONENT_BITS) as u128 & 1 != 0;
 
     if exponent as u128 == maximum_exponent
     {
@@ -88,13 +86,13 @@ internal func make_real_rendering<const LIMBS: usize>(
     }
 
     let bias: i32 = std.numeric.truncate_to<i32>(maximum_exponent / 2);
-    let mut binary_exponent: i32 = 1 - bias - std.numeric.truncate_to<i32>(fraction_bits);
+    let mut binary_exponent: i32 = 1 - bias - std.numeric.truncate_to<i32>(FRACTION_BITS);
     let mut significand: u128 = fraction;
 
     if exponent != 0
     {
-        binary_exponent = std.numeric.truncate_to<i32>(exponent) - bias - std.numeric.truncate_to<i32>(fraction_bits);
-        significand |= one << fraction_bits as u128;
+        binary_exponent = std.numeric.truncate_to<i32>(exponent) - bias - std.numeric.truncate_to<i32>(FRACTION_BITS);
+        significand |= one << FRACTION_BITS as u128;
     }
 
     if options.radix matches Decimal
@@ -116,7 +114,7 @@ internal func make_real_rendering<const LIMBS: usize>(
 
         if significand != 0
         {
-            decimal = shortest_real_decimal<LIMBS>(fraction, exponent, fraction_bits, exponent_bits);
+            decimal = shortest_real_decimal<FRACTION_BITS, EXPONENT_BITS, LIMBS>(fraction, exponent);
         }
 
         return RealRendering
@@ -189,25 +187,14 @@ internal func write_real_exponent<Destination>(
     with(Destination: Sink)
 {
     let mut digits: bytes<8> = [0; 8];
-    let mut start: usize = 8;
-    let mut remaining: u32 = std.numeric.truncate_to<u32>(exponent);
+    let mut magnitude: i32 = exponent;
 
     if exponent < 0
     {
-        remaining = std.numeric.truncate_to<u32>(-exponent);
+        magnitude = -exponent;
     }
 
-    loop
-    {
-        start -= 1;
-        digits[start] = b"0"[0] + std.numeric.truncate_to<u8>(remaining % 10);
-        remaining /= 10;
-
-        if remaining == 0
-        {
-            break;
-        }
-    }
+    let mut start: usize = render_decimal_digits(&mut digits[..], 8, std.numeric.truncate_to<u64>(magnitude));
 
     if exponent < 0
     {
@@ -259,15 +246,7 @@ internal func write_real_coefficient<Destination>(
                 }
                 else
                 {
-                    let mut limb: u32 = limbs.limbs[index];
-                    let mut position: usize = width;
-
-                    while position != 0
-                    {
-                        position -= 1;
-                        digits[position] = b"0"[0] + std.numeric.truncate_to<u8>(limb % 10);
-                        limb /= 10;
-                    }
+                    fill_decimal_digits(&mut digits[..], 0, width, limbs.limbs[index] as u64);
 
                     let mut taken: usize = width - offset;
 
@@ -440,11 +419,9 @@ internal func write_real_body<Destination>(
     }
 }
 
-internal func write_real_bits<Destination, const LIMBS: usize>(
+internal func write_real_bits<Destination, const FRACTION_BITS: u32, const EXPONENT_BITS: u32, const LIMBS: usize>(
     pos destination: &mut Destination,
     pos bits: u128,
-    pos fraction_bits: u32,
-    pos exponent_bits: u32,
     pos options: &Options,
 ) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
@@ -457,7 +434,7 @@ internal func write_real_bits<Destination, const LIMBS: usize>(
         length = 0,
     };
 
-    let value: RealRendering = make_real_rendering<LIMBS>(bits, fraction_bits, exponent_bits, options, &mut limbs);
+    let value: RealRendering = make_real_rendering<FRACTION_BITS, EXPONENT_BITS, LIMBS>(bits, options, &mut limbs);
     let length: usize = integer_content_length(sign_length(value.negative, options), real_body_length(&value.body));
     let padding: usize = padding_count(options.width, length);
     let left: usize = left_padding(padding, options);

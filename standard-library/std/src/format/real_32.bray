@@ -29,6 +29,6 @@ impl R32Format = r32(Format<Destination>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
-        return write_real_bits<Destination, NATIVE_REAL_LIMBS>(destination, real32_bits(&self), 23, 8, options);
+        return write_real_bits<Destination, 23, 8, NATIVE_REAL_LIMBS>(destination, real32_bits(&self), options);
     }
 }
