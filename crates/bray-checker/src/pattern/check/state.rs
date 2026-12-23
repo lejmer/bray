@@ -234,7 +234,7 @@ where
     }
 
     pub(in crate::pattern) fn expression_type(&self, expression: BoundExpressionId) -> PatternSubject {
-        let Some(result) = self.expression_types.expression(expression) else {
+        let Some(result) = self.expression_types.given_value(expression) else {
             panic!("pattern subject {expression:?} must have a checked expression type");
         };
 

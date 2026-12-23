@@ -8,9 +8,9 @@ use bray_compiler_known::RepresentationRole;
 use crate::representation::type_representation;
 use crate::{CheckerRequestContext, CheckerUnitView};
 
-/// Returns the values that an expression can have, with the types that their places get so far. An `if`, a `match`, a block or a loop has the
-/// values that its `yield` and `break` expressions give it, and every other expression only has itself. A value of type
-/// `never` counts only when there is no other.
+/// Returns the values that an expression can have, with the types that their places get so far. An `if`, a `match`, a
+/// block or a loop has the values that its `yield` and `break` expressions give it, and every other expression only has
+/// itself. A value of type `never` counts only when there is no other.
 pub(crate) fn possible_values<C>(
     request: CheckerUnitView<'_, C>,
     types: &CheckedExpressionTypes,
