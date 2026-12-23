@@ -8,6 +8,13 @@ const DECLARATIONS: &str = "trusted module app;
     struct Marker {}
     trusted predicate live(owner: &Marker);
     struct Owner requires(trusted live(owner = &self.marker)) { mut marker: Marker; mut count: usize = 0; }
+    trusted func reopen(pos marker: &Marker) ensures(trusted live(owner = marker)) executes(total) {}
+    struct Pair requires(trusted live(owner = &self.first) && trusted live(owner = &self.second)) {
+        mut first: Marker;
+        mut second: Marker;
+    }
+    trusted func shut(pos marker: &Marker) ensures(!trusted live(owner = marker)) executes(total) {}
+    func look_at_pair(pos pair: &Pair) executes(total) {}
     trusted func open() -> Marker ensures(trusted live(owner = &result)) executes(total) { return {}; }
     trusted func close(pos owner: &Owner) ensures(!trusted live(owner = &owner.marker)) executes(total) {}
     func look(pos crate: &Crate) executes(total) {}
@@ -184,36 +191,87 @@ fn an_error_about_trusted_evidence_points_at_the_call_that_ended_it() {
         );
     }
 
-    assert_locations(
+    for function in [
         "func f(pos mut owner: Owner) { owner.marker = {}; owner.count = 1; look_at(&owner); }",
+        "func f(pos mut owner: Owner, pos flag: bool) {
+            owner.marker = {};
+            if flag { owner.marker = open(); }
+            look_at(&owner);
+        }",
+        // The end of the evidence before the change is repaired.
+        "func f(pos mut owner: Owner, pos flag: bool) {
+            close(&owner);
+            if flag { reopen(&owner.marker); } else { owner.marker = {}; }
+            look_at(&owner);
+        }",
+    ] {
+        assert_locations(
+            function,
+            DiagnosticKind::CheckingTrustedObligationNotProven,
+            &[("owner.marker = {}", USE, "&owner")],
+        );
+    }
+
+    assert_locations(
+        "func f(pos mut pair: Pair) { shut(&pair.first); reopen(&pair.first); pair.second = {}; look_at_pair(&pair); }",
         DiagnosticKind::CheckingTrustedObligationNotProven,
-        &[("owner.marker = {}", USE, "&owner")],
+        &[("pair.second = {}", USE, "&pair")],
     );
 }
 
 #[test]
 fn an_error_about_a_call_names_the_call_that_denied_its_requirement() {
-    let source = format!(
-        "{DECLARATIONS}
-        trusted func shut(pos marker: &Marker) ensures(!trusted live(owner = marker)) executes(total) {{}}
-        trusted func needs(pos marker: &Marker) requires(trusted live(owner = marker)) executes(total) {{}}
-        trusted func f(pos marker: &Marker) requires(trusted live(owner = marker)) {{ shut(marker); trusted needs(marker); }}"
-    );
+    let cases = [
+        (
+            "trusted func f(pos marker: &Marker) requires(trusted live(owner = marker)) {
+                shut(marker);
+                trusted needs_live(marker);
+            }",
+            "shut(marker)",
+        ),
+        // A comparison with a result can say that the condition doesn't hold.
+        (
+            "trusted func f(pos marker: &Marker) {
+                if is_live(marker) { return; }
+                reopen(marker);
+                trusted needs_ended(marker);
+            }",
+            "reopen(marker)",
+        ),
+    ];
 
-    let compilation = compilation(&source);
-    let text = |span: bray_source::SourceSpan| span.range().slice_str(&source).expect("an error lies in the source");
+    for (function, end) in cases {
+        let source = format!(
+            "{DECLARATIONS}
+            trusted func is_live(pos marker: &Marker) -> bool
+                ensures(result == trusted live(owner = marker)) executes(total) {{ return true; }}
+            trusted func needs_live(pos marker: &Marker) requires(trusted live(owner = marker)) executes(total) {{}}
+            trusted func needs_ended(pos marker: &Marker) requires(!trusted live(owner = marker)) executes(total) {{}}
+            {function}"
+        );
 
-    let [diagnostic] = compilation.check_diagnostics().iter().collect::<Vec<_>>()[..] else {
-        panic!("one call has one error: {:?}", compilation.check_diagnostics());
-    };
+        let compilation = compilation(&source);
 
-    let ends = diagnostic
-        .related_locations()
-        .iter()
-        .filter(|related| related.kind() == DiagnosticRelatedLocationKind::TrustedEvidenceEnd)
-        .map(|related| text(related.span()))
-        .collect::<Vec<_>>();
+        let text =
+            |span: bray_source::SourceSpan| span.range().slice_str(&source).expect("an error lies in the source");
 
-    assert_eq!(diagnostic.kind(), DiagnosticKind::CheckingTrustedObligationNotProven);
-    assert_eq!(ends, ["shut(marker)"], "{diagnostic:?}");
+        let [diagnostic] = compilation.check_diagnostics().iter().collect::<Vec<_>>()[..] else {
+            panic!("one call has one error: {:?}", compilation.check_diagnostics());
+        };
+
+        let ends = diagnostic
+            .related_locations()
+            .iter()
+            .filter(|related| related.kind() == DiagnosticRelatedLocationKind::TrustedEvidenceEnd)
+            .map(|related| text(related.span()))
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            diagnostic.kind(),
+            DiagnosticKind::CheckingTrustedObligationNotProven,
+            "{function}"
+        );
+
+        assert_eq!(ends, [end], "{function}");
+    }
 }

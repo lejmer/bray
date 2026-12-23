@@ -12,7 +12,7 @@ mod lifecycle;
 mod points;
 mod slices;
 
-pub(super) use breaks::UnprovenGoal;
+pub(super) use breaks::{EarlierValue, UnprovenGoal};
 pub(super) use changed::{MayBreak, ValueTerms};
 pub(super) use goals::{DecidedValues, ValueChecks};
 pub(in crate::body) use implied::ImpliedFacts;

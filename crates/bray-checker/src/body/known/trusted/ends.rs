@@ -178,6 +178,29 @@ impl EvidenceFlow<'_, '_> {
         ends
     }
 
+    /// Whether evidence that stands at the end of a block says each trusted part of a condition.
+    pub(super) fn shows_at_end(
+        &self,
+        found: &FoundEvidence,
+        block: MirBlockId,
+        condition: &ExecutionCondition,
+    ) -> bool {
+        let standing = found.standing_at(self, BodyLocation::Terminator(block));
+        let evidence = &self.conditions.evidence;
+
+        let shown = (0..evidence.len())
+            .map(EvidenceId::from_index)
+            .filter(|id| stands(&standing, *id))
+            .map(|id| evidence[id.index()].condition.without_owners())
+            .collect::<Vec<_>>();
+
+        let shown = shown.iter().flat_map(trusted_parts).collect::<HashSet<_>>();
+
+        trusted_parts(&condition.without_owners())
+            .iter()
+            .all(|part| shown.contains(part))
+    }
+
     /// Whether a path leads from the end of a block to the start of another.
     fn leads_to(&self, from: MirBlockId, to: MirBlockId) -> bool {
         let mut pending = vec![to];
@@ -274,8 +297,15 @@ fn add_trusted_parts<'a>(condition: &'a ExecutionCondition, holds: bool, into: &
         ExecutionConditionKind::Operation(BoundOperator::LogicalNot, parts) => {
             parts.iter().for_each(|part| add_trusted_parts(part, !holds, into));
         }
-        ExecutionConditionKind::Operation(_, parts) => {
+        ExecutionConditionKind::Operation(BoundOperator::LogicalAnd | BoundOperator::LogicalOr, parts) => {
             parts.iter().for_each(|part| add_trusted_parts(part, holds, into));
+        }
+        // Another operation, such as a comparison with a result, may say either.
+        ExecutionConditionKind::Operation(_, parts) => {
+            for part in parts.iter() {
+                add_trusted_parts(part, holds, into);
+                add_trusted_parts(part, !holds, into);
+            }
         }
         _ => {}
     }

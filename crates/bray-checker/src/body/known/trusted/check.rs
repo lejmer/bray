@@ -4,6 +4,7 @@ use super::completions::Completions;
 use super::model::{Assumptions, TrustedConditions};
 use crate::body::accesses::source;
 use crate::body::known::find::{BodyPremises, KnownFacts};
+use crate::body::known::requirements::EarlierValue;
 use crate::body::obligations::{UnprovenClauses, UnprovenPostcondition, UnprovenRequirement};
 
 impl BodyPremises<'_> {
@@ -68,6 +69,7 @@ impl BodyPremises<'_> {
             ..UnprovenClauses::default()
         };
 
+        let is_shown = |block, value: &EarlierValue| flow.shows_at_end(&found, block, &value.condition);
         let mut reported_values = Vec::new();
 
         for (number, part) in reported {
@@ -80,7 +82,7 @@ impl BodyPremises<'_> {
                 // several values of a type at the same place.
                 let contents = &goal.value.as_ref().expect("a goal about a value names it").contents;
 
-                let unproven = self.unproven_value(known, value, true, ends)?;
+                let unproven = self.unproven_value(value, Some(ends), is_shown)?;
 
                 if !unproven.adds_to(&mut clauses.values) && !reported_values.contains(&(contents, value.condition)) {
                     clauses.values.push(unproven);
@@ -121,7 +123,7 @@ impl BodyPremises<'_> {
             if let Some(value) = number.checked_sub(promised).map(|value| &values[value]) {
                 let ends = flow.evidence_ends(&found, goal, &owners);
 
-                self.unproven_value(known, value, true, ends)?.adds_to(&mut clauses.values);
+                self.unproven_value(value, Some(ends), is_shown)?.adds_to(&mut clauses.values);
             }
         }
 

@@ -4,7 +4,7 @@ use bray_bound_tree::StorageProjection;
 use bray_ir::{MirBlockId, MirTerminatorKind, MirUnit};
 use bray_symbols::{ConstantTermId, SemanticValueStoreError, TypeId};
 
-use super::super::find::{BodyPremises, KnownFacts};
+use super::super::find::BodyPremises;
 use super::super::merges::replace;
 use super::changed::{ChangedValue, ChangedValues, Seen, ValueTerms, Where};
 use crate::body::accesses::{locations, source};
@@ -29,25 +29,37 @@ pub(in crate::body::known) struct UnprovenGoal {
 }
 
 impl BodyPremises<'_> {
-    /// Says what of a type requirement the body doesn't prove. `ended` are the places where evidence for it ended.
+    /// Says what of a type requirement the body doesn't prove. `ended` are the places where evidence for a trusted one
+    /// ended. `is_shown` says whether the condition of an earlier value holds at the end of a block.
     pub(in crate::body::known) fn unproven_value(
         &self,
-        known: &KnownFacts,
         goal: &UnprovenGoal,
-        trusted: bool,
-        ended: impl IntoIterator<Item = BodyLocation>,
+        ended: Option<BTreeSet<BodyLocation>>,
+        is_shown: impl Fn(MirBlockId, &EarlierValue) -> bool,
     ) -> Result<UnprovenValue, SemanticValueStoreError> {
-        let mut changes = ended.into_iter().collect::<Vec<_>>();
+        let trusted = ended.is_some();
 
-        // Where evidence ended is what broke the requirement, whatever else changed. Other changes count without it.
-        if changes.is_empty() {
-            changes = self.last_changes(known, goal)?;
-        }
-
-        // Without an earlier change, the value is new where the body has to prove the condition.
-        let change = changes
+        let (repairs, mut breaks) = self
+            .last_changes(goal)?
             .into_iter()
-            .filter(|change| *change != goal.at)
+            .filter(|change| change.at != goal.at)
+            .partition::<Vec<_>, _>(|change| change.left.as_ref().is_some_and(|left| is_shown(change.block, left)));
+
+        breaks.extend(
+            ended
+                .into_iter()
+                .flatten()
+                .map(|at| LastChange { at, block: self.facts.block(at), left: None }),
+        );
+
+        // Another path can repair the value, so what leaves the condition unproven counts first. Without an earlier
+        // change, the value is new where the body has to prove the condition.
+        let change = [breaks, repairs]
+            .into_iter()
+            .find(|changes| !changes.is_empty())
+            .into_iter()
+            .flatten()
+            .map(|change| change.at)
             .max_by_key(|location| self.source_start(*location))
             .unwrap_or(goal.at);
 
@@ -104,13 +116,8 @@ impl BodyPremises<'_> {
     }
 
     /// Returns the last change on each path to a goal that the condition depends on. Before that change, no value of the
-    /// body had what the condition reads. Changes that leave the condition unproven come alone when there are any,
-    /// because another path can also repair the value.
-    fn last_changes(
-        &self,
-        known: &KnownFacts,
-        goal: &UnprovenGoal,
-    ) -> Result<Vec<BodyLocation>, SemanticValueStoreError> {
+    /// body had what the condition reads.
+    fn last_changes(&self, goal: &UnprovenGoal) -> Result<Vec<LastChange>, SemanticValueStoreError> {
         // A condition of a type never names a result, so the name can stand for the value.
         let condition = goal
             .condition
@@ -123,23 +130,26 @@ impl BodyPremises<'_> {
             add_paths_read(condition, &mut paths);
         }
 
-        let mut pending = vec![(goal.at, None, ReadParts::of(&goal.value.term, &paths))];
+        let mut pending = vec![(goal.at, ReadParts::of(&goal.value.term, &paths))];
         let mut followed = HashSet::new();
-        let mut breaking = Vec::new();
-        let mut repairing = Vec::new();
+        let mut found = Vec::new();
 
-        while let Some((end, target, wanted)) = pending.pop() {
-            // Only what a value of the body has at the end of a block is followed further, so there is an end to this.
-            if !followed.insert((end, wanted.clone())) {
+        while let Some((end, wanted)) = pending.pop() {
+            let block = self.facts.block(end);
+            let is_untouched = wanted.is_untouched();
+
+            // Only what a changed value of the body has at the end of a block is followed further, and one untouched value
+            // for each block, so there is an end to this.
+            if !followed.insert((end, (!is_untouched).then(|| wanted.clone()))) {
                 continue;
             }
 
-            let block = self.facts.block(end);
             let mut last = None;
             let mut is_before = true;
 
             self.terms.visit_block(block, |location, terms| {
                 if is_before
+                    && !is_untouched
                     && !self
                         .values_of(terms, goal.value.ty)
                         .values
@@ -152,18 +162,13 @@ impl BodyPremises<'_> {
                 is_before &= location != end;
             });
 
-            if let Some(last) = last {
-                let is_proven = target.is_some_and(|target| {
-                    condition
-                        .as_ref()
-                        .is_some_and(|condition| self.proves_after(known, (block, target), &wanted, condition))
+            if let Some(at) = last {
+                let left = condition.as_ref().map(|condition| EarlierValue {
+                    condition: wanted.fill(condition),
+                    base: wanted.base,
                 });
 
-                if is_proven {
-                    repairing.push(last);
-                } else {
-                    breaking.push(last);
-                }
+                found.push(LastChange { at, block, left });
 
                 continue;
             }
@@ -172,30 +177,11 @@ impl BodyPremises<'_> {
                 let before =
                     wanted.replaced(&|part| met.iter().find(|(name, _)| name == part).map(|(_, held)| held.clone()));
 
-                pending.push((BodyLocation::Terminator(*from), Some(block), before));
+                pending.push((BodyLocation::Terminator(*from), before));
             }
         }
 
-        Ok(if breaking.is_empty() {
-            repairing
-        } else {
-            breaking
-        })
-    }
-
-    /// Whether a value satisfies a condition of its type once an edge is taken.
-    fn proves_after(
-        &self,
-        known: &KnownFacts,
-        (from, to): (MirBlockId, MirBlockId),
-        value: &ReadParts,
-        condition: &ExecutionCondition,
-    ) -> bool {
-        let mut facts = self.after_edge(known, from, to);
-
-        self.add_implied(&mut facts, &value.base);
-
-        self.prove(&mut facts, &value.fill(condition))
+        Ok(found)
     }
 
     /// Returns the changed values of a type that the body has at a location, wherever it has them.
@@ -215,6 +201,22 @@ impl BodyPremises<'_> {
     }
 }
 
+/// The last change on a path to a goal.
+struct LastChange {
+    at: BodyLocation,
+    /// The block at whose end the change left a value.
+    block: MirBlockId,
+    left: Option<EarlierValue>,
+}
+
+/// A value that a body had before a goal.
+pub(in crate::body::known) struct EarlierValue {
+    /// The value before some parts of it changed.
+    pub(in crate::body::known) base: ExecutionCondition,
+    /// The condition that the type requires of the value.
+    pub(in crate::body::known) condition: ExecutionCondition,
+}
+
 /// What a condition reads of a value. Two values with the same parts satisfy the condition alike.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 struct ReadParts {
@@ -225,16 +227,15 @@ struct ReadParts {
 
 impl ReadParts {
     fn of(value: &ExecutionCondition, paths: &BTreeSet<Vec<StorageProjection>>) -> Self {
-        let part = |path: &Vec<StorageProjection>| {
-            let part = path.iter().fold(value.clone(), |value, component| value.project(*component));
-
-            (path.clone(), part)
-        };
-
         Self {
             base: unchanged(value).clone(),
-            parts: paths.iter().map(part).collect(),
+            parts: paths.iter().map(|path| (path.clone(), part_at(value, path))).collect(),
         }
+    }
+
+    /// Whether nothing changed what the condition reads since the value got its name. Its type vouched for it then.
+    fn is_untouched(&self) -> bool {
+        self.parts.iter().all(|(path, part)| *part == part_at(&self.base, path))
     }
 
     fn replaced(&self, replacement: &impl Fn(&ExecutionCondition) -> Option<ExecutionCondition>) -> Self {
@@ -254,6 +255,10 @@ impl ReadParts {
             self.parts.iter().find(|(path, _)| *path == read).map(|(_, part)| part.clone())
         })
     }
+}
+
+fn part_at(value: &ExecutionCondition, path: &[StorageProjection]) -> ExecutionCondition {
+    path.iter().fold(value.clone(), |value, component| value.project(*component))
 }
 
 /// Returns the value that a value was before some parts of it changed.
