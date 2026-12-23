@@ -5,7 +5,7 @@ use bray_symbols::{PredicateDomain, SemanticValueStoreError};
 
 use super::super::find::{BodyPremises, KnownFacts};
 use super::super::operations::BlockPass;
-use super::breaks::{EarlierValue, UnprovenGoal};
+use super::breaks::{EarlierValue, PathPoint, UnprovenGoal};
 use super::changed::{ChangedValue, ValueTerms};
 use super::implied::or;
 use super::points::{ValuePoint, ValuePoints};
@@ -117,12 +117,20 @@ impl BodyPremises<'_> {
     ) -> Result<Vec<UnprovenValue>, SemanticValueStoreError> {
         let mut unproven = Vec::new();
 
-        let is_shown = |block, value: &EarlierValue| {
-            let mut facts = self.at(known, BodyLocation::Terminator(block));
+        let is_shown = |point, value: &EarlierValue| {
+            let mut facts = match point {
+                PathPoint::Before(location) => self.at(known, location),
+                PathPoint::Edge(from, to) => self.after_edge(known, from, to),
+            };
 
             self.add_implied(&mut facts, &value.base);
 
-            self.prove(&mut facts, &value.condition)
+            let missing = self.missing(&value.base).unwrap_or_default();
+
+            value
+                .conditions
+                .iter()
+                .all(|condition| self.prove(&mut facts, &or(missing.clone(), condition.clone())))
         };
 
         for goal in known.values.unproven() {

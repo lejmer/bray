@@ -9,6 +9,7 @@ use super::model::{EvidenceId, FoundEvidence, Goal, Standing, TrustedConditions}
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis};
 use crate::body::dense::DenseIndex;
 use crate::body::known::merges::replace;
+use crate::body::known::requirements::{EarlierValue, PathPoint};
 use crate::body::paths::MovePathId;
 use crate::body::terms::{BodyTerms, BodyValueName};
 use crate::{ExecutionCondition, ExecutionConditionKind};
@@ -46,12 +47,22 @@ impl EvidenceFlow<'_, '_> {
     ) -> BTreeSet<BodyLocation> {
         let TrustedConditions { premises, evidence, .. } = self.conditions;
 
-        // A value has another name before a write to it, and before the paths to the call meet.
-        let EarlierConditions { conditions, writes } = self.conditions.conditions_before(goal, owners);
+        let held = self.held_in(&found.standing_at(self, goal.location));
+        let is_held = |condition: &&ExecutionCondition| holds_in(condition, &held);
 
-        let required = goal
-            .required
-            .iter()
+        // The end of evidence for what holds again at the goal isn't why the goal fails.
+        let mut required = goal.required.iter().filter(|part| !is_held(part)).collect::<Vec<_>>();
+
+        if required.is_empty() {
+            required = goal.required.iter().collect();
+        }
+
+        // A value has another name before a write to it, and before the paths to the call meet.
+        let EarlierConditions { conditions, writes } =
+            self.conditions.conditions_before(goal.location, &required, owners);
+
+        let required = required
+            .into_iter()
             .chain(conditions.iter().map(|(_, condition)| condition))
             .flat_map(trusted_parts)
             .collect::<HashSet<_>>();
@@ -178,27 +189,37 @@ impl EvidenceFlow<'_, '_> {
         ends
     }
 
-    /// Whether evidence that stands at the end of a block says each trusted part of a condition.
-    pub(super) fn shows_at_end(
-        &self,
-        found: &FoundEvidence,
-        block: MirBlockId,
-        condition: &ExecutionCondition,
-    ) -> bool {
-        let standing = found.standing_at(self, BodyLocation::Terminator(block));
+    /// Whether the evidence at a point says each trusted part of what an earlier value has to satisfy.
+    pub(super) fn shows(&self, found: &FoundEvidence, point: PathPoint, value: &EarlierValue) -> bool {
+        let standing = match point {
+            PathPoint::Before(location) => found.standing_at(self, location),
+            PathPoint::Edge(from, to) => {
+                let mut standing = Some(found.standing_at(self, BodyLocation::Terminator(from)));
+
+                self.apply_terminator(&mut standing, from, self.conditions.premises.block(from).terminator().kind());
+
+                let mut standing = standing.expect("the state stays reachable");
+
+                self.cross(&mut standing, from, to);
+
+                standing
+            }
+        };
+
+        let held = self.held_in(&standing);
+
+        value.conditions.iter().all(|condition| holds_in(condition, &held))
+    }
+
+    /// Returns what the evidence says that stands at a point.
+    fn held_in(&self, standing: &Standing) -> Vec<ExecutionCondition> {
         let evidence = &self.conditions.evidence;
 
-        let shown = (0..evidence.len())
+        (0..evidence.len())
             .map(EvidenceId::from_index)
-            .filter(|id| stands(&standing, *id))
+            .filter(|id| stands(standing, *id) && !standing.waiting.contains_key(id))
             .map(|id| evidence[id.index()].condition.without_owners())
-            .collect::<Vec<_>>();
-
-        let shown = shown.iter().flat_map(trusted_parts).collect::<HashSet<_>>();
-
-        trusted_parts(&condition.without_owners())
-            .iter()
-            .all(|part| shown.contains(part))
+            .collect()
     }
 
     /// Whether a path leads from the end of a block to the start of another.
@@ -223,11 +244,16 @@ impl EvidenceFlow<'_, '_> {
 }
 
 impl TrustedConditions<'_, '_> {
-    /// Returns what a goal requires at its call and, with the names that values have there, before each write to them.
-    fn conditions_before(&self, goal: &Goal, owners: &BodyTerms<'_>) -> EarlierConditions {
+    /// Returns what a goal requires at its location and, with the names that values have there, before each write to them.
+    fn conditions_before(
+        &self,
+        location: BodyLocation,
+        required: &[&ExecutionCondition],
+        owners: &BodyTerms<'_>,
+    ) -> EarlierConditions {
         let mut conditions = HashSet::new();
 
-        self.add_goal_conditions(goal, &mut conditions, &mut Vec::new());
+        self.add_goal_conditions(location, required.iter().copied(), &mut conditions, &mut Vec::new());
 
         let mut pending = conditions.iter().cloned().collect::<Vec<_>>();
         let mut followed = HashSet::new();
@@ -309,6 +335,15 @@ fn add_trusted_parts<'a>(condition: &'a ExecutionCondition, holds: bool, into: &
         }
         _ => {}
     }
+}
+
+/// Whether conditions that hold say each trusted part of another condition.
+fn holds_in(condition: &ExecutionCondition, held: &[ExecutionCondition]) -> bool {
+    let condition = condition.without_owners();
+
+    trusted_parts(&condition)
+        .iter()
+        .all(|part| held.iter().any(|held| trusted_parts(held).contains(part)))
 }
 
 fn stands(standing: &Standing, id: EvidenceId) -> bool {

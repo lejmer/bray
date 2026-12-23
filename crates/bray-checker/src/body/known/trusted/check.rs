@@ -69,7 +69,7 @@ impl BodyPremises<'_> {
             ..UnprovenClauses::default()
         };
 
-        let is_shown = |block, value: &EarlierValue| flow.shows_at_end(&found, block, &value.condition);
+        let is_shown = |point, value: &EarlierValue| flow.shows(&found, point, value);
         let mut reported_values = Vec::new();
 
         for (number, part) in reported {

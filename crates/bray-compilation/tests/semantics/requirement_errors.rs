@@ -9,6 +9,8 @@ const DECLARATIONS: &str = "trusted module app;
     trusted predicate live(owner: &Marker);
     struct Owner requires(trusted live(owner = &self.marker)) { mut marker: Marker; mut count: usize = 0; }
     trusted func reopen(pos marker: &Marker) ensures(trusted live(owner = marker)) executes(total) {}
+    struct Window requires(main_thread_execution()) { mut id: u32 = 0; }
+    func look_out(pos window: &Window) executes(total) {}
     struct Pair requires(trusted live(owner = &self.first) && trusted live(owner = &self.second)) {
         mut first: Marker;
         mut second: Marker;
@@ -114,6 +116,14 @@ fn an_error_points_at_the_change_and_at_the_next_use_of_the_value() {
             }",
             ("crate.used = 99", USE, "&crate"),
         ),
+        (
+            "func f(pos used: usize, pos flag: bool) {
+                let mut crate: Crate = {};
+                if flag { crate.used = 99; } else { crate.used = used; if used > 10 { crate.used = 10; } }
+                look(&crate);
+            }",
+            ("crate.used = 99", USE, "&crate"),
+        ),
     ];
 
     for (function, expected) in cases {
@@ -172,6 +182,15 @@ fn each_change_that_breaks_a_requirement_gives_one_error() {
 }
 
 #[test]
+fn a_requirement_that_reads_nothing_of_a_value_is_missing_where_the_value_is_made() {
+    assert_locations(
+        "func f() { let window: Window = { id = 1 }; _ = total(); look_out(&window); look_out(&window); }",
+        DiagnosticKind::CheckingRequirementNotProven,
+        &[("{ id = 1 }", USE, "&window")],
+    );
+}
+
+#[test]
 fn an_error_about_trusted_evidence_points_at_the_call_that_ended_it() {
     for function in [
         "func f(pos owner: Owner) { close(&owner); _ = total(); look_at(&owner); }",
@@ -204,6 +223,10 @@ fn an_error_about_trusted_evidence_points_at_the_call_that_ended_it() {
             if flag { reopen(&owner.marker); } else { owner.marker = {}; }
             look_at(&owner);
         }",
+        "func f(pos mut owner: Owner, pos flag: bool) {
+            if flag { owner.marker = {}; } else { close(&owner); reopen(&owner.marker); }
+            look_at(&owner);
+        }",
     ] {
         assert_locations(
             function,
@@ -212,11 +235,17 @@ fn an_error_about_trusted_evidence_points_at_the_call_that_ended_it() {
         );
     }
 
-    assert_locations(
+    // Evidence for one part of the requirement ends and comes back.
+    for function in [
         "func f(pos mut pair: Pair) { shut(&pair.first); reopen(&pair.first); pair.second = {}; look_at_pair(&pair); }",
-        DiagnosticKind::CheckingTrustedObligationNotProven,
-        &[("pair.second = {}", USE, "&pair")],
-    );
+        "func f(pos mut pair: Pair) { pair.second = {}; shut(&pair.first); reopen(&pair.first); look_at_pair(&pair); }",
+    ] {
+        assert_locations(
+            function,
+            DiagnosticKind::CheckingTrustedObligationNotProven,
+            &[("pair.second = {}", USE, "&pair")],
+        );
+    }
 }
 
 #[test]
