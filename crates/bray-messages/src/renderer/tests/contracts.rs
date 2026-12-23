@@ -17,7 +17,7 @@ fn renderer_rejects_a_diagnostic_without_its_template_arguments() {
 #[test]
 #[should_panic(expected = "SourceTextTooLarge diagnostic label InvalidCharacter lacks its template argument Character")]
 fn renderer_names_the_label_that_lacks_a_template_argument() {
-    let span = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::ZERO));
+    let span = SourceSpan::from_text(SourceId::new(0), TextRange::empty(TextSize::ZERO));
 
     let diagnostic = Diagnostic::new(DiagnosticKind::SourceTextTooLarge, SeverityKind::Error)
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidCharacter, span));

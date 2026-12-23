@@ -6,7 +6,6 @@ use bray_diagnostics::{
     DiagnosticNoteKind, DiagnosticResult, DiagnosticSourceEdit, DiagnosticSuggestion,
     DiagnosticSuggestionApplicability, DiagnosticSuggestionKind, SeverityKind,
 };
-use bray_source::SourceSpan;
 use bray_syntax::{BlockExpressionSyntax, BlockItemSyntax, ExpressionSyntax, SourceSyntaxNode, SyntaxKind};
 
 use crate::compilation::Compilation;
@@ -35,10 +34,9 @@ pub(in crate::compilation) fn without_follow_on_type_errors(diagnostics: Diagnos
     let follows = |diagnostic: &Diagnostic| {
         is_unknown_type(diagnostic)
             && diagnostic.primary_span().is_some_and(|span| {
-                causes.iter().any(|cause| {
-                    cause.source_id() == span.source_id()
-                        && (span.range().contains_range(cause.range()) || span.range().start() == cause.range().start())
-                })
+                causes
+                    .iter()
+                    .any(|cause| span.contains(*cause) || span.at_start() == cause.at_start())
             })
     };
 
@@ -67,7 +65,7 @@ impl Compilation {
         for (_, block) in bound.tree().blocks() {
             cancellation.check()?;
 
-            let anchor = block.origin().source_anchor().syntax();
+            let anchor = block.origin().source_anchor();
 
             if anchor.syntax_kind() != SyntaxKind::BlockExpression || anchor.is_recovered() {
                 continue;
@@ -103,7 +101,7 @@ impl Compilation {
             }
 
             let syntax = anchor
-                .find_descendant::<BlockExpressionSyntax>(self.syntax_tree())
+                .find_descendant::<BlockExpressionSyntax>(|anchor| self.syntax(anchor))
                 .expect("source block retains its syntax in the compilation snapshot");
 
             for (index, syntax) in syntax.block_items().enumerate() {
@@ -121,7 +119,7 @@ impl Compilation {
                     continue;
                 };
 
-                let span = SourceSpan::new(expression.source().source_id(), expression.range());
+                let span = expression.source().span(expression.range());
 
                 let actual = bray_checker::diagnostic_type(&context, ty)?;
 
@@ -141,16 +139,12 @@ impl Compilation {
 }
 
 fn discard_suggestion(item: &BlockItemSyntax, expression: &ExpressionSyntax) -> DiagnosticSuggestion {
-    let source = expression.source().source_id();
-    let range = expression.range();
+    let span = expression.source().span(expression.range());
 
-    let mut edits = vec![DiagnosticSourceEdit::new(
-        SourceSpan::empty(source, range.start()),
-        "_ = ",
-    )];
+    let mut edits = vec![DiagnosticSourceEdit::new(span.at_start(), "_ = ")];
 
     if item.sequenced_expression().is_none() {
-        edits.push(DiagnosticSourceEdit::new(SourceSpan::empty(source, range.end()), ";"));
+        edits.push(DiagnosticSourceEdit::new(span.at_end(), ";"));
     }
 
     DiagnosticSuggestion::try_edits(
@@ -215,7 +209,8 @@ mod tests {
         let mut fixed = text.to_owned();
 
         fixed.insert_str(
-            usize::try_from(edit.span().start().bytes()).expect("fixture value must fit the requested representation"),
+            usize::try_from(compilation.text_span(edit.span()).start().bytes())
+                .expect("fixture value must fit the requested representation"),
             edit.replacement(),
         );
 
@@ -257,7 +252,7 @@ mod tests {
             let mut fixed = text.clone();
 
             fixed.insert_str(
-                usize::try_from(edit.span().start().bytes())
+                usize::try_from(compilation.text_span(edit.span()).start().bytes())
                     .expect("fixture value must fit the requested representation"),
                 edit.replacement(),
             );
@@ -315,9 +310,9 @@ mod tests {
             let mut fixed = text.clone();
 
             for edit in warnings[0].suggestions()[0].edits().iter().rev() {
-                let range = usize::try_from(edit.span().start().bytes())
+                let range = usize::try_from(compilation.text_span(edit.span()).start().bytes())
                     .expect("fixture value must fit the requested representation")
-                    ..usize::try_from(edit.span().end().bytes())
+                    ..usize::try_from(compilation.text_span(edit.span()).end().bytes())
                         .expect("fixture value must fit the requested representation");
 
                 fixed.replace_range(range, edit.replacement());

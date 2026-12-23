@@ -132,7 +132,7 @@ fn is_iterable(context: &CompilationBindingContext<'_>, definition: TraitSymbolI
 }
 
 fn constraint_scope(template: &GenericDeclarationTemplate, key: &BoundUnitKey) -> bray_checker::GenericConstraintScope {
-    let source = key.source().syntax();
+    let source = key.source();
 
     let contains = |occurrences: Vec<bray_symbols::ConstantExpressionOccurrence>| {
         occurrences.into_iter().any(|occurrence| {

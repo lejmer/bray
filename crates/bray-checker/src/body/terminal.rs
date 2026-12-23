@@ -230,7 +230,7 @@ impl TerminalScan<'_> {
             }
             LoanOrigin::Lent(position) => position == 0,
             LoanOrigin::Contents(position) | LoanOrigin::Pointer(position) => position == 0 && self.keeps_borrowed,
-            LoanOrigin::Static => false,
+            LoanOrigin::Static | LoanOrigin::Outside => false,
         }
     }
 

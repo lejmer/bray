@@ -10,8 +10,9 @@ use bray_bound_tree::{
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSpan;
-use bray_symbols::TypeId;
 use std::collections::BTreeMap;
+
+use bray_symbols::TypeId;
 
 use crate::compilation::template::state::StateOwner;
 
@@ -136,7 +137,7 @@ pub(in crate::compilation) fn build_source_template(
         return Ok(DiagnosticResult::new(None, builder.diagnostics));
     }
 
-    let whole = SourceSpan::new(request.expression.source_id(), request.expression.range());
+    let whole = request.expression.span();
 
     let mut sources = builder
         .sources

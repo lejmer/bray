@@ -96,7 +96,7 @@ fn unproven_type_requirements<C: CheckerRequestContext + ?Sized>(
             let required_at = completion_span(context, source);
 
             // A use around the change shows nothing that the change doesn't.
-            if required_at.source_id() != span.source_id() || !required_at.range().contains_range(span.range()) {
+            if !required_at.contains(span) {
                 diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(kind, required_at));
             }
         }
@@ -104,7 +104,7 @@ fn unproven_type_requirements<C: CheckerRequestContext + ?Sized>(
         if let Some(anchor) = context.symbols().declaration_syntax_anchor(*declaration) {
             diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
                 DiagnosticRelatedLocationKind::RequirementOrigin,
-                context.source_syntax(anchor).span(),
+                context.source(anchor).span(),
             ));
         }
 

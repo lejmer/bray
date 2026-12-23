@@ -7,8 +7,8 @@
 use std::sync::Arc;
 
 use bray_bound_tree::{
-    BoundExpressionId, BoundSourceAnchor, BoundUnitKey, CheckedExpressionTypes, CheckedSemanticSelections,
-    SemanticSelection, SemanticSelectionEntry,
+    BoundExpressionId, BoundUnitKey, CheckedExpressionTypes, CheckedSemanticSelections, SemanticSelection,
+    SemanticSelectionEntry,
 };
 use bray_compilation::{Compilation, CompilationOptions, CompilationRequest, WorkerBudget};
 use bray_compiler_known::RepresentationRole;
@@ -162,7 +162,7 @@ pub(crate) fn source_callable_body_key(compilation: &Compilation) -> BoundUnitKe
         Err(error) => panic!("test symbol graph must build: {error:?}"),
     };
 
-    source_callable_body_key_from_symbols(compilation, symbols)
+    source_callable_body_key_from_symbols(symbols)
 }
 
 pub(crate) fn source_function_body_key(compilation: &Compilation, name: &str) -> BoundUnitKey {
@@ -172,7 +172,7 @@ pub(crate) fn source_function_body_key(compilation: &Compilation, name: &str) ->
 
     let function = source_function(compilation, name);
 
-    source_symbol_body_key(compilation, symbols, function.into())
+    source_symbol_body_key(symbols, function.into())
 }
 
 pub(crate) fn source_trait_callable_fulfillment_body_key(compilation: &Compilation, name: &str) -> BoundUnitKey {
@@ -191,7 +191,7 @@ pub(crate) fn source_trait_callable_fulfillment_body_key(compilation: &Compilati
         })
         .unwrap_or_else(|| panic!("source trait callable fulfillment {name} must exist"));
 
-    source_symbol_body_key(compilation, symbols, member.id().into())
+    source_symbol_body_key(symbols, member.id().into())
 }
 
 pub(crate) fn source_trait_callable_member_body_key(compilation: &Compilation, name: &str) -> BoundUnitKey {
@@ -210,7 +210,7 @@ pub(crate) fn source_trait_callable_member_body_key(compilation: &Compilation, n
         })
         .unwrap_or_else(|| panic!("source trait callable member {name} must exist"));
 
-    source_symbol_body_key(compilation, symbols, member.id().into())
+    source_symbol_body_key(symbols, member.id().into())
 }
 
 pub(crate) fn source_type_callable_member_body_key(compilation: &Compilation, name: &str) -> BoundUnitKey {
@@ -229,14 +229,10 @@ pub(crate) fn source_type_callable_member_body_key(compilation: &Compilation, na
         })
         .unwrap_or_else(|| panic!("source type callable member {name} must exist"));
 
-    source_symbol_body_key(compilation, symbols, member.id().into())
+    source_symbol_body_key(symbols, member.id().into())
 }
 
-pub(crate) fn source_symbol_body_key(
-    compilation: &Compilation,
-    symbols: &SymbolGraph,
-    symbol: AnySymbolId,
-) -> BoundUnitKey {
+pub(crate) fn source_symbol_body_key(symbols: &SymbolGraph, symbol: AnySymbolId) -> BoundUnitKey {
     let Some(key) = symbols.symbol_key(symbol) else {
         panic!("source callable must retain its symbol key");
     };
@@ -245,14 +241,7 @@ pub(crate) fn source_symbol_body_key(
         panic!("source callable must retain its syntax anchor");
     };
 
-    let Some(source) = compilation.source(anchor.source_id()) else {
-        panic!("callable source must be loaded");
-    };
-
-    valid_key(BoundUnitKey::callable_body(
-        key.clone(),
-        BoundSourceAnchor::new(anchor, source.version()),
-    ))
+    valid_key(BoundUnitKey::callable_body(key.clone(), anchor))
 }
 
 pub(crate) fn source_function(compilation: &Compilation, name: &str) -> FunctionSymbolId {
@@ -273,7 +262,7 @@ pub(crate) fn source_function(compilation: &Compilation, name: &str) -> Function
         .unwrap_or_else(|| panic!("source function {name} must exist"))
 }
 
-pub(crate) fn source_callable_body_key_from_symbols(compilation: &Compilation, symbols: &SymbolGraph) -> BoundUnitKey {
+pub(crate) fn source_callable_body_key_from_symbols(symbols: &SymbolGraph) -> BoundUnitKey {
     let Some(function) = symbols
         .functions()
         .iter()
@@ -286,15 +275,8 @@ pub(crate) fn source_callable_body_key_from_symbols(compilation: &Compilation, s
         panic!("source function must retain its syntax anchor");
     };
 
-    let Some(source) = compilation.source(anchor.source_id()) else {
-        panic!("function source must be loaded");
-    };
-
     // Stable symbol keys share their immutable identity storage.
-    valid_key(BoundUnitKey::callable_body(
-        function.key().clone(),
-        BoundSourceAnchor::new(anchor, source.version()),
-    ))
+    valid_key(BoundUnitKey::callable_body(function.key().clone(), anchor))
 }
 
 pub(crate) fn valid_key(key: Option<BoundUnitKey>) -> BoundUnitKey {
@@ -305,6 +287,7 @@ pub(crate) fn valid_key(key: Option<BoundUnitKey>) -> BoundUnitKey {
 }
 
 pub(crate) fn diagnostic_at_call(
+    compilation: &Compilation,
     diagnostic: &bray_diagnostics::Diagnostic,
     source: bray_source::SourceId,
     caller: &str,
@@ -314,6 +297,8 @@ pub(crate) fn diagnostic_at_call(
     let end = start + caller[start..].find(';').expect("checked call ends in a semicolon");
 
     diagnostic.primary_span().is_some_and(|span| {
+        let span = compilation.text_span(span);
+
         span.source_id() == source && (span.start().bytes() as usize) < end && (span.end().bytes() as usize) > start
     })
 }

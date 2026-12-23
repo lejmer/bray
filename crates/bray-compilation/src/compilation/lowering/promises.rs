@@ -3,14 +3,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use bray_bound_tree::{
-    BoundAssignmentOperator, BoundExpression, BoundSourceAnchor, BoundUnit, BoundUnitKey, BoundUnitKind,
-};
+use bray_bound_tree::{BoundAssignmentOperator, BoundExpression, BoundUnit, BoundUnitKey, BoundUnitKind};
 use bray_checker::body::{
     CalledCode, EndingRule, ExecutionPromise, Obligations, PromiseScan, PromisedEffect, PromisedEntries, ValueEnding,
     WriteSet,
 };
 use bray_checker::{ExecutionObligation, ExecutionVerificationFailure, constant_eligibility_diagnostic};
+use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
     Diagnostic, DiagnosticBag, DiagnosticExecutionProofFailure, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
     DiagnosticNote, DiagnosticNoteKind, SeverityKind,
@@ -178,9 +177,9 @@ impl Compilation {
         let mut own = OwnPromises::default();
 
         if key.kind().states_conditions() {
-            own.add_observation(source_span(key.source().syntax()));
+            own.add_observation(source_span(key.source()));
         } else if matches!(key.kind(), BoundUnitKind::ConstantTemplate | BoundUnitKind::EmbeddedConstant) {
-            let source = PromiseSource::Constant(source_span(key.source().syntax()));
+            let source = PromiseSource::Constant(source_span(key.source()));
 
             // A static supplies the cleanup capacity for its value. Every other constant rejects a value that needs some.
             let effects = PromisedEffect::apart_from_capacity(ExecutionProperty::Pure);
@@ -191,7 +190,7 @@ impl Compilation {
             && self.unit_requires_constant_evaluation(key, cancellation)?
         {
             // The callable takes over what the default value creates.
-            own.add_constant(source_span(key.source().syntax()), PromisedEffect::apart_from_capacity);
+            own.add_constant(source_span(key.source()), PromisedEffect::apart_from_capacity);
         }
 
         if !matches!(key.kind(), BoundUnitKind::CallableBody | BoundUnitKind::AnonymousCallable) {
@@ -258,14 +257,14 @@ impl Compilation {
         }
 
         if let Some(writes) = declared_writes {
-            let declared = source_span(key.source().syntax());
+            let declared = source_span(key.source());
             let source = declaration.value().write_set().unwrap_or(declared);
 
             own.add(&[], [PromisedEffect::Writes(writes.clone())], PromiseSource::WriteSet(source));
         }
 
         if is_constant {
-            let source = source_span(key.source().syntax());
+            let source = source_span(key.source());
 
             // The caller takes over an owner in the result, and it knows from the declared result that there can be one.
             let returns_owner = match self.body_callable(key)? {
@@ -402,7 +401,7 @@ impl Compilation {
 
             let failure = ExecutionVerificationFailure {
                 condition,
-                source: broken.source.map_or(source.span(), |source| source_span(source.syntax())),
+                source: broken.source.map_or(source.span(), source_span),
                 cause: broken.cause,
             };
 
@@ -577,7 +576,7 @@ fn exceeded_write_set(limit: SourceSpan, failure: &ExecutionVerificationFailure<
 }
 
 /// Whether `anchor` is the source of an operator in `unit`, compound assignments included.
-fn is_operator(unit: &BoundUnit, anchor: BoundSourceAnchor) -> bool {
+fn is_operator(unit: &BoundUnit, anchor: SyntaxAnchor) -> bool {
     unit.tree().expressions().any(|(_, expression)| {
         let is_operator = match expression {
             BoundExpression::Unary(_) | BoundExpression::Binary(_) => true,

@@ -26,7 +26,7 @@ pub(super) fn hover(
             if let Some(record) = compilation.declaration_table().declaration(declaration) {
                 sections.push(format!("```bray\n{}\n```", declaration_label(source, record)));
 
-                range = LineIndexes::default().range(source, record.range());
+                range = LineIndexes::default().range(source, record.span().resolve(source).range());
             }
         }
         SemanticAvailability::Recovered(None) | SemanticAvailability::Unavailable => {}
@@ -166,7 +166,7 @@ fn symbols_in_container(
         .filter(|declaration| declaration.source_id() == source_id)
         .filter_map(|declaration| {
             let name = declaration_name(declaration.name())?;
-            let range = lines.range(source, declaration.range())?;
+            let range = lines.range(source, declaration.span().resolve(source).range())?;
 
             let children = declaration
                 .child_container()

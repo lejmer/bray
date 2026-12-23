@@ -150,6 +150,8 @@ impl SourceUnitSyntax {
 
         let node = builder.node.build(SyntaxKind::SourceUnit);
 
+        source.publish_layout(|| crate::layout::source_layout(&node));
+
         Self { source, node }
     }
 

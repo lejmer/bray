@@ -9,7 +9,7 @@ fn production_once_declarations_check_their_own_bodies() {
     let mut missing = ["Once", "Lazy"].into_iter().collect::<std::collections::BTreeSet<_>>();
 
     for key in application
-        .declared_unit_keys_for_test()
+        .declared_unit_keys()
         .expect("fixture declarations must resolve their units")
     {
         if key.kind() != bray_bound_tree::BoundUnitKind::CallableBody
@@ -24,8 +24,8 @@ fn production_once_declarations_check_their_own_bodies() {
 
         if certified.has_errors() {
             failures.push((
-                key.source().syntax().source_id().raw(),
-                key.source().syntax().full_range(),
+                key.source().source_id().raw(),
+                key.source().full_range(),
                 format!("{:?}", certified),
             ));
         }
@@ -36,8 +36,8 @@ fn production_once_declarations_check_their_own_bodies() {
 
         if checked.diagnostics().has_errors() {
             failures.push((
-                key.source().syntax().source_id().raw(),
-                key.source().syntax().full_range(),
+                key.source().source_id().raw(),
+                key.source().full_range(),
                 format!("{:?}", checked.diagnostics()),
             ));
         }

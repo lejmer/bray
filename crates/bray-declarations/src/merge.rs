@@ -619,7 +619,7 @@ mod tests {
         );
 
         assert_eq!(
-            struct_declaration.syntax_anchor().full_range(),
+            struct_declaration.syntax_anchor().full_text_range(snapshot),
             TextRange::new(TextSize::new(13), TextSize::new(26))
         );
 
@@ -631,7 +631,7 @@ mod tests {
         assert_eq!(using_declaration.kind(), DeclarationKind::Using);
 
         assert_eq!(
-            using_declaration.syntax_anchor().full_range(),
+            using_declaration.syntax_anchor().full_text_range(snapshot),
             TextRange::new(TextSize::new(26), TextSize::new(37))
         );
 

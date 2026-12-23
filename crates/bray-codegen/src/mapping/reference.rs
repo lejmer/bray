@@ -3,6 +3,7 @@ use std::sync::Arc;
 use bray_base::shared_slice;
 use bray_ir::{MirBlockId, MirCallableReference, MirHelperReference, MirOperationId};
 use bray_runtime_abi::NativeReportFormat;
+use bray_source::{SourceVersion, TextSpan};
 use bray_symbols::{CallableExecution, ConstantValueId, TypeId};
 
 use crate::{CodegenInstanceKey, CodegenSymbolKey};
@@ -166,6 +167,7 @@ pub struct CodegenOperationMapping {
     helpers: Arc<[CodegenHelperMapping]>,
     outgoing_requirements: Option<Arc<[CodegenCleanupRequirement]>>,
     cleanup_report_format: Option<Arc<[u8]>>,
+    source: Option<(TextSpan, SourceVersion)>,
 }
 
 /// Extra realization inputs required by one MIR terminator.
@@ -215,6 +217,7 @@ impl CodegenOperationMapping {
             helpers: shared_slice(helpers),
             outgoing_requirements: None,
             cleanup_report_format: None,
+            source: None,
         }
     }
 
@@ -230,6 +233,18 @@ impl CodegenOperationMapping {
         self.cleanup_report_format = format.map(|format| Arc::from(format.into_bytes()));
 
         self
+    }
+
+    /// Retains the source text that the operation reports at run time.
+    pub fn with_source(mut self, source: Option<(TextSpan, SourceVersion)>) -> Self {
+        self.source = source;
+
+        self
+    }
+
+    /// Returns the source text that the operation reports at run time and the version of its source.
+    pub const fn source(&self) -> Option<(TextSpan, SourceVersion)> {
+        self.source
     }
 
     /// Returns the encoded format of the report that this cleanup report operation writes.

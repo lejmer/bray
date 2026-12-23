@@ -235,7 +235,11 @@ fn assert_misaligned(source: &str, places: &[&str]) {
 
             (
                 error.kind(),
-                span.range().slice_str(source).expect("the place is in the source"),
+                compilation
+                    .text_span(span)
+                    .range()
+                    .slice_str(source)
+                    .expect("the place is in the source"),
             )
         })
         .collect::<Vec<_>>();

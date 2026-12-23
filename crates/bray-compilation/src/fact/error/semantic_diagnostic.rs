@@ -59,7 +59,6 @@ const fn semantic_data_kind(kind: SemanticDataKind) -> bray_diagnostics::Diagnos
         SemanticDataKind::OperationSelection => Data::OperationSelection,
         SemanticDataKind::RuntimeDefault => Data::RuntimeDefault,
         SemanticDataKind::SourceAnchor => Data::SourceAnchor,
-        SemanticDataKind::SourceSnapshot => Data::SourceSnapshot,
         SemanticDataKind::Symbol => Data::Symbol,
         SemanticDataKind::SymbolKey => Data::SymbolKey,
         SemanticDataKind::SymbolQuery(_) => Data::SymbolQuery,

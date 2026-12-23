@@ -130,7 +130,7 @@ impl Compilation {
         };
 
         let Some((id, bound_pattern)) = bound.value().tree().patterns().find(|(_, candidate)| {
-            let anchor = candidate.origin().source_anchor().syntax();
+            let anchor = candidate.origin().source_anchor();
 
             anchor.syntax_kind() == pattern.syntax_kind() && anchor.full_range() == pattern.full_range()
         }) else {
@@ -180,7 +180,7 @@ impl Compilation {
                 return None;
             };
 
-            let anchor = expression.origin().source_anchor().syntax();
+            let anchor = expression.origin().source_anchor();
 
             (anchor.syntax_kind() == call.syntax_kind() && anchor.full_range() == call.full_range())
                 .then(|| expression.callee())
@@ -251,10 +251,12 @@ impl Compilation {
             return Ok(None);
         };
 
+        let start = call.text_range(syntax.source_unit().source()).start();
+
         let previous = syntax
             .source_unit()
             .tokens()
-            .take_while(|token| token.range().end() <= call.range().start())
+            .take_while(|token| token.range().end() <= start)
             .filter(|token| !token.is_missing() && !token.kind().is_trivia())
             .last();
 

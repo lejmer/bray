@@ -111,7 +111,7 @@ impl PredicateBody {
         };
 
         self.predicate.definition() == earlier.predicate.definition()
-            && (new == old || values.grows_from(old, new) || values.differs_only_in_constants(old, new))
+            && (new == old || values.enlarges(old, new))
             && same_subject
     }
 

@@ -173,7 +173,7 @@ mod tests {
 
     #[test]
     fn diagnostics_publish_structured_locale_neutral_data() {
-        let span = SourceSpan::new(SourceId::new(1), TextRange::new(TextSize::new(3), TextSize::new(4)));
+        let span = SourceSpan::from_text(SourceId::new(1), TextRange::new(TextSize::new(3), TextSize::new(4)));
 
         let arg = DiagnosticArg::new(DiagnosticArgName::Character, DiagnosticArgValue::Character('\u{0}'));
 

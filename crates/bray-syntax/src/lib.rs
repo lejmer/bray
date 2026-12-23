@@ -8,8 +8,10 @@ mod fragment;
 mod green;
 mod identifier;
 mod kind;
+mod layout;
 mod list;
 mod node;
+mod surface;
 mod syntax;
 #[cfg(test)]
 mod test_support;

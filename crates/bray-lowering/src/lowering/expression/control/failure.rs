@@ -294,7 +294,15 @@ impl Lowerer<'_> {
         success_type: TypeId,
     ) -> Result<LoweredExpression, LoweringError> {
         match (expression.operands(), expression.blocks()) {
-            ([operand], []) => self.lower_expression(*operand, current),
+            ([operand], []) => {
+                let mut lowered = self.lower_expression(*operand, current)?;
+
+                if let (Some(current), Some(value)) = (lowered.block, lowered.value.take()) {
+                    lowered.value = Some(self.view_box(*operand, current, &lowered.source, value)?);
+                }
+
+                Ok(lowered)
+            }
             ([], [block]) => {
                 self.lower_yielding_block(*block, current, success, success_type, self.active_scopes.len(), None)
             }

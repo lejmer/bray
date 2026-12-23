@@ -39,7 +39,7 @@ pub(super) fn standard_text_compilation(additional_sources: &[&str]) -> Compilat
 /// Returns the body key of the only source destructor.
 pub(super) fn destructor_body_key(compilation: &Compilation) -> BoundUnitKey {
     compilation
-        .declared_unit_keys_for_test()
+        .declared_unit_keys()
         .expect("fixture declarations must resolve their units")
         .into_iter()
         .find(|key| {
@@ -60,7 +60,7 @@ pub(super) fn lowered_mir(result: &DiagnosticResult<Option<LoweredUnit>>) -> &Mi
 
 pub(super) fn declared_unit_key(compilation: &Compilation, kind: BoundUnitKind) -> BoundUnitKey {
     compilation
-        .declared_unit_keys_for_test()
+        .declared_unit_keys()
         .unwrap_or_else(|error| panic!("declared units must be available: {error:?}"))
         .into_iter()
         .find(|key| key.kind() == kind)

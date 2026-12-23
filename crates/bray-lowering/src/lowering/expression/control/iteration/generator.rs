@@ -141,8 +141,7 @@ impl Lowerer<'_> {
             .expression(result_id)
             .map(BoundExpression::origin)
             .unwrap_or_else(|| panic!("lowering contract violation: MissingBoundNode {value:?}", value = result_id))
-            .source_anchor()
-            .syntax();
+            .source_anchor();
 
         self.track_generator_input(&source, Self::retained_place(&destination), range);
 

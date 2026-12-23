@@ -944,8 +944,8 @@ mod tests {
             assert_eq!(
                 diagnostic
                     .primary_span()
-                    .expect("fixture `primary_span` call must succeed")
-                    .range()
+                    .and_then(|span| span.text())
+                    .expect("a syntax error covers text")
                     .start()
                     .bytes(),
                 u32::try_from(source.find(contents).expect("fixture lookup must find its expected value"))

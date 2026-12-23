@@ -8,7 +8,6 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticExpressionCategory, DiagnosticKind, DiagnosticLabel,
     DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
-use bray_source::SourceSpan;
 use bray_symbols::{AnySymbolId, NamedTypeSymbolId, TypeData, TypeId};
 
 use super::super::super::Compilation;
@@ -437,8 +436,8 @@ fn construction_diagnostic(
     kind: DiagnosticKind,
     label: DiagnosticLabelKind,
 ) -> Diagnostic {
-    let anchor = construction.origin().source_anchor().syntax();
-    let span = SourceSpan::new(anchor.source_id(), anchor.range());
+    let anchor = construction.origin().source_anchor();
+    let span = anchor.span();
 
     Diagnostic::new(kind, SeverityKind::Error)
         .with_primary_span(span)

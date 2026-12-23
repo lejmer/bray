@@ -273,9 +273,9 @@ impl DeclarationRecord {
         self.syntax.syntax_kind()
     }
 
-    /// Returns the source range from the first to the last token text of this declaration syntax.
-    pub const fn range(&self) -> bray_source::TextRange {
-        self.syntax.range()
+    /// Returns the span from the first to the last token text of this declaration syntax.
+    pub const fn span(&self) -> bray_source::SourceSpan {
+        self.syntax.span()
     }
 
     /// Returns whether this declaration syntax contains parser recovery.
@@ -420,9 +420,9 @@ impl ModulePartRecord {
         self.syntax.syntax_kind()
     }
 
-    /// Returns the source range from the first to the last token text of this module declaration syntax.
-    pub const fn range(&self) -> bray_source::TextRange {
-        self.syntax.range()
+    /// Returns the span from the first to the last token text of this module declaration syntax.
+    pub const fn span(&self) -> bray_source::SourceSpan {
+        self.syntax.span()
     }
 
     /// Returns whether this module part syntax contains parser recovery.

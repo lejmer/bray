@@ -13,7 +13,6 @@ use bray_diagnostics::{
     DiagnosticLayoutMeasure, DiagnosticName, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation,
     DiagnosticRelatedLocationKind, DiagnosticResult, DiagnosticTargetDependency, DiagnosticTargetValue, SeverityKind,
 };
-use bray_source::SourceSpan;
 use bray_symbols::{
     AnyConstantDefinitionId, AnySymbolId, ConstantInstanceKey, ConstantValueData, ConstantValueId, ConstantValueKind,
     DirectiveArgumentTemplate, DirectiveKind, DirectiveSurface, DirectiveTemplate, IntegerConstant, IntegerSign,
@@ -27,7 +26,7 @@ use super::binder::bind_module_part_directives_for_selection;
 use super::checker::checker_result;
 use super::constant::{CompilationConstantTemplateResolver, collect_constant_references};
 use super::diagnostics::source_diagnostic;
-use super::directive::{directive_source_snippet, first_directive};
+use super::directive::first_directive;
 use super::semantic_error::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use super::substitution::{empty_substitution, named_type};
 
@@ -228,10 +227,8 @@ impl Compilation {
         module: &ModuleSymbol,
         argument: &DirectiveArgumentTemplate,
     ) -> Result<BoundUnitKey, FactQueryError> {
-        let source = self.bound_source(argument.expression().syntax())?;
-
         // The unit key retains the module's Arc-backed identity after this graph lookup.
-        BoundUnitKey::target_gate(module.key().clone(), source).ok_or_else(|| {
+        BoundUnitKey::target_gate(module.key().clone(), argument.expression().syntax()).ok_or_else(|| {
             SemanticQueryFailure::contract(
                 SemanticQueryContext::SymbolKey(module.key().clone()),
                 SemanticQueryViolation::Missing(SemanticDataKind::BoundUnit),
@@ -279,7 +276,7 @@ impl Compilation {
         if let Some(directive) = test_directive
             && !directive.arguments().is_empty()
         {
-            let spelling = directive_source_snippet(self, directive)?;
+            let spelling = self.anchor_snippet(directive.syntax());
 
             diagnostics.add(
                 source_diagnostic(directive.syntax(), DiagnosticKind::CheckingInvalidTestModuleDirective)
@@ -289,7 +286,7 @@ impl Compilation {
                     .with_arg(DiagnosticArg::token_text(spelling))
                     .with_label(DiagnosticLabel::primary(
                         DiagnosticLabelKind::InvalidProductConfiguration,
-                        SourceSpan::new(directive.syntax().source_id(), directive.syntax().range()),
+                        directive.syntax().span(),
                     ))
                     .with_note(DiagnosticNote::new(DiagnosticNoteKind::TestDirectiveRequirements)),
             );
@@ -307,10 +304,7 @@ impl Compilation {
                 None => {
                     let syntax = directive.syntax();
 
-                    diagnostics.add(malformed_directive_argument_diagnostic(SourceSpan::new(
-                        syntax.source_id(),
-                        syntax.range(),
-                    )));
+                    diagnostics.add(malformed_directive_argument_diagnostic(syntax.span()));
 
                     DiagnosticResult::without_diagnostics(ModuleContributionGate::new(false, []))
                 }
@@ -392,7 +386,7 @@ impl Compilation {
         let enabled = match term.into_parts().0 {
             _ if diagnostics.has_errors() => false,
             ConstantForm::Term(term) => {
-                let syntax = key.source().syntax();
+                let syntax = key.source();
                 let resolver = CompilationConstantTemplateResolver::new(self, cancellation);
 
                 let evaluated = checker_result(evaluate_constant_term(
@@ -400,7 +394,7 @@ impl Compilation {
                     term,
                     self.target_property_type(TargetPropertyKind::ScalarBool)?,
                     &resolver,
-                    Some(SourceSpan::new(syntax.source_id(), syntax.range())),
+                    Some(syntax.span()),
                 ))?;
 
                 diagnostics = diagnostics.merged(evaluated.diagnostics());
@@ -526,7 +520,7 @@ fn add_duplicate_gate_diagnostics(directives: &DirectiveSurface, diagnostics: &m
 
 fn duplicate_module_contribution_directive(directive: &DirectiveTemplate, prior: &[&DirectiveTemplate]) -> Diagnostic {
     let syntax = directive.syntax();
-    let span = SourceSpan::new(syntax.source_id(), syntax.range());
+    let span = syntax.span();
 
     let mut diagnostic = Diagnostic::new(
         DiagnosticKind::CheckingDuplicateModuleContributionDirective,
@@ -541,7 +535,7 @@ fn duplicate_module_contribution_directive(directive: &DirectiveTemplate, prior:
 
         diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
             DiagnosticRelatedLocationKind::FirstDeclaration,
-            SourceSpan::new(prior.source_id(), prior.range()),
+            prior.span(),
         ));
     }
 

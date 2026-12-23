@@ -172,9 +172,9 @@ impl SemanticQueryContext {
 }
 
 fn unit_source(unit: &BoundUnitKey) -> SourceSpan {
-    let syntax = unit.source().syntax();
+    let syntax = unit.source();
 
-    SourceSpan::new(syntax.source_id(), syntax.range())
+    syntax.span()
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -271,7 +271,6 @@ pub(crate) enum SemanticDataKind {
     OperationSelection,
     RuntimeDefault,
     SourceAnchor,
-    SourceSnapshot,
     Symbol,
     SymbolKey,
     SymbolQuery(SymbolQueryKind),

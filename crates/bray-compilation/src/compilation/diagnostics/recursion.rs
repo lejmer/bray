@@ -19,7 +19,9 @@ impl Compilation {
     ) -> Result<DiagnosticBag, FactQueryError> {
         let mut conditions = BTreeMap::<SymbolKey, Vec<BoundUnitKey>>::new();
 
-        for key in self.declared_unit_keys()? {
+        let units = self.declared_unit_keys()?;
+
+        for key in &units {
             if is_condition(key) {
                 conditions.entry(key.declared_owner().clone()).or_default().push(key.clone());
             }
@@ -28,7 +30,7 @@ impl Compilation {
         let mut edges = BTreeMap::<BoundUnitKey, BTreeSet<BoundUnitKey>>::new();
         let mut checking_cycles = BTreeSet::new();
 
-        let guards = self.declared_unit_keys()?.iter().filter(|key| is_guard(key));
+        let guards = units.iter().filter(|key| is_guard(key));
         let mut pending = conditions.values().flatten().chain(guards).cloned().collect::<Vec<_>>();
 
         while let Some(key) = pending.pop() {
@@ -63,7 +65,7 @@ impl Compilation {
         let recursive = units_on_cycles(&edges);
         let mut diagnostics = DiagnosticBag::new();
 
-        for key in self.declared_unit_keys()? {
+        for key in &units {
             if checking_cycles.contains(key) || recursive.contains(key) && is_condition(key) {
                 diagnostics.add(self.recursive_condition_diagnostic(key, cancellation)?);
             }
@@ -135,7 +137,7 @@ fn is_condition(key: &BoundUnitKey) -> bool {
     match key.kind() {
         BoundUnitKind::PredicateDefinition => true,
         BoundUnitKind::ContractClause => matches!(
-            key.source().syntax().syntax_kind(),
+            key.source().syntax_kind(),
             bray_syntax::SyntaxKind::RequiresClause | bray_syntax::SyntaxKind::EnsuresClause
         ),
         _ => false,
@@ -143,8 +145,7 @@ fn is_condition(key: &BoundUnitKey) -> bool {
 }
 
 fn is_guard(key: &BoundUnitKey) -> bool {
-    key.kind() == BoundUnitKind::ContractClause
-        && key.source().syntax().syntax_kind() == bray_syntax::SyntaxKind::WhenClause
+    key.kind() == BoundUnitKind::ContractClause && key.source().syntax_kind() == bray_syntax::SyntaxKind::WhenClause
 }
 
 /// Returns the units that lie on a cycle of `edges`: those in a strongly connected component with more than one unit,

@@ -40,7 +40,7 @@ fn declaration_location(compilation: &Compilation, workspace: &Path, span: Sourc
 
     let start = LineIndex::new(source.text())
         .expect("loaded source must fit text offsets")
-        .line_column(span.start())
+        .line_column(span.resolve(source).start())
         .expect("declaration span must lie inside its source");
 
     format!("{}:{}:{}", path.display(), start.line(), start.column())
@@ -164,7 +164,7 @@ impl SourceTestInventory {
                 let anchor = declaration.syntax_anchor();
 
                 if !gate.value().is_enabled() {
-                    excluded.push((identity, SourceSpan::new(anchor.source_id(), anchor.range())));
+                    excluded.push((identity, anchor.span()));
 
                     continue;
                 }
@@ -174,7 +174,7 @@ impl SourceTestInventory {
                 let test = SourceTest {
                     source: TestSourceAnchor::new(
                         product.source_namespace(),
-                        SourceSpan::new(anchor.source_id(), anchor.range()),
+                        anchor.span().resolve(source),
                         source.version(),
                     ),
                     execution: if declaration.surface().modifiers().contains(&SyntaxKind::AsyncKeyword) {
@@ -272,7 +272,7 @@ impl SourceTestInventory {
 
 fn source_test_constraint(compilation: &Compilation, anchor: SyntaxAnchor) -> TestExecutionConstraint {
     let directive = anchor
-        .find_descendant::<TestDirectiveSyntax>(compilation.syntax_tree())
+        .find_descendant::<TestDirectiveSyntax>(|_| compilation.syntax_tree())
         .expect("test directive anchor must resolve in its source syntax");
 
     // The checked catalog owns directive validation. Its only nonempty valid

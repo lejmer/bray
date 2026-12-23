@@ -59,7 +59,7 @@ impl Lowerer<'_> {
         }
 
         self.loop_targets.push(LoopTarget {
-            syntax: expression.origin().source_anchor().syntax(),
+            syntax: expression.origin().source_anchor(),
             continue_block: header,
             break_block: join,
             result_type,
@@ -147,7 +147,7 @@ impl Lowerer<'_> {
         );
 
         self.loop_targets.push(LoopTarget {
-            syntax: expression.origin().source_anchor().syntax(),
+            syntax: expression.origin().source_anchor(),
             continue_block: header,
             break_block: join,
             result_type,

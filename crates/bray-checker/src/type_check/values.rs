@@ -8,9 +8,9 @@ use bray_compiler_known::RepresentationRole;
 use crate::representation::type_representation;
 use crate::{CheckerRequestContext, CheckerUnitView};
 
-/// Returns the values that an expression can have, with their types so far. An `if`, a `match`, a block or a loop has the
-/// values that its `yield` and `break` expressions give it, and every other expression only has itself. A value of type
-/// `never` counts only when there is no other.
+/// Returns the values that an expression can have, with the types that their places get so far. An `if`, a `match`, a
+/// block or a loop has the values that its `yield` and `break` expressions give it, and every other expression only has
+/// itself. A value of type `never` counts only when there is no other.
 pub(crate) fn possible_values<C>(
     request: CheckerUnitView<'_, C>,
     types: &CheckedExpressionTypes,
@@ -21,7 +21,7 @@ where
 {
     let with_type = |value| {
         let ty = types
-            .expression(value)
+            .given_value(value)
             .unwrap_or_else(|| panic!("the value {value:?} must have a type entry"));
 
         (value, ty)
@@ -73,7 +73,25 @@ pub(super) fn given_values(view: BoundUnitView<'_>, expression: BoundExpressionI
     values
 }
 
-fn directly_given_values(view: BoundUnitView<'_>, expression: BoundExpressionId) -> Vec<BoundExpressionId> {
+/// Whether an expression makes its value, possibly behind trust boundaries, and doesn't get it from a `yield` or `break`.
+pub(super) fn makes_value(view: BoundUnitView<'_>, expression: BoundExpressionId) -> bool {
+    directly_given_values(view, behind_trust(view, expression)).is_empty()
+}
+
+/// Returns the expression that trust boundaries pass on, or the expression itself.
+pub(super) fn behind_trust(view: BoundUnitView<'_>, mut expression: BoundExpressionId) -> BoundExpressionId {
+    while let Some(BoundExpression::Structured(structured)) = view.expression(expression)
+        && structured.kind() == BoundStructuredExpressionKind::TrustBoundary
+        && let [operand] = structured.operands()
+    {
+        expression = *operand;
+    }
+
+    expression
+}
+
+/// Returns the values that `yield` and `break` expressions or a trust boundary give an expression directly.
+pub(super) fn directly_given_values(view: BoundUnitView<'_>, expression: BoundExpressionId) -> Vec<BoundExpressionId> {
     let bound = view.expression(expression).expect("a checked expression is committed");
 
     let has_given_value = match bound {
@@ -96,7 +114,7 @@ fn directly_given_values(view: BoundUnitView<'_>, expression: BoundExpressionId)
         .child_blocks()
         .map(|block| view.block(block).expect("a checked block is committed").origin())
         .chain([bound.origin()])
-        .map(|origin| origin.source_anchor().syntax())
+        .map(|origin| origin.source_anchor())
         .collect::<Vec<_>>();
 
     let mut values = Vec::new();

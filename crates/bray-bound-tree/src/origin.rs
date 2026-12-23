@@ -1,4 +1,4 @@
-use crate::BoundSourceAnchor;
+use bray_declarations::SyntaxAnchor;
 
 /// A stable source-order ordinal for synthesized nodes sharing an anchor and role.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -46,19 +46,19 @@ impl BoundSynthesisRole {
 /// Source-correlated provenance for a synthesized bound node.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct SynthesizedBoundNodeOrigin {
-    source: BoundSourceAnchor,
+    source: SyntaxAnchor,
     role: BoundSynthesisRole,
     ordinal: BoundNodeOrdinal,
 }
 
 impl SynthesizedBoundNodeOrigin {
     /// Creates synthesized provenance tied to a source construct and semantic role.
-    pub const fn new(source: BoundSourceAnchor, role: BoundSynthesisRole, ordinal: BoundNodeOrdinal) -> Self {
+    pub const fn new(source: SyntaxAnchor, role: BoundSynthesisRole, ordinal: BoundNodeOrdinal) -> Self {
         Self { source, role, ordinal }
     }
 
     /// Returns the source construct that required the synthesized node.
-    pub const fn source(self) -> BoundSourceAnchor {
+    pub const fn source(self) -> SyntaxAnchor {
         self.source
     }
 
@@ -77,24 +77,24 @@ impl SynthesizedBoundNodeOrigin {
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum BoundNodeOrigin {
     /// The node corresponds directly to source syntax.
-    Source(BoundSourceAnchor),
+    Source(SyntaxAnchor),
     /// The node was synthesized to make checked semantics explicit.
     Synthesized(SynthesizedBoundNodeOrigin),
 }
 
 impl BoundNodeOrigin {
     /// Creates provenance for a source-originating node.
-    pub const fn source(source: BoundSourceAnchor) -> Self {
+    pub const fn source(source: SyntaxAnchor) -> Self {
         Self::Source(source)
     }
 
     /// Creates provenance for a synthesized node.
-    pub const fn synthesized(source: BoundSourceAnchor, role: BoundSynthesisRole, ordinal: BoundNodeOrdinal) -> Self {
+    pub const fn synthesized(source: SyntaxAnchor, role: BoundSynthesisRole, ordinal: BoundNodeOrdinal) -> Self {
         Self::Synthesized(SynthesizedBoundNodeOrigin::new(source, role, ordinal))
     }
 
     /// Returns the source construct correlated with this node.
-    pub const fn source_anchor(self) -> BoundSourceAnchor {
+    pub const fn source_anchor(self) -> SyntaxAnchor {
         match self {
             Self::Source(source) => source,
             Self::Synthesized(origin) => origin.source(),

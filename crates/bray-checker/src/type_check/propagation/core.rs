@@ -10,6 +10,7 @@ use bray_symbols::{GenericArgument, TypeData, TypeId};
 use crate::representation::{representation_union_type, type_representation};
 use crate::{CheckerRequestContext, CheckerUnitView};
 
+use super::super::box_view::{expect_of_join, expects_view, view_box};
 use super::super::constraints::{add_operand_expectation, contained_type};
 use super::super::dependencies::ExpressionTypeDependencies;
 use super::super::inference::{
@@ -36,12 +37,16 @@ where
 {
     let before = inference.revision();
 
+    for variable in variables.values() {
+        view_box(request, *variable, inference);
+    }
+
     let ordered_variables = expressions
         .iter()
         .filter_map(|expression| variables.get(expression).copied().map(|variable| (*expression, variable)))
         .collect::<Vec<_>>();
 
-    inference.check_expectations(&ordered_variables, |ty| contained_type(request, ty));
+    inference.check_expectations(&ordered_variables, false, |ty| contained_type(request, ty));
 
     if !propagate_blocks(request, block_variables, regions, variables, types, inference) {
         return None;
@@ -87,7 +92,7 @@ where
                     let expected_success = expected_result_success(request, variable, inference);
 
                     if let Some(success) = expected_success {
-                        inference.add_expectation(body, success);
+                        expect_of_join(request, body, success, inference);
                     }
 
                     if let Some(success) = inference.evidence(body) {
@@ -408,9 +413,7 @@ where
             continue;
         }
 
-        if last.is_some_and(|expression| {
-            own_block_yield(request.view(), expression, block.origin().source_anchor().syntax())
-        }) {
+        if last.is_some_and(|expression| own_block_yield(request.view(), expression, block.origin().source_anchor())) {
             continue;
         }
 
@@ -514,6 +517,15 @@ fn add_transfer_value<C>(
 
         return;
     };
+
+    let actual = inference.sourced_evidence(variable);
+
+    // The value becomes the view that its place expects before the join takes its type.
+    if let Some(expected) = joined_expectation(request, target, actual, types, inference)
+        && expects_view(request, expected)
+    {
+        add_operand_expectation(request, Some(operand), Some(expected), variables, inference);
+    }
 
     let actual = inference.sourced_evidence(variable);
 

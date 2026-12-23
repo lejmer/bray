@@ -1,9 +1,8 @@
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticCondition, DiagnosticKind, DiagnosticLabelKind, DiagnosticName,
-    DiagnosticNamedType, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticSnippet, DiagnosticType,
+    DiagnosticNamedType, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticType,
     DiagnosticTypeArgument,
 };
-use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, ConstantExpressionOccurrence, GenericArgumentTemplate, TraitApplicationTemplate,
     TypeExpressionTemplate,
@@ -38,7 +37,7 @@ pub(super) fn duplicate_native_symbol(
     for previous in previous {
         diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
             DiagnosticRelatedLocationKind::FirstDeclaration,
-            SourceSpan::new(previous.source_id(), previous.range()),
+            previous.span(),
         ));
     }
 
@@ -198,9 +197,5 @@ fn template_application(
 fn template_constant(compilation: &Compilation, occurrence: ConstantExpressionOccurrence) -> DiagnosticCondition {
     let syntax = occurrence.key().syntax();
 
-    let source = compilation
-        .source(syntax.source_id())
-        .unwrap_or_else(|| panic!("constant occurrence {occurrence:?} belongs to a loaded source"));
-
-    DiagnosticCondition::Source(DiagnosticSnippet::from_source(source, syntax.range()))
+    DiagnosticCondition::Source(compilation.anchor_snippet(syntax))
 }

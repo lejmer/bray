@@ -30,13 +30,14 @@ const BORROW_CONDITIONS: [&str; 8] = [
 fn errors(body: &str) -> Vec<String> {
     let source = format!("{HEADER}{body}");
     let renderer = DiagnosticRenderer::english();
+    let compilation = compilation(&source);
 
-    compilation(&source)
+    compilation
         .check_diagnostics()
         .iter()
         .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
         .map(|diagnostic| {
-            let range = diagnostic.primary_span().expect("the error names source").range();
+            let range = compilation.text_span(diagnostic.primary_span().expect("the error names source"));
             let named = &source[range.start().bytes() as usize..range.end().bytes() as usize];
 
             format!("{:?} `{named}`: {}", diagnostic.kind(), renderer.render(diagnostic).message())

@@ -144,12 +144,16 @@ retained task executable from another checkout.
 ## Measure the language server
 
 ```text
-cargo xtask language-server benchmark [--output <file.json>] [--samples <count>]
+cargo xtask language-server benchmark [--check] [--output <file.json>] [--samples <count>]
 ```
 
 The benchmark builds `bray-lsp`, serves the standard library workspace and replays keystrokes in a small, a medium and
 a large document. It edits only the text that the server holds in memory. It prints a table with the median and the
 maximum of each measurement, and `--output` also writes them as JSON. The default is ten samples for each document.
+
+With `--check` the command fails when the median time to the diagnostics of a document is above its limit. The limits
+leave room for a slow machine, so a failure means that the compiler no longer reuses its results after an edit. CI runs
+this check.
 
 | Measurement     | Time from                                                                     | To                                               |
 |-----------------|-------------------------------------------------------------------------------|--------------------------------------------------|

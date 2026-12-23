@@ -1156,6 +1156,10 @@ const CHECKING_UNDECLARED_RESULT_BORROW: &[MessageTemplatePart] = &[MessageTempl
     "the result keeps a borrow that is only lent for this call",
 )];
 
+const CHECKING_MISPLACED_TRUSTED_ISOLATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "`trusted isolated(...)` is allowed only in `ensures` of a `trusted` declaration",
+)];
+
 const CHECKING_BROKEN_ISOLATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this stores a borrow where an `isolated(...)` postcondition of the declaration says that nothing points into its storage",
 )];
@@ -1163,6 +1167,12 @@ const CHECKING_BROKEN_ISOLATION: &[MessageTemplatePart] = &[MessageTemplatePart:
 const CHECKING_ISOLATION_NOT_PROVEN: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("this call requires isolated storage, but something that it can reach may point into "),
     MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+];
+
+const CHECKING_ISOLATION_PROMISE_NOT_PROVEN: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("the body doesn't show that "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+    MessageTemplatePart::Text(" holds after the call, because something may already point into the storage"),
 ];
 
 const CHECKING_MISSING_TRUST_BOUNDARY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2113,6 +2123,14 @@ const NOTE_PASS_ISOLATED_STORAGE: &[MessageTemplatePart] = &[MessageTemplatePart
     "pass a value that no other argument can reach, such as a copy in a new local, or state the same `isolated(...)` in the `requires` of the enclosing declaration",
 )];
 
+const NOTE_REQUIRE_STATED_ISOLATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "add the same `isolated(...)` to the `requires` of the declaration, and require it of every input whose borrows the body stores there, or remove the postcondition",
+)];
+
+const NOTE_VOUCH_IN_TRUSTED_POSTCONDITION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "remove `trusted` in front of `isolated`, or vouch for the condition in `ensures` and mark the declaration `trusted`",
+)];
+
 const NOTE_KEEP_ISOLATED_STORAGE_UNREACHED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "store a copy of the value instead, or remove the `isolated(...)` postcondition",
 )];
@@ -2693,7 +2711,9 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ConvertCallableContract
         | DiagnosticNoteKind::WriteMovedValueBack
         | DiagnosticNoteKind::KeepIsolatedStorageUnreached
+        | DiagnosticNoteKind::VouchInTrustedPostcondition
         | DiagnosticNoteKind::PassIsolatedStorage
+        | DiagnosticNoteKind::RequireStatedIsolation
         | DiagnosticNoteKind::AsynchronousCallableRequired
         | DiagnosticNoteKind::WrapMethodInLambda
         | DiagnosticNoteKind::NameOverloadedFunction
@@ -3089,7 +3109,11 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingMissingTrustBoundary => MessageTemplate::new(CHECKING_MISSING_TRUST_BOUNDARY),
         DiagnosticKind::CheckingRedundantTrustBoundary => MessageTemplate::new(CHECKING_REDUNDANT_TRUST_BOUNDARY),
         DiagnosticKind::CheckingIsolationNotProven => MessageTemplate::new(CHECKING_ISOLATION_NOT_PROVEN),
+        DiagnosticKind::CheckingIsolationPromiseNotProven => {
+            MessageTemplate::new(CHECKING_ISOLATION_PROMISE_NOT_PROVEN)
+        }
         DiagnosticKind::CheckingBrokenIsolation => MessageTemplate::new(CHECKING_BROKEN_ISOLATION),
+        DiagnosticKind::CheckingMisplacedTrustedIsolation => MessageTemplate::new(CHECKING_MISPLACED_TRUSTED_ISOLATION),
         DiagnosticKind::CheckingMissingTraitFulfillment => MessageTemplate::new(CHECKING_MISSING_TRAIT_FULFILLMENT),
         DiagnosticKind::CheckingExtraTraitFulfillment => MessageTemplate::new(CHECKING_EXTRA_TRAIT_FULFILLMENT),
         DiagnosticKind::CheckingIncompatibleTraitFulfillment => {
@@ -3663,7 +3687,9 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::ConvertCallableContract
         | DiagnosticNoteKind::WriteMovedValueBack
         | DiagnosticNoteKind::KeepIsolatedStorageUnreached
-        | DiagnosticNoteKind::PassIsolatedStorage => dependency_note_template(kind),
+        | DiagnosticNoteKind::VouchInTrustedPostcondition
+        | DiagnosticNoteKind::PassIsolatedStorage
+        | DiagnosticNoteKind::RequireStatedIsolation => dependency_note_template(kind),
         DiagnosticNoteKind::BreakStaticCycle
         | DiagnosticNoteKind::MarkStaticThreadLocal
         | DiagnosticNoteKind::EndStaticAnywhere
@@ -3686,6 +3712,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::RequirementEvidenceRequired
         | DiagnosticNoteKind::CompileTimeRequirementEvidenceRequired
         | DiagnosticNoteKind::TrustedWitnessTransferRequired
+        | DiagnosticNoteKind::FollowTraitRequirement
         | DiagnosticNoteKind::FalseAssertedCondition => requirement_note_template(kind),
         DiagnosticNoteKind::SelectionMustBeDisambiguated => MessageTemplate::new(NOTE_SELECTION_MUST_BE_DISAMBIGUATED),
         DiagnosticNoteKind::PropagationBoundaryMustMatch => MessageTemplate::new(NOTE_PROPAGATION_BOUNDARY_MUST_MATCH),
@@ -3740,9 +3767,6 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             "Return the declared result on every path that completes normally.",
         )]),
         DiagnosticNoteKind::AddElseBody => MessageTemplate::new(NOTE_ADD_ELSE_BODY),
-        DiagnosticNoteKind::FollowTraitRequirement => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "Remove the requirement, assert it with `requires(assert(...))`, or make it follow from the trait member's requirements.",
-        )]),
         DiagnosticNoteKind::SeparateStarFromTargetSelection => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Put a space between `.*` and the operator after it, as in `x.* ** 2` to raise the target to a power.",
         )]),
@@ -4013,6 +4037,9 @@ const fn requirement_note_template(kind: DiagnosticNoteKind) -> MessageTemplate 
         DiagnosticNoteKind::TrustedWitnessTransferRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
             "borrow the value, or move its complete owner together with its dependencies",
         )]),
+        DiagnosticNoteKind::FollowTraitRequirement => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Remove the requirement, assert it with `requires(assert(...))`, or make it follow from the trait member's requirements.",
+        )]),
         DiagnosticNoteKind::FalseAssertedCondition => MessageTemplate::new(&[
             MessageTemplatePart::Text("the asserted condition "),
             MessageTemplatePart::Arg(DiagnosticArgName::AssertedCondition),
@@ -4045,7 +4072,9 @@ const fn dependency_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::ConvertCallableContract => MessageTemplate::new(NOTE_CONVERT_CALLABLE_CONTRACT),
         DiagnosticNoteKind::WriteMovedValueBack => MessageTemplate::new(NOTE_WRITE_MOVED_VALUE_BACK),
         DiagnosticNoteKind::PassIsolatedStorage => MessageTemplate::new(NOTE_PASS_ISOLATED_STORAGE),
+        DiagnosticNoteKind::RequireStatedIsolation => MessageTemplate::new(NOTE_REQUIRE_STATED_ISOLATION),
         DiagnosticNoteKind::KeepIsolatedStorageUnreached => MessageTemplate::new(NOTE_KEEP_ISOLATED_STORAGE_UNREACHED),
+        DiagnosticNoteKind::VouchInTrustedPostcondition => MessageTemplate::new(NOTE_VOUCH_IN_TRUSTED_POSTCONDITION),
         _ => panic!("only a note about dependency clauses has a template here"),
     }
 }

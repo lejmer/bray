@@ -149,7 +149,7 @@ where
             } else {
                 argument
                     .syntax()
-                    .find_descendant::<GenericArgumentSyntax>(context.syntax())
+                    .find_descendant::<GenericArgumentSyntax>(|anchor| context.syntax(anchor))
                     .ok_or(BindingQueryError::DependencyUnavailable)
             }
         })

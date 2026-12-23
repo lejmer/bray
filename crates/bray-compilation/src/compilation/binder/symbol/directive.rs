@@ -5,7 +5,7 @@ use bray_binder::{
     BindingError, BindingQueryError, SymbolQueryProvider,
     bind_callable_type_directives as bind_callable_type_directive_surface, bind_directive_template,
 };
-use bray_bound_tree::{BoundSourceAnchor, BoundUnitKey};
+use bray_bound_tree::BoundUnitKey;
 use bray_declarations::{ModulePartRecord, SyntaxAnchor};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
@@ -21,7 +21,7 @@ use crate::compilation::Compilation;
 use crate::compilation::binder::{
     CompilationBindingContext, binding_query_error, symbol_query_contract_binding_error as query_contract,
 };
-use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryViolation};
+use crate::compilation::{SemanticDataKind, SemanticQueryViolation};
 use crate::fact::{FactQueryError, SymbolQueryCache};
 
 impl CompilationSymbolQueryEvaluator<DeclarationDirectivesQuery> for CompilationSymbolSemantics {
@@ -280,20 +280,15 @@ fn bind_directive_argument_diagnostics(
         for argument in directive.arguments() {
             let syntax = argument.expression().syntax();
 
-            let Some(source) = context.compilation().source(syntax.source_id()) else {
-                continue;
-            };
-
             // Bare words such as `c` and `stable` are interpreted by the directive's checker.
-            if directive_argument_is_bare_symbol(context, syntax)? {
+            if directive_argument_is_bare_symbol(context, syntax) {
                 continue;
             }
 
             // Each bound argument unit owns the stable Arc-backed declaration identity.
-            let source = BoundSourceAnchor::new(syntax, source.version());
-
-            let key = BoundUnitKey::embedded_constant(owner_key.clone(), source)
-                .ok_or(BindingQueryError::Binding(BindingError::InvalidUnitKey { source, owner }))?;
+            let key = BoundUnitKey::embedded_constant(owner_key.clone(), syntax).ok_or(BindingQueryError::Binding(
+                BindingError::InvalidUnitKey { source: syntax, owner },
+            ))?;
 
             let bound = context
                 .compilation()
@@ -307,23 +302,8 @@ fn bind_directive_argument_diagnostics(
     Ok(())
 }
 
-fn directive_argument_is_bare_symbol(
-    context: &CompilationBindingContext<'_>,
-    syntax: SyntaxAnchor,
-) -> BindingQueryResult<bool> {
-    let source = context.compilation().source(syntax.source_id()).ok_or_else(|| {
-        crate::compilation::binder::semantic_contract_binding_error(
-            SemanticQueryContext::Source(syntax.source_id()),
-            SemanticQueryViolation::Missing(SemanticDataKind::SourceSnapshot),
-        )
-    })?;
-
-    Ok(crate::compilation::directive::bare_directive_argument_name(
-        context.compilation().syntax_tree_result().syntax_tree(),
-        source,
-        syntax,
-    )
-    .is_some())
+fn directive_argument_is_bare_symbol(context: &CompilationBindingContext<'_>, syntax: SyntaxAnchor) -> bool {
+    crate::compilation::directive::bare_directive_argument_name(context.compilation(), syntax).is_some()
 }
 
 fn bind_compiler_known_directives(
@@ -742,7 +722,7 @@ mod tests {
             panic!("directive argument source must remain loaded");
         };
 
-        let Some(text) = source.text_slice(syntax.full_range()) else {
+        let Some(text) = source.text_slice(syntax.full_text_range(source)) else {
             panic!("directive argument range must remain valid");
         };
 

@@ -272,8 +272,7 @@ impl Compilation {
         index: usize,
         cancellation: &CancellationToken,
     ) -> Result<ConstantContractEntry, FactQueryError> {
-        let span =
-            |anchor: bray_declarations::SyntaxAnchor| bray_source::SourceSpan::new(anchor.source_id(), anchor.range());
+        let span = |anchor: bray_declarations::SyntaxAnchor| anchor.span();
 
         match target {
             ConstantCallTarget::Declaration(callable) => {

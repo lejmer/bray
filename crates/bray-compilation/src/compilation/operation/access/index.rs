@@ -6,7 +6,6 @@ use bray_checker::OperationCandidate;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
 };
-use bray_source::SourceSpan;
 use bray_symbols::{BorrowKind, NamedTypeSymbolId, TypeData};
 
 use crate::compilation::Compilation;
@@ -277,9 +276,9 @@ impl Compilation {
             )?;
 
             if let Some(shared) = shared {
-                let anchor = index.origin().source_anchor().syntax();
+                let anchor = index.origin().source_anchor();
 
-                let span = SourceSpan::new(anchor.source_id(), anchor.range());
+                let span = anchor.span();
 
                 diagnostics.add(
                     Diagnostic::new(DiagnosticKind::CheckingMutableIndexContractRequired, SeverityKind::Error)

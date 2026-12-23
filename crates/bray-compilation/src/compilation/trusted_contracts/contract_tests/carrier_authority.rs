@@ -106,12 +106,13 @@ fn immutable_guard_fields_keep_acquisition_permits_paired() {
 
             if body.contains("observe_pair") {
                 let key = crate::test_support::source_function_body_key(&application, "caller");
-                let source_id = key.source().syntax().source_id();
+                let source_id = key.source().source_id();
 
                 assert!(
                     diagnostics
                         .by_kind(expected)
                         .any(|diagnostic| crate::test_support::diagnostic_at_call(
+                            &application,
                             diagnostic,
                             source_id,
                             &source,

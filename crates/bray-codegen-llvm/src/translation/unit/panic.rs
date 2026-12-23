@@ -1,5 +1,5 @@
 use bray_codegen::{CodegenCallableSignature, CodegenFailure, CodegenResultMapping};
-use bray_ir::{MirCallReportEdge, MirEdge, MirOperand, MirOperation};
+use bray_ir::{MirCallReportEdge, MirEdge, MirOperand, MirOperation, MirSourceAnchor};
 use inkwell::module::Linkage;
 use inkwell::values::{BasicValueEnum, FunctionValue, PointerValue, UnnamedAddress};
 
@@ -35,14 +35,32 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .map(MirOperation::source)
             .expect("checked MIR effect translation requires an established mapping or value");
 
-        let namespace = self
-            .request
-            .unit()
-            .compatibility(self.instance.key())
-            .expect("translated instance must have a package compatibility")
-            .source_namespace();
+        let source = match source {
+            MirSourceAnchor::Source(_) => {
+                let namespace = self
+                    .request
+                    .unit()
+                    .compatibility(self.instance.key())
+                    .expect("translated instance must have a package compatibility")
+                    .source_namespace();
 
-        Ok(crate::native::mir_source_anchor_value(self.types.context(), namespace, Some(source)).into())
+                let (span, version) = self
+                    .request
+                    .mappings()
+                    .operation(self.instance.key(), operation)
+                    .and_then(bray_codegen::CodegenOperationMapping::source)
+                    .expect("an operation that reports its source has the text of that source");
+
+                Some((namespace, span, version))
+            }
+            MirSourceAnchor::ImportedSource { namespace, span, version, .. } => Some((*namespace, *span, *version)),
+            MirSourceAnchor::ExecutableHost(_)
+            | MirSourceAnchor::GeneratedHelper(_)
+            | MirSourceAnchor::CompilerProvidedCallable(_)
+            | MirSourceAnchor::ImportedExecutable(_) => None,
+        };
+
+        Ok(crate::native::mir_source_anchor_value(self.types.context(), source).into())
     }
 
     /// Reports a cleanup failure that no code receives. The runtime reads the failure in its place, which keeps it.

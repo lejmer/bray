@@ -5,7 +5,7 @@ use bray_diagnostics::{
     DiagnosticTestProtocolLimit as Limit, DiagnosticTestProtocolLimitExceeded, DiagnosticTestProtocolMalformed,
     DiagnosticTestProtocolMalformedCause as Cause, DiagnosticTestProtocolPart as Part,
 };
-use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
+use bray_source::{SourceId, SourceVersion, TextRange, TextSize, TextSpan};
 
 use crate::{TestErrorTypeIdentity, TestSourceAnchor};
 
@@ -322,7 +322,7 @@ pub(super) fn decode_source(decoder: &mut Decoder<'_>) -> Result<TestSourceAncho
 
     Ok(TestSourceAnchor::new(
         package,
-        SourceSpan::new(source, range),
+        TextSpan::new(source, range),
         SourceVersion::new(decoder.u64(Field::SourceVersion)?),
     ))
 }

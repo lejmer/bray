@@ -1,4 +1,4 @@
-use bray_bound_tree::BoundSourceAnchor;
+use bray_declarations::SyntaxAnchor;
 use bray_ir::{MirOperand, MirOperationId, MirOperationKind};
 use bray_symbols::{SemanticValueStoreError, TypeId};
 
@@ -16,9 +16,9 @@ use crate::{ExecutionCondition, ExecutionConditionKind};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct UnrestoredMove {
     /// The raw read, or the call that got the pointer.
-    pub moved: BoundSourceAnchor,
+    pub moved: SyntaxAnchor,
     /// Where the body needs the value again. A body that returns or fails without it has no source for that.
-    pub needed: Option<BoundSourceAnchor>,
+    pub needed: Option<SyntaxAnchor>,
     /// The type of the value.
     pub ty: TypeId,
 }
@@ -179,7 +179,7 @@ fn owning_loans<E>(
             LoanOrigin::Borrow(_) if is_exact => true,
             LoanOrigin::Borrow(_) | LoanOrigin::Default(_) | LoanOrigin::Static => may_store(loan.place().ty(), moved)?,
             LoanOrigin::Lent(_) => may_store(loans.values().unborrowed_type(loan.place().ty()), moved)?,
-            LoanOrigin::Contents(_) | LoanOrigin::Pointer(_) => false,
+            LoanOrigin::Contents(_) | LoanOrigin::Pointer(_) | LoanOrigin::Outside => false,
         };
 
         if is_owner {
@@ -194,7 +194,7 @@ fn owning_loans<E>(
             .iter()
             .filter(|id| match loans.loan(*id).origin() {
                 // An input that has only raw pointers leads to no owner that a reference reaches.
-                LoanOrigin::Contents(_) => loans.carries_references(loans.loan(*id).place().ty()),
+                LoanOrigin::Contents(_) | LoanOrigin::Outside => loans.carries_references(loans.loan(*id).place().ty()),
                 LoanOrigin::Pointer(_) => false,
                 LoanOrigin::Borrow(_) | LoanOrigin::Default(_) | LoanOrigin::Static | LoanOrigin::Lent(_) => true,
             })

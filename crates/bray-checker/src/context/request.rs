@@ -1,9 +1,9 @@
 use crate::SemanticUnitContext;
 use bray_base::Cancellation;
-use bray_bound_tree::BoundSourceAnchor;
 use bray_compiler_known::ImplementationHook;
+use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticResult, DiagnosticSnippet};
-use bray_source::{SourceSnapshot, SourceSpan, TextRange, TextSize};
+use bray_source::{SourceSnapshot, SourceSpan, StableRange, TextRange, TextSize};
 use bray_symbols::{
     AnySymbolId, AvailableCompilerKnownSymbols, DeclaredTypeRepresentation, GenericConstraintObligationKey,
     ImplementationRequirementKey, ImplementationSelection, MemberLookupResult, NamedTypeSymbolId, ProofOutcome,
@@ -11,8 +11,9 @@ use bray_symbols::{
     SymbolQueryRequest, TraitApplicationId, TraitTypeMemberSymbolId, TypeId, UnionPayloadFieldSymbol,
     UnionPayloadFieldSymbolId, UnionSymbol, UnionSymbolId, UnionVariantSymbol, UnionVariantSymbolId,
 };
-use bray_target::TargetProfile;
 use std::sync::Arc;
+
+use bray_target::TargetProfile;
 
 use super::errors::CheckerQueryResult;
 
@@ -75,8 +76,8 @@ impl<'source> CheckerSource<'source> {
     }
 
     /// Returns the exact anchored source span.
-    pub const fn span(self) -> SourceSpan {
-        SourceSpan::new(self.snapshot.source_id(), self.range)
+    pub fn span(self) -> SourceSpan {
+        self.snapshot.span(self.range)
     }
 
     /// Returns the source text covered by the anchor.
@@ -89,6 +90,15 @@ impl<'source> CheckerSource<'source> {
     /// Returns the diagnostic snippet of the source text covered by the anchor.
     pub fn snippet(self) -> DiagnosticSnippet {
         DiagnosticSnippet::from_source(self.snapshot, self.range)
+    }
+
+    /// Returns the span of the token that ends this source, which is one byte long.
+    pub fn closing_brace(self) -> SourceSpan {
+        let end = self.range.end();
+
+        let start = end.checked_sub(TextSize::new(1)).expect("a block ends with a brace");
+
+        self.snapshot.span(TextRange::new(start, end))
     }
 
     /// Returns the view of the part that starts `start` bytes into this source and spans `length` bytes.
@@ -116,7 +126,9 @@ impl<'source> CheckerSource<'source> {
     }
 
     /// Returns text for an exact subrange of this resolved source view.
-    pub fn text_for_range(self, range: TextRange) -> Option<&'source str> {
+    pub fn text_for_range(self, range: StableRange) -> Option<&'source str> {
+        let range = self.snapshot.layout().text_range(range);
+
         if !self.range.contains_range(range) {
             return None;
         }
@@ -560,13 +572,8 @@ pub trait CheckerRequestContext: Sync {
 
     /// Resolves a bound source anchor without exposing its source snapshot.
     ///
-    /// The anchor must identify retained source at its bound revision with a valid text range.
-    fn source(&self, anchor: BoundSourceAnchor) -> CheckerSource<'_>;
-
-    /// Resolves one declaration syntax anchor from the current immutable compilation snapshot.
-    ///
-    /// The anchor must identify retained source with a valid text range.
-    fn source_syntax(&self, anchor: bray_declarations::SyntaxAnchor) -> CheckerSource<'_>;
+    /// The anchor must identify retained source and lie in its layout.
+    fn source(&self, anchor: SyntaxAnchor) -> CheckerSource<'_>;
 
     /// Returns the cancellation source for the current request.
     fn cancellation(&self) -> &dyn Cancellation;
@@ -605,25 +612,28 @@ mod tests {
     }
 
     #[test]
-    fn checker_sources_resolve_only_valid_contained_subranges() {
-        let snapshot = bray_source::SourceSnapshot::new(
-            bray_source::SourceId::new(0),
-            bray_source::SourceIdentity::new(0),
-            bray_source::SourceOrigin::virtual_source("checker-source"),
-            bray_source::SourceVersion::new(1),
-            "....aébc",
-        )
-        .expect("test source fits the source range representation");
-
-        let source = CheckerSource::new(&snapshot, TextRange::new(TextSize::new(4), TextSize::new(9)));
-
-        assert_eq!(
-            source.text_for_range(TextRange::new(TextSize::new(5), TextSize::new(8))),
-            Some("éb")
+    fn checker_sources_resolve_only_contained_subranges() {
+        let snapshot = bray_testing::test_source_snapshot(
+            "const first = \"éb\"
+const second = 1
+",
         );
 
-        assert_eq!(source.text_for_range(TextRange::new(TextSize::new(3), TextSize::new(5))), None);
+        bray_parser::parse_source_unit(&snapshot);
 
-        assert_eq!(source.text_for_range(TextRange::new(TextSize::new(6), TextSize::new(8))), None);
+        let text_range = |text: &str| {
+            let start = snapshot.text().find(text).expect("test text occurs in the source");
+            let start = u32::try_from(start).expect("test offset fits in u32");
+            let length = u32::try_from(text.len()).expect("test length fits in u32");
+
+            TextRange::new(TextSize::new(start), TextSize::new(start + length))
+        };
+
+        let stable_range = |text: &str| snapshot.layout().stable_range(text_range(text));
+        let source = CheckerSource::new(&snapshot, text_range("first = \"éb\""));
+
+        assert_eq!(source.text_for_range(stable_range("\"éb\"")), Some("\"éb\""));
+        assert_eq!(source.text_for_range(stable_range("const first")), None);
+        assert_eq!(source.text_for_range(stable_range("second")), None);
     }
 }

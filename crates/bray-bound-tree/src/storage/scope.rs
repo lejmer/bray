@@ -98,8 +98,7 @@ pub fn scoped_exit_completes_result(
         .block(*body)
         .expect("scoped body belongs to its unit")
         .origin()
-        .source_anchor()
-        .syntax();
+        .source_anchor();
 
     match exit {
         Some(crate::AnyBoundNodeId::Block(block)) => block == *body,

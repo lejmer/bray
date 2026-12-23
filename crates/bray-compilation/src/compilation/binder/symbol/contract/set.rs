@@ -355,9 +355,12 @@ mod tests {
         let diagnostic = bray_testing::single_diagnostic(contracts.diagnostics());
 
         assert_eq!(
-            diagnostic
-                .primary_span()
-                .unwrap_or_else(|| panic!("untrusted capability must retain its declaration"))
+            compilation
+                .text_span(
+                    diagnostic
+                        .primary_span()
+                        .unwrap_or_else(|| panic!("untrusted capability must retain its declaration"))
+                )
                 .range()
                 .len()
                 .bytes(),

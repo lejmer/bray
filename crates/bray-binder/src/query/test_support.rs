@@ -4,7 +4,7 @@ use std::sync::{
 };
 
 use bray_base::Cancellation;
-use bray_declarations::{DeclarationTable, discover_source_unit_declarations, merge_declaration_chunks};
+use bray_declarations::{DeclarationTable, SyntaxAnchor, discover_source_unit_declarations, merge_declaration_chunks};
 use bray_diagnostics::DiagnosticResult;
 use bray_parser::{SyntaxTreeResult, parse_source_unit};
 use bray_source::{SourceIdentity, SourceInput, SourceStore, SourceVersion};
@@ -81,12 +81,17 @@ pub(crate) struct TestContext<'binding_context> {
     cancellation: &'binding_context TestCancellation,
 }
 
+/// Returns the anchor of the first declaration, which names the only source of a fixture.
+pub(crate) fn root_anchor<C: BindingQueryContext + ?Sized>(context: &C) -> SyntaxAnchor {
+    context.declarations().declarations()[0].syntax_anchor()
+}
+
 impl BindingQueryContext for TestContext<'_> {
     type UpstreamError = std::convert::Infallible;
     type SymbolSemantics = TestSymbolSemantics;
     type Cancellation = TestCancellation;
 
-    fn syntax(&self) -> &SyntaxTree {
+    fn syntax(&self, _: SyntaxAnchor) -> &SyntaxTree {
         self.syntax
     }
 

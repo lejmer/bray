@@ -2,8 +2,9 @@
 
 use std::collections::BTreeSet;
 
-use bray_bound_tree::{BoundSourceAnchor, BoundUnitKey, BoundUnitKind};
+use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_checker::body::{RemainingFunction, input_sizes};
+use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
     DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
@@ -174,9 +175,7 @@ impl Compilation {
             steps: &steps,
         };
 
-        let span = |source: Option<BoundSourceAnchor>| {
-            source_span(source.map_or_else(|| key.source().syntax(), |source| source.syntax()))
-        };
+        let span = |source: Option<SyntaxAnchor>| source_span(source.unwrap_or_else(|| key.source()));
 
         let (_, broken) =
             self.analyze_body(mir, &EndCalls::new(), key, BodyScope::default(), cancellation, |analysis| {
@@ -209,7 +208,7 @@ impl Compilation {
 
                     Ok(Some(BrokenCursorPromise::Counts(
                         span(Some(returned)),
-                        source_span(declared.source().syntax()),
+                        source_span(declared.source()),
                     )))
                 })
             })?;

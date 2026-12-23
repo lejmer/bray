@@ -35,7 +35,7 @@ where
     C: CheckerRequestContext + ?Sized,
 {
     let actual = types
-        .expression(expression)
+        .given_value(expression)
         .unwrap_or_else(|| panic!("selection requires a checked type for {expression:?}"));
 
     let mut target = accepting_conversion(request, expression, actual, expected);

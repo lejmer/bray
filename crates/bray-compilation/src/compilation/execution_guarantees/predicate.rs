@@ -1,6 +1,5 @@
 use bray_bound_tree::BoundUnitKey;
 use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind};
-use bray_source::SourceSpan;
 use bray_symbols::PredicateDefinitionSymbolId;
 
 use crate::compilation::Compilation;
@@ -82,8 +81,8 @@ impl Compilation {
         label: DiagnosticLabelKind,
         cancellation: &CancellationToken,
     ) -> Result<Diagnostic, FactQueryError> {
-        let anchor = key.source().syntax();
-        let span = SourceSpan::new(anchor.source_id(), anchor.range());
+        let anchor = key.source();
+        let span = anchor.span();
         let symbols = self.symbol_graph()?;
         let owner = symbols.symbol_for_key(key.declared_owner()).expect("a condition has an owner");
         let context = self.checker_context(cancellation)?;
@@ -1258,11 +1257,8 @@ mod tests {
             .expect("fixture `execution_unit_declaration` call must succeed");
 
         for anchor in declaration.value().domains().iter().flat_map(|domain| &domain.postconditions) {
-            let key = bray_bound_tree::BoundUnitKey::contract_clause(
-                body.declared_owner().clone(),
-                checked.bound_source(*anchor).expect("fixture `bound_source` call must succeed"),
-            )
-            .expect("production postcondition has a clause key");
+            let key = bray_bound_tree::BoundUnitKey::contract_clause(body.declared_owner().clone(), *anchor)
+                .expect("production postcondition has a clause key");
 
             let lowered = checked
                 .lowered_unit_with_cancellation(key, &checked.state.cancellation)

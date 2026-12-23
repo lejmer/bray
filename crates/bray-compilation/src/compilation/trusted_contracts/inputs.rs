@@ -8,7 +8,7 @@ impl Compilation {
         &self,
         key: &BoundUnitKey,
     ) -> Result<bool, FactQueryError> {
-        let syntax = self.execution_declaration_node(key.source().syntax())?;
+        let syntax = self.execution_declaration_node(key.source())?;
         let mut trusted = false;
 
         bray_syntax::walk_direct_child_nodes(&syntax, |node| {

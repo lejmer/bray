@@ -1,11 +1,11 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
+use bray_bound_tree::StorageProjection;
 use bray_compiler_known::RepresentationRole;
-use bray_ir::{MirAsyncOperation, MirCall, MirCallTarget, MirFrameInitializer, MirOperationKind, MirUnit};
 use bray_symbols::{
-    BorrowKind, CallableAbi, CallableSymbolId, DeclaredStorageShape, GenericArgument, GenericSubstitutionId,
-    NamedTypeSymbolId, SelfTypeContext, SemanticValueStore, TypeCondition, TypeData, TypeId,
+    BorrowKind, CallableAbi, DeclaredStorageShape, GenericArgument, GenericSubstitutionId, NamedTypeSymbolId,
+    SelfTypeContext, SemanticValueStore, SymbolOrdinal, TypeCondition, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -53,7 +53,8 @@ enum Content {
     OutsideCode,
     /// A callable whose result can contain a borrow, in the value or behind it.
     BorrowingCallable,
-    /// A raw pointer, in the value or behind it. Other code can do anything with the memory that it leads to.
+    /// A raw pointer, in the value or behind it. Other code can do anything with the memory that it leads to. A search
+    /// with `targets` finds only pointers to memory that can hold what they look for.
     RawPointer,
     /// A place for a borrow of this kind and target, in the value or behind a mutable borrow in it. A shared borrow is
     /// also a place for a mutable one, and a raw pointer to the target is one for both.
@@ -74,6 +75,8 @@ enum Content {
     SharedChange,
     /// Atomic or guarded storage in the value itself.
     OpenStorage,
+    /// A shared borrow that leads to what `targets` looks for, in the value or behind an exclusive borrow in it.
+    Shared,
     /// A value of this struct, in the value or where code that gets the value can write. Any two instances of a generic
     /// struct count as the same one.
     Whole {
@@ -171,6 +174,14 @@ impl TypeContents {
         Self::of(Content::RawPointer)
     }
 
+    /// Answers whether a value leads to raw memory that can hold a borrow.
+    pub(super) fn raw_borrows() -> Self {
+        Self {
+            targets: Some(Box::new(Self::borrows())),
+            ..Self::raw_pointers()
+        }
+    }
+
     /// Answers whether code that gets a value can change what the value leads to.
     pub(super) fn mutable_borrows() -> Self {
         Self::of(Content::MutableBorrow)
@@ -220,6 +231,14 @@ impl TypeContents {
     /// Answers whether a value has storage of its own that can change behind a shared borrow.
     pub(super) fn open_storage() -> Self {
         Self::of(Content::OpenStorage)
+    }
+
+    /// Answers whether a value leads to atomic or guarded storage behind a shared borrow.
+    pub(super) fn shared_open_storage() -> Self {
+        Self {
+            targets: Some(Box::new(Self::shared_changes())),
+            ..Self::of(Content::Shared)
+        }
     }
 
     /// Answers whether a value has guarded storage that can take in a borrow, in it or behind any borrow in it.
@@ -279,6 +298,11 @@ impl TypeContents {
     /// Returns the types with a positive answer, among those that were asked about before.
     pub(super) fn containing(&self) -> impl Iterator<Item = TypeId> {
         self.types.iter().filter(|(_, contains)| **contains).map(|(ty, _)| *ty)
+    }
+
+    /// Returns every type that was asked about before.
+    pub(super) fn asked(&self) -> impl Iterator<Item = TypeId> {
+        self.types.keys().copied()
     }
 
     /// Returns the answer for a type that was asked about before.
@@ -401,14 +425,14 @@ impl Compilation {
                         || self.may_contain_within(target, visiting, known)?
                 }
                 Some(role @ RepresentationRole::RawPointer) => match known.content {
-                    Content::RawPointer | Content::UnknownPartOrPointer | Content::Borrow | Content::LentBorrow => true,
-                    Content::Behind => {
+                    Content::Behind | Content::RawPointer if known.targets.is_some() => {
                         let target = available
                             .unary_representation_argument(values, role, ty)
                             .expect("a raw pointer keeps the type that it points to");
 
                         self.leads_to_contents(target, visiting, known)?
                     }
+                    Content::RawPointer | Content::UnknownPartOrPointer | Content::Borrow | Content::LentBorrow => true,
                     // The pointer can address what a borrow of its target type borrows.
                     Content::Place { target, pointers, .. } => {
                         pointers && available.unary_representation_argument(values, role, ty) == Some(target)
@@ -481,6 +505,7 @@ impl Compilation {
                 | Content::Reference
                 | Content::MutableBorrow
                 | Content::StoredBorrow
+                | Content::Shared
                 | Content::RawPointer => !self.type_condition_holds(
                     TypeCondition::SelfContained,
                     ty,
@@ -539,6 +564,12 @@ impl Compilation {
             }
             Content::Borrow | Content::Reference | Content::LentBorrow | Content::LentReference => true,
             Content::Behind => self.leads_to_contents(target, visiting, known)?,
+            Content::Shared if kind == BorrowKind::Mutable => self.may_contain_within(target, visiting, known)?,
+            Content::Shared => {
+                let targets = known.targets.as_mut().expect("a search behind borrows looks at their targets");
+
+                self.may_contain(target, targets)?
+            }
             Content::MutableBorrow => kind == BorrowKind::Mutable,
             // What lies behind a borrow is no part of the value.
             Content::Completion | Content::UnknownPart | Content::UnknownPartOrPointer | Content::OpenStorage => false,
@@ -609,6 +640,61 @@ impl Compilation {
             .map(Some)
     }
 
+    /// Returns the parts that can hold a borrow, for each tuple and for each struct whose structure is known, among
+    /// `types` or behind a reference among them.
+    pub(super) fn borrowing_parts(
+        &self,
+        types: impl Iterator<Item = TypeId>,
+        cancellation: &CancellationToken,
+    ) -> Result<BTreeMap<TypeId, Vec<StorageProjection>>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let known = self.available_compiler_known_symbols();
+        let mut borrows = TypeContents::borrows();
+        let mut found = BTreeMap::new();
+
+        for ty in types.map(|ty| values.unborrowed_type(ty)).collect::<BTreeSet<_>>() {
+            let (definition, substitution) = match values.type_data(ty) {
+                TypeData::Named { definition, substitution } => (definition, substitution),
+                TypeData::Tuple(elements) => {
+                    let mut parts = Vec::new();
+
+                    for (position, element) in (0..).zip(elements.iter()) {
+                        if self.may_contain(*element, &mut borrows)? {
+                            parts.push(StorageProjection::TupleElement(SymbolOrdinal::new(position)));
+                        }
+                    }
+
+                    found.insert(ty, parts);
+
+                    continue;
+                }
+                _ => continue,
+            };
+
+            if known.type_representation(values, ty).is_some()
+                || self.basic_content_of(*definition, *substitution)?.is_some()
+            {
+                continue;
+            }
+
+            let Some(fields) = self.type_fields(*definition, *substitution, cancellation)? else {
+                continue;
+            };
+
+            let mut parts = Vec::new();
+
+            for field in fields {
+                if self.may_contain(field.ty, &mut borrows)? {
+                    parts.push(field.selector);
+                }
+            }
+
+            found.insert(ty, parts);
+        }
+
+        Ok(found)
+    }
+
     /// Returns whether some field of a named type can contain it. A type reached again through its own fields has the same
     /// fields, so only its generic arguments can add something.
     fn fields_may_contain(
@@ -676,45 +762,5 @@ fn may_be_struct(values: &SemanticValueStore, ty: TypeId, whole: TypeId) -> bool
         TypeData::TypeParameter(parameter) => type_parameter_may_be(values, *parameter, whole),
         TypeData::ContextualSelf(SelfTypeContext::Trait(_)) | TypeData::TypeValuedMemberProjection { .. } => true,
         _ => false,
-    }
-}
-
-/// Returns the calls of a body whose target has a declaration, with that declaration.
-pub(super) fn declared_calls(mir: &MirUnit) -> impl Iterator<Item = (&MirCall, CallableSymbolId)> {
-    mir.operations().iter().filter_map(|operation| {
-        let call = called(operation.kind())?;
-
-        Some((call, declared_callee(call)?))
-    })
-}
-
-/// Returns the call that an operation makes, now or once the future that it creates runs.
-pub(super) fn called(operation: &MirOperationKind) -> Option<&MirCall> {
-    match operation {
-        MirOperationKind::Call(call)
-        | MirOperationKind::Async(MirAsyncOperation::CreateFrame {
-            initializer: MirFrameInitializer::Callable(call),
-            ..
-        }) => Some(call),
-        _ => None,
-    }
-}
-
-/// Returns the declaration that an operation relies on, when it runs a callable that has one: a call, or an operation
-/// that replaces a call.
-pub(super) fn declared_operation(operation: &MirOperationKind) -> Option<CallableSymbolId> {
-    match operation {
-        MirOperationKind::Memory(memory) => memory
-            .contract()
-            .map(|contract| contract.callable().definition().callable_symbol()),
-        operation => declared_callee(called(operation)?),
-    }
-}
-
-/// Returns the declaration that a call relies on, when its target has one.
-pub(super) fn declared_callee(call: &MirCall) -> Option<CallableSymbolId> {
-    match call.target() {
-        MirCallTarget::Direct(reference) => Some(reference.instance().definition().callable_symbol()),
-        _ => None,
     }
 }

@@ -243,6 +243,10 @@ where
             }
         }
 
+        for &(_, view) in types.box_views() {
+            self.requirement(view)?;
+        }
+
         for (id, expression) in self.request.unit().tree().expressions() {
             if matches!(expression, bray_bound_tree::BoundExpression::Await(_)) {
                 // A completed await owns its result before delivering cancellation.

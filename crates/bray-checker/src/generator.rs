@@ -202,7 +202,6 @@ pub fn generator_observations<C: CheckerRequestContext + ?Sized>(
                 .expect("generator producer exists")
                 .origin()
                 .source_anchor()
-                .syntax()
         })
         .collect::<Vec<_>>();
 
@@ -211,7 +210,7 @@ pub fn generator_observations<C: CheckerRequestContext + ?Sized>(
         .tree()
         .expressions()
         .filter_map(|(id, expression)| {
-            let anchor = expression.origin().source_anchor().syntax();
+            let anchor = expression.origin().source_anchor();
 
             ranges
                 .iter()
@@ -252,12 +251,12 @@ fn is_only_use<C: CheckerRequestContext + ?Sized>(
         .expressions()
         .filter(|(_, expression)| named(expression) == Some(binding));
 
-    let range = |id| expression(id).origin().source_anchor().syntax().full_range();
+    let range = |id| expression(id).origin().source_anchor().range();
 
     let (used, made) = (range(used), range(initializers[&binding]));
 
     let is_repeated = request.unit().tree().expressions().any(|(_, repeated)| {
-        let repeated_range = repeated.origin().source_anchor().syntax().full_range();
+        let repeated_range = repeated.origin().source_anchor().range();
 
         is_loop(repeated) && repeated_range.contains_range(used) && !repeated_range.contains_range(made)
     });

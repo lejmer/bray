@@ -1,7 +1,7 @@
-use bray_bound_tree::{BoundSourceAnchor, BoundUnitId, BoundUnitKey};
+use bray_bound_tree::{BoundUnitId, BoundUnitKey};
 use bray_declarations::SyntaxAnchor;
 use bray_symbols::{LocalSymbolRegionId, SymbolOrigin};
-use bray_syntax::{BlockExpressionSyntax, SourceSyntaxNode, SyntaxCast, SyntaxWalkRoot};
+use bray_syntax::{BlockExpressionSyntax, SyntaxCast, SyntaxWalkRoot};
 
 use crate::BindingQueryContext;
 use crate::binder::Binder;
@@ -12,7 +12,10 @@ pub(crate) fn binder_and_block<C>(binding_context: &C) -> (Binder<'_, C>, BlockE
 where
     C: BindingQueryContext + ?Sized,
 {
-    let source_unit = match binding_context.syntax().source_units() {
+    let source_unit = match binding_context
+        .syntax(crate::query::test_support::root_anchor(binding_context))
+        .source_units()
+    {
         [source_unit] => source_unit,
         source_units => panic!("test must contain one source unit: {}", source_units.len()),
     };
@@ -44,19 +47,14 @@ where
         panic!("test graph must contain a source function");
     };
 
-    let source = BoundSourceAnchor::new(SyntaxAnchor::from_node(function), function.source().version());
+    let source = SyntaxAnchor::from_node(function);
 
     let key = match BoundUnitKey::callable_body(symbol.key().clone(), source) {
         Some(key) => key,
         None => panic!("test function must own a callable body"),
     };
 
-    let unit = match BoundUnitLocalBuilder::new(
-        BoundUnitId::new(30),
-        key,
-        LocalSymbolRegionId::new(30),
-        function.full_range().start(),
-    ) {
+    let unit = match BoundUnitLocalBuilder::new(BoundUnitId::new(30), key, LocalSymbolRegionId::new(30)) {
         Ok(unit) => unit,
         Err(error) => panic!("test bound unit must build: {error:?}"),
     };

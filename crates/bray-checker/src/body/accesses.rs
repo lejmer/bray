@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 use std::iter::successors;
 
-use bray_bound_tree::{BoundSourceAnchor, StorageAccessId};
+use bray_bound_tree::StorageAccessId;
+use bray_declarations::SyntaxAnchor;
 use bray_ir::{
     MirBlockId, MirOperand, MirOperationKind, MirPatternPredicate, MirPlace, MirPlaceEffect, MirProjection,
     MirSourceAnchor, MirStorageId, MirUnit,
@@ -98,7 +99,7 @@ pub enum RejectionOrigin {
     /// A planned access of the body.
     Access(StorageAccessId),
     /// A construct of the body's source.
-    Source(BoundSourceAnchor),
+    Source(SyntaxAnchor),
 }
 
 /// Finds the accesses of the program that the body doesn't allow, one reason for each access.
@@ -137,7 +138,7 @@ pub fn rejected_accesses(
         });
     }
 
-    let mut borrowed = BTreeMap::<_, (MirPlaceEffect, Vec<Option<BoundSourceAnchor>>, bool)>::new();
+    let mut borrowed = BTreeMap::<_, (MirPlaceEffect, Vec<Option<SyntaxAnchor>>, bool)>::new();
 
     for conflict in &conflicts.accesses {
         let access = planned_access(unit, conflict.location, conflict.storage, &conflict.projections)
@@ -286,7 +287,7 @@ pub(super) fn locations(unit: &MirUnit, block: MirBlockId) -> impl Iterator<Item
 }
 
 /// Returns the source construct of a location, in a body that has source.
-pub(super) fn source(unit: &MirUnit, location: BodyLocation) -> Option<BoundSourceAnchor> {
+pub(super) fn source(unit: &MirUnit, location: BodyLocation) -> Option<SyntaxAnchor> {
     let source = match location {
         BodyLocation::Operation(operation) => unit.operation(operation).expect("a location lies in its body").source(),
         BodyLocation::Terminator(block) => {

@@ -12,19 +12,20 @@ use bray_checker::body::{
 };
 use bray_checker::{CheckerRequestContext, ConstantCallTarget, TypeNormalizer};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_ir::{MirOperationKind, MirStorageId, MirStorageKind, MirUnit};
+use bray_ir::{MirOperationKind, MirUnit};
 use bray_lowering::{EndCalls, LoweredUnit};
 use bray_symbols::{
     AnySymbolId, CallFacts, CallImplementation, CallableContractClauseKind, CallableDefinitionId, CallableInstanceData,
     CallableSymbolId, CheckedConstraintKind, ConstantTermId, ImplementationRequirementKey, PredicateDefinitionSymbolId,
-    PredicateInstanceData, PredicateSignatureTemplateQuery, SelfTypeContext, StaticStorageDuration, StaticSymbolId,
-    SymbolKind, SymbolQueryRequest, TargetInput, TargetInputs,
+    PredicateInstanceData, PredicateSignatureTemplateQuery, SelfTypeContext, SymbolKind, SymbolQueryRequest,
+    TargetInput, TargetInputs,
 };
 use bray_target::TargetPropertyKind;
 
 use super::super::Compilation;
 use super::super::implementation::presents_optional_trait_result;
-use super::borrows::{TypeContents, declared_callee};
+use super::borrows::TypeContents;
+use super::callees::declared_callee;
 use super::clauses::{postcondition, predicates};
 use super::elaboration::BodyAnalysis;
 use super::limited::BodyScope;
@@ -403,65 +404,6 @@ impl Compilation {
         Ok(self
             .visible_targets(declaration, cancellation)?
             .union(&self.condition_targets(declaration, cancellation)?))
-    }
-
-    /// Returns the statics of a body that have one instance for each thread, so that their borrows can't leave the body.
-    /// The value of a static may keep such a borrow: a thread-local static may keep one of another instance on its own
-    /// thread, and the check of a product static's declaration rejects one.
-    pub(super) fn thread_bound_statics(
-        &self,
-        mir: &MirUnit,
-        key: &BoundUnitKey,
-    ) -> Result<BTreeSet<StaticSymbolId>, FactQueryError> {
-        let mut statics = BTreeSet::new();
-
-        if key.is_static_initializer() {
-            return Ok(statics);
-        }
-
-        for storage in mir.storages() {
-            let MirStorageKind::Static(selection) = storage.kind() else {
-                continue;
-            };
-
-            let declaration = selection.template().declaration();
-
-            if self.static_instance_template(declaration)?.value().duration() == StaticStorageDuration::ExactThread {
-                statics.insert(declaration);
-            }
-        }
-
-        Ok(statics)
-    }
-
-    /// Returns what the initializers of a body's statics say about them.
-    fn static_values(
-        &self,
-        mir: &MirUnit,
-        cancellation: &CancellationToken,
-    ) -> Result<BTreeMap<MirStorageId, CallFacts>, FactQueryError> {
-        let constants = self.semantic_value_store()?;
-        let mut statics = BTreeMap::new();
-
-        for (id, storage) in mir.storages_with_ids() {
-            let MirStorageKind::Static(selection) = storage.kind() else {
-                continue;
-            };
-
-            let declaration = selection.template().declaration();
-
-            let Some(facts) = self.known_call_facts(declaration.into(), cancellation)? else {
-                continue;
-            };
-
-            let facts = facts
-                .map_conditions(|condition| constants.substitute_constant_term(condition, selection.substitution()))
-                .map_err(FactQueryError::SemanticValueStore)?;
-
-            statics.insert(id, facts);
-        }
-
-        Ok(statics)
     }
 
     /// Returns what is known about the `const` functions, the default values and the statics that the proofs of a body

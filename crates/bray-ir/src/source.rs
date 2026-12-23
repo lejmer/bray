@@ -1,5 +1,6 @@
-use bray_bound_tree::{BoundNodeOrigin, BoundSourceAnchor};
-use bray_source::{SourceSpan, SourceVersion};
+use bray_bound_tree::BoundNodeOrigin;
+use bray_declarations::SyntaxAnchor;
+use bray_source::{SourceVersion, TextSpan};
 use bray_symbols::{CallableDefinitionId, ProductIdentity};
 
 use crate::{MirHelperReference, MirImportedExecutableKey};
@@ -10,7 +11,7 @@ pub enum MirSourceOrigin {
     /// An exact callable declaration whose body is compiler-provided.
     CompilerProvidedCallable(CallableDefinitionId),
     /// A checked source snapshot.
-    Source(BoundSourceAnchor),
+    Source(SyntaxAnchor),
     /// A compiler-generated executable host.
     ExecutableHost(ProductIdentity),
     /// A compiler-generated helper definition.
@@ -36,7 +37,7 @@ pub enum MirSourceAnchor {
     ImportedSource {
         owner: MirImportedExecutableKey,
         namespace: [u8; 32],
-        span: SourceSpan,
+        span: TextSpan,
         version: SourceVersion,
     },
 }
@@ -66,7 +67,7 @@ impl MirSourceAnchor {
     pub const fn imported_source(
         owner: MirImportedExecutableKey,
         namespace: [u8; 32],
-        span: SourceSpan,
+        span: TextSpan,
         version: SourceVersion,
     ) -> Self {
         Self::ImportedSource { owner, namespace, span, version }
@@ -81,8 +82,7 @@ impl MirSourceAnchor {
             (Self::Source(anchor), MirSourceOrigin::Source(owner)) => {
                 let anchor = anchor.source_anchor();
 
-                anchor.syntax().source_id() == owner.syntax().source_id()
-                    && anchor.source_version() == owner.source_version()
+                anchor.source_id() == owner.source_id()
             }
             (Self::ExecutableHost(anchor), MirSourceOrigin::ExecutableHost(owner)) => anchor == owner,
             (Self::GeneratedHelper(anchor), MirSourceOrigin::GeneratedHelper(owner)) => anchor == owner,
@@ -105,8 +105,8 @@ impl MirSourceAnchor {
     }
 }
 
-impl From<BoundSourceAnchor> for MirSourceAnchor {
-    fn from(source: BoundSourceAnchor) -> Self {
+impl From<SyntaxAnchor> for MirSourceAnchor {
+    fn from(source: SyntaxAnchor) -> Self {
         Self::Source(BoundNodeOrigin::source(source))
     }
 }

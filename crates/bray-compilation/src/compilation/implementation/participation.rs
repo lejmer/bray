@@ -4,7 +4,6 @@ use std::sync::Arc;
 use bray_binder::{BindingQueryContext, bind_implementation_using};
 use bray_declarations::{DeclarationKind, SyntaxAnchor};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_source::SourceSpan;
 use bray_symbols::{
     AvailableCompilerKnownSymbols, ImplementationCoherenceDomainKey, ImplementationParticipationEvidence,
     ImplementationParticipationKind, ImplementationParticipationQuery, ImplementationParticipationSet,
@@ -165,14 +164,14 @@ impl Compilation {
             let declaration_anchor = declaration.syntax_anchor();
 
             let using_declaration = declaration_anchor
-                .find_descendant::<UsingDeclarationSyntax>(self.syntax_tree())
+                .find_descendant::<UsingDeclarationSyntax>(|anchor| self.syntax(anchor))
                 .ok_or_else(|| {
                     crate::compilation::SemanticQueryFailure::located_contract(
                         crate::compilation::SemanticQueryContext::ImplementationDomain(domain.clone()),
                         crate::compilation::SemanticQueryViolation::Missing(
                             crate::compilation::SemanticDataKind::Syntax,
                         ),
-                        SourceSpan::new(declaration_anchor.source_id(), declaration_anchor.range()),
+                        declaration_anchor.span(),
                     )
                 })?;
 
@@ -537,7 +536,7 @@ impl First
         };
 
         let declaration = anchor
-            .find_descendant::<UsingDeclarationSyntax>(compilation.syntax_tree())
+            .find_descendant::<UsingDeclarationSyntax>(|anchor| compilation.syntax(anchor))
             .unwrap_or_else(|| panic!("using declaration anchor must remain resolvable"));
 
         assert!(declaration.internal_keyword().is_some());

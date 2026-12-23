@@ -1,6 +1,5 @@
-use bray_bound_tree::{BoundSourceAnchor, BoundUnitId, BoundUnitKey};
+use bray_bound_tree::{BoundUnitId, BoundUnitKey};
 use bray_declarations::{SyntaxAnchor, discover_source_unit_declarations, merge_declaration_chunks};
-use bray_source::{SourceVersion, TextSize};
 use bray_symbols::{
     LocalBindingSymbolId, LocalScopeBoundary, LocalScopeId, LocalSymbolRegionId, PackageIdentity, SymbolGraph,
     SymbolName, SymbolOrdinal, SymbolOrigin,
@@ -17,7 +16,6 @@ pub(crate) struct Fixture {
     pub(crate) first: SyntaxAnchor,
     pub(crate) second: SyntaxAnchor,
     pub(crate) foreign: SyntaxAnchor,
-    pub(crate) version: SourceVersion,
 }
 
 pub(crate) fn fixture() -> Fixture {
@@ -63,10 +61,7 @@ pub(crate) fn fixture() -> Fixture {
         panic!("second test source function must retain its syntax anchor");
     };
 
-    let version = SourceVersion::new(3);
-    let source = BoundSourceAnchor::new(first, version);
-
-    let key = match BoundUnitKey::callable_body(function.key().clone(), source) {
+    let key = match BoundUnitKey::callable_body(function.key().clone(), first) {
         Some(key) => key,
         None => panic!("function must own a callable body"),
     };
@@ -94,11 +89,11 @@ pub(crate) fn fixture() -> Fixture {
         panic!("foreign test source function must retain its syntax anchor");
     };
 
-    Fixture { graph, key, first, second, foreign, version }
+    Fixture { graph, key, first, second, foreign }
 }
 
 pub(crate) fn builder(fixture: &Fixture, region: LocalSymbolRegionId) -> BoundUnitLocalBuilder {
-    match BoundUnitLocalBuilder::new(BoundUnitId::new(7), fixture.key.clone(), region, TextSize::ZERO) {
+    match BoundUnitLocalBuilder::new(BoundUnitId::new(7), fixture.key.clone(), region) {
         Ok(builder) => builder,
         Err(error) => panic!("test unit builder must build: {error:?}"),
     }
@@ -109,9 +104,8 @@ pub(super) fn push_scope(
     parent: LocalScopeId,
     boundary: LocalScopeBoundary,
     syntax: SyntaxAnchor,
-    visibility_start: u32,
 ) -> LocalScopeId {
-    match builder.push_scope(parent, boundary, syntax, TextSize::new(visibility_start)) {
+    match builder.push_scope(parent, boundary, syntax) {
         Ok(scope) => scope,
         Err(error) => panic!("test scope must build: {error:?}"),
     }
@@ -144,13 +138,7 @@ pub(super) fn push_root_anonymous_callable(
     introduction_scope: LocalScopeId,
     fixture: &Fixture,
 ) -> AnonymousCallableBoundary {
-    match builder.push_root_anonymous_callable(
-        introduction_scope,
-        BoundSourceAnchor::new(fixture.first, fixture.version),
-        fixture.first.full_range().start(),
-        Some(SymbolOrdinal::new(0)),
-        false,
-    ) {
+    match builder.push_root_anonymous_callable(introduction_scope, fixture.first, Some(SymbolOrdinal::new(0)), false) {
         Ok(boundary) => boundary,
         Err(error) => panic!("anonymous callable must build: {error:?}"),
     }

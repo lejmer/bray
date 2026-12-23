@@ -27,7 +27,7 @@ impl Compilation {
                 self.declares_constant_callable(definition, cancellation)
             }
             bray_bound_tree::BoundUnitKind::AnonymousCallable => {
-                let syntax = self.execution_declaration_node(key.source().syntax())?;
+                let syntax = self.execution_declaration_node(key.source())?;
 
                 let lambda = syntax
                     .cast::<bray_syntax::LambdaExpressionSyntax>()
@@ -90,7 +90,7 @@ impl Compilation {
             .map_err(crate::compilation::binder::binding_query_error)?;
 
         Ok(declared_execution_properties(
-            self.execution_declaration_node(owner.source().syntax())?,
+            self.execution_declaration_node(owner.source())?,
             &groups,
         ))
     }
@@ -99,13 +99,8 @@ impl Compilation {
         &self,
         anchor: SyntaxAnchor,
     ) -> Result<bray_syntax::SyntaxNodeView<'_>, FactQueryError> {
-        self.syntax_tree()
-            .find_node(
-                anchor.source_id(),
-                anchor.syntax_kind(),
-                anchor.full_range(),
-                anchor.is_recovered(),
-            )
+        anchor
+            .find_node(|anchor| self.syntax(anchor))
             .ok_or_else(|| {
                 SemanticQueryFailure::contract(
                     SemanticQueryContext::Source(anchor.source_id()),

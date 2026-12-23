@@ -41,7 +41,7 @@ where
         return false;
     };
 
-    name_text_is_available(binder, context, &name, SourceSpan::new(source.source_id(), token.range()))
+    name_text_is_available(binder, context, &name, source.span(token.range()))
 }
 
 pub(super) fn name_text_is_available<C>(
@@ -134,5 +134,5 @@ where
         ResolvedName::Surface(symbol) => binder.binding_context().symbols().declaration_syntax_anchor(symbol)?,
     };
 
-    Some(SourceSpan::new(anchor.source_id(), anchor.range()))
+    Some(anchor.span())
 }

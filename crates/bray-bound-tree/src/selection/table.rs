@@ -1,10 +1,10 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use crate::{
     BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundStructuredExpressionKind, BoundUnit,
     CheckedExpressionTypes, ConstructionTarget, SelectedArgument, SelectedCall, SelectedCallableReference,
-    SelectedConstructionInput, SelectedIterationSource, SelectedOperation, SelectedPropagation,
+    SelectedConstructionInput, SelectedIterationSource, SelectedOperation, SelectedPropagation, SelectedTraitView,
 };
 use bray_symbols::StaticReferenceSelection;
 
@@ -109,6 +109,7 @@ pub struct CheckedSemanticSelections {
     unit: crate::BoundUnitId,
     kind: crate::BoundUnitKind,
     entries: Arc<[SemanticSelectionEntry]>,
+    box_views: Arc<BTreeMap<BoundExpressionId, SelectedTraitView>>,
 }
 
 impl CheckedSemanticSelections {
@@ -139,15 +140,39 @@ impl CheckedSemanticSelections {
             unit: unit.unit(),
             kind: unit.key().kind(),
             entries: entries.into(),
+            box_views: Arc::default(),
         };
 
         for entry in selections.entries() {
             validate_entry(unit, types, &selections, entry)?;
         }
 
-        retain_callable_value_sources(unit, Arc::make_mut(&mut selections.entries));
+        retain_callable_value_sources(unit, Arc::make_mut(&mut selections.entries), &selections.box_views);
 
         Ok(selections)
+    }
+
+    /// Returns these selections with what each box needs that becomes a box of a trait view in its place.
+    pub fn with_box_views(mut self, unit: &BoundUnit, views: BTreeMap<BoundExpressionId, SelectedTraitView>) -> Self {
+        if views.is_empty() {
+            return self;
+        }
+
+        self.box_views = Arc::new(views);
+
+        retain_callable_value_sources(unit, Arc::make_mut(&mut self.entries), &self.box_views);
+
+        self
+    }
+
+    /// Returns what the box of an expression needs to become a box of a trait view in its place, when it does.
+    pub fn box_view(&self, expression: BoundExpressionId) -> Option<&SelectedTraitView> {
+        self.box_views.get(&expression)
+    }
+
+    /// Returns what each box needs that becomes a box of a trait view in its place.
+    pub fn box_views(&self) -> impl Iterator<Item = (BoundExpressionId, &SelectedTraitView)> {
+        self.box_views.iter().map(|(expression, view)| (*expression, view))
     }
 
     /// Returns the exact bound unit described by these selections.
@@ -198,7 +223,11 @@ impl CheckedSemanticSelections {
     }
 }
 
-fn retain_callable_value_sources(unit: &BoundUnit, entries: &mut [SemanticSelectionEntry]) {
+fn retain_callable_value_sources(
+    unit: &BoundUnit,
+    entries: &mut [SemanticSelectionEntry],
+    box_views: &BTreeMap<BoundExpressionId, SelectedTraitView>,
+) {
     let references = entries
         .iter()
         .filter_map(|entry| {
@@ -208,7 +237,7 @@ fn retain_callable_value_sources(unit: &BoundUnit, entries: &mut [SemanticSelect
 
             Some((entry.expression(), *reference))
         })
-        .collect::<std::collections::BTreeMap<_, _>>();
+        .collect::<BTreeMap<_, _>>();
 
     // Each formation owns an immutable table shared by its aliases.
     let views = entries
@@ -222,7 +251,12 @@ fn retain_callable_value_sources(unit: &BoundUnit, entries: &mut [SemanticSelect
 
             Some((entry.expression(), Arc::clone(&view.methods)))
         })
-        .collect::<std::collections::BTreeMap<_, _>>();
+        .chain(
+            box_views
+                .iter()
+                .map(|(expression, view)| (*expression, Arc::clone(&view.methods))),
+        )
+        .collect::<BTreeMap<_, _>>();
 
     if references.is_empty() && views.is_empty() {
         return;
@@ -469,13 +503,13 @@ fn validate_call_inputs(
             continue;
         };
 
-        validate_subject_type(
-            types,
-            *expression,
-            conversion.source_type(),
-            selection,
-            SemanticSelectionTableBuildError::OperandTypeMismatch,
-        )?;
+        let Some(given) = types.given_value(*expression) else {
+            return Err(SemanticSelectionTableBuildError::InvalidExpression(*expression));
+        };
+
+        if !given.is_recovered() && given.ty() != conversion.source_type() {
+            return Err(SemanticSelectionTableBuildError::OperandTypeMismatch(selection));
+        }
     }
 
     Ok(())
@@ -754,7 +788,7 @@ mod tests {
                 BoundExpression::Conversion(BoundConversionExpression::new(
                     origin,
                     operand,
-                    origin.source_anchor().syntax(),
+                    origin.source_anchor(),
                     Some(target_type),
                     Some(target_type),
                     false,

@@ -432,7 +432,13 @@ fn disjoint_raw_slot_moves_still_invalidate_opaque_reachable_observations() {
             .by_kind(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven)
             .any(|diagnostic| {
                 diagnostic.primary_span().is_some_and(|span| {
-                    crate::test_support::diagnostic_at_call(diagnostic, span.source_id(), source, "inspect(incident)")
+                    crate::test_support::diagnostic_at_call(
+                        &provider,
+                        diagnostic,
+                        span.source_id(),
+                        source,
+                        "inspect(incident)",
+                    )
                 })
             }),
         "{diagnostics:?}"
@@ -3098,12 +3104,13 @@ fn imported_address_store_keeps_destination_initialization_independent_of_the_po
 
         if !valid {
             let caller = crate::test_support::source_function_body_key(&consumer, "caller");
-            let source_id = caller.source().syntax().source_id();
+            let source_id = caller.source().source_id();
 
             assert!(
                 diagnostics.iter().any(|diagnostic| {
                     diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven
                         && crate::test_support::diagnostic_at_call(
+                            &consumer,
                             diagnostic,
                             source_id,
                             &source,

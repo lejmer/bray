@@ -1,7 +1,9 @@
 mod analysis;
 mod declared;
+mod ends;
 mod handed;
 mod held;
+mod isolations;
 mod model;
 mod parts;
 mod places;
@@ -13,8 +15,8 @@ mod statics;
 
 pub use analysis::{BodyLoans, LoanAnalysis};
 pub use declared::{
-    BorrowRules, DeclaredInputs, DefaultBorrow, EndChanges, InputBorrows, InputPart, KeptParts, PlacedPart,
-    RequiredIsolation, SharedChanges, StaticPart, StoredBorrows,
+    BorrowRules, DeclaredInputs, DeclaredIsolation, DefaultBorrow, EndChanges, InputBorrows, InputPart, InputPath,
+    KeptParts, PlacedPart, SharedChanges, StaticPart, StoredBorrows,
 };
 pub(super) use model::Holder;
 pub use model::{Loan, LoanId, LoanOrigin};

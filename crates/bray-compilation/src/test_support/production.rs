@@ -109,6 +109,10 @@ impl FixtureCases {
     }
 
     /// Returns the source of a case as the compilation contains it.
+    pub(crate) fn compilation(&self) -> &Compilation {
+        &self.compilation
+    }
+
     pub(crate) fn source(&self, case: usize) -> &str {
         &self.sources[case]
     }

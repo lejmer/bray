@@ -7,8 +7,8 @@ use bray_diagnostics::{
 };
 use bray_source::SourceSpan;
 use bray_syntax::{
-    EnsuresClauseSyntax, ExecutesClauseSyntax, SyntaxKind, SyntaxNodeView, SyntaxWalkControl, SyntaxWalkEvent,
-    walk_direct_child_nodes, walk_syntax_node,
+    EnsuresClauseSyntax, ExecutesClauseSyntax, SourceSyntaxNode, SyntaxKind, SyntaxNodeView, SyntaxWalkControl,
+    SyntaxWalkEvent, walk_direct_child_nodes, walk_syntax_node,
 };
 
 use super::{DeclaredExecutionProperty, ExecutionDeclaration, ExecutionDomain, ExecutionProperty};
@@ -59,15 +59,11 @@ pub fn declared_execution_properties(
                 SyntaxKind::BorrowsClause | SyntaxKind::WritesClause
                     if !domain.guards.is_empty() || !domain.static_guards.is_empty() =>
                 {
-                    domain
-                        .access_clause
-                        .get_or_insert(SourceSpan::new(node.source().source_id(), node.range()));
+                    domain.access_clause.get_or_insert(node.source().span(node.range()));
                 }
                 // The signature or the callable type states these clauses.
                 SyntaxKind::WritesClause => {
-                    result
-                        .write_set
-                        .get_or_insert(SourceSpan::new(node.source().source_id(), node.range()));
+                    result.write_set.get_or_insert(node.source().span(node.range()));
                 }
                 // A static guard holds for some generic arguments, so its group's promises hold only for those.
                 SyntaxKind::WhenClause if static_groups.contains(&anchor) => {
@@ -145,14 +141,12 @@ pub fn declared_execution_properties(
 
 /// Returns where an `ensures(...)` clause states an entry that is an assertion as a whole.
 fn asserted_entries(clause: SyntaxNodeView<'_>) -> impl Iterator<Item = SourceSpan> {
-    let source = clause.source().source_id();
-
     clause
         .cast::<EnsuresClauseSyntax>()
         .into_iter()
         .flat_map(|clause| clause.expressions().collect::<Vec<_>>())
         .filter_map(|entry| entry.primary_expression()?.assertion_expressions().next())
-        .map(move |assertion| SourceSpan::new(source, assertion.range()))
+        .map(|assertion| assertion.source().span(assertion.range()))
 }
 
 /// Returns where a declaration, a lambda or a callable type states `const`.
@@ -164,7 +158,7 @@ fn const_modifier(declaration: SyntaxNodeView<'_>) -> Option<SourceSpan> {
             modifier = child
                 .tokens()
                 .find(|token| token.kind() == SyntaxKind::ConstKeyword)
-                .map(|token| SourceSpan::new(child.source().source_id(), token.range()));
+                .map(|token| child.source().span(token.range()));
         }
 
         SyntaxWalkControl::SkipChildren
@@ -197,7 +191,7 @@ fn read_properties(
 
     for syntax in clause.properties() {
         let token = syntax.identifier_token();
-        let source = SourceSpan::new(node.source().source_id(), token.range());
+        let source = node.source().span(token.range());
         let name = token.text(node.source().text()).unwrap_or_default();
 
         match ExecutionProperty::from_name(name) {

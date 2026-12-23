@@ -324,7 +324,15 @@ Terms of their own name the storage that each place lies in. A write changes wha
 what is known about two places stays known. Only a body that states or needs such a condition computes these terms.
 What a value may reach comes from its loans. A loan proves that a value may lead somewhere, and a missing loan proves
 nothing, because a function that borrows from no input can still return a borrow. `isolated` therefore holds only for
-storage of the body itself, for the target of an exclusive borrow, or because the declaration requires it as well.
+storage of the body itself, for the target of an exclusive borrow, or because something states it: the declaration
+requires it, or a call before promises it. A value can take its parts from several places, so each part that can hold a
+borrow needs its own evidence. Terms don't show what other code stores in guarded storage or behind a raw pointer, so
+such a store ends what is stated about a value that leads there.
+
+An `isolated` postcondition promises what holds after the call, also about what was stored before it. A caller can
+therefore use it as proof, and the body has to prove it wherever it completes. It is about the inputs that the caller
+passed, so both of its paths have to lead there where they led at the start. The check of the loans alone would only
+show that the body itself stores no such borrow.
 
 A type's requirements are both premises and obligations. A proof may assume them of any value that a condition mentions,
 as long as the body didn't make that value or change a part of it. A value that the body makes or changes owes them

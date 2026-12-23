@@ -18,7 +18,7 @@ use bray_symbols::{
 };
 
 use super::super::Compilation;
-use super::borrows::{called, declared_callee};
+use super::callees::{called, declared_callee};
 use super::clauses::source_span;
 use super::declared_inputs::{CalleeSource, called_value};
 use super::elaboration::BodyAnalysis;
@@ -384,7 +384,7 @@ impl Compilation {
             limits.push(EntryLimit {
                 entry: domain.entry,
                 clauses: signature.value().clauses().narrowed_by(&domain.clauses),
-                source: source_span(key.source().syntax()),
+                source: source_span(key.source()),
             });
         }
 

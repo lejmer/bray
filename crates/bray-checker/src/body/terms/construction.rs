@@ -2,15 +2,15 @@ use std::sync::Arc;
 
 use bray_bound_tree::{ConstructionInputId, ConstructionTarget, ConversionTarget, StorageProjection};
 use bray_ir::{
-    MirAggregate, MirAggregateKind, MirConstruction, MirOperand, MirOperation, MirOperationKind, MirPlace,
-    MirStorageKind, MirValueId,
+    MirAggregate, MirAggregateKind, MirConstruction, MirConstructionInput, MirOperand, MirOperation, MirOperationKind,
+    MirPlace, MirStorageKind, MirValueId,
 };
 use bray_symbols::{SymbolOrdinal, TypeData, TypeId};
 
 use super::analysis::{Reading, TermAnalysis, TermState};
 use super::names::BodyValueName;
 use crate::body::loans::is_behind_reference;
-use crate::execution_guarantees::parts::with_elements;
+use crate::execution_guarantees::parts::{ELEMENTS, with_elements};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// Returns the parts of the value that an operation creates.
@@ -36,6 +36,37 @@ pub(in crate::body) fn created_parts(operation: &MirOperation) -> Vec<StoragePro
             vec![StorageProjection::NullableValue]
         }
         _ => Vec::new(),
+    }
+}
+
+/// Returns the operands that an operation creates a value from, each with the part of the value that holds it when terms
+/// can name it, or `None` for an operation that creates no value from its operands.
+pub(in crate::body) fn created_from(operation: &MirOperation) -> Option<Vec<(Option<StorageProjection>, &MirOperand)>> {
+    match operation.kind() {
+        MirOperationKind::Construct(construction) => {
+            let target = construction.target();
+
+            let part = |input: &MirConstructionInput| match target {
+                ConstructionTarget::TypeForm { .. } => (input.ordinal() == 0).then_some(StorageProjection::OwnedTarget),
+                _ => constructed_part(target, input.input()),
+            };
+
+            Some(construction.inputs().iter().map(|input| (part(input), input.value())).collect())
+        }
+        MirOperationKind::Aggregate(aggregate) if aggregate.kind() == MirAggregateKind::RepeatedArray => {
+            Some(aggregate.operands().iter().map(|operand| (Some(ELEMENTS), operand)).collect())
+        }
+        MirOperationKind::Aggregate(aggregate) => {
+            let part = aggregate_part(aggregate.kind());
+            let operands = (0..).zip(aggregate.operands());
+
+            Some(
+                operands
+                    .map(|(position, operand)| (part.map(|part| part(position)), operand))
+                    .collect(),
+            )
+        }
+        _ => None,
     }
 }
 

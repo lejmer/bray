@@ -9,7 +9,7 @@ use crate::{RenderedDiagnostic, RenderedDiagnosticNoteKind};
 
 #[test]
 fn renderer_renders_labels_with_spans_styles_and_typed_args() {
-    let span = SourceSpan::new(SourceId::new(1), TextRange::new(TextSize::new(3), TextSize::new(4)));
+    let span = SourceSpan::from_text(SourceId::new(1), TextRange::new(TextSize::new(3), TextSize::new(4)));
 
     let label = DiagnosticLabel::primary(DiagnosticLabelKind::InvalidCharacter, span).with_arg(DiagnosticArg::new(
         DiagnosticArgName::Character,

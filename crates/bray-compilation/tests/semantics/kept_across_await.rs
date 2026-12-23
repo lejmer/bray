@@ -16,16 +16,16 @@ const DECLARATIONS: &str = r#"
 fn kept_values(body: &str) -> Vec<(isize, isize)> {
     let source = format!("module app;\nusing core.memory;{DECLARATIONS}\n{body}");
     let first = isize::try_from(source.matches('\n').count() - body.matches('\n').count()).expect("fits");
+    let compilation = compilation(&source);
 
     let line = |span: bray_source::SourceSpan| {
-        let start = usize::try_from(span.range().start().bytes()).expect("a source offset fits");
+        let start = usize::try_from(compilation.text_span(span).start().bytes()).expect("a source offset fits");
 
         isize::try_from(source[..start].matches('\n').count()).expect("fits") + 1 - first
     };
 
-    let diagnostics = compilation(&source).check_diagnostics().clone();
-
-    let errors = diagnostics
+    let errors = compilation
+        .check_diagnostics()
         .iter()
         .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
         .collect::<Vec<_>>();
@@ -346,7 +346,7 @@ fn a_kept_loop_cursor_is_named_by_its_type() {
         .and_then(|diagnostic| diagnostic.primary_span())
         .expect("the cursor's error points at the source");
 
-    let start = usize::try_from(cursor.range().start().bytes()).expect("a source offset fits");
+    let start = usize::try_from(application.text_span(cursor).start().bytes()).expect("a source offset fits");
 
     assert!(source[start..].starts_with("owners {"), "{}", &source[start..]);
 

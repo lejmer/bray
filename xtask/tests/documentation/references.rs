@@ -92,6 +92,7 @@ fn first_error(source: &str, error: FormatTextError) -> String {
 
     let line = first
         .primary_span()
+        .and_then(|span| span.text())
         .and_then(|span| span.range().to_usize_range())
         .map(|range| {
             source[..range.start].lines().last().unwrap_or_default().to_owned()

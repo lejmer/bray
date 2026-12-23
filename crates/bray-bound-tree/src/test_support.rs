@@ -14,7 +14,7 @@ use bray_syntax::{
 
 use crate::{
     BoundBlock, BoundBlockItem, BoundCallableBody, BoundErrorExpression, BoundExpression, BoundExpressionId,
-    BoundNodeOrigin, BoundSourceAnchor, BoundTreeBuilder, BoundUnit, BoundUnitId, BoundUnitKey, BoundUnitRoot,
+    BoundNodeOrigin, BoundTreeBuilder, BoundUnit, BoundUnitId, BoundUnitKey, BoundUnitRoot,
 };
 
 pub(crate) use crate::testing::push_expression;
@@ -48,11 +48,7 @@ pub(crate) fn semantic_values() -> SemanticValueStore {
     store
 }
 
-pub(crate) fn source_anchor() -> BoundSourceAnchor {
-    source_anchor_with_version(1)
-}
-
-pub(crate) fn source_anchor_with_version(version: u64) -> BoundSourceAnchor {
+pub(crate) fn source_anchor() -> SyntaxAnchor {
     let snapshot = match test_source() {
         Ok(snapshot) => snapshot,
         Err(error) => panic!("test source must fit in the source range representation: {error:?}"),
@@ -64,7 +60,7 @@ pub(crate) fn source_anchor_with_version(version: u64) -> BoundSourceAnchor {
 
     assert!(declarations.diagnostics().is_empty());
 
-    BoundSourceAnchor::new(module_anchor(declarations.chunk()), SourceVersion::new(version))
+    module_anchor(declarations.chunk())
 }
 
 pub(crate) fn symbol_key(kind: SymbolKind, declaration: u32) -> SymbolKey {
@@ -122,19 +118,14 @@ pub(crate) fn expression_unit(
     let region = LocalSymbolRegionId::new(unit.raw());
 
     let Some(region_key) =
-        LocalSymbolRegionKey::try_new(owner, LocalSymbolRegionRole::CallableBody, [key.source().syntax()], None)
+        LocalSymbolRegionKey::try_new(owner, LocalSymbolRegionRole::CallableBody, [key.source()], None)
     else {
         panic!("callable test key must form a local symbol region");
     };
 
     let mut symbols = LocalSymbolSnapshotBuilder::new(region, region_key);
 
-    if let Err(error) = symbols.push_scope(
-        None,
-        LocalScopeBoundary::Root,
-        key.source().syntax(),
-        key.source().syntax().full_range().start(),
-    ) {
+    if let Err(error) = symbols.push_scope(None, LocalScopeBoundary::Root, key.source()) {
         panic!("test root scope must validate: {error:?}");
     }
 

@@ -24,8 +24,11 @@ expressions, default values and contract clauses.
 Bodies do not nest. A lambda, or a declaration inside a block, belongs to the body around it. The number of bodies in a
 source therefore changes only when its surface changes.
 
-The surface and each body are the inputs of semantic work. Their content is their tokens in order, without trivia. A
-comment or a different indentation changes no input. An edit in one body changes the content of that body alone.
+The surface and each body are the inputs of semantic work. An edit in one body changes the content of that body alone.
+Comments and spaces between declarations belong to no input. Inside a signature or a body they count, because a message
+can quote the text there.
+
+An input with a syntax error never moves to the next snapshot, because the error names a place in the text.
 
 Consumers of the surface receive a tree in which every body is hollow. A hollow body keeps its kind and its extent but
 has no children. A consumer cannot read a body by accident, so the recorded dependencies are complete by construction
@@ -84,9 +87,10 @@ A snapshot holds the results that were valid when it was created and those that 
 invalidates are dropped with the last snapshot that uses them. The new snapshot keeps no reference to the previous one.
 Unit numbers of units that no longer exist are dropped in the same step.
 
-The semantic value store grows by interning and is shared along a chain. A chain ends when the store or the unit numbers
-reach their limit, and the next snapshot starts without reused results. Memory is bounded by the size of the product and
-this limit, not by the number of edits.
+The semantic value store grows by interning and is shared along a chain, so values stay in it after the results that
+created them are dropped. A chain therefore ends when its updates have dropped many times more results than it holds. The
+next snapshot starts without reused results. The work of the edits before it is much larger than the work of this fresh
+start. Memory is bounded by the size of the product, not by the number of edits.
 
 ## Evidence
 

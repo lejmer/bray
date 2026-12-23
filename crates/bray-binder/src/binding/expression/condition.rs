@@ -154,12 +154,10 @@ impl ExpressionBinder {
             return Ok((self.bind_expression(binder, scope, syntax)?, scope));
         };
 
-        let body_scope = binder.unit_mut().push_scope(
-            scope,
-            LocalScopeBoundary::PatternArm,
-            SyntaxAnchor::from_node(syntax),
-            syntax.full_range().start(),
-        )?;
+        let body_scope =
+            binder
+                .unit_mut()
+                .push_scope(scope, LocalScopeBoundary::PatternArm, SyntaxAnchor::from_node(syntax))?;
 
         let condition = self.bind_pattern_condition(binder, scope, body_scope, syntax)?;
 

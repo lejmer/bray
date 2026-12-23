@@ -45,7 +45,7 @@ pub(crate) use key::{
     OptimizedMirQueryKey, RuntimeNativeIndexQueryIdentity, SymbolQueryKey,
 };
 pub(crate) use priority::QueryPriorityDemand;
-pub(crate) use records::FactNumber;
+pub(crate) use records::{FactNumber, SourceEdit};
 #[cfg(test)]
 pub(crate) use runtime::FactEvaluationTestObserver;
 pub(crate) use runtime::{

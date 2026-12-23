@@ -104,7 +104,7 @@ impl ExpressionBinder {
 
         let source = syntax.source();
         let root = root.expect("a path that starts with `old` has its name");
-        let span = SourceSpan::new(source.source_id(), root.range());
+        let span = source.span(root.range());
         let mut member = None;
 
         walk_direct_child_nodes(syntax, |operation| {
@@ -206,7 +206,7 @@ impl ExpressionBinder {
         };
 
         let text = source.text_slice(path.range()).expect("a syntax range lies in its source");
-        let span = SourceSpan::new(source.source_id(), syntax.range());
+        let span = source.span(syntax.range());
 
         let path =
             DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, DiagnosticSnippet::of(&PathFromOld(text)));

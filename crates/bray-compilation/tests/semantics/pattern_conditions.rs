@@ -225,7 +225,7 @@ fn pattern_conditions_binding_diagnostics_point_to_the_introduced_name() {
             .next()
             .expect("fixture iterator must provide its expected item");
 
-        let span = diagnostic.primary_span().expect("fixture `primary_span` call must succeed");
+        let span = compilation.text_span(diagnostic.primary_span().expect("fixture `primary_span` call must succeed"));
 
         assert_eq!(
             span.start().bytes(),

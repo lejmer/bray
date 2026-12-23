@@ -11,7 +11,7 @@ use bray_diagnostics::{
     DiagnosticPatternMissingCase, DiagnosticPatternUnreachability, DiagnosticRelatedLocation,
     DiagnosticRelatedLocationKind, SeverityKind,
 };
-use bray_source::TextRange;
+use bray_source::StableRange;
 use bray_symbols::{
     AnySymbolId, ConstantValueId, ConstantValueKind, NamedTypeSymbolId, StructFieldTypeQuery, TypeData,
     UnionPayloadFieldTypeQuery, UnionVariantSymbolId,
@@ -291,7 +291,7 @@ where
     fn boolean_literal_value(
         &self,
         origin: BoundNodeOrigin,
-        range: TextRange,
+        range: StableRange,
     ) -> Result<Option<bool>, CheckerQueryError<C::UpstreamError>> {
         let source = self.request.source(origin.source_anchor());
 

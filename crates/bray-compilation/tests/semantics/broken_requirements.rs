@@ -1,6 +1,7 @@
-use bray_diagnostics::{DiagnosticKind, DiagnosticRelatedLocationKind};
+use bray_diagnostics::{Diagnostic, DiagnosticKind, DiagnosticRelatedLocationKind};
+use bray_source::SourceSpan;
 
-use crate::raw_memory_refinements::std_memory_diagnostics;
+use crate::raw_memory_refinements::std_memory_compilation;
 
 const HEADER: &str = r#"
 trusted module std.test;
@@ -105,7 +106,7 @@ trusted func bytes(pos pointer: DataPointer<Node>) -> DataPointer<u32>
 fn errors(functions: &str) -> Vec<(DiagnosticKind, String, Option<String>)> {
     let source = format!("{HEADER}{functions}");
 
-    errors_with(&source, |diagnostic, text| {
+    errors_with(&source, |diagnostic, slice| {
         let required_at = diagnostic
             .related_locations()
             .iter()
@@ -116,35 +117,41 @@ fn errors(functions: &str) -> Vec<(DiagnosticKind, String, Option<String>)> {
                         | DiagnosticRelatedLocationKind::TypeRequirementFailure
                 )
             })
-            .map(|related| slice(&source, related.span()));
+            .map(|related| slice(related.span()));
 
-        (diagnostic.kind(), text, required_at)
+        (diagnostic.kind(), primary(diagnostic, slice), required_at)
     })
 }
 
 /// Returns the kind and the source of each error in a module that uses the library's memory modules.
 pub(crate) fn located_errors(source: &str) -> Vec<(DiagnosticKind, String)> {
-    errors_with(source, |diagnostic, text| (diagnostic.kind(), text))
+    errors_with(source, |diagnostic, slice| (diagnostic.kind(), primary(diagnostic, slice)))
 }
 
-/// Describes each error in a module that uses the library's memory modules by the error and its source.
-fn errors_with<T>(source: &str, describe: impl Fn(&bray_diagnostics::Diagnostic, String) -> T) -> Vec<T> {
-    std_memory_diagnostics(source)
+/// Describes each error in a module that uses the library's memory modules. The second argument of `describe` returns the
+/// source of a span.
+fn errors_with<T>(source: &str, describe: impl Fn(&Diagnostic, &dyn Fn(SourceSpan) -> String) -> T) -> Vec<T> {
+    let compilation = std_memory_compilation(source);
+
+    let slice = |span| {
+        compilation
+            .text_span(span)
+            .range()
+            .slice_str(source)
+            .expect("the error lies in the test source")
+            .to_owned()
+    };
+
+    compilation
+        .check_diagnostics()
         .iter()
         .filter(|diagnostic| diagnostic.severity() == bray_diagnostics::SeverityKind::Error)
-        .map(|diagnostic| {
-            let span = diagnostic.primary_span().expect("the error has a source");
-
-            describe(diagnostic, slice(source, span))
-        })
+        .map(|diagnostic| describe(diagnostic, &slice))
         .collect()
 }
 
-fn slice(source: &str, span: bray_source::SourceSpan) -> String {
-    span.range()
-        .slice_str(source)
-        .expect("the error lies in the test source")
-        .to_owned()
+fn primary(diagnostic: &Diagnostic, slice: &dyn Fn(SourceSpan) -> String) -> String {
+    slice(diagnostic.primary_span().expect("the error has a source"))
 }
 
 /// Asserts that each function breaks what the type of a value requires, and reports the source that breaks it with the

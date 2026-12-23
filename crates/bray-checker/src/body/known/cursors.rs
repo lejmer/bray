@@ -1,6 +1,7 @@
 //! Whether a cursor gets closer to its end.
 
-use bray_bound_tree::{BoundOperator, BoundSourceAnchor, StorageProjection};
+use bray_bound_tree::{BoundOperator, StorageProjection};
+use bray_declarations::SyntaxAnchor;
 use bray_ir::{
     MirBlock, MirBlockId, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection,
     MirProjectionKind, MirStorageKind, MirTerminatorKind,
@@ -297,7 +298,7 @@ impl BodyPremises<'_> {
         &self,
         known: &KnownFacts,
         remaining: &RemainingFunction,
-    ) -> Option<BoundSourceAnchor> {
+    ) -> Option<SyntaxAnchor> {
         let receiver = self.inputs.first().expect("`next` has a receiver");
         let count_type = remaining.count_type(self.constants);
 

@@ -1165,7 +1165,7 @@ fn predicate_generator_runtime_checks_preserve_private_loop_state() {
     lowered_mir(&lowered);
 
     let key = checked
-        .declared_unit_keys_for_test()
+        .declared_unit_keys()
         .expect("predicate has a source unit")
         .into_iter()
         .find(|key| key.kind() == bray_bound_tree::BoundUnitKind::PredicateDefinition)

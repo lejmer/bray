@@ -22,7 +22,7 @@ pub(super) fn inspection_unit_key(
             InspectionMirUnitKey::Bound {
                 unit_kind: key.kind().as_str(),
                 owner: InspectionSymbolIdentity::from_symbol(symbols, owner),
-                source: InspectionSyntaxAnchor::from_anchor(sources, key.source().syntax()),
+                source: InspectionSyntaxAnchor::from_anchor(sources, key.source()),
             }
         }
         MirUnitKey::ExecutableHost(product) => InspectionMirUnitKey::ExecutableHost {
@@ -63,7 +63,7 @@ pub(super) fn inspection_source_origin(
             callable: InspectionSymbolIdentity::from_symbol(symbols, definition.symbol()),
         },
         MirSourceOrigin::Source(source) => InspectionMirSource::Source {
-            syntax: InspectionSyntaxAnchor::from_anchor(sources, source.syntax()),
+            syntax: InspectionSyntaxAnchor::from_anchor(sources, *source),
             synthesis: None,
         },
         MirSourceOrigin::ExecutableHost(product) => InspectionMirSource::ExecutableHost {
@@ -90,7 +90,7 @@ pub(super) fn inspection_source_anchor(
             callable: InspectionSymbolIdentity::from_symbol(symbols, definition.symbol()),
         },
         MirSourceAnchor::Source(origin) => InspectionMirSource::Source {
-            syntax: InspectionSyntaxAnchor::from_anchor(sources, origin.source_anchor().syntax()),
+            syntax: InspectionSyntaxAnchor::from_anchor(sources, origin.source_anchor()),
             synthesis: origin.synthesized_origin().map(|synthesis| InspectionMirSynthesis {
                 role: synthesis.role().as_str(),
                 ordinal: synthesis.ordinal().raw(),

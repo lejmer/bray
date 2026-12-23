@@ -1,7 +1,8 @@
 use bray_bound_tree::{
-    BoundSourceAnchor, EntryInput, StorageAccessId, StorageAccessPurpose, StorageAccessRoot, StorageIdentity,
-    StorageIdentityId, StoragePlan, StorageProjection,
+    EntryInput, StorageAccessId, StorageAccessPurpose, StorageAccessRoot, StorageIdentity, StorageIdentityId,
+    StoragePlan, StorageProjection,
 };
+use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
     DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
@@ -552,7 +553,7 @@ pub fn incomplete_end_diagnostics<C: CheckerRequestContext + ?Sized>(
 }
 
 /// Returns the source of the operation that makes a body reject something.
-fn origin_source(storage: &StoragePlan, origin: RejectionOrigin) -> BoundSourceAnchor {
+fn origin_source(storage: &StoragePlan, origin: RejectionOrigin) -> SyntaxAnchor {
     match origin {
         RejectionOrigin::Access(access) => storage.access(access).expect("a move keeps its planned access").source(),
         RejectionOrigin::Source(source) => source,

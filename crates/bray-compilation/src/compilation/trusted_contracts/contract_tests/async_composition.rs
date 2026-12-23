@@ -9,14 +9,12 @@ fn async_ownership_composition_checks_real_source_transitions() {
     let compilation =
         crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), source);
 
-    let source_id = source_function_body_key(&compilation, "main").source().syntax().source_id();
+    let source_id = source_function_body_key(&compilation, "main").source().source_id();
 
-    let keys = compilation
-        .declared_unit_keys_for_test()
-        .expect("composition units are declared");
+    let keys = compilation.declared_unit_keys().expect("composition units are declared");
 
     for key in keys.iter().filter(|key| {
-        key.kind() == bray_bound_tree::BoundUnitKind::CallableBody && key.source().syntax().source_id() == source_id
+        key.kind() == bray_bound_tree::BoundUnitKind::CallableBody && key.source().source_id() == source_id
     }) {
         let properties = crate::test_support::declaration_diagnostics(&compilation, &key.clone());
 

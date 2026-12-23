@@ -15,13 +15,13 @@ pub enum BindingError<Upstream = std::convert::Infallible> {
     DependencyUnavailable,
     /// The exact source construct selected for a dependent bound unit is unavailable.
     MissingSyntax {
-        /// The exact versioned source construct that could not be recovered.
-        source: bray_bound_tree::BoundSourceAnchor,
+        /// The exact source construct that could not be recovered.
+        source: bray_declarations::SyntaxAnchor,
     },
     /// The expected dependent unit owner or a known related owner record is absent.
     MissingOwner {
-        /// The exact versioned source construct being bound.
-        source: bray_bound_tree::BoundSourceAnchor,
+        /// The exact source construct being bound.
+        source: bray_declarations::SyntaxAnchor,
         /// The stable identity expected to resolve as the unit owner.
         owner: bray_symbols::SymbolKey,
         /// A resolved related symbol whose record or owner relationship is absent, when known.
@@ -29,15 +29,15 @@ pub enum BindingError<Upstream = std::convert::Infallible> {
     },
     /// A resolved dependent unit owner has no containing logical module.
     MissingModule {
-        /// The exact versioned source construct being bound.
-        source: bray_bound_tree::BoundSourceAnchor,
+        /// The exact source construct being bound.
+        source: bray_declarations::SyntaxAnchor,
         /// The resolved owner whose containing module is absent.
         owner: bray_symbols::AnySymbolId,
     },
     /// A surface symbol supplied to a dependent bound unit has no valid local lookup name.
     InvalidSurfaceName {
-        /// The exact versioned source construct being bound.
-        source: bray_bound_tree::BoundSourceAnchor,
+        /// The exact source construct being bound.
+        source: bray_declarations::SyntaxAnchor,
         /// The surface symbol whose name violates the lookup contract.
         symbol: bray_symbols::AnySymbolId,
     },
@@ -67,8 +67,8 @@ pub enum BindingError<Upstream = std::convert::Infallible> {
     UnresolvedTypeTemplate,
     /// A requested transient unit category is incompatible with its resolved owner.
     InvalidUnitKey {
-        /// The exact versioned source construct selected for the unit.
-        source: bray_bound_tree::BoundSourceAnchor,
+        /// The exact source construct selected for the unit.
+        source: bray_declarations::SyntaxAnchor,
         /// The resolved surface owner rejected by the unit category.
         owner: bray_symbols::AnySymbolId,
     },
@@ -350,7 +350,7 @@ mod tests {
     fn detailed_callable_and_import_failures_survive_upstream_widening() {
         let callable = CallableSymbolId::Function(FunctionSymbolId::from_symbol_id(SymbolId::new(17)));
 
-        let source = fixture().key.source().syntax();
+        let source = fixture().key.source();
 
         let callable_error =
             BindingError::CallableParameterCountMismatch { source, callable, syntax_count: 2, symbol_count: 3 };

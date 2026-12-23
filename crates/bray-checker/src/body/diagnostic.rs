@@ -1,9 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundMemberSelector, BoundReferenceTarget, BoundSourceAnchor,
-    BoundStructuredExpressionKind, CheckedSemanticSelections, IndexTarget, SelectedOperation, SemanticSelection,
+    BoundExpression, BoundExpressionId, BoundMemberSelector, BoundReferenceTarget, BoundStructuredExpressionKind,
+    CheckedSemanticSelections, IndexTarget, SelectedOperation, SemanticSelection,
 };
+use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticBag, DiagnosticCondition,
     DiagnosticContractObligation, DiagnosticContractObligationKind, DiagnosticExecutionProofFailure,
@@ -12,7 +13,7 @@ use bray_diagnostics::{
     DiagnosticType, DiagnosticWitnessTransfer, SeverityKind,
 };
 use bray_ir::MirRequiredProof;
-use bray_source::{SourceSpan, TextRange, TextSize};
+use bray_source::SourceSpan;
 use bray_symbols::{AnySymbolId, CallableInstanceData, ConstantTermId, PredicateDomain, TypeId};
 use bray_syntax::SyntaxKind;
 
@@ -28,7 +29,7 @@ use crate::{CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 pub fn call_obligation<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     selections: &CheckedSemanticSelections,
-    source: BoundSourceAnchor,
+    source: SyntaxAnchor,
     callable: Option<CallableInstanceData>,
     kind: DiagnosticContractObligationKind,
     condition: Option<ConstantTermId>,
@@ -145,7 +146,7 @@ pub fn unproven_requirement_diagnostics<C: CheckerRequestContext + ?Sized>(
             if let Some(anchor) = request.symbols().declaration_syntax_anchor(callable) {
                 diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
                     DiagnosticRelatedLocationKind::RequirementOrigin,
-                    request.source_syntax(anchor).span(),
+                    request.source(anchor).span(),
                 ));
             }
         }
@@ -185,8 +186,8 @@ pub fn missing_proof_diagnostics<C: CheckerRequestContext + ?Sized>(
                     expected => expected,
                 };
 
-                let anchor = request.unit().key().source().syntax();
-                let span = SourceSpan::new(anchor.source_id(), anchor.range());
+                let anchor = request.unit().key().source();
+                let span = anchor.span();
 
                 let name = request
                     .containing_callable()
@@ -298,7 +299,7 @@ pub fn unfollowed_requirement_diagnostics<C: CheckerRequestContext + ?Sized>(
         if let Some(anchor) = request.symbols().declaration_syntax_anchor(declaration) {
             diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
                 DiagnosticRelatedLocationKind::RequirementOrigin,
-                request.source_syntax(anchor).span(),
+                request.source(anchor).span(),
             ));
         }
 
@@ -388,7 +389,7 @@ pub fn unproven_postcondition_diagnostics<C: CheckerRequestContext + ?Sized>(
 fn with_evidence_ends<'a, C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     diagnostic: Diagnostic,
-    ends: impl IntoIterator<Item = &'a BoundSourceAnchor>,
+    ends: impl IntoIterator<Item = &'a SyntaxAnchor>,
 ) -> Diagnostic {
     ends.into_iter().fold(diagnostic, |diagnostic, end| {
         diagnostic.with_related_location(DiagnosticRelatedLocation::new(
@@ -399,23 +400,17 @@ fn with_evidence_ends<'a, C: CheckerRequestContext + ?Sized>(
 }
 
 /// Returns the source of a completion. A body that runs off its end completes at its closing brace.
-pub(super) fn completion_span<C: CheckerRequestContext + ?Sized>(context: &C, source: BoundSourceAnchor) -> SourceSpan {
-    let span = context.source(source).span();
+pub(super) fn completion_span<C: CheckerRequestContext + ?Sized>(context: &C, source: SyntaxAnchor) -> SourceSpan {
+    let block = context.source(source);
 
-    if !matches!(
-        source.syntax().syntax_kind(),
+    if matches!(
+        source.syntax_kind(),
         SyntaxKind::CallableBodyBlockExpression | SyntaxKind::BlockExpression | SyntaxKind::DestructorMemberDeclaration
     ) {
-        return span;
+        block.closing_brace()
+    } else {
+        block.span()
     }
-
-    let end = span.range().end();
-
-    let brace = end
-        .checked_sub(TextSize::new(1))
-        .expect("the block of a checked body ends with a brace");
-
-    SourceSpan::new(span.source_id(), TextRange::new(brace, end))
 }
 
 /// Creates the error for a postcondition that mentions an input of its body, although the body changes or moves it.
@@ -435,7 +430,7 @@ pub fn changed_input_diagnostic(
 /// Returns what the generator iteration at a source iterates over.
 fn iterated_expression<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
-    source: BoundSourceAnchor,
+    source: SyntaxAnchor,
 ) -> BoundExpressionId {
     let iterated = request
         .unit()
@@ -455,7 +450,7 @@ fn iterated_expression<C: CheckerRequestContext + ?Sized>(
 pub(super) fn invocation<'a, C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     selections: &'a CheckedSemanticSelections,
-    source: BoundSourceAnchor,
+    source: SyntaxAnchor,
 ) -> Option<(BoundExpressionId, &'a SemanticSelection)> {
     request
         .unit()
@@ -562,7 +557,7 @@ fn inputs<C: CheckerRequestContext + ?Sized>(
 fn raw_place_inputs<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     selections: &CheckedSemanticSelections,
-    source: BoundSourceAnchor,
+    source: SyntaxAnchor,
     callable: CallableInstanceData,
 ) -> CheckerQueryResult<(Inputs, Inputs), C::UpstreamError> {
     let (parameters, receiver) = request

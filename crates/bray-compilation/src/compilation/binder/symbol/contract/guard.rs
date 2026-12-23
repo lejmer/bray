@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_binder::{BindingError, BindingQueryContext, BindingQueryError, BoundUnitBindingError, BoundUnitComputation};
-use bray_bound_tree::{BoundExpression, BoundReferenceTarget, BoundSourceAnchor, BoundUnitKey, BoundUnitKind};
+use bray_bound_tree::{BoundExpression, BoundReferenceTarget, BoundUnitKey, BoundUnitKind};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
@@ -36,7 +36,7 @@ pub(in crate::compilation) type StaticGuardGroup = Vec<(SyntaxAnchor, CheckedCon
 #[derive(Clone, Copy)]
 pub(in crate::compilation) struct ContractOwner {
     declaration: AnySymbolId,
-    header: Option<BoundSourceAnchor>,
+    header: Option<SyntaxAnchor>,
 }
 
 impl ContractOwner {
@@ -45,7 +45,7 @@ impl ContractOwner {
     }
 
     /// Returns the owner of the contract of the lambda or the callable type at `header`.
-    pub(in crate::compilation) const fn callable_type(declaration: AnySymbolId, header: BoundSourceAnchor) -> Self {
+    pub(in crate::compilation) const fn callable_type(declaration: AnySymbolId, header: SyntaxAnchor) -> Self {
         Self { declaration, header: Some(header) }
     }
 
@@ -70,7 +70,7 @@ impl ContractOwner {
         consume: impl FnOnce(SyntaxNodeView<'_>) -> BindingQueryResult<R>,
     ) -> BindingQueryResult<R> {
         match self.header {
-            Some(header) => consume(syntax_node_for_anchor(context, header.syntax())?),
+            Some(header) => consume(syntax_node_for_anchor(context, header)?),
             None => with_declaration_root(context, self.declaration, consume),
         }
     }
@@ -92,12 +92,10 @@ impl ContractOwner {
             .cloned()
             .expect("a declaration with a contract in source has a key");
 
-        let source = context.compilation().bound_source(clause).map_err(binder_error)?;
-
         match self.header {
-            Some(header) => Ok(BoundUnitKey::callable_type_clause(owner, header, source)),
-            None => BoundUnitKey::contract_clause(owner, source).ok_or(BindingQueryError::Binding(
-                BindingError::InvalidUnitKey { source, owner: self.declaration },
+            Some(header) => Ok(BoundUnitKey::callable_type_clause(owner, header, clause)),
+            None => BoundUnitKey::contract_clause(owner, clause).ok_or(BindingQueryError::Binding(
+                BindingError::InvalidUnitKey { source: clause, owner: self.declaration },
             )),
         }
     }
@@ -189,7 +187,7 @@ pub(in crate::compilation) fn enclosing_static_guards(
     key: &BoundUnitKey,
 ) -> BindingQueryResult<Vec<CheckedConstraintKind>> {
     let owner = ContractOwner::of_unit(context, key);
-    let clause = key.source().syntax();
+    let clause = key.source();
 
     owner.with_root(context, |root| {
         let mut conditions = Vec::new();
@@ -371,7 +369,10 @@ pub(in crate::compilation) fn type_guard_errors(
     context: &CompilationBindingContext<'_>,
     key: &BoundUnitKey,
 ) -> BindingQueryResult<Option<DiagnosticBag>> {
-    let Some(group) = key.source().syntax().find_descendant::<WhenClauseSyntax>(context.syntax()) else {
+    let Some(group) = key
+        .source()
+        .find_descendant::<WhenClauseSyntax>(|anchor| context.syntax(anchor))
+    else {
         return Ok(None);
     };
 

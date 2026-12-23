@@ -79,12 +79,18 @@ fn bootstrap_host_access_requires_owner_bound_acquisition_evidence() {
             };
 
             let caller = crate::test_support::source_function_body_key(&compilation, "caller");
-            let source_id = caller.source().syntax().source_id();
+            let source_id = caller.source().source_id();
 
             assert!(
                 diagnostics
                     .by_kind(DiagnosticKind::CheckingTrustedObligationNotProven)
-                    .any(|diagnostic| crate::test_support::diagnostic_at_call(diagnostic, source_id, &source, site)),
+                    .any(|diagnostic| crate::test_support::diagnostic_at_call(
+                        &compilation,
+                        diagnostic,
+                        source_id,
+                        &source,
+                        site
+                    )),
                 "{body}: {diagnostics:#?}"
             );
         }

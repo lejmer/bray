@@ -5,7 +5,6 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
     DiagnosticSelectionKind, SeverityKind,
 };
-use bray_source::SourceSpan;
 use bray_symbols::{TypeAssociatedLifecycleSlot, TypeData, TypeId};
 
 use super::super::{Compilation, binder::CompilationBindingContext};
@@ -145,8 +144,8 @@ impl Compilation {
         diagnostics: &mut DiagnosticBag,
     ) -> Result<(), FactQueryError> {
         let context = self.checker_context_for(unit.key(), cancellation)?;
-        let anchor = expression.origin().source_anchor().syntax();
-        let span = SourceSpan::new(anchor.source_id(), anchor.range());
+        let anchor = expression.origin().source_anchor();
+        let span = anchor.span();
 
         diagnostics.add(
             Diagnostic::new(DiagnosticKind::CheckingIncompatibleExpressionType, SeverityKind::Error)
@@ -162,8 +161,8 @@ impl Compilation {
 }
 
 fn scoped_selection_diagnostic(expression: &BoundStructuredExpression, kind: DiagnosticSelectionKind) -> Diagnostic {
-    let anchor = expression.origin().source_anchor().syntax();
-    let span = SourceSpan::new(anchor.source_id(), anchor.range());
+    let anchor = expression.origin().source_anchor();
+    let span = anchor.span();
 
     Diagnostic::new(DiagnosticKind::CheckingNoApplicableCandidate, SeverityKind::Error)
         .with_primary_span(span)

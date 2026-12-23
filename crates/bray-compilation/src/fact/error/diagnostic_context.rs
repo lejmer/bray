@@ -3,6 +3,7 @@ use std::hash::Hash;
 
 use bray_base::StableDigestHasher;
 use bray_diagnostics::{DiagnosticFailureField, DiagnosticFailureValue, DiagnosticName, DiagnosticNameSource};
+use bray_source::StableRange;
 
 pub(crate) fn key_field(name: &'static str, value: &'static str) -> DiagnosticFailureField {
     DiagnosticFailureField::new(name, DiagnosticFailureValue::Key(value))
@@ -73,6 +74,18 @@ pub(crate) fn natural(value: usize) -> u128 {
 
 pub(crate) fn count_field(name: &'static str, value: u64) -> DiagnosticFailureField {
     DiagnosticFailureField::new(name, DiagnosticFailureValue::Count(value))
+}
+
+/// Names a place in a source by the region and the offset of its start and its end.
+pub(crate) fn range_field(name: &'static str, range: StableRange) -> DiagnosticFailureField {
+    let positions = [range.start(), range.end()];
+
+    natural_list_field(
+        name,
+        positions
+            .into_iter()
+            .flat_map(|position| [position.region(), position.offset()].map(u128::from)),
+    )
 }
 
 pub(crate) fn boolean_field(name: &'static str, value: bool) -> DiagnosticFailureField {

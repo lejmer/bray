@@ -9,7 +9,8 @@ use bray_symbols::{NamedTypeSymbolId, SelfTypeContext, TypeData, TypeId};
 
 use super::super::Compilation;
 use super::super::substitution::open_named_type;
-use super::borrows::{TypeContents, declared_calls};
+use super::borrows::TypeContents;
+use super::callees::declared_calls;
 use super::declared_inputs::raw_pointer_target;
 use super::limited::BodyScope;
 use crate::fact::{CancellationToken, FactQueryError};

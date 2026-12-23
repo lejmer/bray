@@ -4,6 +4,7 @@ use std::sync::Arc;
 use bray_declarations::{
     ContainerId, ContainerKind, DeclarationId, DeclarationKind, DeclarationRecord, DeclarationSurface, DeclarationTable,
 };
+use bray_source::SourceId;
 use bray_syntax::SyntaxKind;
 use bray_syntax::SyntaxTree;
 
@@ -23,10 +24,10 @@ use crate::{
     UnionPayloadDefaultProviderSymbolId,
 };
 
-pub(crate) fn build_source_symbol_graph(
+pub(crate) fn build_source_symbol_graph<'syntax>(
     package_identity: PackageIdentity,
     declarations: &DeclarationTable,
-    syntax: &SyntaxTree,
+    syntax: impl Fn(SourceId) -> &'syntax SyntaxTree,
     compiler_known: Arc<CompilerKnownSymbolProvider>,
 ) -> Result<SymbolGraph, SymbolGraphBuildError> {
     let mut allocator = SymbolIdAllocator::starting_at(compiler_known.next_symbol_index());
@@ -48,7 +49,7 @@ pub(crate) fn build_source_symbol_graph(
     crate::inference::push_inferred_implementation_parameters(
         &mut graph,
         declarations,
-        syntax,
+        &syntax,
         &roots.module_owners,
         &source_identities,
         &mut allocator,

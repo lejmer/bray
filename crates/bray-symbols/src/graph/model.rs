@@ -121,18 +121,19 @@ macro_rules! define_symbol_graph {
                 Self::build_source_with_provider(
                     package_identity,
                     declarations,
-                    syntax,
+                    |_| syntax,
                     compiler_known,
                 )
             }
 
             /// Constructs one source symbol graph from a canonical compiler-known provider.
             ///
-            /// `declarations` and `syntax` must describe the same immutable source snapshot.
-            pub fn build_source_with_provider(
+            /// `syntax` returns the tree that resolves the declarations of a source. It must describe the same source
+            /// snapshot as `declarations`.
+            pub fn build_source_with_provider<'syntax>(
                 package_identity: PackageIdentity,
                 declarations: &bray_declarations::DeclarationTable,
-                syntax: &SyntaxTree,
+                syntax: impl Fn(bray_source::SourceId) -> &'syntax SyntaxTree,
                 compiler_known: Arc<CompilerKnownSymbolProvider>,
             ) -> Result<Self, SymbolGraphBuildError> {
                 crate::build::build_source_symbol_graph(

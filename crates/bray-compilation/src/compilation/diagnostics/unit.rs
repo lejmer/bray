@@ -10,7 +10,6 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticEmissionEvaluationFailure, DiagnosticEmissionFailure,
     DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
 };
-use bray_source::SourceSpan;
 use bray_symbols::{AnySymbolId, NamedTypeSymbolId, TypeExpressionTemplate};
 
 use super::publication::ordered_diagnostic_collections;
@@ -23,11 +22,9 @@ pub(super) fn semantic_query_failure_diagnostics(
     key: &BoundUnitKey,
     error: &crate::compilation::SemanticQueryError,
 ) -> DiagnosticBag {
-    let anchor = key.source().syntax();
+    let anchor = key.source();
 
-    let source = error
-        .source()
-        .unwrap_or_else(|| SourceSpan::new(anchor.source_id(), anchor.range()));
+    let source = error.source().unwrap_or_else(|| anchor.span());
 
     let failure = DiagnosticEmissionFailure::Evaluation(DiagnosticEmissionEvaluationFailure::SemanticQuery(
         crate::fact::diagnostic_semantic_query_failure(error),
@@ -391,10 +388,10 @@ fn names_value_of_unknown_type(unit: &BoundUnit, semantics: &CheckedExpressionSe
 }
 
 pub(in crate::compilation) type UnitDiagnosticOrder =
-    (bray_source::SourceId, bray_source::TextRange, BoundUnitKind, BoundUnitKey);
+    (bray_source::SourceId, bray_source::StableRange, BoundUnitKind, BoundUnitKey);
 
 pub(super) fn unit_order_key(key: BoundUnitKey) -> UnitDiagnosticOrder {
-    let source = key.source().syntax();
+    let source = key.source();
 
     (source.source_id(), source.full_range(), key.kind(), key)
 }

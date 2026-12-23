@@ -6,10 +6,11 @@ use num_bigint::BigInt;
 use super::analysis::{Reading, TermAnalysis, TermState};
 use super::borrowing::leads_to_borrow;
 use super::names::{BodyValueName, borrow_name, slot};
+use super::supports::ChangedPlace;
 use super::written::WrittenLoan;
 use crate::body::dataflow::BodyLocation;
 use crate::body::known::integer;
-use crate::body::loans::{LoanId, LoanOrigin, is_behind_reference};
+use crate::body::loans::{LoanId, LoanOrigin, is_behind_reference, reference_depth};
 use crate::body::parts::component;
 use crate::body::paths::MovePathId;
 use crate::execution_guarantees::parts::{TermStep, part_of, with_elements, with_part, with_step};
@@ -23,6 +24,8 @@ struct Referent {
     whole: Vec<StorageProjection>,
     /// The steps that lead from that value to the place, as far as terms can name them.
     steps: Vec<TermStep>,
+    /// How many references lie on the way from the root to the place.
+    references: usize,
     /// Whether the place is the root or a part of it, with no reference on the way.
     direct: bool,
     /// Whether that place is a slice. A write to it changes its elements and not what it is.
@@ -37,6 +40,23 @@ struct Referent {
     rest: usize,
     /// The borrows with a name that lead from the reference to the place.
     borrows: Vec<BodyValueName>,
+}
+
+impl Referent {
+    fn changed(&self) -> ChangedPlace {
+        ChangedPlace {
+            root: self.root,
+            steps: self
+                .whole
+                .iter()
+                .copied()
+                .map(TermStep::Part)
+                .chain(self.steps.iter().cloned())
+                .collect(),
+            references: self.references,
+            exact: self.exact,
+        }
+    }
 }
 
 /// What a write leaves in a place.
@@ -273,6 +293,8 @@ impl TermAnalysis<'_> {
             let paths = self.facts.move_paths();
             let root = paths.root(paths.named(storage, projections).0);
 
+            self.settle_behind(state, None);
+
             // The borrow of a known place keeps its name, because that says nothing about what the place holds.
             if borrow_name(&self.read(state, root)).is_none() {
                 self.store(state, location, root, None);
@@ -282,6 +304,7 @@ impl TermAnalysis<'_> {
         };
 
         let root = referent.root;
+        let place = referent.changed();
 
         followed.extend(&referent.borrows);
 
@@ -332,7 +355,8 @@ impl TermAnalysis<'_> {
         let stored = written
             .stored
             .filter(|_| referent.exact)
-            .and_then(|stored| self.contents(self.settled(state, stored.clone(), root)));
+            .map(|stored| self.settled(state, stored.clone(), root))
+            .and_then(|stored| self.contents(self.settled_behind(state, stored, Some(&place))));
 
         let held = self.placed(referent.ty, &old, stored.unwrap_or(changed));
         let whole = with_step(&whole, &referent.steps, held);
@@ -342,9 +366,20 @@ impl TermAnalysis<'_> {
             self.settle(state, root);
         }
 
+        self.settle_behind(state, Some(&place));
         self.replace(state, root, &referent.whole, whole);
 
         referent.followed
+    }
+
+    /// Returns what of the body changes with a place, when terms can name it.
+    pub(super) fn changed_place(
+        &self,
+        state: &TermState,
+        storage: MirStorageId,
+        projections: &[MirProjection],
+    ) -> Option<ChangedPlace> {
+        self.referent(state, storage, projections, 0).map(|referent| referent.changed())
     }
 
     /// Returns where the terms say what a place holds, when they can name it. The indices in the last `outdated`
@@ -369,6 +404,7 @@ impl TermAnalysis<'_> {
                 root: paths.root(storage),
                 whole: Vec::new(),
                 steps,
+                references: 0,
                 direct: true,
                 slice: false,
                 followed: true,
@@ -399,31 +435,42 @@ impl TermAnalysis<'_> {
             return None;
         }
 
-        let borrowed = match borrow_name(&holder) {
-            Some(BodyValueName::Borrow(borrowed)) => Some(borrowed),
-            Some(name) => {
-                // Terms forget the name of a borrow when an index on the way to its place changes.
-                let outdated = outdated.min(behind.len() - 1);
+        let name = borrow_name(&holder);
 
-                let mut referent = match name {
-                    BodyValueName::Reborrow(operation) => {
-                        let place = self.borrowed_place(operation);
-                        let projections = [place.projections(), &behind[1..]].concat();
+        // Each reference on the way can hold a borrow of its own.
+        if let Some(name) = name
+            && (!matches!(name, BodyValueName::Borrow(_)) || is_behind_reference(&behind[1..]))
+        {
+            // Terms forget the name of a borrow when an index on the way to its place changes.
+            let outdated = outdated.min(behind.len() - 1);
 
-                        self.referent(state, place.storage(), &projections, outdated)
-                    }
-                    BodyValueName::MovedInput(input) => {
-                        self.referent(state, paths.place(self.unit.unit(), input).storage(), behind, outdated)
-                    }
-                    _ => unreachable!("only a borrow names a place"),
-                }?;
+            let through = |place: &MirPlace| {
+                let projections = [place.projections(), &behind[1..]].concat();
 
+                self.referent(state, place.storage(), &projections, outdated)
+            };
+
+            let referent = match name {
+                BodyValueName::Borrow(path) => through(&paths.place(self.unit.unit(), path)),
+                BodyValueName::Reborrow(operation) => through(self.borrowed_place(operation)),
+                BodyValueName::MovedInput(input) => {
+                    self.referent(state, paths.place(self.unit.unit(), input).storage(), behind, outdated)
+                }
+                _ => unreachable!("only a borrow names a place"),
+            };
+
+            if let Some(mut referent) = referent {
                 referent.direct = false;
                 referent.rest = referent.rest.min(behind.len() - 1);
                 referent.borrows.push(name);
 
                 return Some(referent);
             }
+        }
+
+        let borrowed = match name {
+            Some(BodyValueName::Borrow(borrowed)) => Some(borrowed),
+            Some(_) => return None,
             // Only what the body tracks has a name for what an unknown reference in it reaches.
             _ if tracked < before.len() => return None,
             _ => None,
@@ -445,6 +492,8 @@ impl TermAnalysis<'_> {
             root,
             whole,
             steps,
+            // The borrow itself leads to the place that it names.
+            references: reference_depth(behind) - usize::from(borrowed.is_some()),
             direct: false,
             slice,
             followed: borrowed.is_some() && !is_behind_reference(&behind[1..]),
@@ -535,7 +584,7 @@ impl TermAnalysis<'_> {
     }
 }
 
-fn is_dereference(projection: &MirProjection) -> bool {
+pub(super) fn is_dereference(projection: &MirProjection) -> bool {
     *projection.kind() == MirProjectionKind::Dereference
 }
 

@@ -30,12 +30,16 @@ const DECLARATIONS: &str = r#"
 fn errors(body: &str) -> Vec<(DiagnosticKind, String)> {
     let source = format!("{DECLARATIONS}{body}");
 
-    let mut errors = compilation(&source)
+    let compilation = compilation(&source);
+
+    let mut errors = compilation
         .check_diagnostics()
         .iter()
         .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
         .map(|diagnostic| {
-            let range = diagnostic.primary_span().expect("the error names its source").range();
+            let range = compilation
+                .text_span(diagnostic.primary_span().expect("the error names its source"))
+                .range();
 
             (
                 range.start().bytes(),
@@ -419,7 +423,9 @@ fn old_needs_an_input_after_it() {
             panic!("{clause}: {diagnostics:#?}");
         };
 
-        let range = error.primary_span().expect("the error names its source").range();
+        let range = application
+            .text_span(error.primary_span().expect("the error names its source"))
+            .range();
 
         assert_eq!(range.slice_str(&text), Some(source), "{clause}");
 

@@ -95,7 +95,7 @@ fn format_failure(error: &FormatFileError) -> String {
             for diagnostic in errors.diagnostics() {
                 let location = diagnostic
                     .primary_span()
-                    .and_then(|span| line_index.line_column(span.start()))
+                    .and_then(|span| line_index.line_column(span.resolve(errors.source()).start()))
                     .map(|start| format!(":{}:{}", start.line(), start.column()))
                     .unwrap_or_default();
 
