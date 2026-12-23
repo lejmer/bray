@@ -1,5 +1,7 @@
 use super::super::{ExecutionCondition, ExecutionConditionKind as K};
 use crate::execution_guarantees::ExecutionObservationKind as ObservationKind;
+use crate::execution_guarantees::parts::ELEMENTS;
+use bray_bound_tree::StorageProjection;
 use std::sync::Arc;
 
 impl ExecutionCondition {
@@ -66,6 +68,19 @@ impl ExecutionCondition {
         }
 
         match base.kind() {
+            // A slice with other elements than before names them by another slice that holds them, so new elements replace
+            // those of that slice.
+            K::Constructed(base, previous)
+                if let Some((_, elements)) = previous.iter().find(|(field, _)| *field == ELEMENTS)
+                    && fields
+                        .iter()
+                        .all(|(field, _)| matches!(field, StorageProjection::ElementFromStart(_))) =>
+            {
+                let elements = Self::constructed(elements.clone(), fields);
+                let fields = previous.iter().filter(|(field, _)| *field != ELEMENTS).cloned();
+
+                Self::constructed(base.as_ref().clone(), fields.chain([(ELEMENTS, elements)]).collect())
+            }
             K::Constructed(base, previous) => {
                 // Compose existing immutable snapshots once. Later fields replace
                 // earlier contents while preserving untouched components.
