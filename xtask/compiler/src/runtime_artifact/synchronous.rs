@@ -113,6 +113,14 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
             "",
             "panic\npanic\npanic\npanic\n",
         ),
+        // Without a host, the program itself returns the memory that its reports used.
+        (
+            "denied-report",
+            include_str!("../../../fixtures/native-execution/sync-denied-report.bray"),
+            1,
+            "",
+            "panic\npanic\n",
+        ),
         ("hello-world", crate::performance::HELLO_WORLD_SOURCE, 0, "Hello world!", ""),
     ] {
         let preparing = Instant::now();
@@ -135,7 +143,7 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                 ProductKind::Executable,
                 SelectedTarget::for_native(target),
             )
-            .with_native_link_inputs((name == "denied-cleanup").then(|| probe.clone())),
+            .with_native_link_inputs(name.starts_with("denied-").then(|| probe.clone())),
         )
         .with_standard_library_root(standard_library(target)?);
 
@@ -188,7 +196,7 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                 || actual_stdout != stdout
                 || (stderr.is_empty() && !actual_stderr.is_empty())
                 || (!stderr.is_empty() && !actual_stderr.contains(stderr))
-                || (name == "denied-cleanup" && actual_stderr != stderr)
+                || (name.starts_with("denied-") && actual_stderr != stderr)
             {
                 return Err(CommandError::EntrySmoke(xtask::command::failure(
                     &format!("synchronous {name} {mode}"),

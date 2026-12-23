@@ -90,7 +90,7 @@ trusted internal func runtime_initialization() -> u32
 trusted internal func report_shutdown() -> u32
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
-    if !trusted bray.runtime.bootstrap.pool.reports_released() || !trusted bray.runtime.bootstrap.pool.release()
+    if !(trusted bray.runtime.bootstrap.pool.reports_released()) || !(trusted bray.runtime.bootstrap.pool.release())
     {
         return STATUS_RUNTIME_FAILURE;
     }

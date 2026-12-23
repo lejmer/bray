@@ -1,0 +1,31 @@
+@link(name = "bray_allocation_probe")
+trusted module sync_denied_report;
+
+@abi(c)
+@symbol(name = "bray_allocation_probe_expect_shutdown")
+extern trusted func deny_through_shutdown()
+    uses(foreign_call);
+
+internal struct Guard
+{
+    value: i32;
+
+    finalize()
+    {
+        panic("");
+    }
+
+    destruct() {}
+}
+
+trusted func main()
+    uses(foreign_call)
+{
+    let local: Guard =
+    {
+        value = 1
+    };
+
+    trusted deny_through_shutdown();
+    panic("");
+}
