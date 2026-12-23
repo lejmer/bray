@@ -8,23 +8,17 @@ use crate::surface::{DeclarationSurface, SyntaxAnchor};
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct DeclarationChunk {
     source_id: SourceId,
-    is_recovered: bool,
     module_parts: Box<[DiscoveredModulePart]>,
 }
 
 impl DeclarationChunk {
-    pub(crate) fn new(source_id: SourceId, is_recovered: bool, module_parts: Box<[DiscoveredModulePart]>) -> Self {
-        Self { source_id, is_recovered, module_parts }
+    pub(crate) fn new(source_id: SourceId, module_parts: Box<[DiscoveredModulePart]>) -> Self {
+        Self { source_id, module_parts }
     }
 
     /// Returns the source snapshot this chunk was discovered from.
     pub const fn source_id(&self) -> SourceId {
         self.source_id
-    }
-
-    /// Returns whether the source has a syntax error, which can hide declarations or change the name of a module.
-    pub(crate) const fn is_recovered(&self) -> bool {
-        self.is_recovered
     }
 
     /// Returns module parts discovered in source order.

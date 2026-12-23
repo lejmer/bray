@@ -260,7 +260,7 @@ impl Compilation {
                 optimized_mir: FactCellMap::new(),
                 native_products: FactCellMap::new(),
                 declared_units: empty_query_caches(source_count),
-                body_units: empty_query_caches(source_count),
+                source_bodies: empty_query_caches(source_count),
                 symbolic_constant_terms: UnitQueryCache::new(),
                 embedded_constant_values: UnitQueryCache::new(),
                 embedded_constant_expectations: Mutex::new(BTreeMap::new()),

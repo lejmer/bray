@@ -26,4 +26,5 @@ pub use record::{ContainerKind, ContainerRecord, DeclarationKind, DeclarationRec
 pub use result::{DeclarationChunkResult, DeclarationTableResult};
 pub use surface::{DeclarationSurface, SyntaxAnchor};
 pub use table::DeclarationTable;
+pub use trusted::trusted_module_diagnostics;
 pub use validation::duplicate_lifecycle_slot_diagnostic;

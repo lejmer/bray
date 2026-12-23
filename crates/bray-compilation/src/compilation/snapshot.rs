@@ -125,8 +125,8 @@ fn reuse_resolved_queries(previous: &super::state::CompilationState, updated: &m
         CompilationFactKey::DeclaredUnits(SourceId::new(index))
     });
 
-    reuse_indexed_cells(&previous.body_units, &mut updated.body_units, &reusable, |index| {
-        CompilationFactKey::BodyUnits(SourceId::new(index))
+    reuse_indexed_cells(&previous.source_bodies, &mut updated.source_bodies, &reusable, |index| {
+        CompilationFactKey::SourceBodies(SourceId::new(index))
     });
 
     reuse_indexed_cells(
