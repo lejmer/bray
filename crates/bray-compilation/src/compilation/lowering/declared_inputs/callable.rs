@@ -14,7 +14,6 @@ use bray_symbols::{
 
 use super::super::borrows::{TypeContents, called};
 use super::isolated::declared_isolations;
-use super::stored::raw_pointer_target;
 use crate::compilation::Compilation;
 use crate::compilation::binder::{ClauseInputs, binding_query_error};
 use crate::compilation::implementation::{FulfilledMember, fulfilled_callable};

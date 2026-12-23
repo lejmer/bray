@@ -326,10 +326,12 @@ What a value may reach comes from its loans. A loan proves that a value may lead
 nothing, because a function that borrows from no input can still return a borrow. `isolated` therefore holds only for
 storage of the body itself, for the target of an exclusive borrow, or because something states it: the declaration
 requires it, or a call before promises it. A value can take its parts from several places, so each part that can hold a
-borrow needs its own evidence.
+borrow needs its own evidence. Terms don't show what other code stores in guarded storage or behind a raw pointer, so
+such a store ends what is stated about a value that leads there.
 
 An `isolated` postcondition promises what holds after the call, also about what was stored before it. A caller can
-therefore use it as proof, and the body has to prove it wherever it completes. The check of the loans alone would only
+therefore use it as proof, and the body has to prove it wherever it completes. It is about the inputs that the caller
+passed, so both of its paths have to lead there where they led at the start. The check of the loans alone would only
 show that the body itself stores no such borrow.
 
 A type's requirements are both premises and obligations. A proof may assume them of any value that a condition mentions,

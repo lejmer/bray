@@ -240,3 +240,253 @@ fn an_isolation_postcondition_holds_from_a_value_without_borrows() {
             ensures(isolated(storage = item.*, from = number)) { number.* = item.value; }",
     );
 }
+
+#[test]
+fn a_call_that_promises_no_isolation_keeps_what_was_unproven_before_it() {
+    let keep = |requirement: &str| {
+        format!(
+            "trait Bump {{ mut func bump(); }}
+            impl Holder(Bump) {{ mut func bump() {{}} }}
+
+            func keep(pos holder: &mut Holder, pos item: &Number) {requirement}
+                ensures(isolated(storage = item.*, from = holder))
+            {{
+                let bumped: &mut view Bump = &mut holder.*;
+                bumped.bump();
+            }}"
+        )
+    };
+
+    assert_unproven(&keep(""));
+    assert_accepted(&keep(FROM_HOLDER));
+}
+
+#[test]
+fn a_store_behind_a_reference_in_an_owned_input_ends_its_isolation() {
+    for (ty, store) in [
+        ("Lent", "lent.holder.item = other;"),
+        ("(&mut Holder, usize)", "lent.0.item = other;"),
+        ("(&mut Holder)?", "if let ?holder = lent { holder.item = other; }"),
+    ] {
+        let keep = |body: &str| {
+            format!(
+                "struct Lent {{ mut holder: &mut Holder; }}
+
+                func keep(pos lent: {ty}, pos item: &Number, pos other: &Number)
+                    requires(isolated(storage = item.*, from = lent))
+                    ensures(isolated(storage = item.*, from = lent)) {{ {body} }}"
+            )
+        };
+
+        assert_unproven(&keep(store));
+        assert_accepted(&keep(""));
+    }
+}
+
+#[test]
+fn an_isolation_postcondition_is_about_the_places_that_the_caller_passed() {
+    let keep = |body: &str| {
+        format!(
+            "func keep(pos mut holder: &mut Holder, pos mut item: &Number, pos given: &mut Holder, pos other: &Number)
+                requires(isolated(storage = item.*, from = given), isolated(storage = other.*, from = holder))
+                ensures(isolated(storage = item.*, from = holder)) {{ {body} }}"
+        )
+    };
+
+    assert_unproven(&keep("holder = &mut given.*;"));
+    assert_unproven(&keep("item = other;"));
+}
+
+#[test]
+fn an_isolation_postcondition_from_a_part_of_an_input_sees_stores_that_terms_do_not_show() {
+    let keep = |body: &str| {
+        format!(
+            "struct Table {{ mut first: DataPointer<Holder>; }}
+            struct Cell {{ mut value: usize; link: core.memory.Guarded<&Number>; }}
+
+            func set(pos slot: DataPointer<Holder>, pos value: Holder) {{}}
+            func set_link(pos slot: &core.memory.Guarded<&Number>, pos value: Holder) {{}}
+            {body}"
+        )
+    };
+
+    let keep_first = |body: &str| {
+        keep(&format!(
+            "func keep(pos item: &Number, pos table: &Table, pos other: Holder)
+                requires(isolated(storage = item.*, from = table.first))
+                ensures(isolated(storage = item.*, from = table.first)) {{ {body} }}"
+        ))
+    };
+
+    assert_unproven(&keep_first("set(table.first, other);"));
+    assert_accepted(&keep_first(""));
+
+    assert_unproven(&keep(
+        "func keep(pos item: &Number, pos cell: &Cell, pos other: Holder)
+            requires(isolated(storage = item.*, from = cell.link))
+            ensures(isolated(storage = item.*, from = cell.link)) { set_link(&cell.link, other); }",
+    ));
+}
+
+#[test]
+fn an_isolation_postcondition_needs_the_storage_that_its_path_named_at_the_start() {
+    let keep = |body: &str| {
+        format!(
+            "func keep(pos holder: &Holder, pos owner: &mut Holder, pos number: &mut usize)
+                requires(isolated(storage = owner.item.*, from = holder))
+                ensures(isolated(storage = owner.item.*, from = holder)) {{ {body} }}"
+        )
+    };
+
+    assert_unproven(&keep("owner.item = holder.item;"));
+    assert_accepted(&keep("number.* = 1;"));
+
+    assert_unproven(
+        "struct Raw { mut address: DataPointer<Number>; }
+        struct Shelf { slot: core.memory.Guarded<box[Heap] Number>; }
+
+        func put(pos slot: &core.memory.Guarded<box[Heap] Number>, pos value: box[Heap] Number) {}
+
+        func fill(pos raw: &Raw, pos shelf: &Shelf, pos given: box[Heap] Number)
+            requires(isolated(storage = shelf.*, from = raw))
+            ensures(isolated(storage = shelf.*, from = raw)) { put(&shelf.slot, given); }",
+    );
+}
+
+#[test]
+fn a_box_that_the_body_replaces_is_no_longer_known_to_be_isolated() {
+    for (owner, path) in [("&mut Boxed", "owner.*"), ("Lent", "owner.boxed.*")] {
+        let keep = |body: &str| {
+            format!(
+                "struct Raw {{ mut address: DataPointer<Number>; }}
+                struct Boxed {{ mut number: box[Heap] Number; }}
+                struct Lent {{ mut boxed: &mut Boxed; }}
+
+                func keep(pos raw: &Raw, pos owner: {owner}, pos given: box[Heap] Number)
+                    requires(isolated(storage = {path}, from = raw))
+                    ensures(isolated(storage = {path}, from = raw)) {{ {body} }}"
+            )
+        };
+
+        let target = path.trim_end_matches(".*");
+
+        assert_unproven(&keep(&format!("{target}.number = given;")));
+        assert_accepted(&keep(""));
+    }
+}
+
+#[test]
+fn an_exclusive_borrow_says_nothing_about_storage_behind_a_raw_pointer() {
+    for (input, path) in [
+        ("DataPointer<Number>", "source.*"),
+        ("&Buffer", "source.address.*"),
+    ] {
+        assert_unproven(&format!(
+            "struct Buffer {{ mut address: DataPointer<Number>; }}
+
+            func keep(pos source: {input}, pos number: &mut Number)
+                ensures(isolated(storage = {path}, from = number)) {{}}"
+        ));
+    }
+}
+
+#[test]
+fn an_input_is_never_isolated_from_the_storage_that_it_leads_to() {
+    for (ty, storage, from) in [
+        ("&mut Number", "item.*", "item"),
+        ("&mut Holder", "item.*", "item"),
+        ("&mut Holder", "item.item", "item"),
+        ("&mut Holder", "item.item.*", "item"),
+        ("&mut Holder", "item.item.*", "item.item"),
+    ] {
+        assert_unproven(&format!(
+            "func keep(pos item: {ty}) ensures(isolated(storage = {storage}, from = {from})) {{}}"
+        ));
+    }
+}
+
+#[test]
+fn a_raw_pointer_given_to_outside_code_ends_the_isolation_from_outside() {
+    let keep = |body: &str| {
+        format!(
+            "extern trusted func publish(pos pointer: DataPointer<Number>) writes(external);
+            extern trusted func count(pos count: usize) writes(external);
+
+            func keep(pos item: &Number)
+                requires(isolated(storage = item.*, from = external))
+                ensures(isolated(storage = item.*, from = external)) {{ {body} }}"
+        )
+    };
+
+    assert_unproven(&keep("publish(core.memory.address_of<Number>(item));"));
+    assert_accepted(&keep("count(1);"));
+}
+
+#[test]
+fn a_generic_input_keeps_a_required_isolation_until_other_code_gets_it() {
+    let keep = |body: &str| {
+        format!(
+            "func change<T>(pos holder: &mut T) {{}}
+
+            func keep<T>(pos item: &Number, pos holder: &mut T, pos number: &mut usize)
+                requires(isolated(storage = item.*, from = holder))
+                ensures(isolated(storage = item.*, from = holder)) {{ {body} }}"
+        )
+    };
+
+    assert_accepted(&keep("number.* = 1;"));
+    assert_unproven(&keep("change<T>(holder);"));
+}
+
+#[test]
+fn a_value_filled_with_isolated_borrows_is_isolated() {
+    for (ty, body) in [
+        ("[&Number; 2]", "holder.* = [other; 2];"),
+        ("[&Number; 2]", "holder.* = [other, other];"),
+        ("(&Number, &Number)", "holder.0 = other; holder.1 = other;"),
+    ] {
+        let keep = |requirement: &str| {
+            format!(
+                "func keep(pos holder: &mut {ty}, pos item: &Number, pos other: &Number) {requirement}
+                    ensures(isolated(storage = item.*, from = holder)) {{ {body} }}"
+            )
+        };
+
+        assert_accepted(&keep(FROM_OTHER));
+        assert_unproven(&keep(FROM_HOLDER));
+    }
+}
+
+#[test]
+fn an_isolation_from_one_element_says_nothing_about_another() {
+    assert_unproven(
+        "func keep(pos items: &[&Number; 2], pos holder: &Holder)
+            requires(isolated(storage = items[0].*, from = holder))
+            ensures(isolated(storage = items[1].*, from = holder)) {}",
+    );
+}
+
+#[test]
+fn an_isolation_postcondition_about_a_lent_receiver_is_about_the_storage_that_the_caller_lends() {
+    let keep = |requirement: &str, body: &str| {
+        format!(
+            "impl Number
+            {{
+                func keep(pos holder: &mut Holder) {requirement}
+                    ensures(isolated(storage = self, from = holder)) {{ {body} }}
+            }}"
+        )
+    };
+
+    assert_unproven(&keep("", ""));
+    assert_accepted(&keep("requires(isolated(storage = self, from = holder))", ""));
+
+    assert_goal_state_diagnostic_kind(
+        checked(&keep(
+            "requires(isolated(storage = self, from = holder))",
+            "holder.item = &self;",
+        ))
+        .check_diagnostics(),
+        DiagnosticKind::CheckingBrokenIsolation,
+    );
+}

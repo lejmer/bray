@@ -101,7 +101,8 @@ impl<I: SemanticIds> AccessPath<I> {
 }
 
 /// An `isolated(storage = ..., from = ...)` condition of a declaration: nothing that `from` reaches holds an indirection
-/// whose target lies in the storage that `storage` names.
+/// whose target lies in the storage that `storage` names. Both paths have a step for each target that they go through,
+/// also where the source doesn't write `.*`.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub struct Isolation<I: SemanticIds = SymbolIds> {
     storage: AccessPath<I>,

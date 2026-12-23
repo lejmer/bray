@@ -110,6 +110,19 @@ impl DeclaredIsolation {
         *self.storage.steps == [AccessPathStep::Target] && self.from.as_ref().is_none_or(InputPath::is_input)
     }
 
+    /// Whether the value that the storage is isolated from leads to the storage itself, because the path to the storage
+    /// goes through a reference in that value. Such a condition never holds.
+    pub(in crate::body) fn leads_to_itself(&self) -> bool {
+        self.from.as_ref().is_some_and(|from| {
+            from.position == self.storage.position
+                && self
+                    .storage
+                    .steps
+                    .strip_prefix(&*from.steps)
+                    .is_some_and(|rest| rest.contains(&AccessPathStep::Target))
+        })
+    }
+
     /// Whether the condition is about these two inputs or parts of them.
     pub(in crate::body) fn is_between(&self, storage: u32, from: u32) -> bool {
         self.storage.position == storage && self.from.as_ref().is_some_and(|path| path.position == from)
@@ -257,9 +270,10 @@ pub struct BorrowRules<'body> {
     pub changes_target: &'body dyn Fn(TypeId) -> bool,
     /// The type of the target of a raw pointer type, or nothing for any other type.
     pub raw_pointer_target: &'body dyn Fn(TypeId) -> Option<TypeId>,
-    /// Whether a value of a type that a call with a declared write set gets leads to raw memory.
+    /// Whether a value of a type leads to raw memory, for the types that calls with a declared write set get, and for every
+    /// type in a body where an `isolated(...)` condition has to be proven.
     pub leads_to_pointers: &'body dyn Fn(TypeId) -> bool,
-    /// The fields of structs that can hold a borrow, in a body where an `isolated(...)` condition has to be proven. A type
+    /// The parts of structs and tuples that can hold a borrow, in a body where an `isolated(...)` condition has to be proven. A type
     /// whose fields aren't known is missing.
     pub borrowing_parts: &'body BTreeMap<TypeId, Vec<StorageProjection>>,
     /// Whether a value of a type leads to raw memory that can hold a borrow, in a body where an `isolated(...)` condition

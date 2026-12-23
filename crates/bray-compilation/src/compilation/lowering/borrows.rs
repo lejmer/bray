@@ -6,7 +6,7 @@ use bray_compiler_known::RepresentationRole;
 use bray_ir::{MirAsyncOperation, MirCall, MirCallTarget, MirFrameInitializer, MirOperationKind, MirUnit};
 use bray_symbols::{
     BorrowKind, CallableAbi, CallableSymbolId, DeclaredStorageShape, GenericArgument, GenericSubstitutionId,
-    NamedTypeSymbolId, SelfTypeContext, SemanticValueStore, TypeCondition, TypeData, TypeId,
+    NamedTypeSymbolId, SelfTypeContext, SemanticValueStore, SymbolOrdinal, TypeCondition, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -624,8 +624,8 @@ impl Compilation {
             .map(Some)
     }
 
-    /// Returns the fields that can hold a borrow, for each struct among `types` or behind a reference among them whose
-    /// structure is known.
+    /// Returns the parts that can hold a borrow, for each tuple and for each struct whose structure is known, among
+    /// `types` or behind a reference among them.
     pub(super) fn borrowing_parts(
         &self,
         types: impl Iterator<Item = TypeId>,
@@ -637,8 +637,22 @@ impl Compilation {
         let mut found = BTreeMap::new();
 
         for ty in types.map(|ty| values.unborrowed_type(ty)).collect::<BTreeSet<_>>() {
-            let TypeData::Named { definition, substitution } = values.type_data(ty) else {
-                continue;
+            let (definition, substitution) = match values.type_data(ty) {
+                TypeData::Named { definition, substitution } => (definition, substitution),
+                TypeData::Tuple(elements) => {
+                    let mut parts = Vec::new();
+
+                    for (position, element) in (0..).zip(elements.iter()) {
+                        if self.may_contain(*element, &mut borrows)? {
+                            parts.push(StorageProjection::TupleElement(SymbolOrdinal::new(position)));
+                        }
+                    }
+
+                    found.insert(ty, parts);
+
+                    continue;
+                }
+                _ => continue,
             };
 
             if known.type_representation(values, ty).is_some()

@@ -7,6 +7,8 @@ use crate::test_support::compilation;
 const DECLARATIONS: &str = r#"
     trusted module app;
 
+    using core.memory;
+
     struct Bytes { mut count: usize; }
     struct Slot { mut item: &Bytes; }
     struct Raw { mut address: DataPointer<Bytes>; }
@@ -109,7 +111,7 @@ fn a_requirement_ends_when_the_body_may_have_stored_a_borrow() {
 #[test]
 fn a_value_without_a_known_origin_can_lead_anywhere() {
     let application = checked(
-        "extern(\"C\") func found() -> &Bytes;
+        "extern trusted func found() -> &Bytes borrows();
 
         func pass(pos slot: &Slot) { apart(trusted found(), slot); }",
     );
@@ -268,4 +270,59 @@ fn a_store_through_a_raw_pointer_ends_a_required_isolation() {
 
     assert!(is_isolated("apart_table(item, table); trusted table.first.*.address = other;"));
     assert!(!is_isolated("trusted table.first.*.address = other; apart_table(item, table);"));
+}
+
+#[test]
+fn a_reference_in_an_input_leads_to_other_storage_than_the_input() {
+    let pass = |owner: &str, requirement: &str| {
+        format!("func pass(pos owner: {owner}, pos slot: &Slot) {requirement} {{ apart(owner.item, slot); }}")
+    };
+
+    for (owner, whole) in [
+        ("&mut Slot", "owner.*"),
+        ("&Slot", "owner.*"),
+        ("Slot", "owner"),
+    ] {
+        assert_not_isolated(&pass(owner, ""));
+        assert_not_isolated(&pass(owner, &format!("requires(isolated(storage = {whole}, from = slot))")));
+        assert_accepted(&pass(owner, "requires(isolated(storage = owner.item.*, from = slot))"));
+    }
+}
+
+#[test]
+fn a_changed_reference_ends_what_is_required_of_the_storage_behind_it() {
+    assert_not_isolated(
+        "func pass(pos owner: &mut Slot, pos slot: &Slot)
+            requires(isolated(storage = owner.item.*, from = slot))
+        {
+            owner.item = slot.item;
+
+            apart(owner.item, slot);
+        }",
+    );
+}
+
+#[test]
+fn a_raw_pointer_given_to_outside_code_ends_the_isolation_of_storage_of_the_body() {
+    assert_not_isolated(
+        "extern trusted func publish(pos pointer: DataPointer<Bytes>) writes(external);
+
+        func pass()
+        {
+            let item: Bytes = { count = 1 };
+
+            publish(core.memory.address_of<Bytes>(&item));
+            only_here(&item);
+        }",
+    );
+}
+
+#[test]
+fn a_generic_input_passes_on_a_required_isolation() {
+    assert_accepted(
+        "func apart_any<T>(pos item: &Bytes, pos slot: &mut T) requires(isolated(storage = item.*, from = slot)) {}
+
+        func pass<T>(pos item: &Bytes, pos slot: &mut T) requires(isolated(storage = item.*, from = slot))
+        { apart_any<T>(item, slot); }",
+    );
 }

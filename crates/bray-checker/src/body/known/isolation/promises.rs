@@ -1,11 +1,14 @@
+use bray_diagnostics::DiagnosticOwnedInputChange;
 use bray_ir::{MirOperand, MirPlace};
+use bray_symbols::TypeId;
 
 use super::evidence::{IsolatedStorage, Leads};
 use super::storage::Isolations;
-use crate::body::completion::completion_at;
+use crate::body::completion::{changed_inputs, completion_at};
 use crate::body::dataflow::BodyLocation;
 use crate::body::known::find::BodyPremises;
-use crate::body::loans::{DeclaredIsolation, EndChanges};
+use crate::body::loans::{DeclaredIsolation, EndChanges, InputPath};
+use crate::body::terms::BodyTerms;
 
 impl BodyPremises<'_> {
     /// Returns the `isolated(...)` postconditions of the body's declaration that don't hold wherever the body completes
@@ -18,6 +21,7 @@ impl BodyPremises<'_> {
         }
 
         let isolations = Isolations::new(self);
+        let changed = changed_inputs(self.unit, self.facts, self.constants);
 
         let completions = self
             .facts
@@ -33,9 +37,24 @@ impl BodyPremises<'_> {
             .filter(|location| completion_at(self.unit, *location).is_some())
             .collect::<Vec<_>>();
 
+        // Callers read the paths from the inputs that they passed. The references of an input that the body owns stay what
+        // they were for the caller.
+        let names_passed = |path: &InputPath| {
+            isolations.target_type(isolations.input_type(path.position)).is_none()
+                || changed.get(&path.position) != Some(&DiagnosticOwnedInputChange::Changed)
+        };
+
         promised
             .iter()
-            .filter(|promise| !completions.iter().all(|location| isolations.is_established(*location, promise)))
+            .filter(|promise| {
+                let holds = |location: &BodyLocation| {
+                    names_passed(&promise.storage)
+                        && promise.from.as_ref().is_none_or(names_passed)
+                        && isolations.is_established(*location, promise)
+                };
+
+                !completions.iter().all(holds)
+            })
             .cloned()
             .collect()
     }
@@ -51,15 +70,19 @@ impl Isolations<'_, '_> {
             return true;
         }
 
+        let from = promise.from.as_ref();
+
+        if from.is_some_and(|from| !self.loans().carries_borrows(self.input_type(from.position))) {
+            return true;
+        }
+
         let storage = IsolatedStorage {
             position: promise.storage.position,
             steps: &promise.storage.steps,
         };
 
-        let from = promise.from.as_ref();
-
-        if from.is_some_and(|from| !self.loans().carries_borrows(self.input_type(from.position))) {
-            return true;
+        if promise.leads_to_itself() {
+            return false;
         }
 
         let operand = from
@@ -68,35 +91,50 @@ impl Isolations<'_, '_> {
 
         let reached = self.names.may_reach(location, operand.as_ref());
 
-        if from.is_some_and(|from| self.is_exclusive(storage, self.input_type(from.position), &reached)) {
-            return true;
+        let leads = from.map(|from| (from, self.leads_at(location, from.position)));
+
+        if let Some((_, leads)) = &leads {
+            if self.changes_owned(location, leads.ty) {
+                return false;
+            }
+
+            if self.is_exclusive(storage, leads.ty, &reached) {
+                return true;
+            }
         }
 
-        let keeps_storage = self
+        let owns_memory = self
             .target_type(self.input_type(storage.position))
-            .is_some_and(|target| (self.loans().rules.end_changes)(target) == EndChanges::Nothing)
-            || self.leads_at(location, storage.position).contents
-                == self.entry_of(self.premises.terms, storage.position);
+            .is_some_and(|target| (self.loans().rules.end_changes)(target) != EndChanges::Nothing);
 
-        if !keeps_storage {
+        let is_unchanged = || self.is_as_at_start(&self.leads_at(location, storage.position), storage.position);
+
+        if !self.keeps_storage(location, storage, owns_memory, is_unchanged) {
             return false;
         }
 
-        let Some(from) = from else {
-            return reached.is_empty() && self.is_declared(storage, None);
+        let Some((from, leads)) = leads else {
+            return reached.is_empty() && self.is_declared(storage, None) && !self.publishes_pointers(location);
         };
 
-        let leads = self.leads_at(location, from.position);
-
-        let is_unchanged = leads.places == self.entry_of(self.place_terms(leads.ty), from.position)
-            && leads.contents == self.entry_of(self.premises.terms, from.position);
-
         // A condition about a part of an input says nothing about what the body moves there from the rest of the input.
-        if !from.steps.is_empty() && is_unchanged && self.is_declared(storage, Some(from)) {
-            return true;
-        }
+        let keeps_part = !from.is_input()
+            && self.is_as_at_start(&leads, from.position)
+            && self.shows_borrows(location, leads.ty)
+            && self.is_declared(storage, Some(from));
 
-        self.leads_apart(location, storage, &leads, &reached)
+        keeps_part || self.leads_apart(location, storage, &leads, &reached)
+    }
+
+    /// Whether everything that terms say about an input is as it was when the body started.
+    fn is_as_at_start(&self, leads: &Leads, position: u32) -> bool {
+        !leads.contents.contains_unknown() && leads.contents == self.entry_of(self.premises.terms, position)
+    }
+
+    /// Whether the body may have stored a borrow behind a reference in an input that it owns. The input can be gone by
+    /// then, so no term says what its references lead to.
+    fn changes_owned(&self, location: BodyLocation, ty: TypeId) -> bool {
+        self.target_type(ty).is_none() && (self.loans().rules.leads_to_borrows)(ty) && self.changes_targets(location)
     }
 
     /// Returns what an input leads to at a location. An input that the body owns can be gone by then, so it counts as it
@@ -104,7 +142,7 @@ impl Isolations<'_, '_> {
     fn leads_at(&self, location: BodyLocation, position: u32) -> Leads {
         let ty = self.input_type(position);
 
-        let read = |terms: &crate::body::terms::BodyTerms<'_>| match self.input_storage(position) {
+        let read = |terms: &BodyTerms<'_>| match self.input_storage(position) {
             Some(storage) if self.target_type(ty).is_some() => {
                 terms.at(location, |terms| terms.place(&MirPlace::new(storage, [], ty)))
             }

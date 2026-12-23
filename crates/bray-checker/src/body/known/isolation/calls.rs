@@ -1,6 +1,6 @@
 use bray_bound_tree::BoundSourceAnchor;
 use bray_ir::{MirOperand, MirOperationId, MirStorageId};
-use bray_symbols::{AccessPathStep, CallableInstanceData};
+use bray_symbols::CallableInstanceData;
 
 use super::evidence::IsolatedStorage;
 use super::storage::Isolations;
@@ -94,19 +94,23 @@ impl Isolations<'_, '_> {
             return false;
         };
 
-        let Some(named) = self.named_storage(self.target_name(location, storage)) else {
+        let name = self.target_name(location, storage);
+
+        let Some(named) = self.named_storage(&name) else {
             return false;
         };
 
         let owns_memory = (loans.rules.end_changes)(target) != EndChanges::Nothing;
         let reached = self.names.may_reach(location, from);
+        let is_published = || from.is_none() && self.publishes_pointers(location);
 
-        // What owned memory a raw pointer addresses doesn't show in the storage that the pointer was made from.
-        let follows_pointers = from.is_none_or(|from| (loans.rules.leads_to_pointers)(self.type_of(from)));
+        if !named.is_behind() {
+            // What owned memory a raw pointer addresses doesn't show in the storage that the pointer was made from.
+            let follows_pointers = from.is_none_or(|from| (loans.rules.leads_to_pointers)(self.type_of(from)));
 
-        if !named.is_behind {
             return !(follows_pointers && owns_memory)
-                && !self.reaches_place(loans, &reached, named.storage, location, storage);
+                && !self.reaches_place(loans, &reached, named.storage, location, storage)
+                && !is_published();
         }
 
         // Until a postcondition is evaluated, the declaration may have stored a borrow of what its inputs lead to.
@@ -118,33 +122,37 @@ impl Isolations<'_, '_> {
             return false;
         };
 
-        let isolated = IsolatedStorage { position, steps: &[AccessPathStep::Target] };
+        let isolated = IsolatedStorage { position, steps: &named.steps };
 
-        let Some(from) = from else {
-            return (!owns_memory || self.is_unchanged(location, storage, position))
-                && self.is_declared(isolated, None)
-                && reached.is_empty();
+        if let Some(from) = from
+            && (self.is_exclusive(isolated, self.type_of(from), &reached) || self.leads_into_body_only(location, from))
+        {
+            return true;
+        }
+
+        // The term of a changed place has another value or new parts.
+        let is_unchanged = || {
+            let contents = self.premises.terms.observed_at(location, storage);
+
+            !contents.contains_unknown() && (self.loans().is_raw_pointer(self.type_of(storage)) || contents == name)
         };
 
-        self.is_exclusive(isolated, self.type_of(from), &reached)
-            || self.leads_into_body_only(location, from)
-            || (!owns_memory || self.is_unchanged(location, storage, position))
-                && self.leads_apart(location, isolated, &self.leads_of(location, from), &reached)
+        if !self.keeps_storage(location, isolated, owns_memory, is_unchanged) {
+            return false;
+        }
+
+        match from {
+            Some(from) => self.leads_apart(location, isolated, &self.leads_of(location, from), &reached),
+            None => self.is_declared(isolated, None) && reached.is_empty() && !is_published(),
+        }
     }
 
     /// Whether an operand only leads to storage of the body, which no input can lead to.
     fn leads_into_body_only(&self, location: BodyLocation, operand: &MirOperand) -> bool {
         self.is_flat(self.type_of(operand))
             && self
-                .named_storage(self.target_name(location, operand))
-                .is_some_and(|named| !named.is_behind)
-    }
-
-    /// Whether an operand is an input of the body and everything that it reaches is as it was when the body started.
-    fn is_unchanged(&self, location: BodyLocation, operand: &MirOperand, position: u32) -> bool {
-        let term = self.premises.terms.observed_at(location, operand);
-
-        !term.contains_unknown() && self.entry_of(self.premises.terms, position) == term
+                .named_storage(&self.target_name(location, operand))
+                .is_some_and(|named| !named.is_behind())
     }
 
     /// Whether a loan borrows storage of the body that overlaps what the operand `storage` borrows of it.

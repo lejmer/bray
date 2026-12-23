@@ -1,0 +1,155 @@
+use std::collections::BTreeSet;
+
+use bray_bound_tree::CheckedMemoryOperationKind as Kind;
+use bray_ir::{MirMemoryOperation, MirOperationId, MirOperationKind, MirPlaceEffect, MirProjection, MirProjectionKind};
+use bray_symbols::{BorrowKind, TypeId};
+
+use super::storage::Isolations;
+use crate::body::dataflow::BodyLocation;
+use crate::body::known::operations::ContractCall;
+use crate::body::loans::is_behind_reference;
+
+impl Isolations<'_, '_> {
+    /// Whether terms show each borrow that the body or another thread may have stored, up to a location, in what a value
+    /// of a type leads to.
+    pub(super) fn shows_borrows(&self, location: BodyLocation, ty: TypeId) -> bool {
+        let rules = &self.loans().rules;
+
+        let is_open = |ty| (rules.guards_borrows)(ty) || (rules.changes_shared)(ty) && (rules.leads_to_pointers)(ty);
+
+        // Another thread can use what a shared borrow leads to.
+        let is_hidden = is_open(ty)
+            && !(self.is_exclusive_borrow(ty)
+                && !self.hands_over(location, &|ty| is_open(ty) || (rules.leads_to_borrows)(ty)));
+
+        !is_hidden && !((rules.leads_to_raw_borrows)(ty) && self.stores_raw_borrows(location))
+    }
+
+    /// Whether the body may have changed, up to a location, something that a reference or a raw pointer leads to.
+    pub(super) fn changes_targets(&self, location: BodyLocation) -> bool {
+        self.may_run(location, |operation| self.changes_behind(operation, |_, _| true))
+            || self.hands_over(location, &|ty| self.loans().carries_borrows(ty))
+    }
+
+    /// Whether the body may have given code outside the program a raw pointer up to a location.
+    pub(super) fn publishes_pointers(&self, location: BodyLocation) -> bool {
+        self.may_run(location, |operation| {
+            self.premises.terms.other_code(operation).includes_external()
+                && self.given_types(operation).any(self.loans().rules.leads_to_pointers)
+        })
+    }
+
+    /// Whether the body may have stored a borrow in memory that a raw pointer addresses when it gets to a location, itself
+    /// or through a call.
+    fn stores_raw_borrows(&self, location: BodyLocation) -> bool {
+        self.may_run(location, |operation| {
+            self.changes_behind(operation, |projections, ty| {
+                self.is_raw(projections) && self.loans().carries_borrows(ty)
+            })
+        }) || self.hands_over(location, self.loans().rules.leads_to_raw_borrows)
+    }
+
+    /// Whether other code may have got a value of such a type up to a location, or an operation that stores it in raw
+    /// memory.
+    fn hands_over(&self, location: BodyLocation, is_given: &dyn Fn(TypeId) -> bool) -> bool {
+        self.may_run(location, |operation| self.given_types(operation).any(is_given))
+    }
+
+    /// Whether an operation changes a place behind a reference that `is_relevant` accepts by the way to it and its type.
+    fn changes_behind(
+        &self,
+        operation: MirOperationId,
+        is_relevant: impl Fn(&[MirProjection], TypeId) -> bool,
+    ) -> bool {
+        let mut found = false;
+
+        self.premises.operation(operation).kind().for_each_place_effect(
+            &mut |storage, projections: &[MirProjection], effect| {
+                let changes = matches!(
+                    effect,
+                    MirPlaceEffect::Initialize
+                        | MirPlaceEffect::Assign
+                        | MirPlaceEffect::Update
+                        | MirPlaceEffect::Borrow(BorrowKind::Mutable)
+                );
+
+                let ty = projections
+                    .last()
+                    .map_or_else(|| self.storage_type(storage), MirProjection::result_type);
+
+                found |= changes && is_behind_reference(projections) && is_relevant(projections, ty);
+            },
+        );
+
+        found
+    }
+
+    /// Returns the types of the values that an operation gives to other code, ends or stores in raw memory.
+    fn given_types(&self, operation: MirOperationId) -> impl Iterator<Item = TypeId> {
+        let data = self.premises.operation(operation);
+        let kind = data.kind();
+
+        let hands_over = match kind {
+            MirOperationKind::Memory(memory) => stores_in_memory(memory),
+            _ => ContractCall::of(data).is_some(),
+        };
+
+        let mut types = Vec::new();
+
+        if hands_over {
+            kind.for_each_operand(|operand| types.push(self.type_of(operand)));
+        }
+
+        // The end of a value can run a destructor.
+        let ended = kind.ended_type().filter(|_| !self.premises.terms.is_idle(operation));
+
+        types.into_iter().chain(ended)
+    }
+
+    fn is_raw(&self, projections: &[MirProjection]) -> bool {
+        projections.iter().any(|projection| {
+            *projection.kind() == MirProjectionKind::Dereference
+                && self.loans().is_raw_pointer(projection.source_type())
+        })
+    }
+
+    /// Whether the body may have run an operation that `is_relevant` accepts when it gets to a location.
+    fn may_run(&self, location: BodyLocation, is_relevant: impl Fn(MirOperationId) -> bool) -> bool {
+        let own = self.premises.facts.block(location);
+        let mut before = BTreeSet::new();
+        let mut pending = self.premises.facts.predecessors(own).to_vec();
+
+        while let Some(block) = pending.pop() {
+            if before.insert(block) {
+                pending.extend(self.premises.facts.predecessors(block));
+            }
+        }
+
+        let in_own = self
+            .premises
+            .block(own)
+            .operations()
+            .iter()
+            .take_while(|operation| BodyLocation::Operation(**operation) != location);
+
+        before
+            .iter()
+            .flat_map(|block| self.premises.block(*block).operations())
+            .chain(in_own)
+            .any(|operation| is_relevant(*operation))
+    }
+}
+
+/// Whether an operation on raw memory can store a value there.
+const fn stores_in_memory(memory: &MirMemoryOperation) -> bool {
+    !matches!(
+        memory.kind(),
+        Kind::Address { .. }
+            | Kind::ByteAddress { .. }
+            | Kind::Reinterpret { .. }
+            | Kind::Null { .. }
+            | Kind::IsNull { .. }
+            | Kind::Offset { .. }
+            | Kind::Read { .. }
+    )
+}

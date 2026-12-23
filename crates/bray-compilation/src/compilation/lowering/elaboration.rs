@@ -209,7 +209,7 @@ impl Compilation {
         let types = self.body_borrow_types(&body, part_types, key, scope, cancellation)?;
         let kept = self.kept_fields(&body, &types, cancellation)?;
 
-        let pointers = self.written_pointers(&mir, &callee, &declared, &isolated)?;
+        let mut pointers = self.written_pointers(&mir, &callee, &declared, &isolated)?;
         let returned_targets = self.returned_targets(&mir)?;
 
         let default_borrows = match own {
@@ -224,6 +224,7 @@ impl Compilation {
         if !storage.is_empty() || !isolated.is_empty() {
             for ty in types.any.asked() {
                 self.may_contain(ty, &mut raw_borrows)?;
+                self.may_contain(ty, &mut pointers)?;
             }
 
             borrowing_parts = self.borrowing_parts(types.any.asked(), cancellation)?;

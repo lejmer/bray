@@ -10,7 +10,7 @@ use bray_symbols::{SymbolOrdinal, TypeData, TypeId};
 use super::analysis::{Reading, TermAnalysis, TermState};
 use super::names::BodyValueName;
 use crate::body::loans::is_behind_reference;
-use crate::execution_guarantees::parts::with_elements;
+use crate::execution_guarantees::parts::{ELEMENTS, with_elements};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// Returns the parts of the value that an operation creates.
@@ -52,6 +52,9 @@ pub(in crate::body) fn created_from(operation: &MirOperation) -> Option<Vec<(Opt
             };
 
             Some(construction.inputs().iter().map(|input| (part(input), input.value())).collect())
+        }
+        MirOperationKind::Aggregate(aggregate) if aggregate.kind() == MirAggregateKind::RepeatedArray => {
+            Some(aggregate.operands().iter().map(|operand| (Some(ELEMENTS), operand)).collect())
         }
         MirOperationKind::Aggregate(aggregate) => {
             let part = aggregate_part(aggregate.kind());

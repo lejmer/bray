@@ -11,8 +11,9 @@ use super::storage::{Isolations, leads_behind};
 use crate::body::dataflow::BodyLocation;
 use crate::body::known::operations::ContractCall;
 use crate::body::loans::{InputPath, LoanId};
-use crate::execution_guarantees::parts::overlay;
+use crate::body::paths::MovePathId;
 use crate::body::terms::{BodyTerms, BodyValueName, created_from, value_name};
+use crate::execution_guarantees::parts::overlay;
 use crate::{ExecutionCondition, ExecutionConditionKind as K};
 
 /// Storage that an input of the body names, by the steps from the input.
@@ -20,6 +21,13 @@ use crate::{ExecutionCondition, ExecutionConditionKind as K};
 pub(super) struct IsolatedStorage<'a> {
     pub(super) position: u32,
     pub(super) steps: &'a [AccessPathStep],
+}
+
+impl IsolatedStorage<'_> {
+    /// Whether the storage lies directly behind the input, and not behind another reference, raw pointer or box.
+    fn is_direct(self) -> bool {
+        matches!(self.steps, [AccessPathStep::Target, within @ ..] if !within.contains(&AccessPathStep::Target))
+    }
 }
 
 /// What a value leads to at one point of a body.
@@ -83,9 +91,18 @@ impl<'body> Isolations<'_, 'body> {
     pub(super) fn is_declared(&self, storage: IsolatedStorage<'_>, from: Option<&InputPath>) -> bool {
         self.loans().rules.body.is_some_and(|declared| {
             declared.required.iter().any(|required| {
-                required.storage.position == storage.position
-                    && *required.storage.steps == *storage.steps
-                    && required.from.as_ref() == from
+                let isolates = required.storage.position == storage.position
+                    && steps_within(&required.storage.steps, storage.steps)
+                        .is_some_and(|within| !within.contains(&AccessPathStep::Target));
+
+                isolates
+                    && match (&required.from, from) {
+                        (None, None) => true,
+                        (Some(required), Some(from)) => {
+                            required.position == from.position && steps_within(&required.steps, &from.steps).is_some()
+                        }
+                        _ => false,
+                    }
             })
         })
     }
@@ -93,17 +110,49 @@ impl<'body> Isolations<'_, 'body> {
     /// Whether the storage lies behind an exclusive borrow, which no value of type `from` that reaches these loans can
     /// lead behind too.
     pub(super) fn is_exclusive(&self, storage: IsolatedStorage<'_>, from: TypeId, reached: &[LoanId]) -> bool {
-        let [AccessPathStep::Target, within @ ..] = storage.steps else {
-            return false;
-        };
-
-        !within.contains(&AccessPathStep::Target)
-            && matches!(
-                self.premises.constants.type_data(self.input_type(storage.position)),
-                TypeData::Borrow { kind: BorrowKind::Mutable, .. }
-            )
+        storage.is_direct()
+            && self.is_exclusive_borrow(self.input_type(storage.position))
             && !(self.loans().rules.leads_to_pointers)(from)
             && !self.leads_back(storage, reached)
+    }
+
+    pub(super) fn is_exclusive_borrow(&self, ty: TypeId) -> bool {
+        matches!(
+            self.premises.constants.type_data(ty),
+            TypeData::Borrow { kind: BorrowKind::Mutable, .. }
+        )
+    }
+
+    /// Whether the storage at a location is what the path to it named when the body started, with everything that it owns
+    /// through boxes. `is_unchanged` says whether the terms on the way to it and in it are as they were.
+    pub(super) fn keeps_storage(
+        &self,
+        location: BodyLocation,
+        storage: IsolatedStorage<'_>,
+        owns_memory: bool,
+        is_unchanged: impl FnOnce() -> bool,
+    ) -> bool {
+        let rules = &self.loans().rules;
+        let ty = self.input_type(storage.position);
+        let is_reference = self.target_type(ty).is_some();
+
+        if is_reference && storage.is_direct() && !owns_memory {
+            return true;
+        }
+
+        // No term says what other code stores in open storage or behind a raw pointer, or what the body stores behind the
+        // references in an input that it got by value.
+        let is_open = (rules.guards_borrows)(ty) || (rules.changes_shared)(ty);
+
+        if is_open && !self.is_exclusive_borrow(ty) {
+            return false;
+        }
+
+        if (is_open || !is_reference || (rules.leads_to_pointers)(ty)) && self.changes_targets(location) {
+            return false;
+        }
+
+        is_unchanged()
     }
 
     /// Whether what the body's own declaration requires and what its calls promise says about each part of a value that it
@@ -115,14 +164,7 @@ impl<'body> Isolations<'_, 'body> {
         leads: &Leads,
         reached: &[LoanId],
     ) -> bool {
-        let rules = &self.loans().rules;
-
-        // No term says what other code stores in guarded storage or in raw memory.
-        let changes_unseen = (rules.guards_borrows)(leads.ty)
-            || (rules.changes_shared)(leads.ty) && (rules.leads_to_pointers)(leads.ty)
-            || (rules.leads_to_raw_borrows)(leads.ty) && self.stores_raw_borrows(location);
-
-        if changes_unseen || self.leads_back(storage, reached) {
+        if !self.shows_borrows(location, leads.ty) || self.leads_back(storage, reached) {
             return false;
         }
 
@@ -191,7 +233,7 @@ impl<'body> Isolations<'_, 'body> {
         promised
     }
 
-    /// Whether an argument of a call is a reference or a raw pointer to all of the storage.
+    /// Whether an argument of a call is a reference or a raw pointer to a target that has all of the storage.
     fn names_storage(
         &self,
         operation: MirOperationId,
@@ -203,7 +245,7 @@ impl<'body> Isolations<'_, 'body> {
             .ok()
             .and_then(|position| call.arguments().get(position).copied().flatten());
 
-        *storage.steps == [AccessPathStep::Target]
+        storage.is_direct()
             && argument.is_some_and(|argument| {
                 let terms = self.place_terms(self.type_of(argument));
                 let name = terms.observed_at(BodyLocation::Operation(operation), argument);
@@ -302,14 +344,22 @@ impl<'body> Search<'_, 'body> {
         }
     }
 
-    /// Whether a term names what an exclusive borrow leads to, and that holds no borrow.
+    /// Whether a term names what an exclusive borrow leads to, and that holds no borrow. A reference can't lead there too,
+    /// but a raw pointer can.
     fn is_exclusive_and_flat(&self, term: &ExecutionCondition) -> bool {
         let K::BodyValue(_, ty) = term.kind() else {
             return false;
         };
 
+        let constants = self.isolations.premises.constants;
+        let input = self.isolations.input_type(self.storage.position);
+
+        if !self.storage.is_direct() || !matches!(constants.type_data(input), TypeData::Borrow { .. }) {
+            return false;
+        }
+
         matches!(
-            self.isolations.premises.constants.type_data(*ty),
+            constants.type_data(*ty),
             TypeData::Borrow { kind: BorrowKind::Mutable, target } if !self.isolations.loans().carries_borrows(*target)
         )
     }
@@ -325,7 +375,9 @@ impl<'body> Search<'_, 'body> {
                     .is_some_and(|position| self.is_input_apart(position))
             }
             BodyValueName::Unused(position) => self.is_input_apart(position),
-            BodyValueName::Written(BodyLocation::Operation(operation), _) => self.is_promised_by(operation),
+            BodyValueName::Written(BodyLocation::Operation(operation), path) => {
+                self.is_promised_by(operation) && self.was_apart(name, operation, path)
+            }
             BodyValueName::Joined(..) => self.is_met_apart(name),
             BodyValueName::Value(value) => {
                 self.created(value).is_some_and(|borrowing| borrowing.is_empty()) || self.is_met_apart(name)
@@ -359,6 +411,20 @@ impl<'body> Search<'_, 'body> {
                             .names_storage(id, &call, isolation.storage.position, self.storage)
                 })
         })
+    }
+
+    /// Whether what a move path held before an operation that gave it a new name leads to no such storage.
+    fn was_apart(&mut self, name: BodyValueName, operation: MirOperationId, path: MovePathId) -> bool {
+        if !self.met.insert(name) {
+            return true;
+        }
+
+        let premises = self.isolations.premises;
+        let place = premises.facts.move_paths().place(premises.unit.unit(), path);
+
+        let before = self.terms.at(BodyLocation::Operation(operation), |terms| terms.place(&place));
+
+        self.is_apart(&before)
     }
 
     /// Whether what a name stands for on each path that meets where it gets its name leads to no such storage.
@@ -420,6 +486,14 @@ impl<'body> Search<'_, 'body> {
 
         unit.value(value).expect("a named value belongs to its body").origin()
     }
+}
+
+/// Returns the steps from one place to another that lies in it or that it leads to. A step to an element doesn't say to
+/// which one, so nothing is known to lie in the same element.
+fn steps_within<'a>(whole: &[AccessPathStep], part: &'a [AccessPathStep]) -> Option<&'a [AccessPathStep]> {
+    let is_exact = |step: &AccessPathStep| !matches!(step, AccessPathStep::Element | AccessPathStep::Range);
+
+    part.strip_prefix(whole).filter(|_| whole.iter().all(is_exact))
 }
 
 /// Whether a value has a part that a call changed.
