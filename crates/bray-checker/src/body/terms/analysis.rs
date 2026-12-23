@@ -13,12 +13,13 @@ use bray_symbols::{ConstantTermId, SemanticValueStore, TypeId};
 
 use super::names::{BodyValueName, absent, body_value, slot, value_id};
 use super::reach::{Reach, changes, stops_the_body};
+use super::supports::all_supports;
 use crate::ExecutionCondition;
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis};
 use crate::body::dense::DenseIndex;
 use crate::body::facts::BodyFacts;
 use crate::body::initialization::starts_initialized;
-use crate::body::loans::{BodyLoans, is_behind_reference};
+use crate::body::loans::BodyLoans;
 use crate::body::operators::{binary_operator, unary_operator};
 use crate::body::parts::{pattern_component, step_component};
 use crate::body::paths::{MovePathId, PathReach};
@@ -83,8 +84,8 @@ pub struct TermAnalysis<'body> {
     pub(super) constants: &'body SemanticValueStore,
     conditions: &'body dyn Fn(&MirPredicateReference) -> Option<PredicateCondition>,
     pub(super) body: &'body BodyLoans<'body>,
-    /// The storages that hold a reference through which the body borrows a place again.
-    pub(super) reborrowed: Rc<HashSet<MovePathId>>,
+    /// The storages that decide which places the borrows of the body lead to.
+    pub(super) supports: Rc<HashSet<MovePathId>>,
     /// What each index of a sequence contains, for the terms that tell owners apart.
     pub(super) indices: Rc<HashMap<MirOperand, ExecutionCondition>>,
     /// The types of the values, for the terms that name storage.
@@ -103,19 +104,6 @@ impl<'body> TermAnalysis<'body> {
         body: &'body BodyLoans<'body>,
         conditions: &'body dyn Fn(&MirPredicateReference) -> Option<PredicateCondition>,
     ) -> Self {
-        let reborrowed = unit
-            .operations()
-            .iter()
-            .filter_map(|operation| match operation.kind() {
-                MirOperationKind::Borrow { place, .. } => {
-                    Some(facts.move_paths().named(place.storage(), place.projections()))
-                }
-                _ => None,
-            })
-            .filter(|(_, projections)| is_behind_reference(projections))
-            .map(|(storage, _)| facts.move_paths().root(storage))
-            .collect();
-
         Self {
             reading: Reading::Contents,
             unit,
@@ -123,7 +111,7 @@ impl<'body> TermAnalysis<'body> {
             constants,
             conditions,
             body,
-            reborrowed: Rc::new(reborrowed),
+            supports: Rc::new(all_supports(unit, facts, constants)),
             indices: Rc::default(),
             types: None,
             reach: Rc::default(),
@@ -336,13 +324,16 @@ impl<'body> TermAnalysis<'body> {
         let (root, named, parts) = self.parts(path);
 
         // A value without a name gets one, because facts hold only of values with a name.
-        let term = term.filter(|_| named == path).and_then(|term| {
-            if parts.is_empty() && self.reborrowed_root(term) != Some(root) {
-                return (!term.is_unknown()).then(|| term.clone());
-            }
-
-            self.contents(state, term.clone())
-        });
+        let term = term
+            .filter(|_| named == path)
+            .map(|term| self.settled(state, term.clone(), root))
+            .and_then(|term| {
+                if parts.is_empty() {
+                    (!term.is_unknown()).then_some(term)
+                } else {
+                    self.contents(term)
+                }
+            });
 
         let term = term.unwrap_or_else(|| self.path_value(BodyValueName::Written(location, named), named));
 
@@ -650,7 +641,7 @@ impl ForwardAnalysis for TermAnalysis<'_> {
         if self.reach().changes_exposed(id) {
             self.rename_reached(state, location);
         } else if !self.reach().other_code(id).is_nothing() {
-            self.rename_borrowed(state, location);
+            self.rename_borrowed(state, location, &[]);
         }
 
         match raw_write {

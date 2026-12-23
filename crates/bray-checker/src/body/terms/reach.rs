@@ -4,16 +4,17 @@ use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_ir::{
     MirAsyncOperation, MirBlockId, MirCall, MirCallTarget, MirCleanupPhase, MirOperand, MirOperation, MirOperationId,
     MirOperationKind, MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorage, MirStorageId,
-    MirStorageKind, MirTerminatorKind, MirUnit,
+    MirTerminatorKind, MirUnit,
 };
 use bray_symbols::{
-    AnySymbolId, BorrowKind, CallFacts, CallableConstness, CallablePhaseBehaviors, ExecutionProperty,
-    SemanticValueStore, TypeData, TypeId,
+    AnySymbolId, CallFacts, CallableConstness, CallablePhaseBehaviors, ExecutionProperty, SemanticValueStore, TypeData,
+    TypeId,
 };
 
 use super::ends::{changes_at_end, made_futures};
 use super::exposed::ExposedPlaces;
 use super::solved::BodyTerms;
+use super::supports::is_mutable_input;
 use super::written::{GivenLoans, WrittenLoan, find_routes};
 use crate::ExecutionCondition;
 use crate::body::dataflow::{BodyLocation, body_operation, solve_backward};
@@ -59,14 +60,9 @@ impl<'body> MutableInputs<'body> {
     fn new(unit: &'body MirUnit, facts: &'body BodyFacts, loans: &'body Loans<'body>) -> Self {
         let inputs = unit
             .storages_with_ids()
-            .filter(|(_, storage)| {
-                matches!(storage.kind(), MirStorageKind::Parameter(_))
-                    && matches!(
-                        loans.values().type_data(storage.ty()),
-                        TypeData::Borrow { kind: BorrowKind::Mutable, .. }
-                    )
-            })
-            .map(|(id, _)| (id, facts.move_paths().root(id)))
+            .map(|(id, _)| id)
+            .filter(|id| is_mutable_input(unit, loans.values(), *id))
+            .map(|id| (id, facts.move_paths().root(id)))
             .collect();
 
         Self { unit, facts, loans, inputs }
@@ -126,7 +122,7 @@ impl<'body> MutableInputs<'body> {
                     !loan.is_made_by_body() && loan.place().storage() == *input
                 })
             })
-            .map(|loan| WrittenLoan::new(loan, None))
+            .map(WrittenLoan::reached)
             .collect()
     }
 }

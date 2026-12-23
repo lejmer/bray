@@ -124,7 +124,18 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             ExecutionConditionKind::BodyValue(
                 BodyValueName::ReborrowAddress(operation) | BodyValueName::Reborrow(operation),
                 _,
-            ) => self.is_borrowed_by_input(self.premises.terms.borrowed_place(*operation)),
+            ) => {
+                let place = self.premises.terms.borrowed_place(*operation);
+                let paths = self.premises.facts.move_paths();
+
+                let (storage, projections) = paths.named(place.storage(), place.projections());
+
+                if is_behind_reference(&projections) {
+                    self.is_borrowed_by_input(place)
+                } else {
+                    matches!(self.reached(paths.root(storage)), Origin::Reached(_))
+                }
+            }
             _ => false,
         }
     }
@@ -264,7 +275,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
                     }
                 }
             }
-            BodyValueName::Entry(path) => {
+            BodyValueName::Entry(path) | BodyValueName::MovedInput(path) => {
                 into.insert(self.reached(path));
             }
             BodyValueName::Borrow(path) | BodyValueName::Address(path) => {
@@ -276,7 +287,12 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             BodyValueName::Reborrow(operation) | BodyValueName::ReborrowAddress(operation) => {
                 let place = self.premises.terms.borrowed_place(operation);
 
-                into.insert(self.reached(paths.root(place.storage())));
+                let (storage, projections) = paths.named(place.storage(), place.projections());
+
+                into.insert(match self.reached(paths.root(storage)) {
+                    Origin::Reached(root) if !is_behind_reference(&projections) => Origin::Storage(root),
+                    reached => reached,
+                });
             }
             // An index leads nowhere.
             BodyValueName::AnyIndex => {}

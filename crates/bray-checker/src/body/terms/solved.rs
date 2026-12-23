@@ -188,14 +188,17 @@ impl<'body> BodyTerms<'body> {
             | BodyValueName::Unused(_)
             | BodyValueName::AnyIndex
             | BodyValueName::Borrow(_)
+            | BodyValueName::MovedInput(_)
             | BodyValueName::Address(_) => return None,
             BodyValueName::Inside { .. } => panic!("{name:?} belongs to another body"),
         })
     }
 
-    /// Returns the term of an operand when the body starts.
+    /// Returns what an operand holds when the body starts.
     pub fn operand_at_entry(&self, operand: &MirOperand) -> ExecutionCondition {
-        self.analysis.operand(&self.analysis.entry(), operand)
+        let entry = self.analysis.entry();
+
+        self.analysis.observed(&entry, self.analysis.operand(&entry, operand))
     }
 
     /// Returns the term of an input that the body never uses.
