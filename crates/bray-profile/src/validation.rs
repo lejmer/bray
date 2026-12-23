@@ -234,8 +234,6 @@ fn valid_native_codegen_inventory(inventory: &crate::CompilationProfileNativeCod
             || demand.predecessor.is_some_and(|predecessor| {
                 usize::try_from(predecessor).map_or(true, |id| id >= instance_count || inventory.instances[id].external)
             })
-            || demand.predecessor.is_none()
-                && inventory.instances[usize::try_from(demand.target).unwrap_or(usize::MAX)].external
     }) {
         return false;
     }
@@ -795,6 +793,24 @@ mod tests {
         object.native_codegen = Some(object_inventory);
 
         assert_eq!(object.validate(), Ok(()));
+
+        // A library also offers the external functions that it declares.
+        let mut library = report(1_000_000);
+        let mut library_inventory = inventory.clone();
+
+        library_inventory.demands.insert(
+            1,
+            crate::CompilationProfileNativeDemand {
+                predecessor: None,
+                target: 1,
+                kind: crate::CompilationProfileNativeDemandKind::LibraryExport,
+            },
+        );
+
+        library_inventory.instances[1].inclusion_path = vec![1];
+        library.native_codegen = Some(library_inventory);
+
+        assert_eq!(library.validate(), Ok(()));
 
         let mut invalid_bytes = report(1_000_000);
         let mut invalid_inventory = inventory.clone();

@@ -30,6 +30,13 @@ impl Origin {
     fn is_private(self, shared: &Origins) -> bool {
         matches!(self, Self::Allocation(_) | Self::Storage(_)) && !shared.contains(&self)
     }
+
+    /// Whether two pointers may lead to the same memory, after the body has handed `shared` to other code.
+    pub(super) fn may_overlap(self, other: Self, shared: &Origins) -> bool {
+        self == other
+            || [self, other].contains(&Self::Anywhere)
+            || !self.is_private(shared) && !other.is_private(shared)
+    }
 }
 
 /// Whether a pointer to some memory was made from a pointer that other code got. Other code changes only what it
@@ -42,13 +49,8 @@ pub(super) fn is_handed_over(memory: &Origins, handed: &Origins) -> bool {
 
 /// Whether two pointers may lead to the same memory, after the body has handed `shared` to other code.
 pub(super) fn may_overlap(left: &Origins, right: &Origins, shared: &Origins) -> bool {
-    left.iter().any(|left| {
-        right.iter().any(|right| {
-            left == right
-                || [left, right].contains(&&Origin::Anywhere)
-                || !left.is_private(shared) && !right.is_private(shared)
-        })
-    })
+    left.iter()
+        .any(|left| right.iter().any(|right| left.may_overlap(*right, shared)))
 }
 
 /// Whether code outside the body may know memory, after the body has handed `shared` to other code.

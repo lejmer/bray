@@ -2616,6 +2616,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ConstructArrayElementsIndividually
         | DiagnosticNoteKind::PredicateControlFlowRequiresConstHelper
         | DiagnosticNoteKind::TrustedObligationEvidenceRequired
+        | DiagnosticNoteKind::ReachedValueRequirement
         | DiagnosticNoteKind::RequirementEvidenceRequired
         | DiagnosticNoteKind::CompileTimeRequirementEvidenceRequired
         | DiagnosticNoteKind::ExecutionRequirementEvidenceRequired
@@ -3629,6 +3630,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::ExecutionRequirementEvidenceRequired
         | DiagnosticNoteKind::StorageEvidenceRequired
         | DiagnosticNoteKind::TrustedObligationEvidenceRequired
+        | DiagnosticNoteKind::ReachedValueRequirement
         | DiagnosticNoteKind::LifecycleRequirementFromType
         | DiagnosticNoteKind::RequireConditionOfSubjectType
         | DiagnosticNoteKind::RequirementEvidenceRequired
@@ -3914,6 +3916,9 @@ const fn requirement_note_template(kind: DiagnosticNoteKind) -> MessageTemplate 
         )]),
         DiagnosticNoteKind::TrustedObligationEvidenceRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
             "establish the condition with a live trusted producer, or expose the matching requirement in the enclosing declaration",
+        )]),
+        DiagnosticNoteKind::ReachedValueRequirement => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Memory that a value of this type leads to may have changed through a pointer. Establish the condition again afterwards, or make the change in a function that gets only the pointer.",
         )]),
         DiagnosticNoteKind::LifecycleRequirementFromType => MessageTemplate::new(&[MessageTemplatePart::Text(
             "A finalizer or destructor can require only what its type requires of every value, so that a value can end wherever it exists. State this condition in the `requires(...)` of the type, or remove it.",
