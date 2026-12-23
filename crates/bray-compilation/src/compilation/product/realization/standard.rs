@@ -2,7 +2,7 @@ use bray_codegen::CodegenTarget;
 use bray_compiler_known::{
     COMPILER_KNOWN_CATALOG, RecognizedStandardLibraryDeclarationKey, RecognizedStandardLibraryDeclarationOwner,
 };
-use bray_ir::{MirHelperReference, MirStandardLibraryHelper};
+use bray_ir::MirStandardLibraryHelper;
 use bray_symbols::{
     CallableDefinitionId, CallableInstanceData, ExactSymbolId, FunctionSymbolId, MemberLookupResult, PackageIdentity,
 };
@@ -30,20 +30,8 @@ impl Compilation {
         helper: MirStandardLibraryHelper,
         cancellation: &CancellationToken,
     ) -> Result<CallableInstanceData, CodegenPreparationError> {
-        self.declared_standard_library_helper(helper, cancellation)?
-            .ok_or_else(|| missing_helper(&MirHelperReference::StandardLibrary(helper)))
-    }
-
-    /// Returns the standard-library helper declaration, or `None` when the selected
-    /// standard library does not declare it.
-    pub(in crate::compilation) fn declared_standard_library_helper(
-        &self,
-        helper: MirStandardLibraryHelper,
-        cancellation: &CancellationToken,
-    ) -> Result<Option<CallableInstanceData>, CodegenPreparationError> {
-        let Some(key) = RecognizedStandardLibraryDeclarationKey::try_new(standard_library_helper_key(helper)) else {
-            return Ok(None);
-        };
+        let key = RecognizedStandardLibraryDeclarationKey::try_new(standard_library_helper_key(helper))
+            .expect("every standard library helper has a valid catalog key");
 
         let function = if self.package_source_authority().is_standard_library()
             && bray_standard_library::is_public_standard_library_package(self.package_identity())
@@ -53,13 +41,13 @@ impl Compilation {
             self.imported_standard_library_function(&key, cancellation)?
         };
 
-        let Some(definition) = function.and_then(|function| CallableDefinitionId::try_new(function.into())) else {
-            return Ok(None);
-        };
+        let definition = function
+            .and_then(|function| CallableDefinitionId::try_new(function.into()))
+            .unwrap_or_else(|| panic!("the standard library doesn't declare {helper:?}"));
 
         let substitution = empty_substitution(self.semantic_value_store()?, definition.symbol())?;
 
-        Ok(Some(CallableInstanceData::new(definition, substitution)))
+        Ok(CallableInstanceData::new(definition, substitution))
     }
 
     fn source_standard_library_function(
@@ -134,10 +122,6 @@ impl Compilation {
     }
 }
 
-fn missing_helper(reference: &MirHelperReference) -> CodegenPreparationError {
-    panic!("checked native MissingHelperInstance contract failed: {:?}", reference)
-}
-
 fn standard_library_helper_key(helper: MirStandardLibraryHelper) -> &'static str {
     match helper {
         MirStandardLibraryHelper::MemoryAllocate => "StandardRuntimeMemoryAllocate",
@@ -160,10 +144,13 @@ fn standard_library_helper_key(helper: MirStandardLibraryHelper) -> &'static str
 
 #[cfg(test)]
 mod tests {
+    use bray_binder::BindingQueryContext;
     use bray_compiler_known::{COMPILER_KNOWN_CATALOG, RecognizedStandardLibraryDeclarationKey};
+    use bray_diagnostics::DiagnosticBag;
     use bray_ir::MirStandardLibraryHelper;
-    use bray_symbols::PackageIdentity;
+    use bray_symbols::{ExecutionProperty, PackageIdentity, TypeData};
 
+    use crate::compilation::generic_constraint::KnownConditions;
     use crate::fact::CancellationToken;
     use crate::test_support::{RUNTIME_MEMORY_SOURCE, source_input};
     use crate::{Compilation, CompilationRequest};
@@ -193,6 +180,47 @@ mod tests {
                 "{helper:?} has no catalog declaration",
             );
         }
+    }
+
+    /// The compiler reads no outcome after it frees memory and reserves no room for a panic report.
+    #[test]
+    fn the_function_that_frees_memory_promises_total() {
+        let compilation = crate::test_support::production_standard_library_compilation(
+            crate::SelectedTarget::baseline(),
+            "module app;",
+        );
+
+        let cancellation = CancellationToken::new();
+
+        let deallocate = compilation
+            .standard_library_helper_callable(MirStandardLibraryHelper::MemoryDeallocate, &cancellation)
+            .unwrap_or_else(|error| panic!("the standard library must declare how to free memory: {error:?}"));
+
+        let context = compilation
+            .binding_context(&cancellation)
+            .unwrap_or_else(|error| panic!("the standard library must bind: {error:?}"));
+
+        let signature = compilation
+            .resolve_callable_instance_signature(
+                &context,
+                deallocate,
+                &KnownConditions::default(),
+                &mut DiagnosticBag::new(),
+            )
+            .unwrap_or_else(|error| panic!("the signature must resolve: {error:?}"))
+            .expect("the function that frees memory has a signature");
+
+        let TypeData::Callable(callable) = context.semantic_values().type_data(signature.callable_type()) else {
+            panic!("a function has a callable type");
+        };
+
+        assert!(
+            callable
+                .phase_behaviors()
+                .invocation()
+                .execution_properties()
+                .contains(&ExecutionProperty::Total)
+        );
     }
 
     #[test]

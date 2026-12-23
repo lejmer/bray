@@ -21,7 +21,7 @@ trusted internal func allocate(pos bytes: usize, align: usize) -> DataPointer<u8
 }
 
 // Memory for one value of `T`, or null. The caller stores the value there, and calls `free_value_memory` when it ended.
-// A `RawAllocation` would need a report record for its cleanup, which can run out.
+// `std.memory.allocate` would panic when there is no memory left.
 trusted internal func value_memory<T>() -> core.memory.OwnedPointer<T>
     ensures(
         std.memory.is_null<T>(result.address) || trusted core.memory.valid_write<T>(
