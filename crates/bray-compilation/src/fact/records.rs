@@ -5,6 +5,11 @@ use bray_source::SourceId;
 
 use super::{CompilationFactKey, CompilationInputKey, CompilationInputs, InputFingerprint};
 
+/// How many facts a chain of snapshots can drop for each one that it holds, before a snapshot starts without results.
+///
+/// A larger number keeps more leftovers. A smaller one computes the facts that still hold again more often.
+const DROPPED_PER_FACT: usize = 16;
+
 /// The number of a fact in the records of one snapshot.
 ///
 /// A snapshot that is made from another one keeps the numbers of the facts that it reuses, so a shared cell stays valid.
@@ -41,6 +46,8 @@ pub(super) struct FactRecords {
     /// The record of each number, none for the facts that an update invalidated.
     records: Vec<Option<FactRecord>>,
     unused: Vec<FactNumber>,
+    /// The number of facts that the updates of this chain of snapshots have dropped.
+    dropped: usize,
 }
 
 impl FactRecords {
@@ -92,6 +99,14 @@ impl FactRecords {
         self.numbers.get(key).copied()
     }
 
+    /// Returns whether what the dropped facts left behind can outweigh the facts that still hold.
+    ///
+    /// A dropped fact can leave semantic values behind, and facts that only it needed. These stay valid, so no update
+    /// drops them.
+    pub(super) fn are_worn_out(&self) -> bool {
+        self.dropped / DROPPED_PER_FACT > self.numbers.len()
+    }
+
     pub(super) fn keys(&self) -> impl Iterator<Item = &CompilationFactKey> {
         self.records().map(|(_, record)| record.key.as_ref())
     }
@@ -138,6 +153,8 @@ impl FactRecords {
                 invalidated.insert(Arc::unwrap_or_clone(record.key));
             }
         }
+
+        retained.dropped += invalidated.len();
 
         for edit in edits {
             retained.insert_edit(edit, inputs);

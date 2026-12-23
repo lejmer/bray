@@ -127,6 +127,17 @@ impl FactRuntime {
         (runtime, reusable)
     }
 
+    /// Returns whether the next snapshot has to start without results, so that what this chain of snapshots left behind
+    /// is freed.
+    pub(crate) fn is_worn_out(&self) -> bool {
+        let state = self
+            .state
+            .lock()
+            .unwrap_or_else(|_| panic!("fact dependency state must remain available"));
+
+        state.records.are_worn_out()
+    }
+
     /// Returns a cell that holds `value` for a fact that an update has already recorded.
     pub(crate) fn recorded_cell<T>(&self, key: CompilationFactKey, value: T) -> FactCell<T> {
         let state = self

@@ -20,7 +20,7 @@ impl Compilation {
     pub fn updated(&self, request: CompilationRequest) -> Self {
         let mut updated = Self::load_inner(request, self.state.codegen.clone());
 
-        if self.state.package_identity != updated.state.package_identity {
+        if self.state.package_identity != updated.state.package_identity || self.state.fact_runtime.is_worn_out() {
             return updated;
         }
 
@@ -1037,6 +1037,27 @@ func after(pos value: i32) -> i32
         drop(updated);
 
         assert_eq!(newest.state.source_unit_syntax[0].storage_reference_count(), 1);
+    }
+
+    #[test]
+    fn a_long_chain_of_edits_starts_over() {
+        let mut snapshot = compilation([source(10, 0, CHANGED_CONSTANT), source(11, 0, STABLE_FUNCTION)]);
+
+        let starts_over = (1..=200).any(|version| {
+            snapshot.check_diagnostics();
+
+            let edited = format!("module app.changed;\n\nconst value_{version}: i32 = 1;\n");
+            let updated = snapshot.updated_sources(vec![source(10, version, &edited), source(11, 0, STABLE_FUNCTION)]);
+
+            let keeps_syntax =
+                snapshot.state.source_unit_syntax[1].shares_storage_with(&updated.state.source_unit_syntax[1]);
+
+            snapshot = updated;
+
+            !keeps_syntax
+        });
+
+        assert!(starts_over);
     }
 
     /// Returns the functions whose bound bodies move to the next snapshot when an edit replaces `from` with `to`.

@@ -87,9 +87,10 @@ A snapshot holds the results that were valid when it was created and those that 
 invalidates are dropped with the last snapshot that uses them. The new snapshot keeps no reference to the previous one.
 Unit numbers of units that no longer exist are dropped in the same step.
 
-The semantic value store grows by interning and is shared along a chain. A chain ends when the store or the unit numbers
-reach their limit, and the next snapshot starts without reused results. Memory is bounded by the size of the product and
-this limit, not by the number of edits.
+The semantic value store grows by interning and is shared along a chain, so values stay in it after the results that
+created them are dropped. A chain therefore ends when its updates have dropped many times more results than it holds. The
+next snapshot starts without reused results. The work of the edits before it is much larger than the work of this fresh
+start. Memory is bounded by the size of the product, not by the number of edits.
 
 ## Evidence
 
