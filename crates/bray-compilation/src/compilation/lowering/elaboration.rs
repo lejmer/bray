@@ -32,7 +32,7 @@ use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 use super::super::Compilation;
 use super::borrows::TypeContents;
 use super::callees::declared_operation;
-use super::declared_inputs::{Callee, CalleeSource, called_value, raw_pointer_target};
+use super::declared_inputs::{Callee, CalleeSource, called_value, indirect_callee, raw_pointer_target};
 use super::end_calls::hidden_ends;
 use super::ended::may_need_cleanup;
 use super::isolation_types::IsolationTypes;
@@ -155,9 +155,11 @@ impl Compilation {
         let own = self.body_callable(key)?;
 
         let called_values = self.called_values(&mir);
+        let viewed_methods = self.viewed_methods(&mir, cancellation)?;
 
         let callee = |operation: &MirOperationKind| {
             let source = declared_operation(operation)
+                .or_else(|| viewed_methods.get(indirect_callee(operation)?).copied())
                 .map(CalleeSource::Declared)
                 .or_else(|| called_value(&called_values, operation))?;
 
@@ -226,7 +228,7 @@ impl Compilation {
             self.isolation_types(&types, &mut pointers, key, scope, cancellation)?
         };
 
-        let ending = hidden_ends(&mir, &callee, &declared, &types).chain(storage).collect();
+        let ending = hidden_ends(&mir, &callee, &declared, &viewed).chain(storage).collect();
         let ends = self.end_changes(&mir, calls, ending, key, &scope.known(key), cancellation)?;
         let thread_bound = self.thread_bound_statics(&body, key)?;
 

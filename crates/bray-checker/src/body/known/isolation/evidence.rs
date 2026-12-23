@@ -106,17 +106,25 @@ impl<'body> Isolations<'_, 'body> {
 
                 loan.is_behind_reference() && leads_to_pointers(self.storage_type(loan.place().storage()))
             })
-            || self.gets_address_targets()
-                && self.named_storage(operand, &self.target_name(location, operand)).is_none()
+            || *self.gets_address_targets.get_or_init(|| self.may_get_address_target())
+                && !self.names_source(location, operand)
+    }
+
+    /// Whether a name shows that a reference leads to storage of the body itself, or to storage that an input leads to. A
+    /// name that goes on through a reference in another value of the body only shows where the body keeps that reference.
+    fn names_source(&self, location: BodyLocation, operand: &MirOperand) -> bool {
+        self.named_storage(operand, &self.target_name(location, operand))
+            .is_some_and(|named| !named.is_behind() || self.input_position(named.storage).is_some())
     }
 
     /// Whether an operation of the body can give it a reference to where a raw pointer leads. The loans of such a reference
-    /// don't show the pointer when a `borrows(...)` clause names only what lies behind it.
-    fn gets_address_targets(&self) -> bool {
+    /// don't show the pointer when a `borrows(...)` clause names only what lies behind it. A result that leads to statics
+    /// which a clause names comes from no pointer.
+    fn may_get_address_target(&self) -> bool {
         let loans = self.loans();
         let unit = self.premises.unit;
 
-        unit.operations().iter().any(|operation| {
+        unit.operations_with_ids().any(|(id, operation)| {
             let kind = operation.kind();
 
             if !matches!(
@@ -139,7 +147,9 @@ impl<'body> Isolations<'_, 'body> {
                 loans.carries_references(unit.value(result).expect("a result belongs to its body").ty())
             });
 
-            gives_reference && !gets_reference || gets_pointer && (gives_reference || gets_reference)
+            let names_statics = loans.rules.call_statics.iter().any(|(call, _)| *call == id);
+
+            gives_reference && !gets_reference && !names_statics || gets_pointer && (gives_reference || gets_reference)
         })
     }
 

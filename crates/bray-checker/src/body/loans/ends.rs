@@ -77,22 +77,7 @@ impl LoanAnalysis<'_> {
             return;
         }
 
-        if (self.loans.rules.end_changes)(place.ty()) != EndChanges::Anything {
-            return;
-        }
-
-        let value = MirOperand::Move(place.clone());
-
-        if !(self.loans.rules.stores_known)(place.ty()) {
-            let held = self.operand_value(state, &value).flat();
-            let mut loans = held.own.iter().chain(held.inside.iter());
-
-            if !loans.any(|loan| self.loans.loan(loan).is_made_by_body()) {
-                return;
-            }
-        }
-
-        self.end(state, &value);
+        self.end(state, &MirOperand::Move(place.clone()), place.ty());
     }
 
     /// Records what a call may store when it ends values whose type its declaration hides. The declaration doesn't show
@@ -104,23 +89,29 @@ impl LoanAnalysis<'_> {
             }
 
             let ty = self
-                .unit
-                .operand_type(argument.value())
+                .loans
+                .given_type(self.unit, argument.value())
                 .expect("an input of a call belongs to its body");
 
-            if self.ends_with_store(ty) {
-                self.end(state, argument.value());
-            }
+            self.end(state, argument.value(), ty);
         }
     }
 
-    /// Whether the type of a value says that its end can store a borrow.
-    fn ends_with_store(&self, ty: TypeId) -> bool {
-        (self.loans.rules.stores_known)(ty) && (self.loans.rules.end_changes)(ty) == EndChanges::Anything
-    }
+    /// Records what the destructor of a value of a type may store. It gets the value like a callee does.
+    fn end(&self, state: &mut LoanState, value: &MirOperand, ty: TypeId) {
+        if (self.loans.rules.end_changes)(ty) != EndChanges::Anything {
+            return;
+        }
 
-    /// Records what the destructor of a value may store. It gets the value like a callee does.
-    fn end(&self, state: &mut LoanState, value: &MirOperand) {
+        if !(self.loans.rules.stores_known)(ty) {
+            let held = self.operand_value(state, value).flat();
+            let mut loans = held.own.iter().chain(held.inside.iter());
+
+            if !loans.any(|loan| self.loans.loan(loan).is_made_by_body()) {
+                return;
+            }
+        }
+
         let input = HandedInput {
             operand: value,
             position: 0,

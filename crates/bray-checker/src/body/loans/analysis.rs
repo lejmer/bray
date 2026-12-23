@@ -227,13 +227,17 @@ impl<'body> LoanAnalysis<'body> {
 
     /// Returns whether the references in an operand can lead to a borrow. A constant holds none of the body.
     pub(super) fn leads_further(&self, operand: &MirOperand) -> bool {
-        let ty = match operand {
-            MirOperand::Value(value) => (self.unit.value(*value)).expect("an operand belongs to its body").ty(),
-            MirOperand::Copy(place) | MirOperand::Move(place) => place.ty(),
-            MirOperand::Constant { .. } | MirOperand::ConstantTerm { .. } | MirOperand::Immediate { .. } => {
-                return false;
-            }
-        };
+        if matches!(
+            operand,
+            MirOperand::Constant { .. } | MirOperand::ConstantTerm { .. } | MirOperand::Immediate { .. }
+        ) {
+            return false;
+        }
+
+        let ty = self
+            .loans
+            .given_type(self.unit, operand)
+            .expect("an operand belongs to its body");
 
         !matches!(self.loans.values.type_data(ty), TypeData::Borrow { target, .. } if !self.loans.carries_borrows(*target))
     }

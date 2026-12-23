@@ -205,7 +205,25 @@ fn a_destructor_stores_a_borrow_also_when_a_declaration_hides_the_type_of_its_va
 
             func discard<T>(pos value: T) with(disposable<T>()) {{}}
 
-            func caller() -> i32
+            trait Finish {{ consume func finish(); }}
+            impl Store(Finish) {{ consume func finish() {{}} }}
+            impl Holder(Finish) {{ consume func finish() {{}} }}
+
+            struct Job {{ mut job: box view Finish; }}
+
+            trait Give
+            {{
+                consume func give(pos holder: &mut Holder);
+                func lend(pos holder: &mut Holder);
+            }}
+
+            impl Holder(Give)
+            {{
+                consume func give(pos holder: &mut Holder) {{ holder.item = self.item; }}
+                func lend(pos holder: &mut Holder) {{ holder.item = self.item; }}
+            }}
+
+            func caller(pos flag: bool) -> i32
             {{
                 let first: Item = {{ id = 1 }};
                 let mut holder: Holder = {{ item = &first }};
@@ -226,14 +244,32 @@ fn a_destructor_stores_a_borrow_also_when_a_declaration_hides_the_type_of_its_va
             .collect::<Vec<_>>()
     };
 
-    assert_eq!(
-        errors("{ let second: Item = { id = 2 }; discard<Store>({ holder = &mut holder, item = &second }); }"),
-        [DiagnosticKind::CheckingEscapingStorageDependency]
-    );
+    let store = "box(Store { holder = &mut holder, item = &second })";
+    let plain = "box(Holder { item = &second })";
+
+    for statements in [
+        "discard<Store>({ holder = &mut holder, item = &second });",
+        &format!("let store: box view Finish = {store}; store.finish();"),
+        &format!("let store: box view Finish = {store}; if flag {{ store.finish(); }} else {{ store.finish(); }}"),
+        &format!("let store: box box view Finish = box({store}); store.finish();"),
+        &format!("let job: Job = {{ job = {store} }}; job.job.finish();"),
+        &format!("let job: box view Give = {plain}; job.give(&mut holder);"),
+        &format!("let job: box view Give = {plain}; job.lend(&mut holder);"),
+        "let own: Holder = { item = &second }; let job: &view Give = &own; job.lend(&mut holder);",
+    ] {
+        assert_eq!(
+            errors(&format!("{{ let second: Item = {{ id = 2 }}; {statements} }}")),
+            [DiagnosticKind::CheckingEscapingStorageDependency],
+            "{statements}"
+        );
+    }
 
     for statements in [
         "let second: Item = { id = 2 }; discard<Store>({ holder = &mut holder, item = &second });",
         "{ let second: Item = { id = 2 }; discard<Holder>({ item = &second }); }",
+        &format!("let second: Item = {{ id = 2 }}; {{ let store: box view Finish = {store}; store.finish(); }}"),
+        "{ let second: Item = { id = 2 }; let own: box view Finish = box(Holder { item = &second }); own.finish(); }",
+        "{ let store: box view Finish = box(Store { holder = &mut holder, item = &first }); store.finish(); }",
     ] {
         assert_eq!(errors(statements), [], "{statements}");
     }

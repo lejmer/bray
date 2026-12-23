@@ -1,3 +1,4 @@
+use std::cell::OnceCell;
 use std::collections::HashSet;
 
 use bray_bound_tree::StorageProjection;
@@ -38,6 +39,8 @@ pub(super) struct Isolations<'a, 'body> {
     pub(super) names: BodyTerms<'body>,
     /// The parts that the body selects and that aren't references, by the type that has each part.
     values: HashSet<(TypeId, StorageProjection)>,
+    /// Whether an operation of the body can give it a reference to where a raw pointer leads.
+    pub(super) gets_address_targets: OnceCell<bool>,
 }
 
 impl<'a, 'body> Isolations<'a, 'body> {
@@ -46,6 +49,7 @@ impl<'a, 'body> Isolations<'a, 'body> {
             premises,
             names: premises.terms.of_storage(premises.groups.types()),
             values: selected_values(premises),
+            gets_address_targets: OnceCell::new(),
         }
     }
 

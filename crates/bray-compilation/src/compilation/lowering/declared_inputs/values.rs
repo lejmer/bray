@@ -121,7 +121,7 @@ pub(in crate::compilation::lowering) fn called_value(
 }
 
 /// Returns the callable value that an operation calls, when it calls one.
-fn indirect_callee(operation: &MirOperationKind) -> Option<&MirOperand> {
+pub(in crate::compilation::lowering) fn indirect_callee(operation: &MirOperationKind) -> Option<&MirOperand> {
     match called(operation)?.target() {
         MirCallTarget::Indirect { callee, .. } => Some(callee),
         _ => None,

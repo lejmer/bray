@@ -14,6 +14,7 @@ use bray_symbols::{
 
 use super::super::Compilation;
 use super::super::operation::trait_declaration;
+use super::declared_inputs::indirect_callee;
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// The declaration that a call relies on.
@@ -102,6 +103,27 @@ impl Compilation {
             instance: CallableInstanceData::new(definition, application.substitution()),
             receiver: Some((SelfTypeContext::Trait(application.definition()), view)),
         }))
+    }
+
+    /// Returns the declarations of the methods that a body reads from the tables of trait views, by the called value. The
+    /// type of such a value doesn't tell a consumed receiver from a borrowed one.
+    pub(super) fn viewed_methods(
+        &self,
+        mir: &MirUnit,
+        cancellation: &CancellationToken,
+    ) -> Result<HashMap<MirOperand, CallableSymbolId>, FactQueryError> {
+        let mut methods = HashMap::new();
+
+        for operation in mir.operations() {
+            if let Some(callee) = indirect_callee(operation.kind())
+                && let Some(call) = called(operation.kind())
+                && let Some(method) = self.called_declaration(mir, call, cancellation)?
+            {
+                methods.insert(callee.clone(), method.instance.definition().callable_symbol());
+            }
+        }
+
+        Ok(methods)
     }
 
     /// Returns the trait view whose table a called function value comes from, and the position in that table.

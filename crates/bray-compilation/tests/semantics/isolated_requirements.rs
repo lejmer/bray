@@ -548,6 +548,10 @@ fn where_a_raw_pointer_from_a_caller_leads_is_only_known_from_a_requirement() {
             extern trusted func behind(pos address: DataPointer<Bytes>) -> &Bytes borrows(address.*);
             extern trusted func find() -> &Bytes;
 
+            static TABLE: Bytes = {{ count = 1 }};
+            func table() -> &Bytes borrows(TABLE) {{ return &TABLE; }}
+            func pick(pos item: &Bytes) -> &Bytes {{ return item; }}
+
             func pass(pos address: DataPointer<Bytes>, {inputs}) {requirement} {{ {call} }}"
         )
     };
@@ -571,6 +575,17 @@ fn where_a_raw_pointer_from_a_caller_leads_is_only_known_from_a_requirement() {
         ("pos boxed: Boxed", "aside_owned(at(address), boxed);"),
         ("pos boxed: Boxed", "aside_owned(behind(address), boxed);"),
         ("pos boxed: Boxed", "aside_owned(find(), boxed);"),
+        // Another value keeps the reference in between.
+        (
+            "pos boxed: Boxed",
+            "let slot: Slot = { item = find() }; aside_owned(slot.item, boxed);",
+        ),
+        ("pos boxed: Boxed", "let pair = (find(), 1); aside_owned(pair.0, boxed);"),
+        ("pos boxed: Boxed", "let items = [find()]; aside_owned(items[0], boxed);"),
+        (
+            "pos boxed: Boxed",
+            "let slot: Slot = { item = behind(address) }; aside_owned(slot.item, boxed);",
+        ),
         (
             "pos item: &Bytes, pos flag: bool, pos boxed: Boxed",
             "let found = if flag { yield behind(address); } else { yield item; }; aside_owned(found, boxed);",
@@ -585,6 +600,10 @@ fn where_a_raw_pointer_from_a_caller_leads_is_only_known_from_a_requirement() {
         (
             "pos item: &Bytes, pos boxed: Boxed",
             "let other = behind(address); aside_owned(item, boxed);",
+        ),
+        (
+            "pos item: &Bytes, pos boxed: Boxed",
+            "let picked = pick(item); aside_owned(picked, boxed); let other = table();",
         ),
     ] {
         assert_accepted(&pass(inputs, "", call));
