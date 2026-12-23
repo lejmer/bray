@@ -1231,7 +1231,7 @@ fn foreign_callbacks_resolve_abnormal_outcomes_before_boundary_release() {
             source
                 .replace(
                     "trusted module app;",
-                    "module app; using example.dependency.templates.forwarded;",
+                    "trusted module app; using example.dependency.templates.forwarded;",
                 )
                 .replace("return scalar(mode);", "return example.dependency.templates.forwarded(mode);")
         } else {
