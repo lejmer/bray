@@ -317,10 +317,6 @@ pub(in crate::output::diagnostic::json) enum DiagnosticProjectCommandFailureJson
     CapacityExceeded {
         operation: &'static str,
     },
-    CompilationDiagnosticCapacityExceeded {
-        count: u64,
-    },
-    CompilationDiagnosticCountUnrepresentable,
     Inspection {
         failure: DiagnosticInspectionFailureJson,
     },
@@ -458,10 +454,6 @@ impl DiagnosticProjectCommandFailureJson {
             },
             Failure::MissingTestHostLocation(test) => Self::MissingTestHostLocation { test: test.as_str().to_owned() },
             Failure::CapacityExceeded(operation) => Self::CapacityExceeded { operation: operation.as_str() },
-            Failure::CompilationDiagnosticCapacityExceeded { count } => {
-                Self::CompilationDiagnosticCapacityExceeded { count: *count }
-            }
-            Failure::CompilationDiagnosticCountUnrepresentable => Self::CompilationDiagnosticCountUnrepresentable,
             Failure::Inspection(failure) => Self::Inspection {
                 failure: DiagnosticInspectionFailureJson::from_failure(failure),
             },

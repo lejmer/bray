@@ -67,17 +67,13 @@ impl<T> CheckerOutcome<T> {
 
 #[cfg(test)]
 mod tests {
-    use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind};
+    use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticKind, SeverityKind};
 
     use super::CheckerOutcome;
 
     #[test]
     fn completed_outcomes_keep_typed_values_with_owned_diagnostics() {
-        let diagnostic = Diagnostic::new(
-            DiagnosticId::new(3),
-            DiagnosticKind::DeclarationDuplicateName,
-            SeverityKind::Error,
-        );
+        let diagnostic = Diagnostic::new(DiagnosticKind::DeclarationDuplicateName, SeverityKind::Error);
 
         let result = 4_u32;
 

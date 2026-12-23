@@ -1,8 +1,8 @@
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{BoundExpressionId, BoundUnit};
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticName, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
+    DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 use bray_symbols::{SymbolName, TraitApplicationId, TypeData, TypeId};
 
@@ -94,7 +94,7 @@ impl Compilation {
 fn missing_implementation(unit: &BoundUnit, expression: BoundExpressionId, kind: DiagnosticKind) -> Diagnostic {
     let span = expression_span(unit, expression);
 
-    Diagnostic::new(DiagnosticId::new(span.start().bytes()), kind, SeverityKind::Error)
+    Diagnostic::new(kind, SeverityKind::Error)
         .with_primary_span(span)
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
 }

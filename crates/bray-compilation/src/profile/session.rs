@@ -1046,8 +1046,7 @@ mod tests {
             let compilation = Compilation::load(CompilationRequest::new(
                 package_identity(),
                 vec![source_input("module test.package;\n", 1)],
-            ))
-            .unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
+            ));
 
             let _ = compilation.check_diagnostics();
 
@@ -1059,14 +1058,12 @@ mod tests {
             let source = concat!("module test.package;\n", "func broken()\n", "{\n", "    missing;\n", "}\n",);
 
             let baseline =
-                Compilation::load(CompilationRequest::new(package_identity(), vec![source_input(source, 1)]))
-                    .unwrap_or_else(|error| panic!("baseline compilation must load: {error:?}"));
+                Compilation::load(CompilationRequest::new(package_identity(), vec![source_input(source, 1)]));
 
             let profiled = Compilation::load(
                 CompilationRequest::new(package_identity(), vec![source_input(source, 1)])
                     .with_profile(CompilationProfileConfiguration::new(CompilationProfileMode::Trace)),
-            )
-            .unwrap_or_else(|error| panic!("profiled compilation must load: {error:?}"));
+            );
 
             assert_eq!(baseline.check_diagnostics(), profiled.check_diagnostics());
 
@@ -1089,8 +1086,7 @@ mod tests {
             let request = CompilationRequest::new(package_identity(), vec![source_input("module test.package;\n", 1)])
                 .with_profile(CompilationProfileConfiguration::new(CompilationProfileMode::Summary));
 
-            let compilation =
-                Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
+            let compilation = Compilation::load(request);
 
             let _ = compilation.check_diagnostics();
 
@@ -1156,8 +1152,7 @@ mod tests {
             let request = CompilationRequest::new(package_identity(), vec![source_input(source, 1)])
                 .with_profile(CompilationProfileConfiguration::new(CompilationProfileMode::Summary));
 
-            let compilation =
-                Compilation::load(request).unwrap_or_else(|error| panic!("profiled compilation must load: {error:?}"));
+            let compilation = Compilation::load(request);
 
             let _ = compilation.check_diagnostics();
 
@@ -1206,18 +1201,15 @@ mod tests {
             )
             .with_profile(CompilationProfileConfiguration::new(CompilationProfileMode::Summary));
 
-            let compilation =
-                Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
+            let compilation = Compilation::load(request);
 
             let _ = compilation.check_diagnostics();
             let _ = compilation.source_unit_syntax(bray_source::SourceId::new(1));
 
-            let updated = compilation
-                .updated_sources(vec![
-                    revision("module test.package;\nfn added() {}\n", 1, 2),
-                    revision("module test.stable;\n", 2, 1),
-                ])
-                .unwrap_or_else(|error| panic!("updated compilation must load: {error:?}"));
+            let updated = compilation.updated_sources(vec![
+                revision("module test.package;\nfn added() {}\n", 1, 2),
+                revision("module test.stable;\n", 2, 1),
+            ]);
 
             let report = updated
                 .profile_report()
@@ -1233,8 +1225,7 @@ mod tests {
             let request = CompilationRequest::new(package_identity(), vec![source_input("module test.package;\n", 1)])
                 .with_profile(CompilationProfileConfiguration::new(CompilationProfileMode::Summary));
 
-            let compilation =
-                Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
+            let compilation = Compilation::load(request);
 
             for _ in 0..8 {
                 let _ = compilation.selected_target();
@@ -1299,8 +1290,7 @@ mod tests {
                     CompilationRequest::new(package_identity(), vec![source_input("module test.package;\n", 1)])
                         .with_profile(CompilationProfileConfiguration::new(mode));
 
-                let compilation =
-                    Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
+                let compilation = Compilation::load(request);
 
                 let _ = compilation.syntax_tree_result();
 

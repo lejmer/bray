@@ -341,7 +341,7 @@ impl BinderOutput {
 #[cfg(test)]
 mod tests {
     use bray_bound_tree::BoundReferenceTarget;
-    use bray_diagnostics::{Diagnostic, DiagnosticId, DiagnosticKind, SeverityKind};
+    use bray_diagnostics::{Diagnostic, DiagnosticKind, SeverityKind};
     use bray_symbols::{AnyLocalSymbolId, LocalSymbolRegionId, SemanticValueStore, SymbolQueryKind, TypeData};
 
     use super::{Binder, BinderDependency, ControlTarget, ControlTargetKind};
@@ -404,7 +404,7 @@ mod tests {
 
         binder.push_control_target(ControlTarget::new(ControlTargetKind::Loop, unit_fixture.first));
 
-        binder.add_diagnostic(diagnostic(0));
+        binder.add_diagnostic(diagnostic());
         binder.record_dependency(BinderDependency::Target(query_fixture.constant));
 
         assert!(binder.rollback(checkpoint));
@@ -479,7 +479,7 @@ mod tests {
 
         let checkpoint = binder.checkpoint();
 
-        binder.add_diagnostic(diagnostic(1));
+        binder.add_diagnostic(diagnostic());
         binder.record_dependency(candidate_dependency.clone());
 
         assert!(binder.rollback(checkpoint));
@@ -502,11 +502,7 @@ mod tests {
         assert_send_sync::<super::BinderOutput>();
     }
 
-    fn diagnostic(id: u32) -> Diagnostic {
-        Diagnostic::new(
-            DiagnosticId::new(id),
-            DiagnosticKind::DeclarationDuplicateName,
-            SeverityKind::Error,
-        )
+    fn diagnostic() -> Diagnostic {
+        Diagnostic::new(DiagnosticKind::DeclarationDuplicateName, SeverityKind::Error)
     }
 }

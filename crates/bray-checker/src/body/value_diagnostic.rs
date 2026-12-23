@@ -1,6 +1,6 @@
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticCondition, DiagnosticContractObligation,
-    DiagnosticContractObligationKind, DiagnosticExecutionProofFailure, DiagnosticId, DiagnosticKind, DiagnosticLabel,
+    DiagnosticContractObligationKind, DiagnosticExecutionProofFailure, DiagnosticKind, DiagnosticLabel,
     DiagnosticLabelKind, DiagnosticName, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation,
     DiagnosticRelatedLocationKind, SeverityKind,
 };
@@ -78,7 +78,7 @@ fn unproven_type_requirements<C: CheckerRequestContext + ?Sized>(
             DiagnosticKind::CheckingRequirementNotProven
         };
 
-        let mut diagnostic = Diagnostic::new(DiagnosticId::from_index(diagnostics.len()), kind, SeverityKind::Error)
+        let mut diagnostic = Diagnostic::new(kind, SeverityKind::Error)
             .with_primary_span(span)
             .with_label(DiagnosticLabel::primary(label, span))
             .with_note(DiagnosticNote::new(hint(value)))

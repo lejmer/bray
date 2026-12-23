@@ -12,8 +12,8 @@ use bray_checker::body::{
 };
 use bray_checker::{ExecutionObligation, ExecutionVerificationFailure, constant_eligibility_diagnostic};
 use bray_diagnostics::{
-    Diagnostic, DiagnosticBag, DiagnosticExecutionProofFailure, DiagnosticId, DiagnosticKind, DiagnosticLabel,
-    DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+    Diagnostic, DiagnosticBag, DiagnosticExecutionProofFailure, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 use bray_ir::{MirCleanupPlan, MirCleanupReport, MirOperationId, MirOperationKind, MirUnit};
 use bray_source::SourceSpan;
@@ -76,8 +76,7 @@ impl PromiseSource {
                 guarantee_diagnostic(total, source, failure)
             }
             Self::Constant(_) => {
-                let id = DiagnosticId::new(failure.source.start().bytes());
-                let diagnostic = constant_eligibility_diagnostic(id, unit, failure.source);
+                let diagnostic = constant_eligibility_diagnostic(unit, failure.source);
 
                 if at_operator {
                     diagnostic.with_note(DiagnosticNote::new(operator_hint))
@@ -540,18 +539,14 @@ type CalledPromises = BTreeMap<(MirOperationId, ExecutionProperty), PromisedEntr
 
 /// Returns the error for a body that can change storage that its declaration doesn't name.
 fn exceeded_write_set(limit: SourceSpan, failure: &ExecutionVerificationFailure<SourceSpan>) -> Diagnostic {
-    Diagnostic::new(
-        DiagnosticId::new(failure.source.start().bytes()),
-        DiagnosticKind::CheckingWriteSetExceeded,
-        SeverityKind::Error,
-    )
-    .with_primary_span(failure.source)
-    .with_label(DiagnosticLabel::primary(
-        DiagnosticLabelKind::WriteOutsideWriteSet,
-        failure.source,
-    ))
-    .with_label(DiagnosticLabel::secondary(DiagnosticLabelKind::WriteSetLimit, limit))
-    .with_note(DiagnosticNote::new(DiagnosticNoteKind::NameChangedStorage))
+    Diagnostic::new(DiagnosticKind::CheckingWriteSetExceeded, SeverityKind::Error)
+        .with_primary_span(failure.source)
+        .with_label(DiagnosticLabel::primary(
+            DiagnosticLabelKind::WriteOutsideWriteSet,
+            failure.source,
+        ))
+        .with_label(DiagnosticLabel::secondary(DiagnosticLabelKind::WriteSetLimit, limit))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::NameChangedStorage))
 }
 
 /// Whether `anchor` is the source of an operator in `unit`, compound assignments included.

@@ -1,8 +1,7 @@
 use std::num::NonZeroUsize;
 
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind,
-    SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 
 /// Positive CPU worker budget for compiler-owned work.
@@ -78,9 +77,9 @@ impl std::error::Error for WorkerBudgetError {}
 
 impl WorkerBudgetError {
     /// Converts this user-facing worker-budget error into a diagnostic.
-    pub fn into_diagnostic(self, id: DiagnosticId) -> Diagnostic {
+    pub fn into_diagnostic(self) -> Diagnostic {
         match self {
-            Self::Zero => Diagnostic::new(id, DiagnosticKind::RequestInvalidWorkerBudget, SeverityKind::Error)
+            Self::Zero => Diagnostic::new(DiagnosticKind::RequestInvalidWorkerBudget, SeverityKind::Error)
                 .with_arg(DiagnosticArg::worker_count(0))
                 .with_note(DiagnosticNote::new(DiagnosticNoteKind::WorkerBudgetMustBePositive)),
         }
@@ -88,15 +87,14 @@ impl WorkerBudgetError {
 
     /// Converts this user-facing worker-budget error into a diagnostic bag.
     pub fn into_diagnostic_bag(self) -> DiagnosticBag {
-        DiagnosticBag::single(self.into_diagnostic(DiagnosticId::new(0)))
+        DiagnosticBag::single(self.into_diagnostic())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use bray_diagnostics::{
-        DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticId, DiagnosticKind, DiagnosticNote,
-        DiagnosticNoteKind,
+        DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind,
     };
 
     use super::{WorkerBudget, WorkerBudgetError};
@@ -118,9 +116,7 @@ mod tests {
 
     #[test]
     fn worker_budget_errors_convert_to_diagnostics() {
-        let diagnostic = WorkerBudgetError::Zero.into_diagnostic(DiagnosticId::new(2));
-
-        assert_eq!(diagnostic.id(), DiagnosticId::new(2));
+        let diagnostic = WorkerBudgetError::Zero.into_diagnostic();
 
         assert_eq!(diagnostic.kind(), DiagnosticKind::RequestInvalidWorkerBudget);
 

@@ -544,7 +544,6 @@ mod tests {
         );
 
         let diagnostic = bray_diagnostics::Diagnostic::new(
-            bray_diagnostics::DiagnosticId::new(0),
             DiagnosticKind::SyntaxExpectedExpression,
             bray_diagnostics::SeverityKind::Error,
         )

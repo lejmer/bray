@@ -3,9 +3,9 @@ use bray_bound_tree::{
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticExpressionCategory, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticName, DiagnosticNamedType, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation,
-    DiagnosticRelatedLocationKind, DiagnosticType, DiagnosticTypeArgument, SeverityKind,
+    Diagnostic, DiagnosticExpressionCategory, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
+    DiagnosticNamedType, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
+    DiagnosticType, DiagnosticTypeArgument, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -241,10 +241,6 @@ where
     };
 
     source_span(request, pattern.origin())
-}
-
-pub(crate) fn diagnostic_id(index: usize) -> DiagnosticId {
-    DiagnosticId::from_index(index)
 }
 
 fn source_span<C>(request: CheckerUnitView<'_, C>, origin: BoundNodeOrigin) -> SourceSpan
@@ -561,12 +557,8 @@ pub(crate) const fn diagnostic_representation(role: RepresentationRole) -> Optio
     }
 }
 
-pub(crate) fn escaping_storage_dependency_diagnostic(
-    id: DiagnosticId,
-    primary: SourceSpan,
-    dependency: SourceSpan,
-) -> Diagnostic {
-    Diagnostic::new(id, DiagnosticKind::CheckingEscapingStorageDependency, SeverityKind::Error)
+pub(crate) fn escaping_storage_dependency_diagnostic(primary: SourceSpan, dependency: SourceSpan) -> Diagnostic {
+    Diagnostic::new(DiagnosticKind::CheckingEscapingStorageDependency, SeverityKind::Error)
         .with_primary_span(primary)
         .with_label(DiagnosticLabel::primary(
             DiagnosticLabelKind::EscapingStorageDependency,
@@ -618,18 +610,14 @@ pub(crate) fn report_endless_type<C: crate::CheckerRequestContext + ?Sized>(
     let span = SourceSpan::new(source.source_id(), source.range());
 
     diagnostics.add(
-        Diagnostic::new(
-            diagnostic_id(diagnostics.len()),
-            DiagnosticKind::CheckingEndlessType,
-            SeverityKind::Error,
-        )
-        .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::EndlessType, span))
-        .with_arg(bray_diagnostics::DiagnosticArg::actual_type(diagnostic_type(
-            request.context(),
-            ty,
-        )?))
-        .with_note(DiagnosticNote::new(DiagnosticNoteKind::ContainSameOrSmallerTypes)),
+        Diagnostic::new(DiagnosticKind::CheckingEndlessType, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::EndlessType, span))
+            .with_arg(bray_diagnostics::DiagnosticArg::actual_type(diagnostic_type(
+                request.context(),
+                ty,
+            )?))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::ContainSameOrSmallerTypes)),
     );
 
     Ok(())

@@ -8,7 +8,7 @@ use bray_diagnostics::{
 };
 use bray_symbols::CallableExecution;
 
-use crate::diagnostic::{diagnostic_id, expression_span};
+use crate::diagnostic::expression_span;
 use crate::{CheckerRequestContext, CheckerUnitView};
 
 /// Whether the unit is the body of a synchronous callable, where nothing can suspend.
@@ -76,7 +76,7 @@ pub(crate) fn report_outside_async_callable<C: CheckerRequestContext + ?Sized>(
     let span = expression_span(request, expression);
 
     diagnostics.add(
-        Diagnostic::new(diagnostic_id(diagnostics.len()), kind, SeverityKind::Error)
+        Diagnostic::new(kind, SeverityKind::Error)
             .with_primary_span(span)
             .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidAsyncOperation, span))
             .with_note(DiagnosticNote::new(DiagnosticNoteKind::AsynchronousCallableRequired)),

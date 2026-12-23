@@ -1,5 +1,5 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm, DiagnosticId,
+    Diagnostic, DiagnosticArg, DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm,
     DiagnosticInterfaceCompressionFailure, DiagnosticInterfaceDependency, DiagnosticInterfaceIntegerTarget,
     DiagnosticInterfaceLimit, DiagnosticInterfaceMalformedCause, DiagnosticInterfaceProductKind,
     DiagnosticInterfaceSection, DiagnosticInterfaceSemanticRecordKind, DiagnosticInterfaceUtf8Failure,
@@ -15,17 +15,17 @@ use crate::{
     PackageInterfaceIdentity,
 };
 
-pub(crate) fn validation_diagnostic(error: InterfaceValidationError, id: DiagnosticId) -> Diagnostic {
+pub(crate) fn validation_diagnostic(error: InterfaceValidationError) -> Diagnostic {
     let kind = diagnostic_kind(&error);
     let failure = diagnostic_failure(&error);
 
     if let InterfaceValidationError::Read { path, kind } = error {
         return crate::PackageArtifactLoadError::Read { path, kind }
-            .into_diagnostic(id)
+            .into_diagnostic()
             .with_arg(DiagnosticArg::interface_validation_failure(failure));
     }
 
-    Diagnostic::new(id, kind, SeverityKind::Error).with_arg(DiagnosticArg::interface_validation_failure(failure))
+    Diagnostic::new(kind, SeverityKind::Error).with_arg(DiagnosticArg::interface_validation_failure(failure))
 }
 
 const fn diagnostic_kind(error: &InterfaceValidationError) -> DiagnosticKind {

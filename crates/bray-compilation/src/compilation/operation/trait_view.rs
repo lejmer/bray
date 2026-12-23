@@ -4,7 +4,7 @@ use bray_bound_tree::{
     SelectedOperation, SelectedTraitView, TraitViewDispatch,
 };
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
     DiagnosticSelectionKind, SeverityKind,
 };
 use bray_source::SourceSpan;
@@ -458,14 +458,10 @@ pub(super) fn expression_span(unit: &BoundUnit, expression: BoundExpressionId) -
 fn unavailable_view_member(unit: &BoundUnit, expression: BoundExpressionId) -> Diagnostic {
     let span = expression_span(unit, expression);
 
-    Diagnostic::new(
-        DiagnosticId::new(span.start().bytes()),
-        DiagnosticKind::CheckingNoApplicableCandidate,
-        SeverityKind::Error,
-    )
-    .with_primary_span(span)
-    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
-    .with_arg(DiagnosticArg::selection_kind(DiagnosticSelectionKind::Member))
+    Diagnostic::new(DiagnosticKind::CheckingNoApplicableCandidate, SeverityKind::Error)
+        .with_primary_span(span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
+        .with_arg(DiagnosticArg::selection_kind(DiagnosticSelectionKind::Member))
 }
 
 /// Returns the source or imported declaration of a trait.

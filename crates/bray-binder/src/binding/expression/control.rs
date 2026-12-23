@@ -4,7 +4,7 @@ use bray_bound_tree::{
 };
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
     DiagnosticNoteKind, SeverityKind,
 };
 use bray_source::SourceSpan;
@@ -64,7 +64,7 @@ impl ExpressionBinder {
         };
 
         binder.add_diagnostic(
-            Diagnostic::new(DiagnosticId::new(span.range().start().bytes()), kind, SeverityKind::Error)
+            Diagnostic::new(kind, SeverityKind::Error)
                 .with_primary_span(span)
                 .with_arg(argument)
                 .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::PanicArguments, span))

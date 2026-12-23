@@ -5,8 +5,8 @@ use bray_bound_tree::{
 };
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticName, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
+    DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -97,15 +97,11 @@ pub(in crate::compilation) fn call_required_diagnostic(
 ) -> Diagnostic {
     let span = SourceSpan::new(path.source_id(), path.range());
 
-    Diagnostic::new(
-        DiagnosticId::new(span.start().bytes()),
-        DiagnosticKind::CheckingCallRequired,
-        SeverityKind::Error,
-    )
-    .with_primary_span(span)
-    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
-    .with_arg(DiagnosticArg::referenced_name(DiagnosticName::of(name)))
-    .with_note(DiagnosticNote::new(note))
+    Diagnostic::new(DiagnosticKind::CheckingCallRequired, SeverityKind::Error)
+        .with_primary_span(span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
+        .with_arg(DiagnosticArg::referenced_name(DiagnosticName::of(name)))
+        .with_note(DiagnosticNote::new(note))
 }
 
 pub(super) fn member_call_generic_arguments(

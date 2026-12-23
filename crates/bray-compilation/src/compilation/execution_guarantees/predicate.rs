@@ -1,7 +1,5 @@
 use bray_bound_tree::BoundUnitKey;
-use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
-};
+use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind};
 use bray_source::SourceSpan;
 use bray_symbols::PredicateDefinitionSymbolId;
 
@@ -91,7 +89,7 @@ impl Compilation {
         let context = self.checker_context(cancellation)?;
         let name = bray_diagnostics::DiagnosticName::qualified(&bray_checker::declaration_path(&context, owner)?);
 
-        Ok(Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
+        Ok(Diagnostic::new(kind, SeverityKind::Error)
             .with_primary_span(span)
             .with_label(DiagnosticLabel::primary(label, span))
             .with_arg(DiagnosticArg::declaration_name(name)))

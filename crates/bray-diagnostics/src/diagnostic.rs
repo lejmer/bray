@@ -1,7 +1,6 @@
 use bray_source::SourceSpan;
 
 use crate::argument::DiagnosticArg;
-use crate::id::DiagnosticId;
 use crate::kind::DiagnosticKind;
 use crate::label::DiagnosticLabel;
 use crate::note::DiagnosticNote;
@@ -12,7 +11,6 @@ use crate::suggestion::DiagnosticSuggestion;
 /// Locale-neutral diagnostic record produced by a compiler phase.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct Diagnostic {
-    id: DiagnosticId,
     kind: DiagnosticKind,
     severity: SeverityKind,
     primary_span: Option<SourceSpan>,
@@ -26,9 +24,8 @@ pub struct Diagnostic {
 impl Diagnostic {
     /// Creates a diagnostic record with no span, labels, notes, related locations,
     /// suggestions, or arguments.
-    pub fn new(id: DiagnosticId, kind: DiagnosticKind, severity: SeverityKind) -> Self {
+    pub fn new(kind: DiagnosticKind, severity: SeverityKind) -> Self {
         Self {
-            id,
             kind,
             severity,
             primary_span: None,
@@ -43,13 +40,6 @@ impl Diagnostic {
     /// Adds the primary source span.
     pub const fn with_primary_span(mut self, primary_span: SourceSpan) -> Self {
         self.primary_span = Some(primary_span);
-
-        self
-    }
-
-    /// Assigns the identity in the diagnostic producer's publication order.
-    pub const fn with_id(mut self, id: DiagnosticId) -> Self {
-        self.id = id;
 
         self
     }
@@ -99,11 +89,6 @@ impl Diagnostic {
         self.suggestions.push(suggestion);
 
         self
-    }
-
-    /// Returns the diagnostic record identity.
-    pub const fn id(&self) -> DiagnosticId {
-        self.id
     }
 
     /// Returns the stable diagnostic category.
@@ -180,10 +165,10 @@ mod tests {
 
     use super::Diagnostic;
     use crate::{
-        DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticId, DiagnosticKind, DiagnosticLabel,
-        DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation,
-        DiagnosticRelatedLocationKind, DiagnosticSourceEdit, DiagnosticSuggestion, DiagnosticSuggestionApplicability,
-        DiagnosticSuggestionKind, SeverityKind,
+        DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+        DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
+        DiagnosticSourceEdit, DiagnosticSuggestion, DiagnosticSuggestionApplicability, DiagnosticSuggestionKind,
+        SeverityKind,
     };
 
     #[test]
@@ -205,20 +190,15 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("test suggestion should be valid: {error:?}"));
 
-        let diagnostic = Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::LexicalInvalidCharacter,
-            SeverityKind::Error,
-        )
-        .with_primary_span(span)
-        .with_arg(arg.clone())
-        .with_label(label.clone())
-        .with_note(note.clone())
-        .with_related_location(related.clone())
-        .with_related_location(related.clone())
-        .with_suggestion(suggestion.clone());
+        let diagnostic = Diagnostic::new(DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_arg(arg.clone())
+            .with_label(label.clone())
+            .with_note(note.clone())
+            .with_related_location(related.clone())
+            .with_related_location(related.clone())
+            .with_suggestion(suggestion.clone());
 
-        assert_eq!(diagnostic.id(), DiagnosticId::new(0));
         assert_eq!(diagnostic.kind(), DiagnosticKind::LexicalInvalidCharacter);
         assert_eq!(diagnostic.severity(), SeverityKind::Error);
         assert_eq!(diagnostic.primary_span(), Some(span));

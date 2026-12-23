@@ -1,8 +1,8 @@
 use bray_binder::BindingQueryContext;
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{TypeData, TypeId};
@@ -72,13 +72,11 @@ pub(in crate::compilation) fn target_selection_error(
     let context = CompilationCheckerContext::new(*binding_context);
     let actual = bray_checker::diagnostic_type(&context, ty)?;
 
-    Ok(Diagnostic::new(
-        DiagnosticId::new(span.range().start().bytes()),
-        DiagnosticKind::CheckingTargetSelectionNeedsIndirection,
-        SeverityKind::Error,
+    Ok(
+        Diagnostic::new(DiagnosticKind::CheckingTargetSelectionNeedsIndirection, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
+            .with_arg(DiagnosticArg::actual_type(actual))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::TargetSelectionNeedsIndirection)),
     )
-    .with_primary_span(span)
-    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
-    .with_arg(DiagnosticArg::actual_type(actual))
-    .with_note(DiagnosticNote::new(DiagnosticNoteKind::TargetSelectionNeedsIndirection)))
 }

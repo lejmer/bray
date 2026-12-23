@@ -1871,7 +1871,7 @@ mod tests {
     use bray_syntax::SyntaxKind;
 
     use crate::{
-        Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+        Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
         DiagnosticNoteKind, DiagnosticQualityIssue, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
         SeverityKind,
     };
@@ -1892,8 +1892,7 @@ mod tests {
     fn quality_contracts_reject_missing_structure_and_accept_complete_producers() {
         let span = SourceSpan::empty(SourceId::new(0), TextSize::new(4));
 
-        let incomplete =
-            Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::SyntaxExpectedToken, SeverityKind::Error);
+        let incomplete = Diagnostic::new(DiagnosticKind::SyntaxExpectedToken, SeverityKind::Error);
 
         assert_eq!(
             DiagnosticKind::SyntaxExpectedToken
@@ -1918,7 +1917,7 @@ mod tests {
                 .is_empty()
         );
 
-        let external = Diagnostic::new(DiagnosticId::new(1), DiagnosticKind::SourceFileReadFailed, SeverityKind::Error)
+        let external = Diagnostic::new(DiagnosticKind::SourceFileReadFailed, SeverityKind::Error)
             .with_arg(DiagnosticArg::file_path("main.bray"));
 
         assert_eq!(
@@ -1936,18 +1935,14 @@ mod tests {
     fn related_location_contracts_reject_the_primary_location() {
         let span = SourceSpan::empty(SourceId::new(0), TextSize::new(4));
 
-        let diagnostic = Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::CheckingDuplicateNativeSymbol,
-            SeverityKind::Error,
-        )
-        .with_primary_span(span)
-        .with_arg(DiagnosticArg::declaration_name(crate::DiagnosticName::new("native_write")))
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidForeignBoundary, span))
-        .with_related_location(DiagnosticRelatedLocation::new(
-            DiagnosticRelatedLocationKind::FirstDeclaration,
-            span,
-        ));
+        let diagnostic = Diagnostic::new(DiagnosticKind::CheckingDuplicateNativeSymbol, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_arg(DiagnosticArg::declaration_name(crate::DiagnosticName::new("native_write")))
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidForeignBoundary, span))
+            .with_related_location(DiagnosticRelatedLocation::new(
+                DiagnosticRelatedLocationKind::FirstDeclaration,
+                span,
+            ));
 
         assert_eq!(
             DiagnosticKind::CheckingDuplicateNativeSymbol
@@ -1959,13 +1954,9 @@ mod tests {
 
     #[test]
     fn quality_contracts_reject_ambiguous_component_content() {
-        let duplicate_argument = Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::RequestReservedPackageIdentity,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::referenced_name(crate::DiagnosticName::new("first")))
-        .with_arg(DiagnosticArg::referenced_name(crate::DiagnosticName::new("second")));
+        let duplicate_argument = Diagnostic::new(DiagnosticKind::RequestReservedPackageIdentity, SeverityKind::Error)
+            .with_arg(DiagnosticArg::referenced_name(crate::DiagnosticName::new("first")))
+            .with_arg(DiagnosticArg::referenced_name(crate::DiagnosticName::new("second")));
 
         assert_eq!(
             duplicate_argument
@@ -1978,15 +1969,11 @@ mod tests {
         let span = SourceSpan::empty(SourceId::new(1), TextSize::new(0));
         let label = DiagnosticLabel::secondary(DiagnosticLabelKind::InvalidForeignBoundary, span);
 
-        let duplicate_label = Diagnostic::new(
-            DiagnosticId::new(1),
-            DiagnosticKind::RequestInvalidWorkerBudget,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::worker_count(0))
-        .with_label(label.clone())
-        .with_label(label)
-        .with_note(DiagnosticNote::new(DiagnosticNoteKind::WorkerBudgetMustBePositive));
+        let duplicate_label = Diagnostic::new(DiagnosticKind::RequestInvalidWorkerBudget, SeverityKind::Error)
+            .with_arg(DiagnosticArg::worker_count(0))
+            .with_label(label.clone())
+            .with_label(label)
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::WorkerBudgetMustBePositive));
 
         assert_eq!(
             duplicate_label.kind().quality_contract().unmet_requirements(&duplicate_label),

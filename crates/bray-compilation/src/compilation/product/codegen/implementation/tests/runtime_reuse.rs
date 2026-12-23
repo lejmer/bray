@@ -311,8 +311,7 @@ fn direct_native_imports_close_runtime_and_lifecycle_before_host_mapping() {
                 dependency.clone(),
                 crate::test_support::runtime_standard_library_dependency(&selected),
             ]),
-        )
-        .expect("fixture input must load");
+        );
 
         assert!(
             compilation.check_diagnostics().is_empty(),

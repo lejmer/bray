@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 // rust-style: allow(global-mutable-state, reason = "snapshots of the same path need different identities in one process")
 static NEXT_FILE_SNAPSHOT: AtomicU64 = AtomicU64::new(1);
 
-use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind, SeverityKind};
+use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticIoErrorKind, DiagnosticKind, SeverityKind};
 
 use crate::{
     InterfaceArtifactHash, InterfaceValidationError, InterfaceValidationLimits, PackageImplementationArtifact,
@@ -238,14 +238,14 @@ pub enum PackageArtifactLoadError {
 
 impl PackageArtifactLoadError {
     /// Preserves the exact external cause as a structured compiler diagnostic.
-    pub fn into_diagnostic(self, id: DiagnosticId) -> Diagnostic {
+    pub fn into_diagnostic(self) -> Diagnostic {
         match self {
             Self::Read { path, kind } => {
-                Diagnostic::new(id, DiagnosticKind::PackageArtifactReadFailed, SeverityKind::Error)
+                Diagnostic::new(DiagnosticKind::PackageArtifactReadFailed, SeverityKind::Error)
                     .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(kind)))
                     .with_arg(DiagnosticArg::file_path(path))
             }
-            Self::Validation(error) => error.into_diagnostic(id),
+            Self::Validation(error) => error.into_diagnostic(),
         }
     }
 }

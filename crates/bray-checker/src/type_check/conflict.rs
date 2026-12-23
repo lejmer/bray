@@ -7,7 +7,7 @@ use bray_diagnostics::{
 };
 use bray_source::SourceSpan;
 
-use crate::diagnostic::{block_span, diagnostic_id, expression_span};
+use crate::diagnostic::{block_span, expression_span};
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView, callable_contract_conversion_is_valid};
 
 use super::check::diagnostic_type;
@@ -65,15 +65,11 @@ where
 
         let span = site_span(request, conflict.value.site);
 
-        let mut diagnostic = Diagnostic::new(
-            diagnostic_id(diagnostics.len()),
-            DiagnosticKind::CheckingIncompatibleExpressionType,
-            SeverityKind::Error,
-        )
-        .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::IncompatibleExpressionType, span))
-        .with_arg(DiagnosticArg::expected_type(diagnostic_type(request, conflict.expected)?))
-        .with_arg(DiagnosticArg::actual_type(diagnostic_type(request, conflict.value.ty)?));
+        let mut diagnostic = Diagnostic::new(DiagnosticKind::CheckingIncompatibleExpressionType, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::IncompatibleExpressionType, span))
+            .with_arg(DiagnosticArg::expected_type(diagnostic_type(request, conflict.expected)?))
+            .with_arg(DiagnosticArg::actual_type(diagnostic_type(request, conflict.value.ty)?));
 
         // The two types can read the same, because a message doesn't show the promises of a callable type.
         if callable_contract_conversion_is_valid(request.context(), conflict.value.ty, conflict.expected)? {
@@ -94,19 +90,15 @@ where
 
         let [(first_span, first), (span, different)] = values;
 
-        let diagnostic = Diagnostic::new(
-            diagnostic_id(diagnostics.len()),
-            DiagnosticKind::CheckingDifferentValueTypes,
-            SeverityKind::Error,
-        )
-        .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::DifferentValueType, span))
-        .with_related_location(DiagnosticRelatedLocation::new(
-            DiagnosticRelatedLocationKind::FirstValue,
-            first_span,
-        ))
-        .with_arg(DiagnosticArg::first_value_type(diagnostic_type(request, first.ty)?))
-        .with_arg(DiagnosticArg::actual_type(diagnostic_type(request, different.ty)?));
+        let diagnostic = Diagnostic::new(DiagnosticKind::CheckingDifferentValueTypes, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::DifferentValueType, span))
+            .with_related_location(DiagnosticRelatedLocation::new(
+                DiagnosticRelatedLocationKind::FirstValue,
+                first_span,
+            ))
+            .with_arg(DiagnosticArg::first_value_type(diagnostic_type(request, first.ty)?))
+            .with_arg(DiagnosticArg::actual_type(diagnostic_type(request, different.ty)?));
 
         diagnostics.push(explain_block_end(diagnostic, [first, different]));
     }

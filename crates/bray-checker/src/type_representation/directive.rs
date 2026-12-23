@@ -3,9 +3,9 @@ use std::collections::BTreeMap;
 use bray_compiler_known::RepresentationRole;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticCopyContractProblem, DiagnosticId, DiagnosticKind, DiagnosticLabel,
-    DiagnosticLabelKind, DiagnosticLayoutOption, DiagnosticLayoutProblem, DiagnosticNote, DiagnosticNoteKind,
-    DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticUnionTagProblem, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticCopyContractProblem, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    DiagnosticLayoutOption, DiagnosticLayoutProblem, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation,
+    DiagnosticRelatedLocationKind, DiagnosticUnionTagProblem, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -567,9 +567,7 @@ where
     }
 
     fn representation_diagnostic(&self, kind: DiagnosticKind, span: SourceSpan) -> Diagnostic {
-        let id = u32::try_from(self.diagnostics.len()).unwrap_or(u32::MAX);
-
-        Diagnostic::new(DiagnosticId::new(id), kind, SeverityKind::Error)
+        Diagnostic::new(kind, SeverityKind::Error)
             .with_primary_span(span)
             .with_label(DiagnosticLabel::primary(
                 DiagnosticLabelKind::InvalidTypeRepresentationContract,

@@ -225,8 +225,7 @@ func exercise(pos value: Number) -> Result<u8, ConversionError>
         )
         .with_standard_library_source_authority();
 
-        let compilation = Compilation::load(request)
-            .unwrap_or_else(|error| panic!("standard library compilation must load: {error:?}"));
+        let compilation = Compilation::load(request);
 
         let lowered = compilation
             .lowered_unit(source_function_body_key(&compilation, "exercise"))
@@ -261,8 +260,7 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
         )
         .with_standard_library_source_authority();
 
-        let compilation = Compilation::load(request)
-            .unwrap_or_else(|error| panic!("standard library compilation must load: {error:?}"));
+        let compilation = Compilation::load(request);
 
         let selections = compilation
             .semantic_selections(source_function_body_key(&compilation, "exercise"))
@@ -300,8 +298,7 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
         )
         .with_standard_library_source_authority();
 
-        let compilation = Compilation::load(request)
-            .unwrap_or_else(|error| panic!("standard library compilation must load: {error:?}"));
+        let compilation = Compilation::load(request);
 
         let key = source_callable_body_key(&compilation);
 
@@ -341,7 +338,7 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
             bray_profile::CompilationProfileMode::Summary,
         ));
 
-        let compilation = Compilation::load(request).expect("hook fixture must load");
+        let compilation = Compilation::load(request);
 
         assert!(compilation.state.imported_standard_library_recognition.get().is_none());
 
@@ -417,7 +414,7 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
                 .with_dependency_interfaces([dependency.clone()])
         };
 
-        let previous = Compilation::load(request()).expect("hook fixture must load");
+        let previous = Compilation::load(request());
 
         assert!(
             previous
@@ -426,7 +423,7 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
                 .is_some_and(|recognition| !recognition.all.declarations().is_empty())
         );
 
-        let stable = previous.updated(request()).expect("stable snapshot must load");
+        let stable = previous.updated(request());
 
         assert!(
             previous
@@ -435,15 +432,13 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
                 .shares_storage_with(&stable.state.imported_standard_library_recognition)
         );
 
-        let source_changed = previous
-            .updated(
-                CompilationRequest::new(
-                    crate::test_support::package_identity(),
-                    vec![source_input("module app; func added() {}", 1)],
-                )
-                .with_dependency_interfaces([dependency.clone()]),
+        let source_changed = previous.updated(
+            CompilationRequest::new(
+                crate::test_support::package_identity(),
+                vec![source_input("module app; func added() {}", 1)],
             )
-            .expect("changed source snapshot must load");
+            .with_dependency_interfaces([dependency.clone()]),
+        );
 
         assert!(source_changed.state.imported_standard_library_recognition.get().is_none());
 
@@ -462,20 +457,18 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
         let changed_target =
             crate::SelectedTarget::new(target.profile().clone(), bray_runtime_interface::RuntimeAbiVersion::new(1, 1));
 
-        let changed = previous
-            .updated(
-                CompilationRequest::with_options(
-                    crate::test_support::package_identity(),
-                    vec![source_input("module app;", 0)],
-                    crate::CompilationOptions::new(
-                        crate::WorkerBudget::serial(),
-                        bray_symbols::ProductKind::Library,
-                        changed_target,
-                    ),
-                )
-                .with_dependency_interfaces([dependency.clone()]),
+        let changed = previous.updated(
+            CompilationRequest::with_options(
+                crate::test_support::package_identity(),
+                vec![source_input("module app;", 0)],
+                crate::CompilationOptions::new(
+                    crate::WorkerBudget::serial(),
+                    bray_symbols::ProductKind::Library,
+                    changed_target,
+                ),
             )
-            .expect("target snapshot must load");
+            .with_dependency_interfaces([dependency.clone()]),
+        );
 
         assert!(changed.state.imported_standard_library_recognition.get().is_none());
 
@@ -486,12 +479,10 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
                 .shares_storage_with(&changed.state.imported_standard_library_recognition)
         );
 
-        let no_imports = previous
-            .updated(CompilationRequest::new(
-                crate::test_support::package_identity(),
-                vec![source_input("module app;", 0)],
-            ))
-            .expect("snapshot without imports must load");
+        let no_imports = previous.updated(CompilationRequest::new(
+            crate::test_support::package_identity(),
+            vec![source_input("module app;", 0)],
+        ));
 
         assert!(no_imports.state.imported_standard_library_recognition.get().is_none());
 
@@ -533,7 +524,7 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
         .with_standard_library_source_authority()
         .with_package_interface_export(crate::request::PackageInterfaceExportRequest::new(identity, revision));
 
-        let compilation = Compilation::load(request).expect("standard-library hook fixture must load");
+        let compilation = Compilation::load(request);
 
         assert!(compilation.check_diagnostics().is_empty());
 
@@ -577,7 +568,7 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
         )
         .with_standard_library_source_authority();
 
-        let updated = previous.updated(request).expect("source snapshot must load");
+        let updated = previous.updated(request);
 
         assert!(!source_hooks(&updated).is_empty());
     }
@@ -597,6 +588,6 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
         let request = CompilationRequest::new(package, vec![source_input("module std;", 0)])
             .with_standard_library_source_authority();
 
-        Compilation::load(request).unwrap_or_else(|error| panic!("standard library compilation must load: {error:?}"))
+        Compilation::load(request)
     }
 }

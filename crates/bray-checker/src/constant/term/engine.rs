@@ -3,7 +3,7 @@ use bray_bound_tree::{
     SemanticSelection,
 };
 use bray_compiler_known::{IntegerRepresentation, NumericRepresentationKind};
-use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticId};
+use bray_diagnostics::{Diagnostic, DiagnosticBag};
 use bray_symbols::{
     ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind, RealConstantBits, TargetSizedIntegerType,
     TypeData, TypeId,
@@ -13,7 +13,7 @@ use crate::constant::diagnostic::ConstantDiagnostic;
 use crate::constant::integer::integer_to_usize;
 use crate::constant::limits::EvaluationBudget;
 use crate::constant::literal::{check_byte_string_literal, normalize_integer_literal, parse_literal};
-use crate::diagnostic::{diagnostic_id, expression_category, expression_span};
+use crate::diagnostic::{expression_category, expression_span};
 use crate::representation::type_representation;
 use crate::unit::assert_unit_inputs;
 
@@ -122,9 +122,7 @@ where
         TermFailure::Source { expression, diagnostic } => (expression, diagnostic),
     };
 
-    let id = diagnostic_id(diagnostics.len());
-
-    let diagnostic = match source_failure_diagnostic(request, input, expression, problem, id) {
+    let diagnostic = match source_failure_diagnostic(request, input, expression, problem) {
         Ok(diagnostic) => diagnostic,
         Err(CheckerQueryError::Cancelled) => return CheckerOutcome::Cancelled,
         Err(CheckerQueryError::Upstream(error)) => return CheckerOutcome::UpstreamFailure(error),
@@ -145,7 +143,6 @@ fn source_failure_diagnostic<C>(
     input: &ConstantTermInput<'_, C::UpstreamError>,
     expression: BoundExpressionId,
     problem: ConstantDiagnostic,
-    id: DiagnosticId,
 ) -> Result<Diagnostic, CheckerQueryError<C::UpstreamError>>
 where
     C: CheckerRequestContext + ?Sized,
@@ -164,7 +161,7 @@ where
         problem => problem,
     };
 
-    problem.render(request.context(), id, Some(span), || {
+    problem.render(request.context(), Some(span), || {
         Ok(input
             .expression_types()
             .expression(expression)

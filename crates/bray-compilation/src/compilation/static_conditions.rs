@@ -2,8 +2,8 @@
 
 use bray_compiler_known::ImplementationHook;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticName, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
+    DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{StaticStorageDuration, StaticSymbolId, TypeCondition, TypeId, TypeWalk};
@@ -86,34 +86,26 @@ impl Compilation {
                 .contains(&self.execution_predicate_term(ImplementationHook::MainThreadExecution)?)
         {
             diagnostics.add(
-                Diagnostic::new(
-                    DiagnosticId::from_index(diagnostics.len()),
-                    DiagnosticKind::CheckingThreadLocalStaticMainThreadType,
-                    SeverityKind::Error,
-                )
-                .with_arg(DiagnosticArg::actual_type(
-                    bray_checker::diagnostic_type(&checker, ty).map_err(FactQueryError::from)?,
-                ))
-                .with_primary_span(span)
-                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::MainThreadOnlyType, span))
-                .with_note(DiagnosticNote::new(DiagnosticNoteKind::KeepMainThreadStateOwned)),
+                Diagnostic::new(DiagnosticKind::CheckingThreadLocalStaticMainThreadType, SeverityKind::Error)
+                    .with_arg(DiagnosticArg::actual_type(
+                        bray_checker::diagnostic_type(&checker, ty).map_err(FactQueryError::from)?,
+                    ))
+                    .with_primary_span(span)
+                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::MainThreadOnlyType, span))
+                    .with_note(DiagnosticNote::new(DiagnosticNoteKind::KeepMainThreadStateOwned)),
             );
         }
 
         for (condition, ty, note) in unmet {
             diagnostics.add(
-                Diagnostic::new(
-                    DiagnosticId::from_index(diagnostics.len()),
-                    DiagnosticKind::CheckingTypeConditionNotSatisfied,
-                    SeverityKind::Error,
-                )
-                .with_arg(DiagnosticArg::actual_type(
-                    bray_checker::diagnostic_type(&checker, ty).map_err(FactQueryError::from)?,
-                ))
-                .with_arg(DiagnosticArg::declaration_name(DiagnosticName::of(&condition)))
-                .with_primary_span(span)
-                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnsatisfiedTypeCondition, span))
-                .with_note(DiagnosticNote::new(note)),
+                Diagnostic::new(DiagnosticKind::CheckingTypeConditionNotSatisfied, SeverityKind::Error)
+                    .with_arg(DiagnosticArg::actual_type(
+                        bray_checker::diagnostic_type(&checker, ty).map_err(FactQueryError::from)?,
+                    ))
+                    .with_arg(DiagnosticArg::declaration_name(DiagnosticName::of(&condition)))
+                    .with_primary_span(span)
+                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnsatisfiedTypeCondition, span))
+                    .with_note(DiagnosticNote::new(note)),
             );
         }
 

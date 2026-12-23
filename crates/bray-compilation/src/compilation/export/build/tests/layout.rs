@@ -91,8 +91,7 @@ fn constant_layout_queries_and_values_preserve_compiled_library_identity() {
         let consumer = Compilation::load(
             CompilationRequest::with_options(package_identity(), vec![source_input(CONSUMER, 0)], options)
                 .with_dependency_interfaces([implementation_dependency(export(&provider))]),
-        )
-        .expect("compiled layout consumer loads");
+        );
 
         assert_boolean_constants(
             &consumer,

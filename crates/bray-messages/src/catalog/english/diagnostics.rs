@@ -3729,18 +3729,10 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::TargetSelectionNeedsIndirection => MessageTemplate::new(&[MessageTemplatePart::Text(
             "`.*` names the target of a borrow, a box or a `DataPointer<T>`. Remove it to use the value itself, or select the field that holds the pointer, as in `p.address.*`.",
         )]),
-        DiagnosticNoteKind::ParenthesizeComparison => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "A `<` starts a generic argument list when its matching `>` is followed by a token such as `(`. If it compares values, put the comparison in parentheses, as in `(a < b) || c > (d)`.",
-        )]),
-        DiagnosticNoteKind::ComparePresentValue => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "A plain value on the right adapts to the nullable type only through a copy, and this type can't be copied. Compare the present value instead, as in `if let ?present = first && present == other`.",
-        )]),
-        DiagnosticNoteKind::CompareWhatViewOrCallableGives => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "Trait views and callables have no equality or order. Compare a value that they give access to instead, such as the result of a method or a call.",
-        )]),
-        DiagnosticNoteKind::MeetTraitRefinement => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "The type implements the trait that the refinement refines, but the declarations of that implementation don't promise what the refinement states. For example, `TotalOrder` asks for a `compare` that returns `Ordering` rather than `Ordering?`. Use a type whose implementation promises it.",
-        )]),
+        DiagnosticNoteKind::ParenthesizeComparison
+        | DiagnosticNoteKind::ComparePresentValue
+        | DiagnosticNoteKind::CompareWhatViewOrCallableGives
+        | DiagnosticNoteKind::MeetTraitRefinement => comparison_note_template(kind),
         DiagnosticNoteKind::GuardIntegerOperation => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Compare the operands with a bound first, for example in a requirement or an `if`, or use a checked, wrapping or saturating operation from `std.numeric`.",
         )]),
@@ -3876,6 +3868,25 @@ const fn type_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             MessageTemplate::new(NOTE_STORE_RECURSIVE_FIELD_INDIRECTLY)
         }
         _ => panic!("only a note about types has a template here"),
+    }
+}
+
+/// Returns the notes about comparisons.
+const fn comparison_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
+    match kind {
+        DiagnosticNoteKind::ParenthesizeComparison => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "A `<` starts a generic argument list when its matching `>` is followed by a token such as `(`. If it compares values, put the comparison in parentheses, as in `(a < b) || c > (d)`.",
+        )]),
+        DiagnosticNoteKind::ComparePresentValue => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "A plain value on the right adapts to the nullable type only through a copy, and this type can't be copied. Compare the present value instead, as in `if let ?present = first && present == other`.",
+        )]),
+        DiagnosticNoteKind::CompareWhatViewOrCallableGives => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Trait views and callables have no equality or order. Compare a value that they give access to instead, such as the result of a method or a call.",
+        )]),
+        DiagnosticNoteKind::MeetTraitRefinement => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "The type implements the trait that the refinement refines, but the declarations of that implementation don't promise what the refinement states. For example, `TotalOrder` asks for a `compare` that returns `Ordering` rather than `Ordering?`. Use a type whose implementation promises it.",
+        )]),
+        _ => panic!("only a note about comparisons has a template here"),
     }
 }
 

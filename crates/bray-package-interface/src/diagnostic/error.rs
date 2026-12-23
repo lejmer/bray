@@ -1,4 +1,4 @@
-use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticId};
+use bray_diagnostics::{Diagnostic, DiagnosticBag};
 
 use crate::section::InterfaceSectionTag;
 use crate::{
@@ -308,20 +308,20 @@ impl InterfaceValidationError {
     }
 
     /// Converts this validation failure into a locale-neutral diagnostic.
-    pub fn into_diagnostic(self, id: DiagnosticId) -> Diagnostic {
-        crate::presentation::validation_diagnostic(self, id)
+    pub fn into_diagnostic(self) -> Diagnostic {
+        crate::presentation::validation_diagnostic(self)
     }
 
     /// Converts this validation failure into a single-entry diagnostic bag.
     pub fn into_diagnostic_bag(self) -> DiagnosticBag {
-        DiagnosticBag::single(self.into_diagnostic(DiagnosticId::new(0)))
+        DiagnosticBag::single(self.into_diagnostic())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use bray_diagnostics::{
-        DiagnosticArg, DiagnosticArgName, DiagnosticId, DiagnosticInterfaceLimit, DiagnosticInterfaceValidationFailure,
+        DiagnosticArg, DiagnosticArgName, DiagnosticInterfaceLimit, DiagnosticInterfaceValidationFailure,
         DiagnosticKind, SeverityKind,
     };
 
@@ -401,7 +401,7 @@ mod tests {
         ];
 
         for (error, expected_kind) in cases {
-            let diagnostic = error.into_diagnostic(DiagnosticId::new(0));
+            let diagnostic = error.into_diagnostic();
 
             assert_eq!(diagnostic.kind(), expected_kind);
             assert_eq!(diagnostic.severity(), SeverityKind::Error);
@@ -418,7 +418,7 @@ mod tests {
             actual: 2,
             maximum: 1,
         }
-        .into_diagnostic(DiagnosticId::new(0));
+        .into_diagnostic();
 
         assert_eq!(
             diagnostic.args(),

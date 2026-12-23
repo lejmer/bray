@@ -208,8 +208,7 @@ fn buffer_destruction_emits_ordinary_and_abandoned_element_paths() {
     )
     .with_standard_library_source_authority();
 
-    let compilation = crate::Compilation::load_with_codegen(request, codegen)
-        .expect("fixture compilation must load for code generation");
+    let compilation = crate::Compilation::load_with_codegen(request, codegen);
 
     assert!(
         !compilation.check_diagnostics().has_errors(),
@@ -947,8 +946,7 @@ fn admitted_synchronous_generic_cleanup_emits_native_units() {
     )
     .with_dependency_interfaces([dependency]);
 
-    let consumer = crate::Compilation::load_with_codegen(request, codegen)
-        .expect("fixture compilation must load for code generation");
+    let consumer = crate::Compilation::load_with_codegen(request, codegen);
 
     assert!(consumer.check_diagnostics().is_empty(), "{:?}", consumer.check_diagnostics());
 
@@ -1053,8 +1051,7 @@ fn inactive_generic_captures_retain_synchronous_disposal_in_source_and_imports()
     )
     .with_dependency_interfaces([dependency]);
 
-    let consumer = crate::Compilation::load_with_codegen(request, codegen)
-        .expect("fixture compilation must load for code generation");
+    let consumer = crate::Compilation::load_with_codegen(request, codegen);
 
     for (backend, compilation) in [source, (backend, consumer)] {
         for configuration in [
@@ -1182,8 +1179,7 @@ fn selected_associated_runtime_default_emits_source_and_imported_native_units() 
         )
         .with_dependency_interfaces([dependency]);
 
-        let consumer = crate::Compilation::load_with_codegen(request, codegen)
-            .expect("fixture compilation must load for code generation");
+        let consumer = crate::Compilation::load_with_codegen(request, codegen);
 
         assert!(consumer.check_diagnostics().is_empty(), "{:?}", consumer.check_diagnostics());
 

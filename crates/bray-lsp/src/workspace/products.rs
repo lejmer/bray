@@ -70,7 +70,7 @@ impl Workspace {
         let sources = source_inputs_from_file_arguments(files).map_err(WorkspaceError::SourceInput)?;
         let request = self.compilation_request(&product, sources)?;
 
-        let compilation = Compilation::load(request).map_err(WorkspaceError::CompilationLoad)?;
+        let compilation = Compilation::load(request);
 
         let sources = compilation
             .sources()
@@ -173,7 +173,7 @@ impl Workspace {
             .compilation
             .as_ref();
 
-        let compilation = previous.updated(request).map_err(WorkspaceError::CompilationLoad)?;
+        let compilation = previous.updated(request);
 
         let generation = self.next_generation()?;
 

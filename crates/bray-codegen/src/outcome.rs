@@ -1,9 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticName, SeverityKind,
-};
+use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticName, SeverityKind};
 
 use crate::{ArtifactContentBuildError, BackendArtifactContribution, BackendArtifactKind, CodegenRequest};
 
@@ -244,7 +242,7 @@ fn failure_diagnostic(
         CodegenFailure::ArtifactRead { artifact, .. } => (DiagnosticKind::CodegenArtifactReadFailed, Some(*artifact)),
     };
 
-    let mut diagnostic = Diagnostic::new(DiagnosticId::new(0), kind, severity)
+    let mut diagnostic = Diagnostic::new(kind, severity)
         .with_arg(DiagnosticArg::codegen_backend_identity(DiagnosticName::of(
             &backend.diagnostic_parts()[0],
         )))

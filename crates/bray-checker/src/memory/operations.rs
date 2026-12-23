@@ -14,7 +14,7 @@ use bray_symbols::{
 };
 
 use super::classification::classify_operation;
-use crate::diagnostic::{diagnostic_id, expression_span};
+use crate::diagnostic::expression_span;
 use crate::unit::assert_unit_inputs;
 use crate::{CheckerOutcome, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView};
 
@@ -153,15 +153,11 @@ where
                 let span = expression_span(request, entry.expression());
 
                 diagnostics.add(
-                    Diagnostic::new(
-                        diagnostic_id(diagnostics.len()),
-                        DiagnosticKind::CheckingInvalidCallbackStateContext,
-                        SeverityKind::Error,
-                    )
-                    .with_primary_span(span)
-                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidForeignBoundary, span))
-                    .with_arg(DiagnosticArg::callback_state_problem(problem))
-                    .with_note(DiagnosticNote::new(DiagnosticNoteKind::CallbackStateRequirements)),
+                    Diagnostic::new(DiagnosticKind::CheckingInvalidCallbackStateContext, SeverityKind::Error)
+                        .with_primary_span(span)
+                        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidForeignBoundary, span))
+                        .with_arg(DiagnosticArg::callback_state_problem(problem))
+                        .with_note(DiagnosticNote::new(DiagnosticNoteKind::CallbackStateRequirements)),
                 );
 
                 continue;

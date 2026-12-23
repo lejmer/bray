@@ -634,7 +634,6 @@ impl Compilation {
 
         diagnostics.add(super::inapplicable_member_diagnostic(
             site.binding_context,
-            bray_diagnostics::DiagnosticId::from_index(diagnostics.len()),
             member,
             receiver_type,
             bray_source::SourceSpan::new(source.source_id(), source.range()),

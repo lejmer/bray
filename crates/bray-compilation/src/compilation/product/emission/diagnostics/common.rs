@@ -1,6 +1,6 @@
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm, DiagnosticBag,
-    DiagnosticEmissionFailure, DiagnosticId, DiagnosticKind, SeverityKind,
+    DiagnosticEmissionFailure, DiagnosticKind, SeverityKind,
 };
 use bray_symbols::ProductIdentity;
 use bray_target::TargetIdentity;
@@ -18,7 +18,7 @@ pub(super) fn emission_failure_diagnostic(
     product: &ProductIdentity,
     target: &TargetIdentity,
 ) -> Diagnostic {
-    Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::EmissionFailed, SeverityKind::Error)
+    Diagnostic::new(DiagnosticKind::EmissionFailed, SeverityKind::Error)
         .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
             &product,
         )))
@@ -48,7 +48,7 @@ pub(super) fn emission_artifact_diagnostic(
     product: &ProductIdentity,
     target: &TargetIdentity,
 ) -> Diagnostic {
-    Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
+    Diagnostic::new(kind, SeverityKind::Error)
         .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
             &product,
         )))

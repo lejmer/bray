@@ -384,14 +384,10 @@ where
     let span = crate::diagnostic::expression_span(request, expression);
 
     diagnostics.add(
-        Diagnostic::new(
-            crate::diagnostic::diagnostic_id(diagnostics.len()),
-            DiagnosticKind::CheckingMemoryPointeeTypeUnsupported,
-            SeverityKind::Error,
-        )
-        .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::MemoryOperationFailure, span))
-        .with_arg(DiagnosticArg::memory_operation(operation)),
+        Diagnostic::new(DiagnosticKind::CheckingMemoryPointeeTypeUnsupported, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::MemoryOperationFailure, span))
+            .with_arg(DiagnosticArg::memory_operation(operation)),
     );
 
     Ok(false)
@@ -420,7 +416,7 @@ where
 
     let span = crate::diagnostic::expression_span(request, expression);
 
-    diagnostics.add(layout_query_type_diagnostic(kind, hook, diagnostics.len(), Some(span)));
+    diagnostics.add(layout_query_type_diagnostic(kind, hook, Some(span)));
 
     Ok(false)
 }
@@ -446,11 +442,9 @@ pub(crate) fn layout_query_type_supported<C: CheckerRequestContext + ?Sized>(
 pub(crate) fn layout_query_type_diagnostic(
     kind: MemoryLayoutQueryKind,
     hook: ImplementationHook,
-    index: usize,
     span: Option<bray_source::SourceSpan>,
 ) -> Diagnostic {
     let mut diagnostic = Diagnostic::new(
-        crate::diagnostic::diagnostic_id(index),
         if kind == MemoryLayoutQueryKind::Trailing {
             DiagnosticKind::CheckingTrailingLayoutQueryTypeUnsupported
         } else {
@@ -504,13 +498,9 @@ where
 
     if !valid_type {
         diagnostics.add(
-            Diagnostic::new(
-                crate::diagnostic::diagnostic_id(diagnostics.len()),
-                DiagnosticKind::CheckingCallableAddressTypeUnsupported,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::MemoryOperationFailure, span)),
+            Diagnostic::new(DiagnosticKind::CheckingCallableAddressTypeUnsupported, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::MemoryOperationFailure, span)),
         );
 
         return Ok(false);
@@ -528,14 +518,10 @@ where
             .next()
         {
             diagnostics.add(
-                Diagnostic::new(
-                    crate::diagnostic::diagnostic_id(diagnostics.len()),
-                    DiagnosticKind::CheckingExecutionGuaranteeNotProven,
-                    SeverityKind::Error,
-                )
-                .with_primary_span(span)
-                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ExecutionGuaranteeFailure, span))
-                .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&property))),
+                Diagnostic::new(DiagnosticKind::CheckingExecutionGuaranteeNotProven, SeverityKind::Error)
+                    .with_primary_span(span)
+                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ExecutionGuaranteeFailure, span))
+                    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&property))),
             );
 
             return Ok(false);

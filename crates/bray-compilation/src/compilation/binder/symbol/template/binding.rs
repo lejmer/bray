@@ -931,8 +931,7 @@ overload choose_any = {fast}
         )
         .with_dependency_interfaces([dependency]);
 
-        let compilation =
-            Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
+        let compilation = Compilation::load(request);
 
         let cancellation = CancellationToken::new();
         let binding_context = binding_context(&compilation, &cancellation);

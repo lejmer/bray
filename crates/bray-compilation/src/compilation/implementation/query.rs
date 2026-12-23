@@ -485,8 +485,7 @@ impl WrapperConverts = Wrapper<T>(Converts<T>)
         let request = CompilationRequest::new(package_identity(), vec![source_input(IMPLEMENTATIONS, 0)])
             .with_dependency_interfaces([encoded_semantic_dependency(&interface)]);
 
-        let compilation =
-            Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
+        let compilation = Compilation::load(request);
 
         let fixture = CandidateFixture::new(&compilation);
         let domain = ImplementationCoherenceDomainKey::new(package_identity());

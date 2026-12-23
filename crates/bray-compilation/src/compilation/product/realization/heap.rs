@@ -317,7 +317,7 @@ mod tests {
         )
         .with_standard_library_source_authority();
 
-        let compilation = Compilation::load(request).expect("fixture input must load");
+        let compilation = Compilation::load(request);
         let cancellation = CancellationToken::new();
 
         let binding = compilation
