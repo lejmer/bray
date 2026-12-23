@@ -59,9 +59,8 @@ pub use dataflow::{
 };
 pub use dense::{DenseIndex, DenseSet};
 pub use diagnostic::{
-    call_obligation, changed_input_diagnostic, missing_proof_diagnostics,
-    unfollowed_requirement_diagnostics, unproven_postcondition_diagnostics, unproven_requirement_diagnostics,
-    witness_transfer_diagnostics,
+    call_obligation, changed_input_diagnostic, missing_proof_diagnostics, unfollowed_requirement_diagnostics,
+    unproven_postcondition_diagnostics, unproven_requirement_diagnostics, witness_transfer_diagnostics,
 };
 pub use elaboration::{CleanupTypes, MutualBorrow, UnfinishedEnd, cleanup_plan, mutually_borrowing_owners};
 pub use element_diagnostic::element_obligation;

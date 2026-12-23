@@ -1,7 +1,5 @@
 use bray_ir::{MirCallArgument, MirOperand, MirOperation, MirOperationKind};
-use bray_symbols::{
-    BorrowKind, ConstantTermData, ConstantTermId, SemanticValueStoreError, SymbolOrdinal, TypeData,
-};
+use bray_symbols::{BorrowKind, ConstantTermData, ConstantTermId, SemanticValueStoreError, SymbolOrdinal, TypeData};
 
 use super::find::{BodyPremises, Fact};
 use super::operations::{ContractCall, StartedCall, call_operands, is_trusted};
@@ -43,7 +41,10 @@ pub(super) fn lent_operands<'call>(
 impl BodyPremises<'_> {
     /// Returns what the types of the values that a call gets whole through a mutable borrow require, with the position of
     /// each argument. The call has to leave such a value valid, also when it says that it changes only a part of it.
-    pub(super) fn lent_requirements(&self, operation: &MirOperation) -> impl Iterator<Item = (usize, &TypeRequirement)> {
+    pub(super) fn lent_requirements(
+        &self,
+        operation: &MirOperation,
+    ) -> impl Iterator<Item = (usize, &TypeRequirement)> {
         let is_call = ContractCall::of(operation).is_some_and(|call| !call.is_cleanup());
 
         let operands = if is_call && !self.clauses.types.is_empty() {
@@ -65,7 +66,11 @@ impl BodyPremises<'_> {
 
     /// Returns that the values which a call got whole through a mutable borrow satisfy what their types require. The callee
     /// leaves them that way also where it panics.
-    pub(super) fn lent_values(&self, started: &StartedCall, terms: &TermsAt<'_>) -> Result<Vec<Fact>, SemanticValueStoreError> {
+    pub(super) fn lent_values(
+        &self,
+        started: &StartedCall,
+        terms: &TermsAt<'_>,
+    ) -> Result<Vec<Fact>, SemanticValueStoreError> {
         let mut held = Vec::new();
         let mut after = None;
 
