@@ -20,7 +20,7 @@ Compiler libraries and installed Bray tools.
 
 - `bray-messages`
     - Locale-aware rendering of structured compiler diagnostics and messages, including locale negotiation and the
-      validation of installed message catalog bundles.
+      validation and export of message catalog bundles.
 
 - `bray-syntax`
     - Tokens, immutable syntax trees, typed syntax nodes, and reusable syntax traversal APIs.
@@ -207,5 +207,5 @@ Repository automation.
       helpers shared by repository tasks.
 
 - `xtask-compiler`
-    - Repository tasks that link the compiler, including generated-source, readiness, runtime, standard-library,
-      performance, and conformance tasks. `cargo xtask` runs them through this package's executable.
+    - Repository tasks that link the compiler, including generated-source, message catalog, readiness, runtime,
+      standard-library, performance, and conformance tasks. `cargo xtask` runs them through this package's executable.
