@@ -29,7 +29,7 @@ pub(super) struct CallStatic {
 
 impl Loans<'_> {
     /// Returns the static that a loan leads to when code can change what it finds there, also with only a shared borrow.
-    fn changeable_static(&self, loan: LoanId) -> Option<&StaticReferenceSelection> {
+    pub(in crate::body) fn changeable_static(&self, loan: LoanId) -> Option<&StaticReferenceSelection> {
         let loan = self.loan(loan);
 
         let storage = self
