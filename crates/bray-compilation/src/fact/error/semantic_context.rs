@@ -433,6 +433,11 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
 
             "source_reference_index"
         }
+        Fact::SemanticSyntaxIndex(source) => {
+            fields.push(count_field("source", u64::from(source.raw())));
+
+            "semantic_syntax_index"
+        }
         Fact::SymbolGraph => "symbol_graph",
         Fact::Symbol(query) => {
             push_symbol(fields, "symbol_kind", "symbol", query.symbol());
