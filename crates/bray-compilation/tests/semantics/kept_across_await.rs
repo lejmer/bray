@@ -5,10 +5,11 @@ use bray_messages::DiagnosticRenderer;
 
 use crate::test_support::compilation;
 
-const DECLARATIONS: &str = "
+const DECLARATIONS: &str = r#"
     struct Raw { address: DataPointer<u8>; }
     func sink(pos value: Raw) {}
-    async func pause() {}";
+    func raw() -> Raw { panic(""); }
+    async func pause() {}"#;
 
 /// Returns the line of each error in a module with [`DECLARATIONS`] and `body`, counted from the first line of `body`,
 /// with the line of the `await` that the error names.
@@ -53,9 +54,9 @@ fn kept_values(body: &str) -> Vec<(isize, isize)> {
 
 #[test]
 fn a_value_that_cant_move_to_another_thread_needs_one_thread_to_be_kept_across_an_await() {
-    let body = "async func keep(pos given: &Raw) -> u64
+    let body = "async func keep() -> u64
         {
-            let local: Raw = { address = given.address };
+            let local: Raw = raw();
             let count: u64 = 3;
             await pause();
             _ = local;
@@ -71,13 +72,13 @@ fn a_value_that_cant_move_to_another_thread_needs_one_thread_to_be_kept_across_a
 
 #[test]
 fn a_generator_can_be_kept_across_an_await_when_its_elements_can_move() {
-    let body = "async func keep(pos given: &Raw, pos count: usize)
+    let body = "async func keep(pos count: usize)
         {
             let values = { each digit in 0..count { yield digit; } };
-            let raws = { each digit in 0..count { yield Raw { address = given.address }; } };
+            let raws = { each digit in 0..count { yield raw(); } };
             await pause();
             for value in move values { _ = value; }
-            for raw in move raws { sink(raw); }
+            for item in move raws { sink(item); }
         }";
 
     assert_eq!(kept_values(body), [(4, 5)]);
@@ -87,17 +88,17 @@ fn a_generator_can_be_kept_across_an_await_when_its_elements_can_move() {
 fn a_value_is_kept_only_while_it_exists() {
     for body in [
         // It ends before the await.
-        "async func keep(pos given: &Raw)
+        "async func keep()
         {
-            let local: Raw = { address = given.address };
+            let local: Raw = raw();
             sink(local);
             await pause();
         }",
         // It exists only after the await.
-        "async func keep(pos given: &Raw)
+        "async func keep()
         {
             await pause();
-            let local: Raw = { address = given.address };
+            let local: Raw = raw();
             _ = local;
         }",
     ] {
@@ -108,12 +109,12 @@ fn a_value_is_kept_only_while_it_exists() {
 #[test]
 fn a_value_that_came_in_through_a_parameter_is_kept_as_declared() {
     for body in [
-        "async func keep(pos given: Raw)
+        "async func keep<T>(pos given: T) with(disposable<T>())
         {
             await pause();
             _ = given;
         }",
-        "async func keep(pos given: Raw)
+        "async func keep<T>(pos given: T) with(disposable<T>())
         {
             let local = given;
             await pause();
@@ -142,9 +143,9 @@ fn what_the_declaration_states_about_a_type_parameter_decides_whether_its_values
 
 #[test]
 fn a_value_is_reported_once_at_the_first_await_that_keeps_it() {
-    let body = "async func keep(pos given: &Raw)
+    let body = "async func keep()
         {
-            let local: Raw = { address = given.address };
+            let local: Raw = raw();
             await pause();
             await pause();
             _ = local;
@@ -172,11 +173,11 @@ fn a_method_relies_on_what_its_type_states_about_a_type_parameter() {
 
 #[test]
 fn a_borrow_of_a_parameter_came_in_through_the_parameter() {
-    let body = "struct Holder { raw: Raw; }
+    let body = "struct Holder<T> { value: T; }
 
-        async func keep(pos given: &Holder)
+        async func keep<T>(pos given: &Holder<T>)
         {
-            let local: &Raw = &given.raw;
+            let local: &T = &given.value;
             await pause();
             _ = local;
         }";
@@ -192,30 +193,100 @@ fn a_value_moved_into_the_awaited_call_is_kept_across_the_await() {
             sink(canvas);
         }
 
-        async func show(pos given: &Raw)
+        async func show()
         {
-            let canvas: Raw = { address = given.address };
+            let canvas: Raw = raw();
             await draw(canvas);
         }";
 
     assert_eq!(kept_values(body), [(10, 10)]);
 
     let required = body.replace(
-        "show(pos given: &Raw)",
-        "show(pos given: &Raw) requires(same_thread_execution())",
+        "show()",
+        "show() requires(same_thread_execution())",
     );
 
     assert_eq!(kept_values(&required), []);
 
     let given = body.replace(
-        "show(pos given: &Raw)
+        "show()
         {
-            let canvas: Raw = { address = given.address };",
+            let canvas: Raw = raw();",
         "show(pos canvas: Raw)
         {",
     );
 
     assert_eq!(kept_values(&given), []);
+}
+
+#[test]
+fn a_parameter_that_can_never_move_shows_that_the_body_stays_on_one_thread() {
+    let body = "async func keep<T>(PARAMETER, pos make: func() -> T) with(disposable<T>())
+        {
+            let local: T = make();
+            await pause();
+            _ = local;
+        }";
+
+    for parameter in ["pos given: Raw", "pos given: &(T, Raw)", "pos given: &[Future<T>; 2]"] {
+        let body = body.replace("PARAMETER", parameter);
+
+        assert_eq!(kept_values(&body), [], "{body}");
+    }
+
+    // Some type arguments can move to another thread, and so can the body then.
+    for parameter in ["pos given: &T", "pos given: &Task<T>", "pos given: &(T, u64)"] {
+        let body = body.replace("PARAMETER", parameter);
+
+        assert_eq!(kept_values(&body), [(3, 4)], "{body}");
+    }
+}
+
+#[test]
+fn a_method_of_a_value_that_can_never_move_stays_on_one_thread() {
+    let body = "struct Window
+        {
+            surface: Raw;
+
+            async func keep()
+            {
+                let local: Raw = raw();
+                await pause();
+                _ = local;
+            }
+        }";
+
+    assert_eq!(kept_values(body), []);
+}
+
+#[test]
+fn a_result_that_can_never_move_does_not_replace_the_declaration() {
+    let body = "async func keep() -> Raw
+        {
+            let local: Raw = raw();
+            await pause();
+            return local;
+        }";
+
+    assert_eq!(kept_values(body), [(3, 4)]);
+}
+
+#[test]
+fn a_value_that_a_call_returned_is_kept_when_the_awaited_call_takes_it() {
+    let body = "async func draw(pos canvas: Raw)
+        {
+            let local: Raw = raw();
+            await pause();
+            sink(canvas);
+            sink(local);
+        }
+
+        async func show()
+        {
+            await draw(raw());
+        }";
+
+    assert_eq!(kept_values(body), [(11, 11)]);
 }
 
 #[test]
@@ -228,9 +299,11 @@ fn a_kept_loop_cursor_is_named_by_its_type() {
 
         async func pause() {}
 
-        async func first(pos given: &Owner, pos count: usize)
+        func open() -> Owner { panic(\"\"); }
+
+        async func first(pos count: usize)
         {
-            let owners = { each digit in 0..count { yield Owner { address = given.address }; } };
+            let owners = { each digit in 0..count { yield open(); } };
             let owner: Owner = for item in move owners { await pause(); break item; } else { panic(\"\"); };
         }";
 

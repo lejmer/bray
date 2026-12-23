@@ -181,30 +181,34 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<OwnClauses, FactQueryError> {
         // A clause already has the inputs of its declaration.
-        if key.kind() == BoundUnitKind::ContractClause {
-            return Ok(own);
-        }
-
-        if key.kind() == BoundUnitKind::AnonymousCallable {
-            let parameters = self.lambda_type(key, cancellation)?.parameters();
-
-            own.inputs = parameters.iter().map(|parameter| parameter.ty()).collect();
-
-            return Ok(own);
-        }
-
-        if key.kind() == BoundUnitKind::PredicateDefinition {
-            own.inputs = self.predicate_inputs(key, cancellation)?;
-
-            return Ok(own);
-        }
-
-        // Nothing else has clauses that could speak of its inputs.
-        if let Some(callable) = self.body_callable(key)? {
-            own.inputs = self.declared_inputs(callable, cancellation)?.0;
+        if key.kind() != BoundUnitKind::ContractClause {
+            own.inputs = self.input_types(key, cancellation)?;
         }
 
         Ok(own)
+    }
+
+    /// Returns the types of the inputs that the declaration or the lambda of a body names, from a receiver on.
+    pub(in crate::compilation) fn input_types(
+        &self,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<TypeId>, FactQueryError> {
+        if key.kind() == BoundUnitKind::AnonymousCallable {
+            let parameters = self.lambda_type(key, cancellation)?.parameters();
+
+            return Ok(parameters.iter().map(|parameter| parameter.ty()).collect());
+        }
+
+        if key.kind() == BoundUnitKind::PredicateDefinition {
+            return self.predicate_inputs(key, cancellation);
+        }
+
+        // Nothing else has inputs that a clause could speak of.
+        match self.body_callable(key)? {
+            Some(callable) => Ok(self.declared_inputs(callable, cancellation)?.0),
+            None => Ok(Vec::new()),
+        }
     }
 
     /// Returns the types of the parameters of the predicate that a body defines.
