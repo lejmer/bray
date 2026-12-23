@@ -78,6 +78,7 @@ impl Compilation {
                     && (hook.hook().is_numeric_policy()
                         || hook.hook().is_scalar_operator()
                         || hook.hook().is_string_comparison()
+                        || hook.hook().is_ordering_method()
                         || hook.hook().is_type_form_comparison()
                         || hook.hook().is_cursor_operation())
             })
@@ -102,17 +103,7 @@ impl Compilation {
 
         let signature = self.codegen_instance_signature(instance, cancellation)?;
 
-        let parameters = signature
-            .parameters()
-            .iter()
-            .map(|parameter| match parameter {
-                bray_codegen::CodegenParameterMapping::Direct { ty, .. } => *ty,
-                bray_codegen::CodegenParameterMapping::Indirect { pointee, .. } => *pointee,
-                bray_codegen::CodegenParameterMapping::Ignore => {
-                    panic!("compiler-provided callable parameter has represented storage")
-                }
-            })
-            .collect::<Vec<_>>();
+        let parameters = super::support::parameter_types(&signature).collect::<Vec<_>>();
 
         let result = match signature.result() {
             bray_codegen::CodegenResultMapping::Direct { ty, .. } => *ty,

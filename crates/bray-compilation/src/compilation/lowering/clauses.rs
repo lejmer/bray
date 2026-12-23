@@ -15,11 +15,10 @@ use bray_ir::{MirCallTarget, MirOperationKind, MirPredicateReference, MirUnit};
 use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, CallableContractClause, CallableContractClauseKind, CallableContractTemplate,
-    CallableContractTemplateQuery, CallableDefinitionId, CallableInstanceData, CallablePredicateContractsQuery,
-    CallableSymbolId, CallableTypeData, ConstantTermData, ConstantTermId, ConstantUnaryOperation, GenericOwnerId,
-    PredicateDefinitionState, PredicateDefinitionSymbolId, PredicateDomain, PredicateInstanceData,
-    PredicateSemanticSummary, PredicateSignatureTemplateQuery, PredicateSymbolId, SymbolOrdinal, SymbolQueryRequest,
-    TypeData, TypeId,
+    CallableContractTemplateQuery, CallablePredicateContractsQuery, CallableSymbolId, ConstantTermData, ConstantTermId,
+    ConstantUnaryOperation, GenericOwnerId, PredicateDefinitionState, PredicateDefinitionSymbolId, PredicateDomain,
+    PredicateInstanceData, PredicateSemanticSummary, PredicateSymbolId, SymbolOrdinal, SymbolQueryRequest, TypeData,
+    TypeId,
 };
 
 use super::super::Compilation;
@@ -29,11 +28,9 @@ use super::limited::BodyScope;
 use super::promises::OwnPromises;
 use crate::compilation::binder::{
     binding_query_error, callable_clause_conditions, callable_postcondition_sources, static_group_predicate_clauses,
-    visible_generic_parameters,
 };
-use crate::compilation::checker::CompilationCheckerContext;
 use crate::compilation::substitution::identity_substitution;
-use crate::compilation::template::{parameter_names, predicate_template_inputs};
+use crate::compilation::template::parameter_names;
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// What the declaration or the lambda of a body states about it.
@@ -186,106 +183,11 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<OwnClauses, FactQueryError> {
         // A clause already has the inputs of its declaration.
-        if key.kind() == BoundUnitKind::ContractClause {
-            return Ok(own);
-        }
-
-        if key.kind() == BoundUnitKind::AnonymousCallable {
-            let parameters = self.lambda_type(key, cancellation)?.parameters();
-
-            own.inputs = parameters.iter().map(|parameter| parameter.ty()).collect();
-
-            return Ok(own);
-        }
-
-        if key.kind() == BoundUnitKind::PredicateDefinition {
-            own.inputs = self.predicate_inputs(key, cancellation)?;
-
-            return Ok(own);
-        }
-
-        // Nothing else has clauses that could speak of its inputs.
-        if let Some(callable) = self.body_callable(key)? {
-            own.inputs = self.declared_inputs(callable, cancellation)?.0;
+        if key.kind() != BoundUnitKind::ContractClause {
+            own.inputs = self.input_types(key, cancellation)?;
         }
 
         Ok(own)
-    }
-
-    /// Returns the types of the parameters of the predicate that a body defines.
-    fn predicate_inputs(
-        &self,
-        key: &BoundUnitKey,
-        cancellation: &CancellationToken,
-    ) -> Result<Vec<TypeId>, FactQueryError> {
-        let owner = self
-            .symbol_graph()?
-            .symbol_for_key(key.declared_owner())
-            .expect("a predicate body keeps its declaration");
-
-        let predicate = PredicateDefinitionSymbolId::try_from_any(owner).expect("a predicate body defines a predicate");
-
-        let signature = self
-            .binding_context(cancellation)?
-            .resolve_symbol_query(SymbolQueryRequest::<PredicateSignatureTemplateQuery>::new(predicate))
-            .map_err(binding_query_error)?;
-
-        Ok(predicate_template_inputs(self, signature.value(), Vec::new())?
-            .into_iter()
-            .map(|input| input.ty)
-            .collect())
-    }
-
-    /// Returns the types of the inputs of a declaration, from a receiver on, and the type of its result.
-    pub(super) fn declared_inputs(
-        &self,
-        callable: CallableSymbolId,
-        cancellation: &CancellationToken,
-    ) -> Result<(Vec<TypeId>, TypeId), FactQueryError> {
-        let symbols = self.symbol_graph()?;
-        let owner = callable.into_any();
-
-        let substitution = identity_substitution(
-            self.semantic_value_store()?,
-            GenericOwnerId::try_new(owner).expect("a callable is a generic owner"),
-            &visible_generic_parameters(symbols, owner),
-        )?;
-
-        let definition = CallableDefinitionId::try_new(owner).expect("a contract belongs to a callable definition");
-        let context = self.binding_context(cancellation)?;
-
-        // The check of the declaration reports what is wrong with its signature.
-        let signature = self
-            .resolve_callable_signature_types(
-                &context,
-                CallableInstanceData::new(definition, substitution),
-                &CompilationCheckerContext::new(context),
-                &mut DiagnosticBag::new(),
-            )?
-            .expect("a lowered unit has a checked signature");
-
-        let receiver = signature.receiver().map(|receiver| receiver.ty());
-
-        let inputs = receiver
-            .into_iter()
-            .chain(signature.parameters().iter().map(|parameter| parameter.ty()))
-            .collect();
-
-        Ok((inputs, signature.result()))
-    }
-
-    pub(super) fn lambda_type(
-        &self,
-        key: &BoundUnitKey,
-        cancellation: &CancellationToken,
-    ) -> Result<&CallableTypeData, FactQueryError> {
-        let ty = self.anonymous_callable_type(key, cancellation)?;
-
-        let TypeData::Callable(callable) = self.semantic_value_store()?.type_data(ty) else {
-            panic!("a lambda has a callable type: {ty:?}");
-        };
-
-        Ok(callable)
     }
 
     /// Returns the errors for what the declaration of a body promises and the body doesn't establish.

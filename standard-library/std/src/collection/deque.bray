@@ -127,7 +127,10 @@ struct Deque<T>
 
     trusted mut func push_front(pos value: T) -> Result<unit, std.memory.MemoryLayoutError>
     {
-        try self.reserve(additional = 1);
+        if self.count == self.capacity()
+        {
+            try self.reserve(additional = 1);
+        }
 
         let storage_capacity: usize = self.capacity();
 
@@ -150,7 +153,10 @@ struct Deque<T>
 
     trusted mut func push_back(pos value: T) -> Result<unit, std.memory.MemoryLayoutError>
     {
-        try self.reserve(additional = 1);
+        if self.count == self.capacity()
+        {
+            try self.reserve(additional = 1);
+        }
 
         let index: usize = internal std.collection.ring.index(
             head = self.head,

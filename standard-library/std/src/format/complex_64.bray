@@ -46,6 +46,6 @@ impl C64Format = c64(Format<Destination>)
     {
         let (real, imaginary): (u128, u128) = complex64_bits(&self);
 
-        return write_complex_bits<Destination>(destination, real, imaginary, 23, 8, options);
+        return write_complex_bits<Destination, NATIVE_REAL_LIMBS>(destination, real, imaginary, 23, 8, options);
     }
 }

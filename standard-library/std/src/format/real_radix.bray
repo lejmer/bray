@@ -106,7 +106,8 @@ internal func write_real_radix<Destination>(
 ) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
 {
-    let radix: u128 = radix_value(options) as u128;
+    let bits: u128 = radix_bits(options) as u128;
+    let mask: u8 = radix_mask(options);
     let uppercase: bool = uppercase_digits(options);
     let mut digits: bytes<116> = [0; 116];
     let mut start: usize = 116;
@@ -116,8 +117,8 @@ internal func write_real_radix<Destination>(
     while remaining != 0
     {
         start -= 1;
-        digits[start] = digit_byte(coefficient % radix, uppercase);
-        coefficient /= radix;
+        digits[start] = digit_byte(std.numeric.truncate_to<u8>(coefficient) & mask, uppercase);
+        coefficient >>= bits;
         remaining -= 1;
     }
 
@@ -128,7 +129,7 @@ internal func write_real_radix<Destination>(
     }
 
     start -= 1;
-    digits[start] = digit_byte(coefficient, uppercase);
+    digits[start] = digit_byte(std.numeric.truncate_to<u8>(coefficient), uppercase);
     start -= 1;
 
     digits[start] = if uppercase

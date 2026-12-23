@@ -30,8 +30,6 @@ impl R16Format = r16(Format<Destination>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
-        let value: RealRendering = make_real_rendering(real16_bits(&self), 10, 5, options);
-
-        return write_real_rendering<Destination>(destination, &value, options);
+        return write_real_bits<Destination, NATIVE_REAL_LIMBS>(destination, real16_bits(&self), 10, 5, options);
     }
 }

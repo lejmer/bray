@@ -9,6 +9,7 @@ mod replacement;
 mod reverse_loop;
 mod scope;
 mod shields;
+mod slots;
 mod splice;
 mod substitution;
 mod validation;
@@ -29,5 +30,6 @@ pub use reconstruction::{MirReconstructionMappings, reachable_blocks, reconstruc
 pub use reverse_loop::MirReverseLoop;
 pub use scope::{MirCleanupExit, MirRequiredProof, MirScopeEnd};
 pub use shields::unobservable_shields;
+pub use slots::{join_moved_slots, propagated_slots};
 pub use splice::{MirInlineParameters, append_cleanup_continuation, inline_call};
 pub use validation::{MirValidationError, MirValidationSite, MirValidationSubject};
