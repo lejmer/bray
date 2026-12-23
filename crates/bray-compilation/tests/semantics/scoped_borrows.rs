@@ -1,7 +1,8 @@
 //! What a `with` body can do with its guard and with the value that the guard protects.
 
 use bray_diagnostics::DiagnosticKind::{
-    self, CheckingConflictingBorrow, CheckingEscapingStorageDependency, CheckingUseOfMovedStorage,
+    self, CheckingConflictingBorrow, CheckingEscapingStorageDependency, CheckingMissingMutationAuthority,
+    CheckingUseOfMovedStorage,
 };
 
 use super::support::fixtures::assert_source_errors;
@@ -50,6 +51,18 @@ fn assert_errors(cases: &[(&str, &[(DiagnosticKind, &str)])]) {
 
         assert_source_errors(&source, expected, body);
     }
+}
+
+#[test]
+fn only_a_guard_that_is_declared_mut_changes() {
+    assert_errors(&[
+        (
+            "with guard = lock { guard.own.id = 2; } return 0;",
+            &[(CheckingMissingMutationAuthority, "guard.own.id")],
+        ),
+        ("with mut guard = lock { guard.own.id = 2; } return 0;", &[]),
+        ("with guard = lock { guard.item.id = 2; } return 0;", &[]),
+    ]);
 }
 
 #[test]

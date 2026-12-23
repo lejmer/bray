@@ -44,7 +44,7 @@ trusted internal func transition_locked(
 {
     let host = trusted bray.runtime.bootstrap.host.host_value(lease, anchor);
 
-    if let ?products = host.products
+    if let ?mut products = host.products
     {
         if let ?product = find_product(&mut products, key)
         {
@@ -101,7 +101,7 @@ trusted internal func caller_locked(
 {
     let host = trusted bray.runtime.bootstrap.host.host_value(lease, anchor);
 
-    if let ?products = host.products
+    if let ?mut products = host.products
     {
         if let ?product = find_product(&mut products, key)
         {

@@ -15,7 +15,7 @@ fn returned_nullable_sequence_borrows_preserve_the_input_storage() {
                 {{
                     return match items[index]
                     {{
-                        case ?value {{ yield &{borrow}value; }}
+                        case ?{borrow}value {{ yield &{borrow}value; }}
                         case none {{ panic("empty slot"); }}
                     }};
                 }}
@@ -1057,7 +1057,7 @@ fn compound_assignments_install_through_their_destination_loan() {
                 return result;
             }
             func caller(pos host: &mut Host) -> bool {
-                let storage: &mut Table = if let ?storage = host.storage {
+                let storage: &mut Table = if let ?mut storage = host.storage {
                     yield &mut storage;
                 } else {
                     return false;

@@ -198,7 +198,7 @@ fn nested_buffer_views_check_without_errors() {
             requires(index > 0, index <= directory.total)
             uses(intrinsic, raw_memory)
         {
-            if let ?backing = directory.rows
+            if let ?mut backing = directory.rows
             {
                 let rows = trusted std.memory.initialized_slice_mut<Row>(&mut backing);
                 let mut low: usize = 0;

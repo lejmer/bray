@@ -64,7 +64,7 @@ fn a_part_with_a_destructor_only_borrows_from_parts_that_end_after_it() {
         r#"
             let mut value = Shape.Both(watch = none, owner = own());
 
-            if let .Both(watch = watch, owner = owner) = value
+            if let .Both(watch = mut watch, owner = owner) = value
             {
                 watch = { seen = &owner };
             }

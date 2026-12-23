@@ -27,7 +27,7 @@ trusted internal func get_mut<T>(pos storage: &mut std.memory.RawBuffer<(T?)>, i
 
     return match slots[index]
     {
-        case ?value { yield &mut value; }
+        case ?mut value { yield &mut value; }
         case none { panic("collection slot is empty"); }
     };
 }

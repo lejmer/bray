@@ -157,7 +157,7 @@ trusted internal func prepare_provider(pos key: usize, pos binding: &ProviderBin
     {
         owner.dependencies = bray.runtime.bootstrap.heap.try_buffer<ProviderDependency>(binding.dependency_count);
 
-        if let ?dependencies = owner.dependencies
+        if let ?mut dependencies = owner.dependencies
         {
             for index in 0..binding.dependency_count
             {
@@ -236,15 +236,15 @@ trusted internal func bind_dependencies(
     requires(trusted native_host())
     uses(raw_memory)
 {
-    if let ?owner = incoming
+    if let ?mut owner = incoming
     {
-        if let ?dependencies = owner.dependencies
+        if let ?mut dependencies = owner.dependencies
         {
             let rows = trusted std.memory.initialized_slice_mut<ProviderDependency>(&mut dependencies);
 
             for row in rows.*
             {
-                if let ?products = host.products
+                if let ?mut products = host.products
                 {
                     if let ?product = find_product(&mut products, row.handle.key)
                     {
@@ -266,7 +266,7 @@ trusted internal func bind_dependencies(
 
             for row in mut rows.*
             {
-                if let ?products = host.products
+                if let ?mut products = host.products
                 {
                     if let ?product = find_product(&mut products, row.handle.key)
                     {

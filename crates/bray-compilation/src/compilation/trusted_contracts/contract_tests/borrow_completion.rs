@@ -669,11 +669,11 @@ trusted func take(pos value: &mut Value) -> Reference
 {
     return match value
     {
-        case Value.First(row)
+        case Value.First(mut row)
         {
             yield replace<Reference>(&mut row.provider, fresh());
         }
-        case Value.Second(row)
+        case Value.Second(mut row)
         {
             yield replace<Reference>(&mut row.provider, fresh());
         }

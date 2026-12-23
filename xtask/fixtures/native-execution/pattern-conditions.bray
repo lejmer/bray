@@ -13,7 +13,7 @@ struct Owned
 struct Probe
 {
     mut counter: &mut Counter;
-    value: i32;
+    mut value: i32;
 
     destruct()
     {
@@ -25,6 +25,12 @@ union Choice
 {
     Data(pos value: i32);
     Empty;
+}
+
+union Pair
+{
+    First(pos mut owned: Probe);
+    Second(pos size: i32, pos mut owned: Probe);
 }
 
 @copy
@@ -464,7 +470,68 @@ func main() -> i32
         return 36;
     }
 
+    let shared: i32 = probe_alternatives(&mut counter);
+
+    if shared != 0
+    {
+        return shared;
+    }
+
     return 0;
+}
+
+func probe_alternatives(pos counter: &mut Counter) -> i32
+{
+    counter.calls = 0;
+
+    {
+        let mut second: Pair = Pair.Second(
+            100,
+            Probe
+            {
+                counter = &mut counter.*,
+                value = 5
+            }
+        );
+
+        if change_owned(&mut second) != 6
+        {
+            return 37;
+        }
+
+        match second
+        {
+            case First(owned) | Second(_, owned)
+            {
+                if owned.value != 6
+                {
+                    return 38;
+                }
+            }
+        }
+    }
+
+    // Matching and changing the value leaves its only end to its owner.
+    if counter.calls != 1
+    {
+        return 39;
+    }
+
+    return 0;
+}
+
+func change_owned(pos pair: &mut Pair) -> i32
+{
+    match pair
+    {
+        case First(mut owned) | Second(_, mut owned) when owned.value == 5
+        {
+            owned.value += 1;
+
+            return owned.value;
+        }
+        case _ { return 0; }
+    }
 }
 
 func probe_return(pos counter: &mut Counter) -> i32

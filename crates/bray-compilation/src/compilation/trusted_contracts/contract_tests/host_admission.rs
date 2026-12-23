@@ -321,7 +321,7 @@ fn production_host_authority_cannot_be_constructed_from_fields() {
         ("let host = host_value(&lease, &mut anchor); host.transitioning = true;", None),
         ("let host = host_value(&lease, &mut anchor); host.storage = none;", None),
         (
-            "let host = host_value(&lease, &mut anchor); if let ?storage = host.storage { storage.released = true; }",
+            "let host = host_value(&lease, &mut anchor); if let ?mut storage = host.storage { storage.released = true; }",
             None,
         ),
     ];

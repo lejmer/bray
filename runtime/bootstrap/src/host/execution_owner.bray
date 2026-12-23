@@ -32,7 +32,7 @@ trusted internal func exchange_attachment_execution(pos execution: ExecutionOwne
         let mut anchor = trusted host_anchor(&lease);
         let host = trusted host_value(&lease, &mut anchor);
 
-        if let ?storage = host.storage
+        if let ?mut storage = host.storage
         {
             let selected = find_attachment(&mut storage, identity, 0);
 
@@ -77,7 +77,7 @@ trusted internal func exchange_attachment_execution(pos execution: ExecutionOwne
     let mut anchor = trusted host_anchor(&lease);
     let host = trusted host_value(&lease, &mut anchor);
 
-    if let ?storage = host.storage
+    if let ?mut storage = host.storage
     {
         let selected = find_attachment(&mut storage, identity, 0);
 
@@ -128,7 +128,7 @@ trusted internal func take_attachment_execution(pos owner: &AttachmentExit) -> E
     let mut anchor = trusted host_anchor(&lease);
     let host = trusted host_value(&lease, &mut anchor);
 
-    if let ?storage = host.storage
+    if let ?mut storage = host.storage
     {
         let selected = find_attachment(&mut storage, owner.identity, 0);
 

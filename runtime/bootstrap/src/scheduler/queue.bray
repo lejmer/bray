@@ -8,7 +8,7 @@ using std.numeric;
 trusted internal func queue(pos state: &mut State, pos index: usize) -> &mut Queue
     uses(intrinsic, raw_memory)
 {
-    if let ?queues = state.queues
+    if let ?mut queues = state.queues
     {
         let rows = trusted std.memory.initialized_slice_mut<Queue>(&mut queues);
 

@@ -1,26 +1,29 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundBlockItem, BoundPattern, BoundUnitKind, BoundUnitRoot, CheckedSemanticSelections,
-    SelectedOperation, SemanticSelection, StorageAccessId, StorageAccessPlan, StorageAccessPurpose, StorageAccessRoot,
-    StorageBinding, StorageBindingTarget, StorageIdentity, StorageIdentityId, StoragePlan, StorageProjection,
+    AnyBoundNodeId, BoundBlockItem, BoundExpression, BoundExpressionId, BoundPatternId, BoundStructuredExpressionKind,
+    BoundUnitKind, BoundUnitRoot, CheckedExpressionSemantics, SelectedOperation, SemanticSelection, StorageAccessId,
+    StorageAccessPlan, StorageAccessPurpose, StorageAccessRoot, StorageBinding, StorageBindingTarget, StorageIdentity,
+    StorageIdentityId, StoragePlan, StorageProjection,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
 use bray_symbols::{
-    AnySymbolId, BorrowKind, CallableParameterMode, CallableSignatureQuery, ReceiverMode, SymbolQueryRequest, TypeData,
-    TypeExpressionTemplate,
+    AnySymbolId, BorrowKind, CallableParameterMode, CallableSignatureQuery, LocalBindingSymbolId, ReceiverMode,
+    SymbolQueryRequest, TypeData, TypeExpressionTemplate,
 };
 
+use crate::expression::{is_sequence, pattern_binding_reference};
 use crate::type_representation::is_unsized;
 use crate::{CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView};
 
 /// Reports each access that changes or moves storage without the right to do so.
 ///
 /// That right doesn't depend on control flow. It follows from the declarations of the binding and the fields on the
-/// access path, and from the borrows that the path crosses.
+/// access path, and from the borrows that the path crosses. A binding that a pattern found in other storage needs `mut`
+/// like every other one, and the storage has to be changeable as well.
 pub(super) fn check_access_authority<C>(
     request: CheckerUnitView<'_, C>,
-    selections: &CheckedSemanticSelections,
+    expressions: &CheckedExpressionSemantics,
     storage: &StoragePlan,
 ) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError>
 where
@@ -28,8 +31,9 @@ where
 {
     let mut authority = AccessAuthority {
         request,
-        selections,
+        expressions,
         storage,
+        bindings: pattern_bindings(request),
         mutable_inputs: None,
         mutable_fields: BTreeMap::new(),
     };
@@ -83,9 +87,32 @@ pub fn takes_place_value(storage: &StoragePlan, plan: StorageAccessPlan) -> bool
                 .is_some_and(|projections| !projections.is_empty()))
 }
 
+/// Returns the parts of the matched value that a path starts at when it starts at a binding of several alternatives.
+fn alternative_accesses(storage: &StoragePlan, access: StorageAccessId) -> &[StorageAccessId] {
+    let root = storage.root_identity(access).and_then(|root| storage.identity(root));
+
+    let Some(StorageIdentity::Alternative { alternative, .. }) = root else {
+        return &[];
+    };
+
+    storage
+        .alternative(alternative)
+        .expect("a pattern with alternatives keeps the storage of each")
+        .accesses()
+}
+
 /// Returns the access that the borrows on a path give, or `None` when the path crosses no borrow. One shared
-/// borrow on the path makes the whole path shared.
+/// borrow on the path makes the whole path shared. A path from a binding of several alternatives is shared as soon as one
+/// of them is.
 fn path_borrow(storage: &StoragePlan, access: StorageAccessId) -> Option<BorrowKind> {
+    let is_shared = alternative_accesses(storage, access)
+        .iter()
+        .any(|alternative| path_borrow(storage, *alternative) == Some(BorrowKind::Shared));
+
+    if is_shared {
+        return Some(BorrowKind::Shared);
+    }
+
     let record = storage.access(access)?;
 
     let read = storage.reference_route(access).and_then(|(_, route)| route.borrow_authority());
@@ -120,13 +147,20 @@ fn path_borrow(storage: &StoragePlan, access: StorageAccessId) -> Option<BorrowK
     }
 }
 
+/// What a pattern says about a binding that it introduces.
+struct PatternBinding {
+    pattern: BoundPatternId,
+    is_mutable: bool,
+}
+
 struct AccessAuthority<'view, C>
 where
     C: CheckerRequestContext + ?Sized,
 {
     request: CheckerUnitView<'view, C>,
-    selections: &'view CheckedSemanticSelections,
+    expressions: &'view CheckedExpressionSemantics,
     storage: &'view StoragePlan,
+    bindings: BTreeMap<LocalBindingSymbolId, PatternBinding>,
     /// The inputs that the callable declares as mutable, read from its signature when an access first needs them.
     mutable_inputs: Option<BTreeSet<StorageIdentityId>>,
     mutable_fields: BTreeMap<AnySymbolId, bool>,
@@ -221,7 +255,12 @@ where
             return Ok(None);
         };
 
-        let allowed = self.root_allows_mutation(changed)? && self.fields_allow_mutation(changed)?;
+        // Nothing can read a new value that an assignment gives to a temporary without a name.
+        let is_lost = self.storage.effective_purpose(plan) == StorageAccessPurpose::Write
+            && self.is_temporary(changed)
+            && self.changed_binding(plan.expression()).is_none();
+
+        let allowed = !is_lost && self.bindings_allow_mutation(plan) && self.storage_allows_mutation(changed)?;
 
         Ok((!allowed).then_some(DiagnosticKind::CheckingMissingMutationAuthority))
     }
@@ -233,7 +272,7 @@ where
         let expression = plan.occurrence().expression();
 
         let reached = if let Some(SemanticSelection::Operation(SelectedOperation::TraitView(view))) =
-            expression.and_then(|expression| self.selections.expression(expression))
+            expression.and_then(|expression| self.expressions.selections().expression(expression))
         {
             view.requirement.subject()
         } else {
@@ -264,9 +303,130 @@ where
     fn owns_root(&self, access: StorageAccessId) -> bool {
         let root = self.storage.root_identity(access).and_then(|root| self.storage.identity(root));
 
+        // The part that a binding of several alternatives observes is only known at run time, so nothing could record that
+        // the part is gone.
         root.is_none_or(|root| {
-            !matches!(root, StorageIdentity::Static(_)) && !root.borrows_input_storage(self.request.unit().key().kind())
+            !matches!(root, StorageIdentity::Static(_) | StorageIdentity::Alternative { .. })
+                && !root.borrows_input_storage(self.request.unit().key().kind())
         })
+    }
+
+    /// Whether an access stays in the storage of a temporary value.
+    fn is_temporary(&self, access: StorageAccessId) -> bool {
+        let root = self.storage.root_identity(access).and_then(|root| self.storage.identity(root));
+
+        path_borrow(self.storage, access).is_none()
+            && matches!(
+                root,
+                Some(
+                    StorageIdentity::Temporary(_)
+                        | StorageIdentity::Evaluated(_)
+                        | StorageIdentity::InvocationResult(_)
+                )
+            )
+    }
+
+    /// Whether each binding that a change goes through is declared `mut`. A binding that observes its value goes on in the
+    /// value that the pattern matched.
+    fn bindings_allow_mutation(&self, plan: StorageAccessPlan) -> bool {
+        let mut changed = self
+            .changed_expression(plan)
+            .and_then(|expression| self.changed_binding(expression));
+
+        while let Some(binding) = changed {
+            let Some(declared) = self.bindings.get(&binding) else {
+                return true;
+            };
+
+            if !declared.is_mutable {
+                return false;
+            }
+
+            changed = self
+                .observed_subject(binding, declared.pattern)
+                .filter(|subject| !self.is_borrow(*subject))
+                .and_then(|subject| self.changed_binding(subject));
+        }
+
+        true
+    }
+
+    /// Returns the expression whose value a plan changes, or `None` when it only hands on the borrow that
+    /// the expression holds.
+    fn changed_expression(&self, plan: StorageAccessPlan) -> Option<BoundExpressionId> {
+        let expression = plan.expression();
+
+        if let Some(BoundExpression::Structured(part)) = self.request.view().expression(expression)
+            && part.kind() == BoundStructuredExpressionKind::Borrow
+        {
+            return part.operands().first().copied();
+        }
+
+        let is_handed_on = matches!(self.storage.effective_purpose(plan), StorageAccessPurpose::Borrow(_))
+            && self.is_borrow(expression);
+
+        (!is_handed_on).then_some(expression)
+    }
+
+    /// Returns the binding that changes with an expression. A change behind a borrow leaves the binding as it is.
+    fn changed_binding(&self, mut expression: BoundExpressionId) -> Option<LocalBindingSymbolId> {
+        loop {
+            let subject = match self.request.view().expression(expression)? {
+                BoundExpression::MemberAccess(member) => member.receiver(),
+                BoundExpression::Structured(part) => match part.kind() {
+                    BoundStructuredExpressionKind::NullablePropagation => *part.operands().first()?,
+                    BoundStructuredExpressionKind::ElementIndex | BoundStructuredExpressionKind::SliceIndex => {
+                        let subject = *part.operands().first()?;
+                        let ty = self.expressions.types().expression(subject)?.ty();
+
+                        // The index of another type selects a method that has its own access to its receiver.
+                        if !is_sequence(self.request.semantic_values(), ty) {
+                            return None;
+                        }
+
+                        subject
+                    }
+                    _ => return None,
+                },
+                _ => return pattern_binding_reference(self.request, expression),
+            };
+
+            if self.is_borrow(subject) {
+                return None;
+            }
+
+            expression = subject;
+        }
+    }
+
+    fn is_borrow(&self, expression: BoundExpressionId) -> bool {
+        self.expressions
+            .types()
+            .expression(expression)
+            .is_some_and(|ty| matches!(self.request.semantic_values().type_data(ty.ty()), TypeData::Borrow { .. }))
+    }
+
+    /// Returns the matched value that a binding observes, or `None` when the binding has storage of its own.
+    fn observed_subject(&self, binding: LocalBindingSymbolId, pattern: BoundPatternId) -> Option<BoundExpressionId> {
+        let observes = match self.storage.binding(StorageBindingTarget::Local(binding))? {
+            StorageBinding::Access(_) => true,
+            StorageBinding::Identity(identity) => {
+                matches!(self.storage.identity(identity), Some(StorageIdentity::Alternative { .. }))
+            }
+        };
+
+        if !observes {
+            return None;
+        }
+
+        self.storage
+            .occurrence_plans(AnyBoundNodeId::Pattern(pattern).into())
+            .next()
+            .map(StorageAccessPlan::expression)
+    }
+
+    fn storage_allows_mutation(&mut self, access: StorageAccessId) -> CheckerQueryResult<bool, C::UpstreamError> {
+        Ok(self.root_allows_mutation(access)? && self.fields_allow_mutation(access)?)
     }
 
     fn root_allows_mutation(&mut self, access: StorageAccessId) -> CheckerQueryResult<bool, C::UpstreamError> {
@@ -279,11 +439,23 @@ where
             return Ok(true);
         };
 
-        let pattern_is_mutable = |pattern| self.request.view().pattern(pattern).is_some_and(BoundPattern::is_mutable);
-
         Ok(match self.storage.identity(root).expect("a checked access keeps its storage") {
-            StorageIdentity::LocalOwned(AnyBoundNodeId::Pattern(pattern))
-            | StorageIdentity::Alternative { pattern, .. } => pattern_is_mutable(pattern),
+            StorageIdentity::LocalOwned(AnyBoundNodeId::Pattern(_)) => {
+                self.bindings.iter().any(|(binding, declared)| {
+                    declared.is_mutable
+                        && self.storage.binding(StorageBindingTarget::Local(*binding))
+                            == Some(StorageBinding::Identity(root))
+                })
+            }
+            StorageIdentity::Alternative { .. } => {
+                for access in alternative_accesses(self.storage, access) {
+                    if !self.storage_allows_mutation(*access)? {
+                        return Ok(false);
+                    }
+                }
+
+                true
+            }
             StorageIdentity::Parameter(_) | StorageIdentity::Receiver(_) | StorageIdentity::AnonymousParameter(_) => {
                 self.input_is_mutable(root)?
             }
@@ -375,6 +547,35 @@ where
 
         Ok(mutable)
     }
+}
+
+/// Returns the bindings that the patterns of a body introduce. Alternatives share their bindings, and each of them has to
+/// declare a binding `mut` to make it mutable.
+fn pattern_bindings<C>(request: CheckerUnitView<'_, C>) -> BTreeMap<LocalBindingSymbolId, PatternBinding>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let mut found = BTreeMap::new();
+
+    for (id, pattern) in request.unit().tree().patterns() {
+        let named = pattern.bindings().iter().map(|binding| (*binding, pattern.is_mutable()));
+
+        // The shorthand for a field can't say `mut`.
+        let shorthand = pattern
+            .entries()
+            .iter()
+            .filter_map(|entry| entry.binding())
+            .map(|binding| (binding, false));
+
+        for (binding, is_mutable) in named.chain(shorthand) {
+            found
+                .entry(binding)
+                .and_modify(|declared: &mut PatternBinding| declared.is_mutable &= is_mutable)
+                .or_insert(PatternBinding { pattern: id, is_mutable });
+        }
+    }
+
+    found
 }
 
 /// Returns the storage of the parameters and the receiver that a callable declares as mutable.

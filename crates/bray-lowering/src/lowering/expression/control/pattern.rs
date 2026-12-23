@@ -6,7 +6,7 @@ use bray_ir::{
     MirBlockId, MirBlockKind, MirEdge, MirOperand, MirOperationKind, MirPlace, MirSourceAnchor, MirStoreKind,
     MirTerminatorKind,
 };
-use bray_symbols::{BorrowKind, LocalBindingSymbolId};
+use bray_symbols::{BorrowKind, LocalBindingSymbolId, TypeData, TypeId};
 
 use super::super::super::LoweringError;
 use super::super::super::lowerer::Lowerer;
@@ -393,7 +393,7 @@ impl Lowerer<'_> {
             );
         }
 
-        if let Some(place) = projected_pattern_place(&subject, projection, check.input_type()) {
+        if let Some(place) = self.matched_part(&subject, projection, check.input_type()) {
             return self.pattern_projected_place_operand(
                 pattern,
                 place,
@@ -417,6 +417,24 @@ impl Lowerer<'_> {
             .unwrap_or_else(|| panic!("lowering contract violation: UnsupportedPattern {value:?}", value = pattern)))
     }
 
+    /// Returns the part of a matched place that a pattern selects. A matched borrow selects a part of what it reaches.
+    fn matched_part(
+        &self,
+        subject: &MirOperand,
+        projection: PatternProjection,
+        result_type: TypeId,
+    ) -> Option<MirPlace> {
+        let (MirOperand::Copy(place) | MirOperand::Move(place)) = subject else {
+            return None;
+        };
+
+        let mut projections = place.projections().to_vec();
+        let ty = self.append_projection_dereferences(place.ty(), &mut projections);
+        let reached = MirPlace::new(place.storage(), projections, ty).with_access(place.access());
+
+        projected_pattern_place(&MirOperand::Copy(reached), projection, result_type)
+    }
+
     fn pattern_projected_place_operand(
         &mut self,
         pattern: BoundPatternId,
@@ -424,7 +442,7 @@ impl Lowerer<'_> {
         current: MirBlockId,
         operation: PatternOperation,
         source: bray_ir::MirSourceAnchor,
-        result_type: bray_symbols::TypeId,
+        result_type: TypeId,
     ) -> Result<MirOperand, LoweringError> {
         match operation {
             PatternOperation::Observe | PatternOperation::Copy => Ok(MirOperand::Copy(place)),
@@ -503,11 +521,13 @@ impl Lowerer<'_> {
                 panic!("lowering contract violation: UnsupportedPattern {value:?}", value = pattern)
             });
 
-        let operation = if !self.guard_bindings.is_empty() {
+        let mut operation = if !self.guard_bindings.is_empty() {
             PatternOperation::Observe
         } else {
             binding_type.operation()
         };
+
+        let mut value_type = binding_type.ty();
 
         let storage = self
             .input
@@ -520,23 +540,36 @@ impl Lowerer<'_> {
             return Ok(());
         }
 
+        if operation == PatternOperation::Observe
+            && self.guard_bindings.is_empty()
+            && let StorageBinding::Identity(identity) = storage
+        {
+            // Alternatives share one storage, which holds a borrow of the matched part.
+            value_type = self.storage_identity_type(identity);
+
+            operation = match self.input.semantic_values().type_data(value_type) {
+                TypeData::Borrow { kind: BorrowKind::Mutable, .. } => PatternOperation::MutableBorrow,
+                _ => PatternOperation::SharedBorrow,
+            };
+        }
+
         let value = match binding_type.projection().filter(|_| apply_projection) {
             Some(projection) => {
-                if let Some(place) = projected_pattern_place(&subject, projection, binding_type.ty()) {
+                if let Some(place) = self.matched_part(&subject, projection, binding_type.ty()) {
                     self.pattern_projected_place_operand(
                         pattern,
                         place,
                         current,
                         operation,
                         self.source(origin),
-                        binding_type.ty(),
+                        value_type,
                     )?
                 } else {
                     let commit = self.builder.push_operation(
                         current,
                         self.source(origin),
                         MirOperationKind::PatternProjection { subject, projection, operation },
-                        Some(binding_type.ty()),
+                        Some(value_type),
                     )?;
 
                     commit.result().map(MirOperand::Value).unwrap_or_else(|| {
@@ -551,7 +584,7 @@ impl Lowerer<'_> {
                     current,
                     operation,
                     self.source(origin),
-                    binding_type.ty(),
+                    value_type,
                 )?,
                 value => value,
             },
@@ -569,7 +602,7 @@ impl Lowerer<'_> {
                     return self.store_guard_binding(identity, value, binding_type.ty(), origin, current);
                 }
 
-                self.place_for_identity(identity, binding_type.ty(), origin)?
+                self.place_for_identity(identity, value_type, origin)?
             }
             StorageBinding::Access(access) => self.place_for_access(access, true)?,
         };

@@ -2325,7 +2325,7 @@ const NOTE_LET_ONE_VALUE_BORROW_THE_OTHER: &[MessageTemplatePart] = &[MessageTem
 )];
 
 const NOTE_MAKE_STORAGE_MUTABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "Declare the binding with `let mut` or as a `mut` parameter, or take a `&mut` borrow instead of a shared one.",
+    "Declare the binding or parameter with `mut`, as in `let mut name` or `case ?mut name`, or take a `&mut` borrow instead of a shared one.",
 )];
 
 const NOTE_WRITE_THROUGH_BORROW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
