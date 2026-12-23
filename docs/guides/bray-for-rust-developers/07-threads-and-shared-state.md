@@ -109,14 +109,14 @@ func deliver(pos state: i32)
 {
     let total: &std.sync.Mutex<i32> = TOTAL.get_or_init(new_total);
     let mut guard: std.sync.MutexGuard<i32> = total.lock();
-    let value: &mut i32 = guard.get();
 
-    value.* += state;
+    guard.get_mut().* += state;
+    guard.keep();
 }
 
 func delivered() -> i32
 {
-    let mut guard: std.sync.MutexGuard<i32> = TOTAL.get_or_init(new_total).lock();
+    let guard: std.sync.MutexGuard<i32> = TOTAL.get_or_init(new_total).lock();
 
     return guard.get().*;
 }
@@ -143,26 +143,34 @@ Run `bray run`. The new line is:
 Seven sacks delivered
 ```
 
-A static can't be changed directly, and Bray has no `static mut` to regret later. The mutex is what makes the change valid. `lock()` blocks the thread until it's our turn and returns a guard. `guard.get()` lends us the value for as long as we hold the guard, and `.*` reaches the number behind the borrow. When the guard's ownership ends, the mutex is unlocked. You can also call `guard.unlock()` to do it earlier.
+A static can't be changed directly, and Bray has no `static mut` to regret later. The mutex is what makes the change valid. `lock()` blocks the thread until it's our turn and returns a guard. `guard.get()` lends us the value to read, and `.*` reaches the number behind the borrow. When the guard's ownership ends, the mutex is unlocked. You can also call `guard.unlock()` to do it earlier.
 
-That's the Rust model with one step written out. Rust's guard acts like a reference through `Deref`. Bray's guard has a method for it.
+Rust's guard acts like a reference through `Deref` and `DerefMut`. Bray's guard has methods for that, and changing the value takes two of them. `get_mut()` starts a change, and `keep()` says that it's finished. Leave out `guard.keep();`, and `bray check` rejects `deliver` (E7125), because the guard can't end in the middle of a change. That looks like ceremony for a single addition. We're about to see what it's for.
 
 The threads don't print anything, because we can't know which one comes first. The total doesn't care about the order. Our output does.
 
 ## Drop a crate
 
-Time for an accident. This cart adds its sacks to the total before it arrives, which is optimistic. Add:
+Time for an accident. This cart adds its sacks to the total before it arrives, which is optimistic. It wants to finish the change once it's here. Add:
 
 ```bray
 func hurry(pos state: i32)
 {
     let total: &std.sync.Mutex<i32> = TOTAL.get_or_init(new_total);
     let mut guard: std.sync.MutexGuard<i32> = total.lock();
-    let value: &mut i32 = guard.get();
 
-    value.* += state;
+    guard.get_mut().* += state;
 
     panic("The crate is on the floor");
+}
+
+func recount(pos sacks: i32)
+{
+    let total: &std.sync.Mutex<i32> = TOTAL.get_or_init(new_total);
+    let mut guard: std.sync.MutexGuard<i32> = total.lock_for_repair();
+
+    guard.get_mut().* = sacks;
+    guard.keep();
 }
 ```
 
@@ -187,9 +195,11 @@ match consume hurrying.join()
     }
 }
 
-if delivered() == 107
+recount(7);
+
+if delivered() == 7
 {
-    std.io.print_line("The total says it did");
+    std.io.print_line("Still seven sacks");
 }
 ```
 
@@ -197,12 +207,66 @@ Run `bray run`. The new lines are:
 
 ```text
 The cart didn't arrive
-The total says it did
+Still seven sacks
 ```
+
+You'll also see a line that starts with `cleanup_error`. It's a report on standard error, and we'll get to it in a moment.
 
 We matched on the outcome instead of using `try`, so the panic stays in the thread and `main` continues. That part resembles the `Err` that Rust's `join` returns.
 
-The mutex is different. The thread panicked while it held the guard. The guard was released during cleanup, and our next `lock()` worked as if nothing had happened. A Rust `Mutex` would be poisoned, and `lock()` would return an error to warn us that the data may be half finished. Bray doesn't warn us. Here, the total counts 100 sacks that are on the road somewhere. If a panic can leave your data in a state that others shouldn't see, make the change last, after everything that can fail.
+The thread panicked between `get_mut()` and `keep()`. The guard was still released during cleanup, but it marked the mutex as interrupted. That's what the `cleanup_error` line reports. This is close to Rust, where a panic poisons a `Mutex`. There are two differences:
+
+- Rust poisons the mutex whenever a thread panics while it holds the guard. Bray marks it only when a change was under way. A thread that panics after `keep()`, or that only read the value, leaves the mutex as it was.
+- In Rust, `lock()` returns an error for a poisoned mutex. Most programs answer with `unwrap()`. In Bray, `lock()` panics by itself, so nobody works with a half-finished value by accident.
+
+Remove `recount(7);` and run the program again to see it. `delivered()` panics with this message, because the total may still count 100 sacks that are on the road somewhere:
+
+```text
+the last change to the value behind this lock didn't finish
+```
+
+Put `recount(7);` back before you go on.
+
+`lock_for_repair()` is for code that knows how to put the value right. It acquires the mutex whether or not it's marked and removes the mark. The guard starts in the middle of a change, so we have to call `keep()` once the value is right. We know that seven sacks arrived, so `recount` writes that down.
+
+The best repair is the one you don't need. Make the change last, after everything that can fail, and call `keep()` right after it. If a type says what must be true of its values, the compiler checks that order for you. Add these two declarations:
+
+```bray
+struct Orders
+    requires(self.arrived <= self.ordered)
+{
+    mut arrived: u32;
+    mut ordered: u32;
+}
+
+func note(pos orders: &std.sync.Mutex<Orders>, arrived: u32, missing: u32)
+{
+    let mut guard: std.sync.MutexGuard<Orders> = orders.lock();
+    let change: &mut Orders = guard.get_mut();
+
+    change.arrived = arrived;
+    change.ordered = arrived + missing;
+
+    guard.keep();
+}
+```
+
+The `requires` clause on `Orders` says that no more sacks can arrive than we ordered. Run `bray check`. It rejects `note`:
+
+```text
+error E7149: cannot establish type requirement `(self.arrived <= self.ordered)`
+```
+
+The addition can overflow, and overflow panics. At that moment `arrived` is already new and `ordered` is still old, so code that acquires the lock for repair could find more arrived sacks than we ordered. Do the addition first, and there's nothing left that can fail in between:
+
+```bray
+let ordered: u32 = arrived + missing;
+
+change.arrived = arrived;
+change.ordered = ordered;
+```
+
+With these lines in place of the two assignments, `bray check` accepts `note`. Part 8 has more about `requires`.
 
 ## Get everybody back before closing
 
@@ -282,9 +346,9 @@ struct Round
 func deliver_round(pos state: Round)
 {
     let mut guard: std.sync.MutexGuard<i32> = state.total.lock();
-    let value: &mut i32 = guard.get();
 
-    value.* += state.sacks;
+    guard.get_mut().* += state.sacks;
+    guard.keep();
 }
 ```
 
@@ -338,7 +402,7 @@ let evening: Task<Result<unit, std.thread.ThreadError>> = std.thread.run<Round, 
 try try await morning.join();
 try try await evening.join();
 
-let mut guard: std.sync.MutexGuard<i32> = today.lock();
+let guard: std.sync.MutexGuard<i32> = today.lock();
 
 if guard.get() == 7
 {
@@ -386,13 +450,13 @@ Run the completed application:
 bray run
 ```
 
-Apart from build progress, the full output is:
+Apart from build progress and the `cleanup_error` line, the full output is:
 
 ```text
 The cart carries three sacks
 Seven sacks delivered
 The cart didn't arrive
-The total says it did
+Still seven sacks
 Closing the gate
 Lantern out
 Everybody is back
@@ -433,4 +497,4 @@ Run `bray check`. It must report E7036, because both threads want `sacks_left` f
 
 Part 8 will look at promises. We've relied on a few already. The compiler knew that a borrow lasts as long as a task, and that a cart is safe to send to a thread. Next, we'll write contracts of our own, see which ones the compiler can prove, and find out what `trusted` means when it can't.
 
-The language reference covers [standard-library concurrency](../../language/async-and-concurrency/standard-library-concurrency.md#operating-system-threads), [shared state and synchronization](../../language/async-and-concurrency/shared-state-and-synchronization.md), [data-race prevention](../../language/async-and-concurrency/data-race-prevention.md), [type conditions](../../language/contracts-and-trust/static-constraints.md#type-conditions), [cancellation](../../language/async-and-concurrency/cancellation.md), and [atomic operations](../../language/async-and-concurrency/atomic-operation-contracts.md).
+The language reference covers [standard-library concurrency](../../language/async-and-concurrency/standard-library-concurrency.md#operating-system-threads), [shared state and synchronization](../../language/async-and-concurrency/shared-state-and-synchronization.md), [unfinished changes behind a lock](../../language/async-and-concurrency/standard-library-concurrency.md#unfinished-changes), [data-race prevention](../../language/async-and-concurrency/data-race-prevention.md), [type conditions](../../language/contracts-and-trust/static-constraints.md#type-conditions), [cancellation](../../language/async-and-concurrency/cancellation.md), and [atomic operations](../../language/async-and-concurrency/atomic-operation-contracts.md).
