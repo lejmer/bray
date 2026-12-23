@@ -768,7 +768,7 @@ fn raw_buffer_nullable_views_retain_the_borrowed_owner() {
 
                 return match slots[0]
                 {{
-                    case ?value {{ yield &{borrow}value; }}
+                    case ?{borrow}value {{ yield &{borrow}value; }}
                     case none {{ panic("empty slot"); }}
                 }};
             }}

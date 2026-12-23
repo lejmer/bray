@@ -672,7 +672,7 @@ mod tests {
 
                         return match &mut storage.value
                         {
-                            case box(inner) { yield &mut inner; }
+                            case box(mut inner) { yield &mut inner; }
                         };
                     }
 

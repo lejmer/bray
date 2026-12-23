@@ -1391,7 +1391,7 @@ fn returned_values_preserve_default_wrapper_dependencies_in_interfaces() {
 
 #[test]
 fn imported_generic_projections_reject_returning_a_borrow_of_a_local() {
-    for borrow in ["&", "&mut "] {
+    for (borrow, name) in [("&", "inner"), ("&mut ", "mut inner")] {
         let provider = compilation(
             &r#"
                 module api;
@@ -1400,14 +1400,15 @@ fn imported_generic_projections_reject_returning_a_borrow_of_a_local() {
                         {
                             return match value
                             {
-                                case box(inner)
+                                case box(NAME)
                                 {
                                     yield BORROWinner;
                                 }
                             };
                         }
             "#
-            .replace("BORROW", borrow),
+            .replace("BORROW", borrow)
+            .replace("NAME", name),
         );
 
         assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
