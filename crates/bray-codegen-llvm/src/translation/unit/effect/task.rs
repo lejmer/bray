@@ -98,6 +98,78 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(())
     }
 
+    /// Runs an inactive frame to its end on the calling thread. A failure to start is part of the outcome.
+    pub(super) fn run_inactive_frame(
+        &mut self,
+        frame: &bray_ir::MirOperand,
+        runtime: bray_ir::MirRuntimeReference,
+    ) -> Result<(), CodegenFailure> {
+        let token = self.native_inactive_frame(frame)?;
+        let storage = self.allocate_temporary(token.get_type(), "inactive.token")?;
+
+        llvm(self.builder.build_store(storage, token))?;
+
+        let outcome = self.checked_call_panic_report_context()?;
+
+        let transfer = llvm(
+            self.builder
+                .build_ptr_to_int(storage, self.pointer_integer_type(), "inactive.transfer"),
+        )?;
+
+        let status = self
+            .invoke_native_runtime(runtime, &[transfer.into(), outcome.into()])?
+            .and_then(int_value)
+            .expect("inactive frame execution returns its ownership transition status");
+
+        let accepted = llvm(self.builder.build_int_compare(
+            inkwell::IntPredicate::EQ,
+            status,
+            status.get_type().const_zero(),
+            "inactive.accepted",
+        ))?;
+
+        let context = self.types.context();
+        let rejected = context.append_basic_block(self.function, "inactive.rejected");
+        let finished = context.append_basic_block(self.function, "inactive.finished");
+
+        llvm(self.builder.build_conditional_branch(accepted, finished, rejected))?;
+        self.builder.position_at_end(rejected);
+        self.resolve_rejected_frame(storage, runtime.abi_version(), outcome)?;
+        llvm(self.builder.build_unconditional_branch(finished))?;
+        self.builder.position_at_end(finished);
+
+        self.set_pending_call_context(outcome)
+    }
+
+    /// Resolves the inactive frame that a failed start left with its caller. Its failures join `outcome`.
+    pub(in crate::translation::unit::effect) fn resolve_rejected_frame(
+        &mut self,
+        storage: PointerValue<'context>,
+        abi: bray_runtime_interface::RuntimeAbiVersion,
+        outcome: PointerValue<'context>,
+    ) -> Result<(), CodegenFailure> {
+        let cleanup = self.allocate_panic_report_context()?;
+
+        for role in [
+            bray_runtime_interface::RuntimeAbiRole::InactiveFrameBroadcast,
+            bray_runtime_interface::RuntimeAbiRole::InactiveFrameResolution,
+        ] {
+            self.cleanup_inactive_storage(storage, bray_ir::MirRuntimeReference::new(role, abi), cleanup)?;
+
+            crate::translation::panic::merge_pending_outcomes(
+                self.module,
+                self.types.context(),
+                &self.builder,
+                self.request.target(),
+                abi,
+                outcome,
+                cleanup,
+            )?;
+        }
+
+        Ok(())
+    }
+
     pub(super) fn start_native_task(
         &mut self,
         allocation: bray_ir::MirRuntimeReference,

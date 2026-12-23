@@ -202,6 +202,7 @@ pub(super) const fn format_english_runtime_role(role: DiagnosticRuntimeRole) -> 
         Role::InactiveFrameBroadcast => "inactive frame broadcast",
         Role::InactiveFrameResolution => "inactive frame resolution",
         Role::InactiveFrameQuiescence => "inactive frame quiescence",
+        Role::InactiveFrameExecution => "inactive frame execution",
         Role::InactiveFrameDestruction => "inactive frame destruction",
         Role::AwaitedFrameComposition => "awaited frame composition",
         Role::TaskDestruction => "task destruction",

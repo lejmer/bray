@@ -18,7 +18,7 @@ use super::smoke::{command_output, standard_library};
 
 // Each fixture is built in development and release modes and must exit with its code. It must write one report line
 // for each cleanup failure that no code receives, and nothing else.
-const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 18] = [
+const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 20] = [
     (
         "ownership-transitions",
         include_str!("../../../fixtures/native-execution/ownership-transitions.bray"),
@@ -108,6 +108,18 @@ const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 18] = [
         include_str!("../../../fixtures/native-execution/async-root-retained-error-future.bray"),
         0,
         1,
+    ),
+    (
+        "sync-async-finalizers",
+        include_str!("../../../fixtures/native-execution/sync-async-finalizers.bray"),
+        0,
+        1,
+    ),
+    (
+        "async-failing-finalizers",
+        include_str!("../../../fixtures/native-execution/async-failing-finalizers.bray"),
+        0,
+        0,
     ),
     (
         "sync-input-future-cleanup",
@@ -236,16 +248,19 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
             if configuration == BuildConfiguration::Release {
                 let symbols = fs::read_to_string(&map).map_err(|error| CommandError::read(&map, error))?;
 
-                super::smoke::audit_link_symbols(
-                    &symbols,
-                    &[],
-                    &[
-                        bray_runtime_abi::symbols::DEADLINE_CREATION_SYMBOL,
-                        bray_runtime_abi::symbols::DEADLINE_DISPATCH_SYMBOL,
-                        bray_runtime_interface::PlatformServiceRole::ClockMonotonicNow.native_symbol(),
-                    ],
-                )
-                .map_err(CommandError::EntrySmoke)?;
+                // A wait of synchronous code forms its own execution, and a finalizer can sleep in it.
+                if !matches!(name, "sync-async-finalizers" | "async-failing-finalizers") {
+                    super::smoke::audit_link_symbols(
+                        &symbols,
+                        &[],
+                        &[
+                            bray_runtime_abi::symbols::DEADLINE_CREATION_SYMBOL,
+                            bray_runtime_abi::symbols::DEADLINE_DISPATCH_SYMBOL,
+                            bray_runtime_interface::PlatformServiceRole::ClockMonotonicNow.native_symbol(),
+                        ],
+                    )
+                    .map_err(CommandError::EntrySmoke)?;
+                }
 
                 if name == "async-direct" || name == "async-values" {
                     super::smoke::audit_link_symbols(

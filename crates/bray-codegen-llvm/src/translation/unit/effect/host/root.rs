@@ -199,28 +199,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         // Root startup takes the inactive frame only on success. A rejected
         // host-owned frame still owes capture cleanup before product teardown.
-        let cleanup = self.allocate_panic_report_context()?;
-
-        for role in [
-            bray_runtime_interface::RuntimeAbiRole::InactiveFrameBroadcast,
-            bray_runtime_interface::RuntimeAbiRole::InactiveFrameResolution,
-        ] {
-            self.cleanup_inactive_storage(
-                frame_storage,
-                bray_ir::MirRuntimeReference::new(role, runtime.abi_version()),
-                cleanup,
-            )?;
-
-            crate::translation::panic::merge_pending_outcomes(
-                self.module,
-                self.types.context(),
-                &self.builder,
-                self.request.target(),
-                runtime.abi_version(),
-                outcome,
-                cleanup,
-            )?;
-        }
+        self.resolve_rejected_frame(frame_storage, runtime.abi_version(), outcome)?;
 
         llvm(self.builder.build_unconditional_branch(joined))?;
         self.builder.position_at_end(joined);

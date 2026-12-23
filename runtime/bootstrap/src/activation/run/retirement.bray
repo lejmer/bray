@@ -102,7 +102,7 @@ trusted internal func retire(
 
         // Admission precedes all mutation. On deferral, both headers and their links
         // remain intact. On success, only the retained parent may be accessed again.
-        let (progress, remaining, status, outcome) = trusted bray.runtime.bootstrap.activation.execution.invoke(
+        let (progress, mut remaining, status, mut outcome) = trusted bray.runtime.bootstrap.activation.execution.invoke(
             &mut cursor,
             callback,
             ready,
@@ -115,6 +115,16 @@ trusted internal func retire(
             cursor.pointer = trusted core.target.from_exposed_address<bray.runtime.bootstrap.activation.Header>(
                 address = header.parent
             );
+
+            // The parent can already carry a panic. Its cleanup then keeps this report as a suppressed entry, which
+            // needs the record that the retired frame no longer uses.
+            if remaining.count != 0
+            {
+                outcome.report = trusted bray.runtime.bootstrap.activation.execution.admitted_report(
+                    trusted bray.runtime.bootstrap.activation.execution.take_report(&mut outcome),
+                    &mut remaining
+                );
+            }
         }
 
         return (cursor, progress, remaining, status, outcome);

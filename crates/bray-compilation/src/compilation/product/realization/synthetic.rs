@@ -259,6 +259,16 @@ impl Compilation {
         CompilationSyntheticLoweringContext::new(self, None, cancellation)?.lifecycle_action(ty, role.phase())
     }
 
+    pub(super) fn synchronous_resolution_waits(
+        &self,
+        ty: TypeId,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, CodegenPreparationError> {
+        let context = CompilationSyntheticLoweringContext::new(self, None, cancellation)?;
+
+        bray_lowering::synchronous_resolution_waits(&context, ty)
+    }
+
     /// Returns the lifecycle that a selected helper reference lowers to. A synchronous
     /// lifecycle resolution of an owner without a finalizer only destroys it ordinarily, so
     /// it shares the ordinary destruction lifecycle instead of forwarding to it.
