@@ -81,6 +81,7 @@ mod kept_across_await;
 mod lambda_types;
 mod lent_borrows;
 mod loop_results;
+mod member_function_values;
 mod memory_operations;
 mod mismatched_types;
 mod moved_values;

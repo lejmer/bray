@@ -372,8 +372,15 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                 Some(SemanticSelection::Operation(SelectedOperation::Construction(construction))) => {
                     self.construction(construction)
                 }
+                Some(SemanticSelection::CallableReference(reference)) => Ok(self.function(*reference)),
                 _ => Err(incomplete("invalid_member_access_selection")),
             },
+            BoundExpression::TraitQualifiedMember(_)
+                if let Some(SemanticSelection::CallableReference(reference)) =
+                    self.selections.expression(expression_id) =>
+            {
+                Ok(self.function(*reference))
+            }
             BoundExpression::AnonymousCallable(lambda) if self.kind.runs_code() => {
                 let lambda = self
                     .context

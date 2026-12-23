@@ -265,21 +265,22 @@ impl Compilation {
 
                 self.concrete_codegen_anonymous_callable(owner, unit, callable_type)?
             }
-            MirHelperReference::DeclaredCallable(callable) => {
-                self.concrete_codegen_callable_data(owner, &callable.instance(), target, cancellation)?
-            }
-            MirHelperReference::TraitViewEntry(entry) => {
-                let selection = entry.callable();
+            MirHelperReference::DeclaredCallable(_) | MirHelperReference::TraitViewEntry(_) => {
+                let (selection, default) = match &concrete_reference {
+                    MirHelperReference::TraitViewEntry(entry) => (entry.callable(), entry.default_provider()),
+                    MirHelperReference::DeclaredCallable(selection) => (selection.as_ref(), None),
+                    _ => unreachable!("only these helpers select a declared function"),
+                };
 
                 let demand = bray_codegen::DemandedCallableInstance::new(
                     bray_codegen::CodegenCallSite::Operation(operation_id),
                     selection.clone(),
                 );
 
-                match self.concrete_codegen_callee(owner, &demand, entry.default_provider(), target, cancellation)? {
+                match self.concrete_codegen_callee(owner, &demand, default, target, cancellation)? {
                     super::super::specialization::ConcreteCodegenCallee::Instance(instance) => instance,
                     super::super::specialization::ConcreteCodegenCallee::Conversion(_) => {
-                        panic!("view entries retain callable implementations")
+                        panic!("a function's address belongs to a function: {selection:?}")
                     }
                 }
             }

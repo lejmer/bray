@@ -216,19 +216,9 @@ impl BoundNameExpression {
     /// Retains the explicit generic application selected for this reference.
     ///
     /// The reference then reports its name through the argument list.
-    pub fn with_generic_argument_list(mut self, syntax: bray_declarations::SyntaxAnchor) -> Self {
-        let BoundNodeOrigin::Source(source) = self.origin else {
-            panic!("explicit generic arguments {syntax:?} apply to a source reference {self:?}");
-        };
-
-        self.origin = BoundNodeOrigin::source(crate::BoundSourceAnchor::new(
-            source.syntax().through(syntax),
-            source.source_version(),
-        ));
-
+    pub(crate) fn set_generic_argument_list(&mut self, syntax: bray_declarations::SyntaxAnchor) {
+        self.origin = origin_through(self.origin, syntax);
         self.generic_argument_list = Some(syntax);
-
-        self
     }
 
     /// Returns the explicit generic application selected for this reference.
@@ -240,6 +230,18 @@ impl BoundNameExpression {
     pub const fn is_recovered(self) -> bool {
         self.is_recovered
     }
+}
+
+/// Returns the origin of a path from its start through the generic arguments that are written after it.
+fn origin_through(origin: BoundNodeOrigin, arguments: bray_declarations::SyntaxAnchor) -> BoundNodeOrigin {
+    let BoundNodeOrigin::Source(source) = origin else {
+        panic!("explicit generic arguments {arguments:?} apply to a source path {origin:?}");
+    };
+
+    BoundNodeOrigin::source(crate::BoundSourceAnchor::new(
+        source.syntax().through(arguments),
+        source.source_version(),
+    ))
 }
 
 /// A source member selector awaiting receiver-aware lookup.
@@ -337,6 +339,7 @@ pub struct BoundMemberAccessExpression {
     receiver: BoundExpressionId,
     selector: Option<BoundMemberSelector>,
     ty: Option<TypeId>,
+    generic_argument_list: Option<bray_declarations::SyntaxAnchor>,
     is_recovered: bool,
     name_access: bray_symbols::NameAccess,
 }
@@ -356,9 +359,23 @@ impl BoundMemberAccessExpression {
             receiver,
             selector,
             ty,
+            generic_argument_list: None,
             is_recovered,
             name_access,
         }
+    }
+
+    /// Retains the generic arguments that are written after a member path that isn't called.
+    ///
+    /// The path then reports its name through the argument list.
+    pub(crate) fn set_generic_argument_list(&mut self, syntax: bray_declarations::SyntaxAnchor) {
+        self.origin = origin_through(self.origin, syntax);
+        self.generic_argument_list = Some(syntax);
+    }
+
+    /// Returns the generic arguments that are written after a member path that isn't called.
+    pub const fn generic_argument_list(&self) -> Option<bray_declarations::SyntaxAnchor> {
+        self.generic_argument_list
     }
 
     /// Returns the lexical accessibility retained for this reference or selection.
@@ -404,6 +421,7 @@ pub struct BoundTraitQualifiedMemberExpression {
     trait_reference: BoundExpressionId,
     selector: Option<BoundMemberSelector>,
     ty: Option<TypeId>,
+    generic_argument_list: Option<bray_declarations::SyntaxAnchor>,
     is_recovered: bool,
     name_access: bray_symbols::NameAccess,
 }
@@ -425,9 +443,23 @@ impl BoundTraitQualifiedMemberExpression {
             trait_reference,
             selector,
             ty,
+            generic_argument_list: None,
             is_recovered,
             name_access,
         }
+    }
+
+    /// Retains the generic arguments that are written after a member path that isn't called.
+    ///
+    /// The path then reports its name through the argument list.
+    pub(crate) fn set_generic_argument_list(&mut self, syntax: bray_declarations::SyntaxAnchor) {
+        self.origin = origin_through(self.origin, syntax);
+        self.generic_argument_list = Some(syntax);
+    }
+
+    /// Returns the generic arguments that are written after a member path that isn't called.
+    pub const fn generic_argument_list(&self) -> Option<bray_declarations::SyntaxAnchor> {
+        self.generic_argument_list
     }
 
     /// Returns the lexical accessibility retained for this reference or selection.

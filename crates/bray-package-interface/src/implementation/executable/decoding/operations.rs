@@ -2,11 +2,11 @@ use bray_bound_tree::{
     ConstructionInputId, ConstructionTarget, ConversionTarget, PatternOperation, PatternProjection, SelectedConversion,
 };
 use bray_ir::{
-    MirAggregate, MirAggregateKind, MirAnonymousCallableReference, MirBinaryOperator, MirCallableReference,
-    MirConstruction, MirConstructionInput, MirExecutableTemplateId, MirImportedExecutableKey, MirNumericConversionKind,
+    MirAggregate, MirAggregateKind, MirAnonymousCallableReference, MirBinaryOperator, MirConstruction,
+    MirConstructionInput, MirExecutableTemplateId, MirImportedExecutableKey, MirNumericConversionKind,
     MirOperationKind, MirPanicCause, MirStoreKind, MirTextOperation, MirTextOperationKind, MirUnaryOperator,
 };
-use bray_symbols::{SemanticDecoder, SymbolOrdinal};
+use bray_symbols::SymbolOrdinal;
 
 use crate::{ExecutableTemplateField, InterfaceMalformedCause, InterfaceSymbolResolver};
 
@@ -153,10 +153,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 collection: self.cleanup_collection()?.map(Box::new),
             }),
             18 => Ok(MirOperationKind::Async(self.async_operation()?)),
-            19 => Ok(MirOperationKind::DeclaredCallable(MirCallableReference::new(
-                self.callable_instance()?,
-                self.value()?,
-            ))),
+            19 => Ok(MirOperationKind::DeclaredCallable(self.callable_selection()?.into())),
             20 => {
                 let identity = MirExecutableTemplateId::new(read_u32(
                     &mut self.reader,

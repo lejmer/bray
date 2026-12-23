@@ -72,6 +72,13 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
             "",
         ),
         (
+            "member-functions",
+            include_str!("../../../fixtures/native-execution/sync-member-functions.bray"),
+            0,
+            "",
+            "",
+        ),
+        (
             "panic",
             include_str!("../../../fixtures/native-execution/sync-panic.bray"),
             1,

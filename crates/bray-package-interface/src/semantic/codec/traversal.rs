@@ -507,7 +507,10 @@ mod tests {
                 variant: symbol(7),
                 fields: [(symbol(8), value)].into(),
             },
-            Value::Callable(ConstantCallable::Declaration(InterfaceCallableInstanceId::new(9))),
+            Value::Callable(ConstantCallable::Declaration {
+                callable: InterfaceCallableInstanceId::new(9),
+                implementation: Some(InterfaceImplementationInstanceId::new(10)),
+            }),
             Value::Callable(ConstantCallable::Code(code.clone())),
         ];
 

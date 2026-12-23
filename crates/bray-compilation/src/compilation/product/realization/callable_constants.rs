@@ -115,9 +115,10 @@ impl Compilation {
             };
 
             let instance = match callable {
-                ConstantCallable::Declaration(callable) => self.concrete_codegen_callable_data(
+                ConstantCallable::Declaration { callable, implementation } => self.concrete_codegen_constant_function(
                     owner,
                     values.callable_instance_data(*callable),
+                    *implementation,
                     target,
                     cancellation,
                 )?,

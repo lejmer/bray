@@ -2,6 +2,7 @@ use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundLeadingDotVariantExpression, BoundMemberAccessExpression,
     BoundMemberSelector, BoundNodeOrigin, BoundReferenceTarget, BoundTraitQualifiedMemberExpression,
 };
+use bray_declarations::SyntaxAnchor;
 use bray_symbols::{AnySymbolId, MemberLookupResult, NameAccess};
 use bray_syntax::{
     CallOperationSyntax, LeadingDotVariantExpressionSyntax, MemberAccessOperationSyntax, SourceSyntaxNode,
@@ -58,7 +59,7 @@ impl ExpressionBinder {
             && let Some(BoundExpression::Name(name)) = binder.unit_view().expression(argument.expression())
             && matches!(name.target(), BoundReferenceTarget::Surface(AnySymbolId::Trait(_)))
         {
-            let mut receiver = call.callee();
+            let receiver = call.callee();
 
             if !call.generic_arguments().is_empty() {
                 let syntax = call
@@ -69,7 +70,10 @@ impl ExpressionBinder {
                     .expect("trait qualifier retains its call syntax");
 
                 for arguments in syntax.generic_argument_lists() {
-                    receiver = self.bind_generic_application(binder, &arguments, receiver)?;
+                    binder
+                        .unit_mut()
+                        .tree_mut()
+                        .apply_generic_arguments(receiver, SyntaxAnchor::from_node(&arguments));
                 }
             }
 

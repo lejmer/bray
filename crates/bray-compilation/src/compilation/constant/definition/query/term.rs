@@ -223,8 +223,11 @@ impl Compilation {
 
                     code.subject.is_some() || !values.substitution_is_concrete(code.substitution)
                 }
-                (_, Some(SemanticSelection::CallableReference(callable))) => {
-                    !values.substitution_is_concrete(callable.substitution())
+                (_, Some(SemanticSelection::CallableReference(reference))) => {
+                    !values.substitution_is_concrete(reference.callable().substitution())
+                        || reference
+                            .trait_dispatch()
+                            .is_some_and(|requirement| !values.type_is_concrete(requirement.subject()))
                 }
                 _ => false,
             };

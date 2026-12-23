@@ -395,8 +395,8 @@ where
                 self.evaluate_machine_unary(*operation, operand, ty)
             }
             CheckedTemplateOperation::Borrow { kind, operand } => self.evaluate_borrow(*kind, *operand, ty),
-            CheckedTemplateOperation::Declaration { declaration, substitution } => {
-                self.evaluate_declaration(*declaration, *substitution, ty)
+            CheckedTemplateOperation::Declaration { declaration, substitution, dispatch } => {
+                self.evaluate_declaration(*declaration, *substitution, dispatch.as_ref(), ty)
             }
             CheckedTemplateOperation::Lambda(lambda) => {
                 let ty = self.instantiate_type(lambda.ty)?;

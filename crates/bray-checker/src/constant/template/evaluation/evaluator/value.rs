@@ -70,6 +70,7 @@ where
         let Some(CheckedTemplateOperation::Declaration {
             declaration: AnySymbolId::Static(declaration),
             substitution: Some(substitution),
+            ..
         }) = self.template().nodes().get(index).map(|node| node.operation())
         else {
             panic!("static address operand {operand:?} must be a static declaration node");

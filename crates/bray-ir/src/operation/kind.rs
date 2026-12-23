@@ -9,7 +9,7 @@ use super::intrinsic::{MirMemoryOperation, MirOperationContract, MirTextOperatio
 use super::operator::{MirBinaryOperator, MirNumericConversionKind, MirUnaryOperator};
 use super::task::{MirAsyncOperation, MirFrameInitializer};
 use crate::{
-    MirAnonymousCallableReference, MirCall, MirCallArgument, MirCallableReference, MirCleanupPhase, MirNullableQuery,
+    MirAnonymousCallableReference, MirCall, MirCallArgument, MirCallableSelection, MirCleanupPhase, MirNullableQuery,
     MirOperand, MirOperationId, MirPlace, MirRuntimeReference, MirSourceAnchor, MirValueId,
 };
 
@@ -74,8 +74,8 @@ pub enum MirOperationKind {
     },
     /// Create a capture-free anonymous callable value for an independently lowered unit.
     AnonymousCallable(MirAnonymousCallableReference),
-    /// Materialize the address of one declared callable instance.
-    DeclaredCallable(MirCallableReference),
+    /// Materialize the address of one declared callable, or of the function that a trait's implementation has for it.
+    DeclaredCallable(Arc<MirCallableSelection>),
     /// Assign an operand into storage.
     Store {
         /// Checked initialization or assignment behavior.

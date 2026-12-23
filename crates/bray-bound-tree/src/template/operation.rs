@@ -142,6 +142,8 @@ pub enum CheckedTemplateOperation<I: SemanticIds = SymbolIds> {
         declaration: I::Symbol<AnySymbolId>,
         /// Exact closed generic application when the declaration is selected explicitly.
         substitution: Option<I::Substitution>,
+        /// The exact selected witness source when the declaration is a function of a trait's implementation.
+        dispatch: Option<CheckedTemplateDispatch<I>>,
     },
     /// Applies one selected callable or predicate with deterministic argument order.
     #[semantic(tag = 4)]

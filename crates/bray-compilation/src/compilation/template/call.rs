@@ -2,9 +2,10 @@ use super::build::{SourceTemplateBuilder, incomplete, index};
 use crate::fact::FactQueryError;
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{
-    BoundCallableTarget, BoundExpressionId, CheckedTemplateNode, CheckedTemplateNodeId, CheckedTemplateOperation,
-    SelectedArgument, SemanticSelection,
+    BoundCallableTarget, BoundExpressionId, CheckedTemplateDispatch, CheckedTemplateNode, CheckedTemplateNodeId,
+    CheckedTemplateOperation, SelectedArgument, SemanticSelection,
 };
+use bray_symbols::{ImplementationInstanceId, ImplementationRequirementKey};
 
 /// The values that a call passes, with the parameter ordinal of each one.
 #[derive(Default)]
@@ -22,6 +23,23 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             }
             _ => Err(incomplete("invalid_call_selection")),
         }
+    }
+
+    /// Returns what selects the implementation that a function of a trait comes from.
+    pub(super) fn dispatch(
+        &self,
+        requirement: Option<ImplementationRequirementKey>,
+        witness: Option<ImplementationInstanceId>,
+    ) -> Option<CheckedTemplateDispatch> {
+        if let Some(requirement) = requirement {
+            return Some(CheckedTemplateDispatch::Requirement(requirement));
+        }
+
+        witness.map(|witness| {
+            let (implementation, substitution) = self.implementation_reference(witness);
+
+            CheckedTemplateDispatch::Implementation(implementation, substitution)
+        })
     }
 
     fn callable_call(
@@ -76,15 +94,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             }
         };
 
-        let dispatch = if let Some(requirement) = call.resolution().trait_dispatch() {
-            Some(bray_bound_tree::CheckedTemplateDispatch::Requirement(requirement))
-        } else if let Some(witness) = call.dispatch_implementation() {
-            let (key, substitution) = self.implementation_reference(witness);
-
-            Some(bray_bound_tree::CheckedTemplateDispatch::Implementation(key, substitution))
-        } else {
-            None
-        };
+        let dispatch = self.dispatch(call.resolution().trait_dispatch(), call.dispatch_implementation());
 
         let witnesses = call
             .resolution()

@@ -162,6 +162,21 @@ fn an_imported_constant_can_stand_for_a_callable() {
         }
         const ADD: const func(pos value: usize) -> usize = add;
         const TRIPLE: const func(pos value: usize) -> usize = const lambda(pos value: usize) -> usize { return value * 3; };
+        trait Stepper
+        {
+            static const func base(pos value: usize) -> usize;
+            static const func next(pos value: usize) -> usize { return value + 1; }
+        }
+        struct Doubler {}
+        impl DoublerStepper = Doubler(Stepper) { static const func base(pos value: usize) -> usize { return value * 2; } }
+        const func through<T>(pos value: usize) -> usize with(T: Stepper)
+        {
+            let base: const func(pos value: usize) -> usize = T.base;
+            const FOLLOWING: const func(pos value: usize) -> usize = T(Stepper).next;
+            return FOLLOWING(base(value));
+        }
+        const DOUBLE: const func(pos value: usize) -> usize = Doubler.base;
+        const NEXT: const func(pos value: usize) -> usize = Doubler(Stepper).next;
         const LESSEN: const func(pos value: usize) -> usize requires(value > 0) =
             const lambda(pos value: usize) -> usize requires(value > 0) { return value - 1; };
     ",
@@ -170,19 +185,29 @@ fn an_imported_constant_can_stand_for_a_callable() {
     assert!(provider.check_diagnostics().is_empty(), "{:?}", provider.check_diagnostics());
 
     let dependency = implementation_dependency(export(&provider));
+    let implementation = "using example.package.api.DoublerStepper;";
 
-    for (value, expected) in [
-        ("example.package.api.ADD(5)", 0),
-        ("example.package.api.TRIPLE(2)", 0),
-        ("example.package.api.LESSEN(7)", 0),
-        ("example.package.api.pick<usize>(&1)(6)", 0),
-        ("example.package.api.changed(3)", 0),
-        ("example.package.api.LESSEN(0)", 1),
+    for (import, value, expected) in [
+        ("", "example.package.api.ADD(5)", 0),
+        ("", "example.package.api.TRIPLE(2)", 0),
+        ("", "example.package.api.LESSEN(7)", 0),
+        ("", "example.package.api.pick<usize>(&1)(6)", 0),
+        ("", "example.package.api.changed(3)", 0),
+        ("", "example.package.api.DOUBLE(3)", 0),
+        ("", "example.package.api.NEXT(5)", 0),
+        (
+            implementation,
+            "example.package.api.through<example.package.api.Doubler>(2) + 1",
+            0,
+        ),
+        (implementation, "example.package.api.through<example.package.api.Doubler>(2)", 1),
+        ("", "example.package.api.LESSEN(0)", 1),
     ] {
         let consumer = crate::test_support::compilation_with_dependencies(
             &format!(
                 "module app;
                 using example.package.api;
+                {import}
                 const func six() -> usize {{ return {value}; }}
                 func main() -> i32 {{ let bytes: [u8; six()] = [0; 6]; return 0; }}"
             ),

@@ -12,6 +12,7 @@ use bray_checker::{
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::ConstantTermId;
 
+use super::super::reference::is_member_callable_value;
 use super::super::support::unit_walk_failure;
 use crate::compilation::Compilation;
 use crate::compilation::binder::CompilationBindingContext;
@@ -215,14 +216,23 @@ impl ExpressionCheck<'_, '_> {
             ));
         }
 
-        let (references, reference_diagnostics) =
-            self.compilation
-                .named_reference_selections(request, self.binding_context, &types, self.cancellation)?;
+        let (references, reference_diagnostics) = self.compilation.named_reference_selections(
+            request,
+            self.binding_context,
+            &types,
+            &selections,
+            self.cancellation,
+        )?;
 
         let selections = CheckedSemanticSelections::try_new(
             request.unit(),
             &types,
-            selections.entries().iter().cloned().chain(references),
+            selections
+                .entries()
+                .iter()
+                .filter(|entry| !is_member_callable_value(request.unit(), entry))
+                .cloned()
+                .chain(references),
         )
         .unwrap_or_else(|error| panic!("references to declarations must fit the other selections: {error:?}"));
 
