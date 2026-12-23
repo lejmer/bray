@@ -89,11 +89,15 @@ impl<'body> LoanAnalysis<'body> {
             return state.place(self.loans, storage, projections);
         };
 
-        self.copy_behind(
+        let mut copied = self.copy_behind(
             state,
             &state.reference(self.loans, storage, projections),
             &projections[dereference..],
-        )
+        );
+
+        copied.change_sets(&mut |held| self.loans.narrow_to_reference(storage, projections, held));
+
+        copied
     }
 
     /// Returns the loans that a copy of a place behind a reference may hold. `held` is what the reference holds, and
@@ -407,8 +411,10 @@ impl<'body> LoanAnalysis<'body> {
             held = state.place(self.loans, storage, &projections).flat();
         }
 
-        self.loans.narrow_to_part(storage, &projections, &mut held.own);
-        self.loans.narrow_to_part(storage, &projections, &mut held.inside);
+        for held in [&mut held.own, &mut held.inside] {
+            self.loans.narrow_to_part(storage, &projections, held);
+            self.loans.narrow_to_reference(storage, &projections, held);
+        }
 
         if let Some(loan) = created {
             held.own.insert(loan);
