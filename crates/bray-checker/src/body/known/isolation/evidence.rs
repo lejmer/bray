@@ -94,8 +94,8 @@ impl<'body> Isolations<'_, 'body> {
             || by_address && (self.loans().rules.end_changes)(from) != EndChanges::Nothing
     }
 
-    /// Whether an operand is a raw pointer or leads to one, or the body made it from one. What an input borrows is apart
-    /// from the memory that another input owns, because the caller can't lend out what it gives away.
+    /// Whether an operand is a raw pointer or leads to one, or the body may have got it from one. What an input borrows is
+    /// apart from the memory that another input owns, because the caller can't lend out what it gives away.
     pub(super) fn comes_from_address(&self, location: BodyLocation, operand: &MirOperand) -> bool {
         let loans = self.loans();
         let leads_to_pointers = loans.rules.leads_to_pointers;
@@ -106,6 +106,41 @@ impl<'body> Isolations<'_, 'body> {
 
                 loan.is_behind_reference() && leads_to_pointers(self.storage_type(loan.place().storage()))
             })
+            || self.gets_address_targets()
+                && self.named_storage(operand, &self.target_name(location, operand)).is_none()
+    }
+
+    /// Whether an operation of the body can give it a reference to where a raw pointer leads. The loans of such a reference
+    /// don't show the pointer when a `borrows(...)` clause names only what lies behind it.
+    fn gets_address_targets(&self) -> bool {
+        let loans = self.loans();
+        let unit = self.premises.unit;
+
+        unit.operations().iter().any(|operation| {
+            let kind = operation.kind();
+
+            if !matches!(
+                kind,
+                MirOperationKind::Call(_) | MirOperationKind::Async(_) | MirOperationKind::Memory(_)
+            ) {
+                return false;
+            }
+
+            let (mut gets_pointer, mut gets_reference) = (false, false);
+
+            kind.for_each_operand(|operand| {
+                let ty = self.type_of(operand);
+
+                gets_pointer |= (loans.rules.leads_to_pointers)(ty);
+                gets_reference |= loans.carries_references(ty);
+            });
+
+            let gives_reference = operation.result().is_some_and(|result| {
+                loans.carries_references(unit.value(result).expect("a result belongs to its body").ty())
+            });
+
+            gives_reference && !gets_reference || gets_pointer && (gives_reference || gets_reference)
+        })
     }
 
     /// Whether the body's declaration requires that nothing an input reaches points into the storage, or nothing outside

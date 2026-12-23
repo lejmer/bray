@@ -15,7 +15,7 @@ use super::super::initialization::{InitializationAnalysis, InitializationState};
 use super::super::paths::MovePaths;
 use super::super::terms::evaluates_default;
 use super::super::writes::WriteSet;
-use super::declared::{BorrowRules, EndChanges, InputBorrows, StoredBorrows};
+use super::declared::{BorrowRules, InputBorrows, StoredBorrows};
 use super::handed::HandedInput;
 use super::held::{Held, HeldValue};
 use super::model::LoanId;
@@ -504,6 +504,10 @@ impl<'body> LoanAnalysis<'body> {
 
         self.add_statics(state, operation, &mut given);
 
+        if let Some(declared) = declared.as_ref().filter(|_| !is_pure) {
+            self.end_hidden_inputs(state, call, declared);
+        }
+
         if is_async {
             // The frame keeps every argument until the child completes.
             let mut own = given.arguments;
@@ -608,30 +612,6 @@ impl<'body> LoanAnalysis<'body> {
         }
 
         Held { own: given.result, inside: given.result_leads_to }
-    }
-
-    /// Records what the destructor of a value that ends may store. It gets the value like a callee does. The body can put a
-    /// borrow into a value of a type that it doesn't know only through a trait, so the end of such a value stores nothing.
-    fn end_value(&self, state: &mut LoanState, place: &MirPlace) {
-        let rules = &self.loans.rules;
-
-        if (rules.end_changes)(place.ty()) != EndChanges::Anything || !(rules.stores_known)(place.ty()) {
-            return;
-        }
-
-        let value = MirOperand::Move(place.clone());
-
-        let input = HandedInput {
-            operand: &value,
-            position: 0,
-            borrows: InputBorrows::Owned,
-            stored: StoredBorrows::Nothing,
-            leads_to_lent: false,
-            leads_to_stored: false,
-            stores_behind: true,
-        };
-
-        self.hand_over(state, [input].into_iter(), None, &[], None);
     }
 
     fn apply_effects(

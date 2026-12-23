@@ -194,11 +194,6 @@ impl Compilation {
             None => (true, true),
         };
 
-        let result_takes_borrows = match contract.result {
-            Some(result) => self.may_contain(result, &mut TypeContents::shown_stores())?,
-            None => true,
-        };
-
         let kept_paths = named_paths(contract.clauses.borrows(), own.clauses.borrows(), own.is_call);
         let written_paths = named_paths(contract.clauses.writes(), own.clauses.writes(), own.is_call);
 
@@ -390,7 +385,6 @@ impl Compilation {
             leads_to_stored: leads_to_stored.into(),
             stores_behind: self.stores_behind(&contract.inputs, cancellation)?,
             completes_later,
-            result_takes_borrows,
             lists_borrows: contract.clauses.borrows().is_some() || own.clauses.borrows().is_some(),
             parts: parts.into(),
             statics,

@@ -517,6 +517,7 @@ fn a_reference_from_outside_the_body_cannot_take_in_a_borrow_of_a_local() {
                 extern trusted func shared() -> &mut Holder borrows();
                 extern trusted func table() -> &mut [Holder] borrows();
                 extern trusted func lent() -> Lent borrows();
+                extern trusted func get<T>() -> T borrows();
                 extern trusted func address() -> DataPointer<Holder> borrows();
                 extern trusted func at(pos address: DataPointer<Holder>) -> &mut Holder borrows(address.*);
 
@@ -546,6 +547,8 @@ fn a_reference_from_outside_the_body_cannot_take_in_a_borrow_of_a_local() {
     for body in [
         "shared().value = &local;",
         "set(shared(), { value = &local });",
+        // The declaration doesn't show that its result is a reference.
+        "get<&mut Holder>().value = &local;",
         // A borrow of a borrow still leads outside.
         "let first = &mut shared().*; let second = &mut first.*; second.value = &local;",
         "let holders = table(); for holder in mut holders.* { holder.value = &local; }",

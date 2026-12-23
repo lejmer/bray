@@ -33,6 +33,7 @@ use super::super::Compilation;
 use super::borrows::TypeContents;
 use super::callees::declared_operation;
 use super::declared_inputs::{Callee, CalleeSource, called_value, raw_pointer_target};
+use super::end_calls::hidden_ends;
 use super::ended::may_need_cleanup;
 use super::isolation_types::IsolationTypes;
 use super::limited::{BodyScope, call_limit};
@@ -225,7 +226,8 @@ impl Compilation {
             self.isolation_types(&types, &mut pointers, key, scope, cancellation)?
         };
 
-        let ends = self.end_changes(&mir, calls, storage, key, &scope.known(key), cancellation)?;
+        let ending = hidden_ends(&mir, &callee, &declared, &types).chain(storage).collect();
+        let ends = self.end_changes(&mir, calls, ending, key, &scope.known(key), cancellation)?;
         let thread_bound = self.thread_bound_statics(&body, key)?;
 
         let hidden_inputs = match own {

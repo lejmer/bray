@@ -14,6 +14,9 @@ use bray_lowering::{EndCall, EndCalls, EndedPart, TypeEndCalls};
 use bray_symbols::{BorrowKind, CallablePhaseBehaviors, TypeAssociatedLifecycleSlot, TypeData, TypeId};
 
 use super::super::Compilation;
+use super::borrow_types::BodyBorrowTypes;
+use super::callees::called;
+use super::declared_inputs::{Callee, CalleeInputs};
 use crate::compilation::generic_constraint::KnownConditions;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -286,4 +289,27 @@ fn provable(behaviors: &CallablePhaseBehaviors) -> CallablePhaseBehaviors {
     let guarantees = behaviors.body().predicate_guarantees().iter().copied();
 
     behaviors.clone().with_predicates(Vec::new(), guarantees)
+}
+
+/// Returns the types of the values that calls get through inputs whose type their declaration hides, when code can store
+/// a borrow behind the borrows in the value. A call can end such a value.
+pub(super) fn hidden_ends(
+    mir: &MirUnit,
+    callee: &dyn Fn(&MirOperationKind) -> Option<Callee>,
+    declared: &CalleeInputs,
+    types: &BodyBorrowTypes,
+) -> impl Iterator<Item = TypeId> {
+    mir.operations()
+        .iter()
+        .filter_map(move |operation| Some((called(operation.kind())?, &declared[&callee(operation.kind())?])))
+        .flat_map(|(call, declared)| {
+            call.arguments()
+                .iter()
+                .filter(move |argument| !declared.stores_behind(call.input_position(argument)))
+        })
+        .map(move |argument| {
+            mir.operand_type(argument.value())
+                .expect("an input of a call belongs to its body")
+        })
+        .filter(|ty| types.stored_known.known(*ty))
 }

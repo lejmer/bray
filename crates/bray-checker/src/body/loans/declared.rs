@@ -52,8 +52,6 @@ pub struct DeclaredInputs {
     pub stores_behind: Box<[bool]>,
     /// Whether the result can contain a future or a task. Its completion value may then hold what the result keeps.
     pub completes_later: bool,
-    /// Whether code can store a borrow behind a borrow that the type of the result shows.
-    pub result_takes_borrows: bool,
     /// Whether a clause of the declaration lists the lent borrows that the result depends on. Otherwise the type of the
     /// result says it, which tells nothing about raw pointers.
     pub lists_borrows: bool,
@@ -197,7 +195,7 @@ impl DeclaredInputs {
     }
 
     /// Returns whether a call can store a borrow behind the borrows that are already inside the input at a position.
-    pub(in crate::body) fn stores_behind(&self, position: u32) -> bool {
+    pub fn stores_behind(&self, position: u32) -> bool {
         usize::try_from(position)
             .ok()
             .and_then(|position| self.stores_behind.get(position))

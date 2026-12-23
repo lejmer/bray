@@ -151,12 +151,8 @@ impl Compilation {
             _ => return Ok(None),
         };
 
-        let takes_borrows = match declared {
-            Some(declared) => declared.result_takes_borrows,
-            None => self.may_contain(ty, &mut TypeContents::shown_stores())?,
-        };
-
-        if !takes_borrows {
+        // The declaration may write the type with a type parameter, but the body knows what it stands for.
+        if !self.may_contain(ty, &mut TypeContents::shown_stores())? {
             return Ok(None);
         }
 
