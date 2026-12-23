@@ -87,11 +87,12 @@ impl Compilation {
         checked: &CheckedStorageCleanup,
         cancellation: &CancellationToken,
     ) -> Result<MirUnit, FactQueryError> {
+        let known = KnownConditions::default();
         let mut reports = HashMap::new();
 
         for ty in mir.operations().iter().filter_map(|operation| operation.kind().ended_type()) {
             if let std::collections::hash_map::Entry::Vacant(entry) = reports.entry(ty) {
-                entry.insert(self.end_effects(ty, ValueEnding::Whole, checked, cancellation)?.report);
+                entry.insert(self.end_effects(ty, ValueEnding::Whole, checked, &known, cancellation)?.report);
             }
         }
 
@@ -123,6 +124,7 @@ impl Compilation {
         checked: &CheckedStorageCleanup,
         cancellation: &CancellationToken,
     ) -> Result<BTreeSet<MirOperationId>, FactQueryError> {
+        let known = KnownConditions::default();
         let mut empty = BTreeSet::new();
 
         for (id, operation) in mir.operations_with_ids() {
@@ -137,12 +139,13 @@ impl Compilation {
                     let mut reached = ReachedByEnd::default();
 
                     let mut report = self
-                        .own_end_effects(*ty, ValueEnding::Whole, &mut reached, cancellation)?
+                        .own_end_effects(*ty, ValueEnding::Whole, &mut reached, &known, cancellation)?
                         .report;
 
                     if report == MirCleanupReport::Nothing && self.holds_contents_apart(*ty, cancellation)? {
                         for content in reached.contents {
-                            let effects = self.end_effects(content, ValueEnding::Whole, checked, cancellation)?;
+                            let effects =
+                                self.end_effects(content, ValueEnding::Whole, checked, &known, cancellation)?;
 
                             report = report.max(effects.report);
                         }
@@ -204,9 +207,10 @@ impl Compilation {
         ending: ValueEnding,
         effect: &PromisedEffect,
         checked: &CheckedStorageCleanup,
+        known: &KnownConditions,
         cancellation: &CancellationToken,
     ) -> Result<EndingPromise, FactQueryError> {
-        if self.end_effects(ty, ending, checked, cancellation)?.keeps(effect) {
+        if self.end_effects(ty, ending, checked, known, cancellation)?.keeps(effect) {
             return Ok(EndingPromise::Kept);
         }
 
@@ -220,13 +224,16 @@ impl Compilation {
         if ending == ValueEnding::Whole {
             let finalizer = TypeAssociatedLifecycleSlot::Finalizer;
 
-            if !self.lifecycle_effects(ty, finalizer, &mut reached, cancellation)?.keeps(effect) {
+            if !self
+                .lifecycle_effects(ty, finalizer, &mut reached, known, cancellation)?
+                .keeps(effect)
+            {
                 return Ok(EndingPromise::Missing);
             }
         }
 
         let keeps = |ty| {
-            self.end_effects(ty, ValueEnding::Whole, checked, cancellation)
+            self.end_effects(ty, ValueEnding::Whole, checked, known, cancellation)
                 .map(|effects| effects.keeps(effect))
         };
 
@@ -254,7 +261,8 @@ impl Compilation {
                 return Ok(EndingPromise::Missing);
             }
 
-            let promise = self.ending_promise(part.result_type(), ValueEnding::Whole, effect, checked, cancellation)?;
+            let promise =
+                self.ending_promise(part.result_type(), ValueEnding::Whole, effect, checked, known, cancellation)?;
 
             let EndingPromise::Guarded(EndingGuard::Unmatched(inside)) = promise else {
                 return Ok(EndingPromise::Missing);
@@ -270,7 +278,7 @@ impl Compilation {
         let destructor = TypeAssociatedLifecycleSlot::Destructor;
 
         let always = self
-            .lifecycle_effects(ty, destructor, &mut reached, cancellation)?
+            .lifecycle_effects(ty, destructor, &mut reached, known, cancellation)?
             .keeps(effect);
 
         match (always, breaking.is_empty()) {
@@ -280,13 +288,13 @@ impl Compilation {
             _ => return Ok(EndingPromise::Missing),
         }
 
-        let selected = self.selected_lifecycle_signature(ty, destructor, cancellation)?;
+        let selected = self.selected_lifecycle_signature(ty, destructor, known, cancellation)?;
 
         let Some((destructor, _)) = selected.value() else {
             return Ok(EndingPromise::Missing);
         };
 
-        let contract = self.declared_execution_contract(*destructor, &KnownConditions::default(), cancellation)?;
+        let contract = self.declared_execution_contract(*destructor, known, cancellation)?;
 
         let entries = contract
             .domains
@@ -312,9 +320,10 @@ impl Compilation {
         ty: TypeId,
         ending: ValueEnding,
         checked: &CheckedStorageCleanup,
+        known: &KnownConditions,
         cancellation: &CancellationToken,
     ) -> Result<EndEffects, FactQueryError> {
-        self.end_effects_besides(&EndCalls::new(), ty, ending, checked, cancellation)
+        self.end_effects_besides(&EndCalls::new(), ty, ending, checked, known, cancellation)
     }
 
     /// Returns the most that ending a value of `ty` may do besides `calls`, which the body makes itself.
@@ -324,6 +333,7 @@ impl Compilation {
         ty: TypeId,
         ending: ValueEnding,
         checked: &CheckedStorageCleanup,
+        known: &KnownConditions,
         cancellation: &CancellationToken,
     ) -> Result<EndEffects, FactQueryError> {
         let mut effects = EndEffects::NOTHING;
@@ -339,12 +349,14 @@ impl Compilation {
                 .cleanup_type(ty)
                 .is_none_or(|shape| shape.cleanup() != AsyncStorageCleanupRequirement::None);
 
-            if !ends {
+            let made = calls.get(&ty);
+            let ty = self.known_type(ty, known, cancellation)?;
+
+            if !ends || self.is_known_copyable(ty, known, cancellation)? {
                 continue;
             }
 
             let mut own = ReachedByEnd::default();
-            let made = calls.get(&ty);
 
             if let Some(finalizer) = made.and_then(|made| made.finalizer.as_ref()) {
                 own.results.push(finalizer.callable.result.ty());
@@ -352,7 +364,7 @@ impl Compilation {
             }
 
             let parts_covered = is_covered || made.is_some_and(|made| made.destructor.is_some());
-            let mut own_effects = self.own_end_effects(ty, ending, &mut own, cancellation)?;
+            let mut own_effects = self.own_end_effects(ty, ending, &mut own, known, cancellation)?;
 
             if parts_covered {
                 own_effects = EndEffects {
@@ -384,6 +396,7 @@ impl Compilation {
         ty: TypeId,
         ending: ValueEnding,
         reached: &mut ReachedByEnd,
+        known: &KnownConditions,
         cancellation: &CancellationToken,
     ) -> Result<EndEffects, FactQueryError> {
         let values = self.semantic_value_store()?;
@@ -447,12 +460,12 @@ impl Compilation {
                     .extend(self.cleanup_parts(ty)?.iter().map(bray_ir::MirProjection::result_type));
 
                 let mut effects =
-                    self.lifecycle_effects(ty, TypeAssociatedLifecycleSlot::Destructor, reached, cancellation)?;
+                    self.lifecycle_effects(ty, TypeAssociatedLifecycleSlot::Destructor, reached, known, cancellation)?;
 
                 if ending != ValueEnding::Destruction {
                     let finalizer = TypeAssociatedLifecycleSlot::Finalizer;
 
-                    effects = effects.and(self.lifecycle_effects(ty, finalizer, reached, cancellation)?);
+                    effects = effects.and(self.lifecycle_effects(ty, finalizer, reached, known, cancellation)?);
                 }
 
                 Ok(effects)
@@ -474,9 +487,10 @@ impl Compilation {
         ty: TypeId,
         slot: TypeAssociatedLifecycleSlot,
         reached: &mut ReachedByEnd,
+        known: &KnownConditions,
         cancellation: &CancellationToken,
     ) -> Result<EndEffects, FactQueryError> {
-        let selected = self.selected_lifecycle_signature(ty, slot, cancellation)?;
+        let selected = self.selected_lifecycle_signature(ty, slot, known, cancellation)?;
 
         let Some((callable, signature)) = selected.value() else {
             return Ok(if selected.diagnostics().has_errors() {
@@ -610,6 +624,7 @@ mod tests {
     use bray_ir::MirCleanupReport;
 
     use crate::CancellationToken;
+    use crate::compilation::generic_constraint::KnownConditions;
     use crate::test_support::{compilation, source_function_body_key, source_function_parameter_type};
 
     #[test]
@@ -643,7 +658,13 @@ mod tests {
 
             assert_eq!(
                 compilation
-                    .end_effects(ty, ValueEnding::Whole, checked.value(), &CancellationToken::new())
+                    .end_effects(
+                        ty,
+                        ValueEnding::Whole,
+                        checked.value(),
+                        &KnownConditions::default(),
+                        &CancellationToken::new(),
+                    )
                     .expect("the declarations resolve")
                     .report,
                 report,

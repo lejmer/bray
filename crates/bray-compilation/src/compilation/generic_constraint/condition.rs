@@ -6,7 +6,9 @@ use std::sync::OnceLock;
 use bray_bound_tree::BoundUnitKey;
 use bray_checker::TypeNormalizer;
 use bray_diagnostics::DiagnosticBag;
-use bray_symbols::{CheckedConstraint, CheckedConstraintKind, GenericSubstitutionId, ProofOutcome, SymbolOrdinal};
+use bray_symbols::{
+    CheckedConstraint, CheckedConstraintKind, GenericSubstitutionId, ProofOutcome, SymbolOrdinal, TypeId,
+};
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::{binding_query_error, implied_constraints};
@@ -186,6 +188,50 @@ impl Compilation {
         } else {
             outcome
         })
+    }
+
+    /// Returns the type that a type is where some conditions are known, as `T == u32` makes `T` the type `u32`.
+    pub(in crate::compilation) fn known_type(
+        &self,
+        ty: TypeId,
+        known: &KnownConditions,
+        cancellation: &CancellationToken,
+    ) -> Result<TypeId, FactQueryError> {
+        let constraints = known.constraints(self, cancellation)?;
+
+        if constraints
+            .iter()
+            .all(|constraint| constraint.type_equality_requirement().is_none())
+        {
+            return Ok(ty);
+        }
+
+        let checker = self.checker_context(cancellation)?.with_type_constraints(constraints);
+
+        TypeNormalizer::new(&checker, None)
+            .normalize_type(ty)
+            .map_err(FactQueryError::from)
+    }
+
+    /// Whether the known conditions show that values of an open type are copied, so that they need no cleanup.
+    pub(in crate::compilation) fn is_known_copyable(
+        &self,
+        ty: TypeId,
+        known: &KnownConditions,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let values = self.semantic_value_store()?;
+
+        for constraint in &known.found(self, cancellation)?.normalized {
+            if let CheckedConstraintKind::TraitSatisfaction { subject, application } = *constraint
+                && subject == ty
+                && self.is_copyable_trait(values.trait_application_data(application).definition())?
+            {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
     }
 
     /// Whether the known predicates about constants establish another one, as `N > 5` establishes `N > 3`.

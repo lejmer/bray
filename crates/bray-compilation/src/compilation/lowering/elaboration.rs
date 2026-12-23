@@ -198,7 +198,7 @@ impl Compilation {
         };
 
         let isolated = self.isolated_types(&mir, &callee, &declared)?;
-        let ends = self.end_changes(&mir, calls, isolated, key, cancellation)?;
+        let ends = self.end_changes(&mir, calls, isolated, key, &scope.known(key), cancellation)?;
         let thread_bound = self.thread_bound_statics(&mir, key)?;
 
         let hidden_inputs = match own {

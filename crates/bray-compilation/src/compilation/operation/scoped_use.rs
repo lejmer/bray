@@ -10,6 +10,7 @@ use bray_symbols::{TypeAssociatedLifecycleSlot, TypeData, TypeId};
 
 use super::super::{Compilation, binder::CompilationBindingContext};
 use super::model::{OperationSubject, SemanticResolution};
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -41,8 +42,12 @@ impl Compilation {
 
         let subject = self.resolve_access_subject_type(binding_context, source.ty(), diagnostics)?;
 
-        let enter =
-            self.selected_lifecycle_signature(subject, TypeAssociatedLifecycleSlot::ScopeEnter, cancellation)?;
+        let enter = self.selected_lifecycle_signature(
+            subject,
+            TypeAssociatedLifecycleSlot::ScopeEnter,
+            &KnownConditions::default(),
+            cancellation,
+        )?;
 
         diagnostics.add_range(enter.diagnostics().iter().cloned());
 
@@ -60,7 +65,12 @@ impl Compilation {
             .result_payloads(values, enter_type)
             .map_or((enter_type, None), |([success, error], _)| (success, Some(error)));
 
-        let exit = self.selected_lifecycle_signature(subject, TypeAssociatedLifecycleSlot::ScopeExit, cancellation)?;
+        let exit = self.selected_lifecycle_signature(
+            subject,
+            TypeAssociatedLifecycleSlot::ScopeExit,
+            &KnownConditions::default(),
+            cancellation,
+        )?;
 
         diagnostics.add_range(exit.diagnostics().iter().cloned());
 

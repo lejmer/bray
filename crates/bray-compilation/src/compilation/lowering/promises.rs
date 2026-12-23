@@ -497,11 +497,13 @@ impl Compilation {
         let BodyAnalysis { mir, facts, loans, terms, defaults, .. } = *analysis;
         let cleanup = self.storage_cleanup_with_cancellation(key.clone(), cancellation)?;
         let checked = cleanup.result().value();
+        let known = analysis.scope.known(key);
         let mut reporting_ends = BTreeSet::new();
 
         for (id, operation) in mir.operations_with_ids() {
             if let Some(ty) = operation.kind().ended_type()
-                && self.end_effects(ty, ValueEnding::Whole, checked, cancellation)?.report != MirCleanupReport::Nothing
+                && self.end_effects(ty, ValueEnding::Whole, checked, &known, cancellation)?.report
+                    != MirCleanupReport::Nothing
             {
                 reporting_ends.insert(id);
             }
@@ -513,8 +515,9 @@ impl Compilation {
             promised,
         };
 
-        let mut rule =
-            |ty, ending, effect: &PromisedEffect| self.ending_promise(ty, ending, effect, checked, cancellation);
+        let mut rule = |ty, ending, effect: &PromisedEffect| {
+            self.ending_promise(ty, ending, effect, checked, &known, cancellation)
+        };
 
         check(&PromiseScan::new(mir, facts, loans, terms, &code), &mut rule)
     }

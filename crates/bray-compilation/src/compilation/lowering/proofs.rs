@@ -79,7 +79,15 @@ impl Compilation {
     ) -> Result<T, FactQueryError> {
         let BodyAnalysis { mir, facts, loans, terms, .. } = *analysis;
         let constants = self.semantic_value_store()?;
-        let ended = self.ended_types(mir, facts, self.can_wait(key, cancellation)?, cancellation)?;
+
+        let ended = self.ended_types(
+            mir,
+            facts,
+            self.can_wait(key, cancellation)?,
+            &analysis.scope.known(key),
+            cancellation,
+        )?;
+
         let compile_time = self.proves_requirements(key, cancellation)?;
 
         let own_clauses = self.own_clauses(key, loans.declared_writes(), analysis.scope, cancellation)?;

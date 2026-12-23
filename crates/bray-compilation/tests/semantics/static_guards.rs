@@ -854,6 +854,99 @@ fn a_constant_can_not_depend_on_a_guard_that_reads_it() {
             DiagnosticKind::CheckingCyclicConstantDefinition,
         );
     }
+
+    // Which part of the cycle is checked first depends on the threads, so one check could miss a lost error.
+    for _ in 0..20 {
+        for source in [
+            "const FIRST: usize = limit(); const LAST: usize = FIRST;
+            const func limit() -> usize when(LAST > 3) { executes(pure) } { return 4; }",
+            "const LAST: usize = FIRST; const FIRST: usize = limit(4);
+            const func limit(pos value: usize) -> usize when(value > LAST) { executes(pure) } { return 4; }",
+        ] {
+            assert_rejected(source, DiagnosticKind::CheckingCyclicConstantDefinition);
+        }
+    }
+}
+
+#[test]
+fn values_of_a_generic_type_end_as_the_static_guard_says() {
+    let source = |guard: &str, ty: &str| {
+        format!(
+            r#"
+                struct Guarded<T> with(disposable<T>())
+                {{
+                    value: T;
+
+                    destruct() when(T: Copyable) {{ executes(pure, total) }} {{}}
+                }}
+
+                struct Calm {{ destruct() executes(pure, total) {{}} }}
+                struct Loud {{ destruct() {{}} }}
+
+                func eat<T>(pos value: {ty}) with(disposable<T>()) when({guard}) {{ executes(total) }} {{}}
+            "#
+        )
+    };
+
+    for (guard, ty) in [
+        ("T: Copyable", "T"),
+        ("T: Copyable", "(T, T)"),
+        ("T: Copyable", "Guarded<T>"),
+        ("T == i32", "T"),
+        ("T == Calm", "T"),
+    ] {
+        assert_valid(&source(guard, ty));
+    }
+
+    for (guard, ty) in [
+        ("disposable<T>()", "T"),
+        ("T == Loud", "T"),
+        ("T == Loud", "Guarded<T>"),
+    ] {
+        assert_rejected(&source(guard, ty), DiagnosticKind::CheckingExecutionGuaranteeNotProven);
+    }
+
+    assert_valid(
+        r#"
+            struct Guarded<T> { value: T; destruct() when(T: Copyable) { executes(pure, total) } {} }
+
+            func eat<T>(pos value: Guarded<T>) with(T: Copyable) executes(total) {}
+        "#,
+    );
+}
+
+#[test]
+fn many_values_with_several_ways_to_end_are_checked_quickly() {
+    let source = |last: &str| {
+        let fields = (1..=40)
+            .map(|length| format!("field{length}: Part<[i32; {length}]>;"))
+            .collect::<String>();
+
+        format!(
+            r#"
+                struct Slow {{ async finalize() {{}} }}
+
+                struct Part<T>
+                {{
+                    value: T;
+
+                    async finalize()
+                        when(disposable<T>()) {{ executes(pure, total) }}
+                        when(T: Copyable) {{ executes(pure, total) }}
+                    {{}}
+                }}
+
+                struct Whole {{ {fields} last: {last}; }}
+
+                func ends<T>(pos value: T) with(disposable<T>()) {{}}
+
+                func caller(pos value: Whole) {{ ends<Whole>(value); }}
+            "#
+        )
+    };
+
+    assert_valid(&source("i32"));
+    assert_rejected(&source("Slow"), DiagnosticKind::CheckingTypeConditionNotSatisfied);
 }
 
 #[test]

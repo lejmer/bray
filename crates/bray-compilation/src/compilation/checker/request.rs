@@ -710,7 +710,7 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
     > {
         self.binding_context
             .compilation()
-            .selected_lifecycle_signature(ty, slot, self.binding_context.cancellation())
+            .selected_lifecycle_signature(ty, slot, &KnownConditions::default(), self.binding_context.cancellation())
             .map_err(checker_query_error)
     }
 

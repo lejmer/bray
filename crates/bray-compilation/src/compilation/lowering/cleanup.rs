@@ -57,6 +57,7 @@ impl Compilation {
         let premises = self.stated_type_conditions(key, analysis.scope.guards(), cancellation)?;
 
         let can_wait = self.can_wait(key, cancellation)?;
+        let scope_known = analysis.scope.known(key);
 
         // The parts of each value that ends whose end can fail, as a whole and, after a finalizer step that is complete or
         // returns no error, by its parts alone.
@@ -87,7 +88,7 @@ impl Compilation {
 
         for ty in &unfinished_types {
             if !finalizers.contains_key(ty)
-                && let Some(finalizer) = self.completable_finalizer(*ty, can_wait, cancellation)?
+                && let Some(finalizer) = self.completable_finalizer(*ty, can_wait, &scope_known, cancellation)?
             {
                 finalizers.insert(*ty, finalizer);
             }

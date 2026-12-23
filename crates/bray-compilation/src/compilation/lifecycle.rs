@@ -73,6 +73,7 @@ impl Compilation {
         &self,
         ty: TypeId,
         slot: TypeAssociatedLifecycleSlot,
+        known: &KnownConditions,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<Option<(CallableInstanceData, CallableSignature)>>, FactQueryError> {
         let (selected, mut diagnostics) = self.selected_lifecycle_callable(ty, slot, cancellation)?.into_parts();
@@ -83,12 +84,7 @@ impl Compilation {
 
         let binding = self.binding_context(cancellation)?;
 
-        let resolved = self.resolve_callable_instance_signature(
-            &binding,
-            callable,
-            &KnownConditions::default(),
-            &mut diagnostics,
-        )?;
+        let resolved = self.resolve_callable_instance_signature(&binding, callable, known, &mut diagnostics)?;
 
         if resolved.is_none() && diagnostics.has_errors() {
             return Ok(DiagnosticResult::new(None, diagnostics));

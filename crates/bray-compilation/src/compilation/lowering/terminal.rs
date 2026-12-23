@@ -10,6 +10,7 @@ use bray_symbols::{SymbolKind, TypeAssociatedLifecycleSlot, TypeData, TypeId};
 
 use super::super::Compilation;
 use super::elaboration::BodyAnalysis;
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -133,7 +134,12 @@ impl Compilation {
         }
 
         let mut graceful = self
-            .selected_lifecycle_signature(ty, TypeAssociatedLifecycleSlot::Finalizer, &self.state.cancellation)?
+            .selected_lifecycle_signature(
+                ty,
+                TypeAssociatedLifecycleSlot::Finalizer,
+                &KnownConditions::default(),
+                &self.state.cancellation,
+            )?
             .value()
             .is_some();
 

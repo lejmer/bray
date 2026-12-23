@@ -1,7 +1,7 @@
 //! Whether a type condition holds for a type. A condition follows from the parts of the type, and from what the
 //! enclosing generic declarations state about the types that are still open.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use bray_binder::SymbolQueryProvider;
 use bray_compiler_known::{ImplementationHook, RepresentationRole};
@@ -107,10 +107,8 @@ impl Compilation {
 
         search.obstacles = EndObstacles::for_body(can_wait);
 
-        let values = self.semantic_value_store()?;
-
         for needed in search.ways_to_end(ty)? {
-            if search.all_hold(TypeCondition::Disposable, TypeWalk::new(values, needed))? {
+            if search.all_hold(TypeCondition::Disposable, &needed)? {
                 return Ok(true);
             }
         }
@@ -360,39 +358,53 @@ impl<'compilation> ConditionSearch<'compilation> {
     }
 
     fn holds(&self, condition: TypeCondition, ty: TypeId) -> Result<bool, FactQueryError> {
-        self.all_hold(condition, TypeWalk::new(self.compilation.semantic_value_store()?, [ty]))
+        self.all_hold(condition, &[ty])
     }
 
-    /// Whether a condition holds for all types that a walk has left.
-    fn all_hold(&self, condition: TypeCondition, mut walk: TypeWalk<'_>) -> Result<bool, FactQueryError> {
+    /// Whether a condition holds for each of some types. A type that needs itself satisfies the condition when nothing
+    /// else keeps it from doing so.
+    fn all_hold(&self, condition: TypeCondition, types: &[TypeId]) -> Result<bool, FactQueryError> {
+        let mut walk = TypeWalk::new(self.compilation.semantic_value_store()?, types.iter().copied());
+        let mut candidates = Vec::new();
+        let mut has_choice = false;
+
         while let Some(ty) = walk.next_type() {
             self.cancellation.check()?;
 
-            if self.states(self.premises.iter().copied(), condition, ty)? {
-                continue;
-            }
-
-            let mut ways = self.needed_types(condition, ty)?;
-
-            let Some(last) = ways.pop() else {
-                return Ok(false);
+            let ways = if self.states(self.premises.iter().copied(), condition, ty)? {
+                holds_alone(true)
+            } else {
+                self.needed_types(condition, ty)?
             };
 
-            for needed in ways {
-                let mut walk = walk.clone();
+            has_choice |= ways.len() > 1;
 
-                walk.add_parts(needed);
+            // Without a choice, every type that the walk reaches is needed.
+            if ways.is_empty() && !has_choice {
+                return Ok(false);
+            }
 
-                if self.all_hold(condition, walk)? {
-                    return Ok(true);
+            walk.add_parts(ways.iter().flatten().copied());
+            candidates.push((ty, ways));
+        }
+
+        // The walk didn't visit every type when one has no end, and nothing shows that the condition holds for the others.
+        let mut holding = candidates.iter().map(|(ty, _)| *ty).collect::<HashSet<_>>();
+
+        loop {
+            let count = holding.len();
+
+            // Types come before what they need, so the way back finds most of the others at once.
+            for (ty, ways) in candidates.iter().rev() {
+                if !ways.iter().any(|needed| needed.iter().all(|ty| holding.contains(ty))) {
+                    holding.remove(ty);
                 }
             }
 
-            walk.add_parts(last);
+            if holding.len() == count {
+                return Ok(types.iter().all(|ty| holding.contains(ty)));
+            }
         }
-
-        // Nothing shows that the condition holds for a type without an end.
-        Ok(!walk.is_endless())
     }
 
     /// Returns the ways in which `ty` can satisfy a condition.
@@ -631,7 +643,11 @@ impl<'compilation> ConditionSearch<'compilation> {
         for guard in guards {
             let guard = self.compilation.applied_condition(*guard, substitution, self.cancellation)?;
 
-            if let CheckedConstraintKind::Condition { condition: TypeCondition::Disposable, subject } = guard {
+            // This search decides the condition itself, because a type can contain itself. A search that ignores what
+            // `disposable` forbids asks for less than the guard does.
+            if let CheckedConstraintKind::Condition { condition: TypeCondition::Disposable, subject } = guard
+                && self.obstacles == EndObstacles::ErrorsAndWaits
+            {
                 needed.push(subject);
             } else if self.compilation.static_condition_outcome(guard, &known, self.cancellation)?
                 != ProofOutcome::Proven
