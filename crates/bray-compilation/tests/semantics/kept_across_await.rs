@@ -201,10 +201,7 @@ fn a_value_moved_into_the_awaited_call_is_kept_across_the_await() {
 
     assert_eq!(kept_values(body), [(10, 10)]);
 
-    let required = body.replace(
-        "show()",
-        "show() requires(same_thread_execution())",
-    );
+    let required = body.replace("show()", "show() requires(same_thread_execution())");
 
     assert_eq!(kept_values(&required), []);
 
@@ -228,14 +225,22 @@ fn a_parameter_that_can_never_move_shows_that_the_body_stays_on_one_thread() {
             _ = local;
         }";
 
-    for parameter in ["pos given: Raw", "pos given: &(T, Raw)", "pos given: &[Future<T>; 2]"] {
+    for parameter in [
+        "pos given: Raw",
+        "pos given: &(T, Raw)",
+        "pos given: &[Future<T>; 2]",
+    ] {
         let body = body.replace("PARAMETER", parameter);
 
         assert_eq!(kept_values(&body), [], "{body}");
     }
 
     // Some type arguments can move to another thread, and so can the body then.
-    for parameter in ["pos given: &T", "pos given: &Task<T>", "pos given: &(T, u64)"] {
+    for parameter in [
+        "pos given: &T",
+        "pos given: &Task<T>",
+        "pos given: &(T, u64)",
+    ] {
         let body = body.replace("PARAMETER", parameter);
 
         assert_eq!(kept_values(&body), [(3, 4)], "{body}");

@@ -62,6 +62,17 @@ async func value(pos result: i32) -> i32
     return result;
 }
 
+/// Returns a value after other tasks had many turns.
+async func late_value(pos result: i32, turns: usize) -> i32
+{
+    for _ in 0..turns
+    {
+        await std.task.yield_now();
+    }
+
+    return result;
+}
+
 async func failure(pos code: i32) -> Result<i32, i32>
 {
     return Error(code);
@@ -206,6 +217,82 @@ async func cancelling_first_ends_every_computation()
     }
 
     std.testing.assert_cancelled<RunResult<i32>>(await race.cancel());
+    assert(counted(&counts.finalized) == 2);
+    assert(counted(&counts.destroyed) == 2);
+}
+
+@test
+async func all_returns_the_results_in_the_order_of_the_computations()
+    requires(same_thread_execution())
+{
+    let [slow, broken, stopped, quick] = await std.concurrent.all<i32, 4>(
+        [late_value(1, turns = 50), panicking(), cancelled(), value(4)],
+    );
+
+    assert(std.testing.assert_completed<i32>(slow) == 1);
+
+    _ = std.testing.assert_panicked<i32>(broken);
+
+    std.testing.assert_cancelled<i32>(stopped);
+    assert(std.testing.assert_completed<i32>(quick) == 4);
+}
+
+@test
+async func all_returns_an_error_as_a_result()
+    requires(same_thread_execution())
+{
+    let [result] = await std.concurrent.all<Result<i32, i32>, 1>([failure(7)]);
+
+    assert(std.testing.assert_error<i32, i32>(std.testing.assert_completed<Result<i32, i32>>(result)) == 7);
+}
+
+@test
+async func all_accepts_no_computations_and_one_computation()
+    requires(same_thread_execution())
+{
+    let none_run: [RunResult<i32>; 0] = await std.concurrent.all<i32, 0>(
+        [
+            each index in 0..0
+            {
+                yield value(index);
+            }
+        ]
+    );
+
+    assert(none_run.length() == 0);
+
+    let [single] = await std.concurrent.all<i32, 1>([value(29)]);
+
+    assert(std.testing.assert_completed<i32>(single) == 29);
+}
+
+@test
+async func cancelling_all_ends_every_computation()
+{
+    let counts = no_counts();
+
+    let run: Task<[RunResult<i32>; 3]> = std.concurrent.all<i32, 3>(
+        [
+            value(1),
+            endless_owner(
+                {
+                    counts = &counts
+                }
+            ),
+            endless_owner(
+                {
+                    counts = &counts
+                }
+            )
+        ],
+    ).start();
+
+    while counted(&counts.started) < 2
+    {
+        await std.task.yield_now();
+    }
+
+    std.testing.assert_cancelled<[RunResult<i32>; 3]>(await run.cancel());
     assert(counted(&counts.finalized) == 2);
     assert(counted(&counts.destroyed) == 2);
 }

@@ -36,6 +36,24 @@ async func first<T, const N: usize>(pos computations: [Future<T>; N]) -> RunResu
     return try await decide<T, N>(runners, receiver).start().join();
 }
 
+/// Runs every computation to its end, and returns how each one ended, in the order of the computations.
+async func all<T, const N: usize>(pos computations: [Future<T>; N]) -> [RunResult<T>; N]
+{
+    let tasks: [Task<T>; N] = [
+        each computation in move computations
+        {
+            yield computation.start();
+        }
+    ];
+
+    return[
+        each task in move tasks
+        {
+            yield await task.join();
+        }
+    ];
+}
+
 /// Announces the end of a computation when it ends itself.
 internal struct Announcement
 {
