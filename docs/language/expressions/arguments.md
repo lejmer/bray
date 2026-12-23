@@ -88,6 +88,8 @@ After argument mapping, an explicitly supplied argument matches its parameter ty
 - The argument has type `T` and the parameter has type `T?`. The call constructs a present nullable value.
 - The argument is a numeric literal that admits the parameter's numeric type under
   [literal adaptation](literal-expressions.md#literal-adaptation).
+- The argument is a function name or a lambda, and the parameter type is a callable type `F` or `F?`. The function or
+  lambda differs from `F` only in contract clauses, if at all.
 
 A typed numeric variable does not match a different numeric type through widening. Argument matching does not apply
 user-defined conversions or recursive `as` conversions. An explicit conversion can supply a value of the parameter type.
@@ -99,8 +101,10 @@ An expected parameter type can guide contextual construction when that parameter
 types. The expected result type does not select a candidate.
 
 A type match establishes only the type part of call selection. The selected call must also satisfy ownership,
-borrow and reborrow rules, dependencies, lifecycle obligations, capabilities, effects, and preconditions. A failure in
-those checks rejects the selected call without selecting another overload.
+borrow and reborrow rules, dependencies, lifecycle obligations, capabilities, effects, and preconditions. For a function
+name or a lambda, [callable contract
+conversion](../callables/callable-types-and-values.md#callable-contract-conversion) must allow it to have the callable
+type. A failure in those checks rejects the selected call without selecting another overload.
 
 ## Navigation
 
