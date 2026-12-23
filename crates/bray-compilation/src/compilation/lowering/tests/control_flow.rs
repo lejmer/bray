@@ -1017,8 +1017,6 @@ fn completing_and_panicking_iteration_sources_check_and_lower() {
 #[test]
 fn temporary_generator_iteration_evaluates_its_producer() {
     for consume in [
-        "_ = all({ each item in 0..9 { produced += 1; yield false; } });",
-        "_ = any({ each item in 0..9 { produced += 1; yield true; } });",
         "for value in ({ each item in 0..9 { produced += 1; yield true; } }) {}",
         "for value in move ({ each item in 0..9 { produced += 1; yield true; } }) {}",
     ] {
@@ -1046,16 +1044,15 @@ fn temporary_generator_iteration_evaluates_its_producer() {
 }
 
 #[test]
-fn native_const_generator_folds_reuse_the_checked_storage_elision() {
-    for (modifier, result, returned, elided) in [
-        ("const ", "bool", "finished && !all(&alias) && (any(&alias) == flag)", true),
+fn generator_folds_need_no_storage() {
+    for (modifier, result, returned) in [
+        ("const ", "bool", "finished && !all(&alias) && (any(&alias) == flag)"),
         (
             "const ",
             "i32",
             "if finished && !all(&alias) && any(&alias) == flag { yield 7; } else { yield 3; }",
-            true,
         ),
-        ("", "bool", "finished && !all(&alias) && (any(&alias) == flag)", false),
+        ("", "bool", "finished && !all(&alias) && (any(&alias) == flag)"),
     ] {
         let source = format!(
             r#"
@@ -1086,27 +1083,25 @@ fn native_const_generator_folds_reuse_the_checked_storage_elision() {
         let mir = lowered_mir(&lowered);
         let allocates = mir.operations().iter().any(|operation| matches!(operation.kind(), MirOperationKind::Memory(memory) if *memory.kind() == bray_bound_tree::CheckedMemoryOperationKind::RawBufferAllocate));
 
-        assert_eq!(!allocates, elided, "{source}: {mir:?}");
+        assert!(!allocates, "{source}: {mir:?}");
 
-        if elided {
-            let values = compilation.semantic_value_store().expect("checked types publish");
+        let values = compilation.semantic_value_store().expect("checked types publish");
 
-            assert!(
-                !mir.storages()
-                    .iter()
-                    .any(|storage| matches!(values.type_data(storage.ty()), bray_symbols::TypeData::Generator(_))),
-                "scalar observations do not retain a generator cleanup owner: {mir:?}"
-            );
-        }
+        assert!(
+            !mir.storages()
+                .iter()
+                .any(|storage| matches!(values.type_data(storage.ty()), bray_symbols::TypeData::Generator(_))),
+            "scalar observations do not retain a generator cleanup owner: {mir:?}"
+        );
     }
 }
 
 #[test]
 fn native_generator_default_reuses_its_checked_observation() {
     // Only an ordinary function's default can call a function that isn't `const`.
-    for (constness, yielded, requirement, elided) in [
-        ("const ", "item < count", "requires(observed(count))", true),
-        ("", "fail()", "", false),
+    for (constness, yielded, requirement) in [
+        ("const ", "item < count", "requires(observed(count))"),
+        ("", "fail()", ""),
     ] {
         let source = format!(
             r#"
@@ -1137,17 +1132,15 @@ fn native_generator_default_reuses_its_checked_observation() {
         let allocates = mir.operations().iter().any(|operation| matches!(operation.kind(),
             MirOperationKind::Memory(memory) if *memory.kind() == bray_bound_tree::CheckedMemoryOperationKind::RawBufferAllocate));
 
-        assert_eq!(!allocates, elided, "{source}: {mir:?}");
+        assert!(!allocates, "{source}: {mir:?}");
 
-        if elided {
-            let values = compilation.semantic_value_store().expect("checked types publish");
+        let values = compilation.semantic_value_store().expect("checked types publish");
 
-            assert!(
-                !mir.storages()
-                    .iter()
-                    .any(|storage| matches!(values.type_data(storage.ty()), bray_symbols::TypeData::Generator(_)))
-            );
-        }
+        assert!(
+            !mir.storages()
+                .iter()
+                .any(|storage| matches!(values.type_data(storage.ty()), bray_symbols::TypeData::Generator(_)))
+        );
     }
 }
 

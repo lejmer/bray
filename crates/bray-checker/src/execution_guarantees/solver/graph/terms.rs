@@ -63,7 +63,9 @@ impl Graph {
 
             let has_arguments = is_argument
                 || match value.kind() {
-                    K::Operation(operator, _) => super::super::types::is_arithmetic(*operator),
+                    K::Operation(operator, _) => {
+                        super::super::types::is_arithmetic(*operator) && !self.types.is_boolean(value)
+                    }
                     K::ValueAlias(..) | K::Trusted(_) | K::Entry { .. } => false,
                     _ => true,
                 };
@@ -118,12 +120,12 @@ impl Graph {
                 }
             }
             K::Operation(BoundOperator::LogicalNot, operands) => !self.literal(&operands[0]),
-            K::Operation(BoundOperator::LogicalAnd, operands) => {
+            K::Operation(BoundOperator::LogicalAnd | BoundOperator::BitwiseAnd, operands) => {
                 let parts = operands.iter().map(|operand| self.literal(operand)).collect();
 
                 self.all(parts)
             }
-            K::Operation(BoundOperator::LogicalOr, operands) => {
+            K::Operation(BoundOperator::LogicalOr | BoundOperator::BitwiseOr, operands) => {
                 let parts = operands.iter().map(|operand| self.literal(operand)).collect::<Vec<_>>();
 
                 self.any(parts)

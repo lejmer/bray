@@ -158,10 +158,16 @@ impl Lowerer<'_> {
             .available_compiler_known_symbols()
             .symbol_implementation(selection.iterate().definition().symbol());
 
+        // A proof counts the elements of a source that fills an array by what the calls of its protocol promise.
         let generated = self.filled_array(id);
 
         let cursor_value = if direct_range_source {
             source_operand
+        } else if iterate_hook == Some(ImplementationHook::SequenceIterate) && generated.is_none() {
+            let mut lowering = self.iteration_lowering(id);
+            let elements = lowering.operand_place(current, &source_operand)?;
+
+            lowering.sequence_cursor(current, elements, selection.cursor_type())?
         } else if let Some(
             hook @ (ImplementationHook::GeneratorSharedIterate | ImplementationHook::GeneratorMoveIterate),
         ) = iterate_hook
@@ -253,9 +259,22 @@ impl Lowerer<'_> {
             self.builder.require_proof(current, proof);
         }
 
-        let (item, exhausted) = if self.is_range_type(selection.cursor_type()) {
-            let next = self.iteration_lowering(id).range_step(header, &cursor)?;
+        let step_hook = self
+            .input
+            .available_compiler_known_symbols()
+            .symbol_implementation(selection.next().definition().symbol());
 
+        let direct = if self.is_range_type(selection.cursor_type()) {
+            Some(self.iteration_lowering(id).range_step(header, &cursor)?)
+        } else if step_hook == Some(ImplementationHook::SequenceNext) && generated.is_none() {
+            let element = selection.element_type();
+
+            Some(self.iteration_lowering(id).sequence_step(header, &cursor, element)?)
+        } else {
+            None
+        };
+
+        let (item, exhausted) = if let Some(next) = direct {
             let present =
                 self.push_nullable_present(id, next.item, Self::retained_source(&source), next.value, step_type)?;
 

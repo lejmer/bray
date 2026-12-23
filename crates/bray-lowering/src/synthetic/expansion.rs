@@ -112,14 +112,7 @@ impl IterationLowerer<'_> {
             panic!("a cursor operation has its receiver as its only input");
         };
 
-        let input = match argument.value() {
-            MirOperand::Copy(place) | MirOperand::Move(place) => place.clone(),
-            value => {
-                let ty = self.builder.operand_type(value);
-
-                self.materialize_synthetic_place(block, self.source.clone(), value.clone(), ty)?
-            }
-        };
+        let input = self.operand_place(block, argument.value())?;
 
         self.cursor_operation(block, input, hook, call.result().ty())
     }
