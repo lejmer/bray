@@ -15,6 +15,7 @@ pub(super) fn infer_call_generic_arguments<C>(
     candidate: &CallableCandidate,
     parameters: &[GenericParameterSymbolId],
     types: &CheckedExpressionTypes,
+    is_final: bool,
 ) -> Option<Vec<GenericArgument>>
 where
     C: CheckerRequestContext + ?Sized,
@@ -57,7 +58,7 @@ where
             );
         };
 
-        for actual in argument_types(request, types, argument.expression()) {
+        for actual in argument_types(request, types, argument.expression(), is_final) {
             let expected = match request.semantic_values().type_data(parameter.ty()) {
                 TypeData::Nullable(contained)
                     if !matches!(request.semantic_values().type_data(actual), TypeData::Nullable(_)) =>
@@ -80,11 +81,12 @@ where
 }
 
 /// Returns the type of an argument, or the types of the function names and lambdas that it can have as its value while it
-/// has no type itself. The type is open while a value that can still turn out to be nullable has none.
+/// has no type itself. The type is open while a value can still get a nullable type, which ends once types are final.
 fn argument_types<C>(
     request: CheckerUnitView<'_, C>,
     types: &CheckedExpressionTypes,
     argument: BoundExpressionId,
+    is_final: bool,
 ) -> Vec<TypeId>
 where
     C: CheckerRequestContext + ?Sized,
@@ -96,16 +98,26 @@ where
     let values = possible_values(request, types, argument);
 
     if actual.is_recovered() || is_never(request, actual) {
-        return values
+        let types = values
             .into_iter()
-            .filter(|(value, ty)| !ty.is_recovered() && takes_callable_type(request, *value))
+            .filter(|(value, ty)| {
+                !ty.is_recovered() && (!actual.is_recovered() || takes_callable_type(request, *value))
+            })
             .map(|(_, ty)| ty.ty())
-            .collect();
+            .collect::<Vec<_>>();
+
+        // The other values, such as `none`, have no type by themselves.
+        if types.is_empty() && is_final && !actual.is_recovered() {
+            return vec![actual.ty()];
+        }
+
+        return types;
     }
 
-    let is_open = values
-        .into_iter()
-        .any(|(value, ty)| ty.is_recovered() && !is_absence(request, value) && !makes_present_value(request, value));
+    let is_open = !is_final
+        && values.into_iter().any(|(value, ty)| {
+            ty.is_recovered() && !is_absence(request, value) && !makes_present_value(request, value)
+        });
 
     if is_open {
         Vec::new()

@@ -121,6 +121,8 @@ pub(super) struct TypeInferenceContext {
     own_types: BTreeMap<BoundExpressionId, TypeId>,
     /// Whether calls already see the own types of their arguments.
     shows_own_types: bool,
+    /// Whether an expression that has no type by now never gets one.
+    is_final: bool,
     /// Each with the variable that needs one type, when that is not one of the values.
     value_conflicts: BTreeSet<(ValueConflict, Option<InferenceTypeId>)>,
     revision: u64,
@@ -136,6 +138,7 @@ impl TypeInferenceContext {
             place_conflicts: BTreeSet::new(),
             own_types: BTreeMap::new(),
             shows_own_types: false,
+            is_final: false,
             value_conflicts: BTreeSet::new(),
             revision: 0,
         }
@@ -246,6 +249,22 @@ impl TypeInferenceContext {
         self.revision = self.revision.saturating_add(1);
 
         true
+    }
+
+    /// Lets calls stop waiting for the types that their arguments don't have by now, and returns whether that is new.
+    pub(super) fn make_final(&mut self) -> bool {
+        if self.is_final {
+            return false;
+        }
+
+        self.is_final = true;
+        self.revision = self.revision.saturating_add(1);
+
+        true
+    }
+
+    pub(super) const fn is_final(&self) -> bool {
+        self.is_final
     }
 
     pub(super) fn shown_own_type(&self, expression: BoundExpressionId) -> Option<TypeId> {

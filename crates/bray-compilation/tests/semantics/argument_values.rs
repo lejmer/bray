@@ -57,6 +57,8 @@ const DECLARATIONS: &str = r#"
     func only<T>(visit: func(pos value: &mut T)) {}
     func echo<T>(pos value: T) -> T { return value; }
     func pair<T>(pos first: T, pos second: T) with(disposable<T>()) {}
+    func wrap<T>(pos value: T) -> T? { return value; }
+    func present<T>(pos value: T?) with(disposable<T>()) {}
     func visitor() -> Visit { return loud; }
 
     func nested(pos value: i32??) {}
@@ -207,6 +209,60 @@ fn a_generic_call_takes_an_argument_whose_values_fit() {
         DiagnosticKind::CheckingDifferentValueTypes,
         long,
     );
+}
+
+#[test]
+fn a_generic_call_takes_an_argument_that_never_returns() {
+    let value = "panic(\"stop\")";
+
+    for value in [
+        value,
+        "{ return; }",
+        "loop {}",
+        &choice(value, "panic(\"again\")"),
+    ] {
+        assert_accepted(&format!("echo({value});"));
+        assert_accepted(&format!("let value: i32 = echo({value});"));
+    }
+
+    for other in ["known", "1", "find()", "change"] {
+        assert_accepted(&format!("echo({});", choice(value, other)));
+        assert_accepted(&format!("echo({});", choice(other, value)));
+    }
+
+    assert_accepted(&format!("present({});", choice(value, "none")));
+    assert_accepted(&format!("present({});", choice("none", value)));
+}
+
+#[test]
+fn an_error_in_a_value_is_not_reported_for_the_generic_call_too() {
+    for value in [
+        "known.missing",
+        "missing",
+        "known + true",
+        "small(true)",
+        "find_missing()",
+    ] {
+        for argument in [
+            choice("known", value),
+            choice(value, "known"),
+            choice("panic(\"stop\")", value),
+            choice(value, "panic(\"stop\")"),
+        ] {
+            let alone = errors(&format!("let value = {argument};"));
+
+            assert_eq!(alone.len(), 1, "{argument}: {alone:?}");
+            assert_eq!(errors(&format!("echo({argument});")), alone, "{argument}");
+        }
+    }
+}
+
+#[test]
+fn a_generic_call_waits_for_the_type_of_each_value() {
+    // The default type of the literal decides the result of the inner call, which is nullable.
+    for argument in in_both_orders(&["known"], &["wrap(1)", "find()", "wrap(find_known())"]) {
+        assert_accepted(&format!("optional(echo({}));", choice(argument.0, argument.1)));
+    }
 }
 
 #[test]

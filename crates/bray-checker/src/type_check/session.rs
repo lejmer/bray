@@ -274,6 +274,11 @@ where
         self.inference.revision()
     }
 
+    /// Whether an expression that has no type by now never gets one.
+    pub(crate) const fn is_final(&self) -> bool {
+        self.inference.is_final()
+    }
+
     pub(crate) fn expressions(&self) -> &[BoundExpressionId] {
         &self.expressions
     }
@@ -335,7 +340,9 @@ where
         }
 
         if defaults.is_empty() {
-            self.apply_own_argument_types();
+            if open_calls.is_empty() || !self.inference.make_final() {
+                self.apply_own_argument_types();
+            }
 
             return SessionProgress::Complete(());
         }

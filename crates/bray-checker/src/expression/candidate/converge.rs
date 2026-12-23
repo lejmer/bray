@@ -88,6 +88,7 @@ where
             types,
             prepared_call,
             &prepared.member_targets,
+            session.is_final(),
         ))? {
             SessionProgress::Complete(materialized) => materialized,
             SessionProgress::Cancelled => return Ok(SessionProgress::Cancelled),
@@ -211,13 +212,14 @@ where
     let mut diagnostics = DiagnosticBag::new();
 
     for prepared_call in &prepared.calls {
-        let materialized = match materialize_call_candidates(request, types, prepared_call, &prepared.member_targets) {
-            Ok(materialized) => materialized,
-            Err(CheckerQueryError::Cancelled) => return Ok(None),
-            Err(CheckerQueryError::Upstream(error)) => {
-                return Err(CheckerQueryError::Upstream(error));
-            }
-        };
+        let materialized =
+            match materialize_call_candidates(request, types, prepared_call, &prepared.member_targets, true) {
+                Ok(materialized) => materialized,
+                Err(CheckerQueryError::Cancelled) => return Ok(None),
+                Err(CheckerQueryError::Upstream(error)) => {
+                    return Err(CheckerQueryError::Upstream(error));
+                }
+            };
 
         let Some(materialized) = materialized else {
             continue;
