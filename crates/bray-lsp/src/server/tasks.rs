@@ -11,8 +11,10 @@ use crate::workspace::{CompilationRevision, DocumentSnapshot, Workspace};
 /// The queries that wait for a worker or run on one.
 #[derive(Default)]
 pub(super) struct Tasks {
-    pending: VecDeque<PendingTask>,
-    active: usize,
+    pending_requests: VecDeque<PendingTask>,
+    pending_diagnostics: VecDeque<PendingTask>,
+    active_requests: usize,
+    active_diagnostics: usize,
     requests: BTreeMap<String, InFlight>,
     diagnostics: BTreeMap<String, InFlight>,
     last_task: u64,
@@ -43,7 +45,7 @@ impl Tasks {
         let request = PendingTask::new(task, Some(id), document, query);
 
         self.requests.insert(key, InFlight::new(&request, cursor));
-        self.pending.push_back(request);
+        self.pending_requests.push_back(request);
     }
 
     /// Queues the diagnostics of one document snapshot in place of the diagnostics of an earlier one.
@@ -54,30 +56,43 @@ impl Tasks {
         let in_flight = InFlight::new(&task, None);
 
         self.diagnostics.insert(in_flight.uri.clone(), in_flight);
-        self.pending.push_back(task);
+        self.pending_diagnostics.push_back(task);
     }
 
-    /// Takes the next task to run while fewer than `limit` run.
-    pub(super) fn start_next(&mut self, limit: usize) -> Option<PendingTask> {
-        if self.active >= limit {
+    /// Takes the next task for one of `workers` workers, if one is free for it.
+    ///
+    /// Someone waits for the answer to a request, so requests go before diagnostics. Diagnostics of many documents
+    /// also leave one worker free, because each can take as long as the check of a whole file.
+    pub(super) fn start_next(&mut self, workers: usize) -> Option<PendingTask> {
+        if self.active_requests + self.active_diagnostics >= workers {
             return None;
         }
 
-        let task = self.pending.pop_front()?;
+        if let Some(request) = self.pending_requests.pop_front() {
+            self.active_requests += 1;
 
-        self.active += 1;
+            return Some(request);
+        }
 
-        Some(task)
+        if self.active_diagnostics > 0 && self.active_diagnostics + 1 >= workers {
+            return None;
+        }
+
+        let diagnostics = self.pending_diagnostics.pop_front()?;
+
+        self.active_diagnostics += 1;
+
+        Some(diagnostics)
     }
 
     /// Records that a task has ended. Returns whether its result is still wanted.
     pub(super) fn finish(&mut self, task: u64, id: Option<&Value>, uri: &str) -> bool {
-        self.active -= 1;
-
-        let (tasks, key) = match id {
-            Some(id) => (&mut self.requests, request_key(id)),
-            None => (&mut self.diagnostics, uri.to_owned()),
+        let (active, tasks, key) = match id {
+            Some(id) => (&mut self.active_requests, &mut self.requests, request_key(id)),
+            None => (&mut self.active_diagnostics, &mut self.diagnostics, uri.to_owned()),
         };
+
+        *active -= 1;
 
         let wanted = tasks.get(&key).is_some_and(|in_flight| in_flight.task == task);
 
@@ -134,7 +149,9 @@ impl Tasks {
     }
 
     pub(super) fn is_idle(&self) -> bool {
-        self.active == 0 && self.pending.is_empty()
+        self.active_requests + self.active_diagnostics == 0
+            && self.pending_requests.is_empty()
+            && self.pending_diagnostics.is_empty()
     }
 
     fn cancel_diagnostics(&mut self, uri: &str) {
@@ -184,19 +201,16 @@ pub(super) fn request_key(id: &Value) -> String {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::{Value, json};
+
     use super::Tasks;
+    use crate::query::Query;
     use crate::test_support::ProjectFixture;
+    use crate::workspace::DocumentSnapshot;
 
     #[test]
     fn queuing_new_diagnostics_cancels_the_superseded_task() {
-        let fixture = ProjectFixture::new();
-
-        let (workspace, uri) = fixture.open_workspace(fixture.source_text);
-
-        let document = workspace
-            .document(&uri)
-            .unwrap_or_else(|| panic!("the document should be open"));
-
+        let document = document();
         let mut tasks = Tasks::default();
 
         tasks.queue_diagnostics(document.clone());
@@ -204,12 +218,58 @@ mod tests {
 
         let cancelled = [(); 2].map(|()| {
             tasks
-                .start_next(2)
+                .start_next(3)
                 .unwrap_or_else(|| panic!("both diagnostic tasks should be queued"))
                 .cancellation
                 .is_cancelled()
         });
 
         assert_eq!(cancelled, [true, false]);
+    }
+
+    #[test]
+    fn requests_start_before_diagnostics() {
+        let mut tasks = Tasks::default();
+        let document = document();
+
+        tasks.queue_diagnostics(document.clone());
+        tasks.queue_request(json!(1), document, Query::DocumentSymbols, None);
+
+        assert_eq!(started(&mut tasks, 1), [Some(json!(1))]);
+    }
+
+    #[test]
+    fn diagnostics_leave_a_worker_free_for_requests() {
+        let mut tasks = Tasks::default();
+        let document = document();
+
+        for index in 0..3 {
+            // Each document has its own diagnostics.
+            tasks.queue_diagnostics(DocumentSnapshot {
+                uri: format!("file:///{index}.bray"),
+                ..document.clone()
+            });
+        }
+
+        assert_eq!(started(&mut tasks, 3), [None, None]);
+
+        tasks.queue_request(json!(1), document, Query::DocumentSymbols, None);
+
+        assert_eq!(started(&mut tasks, 3), [Some(json!(1))]);
+    }
+
+    /// Starts tasks until no worker is free for the next one. Returns the requests that they answer.
+    fn started(tasks: &mut Tasks, workers: usize) -> Vec<Option<Value>> {
+        std::iter::from_fn(|| tasks.start_next(workers)).map(|task| task.id).collect()
+    }
+
+    fn document() -> DocumentSnapshot {
+        let fixture = ProjectFixture::new();
+
+        let (workspace, uri) = fixture.open_workspace(fixture.source_text);
+
+        workspace
+            .document(&uri)
+            .unwrap_or_else(|| panic!("the document should be open"))
     }
 }

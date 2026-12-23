@@ -94,9 +94,9 @@ impl<'output> Session<'output> {
         self.updates.start_due(&self.workspace, now);
     }
 
-    /// Takes the next query to run while fewer than `limit` run.
-    pub(super) fn next_task(&mut self, limit: usize) -> Option<PendingTask> {
-        self.tasks.start_next(limit)
+    /// Takes the next query for one of `workers` workers, if one is free for it.
+    pub(super) fn next_task(&mut self, workers: usize) -> Option<PendingTask> {
+        self.tasks.start_next(workers)
     }
 
     /// Records that the client sends no more messages.
