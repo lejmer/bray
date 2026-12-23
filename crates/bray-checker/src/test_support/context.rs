@@ -312,6 +312,14 @@ impl CheckerRequestContext for TestCheckerContext {
         Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(None))
     }
 
+    fn finalizer_always_completes(
+        &self,
+        _finalizer: bray_symbols::CallableInstanceData,
+        _result: TypeId,
+    ) -> CheckerQueryResult<bool, Self::UpstreamError> {
+        Ok(false)
+    }
+
     fn declared_type_lifecycle(
         &self,
         _subject: bray_symbols::NamedTypeSymbolId,

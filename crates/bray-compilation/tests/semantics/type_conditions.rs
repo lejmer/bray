@@ -118,6 +118,30 @@ fn a_disposable_value_has_no_finalizer_that_can_fail() {
 }
 
 #[test]
+fn a_value_is_disposable_when_its_finalizer_has_nothing_to_do_for_every_value() {
+    let declarations = "struct Ready<const READY: bool> { async finalize() when(READY) { executes(pure, total) } {} }
+        struct Few<const N: usize> { async finalize() when(N < 3) { executes(pure, total) } {} }
+        struct Open { ready: bool; async finalize() when(self.ready) { executes(pure, total) } {} }
+        struct Sure
+        {
+            finalize() -> Result<unit, bool> executes(pure, total) ensures(result matches Ok(_)) { return Ok(unit); }
+        }
+        struct Unsure { finalize() -> Result<unit, bool> executes(pure, total) { return Ok(unit); } }
+        struct Busy { finalize() -> Result<unit, bool> ensures(result matches Ok(_)) { return Ok(unit); } }
+        func ready(pos value: Ready<true>) { drop(value); }
+        func waiting(pos value: Ready<false>) { drop(value); }
+        func few(pos value: Few<2>) { drop(value); }
+        func many(pos value: Few<3>) { drop(value); }
+        func open(pos value: Open) { drop(value); }
+        func sure(pos value: Sure) { drop(value); }
+        func unsure(pos value: Unsure) { drop(value); }
+        func busy(pos value: Busy) { drop(value); }
+        func generic<const READY: bool>(pos value: Ready<READY>) { drop(value); }";
+
+    assert_unsatisfied_calls(declarations, &[11, 13, 14, 16, 17, 18]);
+}
+
+#[test]
 fn a_call_names_the_type_condition_that_its_argument_misses() {
     let source =
         format!("module app;\nusing core.memory;{CONDITIONS}\nfunc check(pos holder: Holder) {{ keep(holder); }}");
