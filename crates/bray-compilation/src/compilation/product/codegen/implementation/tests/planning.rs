@@ -97,6 +97,56 @@ fn synchronous_report_publishers_link_no_product_host_control() {
 
 #[test]
 #[ignore = "tier:native"]
+fn only_attached_programs_control_their_statics_through_the_host() {
+    for (storage, attached) in [("", false), ("@thread_local", true)] {
+        let source = format!(
+            r#"
+            module application;
+
+            internal struct Resource
+            {{
+                value: i32;
+
+                destruct() {{}}
+            }}
+
+            internal static PRODUCT: Resource = {{ value = 1 }};
+
+            {storage}
+            internal static OTHER: Resource = {{ value = 2 }};
+
+            func main() -> i32
+            {{
+                return PRODUCT.value - OTHER.value + 1;
+            }}
+            "#
+        );
+
+        let (_, plan) = runtime_native_plan(&source);
+
+        let host = plan.product_host().expect("statics with cleanup retain the product descriptor");
+
+        assert_eq!(host.statics().len(), 2);
+        assert_eq!(host.requires_control(), attached);
+        assert_eq!(host.has_unattached_statics(), !attached);
+
+        let requirements = plan.executable_host().expect("the executable retains its root").requirements();
+
+        for (role, required) in [
+            (RuntimeAbiRole::ProductHostControl, attached),
+            (RuntimeAbiRole::SynchronousRootExecution, attached),
+            (RuntimeAbiRole::StructuredShutdown, attached),
+            (RuntimeAbiRole::UnattachedStaticControl, !attached),
+            (RuntimeAbiRole::UnattachedRootExecution, !attached),
+            (RuntimeAbiRole::ReportShutdown, !attached),
+        ] {
+            assert_eq!(requirements.requires_role(role), required, "{role:?} {storage}");
+        }
+    }
+}
+
+#[test]
+#[ignore = "tier:native"]
 fn native_demand_inventory_is_stable_for_imports_exports_and_static_lifecycle() {
     let source = concat!(
         "module application;\n",
@@ -185,7 +235,7 @@ fn native_demand_inventory_is_stable_for_imports_exports_and_static_lifecycle() 
 
     assert!(hosted.runtime_demands.iter().any(|demand| {
         demand.predecessor == Some(host_root)
-            && demand.role == RuntimeAbiRole::ProductHostControl.as_str()
+            && demand.role == RuntimeAbiRole::UnattachedStaticControl.as_str()
             && !demand.provider.is_empty()
     }));
 }

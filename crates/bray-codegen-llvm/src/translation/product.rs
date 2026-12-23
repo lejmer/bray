@@ -1,6 +1,12 @@
 use bray_codegen::{CodegenFailure, CodegenRequest};
 use bray_runtime_abi::NativeProductHostOperation;
-use inkwell::{builder::Builder, context::Context, module::Module, values::BasicValueEnum};
+use bray_runtime_interface::RuntimeAbiRole;
+use inkwell::{
+    builder::Builder,
+    context::Context,
+    module::Module,
+    values::{BasicValueEnum, IntValue},
+};
 
 /// Invoke the already formed product descriptor's admission or closure operation.
 pub(crate) fn control<'context>(
@@ -34,4 +40,47 @@ pub(crate) fn control<'context>(
         )?
         .into(),
     ))
+}
+
+/// Admits the statics of a program that forms no host, or cleans them when `close` is set.
+///
+/// The result is zero on success.
+pub(crate) fn unattached_statics<'context>(
+    context: &'context Context,
+    module: &Module<'context>,
+    request: CodegenRequest<'_>,
+    builder: &Builder<'context>,
+    close: bool,
+) -> Result<IntValue<'context>, CodegenFailure> {
+    let host = request
+        .mappings()
+        .product_host()
+        .expect("static control requires the selected product host mapping");
+
+    let descriptor = module
+        .get_global(host.descriptor_symbol().as_str())
+        .expect("static control requires the emitted descriptor");
+
+    let runtime = crate::native::declare_runtime_function(
+        module,
+        context,
+        request.target(),
+        RuntimeAbiRole::UnattachedStaticControl,
+    )?;
+
+    let usize = crate::native::pointer_integer_type(context, request.target());
+
+    let key = builder
+        .build_ptr_to_int(descriptor.as_pointer_value(), usize, "product.key")
+        .map_err(CodegenFailure::backend_library)?;
+
+    let close = context.i32_type().const_int(u64::from(close), false);
+
+    Ok(builder
+        .build_call(runtime, &[key.into(), close.into()], "product.statics.status")
+        .map_err(CodegenFailure::backend_library)?
+        .try_as_basic_value()
+        .basic()
+        .expect("static control returns its status")
+        .into_int_value())
 }

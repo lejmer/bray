@@ -156,12 +156,20 @@ impl Compilation {
             }
         }
 
+        let class = runtime_roles.iter().filter_map(|role| role.service_class()).max();
+
+        // Only a program that uses its host attaches the entry thread and shuts the host down afterwards.
+        let attached = kind == ProductKind::Test || class > Some(RuntimeServiceClass::Report);
+
+        if !statics.is_empty() || !native_statics.is_empty() {
+            runtime_roles.insert(if attached {
+                RuntimeAbiRole::ProductHostControl
+            } else {
+                RuntimeAbiRole::UnattachedStaticControl
+            });
+        }
+
         if entries.iter().any(|entry| entry.root() == RootExecution::Synchronous) {
-            let class = runtime_roles.iter().filter_map(|role| role.service_class()).max();
-
-            // Only a program that uses its host attaches the entry thread and shuts the host down afterwards.
-            let attached = kind == ProductKind::Test || class > Some(RuntimeServiceClass::Report);
-
             let reporting = class.is_some()
                 || entries
                     .iter()

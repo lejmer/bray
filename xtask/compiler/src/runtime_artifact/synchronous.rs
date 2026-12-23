@@ -121,6 +121,14 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
             "",
             "panic\npanic\n",
         ),
+        // Without a thread-local static, the program cleans its statics without a host.
+        (
+            "denied-static-cleanup",
+            include_str!("../../../fixtures/native-execution/sync-denied-static-cleanup.bray"),
+            1,
+            "",
+            "panic\npanic\npanic\n",
+        ),
         (
             "cleanup-reports",
             include_str!("../../../fixtures/native-execution/sync-cleanup-reports.bray"),

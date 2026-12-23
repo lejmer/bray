@@ -472,6 +472,16 @@ macro_rules! runtime_role_catalog {
                 capabilities: [],
                 effects: [ControlProductHost]
             }
+            UnattachedStaticControl {
+                "Admit or clean the statics of a product that forms no host.", "unattached_static_control",
+                native: (UNATTACHED_STATIC_CONTROL_SYMBOL = "bray_runtime_unattached_static_control", [Usize, U32] -> U32),
+                service: Report,
+                call_hook: (),
+                compiler: Bray [] -> Void,
+                owner: Bootstrap, availability: All, bootstrap: ("host.product.unattached_statics"), host_control: false,
+                capabilities: [],
+                effects: [ControlProductHost]
+            }
             ProviderDomainAccess {
                 "Export the resident host storage and provider operations.", "provider_domain_access",
                 native: (PROVIDER_DOMAIN_ACCESS_SYMBOL = "bray_runtime_provider_domain_access", [Pointer] -> U32),

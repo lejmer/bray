@@ -1,0 +1,109 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.host.product;
+
+using core.memory;
+using std.memory;
+using internal bray.runtime.bootstrap.pool;
+
+// Admits or cleans the statics of a program that forms no host. Its only thread
+// enters the product once, so the descriptor alone says what cleanup is due.
+@abi(c)
+trusted internal func unattached_statics(pos key: usize, pos close: u32) -> u32
+    requires(trusted native_host())
+{
+    let permit = trusted lambda()
+        requires(trusted native_host())
+        ensures(trusted bray.runtime.bootstrap.pool.protocol_access())
+        executes(pure, total) {};
+
+    trusted permit();
+
+    let selected = trusted descriptor(key);
+
+    if close == 0
+    {
+        return trusted admit_unattached(&selected);
+    }
+
+    let mut incidents: usize = 0;
+
+    for ordinal in 0..selected.static_count
+    {
+        let mut owner = trusted unattached_static(&selected, ordinal);
+
+        incidents = add_count(incidents, trusted clean_static(&mut owner));
+    }
+
+    return if incidents == 0
+    {
+        yield 0;
+    }
+    else
+    {
+        yield 4;
+    };
+}
+
+trusted internal func admit_unattached(pos selected: &Descriptor) -> u32
+    requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
+    uses(foreign_call)
+{
+    if selected.version != bray.runtime.bootstrap.host.product.ABI_VERSION
+    {
+        return 3;
+    }
+
+    for ordinal in 0..selected.static_count
+    {
+        let entry = trusted selected.static_entry(ordinal);
+
+        let admission = trusted admit_static(
+            entry.identity,
+            entry.prepare,
+            entry.finalizer,
+            entry.destroy,
+            entry.detach
+        );
+
+        match consume admission
+        {
+            case ?owner
+            {
+                let mut admitted = owner;
+
+                // The static keeps its admission until cleanup takes it back.
+                admitted.source = false;
+            }
+            case none
+            {
+                for accepted in 0..ordinal
+                {
+                    _ = trusted unattached_static(selected, accepted);
+                }
+
+                return 7;
+            }
+        }
+    }
+
+    return 0;
+}
+
+// Takes back the admission that an admitted static keeps while the program runs.
+trusted internal func unattached_static(pos selected: &Descriptor, pos ordinal: usize) -> AdmittedStatic
+    requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
+    uses(foreign_call)
+{
+    let entry = trusted selected.static_entry(ordinal);
+
+    return
+    {
+        identity = entry.identity,
+        prepare = entry.prepare,
+        admission = entry.finalizer.admission,
+        run_finalizer = entry.finalizer.run,
+        destroy = entry.destroy,
+        detach = entry.detach,
+        source = true
+    };
+}

@@ -1,8 +1,8 @@
 use crate::performance::model::WorkloadCategory;
 
 use super::model::{
-    BatchingPolicy, ExpectedOutput, ExpectedSideEffects, NO_CALLBACK_RETENTION_CONTRACT, NO_RETENTION_CONTRACT,
-    RetentionContract, StorageExpectation, Workload,
+    BatchingPolicy, ExpectedOutput, ExpectedSideEffects, NO_CALLBACK_RETENTION_CONTRACT, NO_HOST_RETENTION_CONTRACT,
+    NO_RETENTION_CONTRACT, RetentionContract, StorageExpectation, Workload,
 };
 
 pub(in crate::performance) const WORKLOADS: [Workload; 28] = [
@@ -561,7 +561,7 @@ func main() -> Result<unit, std.io.IoError>
             "platform.context.working_directory",
             "platform.path.metadata",
         ],
-        retention: NO_RETENTION_CONTRACT,
+        retention: NO_HOST_RETENTION_CONTRACT,
         storage: None,
     },
     Workload {

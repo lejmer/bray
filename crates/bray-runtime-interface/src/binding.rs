@@ -125,6 +125,7 @@ impl NativeEntryKind {
             | RuntimeAbiRole::ThreadAttachmentCleanup
             | RuntimeAbiRole::ThreadStaticCleanupRegistration
             | RuntimeAbiRole::ProductHostControl
+            | RuntimeAbiRole::UnattachedStaticControl
             | RuntimeAbiRole::ProviderDomainAccess
             | RuntimeAbiRole::ProductProviderFormation
             | RuntimeAbiRole::ProductProviderControl

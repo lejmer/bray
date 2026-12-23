@@ -4,7 +4,7 @@ use bray_codegen::CodegenFailure;
 use bray_ir::MirHostOperation;
 use bray_runtime_interface::{RootExecution, RuntimeRoleImplementation};
 use inkwell::IntPredicate;
-use inkwell::values::{BasicValueEnum, PointerValue};
+use inkwell::values::{BasicValueEnum, IntValue, PointerValue};
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
     pub(in crate::translation::unit::effect) fn translate_host_operation(
@@ -108,24 +108,28 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 
     fn begin_product_entry(&mut self) -> Result<(), CodegenFailure> {
-        if self.request.mappings().product_host().is_none() {
-            return Ok(());
-        }
-
-        let context = self.types.context();
-
-        let Some(observation) = crate::translation::product::control(
-            context,
-            self.module,
-            self.request,
-            &self.builder,
-            bray_runtime_abi::NativeProductHostOperation::ACQUIRE_ENTRY,
-        )?
-        else {
+        let Some(host) = self.request.mappings().product_host() else {
             return Ok(());
         };
 
-        let status = crate::translation::unit::support::extract_value(&self.builder, observation, 0)?.into_int_value();
+        let context = self.types.context();
+
+        let status = if host.has_unattached_statics() {
+            crate::translation::product::unattached_statics(context, self.module, self.request, &self.builder, false)?
+        } else {
+            let Some(observation) = crate::translation::product::control(
+                context,
+                self.module,
+                self.request,
+                &self.builder,
+                bray_runtime_abi::NativeProductHostOperation::ACQUIRE_ENTRY,
+            )?
+            else {
+                return Ok(());
+            };
+
+            crate::translation::unit::support::extract_value(&self.builder, observation, 0)?.into_int_value()
+        };
 
         let accepted = llvm(self.builder.build_int_compare(
             IntPredicate::EQ,
@@ -148,10 +152,59 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 
     fn finish_product_statics(&mut self) -> Result<(), CodegenFailure> {
-        if self.request.mappings().product_host().is_none() {
+        let Some(host) = self.request.mappings().product_host() else {
             return Ok(());
-        }
+        };
 
+        let context = self.types.context();
+
+        let failed = if host.has_unattached_statics() {
+            let status = crate::translation::product::unattached_statics(
+                context,
+                self.module,
+                self.request,
+                &self.builder,
+                true,
+            )?;
+
+            llvm(self.builder.build_int_compare(
+                IntPredicate::NE,
+                status,
+                status.get_type().const_zero(),
+                "product.cleanup.failed",
+            ))?
+        } else {
+            let Some(failed) = self.finish_host_statics()? else {
+                return Ok(());
+            };
+
+            failed
+        };
+
+        let failed = llvm(
+            self.builder
+                .build_int_z_extend(failed, context.i64_type(), "product.cleanup.status"),
+        )?;
+
+        self.host_status = Some(match self.host_status.take() {
+            Some(status) => {
+                let succeeded = llvm(self.builder.build_int_compare(
+                    IntPredicate::EQ,
+                    status,
+                    status.get_type().const_zero(),
+                    "host.succeeded",
+                ))?;
+
+                llvm(self.builder.build_select(succeeded, failed, status, "host.status"))?.into_int_value()
+            }
+            None => failed,
+        });
+
+        Ok(())
+    }
+
+    /// Closes the product at its host and returns whether that failed.
+    fn finish_host_statics(&self) -> Result<Option<IntValue<'context>>, CodegenFailure> {
         let context = self.types.context();
 
         let Some(released) = crate::translation::product::control(
@@ -162,7 +215,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             bray_runtime_abi::NativeProductHostOperation::RELEASE_ENTRY,
         )?
         else {
-            return Ok(());
+            return Ok(None);
         };
 
         let release_status =
@@ -231,26 +284,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 .build_or(failed, release_failed, "product.cleanup.or_release_failed"),
         )?;
 
-        let failed = llvm(
-            self.builder
-                .build_int_z_extend(failed, context.i64_type(), "product.cleanup.status"),
-        )?;
-
-        self.host_status = Some(match self.host_status.take() {
-            Some(status) => {
-                let succeeded = llvm(self.builder.build_int_compare(
-                    IntPredicate::EQ,
-                    status,
-                    status.get_type().const_zero(),
-                    "host.succeeded",
-                ))?;
-
-                llvm(self.builder.build_select(succeeded, failed, status, "host.status"))?.into_int_value()
-            }
-            None => failed,
-        });
-
-        Ok(())
+        Ok(Some(failed))
     }
 
     pub(super) fn begin_memory_observation(&self) -> Result<(), CodegenFailure> {

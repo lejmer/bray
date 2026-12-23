@@ -58,6 +58,7 @@ pub(super) const fn format_english_runtime_role(role: DiagnosticRuntimeRole) -> 
         Role::ThreadAttachmentIdentity => "thread attachment identity",
         Role::ThreadStaticCleanupRegistration => "thread static cleanup registration",
         Role::ProductHostControl => "product host control",
+        Role::UnattachedStaticControl => "unattached static control",
         Role::ProviderDomainAccess => "provider domain access",
         Role::ProductProviderFormation => "product provider formation",
         Role::ProductProviderControl => "product provider control",

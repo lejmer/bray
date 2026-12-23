@@ -80,6 +80,7 @@ pub struct CodegenProductHostMapping {
     execution: bool,
     final_image: bool,
     independent: bool,
+    unattached: bool,
 }
 
 impl CodegenProductHostMapping {
@@ -136,6 +137,7 @@ impl CodegenProductHostMapping {
             execution: false,
             final_image: false,
             independent: false,
+            unattached: false,
         })
     }
 
@@ -165,6 +167,18 @@ impl CodegenProductHostMapping {
         self
     }
 
+    /// Leaves the statics to the entry of a program that forms no host.
+    pub const fn with_unattached_statics(mut self, unattached: bool) -> Self {
+        self.unattached = unattached;
+
+        self
+    }
+
+    /// Returns whether the program entry admits and cleans the statics without a host.
+    pub const fn has_unattached_statics(&self) -> bool {
+        self.unattached
+    }
+
     /// Returns whether product cleanup acquires an execution service.
     pub const fn execution(&self) -> bool {
         self.execution
@@ -177,7 +191,7 @@ impl CodegenProductHostMapping {
 
     /// Returns whether entry and closure must resolve static or provider ownership.
     pub fn requires_control(&self) -> bool {
-        !self.final_image || self.independent || !self.statics.is_empty()
+        !self.unattached && (!self.final_image || self.independent || !self.statics.is_empty())
     }
 
     /// Returns whether published callbacks must retain a separately loaded provider.

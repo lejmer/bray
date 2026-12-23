@@ -180,6 +180,7 @@ pub(super) fn runtime_source_contract_matches(
             | RuntimeAbiRole::ThreadAttachmentIdentity
             | RuntimeAbiRole::ThreadStaticCleanupRegistration
             | RuntimeAbiRole::ProductHostControl
+            | RuntimeAbiRole::UnattachedStaticControl
             | RuntimeAbiRole::ProductCleanupContinuation
     ) {
         return Ok(true);
