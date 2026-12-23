@@ -25,13 +25,13 @@ trusted internal func real128_bits(pos value: &r128) -> u128
     return bits;
 }
 
-impl R128Format = r128(Format<Destination, Failure>)
-    with(Destination: Sink<Failure>)
+impl R128Format = r128(Format<Destination>)
+    with(Destination: Sink)
 {
-    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Failure>
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
         let value: RealRendering = make_real_rendering(real128_bits(&self), 112, 15, options);
 
-        return write_real_rendering<Destination, Failure>(destination, &value, options);
+        return write_real_rendering<Destination>(destination, &value, options);
     }
 }

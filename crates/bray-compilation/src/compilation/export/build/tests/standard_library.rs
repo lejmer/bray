@@ -3161,7 +3161,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
 
             func render(pos destination: &mut std.format.ByteSink, pos value: string) -> Result<unit, std.memory.MemoryLayoutError>
             {
-                return std.format.Argument<string>(&value).write_to<std.format.ByteSink, std.memory.MemoryLayoutError>(destination);
+                return std.format.Argument<string>(&value).write_to<std.format.ByteSink>(destination);
             }
 
             func render_integer(
@@ -3169,7 +3169,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
                 pos value: i32
             ) -> Result<unit, std.memory.MemoryLayoutError>
             {
-                return std.format.Argument<i32>(&value).write_to<std.format.ByteSink, std.memory.MemoryLayoutError>(destination);
+                return std.format.Argument<i32>(&value).write_to<std.format.ByteSink>(destination);
             }
 
             func resolved_defaults() -> std.format.Options
@@ -3181,7 +3181,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
             {
                 let mut destination: std.io.FormattingSink<RecordingWriter> = std.io.FormattingSink<RecordingWriter>(writer);
 
-                return std.format.Argument<u32>(&value).write_to<std.io.FormattingSink<RecordingWriter>, std.io.IoError>(&mut destination);
+                return std.format.Argument<u32>(&value).write_to<std.io.FormattingSink<RecordingWriter>>(&mut destination);
             }
         "#,
     );

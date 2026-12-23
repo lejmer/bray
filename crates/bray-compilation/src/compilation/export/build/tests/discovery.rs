@@ -465,6 +465,31 @@ fn export_failures_carry_the_first_source_diagnostic() {
 }
 
 #[test]
+fn export_reports_an_implementation_of_a_missing_trait() {
+    let compilation = compilation(
+        r#"
+            module app;
+
+            struct Item
+            {
+            }
+
+            impl ItemMissing = Item(Missing)
+            {
+            }
+        "#,
+    );
+
+    let Some(Err(super::super::super::PackageInterfaceExportError::SourceDiagnostic(diagnostic))) =
+        compilation.package_interface_export_bundle()
+    else {
+        panic!("export of an implementation with an error must carry its diagnostic");
+    };
+
+    assert_eq!(diagnostic.kind(), bray_diagnostics::DiagnosticKind::BindingUnresolvedName);
+}
+
+#[test]
 fn target_gated_contributions_do_not_invalidate_package_interface_export() {
     let compilation = compilation_from_sources([
         DISABLED_TARGET_GATED_MODULE,

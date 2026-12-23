@@ -174,20 +174,14 @@ func main()
 
     for _ in 0..256
     {
-        match consume std.format.Argument<string>(&literal).write_to<
-            std.format.ByteSink,
-            std.memory.MemoryLayoutError
-        >(&mut sink)
+        match consume std.format.Argument<string>(&literal).write_to<std.format.ByteSink>(&mut sink)
         {
             case Ok(_) {}
             case Error(_) { panic("raw text formatting failed"); }
         }
     }
 
-    match consume std.format.Argument<string>(&long, options = quoted).write_to<
-        std.format.ByteSink,
-        std.memory.MemoryLayoutError
-    >(&mut sink)
+    match consume std.format.Argument<string>(&long, options = quoted).write_to<std.format.ByteSink>(&mut sink)
     {
         case Ok(_) {}
         case Error(_) { panic("escaped text formatting failed"); }
@@ -224,7 +218,7 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
     {
         let formatted: u32 = value;
 
-        try std.format.Argument<u32>(&formatted).write_to<std.format.ByteSink, std.memory.MemoryLayoutError>(&mut sink);
+        try std.format.Argument<u32>(&formatted).write_to<std.format.ByteSink>(&mut sink);
 
         value += 1;
     }
@@ -274,10 +268,7 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
             escaping = std.format.Escaping.Raw,
         );
 
-        try std.format.Argument<u32>(&value, options = options).write_to<
-            std.format.ByteSink,
-            std.memory.MemoryLayoutError
-        >(&mut sink);
+        try std.format.Argument<u32>(&value, options = options).write_to<std.format.ByteSink>(&mut sink);
         formatted += 1;
     }
 
@@ -397,10 +388,7 @@ func main()
 
         while formatted < 1024
         {
-            match consume std.format.Argument<u32>(&value).write_to<
-                std.io.FormattingSink<ValidatingWriter>,
-                std.io.IoError
-            >(&mut sink)
+            match consume std.format.Argument<u32>(&value).write_to<std.io.FormattingSink<ValidatingWriter>>(&mut sink)
             {
                 case Ok(_) {}
                 case Error(_) { assert(false); }

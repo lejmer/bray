@@ -182,12 +182,12 @@ internal func real_body_length(pos body: &RealBody) -> usize
     }
 }
 
-internal func write_real_exponent<Destination, Failure>(
+internal func write_real_exponent<Destination>(
     pos destination: &mut Destination,
     pos exponent: i32,
     pos marker: u8,
-) -> Result<unit, Failure>
-    with(Destination: Sink<Failure>)
+) -> Result<unit, Destination(Sink).Failure>
+    with(Destination: Sink)
 {
     let mut digits: bytes<8> = [0; 8];
     let mut start: usize = 8;
@@ -222,14 +222,14 @@ internal func write_real_exponent<Destination, Failure>(
     return destination.write(&digits[start..8]);
 }
 
-internal func write_real_digit_range<Destination, Failure>(
+internal func write_real_digit_range<Destination>(
     pos destination: &mut Destination,
     pos mut coefficient: u128,
     pos width: usize,
     pos offset: usize,
     pos count: usize,
-) -> Result<unit, Failure>
-    with(Destination: Sink<Failure>)
+) -> Result<unit, Destination(Sink).Failure>
+    with(Destination: Sink)
 {
     if count == 0
     {
@@ -249,19 +249,19 @@ internal func write_real_digit_range<Destination, Failure>(
     return destination.write(&digits[start + offset..start + offset + count]);
 }
 
-internal func write_real_coefficient<Destination, Failure>(
+internal func write_real_coefficient<Destination>(
     pos destination: &mut Destination,
     pos coefficient: &RealCoefficient,
     pos mut offset: usize,
     pos mut count: usize,
-) -> Result<unit, Failure>
-    with(Destination: Sink<Failure>)
+) -> Result<unit, Destination(Sink).Failure>
+    with(Destination: Sink)
 {
     match coefficient
     {
         case Small(value)
         {
-            return write_real_digit_range<Destination, Failure>(
+            return write_real_digit_range<Destination>(
                 destination,
                 value,
                 unsigned_digit_count(value, 10),
@@ -298,7 +298,7 @@ internal func write_real_coefficient<Destination, Failure>(
                         taken = count;
                     }
 
-                    try write_real_digit_range<Destination, Failure>(&mut destination.*, part, width, offset, taken);
+                    try write_real_digit_range<Destination>(&mut destination.*, part, width, offset, taken);
 
                     offset = 0;
                     count -= taken;
@@ -312,33 +312,27 @@ internal func write_real_coefficient<Destination, Failure>(
     }
 }
 
-internal func write_real_decimal<Destination, Failure>(
+internal func write_real_decimal<Destination>(
     pos destination: &mut Destination,
     pos value: &RealDecimal,
     pos scientific: bool,
-) -> Result<unit, Failure>
-    with(Destination: Sink<Failure>)
+) -> Result<unit, Destination(Sink).Failure>
+    with(Destination: Sink)
 {
     let digits: usize = unsigned_digit_count(value.coefficient, 10);
 
     if scientific
     {
-        try write_real_digit_range<Destination, Failure>(&mut destination.*, value.coefficient, digits, 0, 1);
+        try write_real_digit_range<Destination>(&mut destination.*, value.coefficient, digits, 0, 1);
 
         if digits > 1
         {
             try destination.write(&b"."[..]);
 
-            try write_real_digit_range<Destination, Failure>(
-                &mut destination.*,
-                value.coefficient,
-                digits,
-                1,
-                digits - 1
-            );
+            try write_real_digit_range<Destination>(&mut destination.*, value.coefficient, digits, 1, digits - 1);
         }
 
-        return write_real_exponent<Destination, Failure>(
+        return write_real_exponent<Destination>(
             destination,
             value.exponent + std.numeric.truncate_to<i32>(digits) - 1,
             b"e"[0]
@@ -347,9 +341,9 @@ internal func write_real_decimal<Destination, Failure>(
 
     if value.exponent >= 0
     {
-        try write_real_digit_range<Destination, Failure>(&mut destination.*, value.coefficient, digits, 0, digits);
+        try write_real_digit_range<Destination>(&mut destination.*, value.coefficient, digits, 0, digits);
 
-        return write_leading_zeroes<Destination, Failure>(destination, std.numeric.truncate_to<usize>(value.exponent));
+        return write_leading_zeroes<Destination>(destination, std.numeric.truncate_to<usize>(value.exponent));
     }
 
     let fraction: usize = std.numeric.truncate_to<usize>(-value.exponent);
@@ -357,46 +351,29 @@ internal func write_real_decimal<Destination, Failure>(
     if fraction >= digits
     {
         try destination.write(&b"0."[..]);
-        try write_leading_zeroes<Destination, Failure>(&mut destination.*, fraction - digits);
+        try write_leading_zeroes<Destination>(&mut destination.*, fraction - digits);
 
-        return write_real_digit_range<Destination, Failure>(destination, value.coefficient, digits, 0, digits);
+        return write_real_digit_range<Destination>(destination, value.coefficient, digits, 0, digits);
     }
 
-    try write_real_digit_range<Destination, Failure>(
-        &mut destination.*,
-        value.coefficient,
-        digits,
-        0,
-        digits - fraction
-    );
+    try write_real_digit_range<Destination>(&mut destination.*, value.coefficient, digits, 0, digits - fraction);
 
     try destination.write(&b"."[..]);
 
-    return write_real_digit_range<Destination, Failure>(
-        destination,
-        value.coefficient,
-        digits,
-        digits - fraction,
-        fraction
-    );
+    return write_real_digit_range<Destination>(destination, value.coefficient, digits, digits - fraction, fraction);
 }
 
-internal func write_real_fixed<Destination, Failure>(
+internal func write_real_fixed<Destination>(
     pos destination: &mut Destination,
     pos value: &RealFixed,
-) -> Result<unit, Failure>
-    with(Destination: Sink<Failure>)
+) -> Result<unit, Destination(Sink).Failure>
+    with(Destination: Sink)
 {
     let digits: usize = real_coefficient_digits(&value.coefficient);
 
     if digits > value.scale
     {
-        try write_real_coefficient<Destination, Failure>(
-            &mut destination.*,
-            &value.coefficient,
-            0,
-            digits - value.scale
-        );
+        try write_real_coefficient<Destination>(&mut destination.*, &value.coefficient, 0, digits - value.scale);
     }
     else
     {
@@ -409,12 +386,12 @@ internal func write_real_fixed<Destination, Failure>(
 
         if value.scale >= digits
         {
-            try write_leading_zeroes<Destination, Failure>(&mut destination.*, value.scale - digits);
-            try write_real_coefficient<Destination, Failure>(&mut destination.*, &value.coefficient, 0, digits);
+            try write_leading_zeroes<Destination>(&mut destination.*, value.scale - digits);
+            try write_real_coefficient<Destination>(&mut destination.*, &value.coefficient, 0, digits);
         }
         else
         {
-            try write_real_coefficient<Destination, Failure>(
+            try write_real_coefficient<Destination>(
                 &mut destination.*,
                 &value.coefficient,
                 digits - value.scale,
@@ -422,27 +399,24 @@ internal func write_real_fixed<Destination, Failure>(
             );
         }
 
-        try write_leading_zeroes<Destination, Failure>(&mut destination.*, value.precision - value.scale);
+        try write_leading_zeroes<Destination>(&mut destination.*, value.precision - value.scale);
     }
 
     return Ok(unit);
 }
 
-internal func write_real_body<Destination, Failure>(
+internal func write_real_body<Destination>(
     pos destination: &mut Destination,
     pos body: &RealBody,
     pos options: &Options,
-) -> Result<unit, Failure>
-    with(Destination: Sink<Failure>)
+) -> Result<unit, Destination(Sink).Failure>
+    with(Destination: Sink)
 {
     match body
     {
-        case Decimal(value, scientific)
-        {
-            return write_real_decimal<Destination, Failure>(destination, &value, scientific);
-        }
-        case Fixed(value) { return write_real_fixed<Destination, Failure>(destination, &value); }
-        case Radix(value) { return write_real_radix<Destination, Failure>(destination, &value, options); }
+        case Decimal(value, scientific) { return write_real_decimal<Destination>(destination, &value, scientific); }
+        case Fixed(value) { return write_real_fixed<Destination>(destination, &value); }
+        case Radix(value) { return write_real_radix<Destination>(destination, &value, options); }
         case Special(nan)
         {
             if uppercase_digits(options)
@@ -465,21 +439,21 @@ internal func write_real_body<Destination, Failure>(
     }
 }
 
-internal func write_real_rendering<Destination, Failure>(
+internal func write_real_rendering<Destination>(
     pos destination: &mut Destination,
     pos value: &RealRendering,
     pos options: &Options,
-) -> Result<unit, Failure>
-    with(Destination: Sink<Failure>)
+) -> Result<unit, Destination(Sink).Failure>
+    with(Destination: Sink)
 {
     let length: usize = integer_content_length(sign_length(value.negative, options), real_body_length(&value.body));
     let padding: usize = padding_count(options.width, length);
     let left: usize = left_padding(padding, options);
 
     try destination.prepare(additional = maximum(length, options.width));
-    try write_padding<Destination, Failure>(&mut destination.*, left);
-    try write_requested_sign<Destination, Failure>(&mut destination.*, value.negative, options);
-    try write_real_body<Destination, Failure>(&mut destination.*, &value.body, options);
+    try write_padding<Destination>(&mut destination.*, left);
+    try write_requested_sign<Destination>(&mut destination.*, value.negative, options);
+    try write_real_body<Destination>(&mut destination.*, &value.body, options);
 
-    return write_padding<Destination, Failure>(destination, padding - left);
+    return write_padding<Destination>(destination, padding - left);
 }

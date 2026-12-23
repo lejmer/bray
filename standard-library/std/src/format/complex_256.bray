@@ -39,13 +39,13 @@ trusted internal func complex256_bits(pos value: &c256) -> (u128, u128)
     return (real, imaginary);
 }
 
-impl C256Format = c256(Format<Destination, Failure>)
-    with(Destination: Sink<Failure>)
+impl C256Format = c256(Format<Destination>)
+    with(Destination: Sink)
 {
-    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Failure>
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
         let (real, imaginary): (u128, u128) = complex256_bits(&self);
 
-        return write_complex_bits<Destination, Failure>(destination, real, imaginary, 112, 15, options);
+        return write_complex_bits<Destination>(destination, real, imaginary, 112, 15, options);
     }
 }

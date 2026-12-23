@@ -62,39 +62,12 @@ impl Compilation {
             ));
         }
 
-        let source_graph = self
-            .product_source_graph()
-            .map_err(super::super::super::fact_query_export_error)?;
-
-        let source_bags = [
-            self.source_diagnostics(),
-            self.syntax_tree_result().diagnostics(),
-            source_graph.diagnostics(),
-        ];
-
-        if let Some(error) = source_bags
-            .into_iter()
-            .find_map(super::super::super::error::source_diagnostic_export_error)
-        {
-            return Err(error);
-        }
-
-        let guarantees = self
-            .execution_guarantee_diagnostics()
-            .map_err(super::super::super::fact_query_export_error)?;
-
-        if let Some(error) = [guarantees, self.imported_diagnostics()]
-            .into_iter()
-            .find_map(super::super::super::error::source_diagnostic_export_error)
-        {
+        // The interface describes every declaration, so none of them can have an error.
+        if let Some(error) = super::super::super::error::source_diagnostic_export_error(self.check_diagnostics()) {
             return Err(error);
         }
 
         let product = self.product_semantics().map_err(super::super::super::fact_query_export_error)?;
-
-        if let Some(error) = super::super::super::error::source_diagnostic_export_error(product.diagnostics()) {
-            return Err(error);
-        }
 
         assert!(
             !product.value().is_recovered(),

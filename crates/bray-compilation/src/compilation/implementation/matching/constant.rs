@@ -18,7 +18,9 @@ impl HeaderMatcher<'_> {
             let parameter = GenericParameterSymbolId::Const(*parameter);
 
             if self.parameters.contains(&parameter) {
-                return Ok(self.bind(parameter, GenericArgument::Constant(actual)));
+                let argument = self.values.constant_argument(actual, self.usize)?;
+
+                return Ok(self.bind(parameter, GenericArgument::Constant(argument)));
             }
         }
 
@@ -450,6 +452,7 @@ mod tests {
         SymbolId, TypeData,
     };
 
+    use super::super::header::tests::usize_type;
     use super::HeaderMatcher;
 
     #[test]
@@ -473,7 +476,7 @@ mod tests {
             .intern_constant_term(ConstantTermData::call(callable, None, [], [value_term]))
             .unwrap_or_else(|error| panic!("actual call must be valid: {error:?}"));
 
-        let mut call_matcher = HeaderMatcher::new(&[parameter_id], &values);
+        let mut call_matcher = HeaderMatcher::new(&[parameter_id], &values, usize_type(&values));
 
         assert_eq!(call_matcher.match_constant(pattern_call, actual_call), Ok(true));
 
@@ -504,7 +507,7 @@ mod tests {
                 .intern_constant_term(ConstantTermData::Projection(ConstantProjection::new(value_term, actual_kind)))
                 .unwrap_or_else(|error| panic!("actual projection must be valid: {error:?}"));
 
-            let mut projection_matcher = HeaderMatcher::new(&[parameter_id], &values);
+            let mut projection_matcher = HeaderMatcher::new(&[parameter_id], &values, usize_type(&values));
 
             assert_eq!(
                 projection_matcher.match_constant(pattern_projection, actual_projection),
@@ -550,7 +553,7 @@ mod tests {
             .intern_constant_term(ConstantTermData::Value(aggregate))
             .unwrap_or_else(|error| panic!("closed aggregate term must be valid: {error:?}"));
 
-        let mut matcher = HeaderMatcher::new(&[parameter_id], &values);
+        let mut matcher = HeaderMatcher::new(&[parameter_id], &values, usize_type(&values));
 
         assert_eq!(matcher.match_constant(pattern, actual), Ok(true));
 

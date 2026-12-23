@@ -1,14 +1,14 @@
 trusted module std.format;
 
-internal func write_complex_bits<Destination, Failure>(
+internal func write_complex_bits<Destination>(
     pos destination: &mut Destination,
     pos real: u128,
     pos imaginary: u128,
     pos fraction_bits: u32,
     pos exponent_bits: u32,
     pos options: &Options,
-) -> Result<unit, Failure>
-    with(Destination: Sink<Failure>)
+) -> Result<unit, Destination(Sink).Failure>
+    with(Destination: Sink)
 {
     let real_part: RealRendering = make_real_rendering(real, fraction_bits, exponent_bits, options);
     let imaginary_part: RealRendering = make_real_rendering(imaginary, fraction_bits, exponent_bits, options);
@@ -25,12 +25,12 @@ internal func write_complex_bits<Destination, Failure>(
     let imaginary_sign: Options = Options(sign = Sign.Always);
 
     try destination.prepare(additional = maximum(length, options.width));
-    try write_padding<Destination, Failure>(&mut destination.*, left);
-    try write_requested_sign<Destination, Failure>(&mut destination.*, real_part.negative, options);
-    try write_real_body<Destination, Failure>(&mut destination.*, &real_part.body, options);
-    try write_requested_sign<Destination, Failure>(&mut destination.*, imaginary_part.negative, &imaginary_sign);
-    try write_real_body<Destination, Failure>(&mut destination.*, &imaginary_part.body, options);
+    try write_padding<Destination>(&mut destination.*, left);
+    try write_requested_sign<Destination>(&mut destination.*, real_part.negative, options);
+    try write_real_body<Destination>(&mut destination.*, &real_part.body, options);
+    try write_requested_sign<Destination>(&mut destination.*, imaginary_part.negative, &imaginary_sign);
+    try write_real_body<Destination>(&mut destination.*, &imaginary_part.body, options);
     try destination.write(&b"i"[..]);
 
-    return write_padding<Destination, Failure>(destination, padding - left);
+    return write_padding<Destination>(destination, padding - left);
 }

@@ -1,11 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{BoundExpression, BoundExpressionId, CheckedExpressionTypes};
+use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
     ConstantTermData, ConstantTermId, GenericArgument, GenericParameterSymbolId, GenericSubstitutionId, TypeData,
     TypeId,
 };
 
+use crate::representation::representation_type;
 use crate::type_check::{is_absence, is_never, makes_present_value, possible_values, takes_callable_type};
 use crate::{CallableCandidate, CheckerRequestContext, CheckerUnitView};
 
@@ -268,7 +270,15 @@ where
             let parameter = GenericParameterSymbolId::Const(*parameter);
 
             if self.inferable.contains(&parameter) {
-                return self.record(parameter, GenericArgument::Constant(actual));
+                let usize = representation_type(self.request, RepresentationRole::ScalarUsize);
+
+                let argument = self
+                    .request
+                    .semantic_values()
+                    .constant_argument(actual, usize)
+                    .unwrap_or_else(|error| panic!("an inferred constant argument must intern: {error:?}"));
+
+                return self.record(parameter, GenericArgument::Constant(argument));
             }
         }
 
